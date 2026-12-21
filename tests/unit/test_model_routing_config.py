@@ -5,7 +5,7 @@ task-to-model routing; the in-code ``DEFAULT_*_ROUTING`` tables are the
 built-in fallback. These tests pin the precedence rules and the
 degradation behaviour when the operator config is absent or broken.
 
-See ``docs/plans/2026-11-05-yaml-backed-model-routing.md``.
+See ``docs/plans/.archive/2026-11-05-yaml-backed-model-routing.md``.
 """
 
 from __future__ import annotations

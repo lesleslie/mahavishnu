@@ -20,7 +20,7 @@ role: canonical
   `4abc180f…` — the operator config becomes the source of truth for
   task-to-model routing, the in-code tables become the built-in fallback,
   and the drift-equality guard is replaced by a coverage guard. Shipped in
-  `9c2f11b1`; plan `docs/plans/2026-11-05-yaml-backed-model-routing.md`.
+  `9c2f11b1`; plan `docs/plans/.archive/2026-11-05-yaml-backed-model-routing.md`.
 
 ## State — pick one
 

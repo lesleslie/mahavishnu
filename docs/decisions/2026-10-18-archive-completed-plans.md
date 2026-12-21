@@ -183,8 +183,10 @@ the same date. The deferred cases:
 cases. The `2026-07-11` plan was cleared because the Authority Matrix now
 names `docs/specs/2026-10-19-bodai-substrate-otel-v7.md`; the `2026-09-20`
 plan was cleared after its cross-references were updated. The `2026-09-14`
-umbrella remains held because the active child
-`2026-10-12-mcp-common-test-backfill.md` is still `partial`.
+umbrella and its `2026-10-12` backfill child were subsequently verified,
+marked `shipped`, and archived, together with three already-shipped plans
+(`2026-08-25-bodai-tui-shell-surface.md`, `2026-10-29-demo-surface-sweep.md`,
+`2026-11-05-yaml-backed-model-routing.md`).
 
 ## Cross-references
 

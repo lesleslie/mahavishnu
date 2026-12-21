@@ -33,7 +33,7 @@ requirements:
 > ladder's final numbers, that duplication is real and recurring."*
 >
 > The `models.yaml` half was fixed on 2026-11-05
-> (`docs/plans/2026-11-05-yaml-backed-model-routing.md`): the file is now the
+> (`docs/plans/.archive/2026-11-05-yaml-backed-model-routing.md`): the file is now the
 > authoritative routing, loaded by `core/model_routing.py`.
 >
 > This document records the sweep that was never run: **does the same pattern

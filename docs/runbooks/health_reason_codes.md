@@ -12,7 +12,7 @@ topic: health-aggregator
 # Health Reason Codes Runbook
 
 Phase 4 of
-[`docs/plans/2026-09-14-common-mcp-client-transport-unification.md`](../plans/2026-09-14-common-mcp-client-transport-unification.md)
+[`docs/plans/.archive/2026-09-14-common-mcp-client-transport-unification.md`](../plans/.archive/2026-09-14-common-mcp-client-transport-unification.md)
 replaces the per-repo hand-rolled `ok=True/False` health probes
 with a canonical aggregator:
 [`mcp_common.health.aggregator.aggregate_feed_states`](https://github.com/lesleslie/mcp-common/blob/main/mcp_common/health/aggregator.py).
@@ -218,7 +218,7 @@ ______________________________________________________________________
 
 ## Related
 
-- [`docs/plans/2026-09-14-common-mcp-client-transport-unification.md` §11](../plans/2026-09-14-common-mcp-client-transport-unification.md) — plan
+- [`docs/plans/.archive/2026-09-14-common-mcp-client-transport-unification.md` §11](../plans/.archive/2026-09-14-common-mcp-client-transport-unification.md) — plan
   section that mandated this runbook.
 - \[`docs/followups/2026-09-14-akosha-hnsw-on-duckdb.md`\] — HNSW
   root cause for the original `feed_never_populated` symptom.

@@ -64,7 +64,7 @@ title: "Bifrost Gateway Wiring - Design v1.5"
 > when the chain moved to `mcp-common`. **Second**, until 2026-11-05 *no* code
 > loaded `settings/models.yaml` at all: the file was inert, and its only live
 > consumer was a CI guard asserting that it agreed with the in-code routing
-> tables. As of `docs/plans/2026-11-05-yaml-backed-model-routing.md` it is
+> tables. As of `docs/plans/.archive/2026-11-05-yaml-backed-model-routing.md` it is
 > loaded for real — `mahavishnu/core/model_routing.py` reads its `task_routing`
 > blocks and treats them as authoritative, with the in-code `DEFAULT_*_ROUTING`
 > tables as the built-in fallback for deployments that do not ship the file. The

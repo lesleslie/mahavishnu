@@ -35,11 +35,11 @@ changing what git stores.
 
 ## What is here
 
-- **443** archived documents across **7** archive
+- **448** archived documents across **7** archive
   directories.
-- **284** of them are archived **plans**, which are the
+- **289** of them are archived **plans**, which are the
   documents the archive policy governs (`docs/plans/.archive/`).
-- **309** carry a closed status (`shipped`, `complete` or
+- **314** carry a closed status (`shipped`, `complete` or
   `superseded`) — their work is finished, and they are the documents
   worth re-assessing when a feature is revived.
 - **64** carry no `date` in their frontmatter.
@@ -68,11 +68,11 @@ not prescribe what to do about any individual document.
 scan scope is the live stores, and `.archive/` is skipped — so the
 numbers below come from this generator's own pass over the archive.
 
-Scope: the 284 archived plans in `docs/plans/.archive/`.
+Scope: the 289 archived plans in `docs/plans/.archive/`.
 
 | Condition | Count |
 |---|---|
-| Archived with `status: shipped` | 253 |
+| Archived with `status: shipped` | 258 |
 | Archived with a different status | 31 |
 | ...of which `draft` | 23 |
 | Archived with no `status` field | 0 |
@@ -261,6 +261,7 @@ where the current truth lives.
 | 2026-08-24 | shipped | implementation | plan | claude-env-remediation | Claude Environment Audit Remediation — `plans/.archive/2026-08-24-claude-env-audit-remediation.md` |
 | 2026-08-25 | shipped | implementation | plan | convergence-control-plane | Bodai Core 7 CLI Audit & Standardization Implementation Plan — `plans/.archive/2026-08-25-bodai-cli-audit-implementation.md` |
 | 2026-08-25 | shipped | implementation | plan | bodai-cli-audit | Bodai Core 7 CLI Audit & Standardization — `plans/.archive/2026-08-25-bodai-cli-audit.md` |
+| 2026-08-25 | shipped | implementation | plan | bodai-tui-shell-surface | Bodai TUI & Admin Shell Surface — `plans/.archive/2026-08-25-bodai-tui-shell-surface.md` |
 | 2026-08-29 | shipped | implementation | plan | routing-composition | Orchestrator Research Synthesis & Adoption Plan (v2 — Pivot) — `plans/.archive/2026-08-29-orchestrator-research-synthesis.md` |
 | 2026-08-29 | shipped | implementation | plan | adapter-registry | Worker Registry Capability Refactor Implementation Plan — `plans/.archive/2026-08-29-worker-registry-capability-refactor.md` |
 | 2026-09-05 | shipped | implementation | plan | crackerjack-scripts-examples-coverage | Crackerjack scripts/examples coverage Implementation Plan — `plans/.archive/2026-09-05-crackerjack-scripts-examples-coverage.md` |
@@ -291,6 +292,7 @@ where the current truth lives.
 | 2026-09-13 | shipped | implementation | plan | bodai-conformance | Migrate 39 No-Frontmatter Plans to Schema v1.1 — `plans/.archive/2026-09-13-migrate-no-frontmatter-plans.md` |
 | 2026-09-14 | shipped | superseded | plan | serverless-readiness-and-substitution | Revisions (2026-09-14, post-research) — `plans/.archive/2026-09-14-bodai-serverless-readiness-and-component-substitution.md` |
 | 2026-09-14 | shipped | superseded | plan | serverless-readiness-precondition-fixes | Phase-1 Precondition Fixes — Serverless-Readiness Plan — `plans/.archive/2026-09-14-bodai-serverless-readiness-phase-1-fixes.md` |
+| 2026-09-14 | shipped | umbrella | plan | mcpserver-settings-convention | CommonMCPClient Transport Unification Across Bodai (v2) — `plans/.archive/2026-09-14-common-mcp-client-transport-unification.md` |
 | 2026-09-16 | shipped | implementation | plan | dhara-substrate-extension | Dhara MCP Retirement — Cross-Dep Removal Plan (Phase 8 First Pass) — `plans/.archive/2026-09-16-mcp-server-retirement-plan.md` |
 | 2026-09-19 | shipped | implementation | plan | crackerjack-private-index-publishing | crackerjack: configurable private-index publishing — `plans/.archive/2026-09-19-crackerjack-private-index-publishing.md` |
 | 2026-09-20 | shipped | implementation | plan | bodai-layout-migration | Bodai layout migration + registry onboarding (cmux-mcp, flowscape) — `plans/.archive/2026-09-20-bodai-layout-migration-and-registry-onboarding.md` |
@@ -332,6 +334,7 @@ where the current truth lives.
 | 2026-10-11 | shipped | canonical | plan | uuid7-migration | UUID7-Only Migration — Eliminate ULID Across Bodai Core Components (Option B — Strict-UUID7 Offline Migration with Consolidation) — `plans/.archive/2026-10-11-uuid7-only-migration.md` |
 | 2026-10-12 | shipped | canonical | plan | adapter-registry | Adapter Registry Consolidation to Oneiric — Implementation Plan — `plans/.archive/2026-10-12-adapter-registry-consolidation-to-oneiric.md` |
 | 2026-10-12 | shipped | implementation | plan | crackerjack-async-durability | C-WIRE Task 6: C-ASYNC-DURABILITY — AsyncTaskManager SQLite-backed persistence — `plans/.archive/2026-10-12-crackerjack-c-wire-task6-async-durability.md` |
+| 2026-10-12 | shipped | implementation | plan | mcpserver-settings-convention | mcp-common CommonMCPClient + HealthFeedState Test Backfill — `plans/.archive/2026-10-12-mcp-common-test-backfill.md` |
 | 2026-10-12 | shipped | canonical | plan | dhara-lock-substrate-compat-rot | Delete dhara/dhara/lock/ — substrate-compat shim rot — `plans/.archive/2026-10-12-mcp-lock-delete.md` |
 | 2026-10-12 | shipped | implementation | plan | conductor-emit-node-dispatch | Per-Engine emit_node Dispatch Tables for Conductor — `plans/.archive/2026-10-12-per-engine-emit-node-dispatch.md` |
 | 2026-10-12 | shipped | implementation | plan | lifecycle | Plan Index Sync Script Hardening — Draft Repairs + Regex + Read-Full-File — `plans/.archive/2026-10-12-plan-index-sync-script-hardening.md` |
@@ -358,10 +361,12 @@ where the current truth lives.
 | 2026-10-28 | shipped | implementation | plan | registry-paths | Registry path disclosure — root-relative paths in BODAI_REPO_REGISTRY.md — `plans/.archive/2026-10-28-registry-root-relative-paths.md` |
 | 2026-10-29 | shipped | implementation | plan | agno-failover-gateway | Agno failover, gateway credential resolution, and the Pi pool's missing Bifrost key — `plans/.archive/2026-10-29-agno-failover-and-gateway-repairs.md` |
 | 2026-10-29 | shipped | implementation | plan | bifrost-minimax-routing | Route Claude Code through Bifrost to MiniMax with genuine Anthropic responses — `plans/.archive/2026-10-29-bifrost-minimax-anthropic-route.md` |
+| 2026-10-29 | shipped | implementation | plan | demo-surface | Demo Surface Sweep — `plans/.archive/2026-10-29-demo-surface-sweep.md` |
 | 2026-10-29 | shipped | implementation | plan | resolver | Oneiric Resolver — Precedence Contract and Scope Deferrals (pointer to oneiric plans) — `plans/.archive/2026-10-29-oneiric-resolver-plans.md` |
 | 2026-10-30 | shipped | implementation | plan | task-workflow-backlink | Task → Workflow Back-Link — typed channel, durable dispatch, and wiring — `plans/.archive/2026-10-30-task-workflow-backlink.md` |
 | 2026-10-31 | shipped | canonical | plan | mcp-substrate-rewire | Rewire the MCP substrate from the decommissioned service to the live owners — `plans/.archive/2026-10-31-mcp-substrate-rewire.md` |
 | 2026-10-31 | shipped | canonical | plan | substrate-calltime-rewire | Bind the substrate call sites to the live store instead of a dead module lookup — `plans/.archive/2026-10-31-substrate-calltime-rewire.md` |
+| 2026-11-05 | shipped | implementation | plan | yaml-backed-model-routing | Make settings/models.yaml the live source of task-to-model routing — `plans/.archive/2026-11-05-yaml-backed-model-routing.md` |
 | 2026-11-07 | shipped | implementation | plan | bifrost-complexity-accounting | Complexity-router accounting — price the classifier, watch the session binding — `plans/.archive/2026-11-07-bifrost-complexity-accounting.md` |
 | 2026-11-21 | shipped | implementation | plan | fleet-session-status | Fleet SessionStart Status Banners — Implementation Plan — `plans/.archive/2026-11-21-fleet-session-start-status-banners.md` |
 | 2026-11-21 | shipped | implementation | plan | worktree-prune | Prune sweep recognises squash-merged branches and every worktree git knows about — `plans/.archive/2026-11-21-prune-squash-merged-detection.md` |

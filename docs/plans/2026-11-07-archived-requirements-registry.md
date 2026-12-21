@@ -326,6 +326,12 @@ requirements:
   - id: REQ-EXECIDX-014
     title: "The plan-index surfaces are not reachable by name alone"
     origin_plan: docs/plans/.archive/2026-11-30-execution-index-consumable-surface.md
+  - id: REQ-YAML-005
+    title: "A CI guard requires the operator config to cover every TaskCategory"
+    origin_plan: docs/plans/.archive/2026-11-05-yaml-backed-model-routing.md
+  - id: REQ-YAML-007
+    title: "No unread config key implies a live knob"
+    origin_plan: docs/plans/.archive/2026-11-05-yaml-backed-model-routing.md
 ---
 
 # Archived requirements registry — declarations carried forward from retired plans
@@ -348,7 +354,7 @@ requirements:
 > `python scripts/audit_requirements.py` after adding a plan and check that
 > nothing new is undeclared.
 
-**106 requirements carried forward.** Every one of them has a live
+**108 requirements carried forward.** Every one of them has a live
 code reference in this repository, so none of them is an orphan.
 
 The last fifteen arrived when the audit's pytest-marker reference kind
@@ -364,4 +370,4 @@ registry is where those declarations belong: the implementation is still
 live, so the requirement is still live, and the archive is not a tracked
 home.
 
-**2026-12-21 archive pass.** 56 further declarations were carried forward from the plans archived in that pass, preserving the requirement IDs whose implementations remain live in this repository.
+**2026-12-21 archive pass.** 56 further declarations were carried forward from the plans archived in that pass, 2 more from the 2026-11-05 YAML-backed model routing plan, preserving the requirement IDs whose implementations remain live in this repository.

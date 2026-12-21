@@ -485,4 +485,4 @@ This plan's §3 non-goal "**Not** adding a `settings/models.yaml` loader" is
 `settings/models.yaml` and treats its `task_routing` blocks as authoritative,
 with the in-code `DEFAULT_*_ROUTING` tables as the built-in fallback for
 deployments that do not ship the file. See
-`docs/plans/2026-11-05-yaml-backed-model-routing.md`.
+`docs/plans/.archive/2026-11-05-yaml-backed-model-routing.md`.

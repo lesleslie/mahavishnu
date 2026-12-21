@@ -15,7 +15,7 @@ superseded_by:
 ## Context
 
 The 2026-08-25 ultracode CLI audit split out Phase 6 (TUI verification +
-polish) into its own plan: `docs/plans/2026-08-25-bodai-tui-shell-surface.md`.
+polish) into its own plan: `docs/plans/.archive/2026-08-25-bodai-tui-shell-surface.md`.
 The plan verifies three surfaces:
 
 - `bodai shell` — IPython REPL pre-loaded with the Bodai ecosystem
@@ -93,7 +93,7 @@ Active. Last reviewed 2026-10-12 during the Phase B-1 polish pass.
 
 ## Cross-references
 
-- Plan: `docs/plans/2026-08-25-bodai-tui-shell-surface.md`
+- Plan: `docs/plans/.archive/2026-08-25-bodai-tui-shell-surface.md`
 - AdminShell base: `oneiric/oneiric/shell/core.py`
 - `bodai shell` impl: `bodai/admin/shell.py`
 - `bodai dashboard` impl: `bodai/tui/dashboard.py`

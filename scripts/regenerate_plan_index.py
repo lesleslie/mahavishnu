@@ -878,7 +878,6 @@ ECOSYSTEM_ACCEPTANCE_TRACKS: tuple[AcceptanceTrack, ...] = (
         "owner": "docs/plans/2026-11-07-mcp-tool-disambiguation.md",
         "supporting": (
             "docs/plans/2026-11-07-mcp-profile-groups-and-shared-llm-egress.md",
-            "docs/plans/2026-10-12-mcp-common-test-backfill.md",
         ),
         "evidence": (
             "unique names, non-empty descriptions, matching parameters, profile membership, "
