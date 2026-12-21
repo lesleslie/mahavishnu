@@ -11,6 +11,11 @@ Target metrics (from plan):
 - Single embedding latency: ~50ms (unchanged)
 - Batch embedding throughput: 80/s (revised from 500/s)
 - Cache hit rate: 70% (revised from 80%)
+
+The benchmark requires a live embedding provider. The resilient client no
+longer returns mock vectors: when every source fails (or a source returns the
+wrong width) it raises a typed error, which this script reports clearly and
+exits non-zero instead of inventing benchmark numbers.
 """
 
 from __future__ import annotations
@@ -21,12 +26,18 @@ from dataclasses import dataclass, field
 import json
 import logging
 import statistics
+import sys
 import time
 from typing import Any
 
 # Configure logging
 logging.basicConfig(level=logging.INFO, format="%(message)s")
 logger = logging.getLogger(__name__)
+
+
+class BenchmarkUnavailableError(RuntimeError):
+    """Raised when a real embedding source cannot serve the benchmark."""
+
 
 # Test data
 SAMPLE_TEXTS = [
@@ -198,6 +209,26 @@ def calculate_percentile(values: list[float], percentile: float) -> float:
     return sorted_values[index]
 
 
+def _load_embedding_api() -> tuple[Any, type[Exception]]:
+    """Import the client and its typed source-error base, or fail clearly."""
+    try:
+        from mahavishnu.core.resilient_embeddings import (
+            EmbeddingSourceError,
+            ResilientEmbeddingClient,
+        )
+    except ImportError as exc:
+        raise BenchmarkUnavailableError(
+            "ResilientEmbeddingClient is unavailable; run this benchmark from "
+            "the project environment with the mahavishnu package installed"
+        ) from exc
+    return ResilientEmbeddingClient, EmbeddingSourceError
+
+
+def _embedding_error(name: str, exc: Exception) -> BenchmarkUnavailableError:
+    """Build a clear benchmark failure for a typed embedding-source error."""
+    return BenchmarkUnavailableError(f"{name} cannot run: {type(exc).__name__}: {exc}")
+
+
 async def benchmark_single_embeddings(
     iterations: int = 50,
 ) -> BenchmarkResult:
@@ -209,33 +240,29 @@ async def benchmark_single_embeddings(
     latencies_ms: list[float] = []
     errors = 0
 
-    # Import here to allow script to run without full environment
-    try:
-        from mahavishnu.core.resilient_embeddings import ResilientEmbeddingClient
-
-        client = ResilientEmbeddingClient()
-    except ImportError:
-        # Fall back to mock if dependencies not available
-        logger.warning("ResilientEmbeddingClient not available, using mock")
-        return _mock_benchmark("single_embedding", iterations, avg_ms=50.0)
-
+    ResilientEmbeddingClient, EmbeddingSourceError = _load_embedding_api()
+    client = ResilientEmbeddingClient()
     start_time = time.perf_counter()
 
-    for i in range(iterations):
-        text = SAMPLE_TEXTS[i % len(SAMPLE_TEXTS)]
-        iter_start = time.perf_counter()
+    try:
+        for i in range(iterations):
+            text = SAMPLE_TEXTS[i % len(SAMPLE_TEXTS)]
+            iter_start = time.perf_counter()
 
-        try:
-            await client.generate_embedding(text, use_cache=False)
-            iter_end = time.perf_counter()
-            latencies_ms.append((iter_end - iter_start) * 1000)
-        except Exception as e:
-            errors += 1
-            logger.debug(f"Error in iteration {i}: {e}")
+            try:
+                await client.generate_embedding(text, use_cache=False)
+            except EmbeddingSourceError as exc:
+                raise _embedding_error("single_embedding", exc) from exc
+            except Exception as e:
+                errors += 1
+                logger.debug(f"Error in iteration {i}: {e}")
+            else:
+                iter_end = time.perf_counter()
+                latencies_ms.append((iter_end - iter_start) * 1000)
+    finally:
+        await client.close()
 
     total_time = time.perf_counter() - start_time
-
-    await client.close()
 
     if not latencies_ms:
         return BenchmarkResult(
@@ -279,44 +306,43 @@ async def benchmark_batch_embeddings(
     errors = 0
     total_embeddings = 0
 
-    try:
-        from mahavishnu.core.resilient_embeddings import ResilientEmbeddingClient
-
-        client = ResilientEmbeddingClient()
-    except ImportError:
-        logger.warning("ResilientEmbeddingClient not available, using mock")
-        return _mock_benchmark(
-            f"batch_embedding_{batch_size}",
-            iterations * batch_size,
-            avg_ms=100.0 / batch_size,
-        )
-
+    ResilientEmbeddingClient, EmbeddingSourceError = _load_embedding_api()
+    client = ResilientEmbeddingClient()
     start_time = time.perf_counter()
 
-    for i in range(iterations):
-        # Get batch of texts
-        start_idx = (i * batch_size) % len(BATCH_TEXTS)
-        batch = BATCH_TEXTS[start_idx : start_idx + batch_size]
-        if len(batch) < batch_size:
-            batch = batch + BATCH_TEXTS[: batch_size - len(batch)]
+    try:
+        for i in range(iterations):
+            # Get batch of texts
+            start_idx = (i * batch_size) % len(BATCH_TEXTS)
+            batch = BATCH_TEXTS[start_idx : start_idx + batch_size]
+            if len(batch) < batch_size:
+                batch = batch + BATCH_TEXTS[: batch_size - len(batch)]
 
-        iter_start = time.perf_counter()
+            iter_start = time.perf_counter()
 
-        try:
-            results = await client.generate_batch_embeddings(batch, use_cache=False)
+            try:
+                results = await client.generate_batch_embeddings(batch, use_cache=False)
+            except EmbeddingSourceError as exc:
+                raise _embedding_error(f"batch_embedding_{batch_size}", exc) from exc
+            except Exception as e:
+                errors += 1
+                logger.debug(f"Error in batch {i}: {e}")
+                continue
+
             iter_end = time.perf_counter()
 
-            # Only count successful embeddings
+            # The client raises when a text has no embedding; count only
+            # non-empty vectors defensively.
             successful = sum(1 for r in results if r.embedding)
+            if successful == 0:
+                errors += 1
+                continue
             total_embeddings += successful
             latencies_ms.append((iter_end - iter_start) * 1000 / successful)
-        except Exception as e:
-            errors += 1
-            logger.debug(f"Error in batch {i}: {e}")
+    finally:
+        await client.close()
 
     total_time = time.perf_counter() - start_time
-
-    await client.close()
 
     if not latencies_ms:
         return BenchmarkResult(
@@ -357,56 +383,68 @@ async def benchmark_cache_hit_rate(
     Measures L1 and L2 cache effectiveness.
     """
     try:
-        from mahavishnu.core.embedding_cache import EmbeddingCache, EmbeddingCacheConfig
-        from mahavishnu.core.resilient_embeddings import ResilientEmbeddingClient
+        from mahavishnu.core.embedding_cache import (
+            EmbeddingCache,
+            EmbeddingCacheConfig,
+        )
+        from mahavishnu.core.resilient_embeddings import (
+            STANDARD_EMBEDDING_DIMENSION,
+            EmbeddingSourceError,
+            ResilientEmbeddingClient,
+        )
+    except ImportError as exc:
+        raise BenchmarkUnavailableError(
+            "embedding cache components are unavailable; run this benchmark "
+            "from the project environment with the mahavishnu package installed"
+        ) from exc
 
-        # Create cache with small L1 for testing
-        config = EmbeddingCacheConfig(
-            l1_max_size=100,
-            l2_enabled=False,  # Test L1 only
-        )
-        cache = EmbeddingCache(config)
-        client = ResilientEmbeddingClient(embedding_cache=cache)
-    except ImportError:
-        logger.warning("Cache components not available, using mock")
-        return _mock_benchmark(
-            "cache_hit_rate",
-            test_iterations,
-            avg_ms=5.0,
-            metadata={"hit_rate": 0.85, "l1_hits": 85, "l2_hits": 0},
-        )
+    # Create cache with small L1 for testing, pinned to the standard width.
+    config = EmbeddingCacheConfig(
+        l1_max_size=100,
+        l2_enabled=False,  # Test L1 only
+        embedding_dim=STANDARD_EMBEDDING_DIMENSION,
+    )
+    cache = EmbeddingCache(config)
+    client = ResilientEmbeddingClient(embedding_cache=cache)
 
     # Warmup - populate cache
     warmup_texts = SAMPLE_TEXTS[:warmup_iterations]
-    for text in warmup_texts:
-        await client.generate_embedding(text, use_cache=True)
+    try:
+        for text in warmup_texts:
+            try:
+                await client.generate_embedding(text, use_cache=True)
+            except EmbeddingSourceError as exc:
+                raise _embedding_error("cache_hit_rate warmup", exc) from exc
 
-    # Test - should hit cache for repeated texts
-    cache_hits = 0
-    latencies_ms: list[float] = []
+        # Test - should hit cache for repeated texts
+        cache_hits = 0
+        latencies_ms: list[float] = []
 
-    start_time = time.perf_counter()
+        start_time = time.perf_counter()
 
-    for i in range(test_iterations):
-        # 80% of requests are for cached texts (simulating realistic access pattern)
-        if i % 5 != 0:
-            text = warmup_texts[i % len(warmup_texts)]
-        else:
-            text = f"New text {i}"
+        for i in range(test_iterations):
+            # 80% of requests are for cached texts (realistic access pattern)
+            if i % 5 != 0 and warmup_texts:
+                text = warmup_texts[i % len(warmup_texts)]
+            else:
+                text = f"New text {i}"
 
-        iter_start = time.perf_counter()
-        result = await client.generate_embedding(text, use_cache=True)
-        iter_end = time.perf_counter()
+            iter_start = time.perf_counter()
+            try:
+                result = await client.generate_embedding(text, use_cache=True)
+            except EmbeddingSourceError as exc:
+                raise _embedding_error("cache_hit_rate", exc) from exc
+            iter_end = time.perf_counter()
 
-        latencies_ms.append((iter_end - iter_start) * 1000)
-        if result.cached:
-            cache_hits += 1
+            latencies_ms.append((iter_end - iter_start) * 1000)
+            if result.cached:
+                cache_hits += 1
 
-    total_time = time.perf_counter() - start_time
+        total_time = time.perf_counter() - start_time
+    finally:
+        await client.close()
 
-    await client.close()
-
-    hit_rate = cache_hits / test_iterations
+    hit_rate = cache_hits / test_iterations if test_iterations else 0.0
 
     return BenchmarkResult(
         name="cache_hit_rate",
@@ -424,36 +462,6 @@ async def benchmark_cache_hit_rate(
             "l1_hits": cache_hits,
             "l2_hits": 0,  # L2 disabled for this test
         },
-    )
-
-
-def _mock_benchmark(
-    name: str,
-    iterations: int,
-    avg_ms: float,
-    metadata: dict[str, Any] | None = None,
-) -> BenchmarkResult:
-    """Create a mock benchmark result for testing without dependencies."""
-    import random
-
-    random.seed(42)
-    latencies = [random.gauss(avg_ms, avg_ms * 0.2) for _ in range(iterations)]
-    latencies = [max(0.1, l) for l in latencies]
-
-    total_time = sum(latencies) / 1000
-
-    return BenchmarkResult(
-        name=name,
-        iterations=iterations,
-        total_time_s=total_time,
-        operations_per_second=iterations / total_time,
-        avg_latency_ms=statistics.mean(latencies),
-        p50_latency_ms=calculate_percentile(latencies, 50),
-        p95_latency_ms=calculate_percentile(latencies, 95),
-        p99_latency_ms=calculate_percentile(latencies, 99),
-        min_latency_ms=min(latencies),
-        max_latency_ms=max(latencies),
-        metadata=metadata or {},
     )
 
 
@@ -497,7 +505,7 @@ async def run_full_benchmark(
     return suite
 
 
-def main():
+def main() -> int:
     """Main entry point."""
     parser = argparse.ArgumentParser(description="Embedding Throughput Benchmark")
     parser.add_argument(
@@ -539,15 +547,19 @@ def main():
     args = parser.parse_args()
 
     # Run benchmarks
-    suite = asyncio.run(
-        run_full_benchmark(
-            single_iterations=args.single_iterations,
-            batch_size=args.batch_size,
-            batch_iterations=args.batch_iterations,
-            cache_warmup=args.cache_warmup,
-            cache_test=args.cache_test,
+    try:
+        suite = asyncio.run(
+            run_full_benchmark(
+                single_iterations=args.single_iterations,
+                batch_size=args.batch_size,
+                batch_iterations=args.batch_iterations,
+                cache_warmup=args.cache_warmup,
+                cache_test=args.cache_test,
+            )
         )
-    )
+    except BenchmarkUnavailableError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 1
 
     # Print report
     suite.print_report()
@@ -558,6 +570,8 @@ def main():
             json.dump(suite.to_dict(), f, indent=2)
         print(f"\nResults saved to: {args.output}")
 
+    return 0
+
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

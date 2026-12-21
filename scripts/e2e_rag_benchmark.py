@@ -11,6 +11,10 @@ Target metrics (from plan):
 - End-to-end latency: < 500ms
 - Vector search latency: < 20ms (with HNSW)
 - Overall QPS: 500+ (revised from 1000)
+
+The benchmark requires live embedding and RAG dependencies. Missing modules or
+embedding-source failures are reported as failed stages instead of mock
+latencies or mock embeddings.
 """
 
 from __future__ import annotations
@@ -21,12 +25,18 @@ from dataclasses import dataclass, field
 import json
 import logging
 import statistics
+import sys
 import time
 from typing import Any
 
 # Configure logging
 logging.basicConfig(level=logging.INFO, format="%(message)s")
 logger = logging.getLogger(__name__)
+
+
+class BenchmarkUnavailableError(RuntimeError):
+    """Raised when a required benchmark dependency or provider is missing."""
+
 
 # Test queries with varying complexity
 TEST_QUERIES = [
@@ -114,6 +124,7 @@ class E2EBenchmarkResult:
     success_rate: float
     strategy_distribution: dict[str, int]
     stage_latencies: dict[str, list[float]]
+    error_distribution: dict[str, int] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
         """Convert to dictionary."""
@@ -138,6 +149,7 @@ class E2EBenchmarkResult:
             "success_rate": round(self.success_rate, 3),
             "strategy_distribution": self.strategy_distribution,
             "stage_latencies": stage_stats,
+            "error_distribution": self.error_distribution,
         }
 
 
@@ -179,35 +191,34 @@ async def execute_rag_pipeline(query: str) -> RAGPipelineResult:
                     metadata={"complexity_score": analysis.complexity.score},
                 )
             )
-        except ImportError:
-            # Mock if not available
-            await asyncio.sleep(0.001)
+        except ImportError as exc:
             stage_time = (time.perf_counter() - stage_start) * 1000
-            # Simple heuristic for mock
-            words = len(query.split())
-            if words < 5:
-                strategy = "naive"
-            elif words < 15:
-                strategy = "hybrid"
-            elif words < 30:
-                strategy = "graph"
-            else:
-                strategy = "agentic"
             stages.append(
                 RAGStageMetrics(
                     name="complexity_analysis",
                     latency_ms=stage_time,
-                    metadata={"complexity_score": words / 50.0},
+                    success=False,
+                    metadata={"error": f"AdaptiveRAGRouter unavailable: {exc}"},
                 )
             )
+            raise BenchmarkUnavailableError(
+                "AdaptiveRAGRouter is unavailable; run this benchmark from the "
+                "project environment with the mahavishnu package installed"
+            ) from exc
 
         # Stage 2: Query embedding generation
         stage_start = time.perf_counter()
         try:
-            from mahavishnu.core.resilient_embeddings import ResilientEmbeddingClient
+            from mahavishnu.core.resilient_embeddings import (
+                EmbeddingSourceError,
+                ResilientEmbeddingClient,
+            )
 
             client = ResilientEmbeddingClient()
-            emb_result = await client.generate_embedding(query, use_cache=True)
+            try:
+                emb_result = await client.generate_embedding(query, use_cache=True)
+            finally:
+                await client.close()
             stage_time = (time.perf_counter() - stage_start) * 1000
             stages.append(
                 RAGStageMetrics(
@@ -216,26 +227,47 @@ async def execute_rag_pipeline(query: str) -> RAGPipelineResult:
                     metadata={
                         "source": emb_result.source.value,
                         "cached": emb_result.cached,
+                        "dimension": emb_result.dimension,
                     },
                 )
             )
-            await client.close()
-        except ImportError:
-            # Mock embedding
-            await asyncio.sleep(0.010)  # ~10ms mock
+        except ImportError as exc:
             stage_time = (time.perf_counter() - stage_start) * 1000
             stages.append(
                 RAGStageMetrics(
                     name="embedding_generation",
                     latency_ms=stage_time,
-                    metadata={"source": "mock", "cached": False},
+                    success=False,
+                    metadata={"error": f"embedding client unavailable: {exc}"},
                 )
             )
+            raise BenchmarkUnavailableError(
+                "ResilientEmbeddingClient is unavailable; run this benchmark "
+                "from the project environment with the mahavishnu package "
+                "installed"
+            ) from exc
+        except EmbeddingSourceError as exc:
+            stage_time = (time.perf_counter() - stage_start) * 1000
+            stages.append(
+                RAGStageMetrics(
+                    name="embedding_generation",
+                    latency_ms=stage_time,
+                    success=False,
+                    metadata={
+                        "error": str(exc),
+                        "error_type": type(exc).__name__,
+                    },
+                )
+            )
+            raise BenchmarkUnavailableError(
+                "embedding generation requires a working provider: "
+                f"{type(exc).__name__}: {exc}"
+            ) from exc
 
         # Stage 3: Vector similarity search
         stage_start = time.perf_counter()
         try:
-            from mahavishnu.ingesters import OtelIngester
+            from mahavishnu.ingesters.otel_ingester import OtelIngester
 
             ingester = OtelIngester()
             await ingester.initialize()
@@ -249,17 +281,20 @@ async def execute_rag_pipeline(query: str) -> RAGPipelineResult:
                 )
             )
             await ingester.close()
-        except ImportError:
-            # Mock search
-            await asyncio.sleep(0.005)  # ~5ms mock for HNSW
+        except ImportError as exc:
             stage_time = (time.perf_counter() - stage_start) * 1000
             stages.append(
                 RAGStageMetrics(
                     name="vector_search",
                     latency_ms=stage_time,
-                    metadata={"results_count": 5},
+                    success=False,
+                    metadata={"error": f"OtelIngester unavailable: {exc}"},
                 )
             )
+            raise BenchmarkUnavailableError(
+                "OtelIngester is unavailable; run this benchmark from the "
+                "project environment with the mahavishnu package installed"
+            ) from exc
         except Exception as e:
             stage_time = (time.perf_counter() - stage_start) * 1000
             stages.append(
@@ -364,6 +399,12 @@ async def run_e2e_benchmark(
                 stage_latencies[stage.name] = []
             stage_latencies[stage.name].append(stage.latency_ms)
 
+    # Error distribution
+    error_counts: dict[str, int] = {}
+    for r in results:
+        if not r.success and r.error:
+            error_counts[r.error] = error_counts.get(r.error, 0) + 1
+
     # Calculate metrics
     sorted_latencies = sorted(latencies)
 
@@ -385,6 +426,7 @@ async def run_e2e_benchmark(
         success_rate=successful / iterations,
         strategy_distribution=strategy_counts,
         stage_latencies=stage_latencies,
+        error_distribution=error_counts,
     )
 
 
@@ -419,6 +461,13 @@ def print_e2e_report(result: E2EBenchmarkResult, targets: dict[str, float]) -> N
             f"    Avg: {stats['avg_ms']:.3f}ms, P50: {stats['p50_ms']:.3f}ms, P95: {stats['p95_ms']:.3f}ms"
         )
 
+    if result.error_distribution:
+        print("\nErrors:")
+        for message, count in sorted(
+            result.error_distribution.items(), key=lambda item: -item[1]
+        ):
+            print(f"  {count:4}x  {message}")
+
     # Check against targets
     print("\n" + "-" * 70)
     print(" Target Validation")
@@ -451,7 +500,7 @@ def print_e2e_report(result: E2EBenchmarkResult, targets: dict[str, float]) -> N
     print("=" * 70)
 
 
-def main():
+def main() -> int:
     """Main entry point."""
     parser = argparse.ArgumentParser(description="E2E RAG Pipeline Benchmark")
     parser.add_argument(
@@ -514,6 +563,16 @@ def main():
             json.dump(output_data, f, indent=2)
         print(f"\nResults saved to: {args.output}")
 
+    if result.success_rate == 0:
+        print(
+            "ERROR: no queries completed; the embedding provider or RAG "
+            "dependencies are unavailable",
+            file=sys.stderr,
+        )
+        return 1
+
+    return 0
+
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

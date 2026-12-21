@@ -12,17 +12,21 @@ import uuid
 import duckdb
 import numpy as np
 
+# Matches STANDARD_EMBEDDING_DIMENSION in
+# mahavishnu.core.resilient_embeddings (the ecosystem standard width).
+EMBEDDING_DIM = 1024
 
-def generate_embedding(text: str, dim: int = 384) -> list[float]:
+
+def generate_embedding(text: str, dim: int = EMBEDDING_DIM) -> list[float]:
     """Generate synthetic embedding from text using deterministic hashing."""
     hash_obj = hashlib.sha256(text.encode())
     random_bytes = b""
 
-    while len(random_bytes) < dim * 4:
+    while len(random_bytes) < dim:
         hash_obj.update(random_bytes or text.encode())
         random_bytes += hash_obj.digest()
 
-    values = np.frombuffer(random_bytes[: dim * 4], dtype=np.uint8).astype(np.float32)
+    values = np.frombuffer(random_bytes[:dim], dtype=np.uint8).astype(np.float32)
     values = (values - 128.0) / 128.0
 
     norm = np.linalg.norm(values)
@@ -111,7 +115,7 @@ def main():
                     {i + 10.5},
                     0.1,
                     0.15,
-                    {embedding_str}::FLOAT[384],
+                    {embedding_str}::FLOAT[{EMBEDDING_DIM}],
                     '{{"test": true}}'::JSON
                 )
             """
@@ -162,7 +166,7 @@ def main():
         start = time.time()
         results = conn.execute(
             f"""
-            SELECT task_id, task_type, array_distance(embedding, '{query_vector_str}'::FLOAT[384]) as distance
+            SELECT task_id, task_type, array_distance(embedding, '{query_vector_str}'::FLOAT[{EMBEDDING_DIM}]) as distance
             FROM executions
             WHERE embedding IS NOT NULL
             ORDER BY distance
@@ -199,7 +203,7 @@ def main():
         start = time.time()
         results = conn.execute(
             f"""
-            SELECT task_id, task_type, array_distance(embedding, '{query_vector_str}'::FLOAT[384]) as distance
+            SELECT task_id, task_type, array_distance(embedding, '{query_vector_str}'::FLOAT[{EMBEDDING_DIM}]) as distance
             FROM executions
             WHERE embedding IS NOT NULL
             ORDER BY distance
@@ -223,7 +227,7 @@ def main():
     print("=" * 60)
     print(f"Database: {db_path}")
     print(f"Records: {result[0]}")
-    print("Embedding dimension: 384")
+    print(f"Embedding dimension: {EMBEDDING_DIM}")
     print(f"\nExact search (no index):  {avg_exact * 1000:.2f}ms")
     print(f"Approx search (HNSW):     {avg_approx * 1000:.2f}ms")
     print(f"\nSpeedup: {speedup:.2f}x")
