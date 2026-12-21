@@ -335,7 +335,7 @@ class TestRealSkillsData:
     @pytest.fixture
     def real_skills_dir(self) -> Path:
         """Path to the real skills directory."""
-        return Path("/Users/les/.agents/skills")
+        return Path.home() / ".agents/skills"
 
     @pytest.fixture
     def real_index(self, real_skills_dir: Path) -> SearchIndex:

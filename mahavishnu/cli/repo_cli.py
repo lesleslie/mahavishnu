@@ -21,7 +21,7 @@ repo_app = typer.Typer(help="Repository diff and PR creation commands")
 
 def _load_catalog() -> dict[str, str]:
     """Load the repos catalog and return a {nickname: absolute_path} map."""
-    catalog_file = Path(__file__).resolve().parents[1] / REPOS_CATALOG_PATH
+    catalog_file = Path(__file__).resolve().parents[2] / REPOS_CATALOG_PATH
     if not catalog_file.exists():
         return {}
     with catalog_file.open() as fh:

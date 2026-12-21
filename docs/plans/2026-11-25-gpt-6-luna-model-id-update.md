@@ -42,7 +42,7 @@ requirements:
 > no `openai` provider today, so that leg is that plan's new work rather than
 > a repair of this one. The Bifrost template's policy was brought into line
 > with the live seed under
-> `docs/plans/2026-11-29-doc-contradiction-remediation.md` (REQ-DOCDRIFT-001).
+> `docs/plans/.archive/2026-11-29-doc-contradiction-remediation.md` (REQ-DOCDRIFT-001).
 
 > **For agentic workers:** Use `superpowers:executing-plans` or
 > `superpowers:subagent-driven-development`. The operator selected Vishnu-pool

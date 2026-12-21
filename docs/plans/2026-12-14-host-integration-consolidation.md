@@ -81,7 +81,7 @@ In scope: 1,229 lines of merge hook, 345 of hook payload reader, 5,924 of catalo
 | crackerjack | 434 | 138 | 50 |
 
 - The code that maintains them is spread out. `scripts/stamp_version.py` rewrites a version line in `CLAUDE.md` in both Crackerjack (line 66) and Oneiric (line 65). Crackerjack's release audit checks that the `CLAUDE.md` version and coverage claims match `pyproject.toml` and `.coverage-ratchet.json` (`crackerjack/checks/release_audit.py:6-7`). `scripts/converge_line_length.py` and `scripts/_frontmatter_apply_C1.py` list the three files as targets in Crackerjack and Session-Buddy. Akosha's `tests/test_doc_drift.py` pins tool counts and environment variables against its README and `CLAUDE.md`.
-- Session-Buddy's doctor has a health check that reads a hard-coded `/Users/les/.claude/settings.local.json` (`session_buddy/doctor.py:355-368`).
+- Session-Buddy's doctor has a health check that reads a hard-coded `~/.claude/settings.local.json` (`session_buddy/doctor.py:355-368`).
 
 ### 4.4 What Pax loads
 
@@ -131,7 +131,7 @@ From the installed `pydantic-ai-pax` 0.81.0:
 - **Phase 1:** a real SessionEnd in each of the four repositories runs the merge trigger through the new entry point — one run each, not a suite. Each adapter's diff is under 30 lines.
 - **Phase 2:** the trigger fires exactly once per ended Pax session, checked against one session that ends normally and one that is interrupted. A killed Pax is checked too: the event is either absent and detected as absent, or present.
 - **Phase 3:** for each repository, list and install through that repository's own tool name against `~/.agents` and `~/.claude`. Signatures verify through the single signer. Tool names are unchanged, and `scripts/check_mcp_tool_surface.py` still passes for Mahavishnu.
-- **Phase 4:** `AGENTS.md` and the pointer load in Pax from a clean start. The drift check reports no drift. `rg -n "/Users/les" session-buddy/session_buddy` returns nothing.
+- **Phase 4:** `AGENTS.md` and the pointer load in Pax from a clean start. The drift check reports no drift. `rg -n "/Users/[^/]+" session-buddy/session_buddy` returns nothing.
 - **Every phase:** the repository's own quality gate passes on the branch before merge.
 
 ## 8. Risks and Rollback

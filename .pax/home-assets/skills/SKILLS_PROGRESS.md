@@ -167,8 +167,8 @@ ______________________________________________________________________
 
 ## 🎓 Documentation
 
-**Full roadmap available at:** `/Users/les/.agents/skills/ECOSYSTEM_SKILLS_ROADMAP.md`
+**Full roadmap available at:** `~/.agents/skills/ECOSYSTEM_SKILLS_ROADMAP.md`
 
-**Skills directory:** `/Users/les/.agents/skills/`
+**Skills directory:** `~/.agents/skills/`
 
 **Total size:** ~185KB of compressed knowledge (24 skills created, 100% complete)

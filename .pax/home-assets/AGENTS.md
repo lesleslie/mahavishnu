@@ -2,7 +2,7 @@
 
 # Primary configuration lives in the Mahavishnu project.
 
-# See: /Users/les/Projects/mahavishnu/.claude/CLAUDE.md
+# See: ~/Projects/mahavishnu/.claude/CLAUDE.md
 
 # Worktree location preference (user-level)
 

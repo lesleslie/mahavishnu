@@ -350,18 +350,15 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 | [`docs/plans/2026-11-07-mcp-tool-disambiguation.md`](2026-11-07-mcp-tool-disambiguation.md) | 2026-11-29 | `partial` | `implementation` |  |  | `mcp-tool-disambiguation` | MCP Tool Disambiguation — unique, self-describing tool names across the Bodai core fleet |
 | [`docs/plans/2026-11-28-fleet-python-3.15-rollout.md`](2026-11-28-fleet-python-3.15-rollout.md) | 2026-11-29 | `active` | `implementation` |  |  | `dependency-management` | Fleet-wide Python 3.15 rollout |
 | [`docs/plans/2026-11-29-contract-requirement-linkage.md`](2026-11-29-contract-requirement-linkage.md) | 2026-11-29 | `active` | `implementation` |  |  | `contract-requirement-linkage` | Contract requirement linkage — every phase says what it delivers |
-| [`docs/plans/2026-11-29-doc-contradiction-remediation.md`](2026-11-29-doc-contradiction-remediation.md) | 2026-11-29 | `complete` | `canonical` |  |  | `doc-contradiction-remediation` | Make the corpus true: remediate the 259 findings of the 2026-11-28 contradiction audit |
 | [`docs/plans/2026-11-28-native-llm-routing-service-implementation.md`](2026-11-28-native-llm-routing-service-implementation.md) | 2026-11-28 | `active` | `implementation` |  |  | `llm-routing` | Native LLM routing service — implementation plan |
 | [`docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md`](2026-11-28-pydantic-ai-adoption-surface-completion.md) | 2026-11-28 | `active` | `implementation` |  |  | `pydantic-ai-adoption` | Pydantic AI adoption across the fleet — the surfaces the first audit did not reach |
 | [`docs/plans/2026-11-27-native-llm-routing-evaluation.md`](2026-11-27-native-llm-routing-evaluation.md) | 2026-11-27 | `complete` | `implementation` | `audit` |  | `llm-routing` | Native LLM routing — evaluation of replacing the Bifrost gateway |
 | [`docs/plans/2026-11-27-pydantic-ai-fleet-adoption.md`](2026-11-27-pydantic-ai-fleet-adoption.md) | 2026-11-27 | `complete` | `superseded` | `audit` |  | `pydantic-ai-adoption` | Pydantic AI adoption across the fleet |
 | [`docs/plans/2026-11-25-gpt-6-luna-model-id-update.md`](2026-11-25-gpt-6-luna-model-id-update.md) | 2026-11-25 | `complete` | `superseded` |  |  | `gpt-6-luna-model-id-update` | GPT-6 Luna and fallback alignment — Implementation Plan |
-| [`docs/plans/2026-11-23-mahavishnu-absolute-path-scrub.md`](2026-11-23-mahavishnu-absolute-path-scrub.md) | 2026-11-23 | `complete` | `implementation` |  |  | `mahavishnu-absolute-path-scrub` | Mahavishnu absolute-path scrub |
 | [`docs/plans/2026-11-23-oneiric-adapter-naming-convention.md`](2026-11-23-oneiric-adapter-naming-convention.md) | 2026-11-23 | `active` | `canonical` |  |  | `oneiric-adapter-naming` | Oneiric Adapter Naming Convention |
 | [`docs/plans/2026-11-23-private-product-doc-relocation.md`](2026-11-23-private-product-doc-relocation.md) | 2026-11-23 | `active` | `implementation` |  |  | `private-product-doc-relocation` | Private Product Doc Relocation |
 | [`docs/plans/2026-11-22-cross-repo-requirement-stamping.md`](2026-11-22-cross-repo-requirement-stamping.md) | 2026-11-22 | `active` | `implementation` |  |  | `convergence-control-plane` | Cross-repo requirement stamping |
 | [`docs/plans/2026-11-22-fleet-green-baseline-repair.md`](2026-11-22-fleet-green-baseline-repair.md) | 2026-11-22 | `active` | `implementation` |  |  | `fleet-green-baseline` | Fleet Green Baseline Repair |
-| [`docs/plans/2026-11-22-fleet-registry-consolidation.md`](2026-11-22-fleet-registry-consolidation.md) | 2026-11-22 | `complete` | `implementation` |  |  | `fleet-registry-consolidation` | Fleet Registry Consolidation |
 | [`docs/plans/2026-11-22-heal-loop-consolidation.md`](2026-11-22-heal-loop-consolidation.md) | 2026-11-22 | `active` | `implementation` |  |  | `routing-composition` | Heal loop consolidation |
 | [`docs/plans/2026-11-22-mcp-surface-prefix-consistency.md`](2026-11-22-mcp-surface-prefix-consistency.md) | 2026-11-22 | `complete` | `superseded` |  |  | `mcp-tool-disambiguation` | MCP surface prefix and allowlist consistency |
 | [`docs/plans/2026-11-22-pytest-otel-integration.md`](2026-11-22-pytest-otel-integration.md) | 2026-11-22 | `active` | `implementation` |  |  | `pytest-observability` | Pytest runs emit OpenTelemetry spans into the Bodai substrate |
@@ -387,7 +384,6 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 | [`docs/plans/2026-10-17-bifrost-oneiric-gateway-adapter.md`](2026-10-17-bifrost-oneiric-gateway-adapter.md) | 2026-10-17 | `complete` | `implementation` |  |  | `bifrost-oneiric-gateway-adapter` | Bifrost gateway as a oneiric LLM router — Bodai LLM call-site consolidation |
 | [`docs/plans/2026-10-15-ble001-triage-and-refactor.md`](2026-10-15-ble001-triage-and-refactor.md) | 2026-10-15 | `partial` | `canonical` |  |  | `lint-coverage-gap` | BLE001 Triage and Per-Site Refactor |
 | [`docs/plans/2026-10-12-ruff-cleanup-post-regrowth.md`](2026-10-12-ruff-cleanup-post-regrowth.md) | 2026-10-12 | `partial` | `implementation` |  |  | `ruff-cleanup-post-regrowth` | Ruff Cleanup Post-Regrowth (2026-10-12) |
-| [`docs/plans/2026-10-03-eval-adapter-phase1.md`](2026-10-03-eval-adapter-phase1.md) | 2026-10-03 | `complete` | `implementation` |  |  | `model-evaluation` | Model Evaluation — Phase 1 Implementation Plan |
 | [`docs/plans/2026-08-31-zsh-modernization.md`](2026-08-31-zsh-modernization.md) | 2026-08-31 | `draft` | `canonical` |  |  | `config-consolidation` | Plan: Zsh Stack Modernization (oh-my-zsh → Sheldon/Starship) |
 | [`docs/plans/README.md`](README.md) | 2026-07-16 | `active` | `canonical` | `reference` |  | `convergence-control-plane` | Plans README |
 | [`docs/plans/TEMPLATE.md`](TEMPLATE.md) | 2026-07-16 | `active` | `canonical` | `template` |  | `routing-composition` | Plan Template — Integration-Contract Required |
@@ -606,7 +602,7 @@ Durable decision records — covers both ADRs in `docs/adr/` and repo-local poli
 | [`docs/decisions/technical-debt-roadmap.md`](../../docs/decisions/technical-debt-roadmap.md) | 2026-07-16 | Technical Debt Roadmap |
 | [`docs/decisions/wire-up-contract.md`](../../docs/decisions/wire-up-contract.md) | 2026-07-16 | Wire-up contract |
 
-### `plan` (136 entries)
+### `plan` (132 entries)
 
 Work items. The bulk of the registry — see the per-store tables above for full detail with status/role/topic.
 
@@ -618,10 +614,10 @@ Counts of entries per (lifecycle, role) cell across all 10 stores. Useful as a s
 
 | Role \\ Lifecycle | draft | active | partial | shipped | complete | Total |
 |---|---|---|---|---|---|---|
-| `canonical` | 5 | 90 | 5 | 2 | 27 | **129** |
-| `implementation` | 4 | 20 | 4 | 3 | 19 | **50** |
+| `canonical` | 5 | 90 | 5 | 2 | 26 | **128** |
+| `implementation` | 4 | 20 | 4 | 3 | 16 | **47** |
 | `umbrella` | · | · | · | · | · | **0** |
 | `historical` | · | · | · | · | 34 | **34** |
 | `superseded` | · | · | 1 | · | 30 | **31** |
 
-| **Total** | **9** | **110** | **10** | **5** | **110** | **244** |
+| **Total** | **9** | **110** | **10** | **5** | **106** | **240** |

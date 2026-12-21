@@ -15,7 +15,6 @@ from pathlib import Path
 import tomllib
 from typing import TYPE_CHECKING, Any
 
-from freezegun import freeze_time
 import pytest
 
 from mahavishnu.core.eval import _registry
@@ -88,12 +87,12 @@ def test_cache_hit_serves_the_same_mapping() -> None:
 
 
 @pytest.mark.req(["REQ-EVAL-001"])
-def test_cache_expires_after_the_ttl() -> None:
+def test_cache_expires_after_the_ttl(monkeypatch: pytest.MonkeyPatch) -> None:
     """A call after the TTL re-discovers instead of serving the cache."""
-    with freeze_time("2026-11-06 00:00:00"):
-        first = _registry.discover_scorers()
-    with freeze_time("2026-11-06 00:10:00"):
-        second = _registry.discover_scorers()
+    clock = iter([100.0, 401.0])
+    monkeypatch.setattr(_registry.time, "monotonic", lambda: next(clock))
+    first = _registry.discover_scorers()
+    second = _registry.discover_scorers()
     assert first is not second
 
 

@@ -5,7 +5,7 @@ description: Use ONLY when the user explicitly types `/ecosystem-agent-loader` o
 
 # Ecosystem Agent Loader
 
-Phase 6 of the Bodai Skill/Agent Distribution Plan (`/Users/les/Projects/mahavishnu/docs/plans/2026-09-09-bodai-skill-agent-distribution.md`).
+Phase 6 of the Bodai Skill/Agent Distribution Plan (`~/Projects/mahavishnu/docs/plans/2026-09-09-bodai-skill-agent-distribution.md`).
 
 This Skill is the **client-side install seam** that fetches the
 agent catalog from running Bodai MCP servers and materializes

@@ -235,5 +235,5 @@ results = await mcp.call_tool("mcp__session-buddy__session_buddy_search_by_conce
 ## Related Documentation
 
 - [Session-Buddy README](https://github.com/lesleslie/session-buddy) - Complete documentation
-- MCP Tools Spec (`docs/MCP_TOOLS_SPECIFICATION.md`) - Session-Buddy MCP tools
-- Privacy Architecture (`docs/PRIVACY.md`) - Local embeddings, zero external calls
+- MCP Tools Spec (`docs/mcp/MCP_TOOLS_SPECIFICATION.md`) - Session-Buddy MCP tools
+- Privacy Architecture - Local embeddings, zero external calls

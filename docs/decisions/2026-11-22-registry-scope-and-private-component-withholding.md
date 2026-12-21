@@ -16,7 +16,7 @@ operator's repositories are proprietary, and their names and roles are
 not public information.
 
 Two independent questions came up while consolidating the registries
-(the plan `docs/plans/2026-11-22-fleet-registry-consolidation.md`):
+(the plan `docs/plans/.archive/2026-11-22-fleet-registry-consolidation.md`):
 
 1. **What may a plan narrow without asking?** The consolidation plan
    was written as "no proprietary component name appears in a tracked
@@ -79,7 +79,7 @@ The rest of the fleet's tracked files keep their names:
 ## Status
 
 Active. Applied by the phases 1 and 3 of
-`docs/plans/2026-11-22-fleet-registry-consolidation.md`, and by the
+`docs/plans/.archive/2026-11-22-fleet-registry-consolidation.md`, and by the
 bodai registry split (`config/components.yaml` /
 `config/mcp-servers.yaml`).
 

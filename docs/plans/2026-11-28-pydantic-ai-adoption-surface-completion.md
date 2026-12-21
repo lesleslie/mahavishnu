@@ -19,7 +19,7 @@ related:
   - docs/decisions/2026-11-28-pax-and-bodai-memory.md
   - docs/decisions/2026-12-11-pax-main-harness-adoption.md
   - docs/plans/2026-12-11-pax-main-harness-and-review-economics.md
-  - docs/plans/2026-10-03-eval-adapter-phase1.md
+  - docs/plans/.archive/2026-10-03-eval-adapter-phase1.md
   - docs/plans/2026-11-27-native-llm-routing-evaluation.md
   - docs/specs/2026-11-27-native-llm-routing-service-design.md
   - docs/plans/2026-11-19-fleet-standardisation.md
@@ -244,7 +244,7 @@ It is wired, not vestigial: three MCP tools are registered
 
 #### 4.2.1 The origin plan already deferred the capability pydantic-evals ships
 
-`docs/plans/2026-10-03-eval-adapter-phase1.md` is `status: complete` and
+`docs/plans/.archive/2026-10-03-eval-adapter-phase1.md` is `status: complete` and
 states: *"Phase 1 delivered and merged; Phases 2-5 remain out of scope and are
 tracked separately."* Its Non-Goals list names what was deferred:
 
@@ -4882,7 +4882,7 @@ argument.
 
 - `docs/plans/2026-11-27-pydantic-ai-fleet-adoption.md` — the first audit,
   folded into this document on 2026-11-29.
-- `docs/plans/2026-10-03-eval-adapter-phase1.md` — the origin plan for the
+- `docs/plans/.archive/2026-10-03-eval-adapter-phase1.md` — the origin plan for the
   hand-rolled eval framework; its deferred Phases 2-5 are what pydantic-evals
   would deliver.
 - `docs/plans/2026-11-27-native-llm-routing-evaluation.md` — the routing

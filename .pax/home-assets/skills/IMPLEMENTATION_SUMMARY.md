@@ -100,7 +100,7 @@ ______________________________________________________________________
 
 ### Created WebSocket Abstraction Layer
 
-**Location:** `/Users/les/Projects/mcp-common/mcp_common/websocket/`
+**Location:** `~/Projects/mcp-common/mcp_common/websocket/`
 
 **Files Created:**
 
@@ -164,7 +164,7 @@ ______________________________________________________________________
 
 **Session-Buddy (Port 8765)** - ✅ Already Operational
 
-- Location: `/Users/les/Projects/session-buddy/session_buddy/realtime/websocket_server.py`
+- Location: `~/Projects/session-buddy/session_buddy/realtime/websocket_server.py`
 - RealTimeMetricsServer with skill metrics broadcasting
 - Integration with Prometheus and Grafana
 - Quality Score: 89/100 (Enterprise-Grade)
@@ -172,22 +172,22 @@ ______________________________________________________________________
 
 **Mahavishnu (Port 8690)** - ✅ Complete
 
-- Location: `/Users/les/Projects/mahavishnu/mahavishnu/websocket/`
+- Location: `~/Projects/mahavishnu/mahavishnu/websocket/`
 - MahavishnuWebSocketServer with workflow orchestration events
 - Channels: workflow:{id}, pool:{id}, worker:{id}, global
 - Broadcast methods: workflow_started, stage_completed, worker_status_changed
-- Integration example: `/Users/les/Projects/mahavishnu/examples/websocket_integration.py`
+- Integration example: `~/Projects/mahavishnu/examples/websocket_integration.py`
 
 **Akosha (Port 8692)** - ✅ Complete
 
-- Location: `/Users/les/Projects/akosha/akosha/websocket/`
+- Location: `~/Projects/akosha/akosha/websocket/`
 - AkoshaWebSocketServer with pattern detection and analytics
 - Channels: patterns:{category}, anomalies, insights, metrics
 - Broadcast methods: pattern_detected, anomaly_detected, insight_generated, aggregation_completed
 
 **Crackerjack (Port 8686)** - ✅ Complete
 
-- Location: `/Users/les/Projects/crackerjack/crackerjack/websocket/`
+- Location: `~/Projects/crackerjack/crackerjack/websocket/`
 - CrackerjackWebSocketServer with test execution and quality monitoring
 - Channels: test:{run_id}, quality:{project}, coverage, global
 - Broadcast methods: test_started, test_completed, test_failed, quality_gate_checked, coverage_updated
@@ -257,7 +257,7 @@ ______________________________________________________________________
 
 **Excalidraw-MCP (Port 3042)** - ✅ Complete
 
-- Location: `/Users/les/Projects/excalidraw-mcp/excalidraw_mcp/websocket/server.py`
+- Location: `~/Projects/excalidraw-mcp/excalidraw_mcp/websocket/server.py`
 - ExcalidrawWebSocketServer with real-time diagram collaboration
 - Channels: diagrams:{id}, cursors, elements, global
 - Broadcast methods: diagram_created, cursor_moved, element_updated, user_joined
@@ -265,7 +265,7 @@ ______________________________________________________________________
 
 **Fastblocks (Port 8684)** - ✅ Complete
 
-- Location: `/Users/les/Projects/fastblocks/fastblocks/websocket/server.py`
+- Location: `~/Projects/fastblocks/fastblocks/websocket/server.py`
 - FastblocksWebSocketServer with UI update streams
 - Channels: blocks:{id}, components, routing, global
 - Broadcast methods: block_updated, component_rendered, route_changed
@@ -333,7 +333,7 @@ ______________________________________________________________________
 ### Skills Tooling (Complete)
 
 ```
-/Users/les/.agents/skills/
+~/.agents/skills/
 ├── skill_parser/           ✓ Phase 1
 ├── skill_finder/           ✓ Phase 2
 ├── skill_map/              ✓ Phase 3
@@ -345,7 +345,7 @@ ______________________________________________________________________
 ### WebSocket Infrastructure (Phase 1 Complete)
 
 ```
-/Users/les/Projects/mcp-common/mcp_common/websocket/
+~/Projects/mcp-common/mcp_common/websocket/
 ├── __init__.py            ✓ Package exports
 ├── protocol.py             ✓ Message protocol, event types
 ├── server.py               ✓ Base WebSocket server class
@@ -426,7 +426,7 @@ ______________________________________________________________________
 ### Run All Skill Tooling Tests
 
 ```bash
-cd /Users/les/.agents/skills/tools
+cd ~/.agents/skills/tools
 pytest tests/ -v
 
 # Results: 59/59 passing (100%)
@@ -435,7 +435,7 @@ pytest tests/ -v
 ### Pre-commit Hook Installation
 
 ```bash
-cd /Users/les/.agents/skills
+cd ~/.agents/skills
 pip install pre-commit
 pre-commit install
 ```

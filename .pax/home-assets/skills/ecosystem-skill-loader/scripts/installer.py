@@ -911,7 +911,7 @@ class SkillInstaller:
 
     Example::
 
-        installer = SkillInstaller(cwd=Path("/Users/les/my-project"))
+        installer = SkillInstaller(cwd=Path.home() / "my-project")
         result = installer.install(
             query="search akosha for code patterns",
             skills=federated_skills,

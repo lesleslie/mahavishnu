@@ -64,7 +64,7 @@ Retirement is a fleet-wide scrub plus an archive, not just `git rm`. Work in thi
 
    ```yaml
    <name>:
-     archive_path: /Users/les/Projects/ARCHIVED/<name>/
+     archive_path: ~/Projects/ARCHIVED/<name>/
      archived_on: "YYYY-MM-DD"
      exclusion_reason: "<why retired>"
    ```

@@ -173,7 +173,7 @@ Every row is a file git would push.
 | `docs/feature-tracking/scapy-mcp-enrichment.md` | 1 | The product's feature wiring state, with an operator-specific absolute path |
 | `docs/adr/0016-multi-agent-review.md` | 1 | The multi-agent review of the design record |
 | `docs/decisions/mcp-backend-wiring-discipline.md` | 1 | A fleet rule that uses the product as its worked example |
-| `docs/plans/2026-11-22-fleet-registry-consolidation.md` | 4 | **Enumerates the whole private set**: a visibility table, a checklist, and a shell command |
+| `docs/plans/.archive/2026-11-22-fleet-registry-consolidation.md` | 4 | **Enumerates the whole private set**: a visibility table, a checklist, and a shell command |
 | `docs/plans/2026-11-22-pytest-otel-integration.md` | 1 | One incidental mention |
 | `docs/archive-index.md` | 1 | Generated index; rows pointing at the product's gitignored local copies |
 | `docs/plans/PLAN_INDEX.md` | 0 | Generated index; rows for the four documents, no private names |

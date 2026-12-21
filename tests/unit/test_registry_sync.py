@@ -149,13 +149,10 @@ class TestRegistryIntegrity:
 class TestMigrationOutcome:
     """Post-migration invariants on the canonical manifest."""
 
-    def test_entry_count_is_thirty_seven(self) -> None:
-        # Bumped 36 → 37 when dhara was added to the canonical manifest (see
-        # settings/ecosystem.yaml). Renamed the test method in lockstep.
-        # Bumped 35 → 36 when a private GitLab repo was added to the
-        # canonical manifest with a publish block (see
-        # settings/ecosystem.yaml). Renamed the test method in lockstep.
-        assert len(_repos(ECOSYSTEM_PATH)) == 37, (
+    def test_entry_count_is_thirty_six(self) -> None:
+        # Bumped 36 → 37 when dhara was added to the canonical manifest, then
+        # back to 36 when cmux-mcp was retired on 2026-12-21.
+        assert len(_repos(ECOSYSTEM_PATH)) == 36, (
             "update pinned count to match current canonical manifest"
         )
 

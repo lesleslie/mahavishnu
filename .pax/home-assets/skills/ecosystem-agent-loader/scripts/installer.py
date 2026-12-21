@@ -1082,7 +1082,7 @@ class AgentInstaller:
 
     Example::
 
-        installer = AgentInstaller(cwd=Path("/Users/les/my-project"))
+        installer = AgentInstaller(cwd=Path.home() / "my-project")
         result = installer.install(
             query="dispatch a storage specialist",
             agents=federated_agents,

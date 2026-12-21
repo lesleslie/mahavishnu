@@ -392,6 +392,93 @@ requirements:
   - id: REQ-CX-005
     title: "No redundant bool cast in repository_surface"
     origin_plan: docs/plans/.archive/2026-11-07-pyscn-complexity-refactor.md
+  - id: REQ-EVAL-001
+    title: "Oneiric adapter discovery for eval extension points"
+    origin_plan: docs/plans/.archive/2026-10-03-eval-adapter-phase1.md
+  - id: REQ-EVAL-002
+    title: "EvalEngine primitive (Dataset, Scorer, Storage, ModelBackend ABCs/Protocols)"
+    origin_plan: docs/plans/.archive/2026-10-03-eval-adapter-phase1.md
+  - id: REQ-EVAL-003
+    title: "EvalEngine orchestration (composes extension points, returns EvalRunResult)"
+    origin_plan: docs/plans/.archive/2026-10-03-eval-adapter-phase1.md
+  - id: REQ-EVAL-004
+    title: "EvalPool as BasePool subclass with single virtual worker (discoverable; MCP tool bypasses in Phase 1)"
+    origin_plan: docs/plans/.archive/2026-10-03-eval-adapter-phase1.md
+  - id: REQ-EVAL-005
+    title: "MCP tool surface (eval_register_dataset, eval_run_suite, eval_get_run) via a profile-gated tools module"
+    origin_plan: docs/plans/.archive/2026-10-03-eval-adapter-phase1.md
+  - id: REQ-EVAL-006
+    title: "Settings via nested EvalSettings field on MahavishnuSettings; env var MAHAVISHNU_EVAL__*"
+    origin_plan: docs/plans/.archive/2026-10-03-eval-adapter-phase1.md
+  - id: REQ-EVAL-007
+    title: "Dogfood golden set of 20-30 Mahavishnu-specific cases"
+    origin_plan: docs/plans/.archive/2026-10-03-eval-adapter-phase1.md
+  - id: REQ-EVAL-008
+    title: "Phase 1 wire-up (e2e tests, health feed, audit_orphans, plan promotion)"
+    origin_plan: docs/plans/.archive/2026-10-03-eval-adapter-phase1.md
+  - id: REQ-EVAL-009
+    title: "MarkdownReportWriter for human-readable run reports"
+    origin_plan: docs/plans/.archive/2026-10-03-eval-adapter-phase1.md
+  - id: REQ-EVAL-010
+    title: "CLI entry point `mahavishnu eval run-suite` for programmatic use without MCP"
+    origin_plan: docs/plans/.archive/2026-10-03-eval-adapter-phase1.md
+  - id: REQ-EVAL-011
+    title: "OTel child-span attribute cardinality bound (eval.* is a fixed schema, not a free-form keyspace)"
+    origin_plan: docs/plans/.archive/2026-10-03-eval-adapter-phase1.md
+  - id: REQ-FLEETREG-001
+    title: "Mahavishnu resolves exactly one repository manifest path"
+    origin_plan: docs/plans/.archive/2026-11-22-fleet-registry-consolidation.md
+  - id: REQ-FLEETREG-004
+    title: "Proprietary and soon-private components are excluded from published registry output"
+    origin_plan: docs/plans/.archive/2026-11-22-fleet-registry-consolidation.md
+  - id: REQ-MVLEAK-001
+    title: "No tracked file in the repository contains an absolute home path"
+    origin_plan: docs/plans/.archive/2026-11-23-mahavishnu-absolute-path-scrub.md
+  - id: REQ-MVLEAK-002
+    title: "The guard scans the whole tracked tree, not a named list of documents"
+    origin_plan: docs/plans/.archive/2026-11-23-mahavishnu-absolute-path-scrub.md
+  - id: REQ-MVLEAK-003
+    title: "The guard detects the encoded forms of an absolute home path"
+    origin_plan: docs/plans/.archive/2026-11-23-mahavishnu-absolute-path-scrub.md
+  - id: REQ-DOCDRIFT-001
+    title: "Bifrost's tracked template carries the same model policy as the live seed"
+    origin_plan: docs/plans/.archive/2026-11-29-doc-contradiction-remediation.md
+  - id: REQ-DOCDRIFT-002
+    title: "No runbook sends an operator to a port the service does not own"
+    origin_plan: docs/plans/.archive/2026-11-29-doc-contradiction-remediation.md
+  - id: REQ-DOCDRIFT-003
+    title: "Every documented crackerjack invocation is a valid, non-publishing form"
+    origin_plan: docs/plans/.archive/2026-11-29-doc-contradiction-remediation.md
+  - id: REQ-DOCDRIFT-004
+    title: "The name-prefix guard exempts exactly the shared-baseline set"
+    origin_plan: docs/plans/.archive/2026-11-29-doc-contradiction-remediation.md
+  - id: REQ-DOCDRIFT-005
+    title: "The fleet's discover_tools contract is stated once, with the divergence dated"
+    origin_plan: docs/plans/.archive/2026-11-29-doc-contradiction-remediation.md
+  - id: REQ-DOCDRIFT-006
+    title: "The root documents name no deleted, renamed or moved surface"
+    origin_plan: docs/plans/.archive/2026-11-29-doc-contradiction-remediation.md
+  - id: REQ-DOCDRIFT-007
+    title: "No document labels an unbound service as deployed or production-ready"
+    origin_plan: docs/plans/.archive/2026-11-29-doc-contradiction-remediation.md
+  - id: REQ-DOCDRIFT-008
+    title: "A plan's lifecycle status matches the artifacts it claims"
+    origin_plan: docs/plans/.archive/2026-11-29-doc-contradiction-remediation.md
+  - id: REQ-DOCDRIFT-009
+    title: "Every decision file is indexed, and each contested rule has one owner"
+    origin_plan: docs/plans/.archive/2026-11-29-doc-contradiction-remediation.md
+  - id: REQ-DOCDRIFT-010
+    title: "Every merge-gate invocation in the corpus equals the code's constant"
+    origin_plan: docs/plans/.archive/2026-11-29-doc-contradiction-remediation.md
+  - id: REQ-DOCDRIFT-011
+    title: "Every live-document citation resolves in a fresh checkout"
+    origin_plan: docs/plans/.archive/2026-11-29-doc-contradiction-remediation.md
+  - id: REQ-DOCDRIFT-012
+    title: "The tracked plan and execution indexes are machine-independent"
+    origin_plan: docs/plans/.archive/2026-11-29-doc-contradiction-remediation.md
+  - id: REQ-DOCDRIFT-013
+    title: "No live plan carries Bifrost work the gateway's retirement made moot"
+    origin_plan: docs/plans/.archive/2026-11-29-doc-contradiction-remediation.md
 ---
 
 # Archived requirements registry — declarations carried forward from retired plans

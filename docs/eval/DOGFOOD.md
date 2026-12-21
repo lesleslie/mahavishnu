@@ -138,4 +138,4 @@ charges, so the budget cap is the thing that keeps a loop of
 | Report writer | `mahavishnu/core/eval/report.py` |
 | CLI | `mahavishnu/cli/eval_cli.py` |
 | MCP tools | `mahavishnu/mcp/tools/eval_tools.py` |
-| Plan | `docs/plans/2026-10-03-eval-adapter-phase1.md` |
+| Plan | `docs/plans/.archive/2026-10-03-eval-adapter-phase1.md` |

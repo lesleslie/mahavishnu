@@ -468,7 +468,7 @@ description: : invalid yaml [[[
 
 def test_parse_all_skills_real_data():
     """Test parsing all 24 real skills."""
-    skills_dir = Path('/Users/les/.claude/skills')
+    skills_dir = Path('~/.claude/skills')
     skills = parse_all_skills(skills_dir)
 
     # Should have exactly 24 skills
@@ -507,7 +507,7 @@ console = Console()
 @app.command()
 def parse(
     skills_dir: Path = typer.Argument(
-        default=Path('/Users/les/.claude/skills'),
+        default=Path('~/.claude/skills'),
         help='Directory containing skill files'
     ),
     output: Path = typer.Option(
@@ -582,10 +582,10 @@ Phase 1 is complete when:
 **Implementation Date:** 2025-02-10
 **Files Created:**
 
-- `/Users/les/.claude/skills/tools/skill_parser/__init__.py`
-- `/Users/les/.claude/skills/tools/skill_parser/parser.py`
-- `/Users/les/.claude/skills/tools/cli.py`
-- `/Users/les/.claude/skills/tools/tests/test_skill_parser.py`
+- `~/.claude/skills/tools/skill_parser/__init__.py`
+- `~/.claude/skills/tools/skill_parser/parser.py`
+- `~/.claude/skills/tools/cli.py`
+- `~/.claude/skills/tools/tests/test_skill_parser.py`
 
 **Key Features Implemented:**
 

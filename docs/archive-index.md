@@ -35,11 +35,11 @@ changing what git stores.
 
 ## What is here
 
-- **462** archived documents across **7** archive
+- **466** archived documents across **7** archive
   directories.
-- **303** of them are archived **plans**, which are the
+- **307** of them are archived **plans**, which are the
   documents the archive policy governs (`docs/plans/.archive/`).
-- **328** carry a closed status (`shipped`, `complete` or
+- **332** carry a closed status (`shipped`, `complete` or
   `superseded`) — their work is finished, and they are the documents
   worth re-assessing when a feature is revived.
 - **64** carry no `date` in their frontmatter.
@@ -68,11 +68,11 @@ not prescribe what to do about any individual document.
 scan scope is the live stores, and `.archive/` is skipped — so the
 numbers below come from this generator's own pass over the archive.
 
-Scope: the 303 archived plans in `docs/plans/.archive/`.
+Scope: the 307 archived plans in `docs/plans/.archive/`.
 
 | Condition | Count |
 |---|---|
-| Archived with `status: shipped` | 272 |
+| Archived with `status: shipped` | 276 |
 | Archived with a different status | 31 |
 | ...of which `draft` | 23 |
 | Archived with no `status` field | 0 |
@@ -326,6 +326,7 @@ where the current truth lives.
 | 2026-09-27 | shipped | implementation | plan | shared-oneiric-substrate | Phase E2: Per-Component Adoption of Settings Substrate — Implementation Plan — `plans/.archive/2026-09-27-shared-bodai-substrate-phase-e2.md` |
 | 2026-09-29 | shipped | implementation | plan | bodai-task-system-v1 | Bodai Task System Implementation Plan — `plans/.archive/2026-09-29-task-system.md` |
 | 2026-10-02 | shipped | implementation | plan | bodai-task-system-v1-1 | Bodai Task System v1.1 Implementation Plan — `plans/.archive/2026-10-02-bodai-task-system-v1.1.md` |
+| 2026-10-03 | shipped | implementation | plan | model-evaluation | Model Evaluation — Phase 1 Implementation Plan — `plans/.archive/2026-10-03-eval-adapter-phase1.md` |
 | 2026-10-03 | shipped | implementation | plan | trunk-based-agent-review | Trunk-Based Agent-Reviewed Dev Workflow Implementation Plan — `plans/.archive/2026-10-03-trunk-based-agent-review.md` |
 | 2026-10-04 | shipped | superseded | plan | session-buddy-lifespan-publisher-inline | Plan: Inline BodaiEventsPublisher install into session_lifecycle; delete \_lifespan_with_dhara_cleanup → superseded by `docs/plans/.archive/2026-10-15-session-buddy-wrapper-cleanup.md` — `plans/.archive/2026-10-04-session-buddy-lifespan-publisher-inline.md` |
 | 2026-10-09 | shipped | implementation | plan | mcp-design | Bodai MCP Search Infrastructure Fix — akosha / crackerjack / session-buddy — `plans/.archive/2026-10-09-bodai-search-infrastructure-fix.md` |
@@ -376,11 +377,14 @@ where the current truth lives.
 | 2026-11-21 | shipped | implementation | plan | fleet-session-status | Fleet SessionStart Status Banners — Implementation Plan — `plans/.archive/2026-11-21-fleet-session-start-status-banners.md` |
 | 2026-11-21 | shipped | implementation | plan | worktree-prune | Prune sweep recognises squash-merged branches and every worktree git knows about — `plans/.archive/2026-11-21-prune-squash-merged-detection.md` |
 | 2026-11-21 | shipped | canonical | plan | redis-stream-consumer-groups | Task-orphan sweeper group hygiene — reclaim, prune, honest health — `plans/.archive/2026-11-21-task-orphan-sweeper-group-hygiene.md` |
+| 2026-11-22 | shipped | implementation | plan | fleet-registry-consolidation | Fleet Registry Consolidation — retire Mahavishnu repos.yaml, split bodai's component registry — `plans/.archive/2026-11-22-fleet-registry-consolidation.md` |
 | 2026-11-22 | shipped | implementation | plan | mcp-design | Pool health reports the canonical aggregate — pool_health and /health must agree — `plans/.archive/2026-11-22-pool-health-aggregate-parity.md` |
 | 2026-11-22 | shipped | implementation | plan | private-repo-leak-scrub | Private Repository Leak Scrub — keep proprietary names out of published artifacts — `plans/.archive/2026-11-22-private-repo-leak-scrub.md` |
 | 2026-11-23 | shipped | implementation | plan | absolute-path-scrub | Absolute Path Scrub — no tracked file in a public repository names an absolute home path — `plans/.archive/2026-11-23-absolute-path-scrub.md` |
 | 2026-11-23 | shipped | implementation | plan | execution-index | Execution Index Implementation Plan — `plans/.archive/2026-11-23-execution-index.md` |
+| 2026-11-23 | shipped | implementation | plan | mahavishnu-absolute-path-scrub | Mahavishnu absolute-path scrub — no tracked file names an absolute home path — `plans/.archive/2026-11-23-mahavishnu-absolute-path-scrub.md` |
 | 2026-11-28 | shipped | implementation | plan | slash-command-consolidation | Slash Command Consolidation — Three-Way Split Across the Bodai Core Six — `plans/.archive/2026-11-28-slash-command-consolidation.md` |
+| 2026-11-29 | shipped | canonical | plan | doc-contradiction-remediation | Make the corpus true: remediate the 259 findings of the 2026-11-28 contradiction audit — `plans/.archive/2026-11-29-doc-contradiction-remediation.md` |
 | 2026-11-30 | shipped | implementation | plan | execution-index | Execution Index — consumable surface, callable surface, and corpus scope — `plans/.archive/2026-11-30-execution-index-consumable-surface.md` |
 | 2026-11-30 | shipped | implementation | plan | pool-routing | Size-Aware Pool Selector — `plans/.archive/2026-11-30-size-aware-pool-selector.md` |
 | 2026-12-01 | shipped | implementation | plan | content-quality | Gather The Documents; Let A Human Label Them — `plans/.archive/2026-12-01-corpus-candidate-harvest.md` |

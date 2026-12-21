@@ -284,6 +284,6 @@ After spawning pool:
 
 ## Related Documentation
 
-- Pool Architecture (`docs/POOL_ARCHITECTURE.md`) - Complete architecture guide
-- Migration Guide (`docs/POOL_MIGRATION.md`) - From WorkerManager to pools
-- MCP Tools Spec (`docs/MCP_TOOLS_SPECIFICATION.md`) - Pool MCP tool reference
+- Pool Architecture (`docs/pools/POOL_ARCHITECTURE.md`) - Complete architecture guide
+- Migration Guide (`docs/pools/POOL_MIGRATION.md`) - From WorkerManager to pools
+- MCP Tools Spec (`docs/mcp/MCP_TOOLS_SPECIFICATION.md`) - Pool MCP tool reference

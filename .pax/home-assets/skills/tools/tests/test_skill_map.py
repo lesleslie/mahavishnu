@@ -318,7 +318,7 @@ class TestRealSkillsData:
     @pytest.fixture
     def real_graph(self) -> SkillGraph:
         """Build graph from real skills."""
-        skills_dir = Path("/Users/les/.agents/skills")
+        skills_dir = Path.home() / ".agents/skills"
         skills = parse_all_skills(skills_dir)
         build_reverse_references(skills)
         return build_graph(skills)
