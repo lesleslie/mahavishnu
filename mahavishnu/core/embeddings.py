@@ -17,8 +17,13 @@ This shim:
 - Re-exports ``cosine_similarity``, ``euclidean_distance``, the error
   classes, and the Pydantic models unchanged
 - Replaces ``EmbeddingService.embed`` with a oneiric-backed
-  implementation that uses the 4-backend probe chain
-  (llama_cpp → minimax → model2vec → mock)
+  implementation wired to Mahavishnu's layered ``EmbeddingConfig``:
+  when an OpenAI credential is configured it drives oneiric's shared
+  ``OpenAIEmbeddingAdapter`` with the fleet model and width
+  (``text-embedding-3-large`` at 1024 dimensions); otherwise it runs
+  oneiric's probe chain with non-fleet legs disabled and the configured
+  width as the mock fallback dimension (a probed leg whose width differs
+  from the fleet width is rejected in favour of the mock fallback)
 
 Future work: remove the provider enum, drop the explicit ``--provider``
 CLI flag, and prune the now-unreachable provider classes
@@ -31,15 +36,22 @@ from __future__ import annotations
 
 from enum import StrEnum
 import logging
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
-from oneiric.adapters.observability.embedding_settings import (
-    EmbeddingSettings as _OneiricEmbeddingSettings,
-)
+from oneiric.adapters.embedding.openai import OpenAIEmbeddingAdapter
 from oneiric.adapters.observability.embeddings import (
     EmbeddingService as _OneiricEmbeddingService,
 )
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+
+    from oneiric.adapters.observability.embedding_settings import (
+        EmbeddingSettings as _OneiricEmbeddingSettings,
+    )
+
+    from mahavishnu.core.embeddings_oneiric import EmbeddingConfig
 
 logger = logging.getLogger(__name__)
 
@@ -139,8 +151,9 @@ class EmbeddingService(_OneiricEmbeddingService):
     The original constructor accepted ``provider=``, ``model_name=``,
     ``auto_fallback=``, and ``circuit_breaker_config=`` for explicit
     provider selection. Those kwargs are now retained for API
-    compatibility but ignored — the active backend is selected by
-    oneiric's probe chain at ``initialize()`` time.
+    compatibility but ignored — the active backend is resolved from
+    Mahavishnu's layered ``EmbeddingConfig`` (or oneiric's probe chain
+    when no OpenAI credential is configured) at ``initialize()`` time.
 
     The ``embed()`` method continues to return an ``EmbeddingResult``
     envelope so legacy callers don't need to change.
@@ -152,48 +165,140 @@ class EmbeddingService(_OneiricEmbeddingService):
         model_name: str | None = None,
         auto_fallback: bool = True,
         circuit_breaker_config: dict[str, Any] | None = None,
+        config: EmbeddingConfig | None = None,
+        settings: _OneiricEmbeddingSettings | None = None,
     ) -> None:
-        # The new chain always tries the most-preferred leg first; we
-        # accept ``provider`` for backward compatibility but it has no
-        # effect on backend selection. Settings stay at defaults.
-        settings = _OneiricEmbeddingSettings()
+        # Resolve the fleet configuration lazily to keep the
+        # embeddings <-> embeddings_oneiric import acyclic.
+        if config is None:
+            from mahavishnu.core.embeddings_oneiric import get_embedding_config
+
+            config = get_embedding_config()
+        self._config = config
+        if settings is None:
+            settings = config.to_oneiric_settings()
         super().__init__(settings=settings, model_name=model_name)
         # Auto-initialize lazily on first call.
         self._initialized: bool = False
+        self._openai_adapter: OpenAIEmbeddingAdapter | None = None
         # Stash ignored kwargs for callers reading the instance after
         # construction (debugging aid).
         self._legacy_provider = provider
         self._legacy_circuit_breaker_config = circuit_breaker_config
         self._legacy_auto_fallback = auto_fallback
 
+    async def initialize(self) -> None:
+        """Initialize the backend from the resolved fleet configuration.
+
+        With an OpenAI credential configured, the shared oneiric
+        ``OpenAIEmbeddingAdapter`` is configured with the fleet model,
+        width and batch size. Its ``init()`` is deliberately not called:
+        oneiric's implementation issues a paid ``"initialization test"``
+        embedding request, while ``embed_texts`` creates the client
+        lazily via ``_ensure_client``. Otherwise oneiric's probe chain
+        runs with the configured width as its fallback dimension; a
+        probed leg whose width differs from the fleet width is rejected
+        in favour of the mock fallback at the configured width.
+        """
+        if self._initialized or self._openai_adapter is not None:
+            await self.cleanup()
+        if self._config.openai_api_key:
+            self._openai_adapter = OpenAIEmbeddingAdapter(
+                self._config.to_openai_settings()
+            )
+            self._backend = "openai"
+            self._backend_dim = self._config.dimensions
+        else:
+            await super().initialize()
+            if self.dimension() != self._config.dimensions:
+                logger.warning(
+                    "Probed embedding backend %s returned width %s, expected %s; "
+                    "falling back to mock",
+                    self.backend_name(),
+                    self.dimension(),
+                    self._config.dimensions,
+                )
+                # Keep the mock generator at the fleet width even when
+                # caller-supplied settings carried a different value.
+                self._settings.mock_dimension = self._config.dimensions
+                self._backend = "mock"
+                self._backend_dim = self._config.dimensions
+        self._initialized = True
+        logger.info(
+            "Embedding backend resolved: %s (dimension=%s)",
+            self.backend_name(),
+            self.dimension(),
+        )
+
+    async def cleanup(self) -> None:
+        """Release the shared OpenAI client and reset initialization state."""
+        adapter = self._openai_adapter
+        if adapter is not None:
+            await adapter.cleanup()
+        self._openai_adapter = None
+        self._model2vec_model = None
+        self._initialized = False
+        self._backend = "uninitialized"
+        self._backend_dim = None
+
     async def _ensure_initialized(self) -> None:
         if not self._initialized:
             await self.initialize()
-            self._initialized = True
+
+    async def encode(self, text: str) -> np.ndarray:
+        """Encode one text via the active backend."""
+        vectors = await self.encode_batch([text])
+        return vectors[0]
+
+    async def encode_batch(self, texts: Sequence[str]) -> list[np.ndarray]:
+        """Encode a batch via the shared OpenAI client or probe chain."""
+        await self._ensure_initialized()
+        adapter = self._openai_adapter
+        if adapter is not None:
+            batch = await adapter.embed_texts(list(texts))
+            return [
+                np.asarray(item.embedding, dtype=np.float32) for item in batch.results
+            ]
+        return await super().encode_batch(texts)
 
     async def embed(
         self,
         texts: list[str],
         **_kwargs: Any,
     ) -> EmbeddingResult:
-        """Embed a batch of texts via the oneiric chain.
+        """Embed a batch of texts via the configured oneiric client.
 
         Returns an ``EmbeddingResult`` for backward compatibility. The
         ``provider`` and ``model`` fields are filled from the active
         backend (``self.backend_name()``) since the chain no longer
-        has a single configured provider.
+        has a single configured provider; with the shared OpenAI client
+        active they report ``openai`` and the configured fleet model.
         """
-        await self._ensure_initialized()
         try:
+            await self._ensure_initialized()
             vectors = await self.encode_batch(list(texts))
         except (RuntimeError, OSError, ValueError) as exc:
             raise EmbeddingServiceError(str(exc)) from exc
         embeddings = [v.tolist() for v in vectors]
+        dimension = len(embeddings[0]) if embeddings else self.dimension()
+        if embeddings and dimension != self._config.dimensions:
+            logger.warning(
+                "Embedding width mismatch: expected %s, got %s",
+                self._config.dimensions,
+                dimension,
+            )
+            self._backend_dim = dimension
+        if self._openai_adapter is not None:
+            provider: str = "openai"
+            model = self._config.model
+        else:
+            provider = self.backend_name()
+            model = self.backend_name()
         return EmbeddingResult(
             embeddings=embeddings,
-            provider=self.backend_name(),
-            model=self.backend_name(),
-            dimension=self.dimension(),
+            provider=provider,
+            model=model,
+            dimension=dimension,
         )
 
     def get_available_providers(self) -> list[EmbeddingProvider]:

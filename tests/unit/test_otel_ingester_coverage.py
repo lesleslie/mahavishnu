@@ -3,11 +3,10 @@
 Covers all major paths in OTelIngester and friends, including:
 * Enums and Protocol
 * AkoshaEmbedder (sync encode wrapper, async _encode_async, batch async, check_available, close)
-* SentenceTransformersWrapper / FastEmbedWrapper (unavailable paths)
+* SentenceTransformersWrapper (unavailable path)
 * TextOnlyEmbedder
 * OtelIngester constructor paths and properties
 * _create_embedder across all backends
-* _map_to_fastembed_model
 * initialize (DuckDB + pgvector paths, fallback backends, turboquant init)
 * _initialize_pgvector (no DSN)
 * ingest_trace / ingest_batch (DuckDB + pgvector, validation, errors)
@@ -37,7 +36,6 @@ from mahavishnu.ingesters.otel_ingester import (
     AkoshaEmbedder,
     EmbeddingBackend,
     EmbeddingModel,
-    FastEmbedWrapper,
     OtelIngester,
     SentenceTransformersWrapper,
     StorageType,
@@ -126,7 +124,6 @@ class TestEnumsProtocol:
         assert {b.value for b in EmbeddingBackend} == {
             "akosha",
             "sentence_transformers",
-            "fastembed",
             "text_only",
         }
 
@@ -201,38 +198,6 @@ class TestSentenceTransformersWrapper:
         )
 
         wrapper = SentenceTransformersWrapper()
-        result = wrapper.encode("hello")
-        assert result == _fake_embedding()
-        assert wrapper.dimension == 384
-
-
-# ============== FastEmbedWrapper ==============
-
-
-class TestFastEmbedWrapper:
-    def test_raises_when_unavailable(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setattr(
-            "mahavishnu.ingesters.otel_ingester.FASTEMBED_AVAILABLE", False
-        )
-        with pytest.raises(ImportError, match="fastembed not available"):
-            FastEmbedWrapper()
-
-    def test_encode_and_dimension(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """When fastembed is available, encode() pulls the first result."""
-        fake_array = MagicMock()
-        fake_array.tolist.return_value = _fake_embedding()
-        fake_model = MagicMock()
-        fake_model.embed.return_value = iter([fake_array])
-
-        monkeypatch.setattr(
-            "mahavishnu.ingesters.otel_ingester.FASTEMBED_AVAILABLE", True
-        )
-        monkeypatch.setattr(
-            "mahavishnu.ingesters.otel_ingester.TextEmbedding",
-            MagicMock(return_value=fake_model),
-        )
-
-        wrapper = FastEmbedWrapper()
         result = wrapper.encode("hello")
         assert result == _fake_embedding()
         assert wrapper.dimension == 384
@@ -451,7 +416,7 @@ class TestOtelIngesterConstructor:
         assert ingester._embedding_cache == {}
 
 
-# ============== _create_embedder / _map_to_fastembed_model ==============
+# ============== _create_embedder ==============
 
 
 class TestCreateEmbedder:
@@ -476,33 +441,10 @@ class TestCreateEmbedder:
         with pytest.raises(ImportError, match="sentence-transformers is not available"):
             ingester._create_embedder()
 
-    def test_fastembed_unavailable(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setattr(
-            "mahavishnu.ingesters.otel_ingester.FASTEMBED_AVAILABLE", False
-        )
-        ingester = _make_ingester(preferred_backend="fastembed")
-        with pytest.raises(ImportError, match="fastembed is not available"):
-            ingester._create_embedder()
-
-    def test_fastembed_available(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        fake_model = MagicMock()
-        fake_array = MagicMock()
-        fake_array.tolist.return_value = _fake_embedding()
-        fake_model.embed.return_value = iter([fake_array])
-
-        monkeypatch.setattr(
-            "mahavishnu.ingesters.otel_ingester.FASTEMBED_AVAILABLE", True
-        )
-        monkeypatch.setattr(
-            "mahavishnu.ingesters.otel_ingester.TextEmbedding",
-            MagicMock(return_value=fake_model),
-        )
-
-        ingester = _make_ingester(
-            preferred_backend="fastembed", embedding_model="all-mpnet-base-v2"
-        )
-        embedder = ingester._create_embedder()
-        assert isinstance(embedder, FastEmbedWrapper)
+    def test_fastembed_backend_is_rejected(self) -> None:
+        """The removed fastembed backend is no longer a valid selection."""
+        with pytest.raises(ValueError):
+            _make_ingester(preferred_backend="fastembed")
 
     def test_sentence_transformers_available(
         self, monkeypatch: pytest.MonkeyPatch
@@ -523,27 +465,6 @@ class TestCreateEmbedder:
         ingester = _make_ingester(preferred_backend="sentence_transformers")
         embedder = ingester._create_embedder()
         assert isinstance(embedder, SentenceTransformersWrapper)
-
-
-class TestMapToFastEmbedModel:
-    def test_known_mappings(self) -> None:
-        ingester = _make_ingester()
-        assert (
-            ingester._map_to_fastembed_model("all-MiniLM-L6-v2")
-            == "BAAI/bge-small-en-v1.5"
-        )
-        assert (
-            ingester._map_to_fastembed_model("all-mpnet-base-v2")
-            == "BAAI/bge-base-en-v1.5"
-        )
-        assert (
-            ingester._map_to_fastembed_model("paraphrase-MiniLM-L6-v2")
-            == "BAAI/bge-small-en-v1.5"
-        )
-
-    def test_unknown_mapping(self) -> None:
-        ingester = _make_ingester()
-        assert ingester._map_to_fastembed_model("mystery") == "BAAI/bge-small-en-v1.5"
 
 
 # ============== initialize / _initialize_duckdb / _initialize_pgvector ==============

@@ -13,28 +13,31 @@ ______________________________________________________________________
 
 The embedding chain, its width and its model are being standardised across
 the Bodai fleet. The current position, and the work that reaches it, is in
-`mahavishnu/docs/plans/2026-11-19-fleet-standardisation.md`.
+`docs/plans/2026-11-19-fleet-standardisation.md`.
 
 Two facts matter for anything you do today:
 
 - **Mahavishnu resolves embeddings through Oneiric's `EmbeddingService`**
-  (`mahavishnu/core/embeddings_oneiric.py`). The chain is width-aware:
-  each leg declares the width of the vectors it produces, and only a leg
-  whose width matches the canonical dimension is eligible.
-- **The chain has no OpenAI leg yet**, so the backend that currently
-  answers is the deterministic mock at 384 dimensions. The fleet standard —
-  OpenAI's `text-embedding-3-large` reached through an OpenAI-compatible
-  endpoint — is what the plan installs.
+  (`mahavishnu/core/embeddings.py`, configured by
+  `mahavishnu/core/embeddings_oneiric.py`). The local `EmbeddingService`
+  wires Mahavishnu's layered `EmbeddingConfig` into Oneiric's settings.
+- **With an OpenAI credential configured**
+  (`MAHAVISHNU_EMBEDDINGS_OPENAI_API_KEY`), that configuration drives
+  Oneiric's shared `OpenAIEmbeddingAdapter` with the fleet model and
+  width: `text-embedding-3-large` at **1024 dimensions**. Without a
+  credential, the non-fleet probe legs are disabled and the deterministic
+  mock fallback runs at 1024 dimensions.
 
 ______________________________________________________________________
 
 ## There is no local model install path
 
-This repository has **no** `fastembed`, `sentence-transformers`,
-`onnxruntime` or Ollama dependency, and no code path that requires one.
-`fastembed` and `sentence_transformers` appear only as guarded optional
-imports in `mahavishnu/ingesters/otel_ingester.py`, where both fail with
-`ImportError` in a clean install.
+This repository has **no** `fastembed`, `onnxruntime` or Ollama
+dependency, and no code path that requires one. `sentence_transformers`
+appears only as a guarded optional import in
+`mahavishnu/ingesters/otel_ingester.py`, where it fails with `ImportError`
+in a clean install. The always-unavailable `fastembed` leg that used to
+live in the OTel ingester has been removed.
 
 Ollama is retired fleet-wide: `grep -rl ollama --include='*.py' mahavishnu/`
 returns nothing.
@@ -47,35 +50,49 @@ ______________________________________________________________________
 
 ## The provider the fleet standard uses
 
-When the chain reaches the standard, the provider is OpenAI's
-`text-embedding-3-large` over an OpenAI-compatible endpoint, at **1024
+The fleet standard is OpenAI's `text-embedding-3-large` at **1024
 dimensions — truncated from that model's native 3072, so the request
 carries `dimensions: 1024`** (the model and the width are both contract
 fields; see
-`mahavishnu/docs/plans/2026-11-19-fleet-standardisation.md` §1):
+`docs/plans/2026-11-19-fleet-standardisation.md` §1). The
+direct OpenAI leg is the live one; the retired Bifrost gateway is gone.
 
 | Leg | Endpoint | Credential |
 |---|---|---|
-| `openai_gateway` | the local Bifrost gateway (`http://127.0.0.1:8471/v1`) | `BIFROST_VIRTUAL_KEY`, sent as the `x-bf-vk` header |
-| `openai_direct` | `https://api.openai.com/v1` | `OPENAI_API_KEY` |
-
-Both legs ask for the same model, so a failover stays in the same vector
-space.
+| `openai_direct` | `https://api.openai.com/v1` | `MAHAVISHNU_EMBEDDINGS_OPENAI_API_KEY` |
 
 ______________________________________________________________________
 
 ## Configuration
 
-`EmbeddingConfig` (`mahavishnu/core/embeddings_oneiric.py`) carries
-`provider`, `model`, `openai_model` and `openai_api_key`. **None of them
-changes the chain** — `EmbeddingService(provider=...)` accepts them and
-ignores them, and the committed `embeddings:` block in
-`settings/mahavishnu.yaml` is not read by any code. The chain is
-configured by Oneiric's `embedding__*` substrate settings.
+`EmbeddingConfig` (`mahavishnu/core/embeddings_oneiric.py`) carries the
+fleet fields:
 
-The `otel_storage.embedding_model` and `otel_ingester.embedding_model`
-defaults are `all-MiniLM-L6-v2` at 384 dimensions. Those defaults name a
-model this repository cannot load; the fleet plan replaces them.
+- `model` — `text-embedding-3-large`
+- `dimensions` — `1024`
+- `openai_api_key` — optional credential
+- `batch_size` — `32`
+
+It is layered in order from model defaults, `settings/mahavishnu.yaml`,
+`settings/embeddings.yaml` (`embeddings:` section), `settings/local.yaml`,
+and `MAHAVISHNU_EMBEDDINGS_*` environment variables. Paths resolve from
+the repository, not the process working directory.
+
+These fields are live: `model`, `dimensions`, `batch_size` and
+`openai_api_key` map onto Oneiric's `OpenAIEmbeddingSettings`, and
+`dimensions` also sets the deterministic mock fallback width via
+Oneiric's `EmbeddingSettings.mock_dimension`. Non-fleet probe legs
+(`llama_cpp`, `minimax`, `model2vec`) are disabled by default so a
+no-credential fallback cannot return a non-1024 width; any probed leg
+whose width differs from the fleet width is rejected in favour of the
+mock fallback. The old dead fields `provider`, `openai_model` and
+`enable_cache` have been removed; `--provider` on the ingestion CLI is
+accepted for backward compatibility and ignored.
+
+The `otel_ingester.embedding_model` default in
+`settings/mahavishnu.yaml` is `all-MiniLM-L6-v2` at 384 dimensions.
+That default names a model this repository cannot load; the fleet plan
+replaces it.
 
 ______________________________________________________________________
 

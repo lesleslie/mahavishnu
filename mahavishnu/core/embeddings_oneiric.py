@@ -4,8 +4,17 @@ This module provides Oneiric-compatible embeddings configuration,
 following the Oneiric layered loading pattern:
 1. Default values in Pydantic models
 2. settings/mahavishnu.yaml (committed)
-3. settings/local.yaml (gitignored, local dev)
-4. Environment variables MAHAVISHNU_{FIELD}
+3. settings/embeddings.yaml (committed)
+4. settings/local.yaml (gitignored, local dev)
+5. Environment variables MAHAVISHNU_{FIELD}
+
+The resolved :class:`EmbeddingConfig` is wired into the oneiric
+embedding client settings: the fleet model, width and credential map
+onto ``oneiric.adapters.embedding.openai.OpenAIEmbeddingSettings``, and
+the width also sizes the deterministic mock fallback via
+``oneiric.adapters.observability.embedding_settings.EmbeddingSettings``
+(non-fleet probe legs are disabled by default so the fallback always
+matches the fleet index width).
 
 Usage:
     from mahavishnu.core.embeddings_oneiric import (
@@ -14,7 +23,7 @@ Usage:
     )
 
     # Use with Oneiric auto-loading
-    config = EmbeddingConfig()  # Loads from env/file/defaults
+    config = EmbeddingConfig.load()  # Loads from file/env/defaults
     embeddings = await get_embeddings_with_oneiric(["text1", "text2"], config)
 """
 
@@ -24,8 +33,12 @@ import os
 from pathlib import Path
 from typing import Any
 
+from oneiric.adapters.embedding.openai import OpenAIEmbeddingSettings
+from oneiric.adapters.observability.embedding_settings import (
+    EmbeddingSettings as _OneiricEmbeddingSettings,
+)
 from oneiric.core.logging import get_logger
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, Field, SecretStr
 import yaml
 
 from mahavishnu.core.embeddings import (
@@ -35,47 +48,46 @@ from mahavishnu.core.embeddings import (
 
 logger = get_logger(__name__)
 
+_FLEET_MODEL = "text-embedding-3-large"
+_FLEET_DIMENSIONS = 1024
+_MAX_DIMENSIONS = 3072
 
-def _provider_value(provider: EmbeddingProvider | str) -> str:
-    """Return the string value of an embedding provider.
 
-    ``EmbeddingConfig.model_config`` sets ``use_enum_values=True``, so a
-    provider loaded from YAML is already a plain string while the default
-    field value can be the enum member.
-    """
-    return provider.value if isinstance(provider, EmbeddingProvider) else str(provider)
+def _default_settings_dir() -> Path:
+    """Resolve the repository ``settings/`` directory from this package."""
+    return Path(__file__).resolve().parents[2] / "settings"
 
 
 class EmbeddingConfig(BaseModel):
-    """Embedding configuration following Oneiric patterns.
+    """Fleet embedding configuration following Oneiric patterns.
 
     Loaded in order:
     1. Default values (in this model)
     2. settings/mahavishnu.yaml (git-tracked)
-    3. settings/local.yaml (git-ignored)
-    4. Environment variables: MAHAVISHNU_EMBEDDINGS_*
+    3. settings/embeddings.yaml (git-tracked)
+    4. settings/local.yaml (git-ignored)
+    5. Environment variables: MAHAVISHNU_EMBEDDINGS_*
     """
 
-    # Provider selection
-    provider: EmbeddingProvider = Field(
-        default=EmbeddingProvider.FASTEMBED,
-        description="Embedding provider to use",
-    )
-
-    # Model configuration
+    # Fleet model configuration
     model: str = Field(
-        default="BAAI/bge-small-en-v1.5",
-        description="Model name (provider-specific)",
+        default=_FLEET_MODEL,
+        description="Fleet embedding model (text-embedding-3-large)",
+    )
+    dimensions: int = Field(
+        default=_FLEET_DIMENSIONS,
+        ge=1,
+        le=_MAX_DIMENSIONS,
+        description=(
+            "Fleet index width; sent as `dimensions` on the OpenAI leg "
+            "and used as the probe-chain fallback width"
+        ),
     )
 
-    # OpenAI configuration (if provider is OPENAI)
+    # OpenAI credential for the fleet embedding leg
     openai_api_key: str | None = Field(
         default=None,
-        description="OpenAI API key (overrides OPENAI_API_KEY env var)",
-    )
-    openai_model: str = Field(
-        default="text-embedding-3-large",
-        description="OpenAI embedding model",
+        description="OpenAI API key (from MAHAVISHNU_EMBEDDINGS_OPENAI_API_KEY)",
     )
 
     # Performance settings
@@ -86,28 +98,30 @@ class EmbeddingConfig(BaseModel):
         description="Batch size for embedding generation",
     )
 
-    enable_cache: bool = Field(
-        default=True,
-        description="Enable embedding cache (reduces API calls)",
-    )
-
-    model_config = ConfigDict(use_enum_values=True)
-
     @classmethod
-    def _read_yaml_section(cls, path: Path) -> dict[str, Any]:
+    def _read_yaml_section(
+        cls, path: Path, *, allow_flat: bool = True
+    ) -> dict[str, Any]:
         """Read the declared embedding fields from a YAML file.
 
         The canonical files nest their settings under an ``embeddings:``
         key (``settings/embeddings.yaml`` and the old ``mahavishnu.yaml``
         block); a flat top-level file is still accepted for callers that
-        pass a small standalone file. Keys the model does not declare are
-        ignored so the loader stays fail-soft on YAML drift.
+        pass a small standalone file (``allow_flat``). Layered settings
+        loading sets ``allow_flat=False`` so unrelated top-level keys in
+        multi-section files cannot leak into the embedding config. Keys
+        the model does not declare are ignored so the loader stays
+        fail-soft on YAML drift.
         """
         with path.open() as f:
             data = yaml.safe_load(f) or {}
         if not isinstance(data, dict):
             return {}
-        section = data.get("embeddings", data)
+        section = data.get("embeddings")
+        if section is None:
+            if not allow_flat:
+                return {}
+            section = data
         if not isinstance(section, dict):
             return {}
         declared = cls.model_fields
@@ -135,12 +149,10 @@ class EmbeddingConfig(BaseModel):
         """Load configuration from environment variables.
 
         Environment variables (MAHAVISHNU_EMBEDDINGS_ prefix):
-        - PROVIDER: fastembed, openai
-        - MODEL: model name
+        - MODEL: fleet embedding model name
+        - DIMENSIONS: fleet index width
         - OPENAI_API_KEY: OpenAI API key
-        - OPENAI_MODEL: OpenAI model name
         - BATCH_SIZE: batch size
-        - ENABLE_CACHE: true/false
 
         Args:
             config: Existing config to overlay onto. Defaults to a fresh
@@ -152,34 +164,33 @@ class EmbeddingConfig(BaseModel):
         if config is None:
             config = cls()
 
-        # Provider
-        if provider_env := os.getenv("MAHAVISHNU_EMBEDDINGS_PROVIDER"):
-            try:
-                config.provider = EmbeddingProvider(provider_env)
-            except ValueError:
-                pass  # Use default
-
         # Model
         if model_env := os.getenv("MAHAVISHNU_EMBEDDINGS_MODEL"):
             config.model = model_env
+
+        # Dimensions (ignore malformed or out-of-range values)
+        if dimensions_env := os.getenv("MAHAVISHNU_EMBEDDINGS_DIMENSIONS"):
+            try:
+                dimensions = int(dimensions_env)
+            except ValueError:
+                pass  # Use default
+            else:
+                if 1 <= dimensions <= _MAX_DIMENSIONS:
+                    config.dimensions = dimensions
 
         # OpenAI
         if api_key := os.getenv("MAHAVISHNU_EMBEDDINGS_OPENAI_API_KEY"):
             config.openai_api_key = api_key
 
-        if openai_model := os.getenv("MAHAVISHNU_EMBEDDINGS_OPENAI_MODEL"):
-            config.openai_model = openai_model
-
-        # Batch size
-        if batch_size := os.getenv("MAHAVISHNU_EMBEDDINGS_BATCH_SIZE"):
+        # Batch size (ignore malformed or out-of-range values)
+        if batch_size_env := os.getenv("MAHAVISHNU_EMBEDDINGS_BATCH_SIZE"):
             try:
-                config.batch_size = int(batch_size)
+                batch_size = int(batch_size_env)
             except ValueError:
                 pass  # Use default
-
-        # Cache
-        if enable_cache := os.getenv("MAHAVISHNU_EMBEDDINGS_ENABLE_CACHE"):
-            config.enable_cache = enable_cache.lower() in ("true", "1", "yes")
+            else:
+                if 1 <= batch_size <= 256:
+                    config.batch_size = batch_size
 
         return config
 
@@ -203,9 +214,7 @@ class EmbeddingConfig(BaseModel):
             EmbeddingConfig instance
         """
         base = (
-            Path(settings_dir)
-            if settings_dir is not None
-            else Path(__file__).resolve().parents[2] / "settings"
+            Path(settings_dir) if settings_dir is not None else _default_settings_dir()
         )
         merged: dict[str, Any] = {}
         for filename in ("mahavishnu.yaml", "embeddings.yaml", "local.yaml"):
@@ -213,7 +222,7 @@ class EmbeddingConfig(BaseModel):
             if not path.exists():
                 continue
             try:
-                merged.update(cls._read_yaml_section(path))
+                merged.update(cls._read_yaml_section(path, allow_flat=False))
             except (OSError, yaml.YAMLError, ValueError) as e:  # skip unreadable layer
                 logger.debug("Config file skipped: %s", e)
 
@@ -221,6 +230,42 @@ class EmbeddingConfig(BaseModel):
 
         # Override with environment variables
         return cls.load_from_env(config)
+
+    def to_oneiric_settings(self) -> _OneiricEmbeddingSettings:
+        """Build the oneiric probe-chain settings from this configuration.
+
+        The installed oneiric ``EmbeddingSettings`` configures the probe
+        chain (``llama_cpp``, ``minimax``, ``model2vec``, ``mock``) and
+        exposes no model or OpenAI fields. The fleet width is the one
+        shared knob: wire it to ``mock_dimension`` so a fallback vector
+        matches the configured index width instead of oneiric's 384
+        default. The non-fleet probe legs are disabled by default --
+        their models (local llama.cpp ``nomic-embed-text``, MiniMax
+        ``embo-01``, model2vec potion) do not share the fleet width --
+        so the no-credential fallback is the deterministic mock at the
+        configured width.
+        """
+        return _OneiricEmbeddingSettings(
+            mock_dimension=self.dimensions,
+            llama_cpp_enabled=False,
+            minimax_enabled=False,
+            model2vec_enabled=False,
+        )
+
+    def to_openai_settings(self) -> OpenAIEmbeddingSettings:
+        """Build oneiric's OpenAI embedding settings from this configuration.
+
+        This is the shared client settings object the fleet model,
+        width and credential belong on: ``dimensions`` asks the API for
+        the fleet width (e.g. 1024 from ``text-embedding-3-large``'s
+        native 3072).
+        """
+        return OpenAIEmbeddingSettings(
+            model=self.model,
+            dimensions=self.dimensions,
+            batch_size=self.batch_size,
+            api_key=SecretStr(self.openai_api_key) if self.openai_api_key else None,
+        )
 
 
 # Global configuration singleton (lazy-loaded)
@@ -239,6 +284,33 @@ def get_embedding_config() -> EmbeddingConfig:
         _embedding_config = EmbeddingConfig.load()
 
     return _embedding_config
+
+
+# Process-wide cache of embedding services keyed by resolved config fields.
+# Reusing the service reuses the underlying OpenAI adapter/client, avoiding
+# a fresh client (and paid warmup request) per helper or MCP call.
+_embedding_services: dict[tuple[str, int, int, str | None], EmbeddingService] = {}
+
+
+def _service_cache_key(config: EmbeddingConfig) -> tuple[str, int, int, str | None]:
+    return (config.model, config.dimensions, config.batch_size, config.openai_api_key)
+
+
+def _get_or_create_service(config: EmbeddingConfig) -> EmbeddingService:
+    key = _service_cache_key(config)
+    service = _embedding_services.get(key)
+    if service is None:
+        service = EmbeddingService(config=config)
+        _embedding_services[key] = service
+    return service
+
+
+async def close_embedding_services() -> None:
+    """Close and clear all cached embedding services."""
+    services = list(_embedding_services.values())
+    _embedding_services.clear()
+    for service in services:
+        await service.cleanup()
 
 
 async def get_embeddings_with_oneiric(
@@ -266,13 +338,12 @@ async def get_embeddings_with_oneiric(
         >>> len(embeddings)
         2
         >>> len(embeddings[0])
-        384
+        1024
     """
     if config is None:
         config = get_embedding_config()
 
-    # Create service with configured provider
-    service = EmbeddingService(provider=config.provider)
+    service = _get_or_create_service(config)
 
     # Generate embeddings
     result = await service.embed(texts)
@@ -299,8 +370,14 @@ class OneiricEmbeddingsAdapter:
     async def _get_service(self) -> EmbeddingService:
         """Lazy-load the embedding service."""
         if self._service is None:
-            self._service = EmbeddingService(provider=self.config.provider)
+            self._service = EmbeddingService(config=self.config)
         return self._service
+
+    async def cleanup(self) -> None:
+        """Release the underlying embedding service's resources."""
+        if self._service is not None:
+            await self._service.cleanup()
+            self._service = None
 
     async def embed(self, texts: list[str]) -> list[list[float]]:
         """Generate embeddings for texts.
@@ -333,11 +410,18 @@ class OneiricEmbeddingsAdapter:
         Returns:
             Dictionary with provider info
         """
+        active_backend = (
+            self._service.backend_name() if self._service is not None else None
+        )
+        if isinstance(active_backend, str) and active_backend != "uninitialized":
+            backend = active_backend
+        else:
+            backend = "openai" if self.config.openai_api_key else "oneiric"
         return {
-            "provider": _provider_value(self.config.provider),
+            "provider": backend,
             "model": self.config.model,
+            "dimensions": str(self.config.dimensions),
             "batch_size": str(self.config.batch_size),
-            "cache_enabled": str(self.config.enable_cache),
         }
 
     def is_available(self) -> bool:
@@ -355,7 +439,7 @@ class OneiricEmbeddingsAdapter:
         # returned a MagicMock object (always truthy) and broke the
         # ``is True is False`` identity assertions.
         if self._service is None:
-            self._service = EmbeddingService(provider=self.config.provider)
+            self._service = EmbeddingService(config=self.config)
         providers = self._service.get_available_providers()
         return bool(providers)
 
@@ -370,7 +454,9 @@ async def mcp_tool_get_embeddings(
 
     Args:
         texts: List of text strings
-        provider: Provider override (fastembed, openai)
+        provider: Deprecated provider hint, validated against
+            :class:`EmbeddingProvider` for compatibility; it does not
+            change backend selection or the reported provider
         model: Model name override
 
     Returns:
@@ -382,31 +468,36 @@ async def mcp_tool_get_embeddings(
             "params": {
                 "name": "get_embeddings",
                 "arguments": {
-                    "texts": ["hello world"],
-                    "provider": "fastembed"
+                    "texts": ["hello world"]
                 }
             }
         }
     """
     config = get_embedding_config()
 
-    # Override provider if specified
     if provider:
         try:
-            config.provider = EmbeddingProvider(provider)
+            _ = EmbeddingProvider(provider)
         except ValueError:
-            raise ValueError(f"Invalid provider: {provider}")
+            raise ValueError(f"Invalid provider: {provider}") from None
 
-    # Override model if specified
     if model:
-        config.model = model
+        config = config.model_copy(update={"model": model})
 
-    # Generate embeddings
-    embeddings = await get_embeddings_with_oneiric(texts, config)
+    # Generate embeddings through the cached service for this config.
+    service = _get_or_create_service(config)
+    result = await service.embed(texts)
+    embeddings = result.embeddings
+    active_backend = service.backend_name()
+    resolved_provider = (
+        active_backend
+        if isinstance(active_backend, str) and active_backend != "uninitialized"
+        else ("openai" if config.openai_api_key else "oneiric")
+    )
 
     return {
         "embeddings": embeddings,
         "model": config.model,
-        "provider": _provider_value(config.provider),
+        "provider": resolved_provider,
         "dimension": len(embeddings[0]) if embeddings else 0,
     }

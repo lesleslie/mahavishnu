@@ -154,9 +154,9 @@ class TestEnums:
     """Sanity tests for the Enum exports."""
 
     def test_embedding_backend_members(self) -> None:
-        """EmbeddingBackend exposes the four documented members."""
+        """EmbeddingBackend exposes the three documented members."""
         values = {m.value for m in EmbeddingBackend}
-        assert values == {"akosha", "sentence_transformers", "fastembed", "text_only"}
+        assert values == {"akosha", "sentence_transformers", "text_only"}
 
     def test_storage_type_members(self) -> None:
         """StorageType exposes the two documented members."""
@@ -244,6 +244,11 @@ class TestOtelIngesterConstructor:
         ingester = _make_ingester(preferred_backend="text_only")
         assert ingester.backend is EmbeddingBackend.TEXT_ONLY
 
+    def test_fastembed_backend_is_rejected(self) -> None:
+        """The removed fastembed backend is no longer a valid selection."""
+        with pytest.raises(ValueError):
+            _make_ingester(preferred_backend="fastembed")
+
     def test_embedding_dimension_default_is_384(self) -> None:
         """The default embedding_dimension is 384 (MiniLM-L6-v2 size)."""
         ingester = _make_ingester()
@@ -296,34 +301,6 @@ class TestCreateEmbedder:
         embedder = ingester._create_embedder()
         assert isinstance(embedder, AkoshaEmbedder)
         assert embedder.dimension == 384
-
-
-# ============== _map_to_fastembed_model ==============
-
-
-class TestMapToFastEmbedModel:
-    """Tests for the fastembed model name mapping."""
-
-    @pytest.mark.parametrize(
-        ("input_name", "expected"),
-        [
-            ("all-MiniLM-L6-v2", "BAAI/bge-small-en-v1.5"),
-            ("all-mpnet-base-v2", "BAAI/bge-base-en-v1.5"),
-            ("paraphrase-MiniLM-L6-v2", "BAAI/bge-small-en-v1.5"),
-        ],
-    )
-    def test_known_models_map(self, input_name: str, expected: str) -> None:
-        """Known sentence-transformers names map to known fastembed models."""
-        ingester = _make_ingester(preferred_backend="text_only")
-        assert ingester._map_to_fastembed_model(input_name) == expected
-
-    def test_unknown_model_falls_back_to_default(self) -> None:
-        """Unknown names fall back to the default fastembed model."""
-        ingester = _make_ingester(preferred_backend="text_only")
-        assert (
-            ingester._map_to_fastembed_model("totally-unknown-model")
-            == "BAAI/bge-small-en-v1.5"
-        )
 
 
 # ============== initialize (DuckDB path) ==============

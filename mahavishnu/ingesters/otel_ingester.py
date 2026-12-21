@@ -24,8 +24,7 @@ from mcp.shared.exceptions import MCPError
 from mcp_common.clients.common_mcp_client import CommonMCPClient
 from mcp_common.exceptions import MCPServerError
 
-# Feature detection for embedding backends
-# Try sentence-transformers first (best quality), then fastembed (cross-platform)
+# Feature detection for the optional sentence-transformers backend
 try:
     from sentence_transformers import (  # ty: ignore[import-not-found]
         SentenceTransformer,
@@ -35,14 +34,6 @@ try:
 except ImportError:
     SENTENCE_TRANSFORMERS_AVAILABLE = False
     SentenceTransformer: type[Any] | None = None
-
-try:
-    from fastembed import TextEmbedding  # ty: ignore[import-not-found]
-
-    FASTEMBED_AVAILABLE = True
-except ImportError:
-    FASTEMBED_AVAILABLE = False
-    TextEmbedding: type[Any] | None = None
 
 if TYPE_CHECKING:
     from oneiric.adapters.vector.hot_store import (
@@ -123,7 +114,6 @@ class EmbeddingBackend(StrEnum):
 
     AKOSHA = "akosha"  # Central embedding service via MCP
     SENTENCE_TRANSFORMERS = "sentence_transformers"
-    FASTEMBED = "fastembed"
     TEXT_ONLY = "text_only"
 
 
@@ -188,41 +178,6 @@ class SentenceTransformersWrapper:
         return self._dimension
 
 
-class FastEmbedWrapper:
-    """Wrapper for fastembed model."""
-
-    def __init__(self, model_name: str = "BAAI/bge-small-en-v1.5") -> None:
-        """Initialize fastembed wrapper.
-
-        Args:
-            model_name: Model name to load
-        """
-        if not FASTEMBED_AVAILABLE or TextEmbedding is None:
-            raise ImportError("fastembed not available")
-        self._model = TextEmbedding(model_name=model_name)
-        self._model_name = model_name
-        # BAAI/bge-small-en-v1.5 has 384 dimensions
-        self._dimension = 384
-
-    def encode(self, text: str) -> list[float]:
-        """Generate embedding for text.
-
-        Args:
-            text: Text to embed
-
-        Returns:
-            Embedding vector
-        """
-        # fastembed returns a generator, get first result
-        embeddings = list(self._model.embed([text]))
-        return embeddings[0].tolist()
-
-    @property
-    def dimension(self) -> int:
-        """Return embedding dimension."""
-        return self._dimension
-
-
 class TextOnlyEmbedder:
     """Fallback embedder that returns zero vectors.
 
@@ -261,7 +216,7 @@ class AkoshaEmbedder:
     Routes all embedding requests through the Akosha MCP server, providing:
     - Centralized embedding service for the entire ecosystem
     - Consistent embeddings across all components
-    - Multi-provider fallback (ONNX -> mock) handled by Akosha
+    - Provider fallback handled by Akosha
     """
 
     def __init__(
@@ -416,8 +371,6 @@ def get_available_backends() -> list[EmbeddingBackend]:
     backends.append(EmbeddingBackend.AKOSHA)
     if SENTENCE_TRANSFORMERS_AVAILABLE:
         backends.append(EmbeddingBackend.SENTENCE_TRANSFORMERS)
-    if FASTEMBED_AVAILABLE:
-        backends.append(EmbeddingBackend.FASTEMBED)
     backends.append(EmbeddingBackend.TEXT_ONLY)  # Always available
     return backends
 
@@ -446,8 +399,7 @@ class OtelIngester:
 
     Embedding Backends:
     - akosha (default, centralized service via MCP)
-    - sentence-transformers (best quality, requires PyTorch)
-    - fastembed (cross-platform, uses ONNX Runtime)
+    - sentence-transformers (optional, requires PyTorch)
     - text-only (fallback, no embeddings)
 
     Example:
@@ -487,7 +439,7 @@ class OtelIngester:
             embedding_model: Embedding model name (backend-specific)
             cache_size: Maximum embeddings to cache in memory
             preferred_backend: Preferred embedding backend. If None, uses Akosha
-                by default. Options: "akosha", "sentence_transformers", "fastembed", "text_only"
+                by default. Options: "akosha", "sentence_transformers", "text_only"
             storage_type: Storage backend type ("duckdb" or "postgresql")
             pgvector_dsn: PostgreSQL DSN for pgvector storage (required if storage_type="postgresql")
             pgvector_collection: Collection/table name for pgvector (default: "otel_traces")
@@ -585,39 +537,12 @@ class OtelIngester:
             )
             return SentenceTransformersWrapper(self._embedding_model_name)
 
-        elif self._backend == EmbeddingBackend.FASTEMBED:
-            if not FASTEMBED_AVAILABLE:
-                raise ImportError(
-                    "fastembed is not available. Install with: pip install fastembed"
-                )
-            # Map sentence-transformers model names to fastembed equivalents
-            fastembed_model = self._map_to_fastembed_model(self._embedding_model_name)
-            logger.info(f"Loading fastembed model: {fastembed_model}")
-            return FastEmbedWrapper(fastembed_model)
-
         else:  # TEXT_ONLY
             logger.warning(
                 "Using text-only mode. Semantic search will be degraded. "
-                "Install sentence-transformers or fastembed for full functionality."
+                "Install sentence-transformers for full functionality."
             )
             return TextOnlyEmbedder()
-
-    def _map_to_fastembed_model(self, model_name: str) -> str:
-        """Map sentence-transformers model names to fastembed equivalents.
-
-        Args:
-            model_name: Sentence-transformers model name
-
-        Returns:
-            Fastembed-compatible model name
-        """
-        # Common mappings
-        model_map = {
-            "all-MiniLM-L6-v2": "BAAI/bge-small-en-v1.5",
-            "all-mpnet-base-v2": "BAAI/bge-base-en-v1.5",
-            "paraphrase-MiniLM-L6-v2": "BAAI/bge-small-en-v1.5",
-        }
-        return model_map.get(model_name, "BAAI/bge-small-en-v1.5")
 
     async def initialize(self) -> None:
         """Initialize ingester and storage backend.
@@ -732,7 +657,6 @@ class OtelIngester:
         for backend in [
             EmbeddingBackend.AKOSHA,
             EmbeddingBackend.SENTENCE_TRANSFORMERS,
-            EmbeddingBackend.FASTEMBED,
             EmbeddingBackend.TEXT_ONLY,
         ]:
             if backend == self._backend:

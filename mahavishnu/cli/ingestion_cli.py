@@ -117,8 +117,9 @@ def ingest_url(
         "--provider",
         "-p",
         help=(
-            "Embedding provider: fastembed|openai. Default "
-            "(None) lets the oneiric probe chain auto-select."
+            "Deprecated embedding provider hint (accepted for backward "
+            "compatibility; ignored). Embeddings use the fleet oneiric "
+            "embedding configuration."
         ),
     ),
 ):
@@ -129,10 +130,9 @@ def ingest_url(
     - Crackerjack semantic file index
     - Session-Buddy tracking
 
-    Embedding backend selection is automatic via the oneiric probe chain
-    (llama_cpp -> minimax -> model2vec -> mock). Configure which
-    legs participate in ``EmbeddingSettings`` from
-    ``oneiric.adapters.observability.embedding_settings``.
+    Embedding backend selection is automatic: the fleet embedding
+    configuration (``settings/embeddings.yaml`` plus overrides) selects
+    the oneiric embedding client.
 
     Example:
         $ mahavishnu ingest url https://blog.example.com/post
@@ -173,8 +173,9 @@ def ingest_file(
         "--provider",
         "-p",
         help=(
-            "Embedding provider: fastembed|openai. Default "
-            "(None) lets the oneiric probe chain auto-select."
+            "Deprecated embedding provider hint (accepted for backward "
+            "compatibility; ignored). Embeddings use the fleet oneiric "
+            "embedding configuration."
         ),
     ),
 ):
@@ -182,9 +183,8 @@ def ingest_file(
 
     Supports PDF, EPUB, Markdown, and text files.
 
-    Embedding backend selection is automatic via the oneiric probe chain.
-    Configure which legs participate in ``EmbeddingSettings`` from
-    ``oneiric.adapters.observability.embedding_settings``.
+    Embedding backend selection is automatic: the fleet embedding
+    configuration selects the oneiric embedding client.
 
     Example:
         $ mahavishnu ingest file document.pdf
@@ -226,8 +226,9 @@ def ingest_batch(
         "--provider",
         "-p",
         help=(
-            "Embedding provider: fastembed|openai. Default "
-            "(None) lets the oneiric probe chain auto-select."
+            "Deprecated embedding provider hint (accepted for backward "
+            "compatibility; ignored). Embeddings use the fleet oneiric "
+            "embedding configuration."
         ),
     ),
     baseline_mean: float | None = typer.Option(
@@ -253,7 +254,8 @@ def ingest_batch(
     Reads URLs from a text file (one per line) and processes them
     in parallel for faster ingestion.
 
-    Embedding backend selection is automatic via the oneiric probe chain.
+    Embedding backend selection is automatic: the fleet embedding
+    configuration selects the oneiric embedding client.
 
     Every ingested document is scored, and the summary reports the
     distribution of those scores. Pass --baseline-mean to have the
@@ -343,8 +345,9 @@ def ingestion_stats(
         "--provider",
         "-p",
         help=(
-            "Embedding provider: fastembed|openai. Default "
-            "(None) lets the oneiric probe chain auto-select."
+            "Deprecated embedding provider hint (accepted for backward "
+            "compatibility; ignored). Embeddings use the fleet oneiric "
+            "embedding configuration."
         ),
     ),
 ) -> None:
@@ -356,10 +359,8 @@ def ingestion_stats(
     - Chunk configuration
     - System status
 
-    Embedding backend selection is automatic via the oneiric probe chain
-    (llama_cpp -> minimax -> model2vec -> mock). Configure which
-    legs participate in ``EmbeddingSettings`` from
-    ``oneiric.adapters.observability.embedding_settings``.
+    Embedding backend selection is automatic: the fleet embedding
+    configuration selects the oneiric embedding client.
 
     Example:
         $ mahavishnu ingest stats
@@ -377,7 +378,7 @@ def ingestion_stats(
             "output_dir": str(ingester._output_dir),
             "chunk_size": ingester._chunk_size,
             "chunk_overlap": ingester._chunk_overlap,
-            "embedding_provider": "auto (oneiric probe chain)",
+            "embedding_provider": "auto (oneiric embedding client)",
         }
 
     stats = run_sync(_stats())
