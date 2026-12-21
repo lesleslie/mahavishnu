@@ -22,6 +22,7 @@ from mahavishnu.plan_index import cron_core
 from mahavishnu.plan_index.cron_core import (
     _CORPUS_PATHSPECS,
     PROJECT_ROOT_ENV_VAR,
+    REBUILD_LOCK_HOLDER_KEY,
     RebuildOutcome,
     discover_records,
     resolve_project_root,
@@ -597,3 +598,55 @@ class TestResolveProjectRoot:
         monkeypatch.chdir(repo)
 
         assert resolve_project_root() == repo.resolve()
+
+
+class _DeleteFailingMCP(FakeMCP):
+    async def delete(self, key: str) -> None:
+        if key == REBUILD_LOCK_HOLDER_KEY:
+            raise RuntimeError("release failed")
+        await super().delete(key)
+
+
+class _DeleteBuggyMCP(FakeMCP):
+    async def delete(self, key: str) -> None:
+        if key == REBUILD_LOCK_HOLDER_KEY:
+            raise ZeroDivisionError("bug")
+        await super().delete(key)
+
+
+class TestLockReleaseFailure:
+    @pytest.mark.asyncio
+    async def test_release_failure_is_logged_and_does_not_mask_outcome(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        store = PlanIndexStore(_DeleteFailingMCP())
+        rebuilder = PlanIndexRebuilder()
+
+        with (
+            caplog.at_level("WARNING"),
+            patch(
+                "mahavishnu.plan_index.cron_core.discover_records",
+                return_value=_fake_records(),
+            ),
+        ):
+            outcome = await run_rebuild_cycle(
+                store, rebuilder, repo_root=Path("/tmp/fake")
+            )
+
+        assert outcome.success == 2
+        assert outcome.entities_count == 2
+        assert "could not release rebuild lock" in caplog.text
+
+    @pytest.mark.asyncio
+    async def test_unexpected_release_error_propagates(self) -> None:
+        store = PlanIndexStore(_DeleteBuggyMCP())
+        rebuilder = PlanIndexRebuilder()
+
+        with (
+            patch(
+                "mahavishnu.plan_index.cron_core.discover_records",
+                return_value=_fake_records(),
+            ),
+            pytest.raises(ZeroDivisionError),
+        ):
+            await run_rebuild_cycle(store, rebuilder, repo_root=Path("/tmp/fake"))

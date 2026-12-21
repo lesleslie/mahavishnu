@@ -14,6 +14,10 @@ import hashlib
 from pathlib import Path
 from typing import TYPE_CHECKING, Final
 
+import httpx2 as httpx
+from mcp.shared.exceptions import MCPError
+from mcp_common.exceptions import MCPServerError
+
 from mahavishnu.plan_index import PlanId
 from mahavishnu.plan_index.url import RepoUrlRejectedError, normalize_repo_url
 
@@ -28,6 +32,22 @@ ShaProvider = Callable[[Path], str]
 PLAN_ID_LEN: Final[int] = 32
 DEFAULT_SHA: Final[str] = "0" * 40
 PATH_HASH_LEN: Final[int] = 12
+
+#: Failures of one record's normalize/upsert: MCP KV client errors plus
+#: malformed record fields or JSON payloads. One bad record must not abort
+#: the rest of the rebuild.
+_RECORD_ERRORS: tuple[type[Exception], ...] = (
+    MCPServerError,
+    MCPError,
+    httpx.HTTPError,
+    OSError,
+    RuntimeError,
+    ValueError,
+    TypeError,
+    LookupError,
+    AttributeError,
+    ExceptionGroup,
+)
 
 
 class PlanIndexRebuilder:
@@ -101,7 +121,7 @@ class PlanIndexRebuilder:
                 normalized_record = replace(record, repo=normalized)
                 await store.upsert(normalized_record)
                 success += 1
-            except Exception:  # Per-record upsert records the error and continues with the next plan so the rebuild can complete  # best-effort operation — broad catch is the documented contract  # noqa: BLE001, RUF100
+            except _RECORD_ERRORS:  # record per-record failure and continue rebuild
                 errors.append(
                     {
                         "path_hash": path_hash,

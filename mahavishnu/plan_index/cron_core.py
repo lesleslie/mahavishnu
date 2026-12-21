@@ -32,6 +32,9 @@ import time
 from typing import TYPE_CHECKING, Any, Final, Protocol
 import uuid
 
+import httpx2 as httpx
+from mcp.shared.exceptions import MCPError
+from mcp_common.exceptions import MCPServerError
 import yaml
 
 from mahavishnu.plan_index import PlanId
@@ -78,6 +81,19 @@ REBUILD_LOCK_HISTORY_TTL_SECONDS = 7 * 86400
 # acquisitions. Claim keys are unique (never overwritten) and are deleted as
 # soon as arbitration resolves, so they never accumulate across cycles.
 REBUILD_LOCK_CLAIM_KEY_PREFIX = "plan_index/meta/rebuild_lock/claim/"
+
+#: Failures an MCP-backed KV delete can raise: typed MCP client errors,
+#: HTTP/socket failures, session setup, malformed payloads, and anyio
+#: task-group failures.
+_MCP_CALL_ERRORS: tuple[type[Exception], ...] = (
+    MCPServerError,
+    MCPError,
+    httpx.HTTPError,
+    OSError,
+    RuntimeError,
+    ValueError,
+    ExceptionGroup,
+)
 
 _FRONTMATTER_RE = re.compile(r"\A---\s*\n(?P<fm>.*?)\n---\s*(?:\n|$)", re.DOTALL)
 _EXCLUDED_DIR_NAMES: frozenset[str] = frozenset(
@@ -1274,5 +1290,7 @@ async def run_rebuild_cycle(
         # Always release the lock, even on partial failure.
         try:
             await mcp.delete(REBUILD_LOCK_HOLDER_KEY)
-        except Exception as release_exc:  # lock release is best-effort cleanup in finally; never mask original exception  # best-effort operation — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except (
+            _MCP_CALL_ERRORS
+        ) as release_exc:  # best-effort release; never mask original error
             _logger.warning("could not release rebuild lock: %s", release_exc)

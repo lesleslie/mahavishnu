@@ -11,8 +11,8 @@ Owning plan:
 ## Baseline
 
 - Scope: `mahavishnu/` (Python files).
-- `# noqa: BLE001` directives: **245** across 78 files (200 with `, RUF100`; 45 plain).
-- Directive lines: 197 on the `except` line, 48 on continuation lines of multi-line `except` tuples.
+- `# noqa: BLE001` directives: **243** across 76 files (198 with `, RUF100`; 45 plain).
+- Directive lines: 195 on the `except` line, 48 on continuation lines of multi-line `except` tuples.
 - The plan's historical figures (753, 720, 637, 83) are stale.
 
 ## Method
@@ -48,9 +48,9 @@ it is quoted in the Notes column.
 
 ## Summary
 
-- Total sites: 245
+- Total sites: 243
 - Keep: 198
-- Refactor: 47
+- Refactor: 45
 - Delete: 0
 
 ## Triage sheet
@@ -264,8 +264,6 @@ it is quoted in the Notes column.
 | `mahavishnu/mcp/tools/worktree_tools.py` | 147 | Keep | mcp_tool_handler | fn=`worktree_manage`; handler=return; rationale: no in-tree rationale |
 | `mahavishnu/messaging/repository_messenger.py` | 156 | Refactor | narrow: catch the typed errors of callback; propagate the rest | fn=`_notify_subscribers`; handler=log; rationale: subscriber callbacks are user code; one bad subscriber must not block the rest |
 | `mahavishnu/messaging/repository_messenger.py` | 164 | Refactor | narrow: catch the typed errors of callback; propagate the rest | fn=`_notify_subscribers`; handler=log; rationale: subscriber callbacks are user code; one bad subscriber must not block the rest |
-| `mahavishnu/plan_index/cron_core.py` | 1277 | Refactor | narrow: catch the typed errors of mcp.delete; propagate the rest | fn=`run_rebuild_cycle`; handler=log; rationale: lock release is best-effort cleanup in finally; never mask original exception |
-| `mahavishnu/plan_index/rebuild.py` | 104 | Refactor | narrow: catch the typed errors of normalize_repo_url, errors.append; propagate the rest | fn=`upsert_all`; handler=log+augassign; rationale: Per-record upsert records the error and continues with the next plan so the rebuild can complete |
 | `mahavishnu/pools/memory_aggregator.py` | 492 | Keep | background_task | fn=`sync_loop`; handler=log; rationale: no in-tree rationale |
 | `mahavishnu/pools/websocket/broadcaster.py` | 538 | Keep | background_task | fn=`flush_buffer`; handler=log+log; rationale: no in-tree rationale |
 | `mahavishnu/prototypes/opensearch_test.py` | 72 | Refactor | narrow: catch the typed errors of OpensearchVectorStore, Document; propagate the rest | fn=`test_opensearch_connection`; handler=log+log+log+log+log+log+return; rationale: prototype smoke test prints any error and returns False; never raises |

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from unittest.mock import AsyncMock
+
 import pytest
 
 from mahavishnu.plan_index.rebuild import PlanIndexRebuilder
@@ -81,11 +83,24 @@ class TestUpsertAll:
         """If one record raises during upsert, the rest still succeed."""
         store = PlanIndexStore(FakeMCP())
         rb = PlanIndexRebuilder()
-        # Inject a path that the store will reject — needs custom fake.
-        # For now, test the path that DOES work and verify error logging.
+        store.upsert = AsyncMock(side_effect=[RuntimeError("boom"), None])
         records = [_sample_record(str(i + 1) * 16) for i in range(2)]
-        success, _errors_count, _errors = await rb.upsert_all(records, store)
-        assert success == 2
+
+        success, errors_count, errors = await rb.upsert_all(records, store)
+
+        assert success == 1
+        assert errors_count == 1
+        assert errors[0]["op"] == "upsert"
+        assert errors[0]["plan_id"] == records[0].plan_id
+
+    @pytest.mark.asyncio
+    async def test_unexpected_record_error_propagates(self) -> None:
+        store = PlanIndexStore(FakeMCP())
+        rb = PlanIndexRebuilder()
+        store.upsert = AsyncMock(side_effect=ZeroDivisionError("bug"))
+
+        with pytest.raises(ZeroDivisionError):
+            await rb.upsert_all([_sample_record("1" * 32)], store)
 
 
 class TestPureFunction:
