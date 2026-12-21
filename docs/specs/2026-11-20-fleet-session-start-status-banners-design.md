@@ -296,7 +296,7 @@ Re-observed 2026-12-05. Mahavishnu's own `/health` now answers **503
 `degraded`**, and the degraded check is `task_orphan_sweeper`
 (`healthy: false`, `last_updated_timestamp: 0.0` — that feed has never
 heartbeated). It is already owned:
-`docs/plans/2026-11-21-task-orphan-sweeper-group-hygiene.md` is in the
+`docs/plans/.archive/2026-11-21-task-orphan-sweeper-group-hygiene.md` is in the
 ranking. The component that produces the fleet banner is therefore itself
 degraded on this deployment, which is exactly the condition the banner has to
 report rather than smooth over. Oneiric still answers `warming_up` with no

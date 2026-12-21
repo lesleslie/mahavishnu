@@ -332,6 +332,51 @@ requirements:
   - id: REQ-YAML-007
     title: "No unread config key implies a live knob"
     origin_plan: docs/plans/.archive/2026-11-05-yaml-backed-model-routing.md
+  - id: REQ-CX2-001
+    title: "MCP tool surface functions at or below complexity 15"
+    origin_plan: docs/plans/.archive/2026-11-15-pyscn-complexity-ceiling-15.md
+  - id: REQ-CX2-002
+    title: "Core runtime functions at or below complexity 15"
+    origin_plan: docs/plans/.archive/2026-11-15-pyscn-complexity-ceiling-15.md
+  - id: REQ-CX2-003
+    title: "CLI command functions at or below complexity 15"
+    origin_plan: docs/plans/.archive/2026-11-15-pyscn-complexity-ceiling-15.md
+  - id: REQ-CX2-004
+    title: "Engine, jot, TUI, websocket and bifrost functions at or below complexity 15"
+    origin_plan: docs/plans/.archive/2026-11-15-pyscn-complexity-ceiling-15.md
+  - id: REQ-DSPROG-001
+    title: "Pool dispatch emits progress notifications while in flight"
+    origin_plan: docs/plans/.archive/2026-11-15-pool-dispatch-progress-heartbeat.md
+  - id: REQ-DSPROG-002
+    title: "The injected context stays out of the MCP tool schema"
+    origin_plan: docs/plans/.archive/2026-11-15-pool-dispatch-progress-heartbeat.md
+  - id: REQ-DSPROG-003
+    title: "A dispatch without a client progress token runs unchanged"
+    origin_plan: docs/plans/.archive/2026-11-15-pool-dispatch-progress-heartbeat.md
+  - id: REQ-SLASHCMD-003
+    title: "Cross-component activity is reachable through an MCP tool"
+    origin_plan: docs/plans/.archive/2026-11-28-slash-command-consolidation.md
+  - id: REQ-SLASHCMD-004
+    title: "Merge pipeline is reachable through an MCP tool with push human-gated"
+    origin_plan: docs/plans/.archive/2026-11-28-slash-command-consolidation.md
+  - id: REQ-SWEEPERHYGIENE-001
+    title: "The sweeper reads the messages it is delivered"
+    origin_plan: docs/plans/.archive/2026-11-21-task-orphan-sweeper-group-hygiene.md
+  - id: REQ-SWEEPERHYGIENE-002
+    title: "The sweeper reclaims pending entries held by dead consumers"
+    origin_plan: docs/plans/.archive/2026-11-21-task-orphan-sweeper-group-hygiene.md
+  - id: REQ-SWEEPERHYGIENE-003
+    title: "Zombie PEL entries left by stream trimming are purged"
+    origin_plan: docs/plans/.archive/2026-11-21-task-orphan-sweeper-group-hygiene.md
+  - id: REQ-SWEEPERHYGIENE-004
+    title: "Stale consumers are pruned so the consumer table stays bounded"
+    origin_plan: docs/plans/.archive/2026-11-21-task-orphan-sweeper-group-hygiene.md
+  - id: REQ-SWEEPERHYGIENE-005
+    title: "Recovered entries go through the same recovery path as live ones"
+    origin_plan: docs/plans/.archive/2026-11-21-task-orphan-sweeper-group-hygiene.md
+  - id: REQ-SWEEPERHYGIENE-006
+    title: "Health reports the sweeper's real counters instead of a bare ok"
+    origin_plan: docs/plans/.archive/2026-11-21-task-orphan-sweeper-group-hygiene.md
 ---
 
 # Archived requirements registry — declarations carried forward from retired plans

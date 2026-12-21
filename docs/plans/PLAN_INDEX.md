@@ -353,11 +353,9 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 | [`docs/plans/2026-11-29-doc-contradiction-remediation.md`](2026-11-29-doc-contradiction-remediation.md) | 2026-11-29 | `complete` | `canonical` |  |  | `doc-contradiction-remediation` | Make the corpus true: remediate the 259 findings of the 2026-11-28 contradiction audit |
 | [`docs/plans/2026-11-28-native-llm-routing-service-implementation.md`](2026-11-28-native-llm-routing-service-implementation.md) | 2026-11-28 | `active` | `implementation` |  |  | `llm-routing` | Native LLM routing service — implementation plan |
 | [`docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md`](2026-11-28-pydantic-ai-adoption-surface-completion.md) | 2026-11-28 | `active` | `implementation` |  |  | `pydantic-ai-adoption` | Pydantic AI adoption across the fleet — the surfaces the first audit did not reach |
-| [`docs/plans/2026-11-28-slash-command-consolidation.md`](2026-11-28-slash-command-consolidation.md) | 2026-11-28 | `complete` | `implementation` |  |  | `slash-command-consolidation` | Slash Command Consolidation Implementation Plan |
 | [`docs/plans/2026-11-27-native-llm-routing-evaluation.md`](2026-11-27-native-llm-routing-evaluation.md) | 2026-11-27 | `complete` | `implementation` | `audit` |  | `llm-routing` | Native LLM routing — evaluation of replacing the Bifrost gateway |
 | [`docs/plans/2026-11-27-pydantic-ai-fleet-adoption.md`](2026-11-27-pydantic-ai-fleet-adoption.md) | 2026-11-27 | `complete` | `superseded` | `audit` |  | `pydantic-ai-adoption` | Pydantic AI adoption across the fleet |
 | [`docs/plans/2026-11-25-gpt-6-luna-model-id-update.md`](2026-11-25-gpt-6-luna-model-id-update.md) | 2026-11-25 | `complete` | `superseded` |  |  | `gpt-6-luna-model-id-update` | GPT-6 Luna and fallback alignment — Implementation Plan |
-| [`docs/plans/2026-11-23-absolute-path-scrub.md`](2026-11-23-absolute-path-scrub.md) | 2026-11-23 | `complete` | `implementation` |  |  | `absolute-path-scrub` | Absolute Path Scrub |
 | [`docs/plans/2026-11-23-mahavishnu-absolute-path-scrub.md`](2026-11-23-mahavishnu-absolute-path-scrub.md) | 2026-11-23 | `complete` | `implementation` |  |  | `mahavishnu-absolute-path-scrub` | Mahavishnu absolute-path scrub |
 | [`docs/plans/2026-11-23-oneiric-adapter-naming-convention.md`](2026-11-23-oneiric-adapter-naming-convention.md) | 2026-11-23 | `active` | `canonical` |  |  | `oneiric-adapter-naming` | Oneiric Adapter Naming Convention |
 | [`docs/plans/2026-11-23-private-product-doc-relocation.md`](2026-11-23-private-product-doc-relocation.md) | 2026-11-23 | `active` | `implementation` |  |  | `private-product-doc-relocation` | Private Product Doc Relocation |
@@ -369,13 +367,10 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 | [`docs/plans/2026-11-22-pytest-otel-integration.md`](2026-11-22-pytest-otel-integration.md) | 2026-11-22 | `active` | `implementation` |  |  | `pytest-observability` | Pytest runs emit OpenTelemetry spans into the Bodai substrate |
 | [`docs/plans/2026-11-22-worker-capability-phase4-closure.md`](2026-11-22-worker-capability-phase4-closure.md) | 2026-11-22 | `active` | `implementation` |  |  | `routing-composition` | Capability Phase 4 closure |
 | [`docs/plans/2026-11-21-merge-review-convergence.md`](2026-11-21-merge-review-convergence.md) | 2026-11-21 | `partial` | `canonical` |  |  | `merge-review` | Merge Review Convergence — stop paying for reviews the code does not need |
-| [`docs/plans/2026-11-21-task-orphan-sweeper-group-hygiene.md`](2026-11-21-task-orphan-sweeper-group-hygiene.md) | 2026-11-21 | `complete` | `canonical` |  |  | `redis-stream-consumer-groups` | Task-orphan sweeper group hygiene — reclaim, prune, honest health |
 | [`docs/plans/2026-11-20-fleet-memory-retrieval-quality.md`](2026-11-20-fleet-memory-retrieval-quality.md) | 2026-11-20 | `draft` | `implementation` |  |  | `fleet-memory-retrieval` | Fleet Memory Retrieval Quality — make the memory layer measurable, then make it good |
 | [`docs/plans/2026-11-19-fleet-standardisation.md`](2026-11-19-fleet-standardisation.md) | 2026-11-19 | `active` | `implementation` |  |  | `fleet-standardisation` | Fleet Standardisation — getting Akosha, Mahavishnu, Session-Buddy, Oneiric, Crackerjack and mcp-common working as intended |
 | [`docs/plans/2026-11-16-narrow-the-affinity-policy.md`](2026-11-16-narrow-the-affinity-policy.md) | 2026-11-16 | `complete` | `implementation` |  |  | `pool-routing-affinity` | Narrow the shipped affinity policy to the deployment's pinnable pools |
 | [`docs/plans/2026-11-16-pool-affinity-and-worker-type-allowlist.md`](2026-11-16-pool-affinity-and-worker-type-allowlist.md) | 2026-11-16 | `complete` | `implementation` |  |  | `pool-routing-affinity` | Make pool affinity reachable and the worker-type allowlist agree with the registry |
-| [`docs/plans/2026-11-15-pool-dispatch-progress-heartbeat.md`](2026-11-15-pool-dispatch-progress-heartbeat.md) | 2026-11-15 | `complete` | `implementation` |  |  | `mcp-dispatch-liveness` | Report pool dispatch liveness so long calls survive the client idle timeout |
-| [`docs/plans/2026-11-15-pyscn-complexity-ceiling-15.md`](2026-11-15-pyscn-complexity-ceiling-15.md) | 2026-11-15 | `complete` | `implementation` |  |  | `quality-gate-complexity` | Bring 27 functions under the pyscn cyclomatic ceiling of 15 |
 | [`docs/plans/2026-11-14-ty-only-migration.md`](2026-11-14-ty-only-migration.md) | 2026-11-14 | `complete` | `implementation` |  |  | `ty-only-migration` | Ty-Only Migration Implementation Plan |
 | [`docs/plans/2026-11-07-archived-requirements-registry.md`](2026-11-07-archived-requirements-registry.md) | 2026-11-07 | `active` | `canonical` | `reference` |  | `archived-requirements-registry` | Archived requirements registry — declarations carried forward from retired plans |
 | [`docs/plans/2026-11-07-mcp-profile-groups-and-shared-llm-egress.md`](2026-11-07-mcp-profile-groups-and-shared-llm-egress.md) | 2026-11-07 | `active` | `implementation` |  |  | `mcp-profile-groups` | MCP profile groups + shared LLM egress — replacing MCP aggregation |
@@ -614,7 +609,7 @@ Durable decision records — covers both ADRs in `docs/adr/` and repo-local poli
 | [`docs/decisions/technical-debt-roadmap.md`](../../docs/decisions/technical-debt-roadmap.md) | 2026-07-16 | Technical Debt Roadmap |
 | [`docs/decisions/wire-up-contract.md`](../../docs/decisions/wire-up-contract.md) | 2026-07-16 | Wire-up contract |
 
-### `plan` (144 entries)
+### `plan` (139 entries)
 
 Work items. The bulk of the registry — see the per-store tables above for full detail with status/role/topic.
 
@@ -626,10 +621,10 @@ Counts of entries per (lifecycle, role) cell across all 10 stores. Useful as a s
 
 | Role \\ Lifecycle | draft | active | partial | shipped | complete | Total |
 |---|---|---|---|---|---|---|
-| `canonical` | 5 | 90 | 5 | 2 | 28 | **130** |
-| `implementation` | 4 | 20 | 4 | 3 | 26 | **57** |
+| `canonical` | 5 | 90 | 5 | 2 | 27 | **129** |
+| `implementation` | 4 | 20 | 4 | 3 | 22 | **53** |
 | `umbrella` | · | · | · | · | · | **0** |
 | `historical` | · | · | · | · | 34 | **34** |
 | `superseded` | · | · | 1 | · | 30 | **31** |
 
-| **Total** | **9** | **110** | **10** | **5** | **118** | **252** |
+| **Total** | **9** | **110** | **10** | **5** | **113** | **247** |

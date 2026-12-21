@@ -84,7 +84,7 @@ successful dispatch into a failed one.
 ## Status
 
 Active — implemented 2026-11-15 (`020798b5`, plus the e2e test and plan in
-`docs/plans/2026-11-15-pool-dispatch-progress-heartbeat.md`). Covered by
+`docs/plans/.archive/2026-11-15-pool-dispatch-progress-heartbeat.md`). Covered by
 `tests/unit/test_mcp/test_pool_route_progress.py` and
 `tests/integration/test_pool_route_progress_e2e.py`.
 
