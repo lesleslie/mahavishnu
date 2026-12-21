@@ -36,6 +36,17 @@ from mahavishnu.core.kv_store import kv_store
 
 logger = get_logger(__name__)
 
+#: Failures encoding or storing a substrate payload: JSON/msgspec encoding
+#: raises TypeError/ValueError (circular references, unsupported keys),
+#: recursive structures can raise RuntimeError (RecursionError), and the
+#: store can raise OSError.
+_SUBSTRATE_WRITE_ERRORS: tuple[type[Exception], ...] = (
+    TypeError,
+    ValueError,
+    OSError,
+    RuntimeError,
+)
+
 
 def _encode(value: Any) -> str:
     """Serialize a payload to the string the store holds.
@@ -82,7 +93,7 @@ def put(key: str, value: Any) -> bool:
     """
     try:
         kv_store.put(key, _encode(value))
-    except Exception as exc:  # noqa: BLE001 — substrate writes are non-authoritative
+    except _SUBSTRATE_WRITE_ERRORS as exc:  # substrate writes are non-authoritative
         logger.warning(
             "substrate_put_failed",
             extra={"key": key, "reason": type(exc).__name__},

@@ -19,6 +19,16 @@ from .config_validator import ConfigValidationReport, ValidationResult, validate
 
 logger = logging.getLogger(__name__)
 
+#: Failures constructing MahavishnuSettings beyond pydantic ValidationError
+#: (a ValueError): env/config parsing can raise TypeError, OSError or a
+#: runtime error from the loader. ImportError is handled separately above.
+_SETTINGS_LOAD_ERRORS: tuple[type[Exception], ...] = (
+    ValueError,
+    TypeError,
+    OSError,
+    RuntimeError,
+)
+
 _YAML_KEY_CHECKS: dict[str, list[str]] = {
     "models.yaml": [],
     "embeddings.yaml": [],
@@ -97,7 +107,7 @@ class UnifiedConfig:
             MahavishnuSettings()
         except ImportError:
             pass  # pydantic_settings not available — skip
-        except Exception as exc:  # Config validator translates any pydantic validation failure into structured per-field error reports  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _SETTINGS_LOAD_ERRORS as exc:  # translate load failure into report
             # PydanticValidationError or similar
             from pydantic import ValidationError as PydanticValidationError
 

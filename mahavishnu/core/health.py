@@ -606,7 +606,7 @@ class HealthChecker(HTTPXClientMixin):
                 if parsed.port
                 else str(parsed.hostname)
             )
-        except Exception:  # Utility — URL parse failures degrade to using the raw URL string for log identification  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except ValueError:  # URL parse/port failure — use the raw URL string
             return url
 
 

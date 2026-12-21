@@ -353,7 +353,7 @@ class TestLoadTestRunner:
         runner = LoadTestRunner(config=sample_config)
 
         with patch.object(runner, "_execute_k6", new_callable=AsyncMock) as mock_exec:
-            mock_exec.side_effect = Exception("k6 not found")
+            mock_exec.side_effect = OSError("k6 crashed")
 
             result = await runner.run()
 

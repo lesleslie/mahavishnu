@@ -4,6 +4,18 @@ from __future__ import annotations
 
 from typing import Any
 
+#: Failures validating unified config at startup: the optional
+#: oneiric-backed module may be unimportable, and loading/validating the
+#: YAML/Pydantic config can raise value/type/IO/runtime or attribute errors.
+_CONFIG_VALIDATION_ERRORS: tuple[type[Exception], ...] = (
+    ImportError,
+    OSError,
+    RuntimeError,
+    TypeError,
+    ValueError,
+    AttributeError,
+)
+
 
 async def wait_for_dependencies(app: Any) -> bool:
     """Wait for app dependencies and trigger recovery when possible."""
@@ -66,7 +78,7 @@ async def wait_for_dependencies(app: Any) -> bool:
             if not report.valid:
                 for err in report.get_errors():
                     logger.warning("Config issue [%s]: %s", err.path, err.message)
-        except Exception as e:  # unified_config may be unimported (oneiric dep missing); skip silently per optional-config contract  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _CONFIG_VALIDATION_ERRORS as e:  # optional config unavailable — skip
             logger.debug("Config validation skipped: %s", e)
 
     return result.success

@@ -195,7 +195,7 @@ class TestHealthChecker:
 
     def test_extract_service_name_falls_back_on_parse_failure(self, checker):
         """Test URL parsing fallback path when urlparse fails."""
-        with patch("urllib.parse.urlparse", side_effect=RuntimeError("boom")):
+        with patch("urllib.parse.urlparse", side_effect=ValueError("boom")):
             assert checker._extract_service_name("bad://url") == "bad://url"
 
     def test_check_message_bus_uses_canonical_transport(self, monkeypatch):

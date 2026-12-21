@@ -22,6 +22,37 @@ if TYPE_CHECKING:
 from .mcp_adapter import DEFAULT_SUBSTRATE_MCP_URL
 
 logger = logging.getLogger(__name__)
+
+#: Failures after a registry lookup response arrives: a response payload that
+#: is not the expected shape raises KeyError/TypeError/ValueError or
+#: AttributeError, a malformed numeric timestamp raises OverflowError/OSError
+#: (``fromtimestamp``) or ValueError, and the lock can raise RuntimeError.
+#: _call_tool has already wrapped transport failures into ConnectionError.
+_ADAPTER_LOOKUP_ERRORS: tuple[type[Exception], ...] = (
+    KeyError,
+    TypeError,
+    ValueError,
+    OverflowError,
+    OSError,
+    AttributeError,
+    RuntimeError,
+)
+
+#: Failures building the registry health snapshot: transport failures surface
+#: as ConnectionError (from _call_tool) or OSError; payload-shape errors as
+#: KeyError/TypeError/ValueError/AttributeError; malformed numeric timestamps
+#: as OverflowError/OSError/ValueError; and the lock can raise RuntimeError.
+_REGISTRY_HEALTH_ERRORS: tuple[type[Exception], ...] = (
+    ConnectionError,
+    OSError,
+    OverflowError,
+    RuntimeError,
+    TypeError,
+    ValueError,
+    KeyError,
+    AttributeError,
+)
+
 _mcp_clients: dict[tuple[str, str | None], MCPClient] = {}
 # The generic key-value substrate is mahavishnu's own MCP server (the
 # ``mahavishnu_kv_*`` tools). The previous default pointed at a
@@ -321,7 +352,7 @@ class MCPAdapterRegistryClient:
         except ConnectionError:
             await self._circuit_breaker.record_failure(adapter_id)
             raise
-        except Exception:  # Adapter lookup records circuit-breaker failure and returns None on any unexpected error  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _ADAPTER_LOOKUP_ERRORS:  # record failure and return None
             await self._circuit_breaker.record_failure(adapter_id)
             return None
 
@@ -394,7 +425,7 @@ class MCPAdapterRegistryClient:
                 "cache_entries": len(self._cache),
                 "contract": contract,
             }
-        except Exception as exc:  # Health snapshot returns unhealthy payload on any probe failure  # background task — broad catch is the documented contract  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _REGISTRY_HEALTH_ERRORS as exc:  # probe failure → unhealthy payload
             return {
                 "status": "unhealthy",
                 "connected": False,

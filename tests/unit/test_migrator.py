@@ -12,6 +12,7 @@ from __future__ import annotations
 import sqlite3
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import asyncpg
 import pytest
 
 from mahavishnu.core.database import DatabaseConfig
@@ -299,8 +300,34 @@ class TestMigratorCoverageBoost:
         sqlite_conn.commit()
 
         migrator._postgres = MagicMock()
-        migrator._postgres.fetchval = AsyncMock(side_effect=Exception("missing table"))
+        migrator._postgres.fetchval = AsyncMock(
+            side_effect=asyncpg.UndefinedTableError("missing table")
+        )
         result = await migrator._validate_row_counts()
+        assert result["total_rows"] == 2
+        assert result["mismatches"] == 1
+        assert result["tables"]["t1"]["postgres"] == 0
+        sqlite_conn.close()
+
+    @pytest.mark.asyncio
+    async def test_validate_row_counts_without_postgres_records_zero(
+        self, tmp_path
+    ) -> None:
+        migrator = DatabaseMigrator(
+            MigrationConfig(
+                sqlite_path=str(tmp_path / "none.db"),
+                enable_dual_write=False,
+                enable_validation=True,
+            )
+        )
+        sqlite_conn = migrator._connect_sqlite()
+        cur = sqlite_conn.cursor()
+        cur.execute("CREATE TABLE t1 (id INTEGER)")
+        cur.execute("INSERT INTO t1 (id) VALUES (1), (2)")
+        sqlite_conn.commit()
+
+        result = await migrator._validate_row_counts()
+
         assert result["total_rows"] == 2
         assert result["mismatches"] == 1
         assert result["tables"]["t1"]["postgres"] == 0

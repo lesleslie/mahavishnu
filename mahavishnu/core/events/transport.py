@@ -6,6 +6,9 @@ import asyncio
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Literal, Protocol, runtime_checkable
 
+import httpx as httpx_plain
+import httpx2 as httpx
+
 try:
     from oneiric.core.logging import get_logger
 except ImportError:
@@ -40,7 +43,7 @@ except ImportError:
 
 
 from mahavishnu.core.dead_letter_queue import DeadLetterQueue, RetryPolicy
-from mahavishnu.core.errors import EventEnvelopeConversionError
+from mahavishnu.core.errors import EventEnvelopeConversionError, MahavishnuError
 from mahavishnu.core.events.canonical import (
     decode_oneiric_envelope,
     encode_oneiric_envelope,
@@ -62,6 +65,46 @@ else:
 
 _logger = get_logger("mahavishnu.event_transport")
 
+#: Failures recording best-effort activity telemetry: the context import can
+#: fail, and the app hook is optional/pluggable so it can raise domain,
+#: runtime, type/value/attribute or I/O errors. Telemetry must never break
+#: publish.
+_TELEMETRY_ERRORS: tuple[type[Exception], ...] = (
+    ImportError,
+    MahavishnuError,
+    OSError,
+    RuntimeError,
+    TypeError,
+    ValueError,
+    LookupError,
+    AttributeError,
+)
+
+#: HTTP/URL errors a downstream handler can raise through the repo-standard
+#: ``httpx2`` (aliased ``httpx``) or plain ``httpx`` used by some clients.
+_HTTP_ERRORS: tuple[type[Exception], ...] = (
+    httpx.HTTPError,
+    httpx.InvalidURL,
+    httpx_plain.HTTPError,
+    httpx_plain.InvalidURL,
+)
+
+#: Failures from a pluggable envelope handler: catch the concrete families a
+#: handler can raise (including lazy imports and HTTP/URL errors) so the retry
+#: loop can retry or dead-letter it and re-raise the last error when no DLQ is
+#: configured.
+_HANDLER_ERRORS: tuple[type[Exception], ...] = (
+    *_HTTP_ERRORS,
+    MahavishnuError,
+    ImportError,
+    OSError,
+    RuntimeError,
+    TypeError,
+    ValueError,
+    LookupError,
+    AttributeError,
+)
+
 
 @runtime_checkable
 class EventEnvelopeHandler(Protocol):
@@ -81,7 +124,7 @@ class CompositeEventEnvelopeHandler:
             app = get_app_from_context()
             if app is not None and hasattr(app, "record_event_activity"):
                 app.record_event_activity(envelope)
-        except Exception as e:  # best-effort activity telemetry — broad catch so missing context never breaks publish  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _TELEMETRY_ERRORS as e:  # best-effort — never break publish
             _logger.debug("Event activity skipped: %s", e)
         results: list[Any] = []
         for handler in self.handlers:
@@ -235,7 +278,7 @@ class RetryingEventEnvelopeHandler:
         for attempt in range(1, attempts + 1):
             try:
                 return await self.handler.handle(envelope)
-            except Exception as exc:  # retry-loop wrapper — broad catch records failure and either retries or escalates to dead-letter  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+            except _HANDLER_ERRORS as exc:  # record failure; retry or escalate to DLQ
                 last_error = exc
                 if attempt < attempts and self.retry_delay_seconds > 0:
                     delay = self.retry_delay_seconds * (2 ** (attempt - 1))

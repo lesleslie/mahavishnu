@@ -18,6 +18,8 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING
 
+import httpx
+import httpx2
 import pytest
 
 from mahavishnu.core.errors import EvalEngineError, EvalStorageError
@@ -35,7 +37,7 @@ from mahavishnu.core.eval.scorers.exact_match import ExactMatchScorer
 from mahavishnu.core.eval.storage_backends.sqlite import SqliteEvalStorage
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Callable, Mapping, Sequence
     from pathlib import Path
 
     from mahavishnu.core.eval.engine import ModelBackend, ModelResponse
@@ -304,6 +306,72 @@ async def test_failing_case_does_not_stop_the_run(tmp_path: Path) -> None:
     assert len(failed) == 1
     assert failed[0].error is not None
     assert "model exploded" in failed[0].error
+
+
+@pytest.mark.req(["REQ-EVAL-003"])
+@pytest.mark.parametrize(
+    "error_factory",
+    [
+        lambda: httpx2.ConnectError("backend down"),
+        lambda: httpx.ConnectError("backend down"),
+        lambda: ImportError("provider SDK not installed"),
+    ],
+)
+async def test_plugin_backend_errors_are_recorded_and_run_continues(
+    tmp_path: Path, error_factory: Callable[[], Exception]
+) -> None:
+    """Provider HTTP/import errors are a case error, not a failed run."""
+
+    class _FailingBackend:
+        async def complete(
+            self, prompt: str, model_config: ModelConfig
+        ) -> ModelResponse:
+            if prompt == "boom":
+                raise error_factory()
+            return await MockModelBackend().complete(prompt, model_config)
+
+    storage = SqliteEvalStorage(tmp_path / "runs.sqlite")
+    engine = EvalEngine(storage=storage, model_backend=_FailingBackend())
+
+    result = await engine.run_suite(_suite(["hello", "boom", "world"]))
+
+    assert result.status == "completed"
+    details = await storage.get_run(result.run_id)
+    assert details is not None
+    failed = [record for record in details.case_results if record.error]
+    assert len(failed) == 1
+    assert failed[0].error is not None
+    assert (
+        "backend down" in failed[0].error
+        or "provider SDK not installed" in failed[0].error
+    )
+
+
+@pytest.mark.req(["REQ-EVAL-003"])
+async def test_mark_run_failed_swallows_plugin_storage_error(
+    tmp_path: Path,
+    mock_model_backend: ModelBackend,
+) -> None:
+    """A plugin error from finish_run is logged; the original error surfaces."""
+
+    class _DoubleFailingStorage(SqliteEvalStorage):
+        async def add_case_result(
+            self,
+            case: CaseRecord,
+            scores: Sequence[ScoreRecord] = (),
+        ) -> None:
+            raise EvalStorageError("disk failure")
+
+        async def finish_run(self, *args: object, **kwargs: object) -> None:
+            raise httpx2.ConnectError("store down")
+
+    storage = _DoubleFailingStorage(tmp_path / "runs.sqlite")
+    engine = EvalEngine(storage=storage, model_backend=mock_model_backend)
+
+    with pytest.raises(EvalEngineError) as excinfo:
+        await engine.run_suite(_suite(["hello"]))
+
+    assert excinfo.value.details["error_type"] == "EvalStorageError"
 
 
 @pytest.mark.req(["REQ-EVAL-003"])

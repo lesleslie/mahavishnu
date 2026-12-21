@@ -20,6 +20,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 from oneiric.runtime.events import EventEnvelope, create_event_envelope
 import pytest
+from redis.exceptions import ResponseError
 
 from mahavishnu.core.errors import EventEnvelopeConversionError
 from mahavishnu.core.events.bodai_subscriber import (
@@ -853,7 +854,7 @@ async def test_subscriber_all_exit_paths_close_client(
 
 async def test_subscribe_creates_consumer_group_idempotently() -> None:
     """``xgroup_create`` BUSYGROUP branch is hit; only one await occurs."""
-    busygroup_error = Exception("BUSYGROUP Consumer Group name already exists")
+    busygroup_error = ResponseError("BUSYGROUP Consumer Group name already exists")
     client = _make_redis_mock()
     client.xgroup_create = AsyncMock(side_effect=[busygroup_error, None])
     client.xreadgroup = AsyncMock(return_value=[])

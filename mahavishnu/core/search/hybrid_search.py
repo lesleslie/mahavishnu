@@ -44,15 +44,47 @@ import logging
 from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
+import httpx as httpx_plain
+import httpx2 as httpx
 from pydantic import BaseModel, ConfigDict, Field
 
 from mahavishnu.core.database import Database, get_database
-from mahavishnu.core.embeddings import EmbeddingProvider, EmbeddingService
+from mahavishnu.core.embeddings import (
+    EmbeddingProvider,
+    EmbeddingService,
+    EmbeddingServiceError,
+)
 
 if TYPE_CHECKING:
     from asyncpg import Pool
 
 logger = logging.getLogger(__name__)
+
+#: HTTP errors from oneiric's backends: the repo-standard ``httpx2`` (aliased
+#: ``httpx`` there) plus plain ``httpx`` used by some in-tree/third-party
+#: clients. Both error trees derive from ``Exception``, not ``OSError``.
+_HTTP_ERRORS: tuple[type[Exception], ...] = (
+    httpx.HTTPError,
+    httpx.InvalidURL,
+    httpx_plain.HTTPError,
+    httpx_plain.InvalidURL,
+)
+
+#: Failures calling the embedding service: its own EmbeddingServiceError
+#: (wrapping provider runtime/OS/value errors), HTTP/URL errors from the
+#: oneiric backends, initialization or optional backend import failures, and
+#: malformed results (bad body keys/indexes are LookupError).
+_EMBEDDING_ERRORS: tuple[type[Exception], ...] = (
+    *_HTTP_ERRORS,
+    EmbeddingServiceError,
+    ImportError,
+    OSError,
+    RuntimeError,
+    ValueError,
+    TypeError,
+    LookupError,
+    AttributeError,
+)
 
 
 # =============================================================================
@@ -388,7 +420,7 @@ class HybridSearchEngine:
             if result.embeddings and len(result.embeddings) > 0:
                 return result.embeddings[0]
             return None
-        except Exception as e:  # embedding service failure — broad catch to fall back to lexical-only search (per design contract)  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _EMBEDDING_ERRORS as e:  # embedding failure — lexical-only fallback
             logger.warning(
                 "Failed to generate query embedding",
                 extra={"query": query[:100], "error": str(e)},

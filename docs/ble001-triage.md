@@ -11,8 +11,8 @@ Owning plan:
 ## Baseline
 
 - Scope: `mahavishnu/` (Python files).
-- `# noqa: BLE001` directives: **327** across 119 files (274 with `, RUF100`; 53 plain).
-- Directive lines: 272 on the `except` line, 55 on continuation lines of multi-line `except` tuples.
+- `# noqa: BLE001` directives: **299** across 103 files (251 with `, RUF100`; 48 plain).
+- Directive lines: 247 on the `except` line, 52 on continuation lines of multi-line `except` tuples.
 - The plan's historical figures (753, 720, 637, 83) are stale.
 
 ## Method
@@ -48,9 +48,9 @@ it is quoted in the Notes column.
 
 ## Summary
 
-- Total sites: 327
+- Total sites: 299
 - Keep: 197
-- Refactor: 130
+- Refactor: 102
 - Delete: 0
 
 ## Triage sheet
@@ -123,44 +123,21 @@ it is quoted in the Notes column.
 | `mahavishnu/core/app.py` | 605 | Refactor | keep the broad catch: documented behavior, no narrow exception set derivable from this body | fn=`stop_budget_watchdog`; handler=log; rationale: background_task: shutdown drain re-raises any in-flight task failure; no narrower set derivable from run_watchdog's contract |
 | `mahavishnu/core/app.py` | 609 | Refactor | except TimeoutError: | fn=`stop_budget_watchdog`; handler=log; rationale: background_task: teardown guard after TimeoutError; awaiting the cancelled watchdog task re-raises whatever ended it |
 | `mahavishnu/core/approval_manager.py` | 352 | Refactor | narrow: catch the typed errors of self.\_dict_to_request; propagate the rest | fn=`restore_from_mcp_entries`; handler=log; rationale: per-entry restoration — broad catch to skip malformed records and continue restoring the rest |
-| `mahavishnu/core/database.py` | 264 | Refactor | narrow: catch the typed errors of self.\_pool.close; propagate the rest | fn=`disconnect`; handler=log; rationale: pool close is best-effort during shutdown; log and continue |
-| `mahavishnu/core/database.py` | 293 | Refactor | narrow: catch the typed errors of asyncio.timeout, self.\_pool.fetchval; propagate the rest | fn=`health_check`; handler=assign+assign; rationale: health-check query probe may fail any library error; record as query_test=False |
-| `mahavishnu/core/db_migrations.py` | 275 | Refactor | narrow: catch the typed errors of self.\_execute_sql, time.time; propagate the rest | fn=`run_migration`; handler=assign+assign+log+return; rationale: Migration runner wraps any DB error in a FAILED MigrationResult so the batch report stays uniform |
-| `mahavishnu/core/db_migrations.py` | 338 | Refactor | narrow: catch the typed errors of self.\_execute_sql, time.time; propagate the rest | fn=`rollback_migration`; handler=assign+log+return; rationale: Migration rollback wraps any DB error in a FAILED MigrationResult so the batch report stays uniform |
-| `mahavishnu/core/dependency_manager.py` | 117 | Refactor | narrow: catch the typed errors of handler; propagate the rest | fn=`emit`; handler=log; rationale: utility event handler dispatcher — broad catch isolates handler failures so one bad handler does not block others |
-| `mahavishnu/core/dependency_waiter.py` | 69 | Refactor | narrow: catch the typed errors of UnifiedConfig.validate, report.get_errors; propagate the rest | fn=`wait_for_dependencies`; handler=log; rationale: unified_config may be unimported (oneiric dep missing); skip silently per optional-config contract |
-| `mahavishnu/core/deployment_manager.py` | 306 | Refactor | narrow: catch the typed errors of self.\_deploy_to_inactive, DeploymentResult; propagate the rest | fn=`deploy`; handler=log+return; rationale: Deployment manager wraps any failure in a FAILED result rather than propagating |
-| `mahavishnu/core/deployment_manager.py` | 366 | Refactor | narrow: catch the typed errors of self.\_switch_traffic, DeploymentResult; propagate the rest | fn=`rollback`; handler=log+return; rationale: Rollback manager wraps any failure in a FAILED result rather than propagating |
 | `mahavishnu/core/ecosystem_status.py` | 797 | Keep | health_probe | fn=`_probe_service`; handler=log+return; rationale: health probe over HTTP may fail any library error; report the failure |
-| `mahavishnu/core/eval/engine.py` | 380 | Refactor | narrow: catch the typed errors of self.\_model_backend.complete; propagate the rest | fn=`_run_one_case`; handler=log+log+assign+expr+return; rationale: the backend may raise anything Same discipline as the run-failure path: the exception's text is untrusted, so the failure is *classified* rather than attached. `logger.exception` would attach the raw message and the raw traceback to the log record; the operator still gets the detail, redacted, at debug level. |
-| `mahavishnu/core/eval/engine.py` | 429 | Refactor | narrow: catch the typed errors of scorer.score; propagate the rest | fn=`_score_case`; handler=log+log+assign+continue; rationale: a scorer may raise anything Same discipline as the run-failure path: classify the failure, and redact the message before it is persisted. |
-| `mahavishnu/core/eval/engine.py` | 538 | Refactor | narrow: catch the typed errors of self.\_storage.finish_run, datetime.now; propagate the rest | fn=`_mark_run_failed`; handler=log+log; rationale: the store may raise anything |
-| `mahavishnu/core/events/bodai_subscriber.py` | 496 | Refactor | narrow: catch the typed errors of client.xgroup_create; propagate the rest | fn=`_ensure_consumer_group`; handler=if; rationale: no in-tree rationale |
-| `mahavishnu/core/events/bodai_subscriber.py` | 636 | Refactor | narrow: catch the typed errors of client.aclose; propagate the rest | fn=`_close_redis_client`; handler=try; rationale: no in-tree rationale |
-| `mahavishnu/core/events/bodai_subscriber.py` | 641 | Refactor | narrow: catch the typed errors of client.close; propagate the rest | fn=`_close_redis_client`; handler=log; rationale: no in-tree rationale |
-| `mahavishnu/core/events/transport.py` | 84 | Refactor | narrow: catch the typed errors of get_app_from_context, app.record_event_activity; propagate the rest | fn=`handle`; handler=log; rationale: best-effort activity telemetry — broad catch so missing context never breaks publish |
-| `mahavishnu/core/events/transport.py` | 238 | Refactor | narrow: catch the typed errors of self.handler.handle; propagate the rest | fn=`handle`; handler=assign+if; rationale: retry-loop wrapper — broad catch records failure and either retries or escalates to dead-letter |
 | `mahavishnu/core/external_issue_importer.py` | 385 | Refactor | narrow: catch the typed errors of Task, datetime.now; propagate the rest | fn=`import_issue`; handler=log+return; rationale: Single-issue importer returns None on failure so the batch can continue with remaining issues |
-| `mahavishnu/core/feature_flags.py` | 142 | Refactor | narrow: catch the typed errors of get_settings; propagate the rest | fn=`is_feature_enabled`; handler=return; rationale: CLI entry point — fallback to defaults on settings error |
-| `mahavishnu/core/feature_flags.py` | 165 | Refactor | narrow: catch the typed errors of \_config.get, get_settings; propagate the rest | fn=`is_feature_enabled`; handler=return; rationale: feature flag lookup — broad catch returns default on any config or attribute error # # On any error (including malformed config), return default |
 | `mahavishnu/core/gate_format_drift.py` | 518 | Refactor | narrow: catch the typed errors of \_rendering_changes; propagate the rest | fn=`_same_markdown_rendering`; handler=return; rationale: unknown rendering counts as content |
-| `mahavishnu/core/health.py` | 609 | Refactor | narrow: catch the typed errors of urlparse; propagate the rest | fn=`_extract_service_name`; handler=return; rationale: Utility — URL parse failures degrade to using the raw URL string for log identification |
 | `mahavishnu/core/health.py` | 1172 | Keep | health_probe | fn=`merge_driver_health`; handler=log+return; rationale: Health probe wraps every failure as a structured empty payload so /health always returns a well-formed response # # C3: the function used to claim "catches all subprocess errors" but the body didn't actually wrap the probe helpers, so any `TypeError`/`AttributeError` (e.g. on a malformed binary path that survived `shutil.which`) would propagate and break the entire `/health` endpoint. Wrap the whole body and return the canonical empty payload so the health endpoint always serves a well-formed response. |
 | `mahavishnu/core/health.py` | 1357 | Keep | health_probe | fn=`_probe_bifrost_state`; handler=return; rationale: no in-tree rationale |
 | `mahavishnu/core/health.py` | 1380 | Keep | health_probe | fn=`_probe_local_provider_state`; handler=return; rationale: no in-tree rationale |
 | `mahavishnu/core/health_integration.py` | 433 | Keep | health_probe | fn=`check_all_health`; handler=log+assign; rationale: one adapter's health check must not break the batch sweep |
 | `mahavishnu/core/health_integration.py` | 509 | Keep | health_probe | fn=`check_adapter_health`; handler=log+annassign+if+assign+assign+assign+log+if+return; rationale: adapter.get_health may throw any library error; convert to error result so callers see status="error" |
-| `mahavishnu/core/load_testing.py` | 329 | Refactor | narrow: catch the typed errors of self.\_execute_k6, self.\_parse_k6_dict; propagate the rest | fn=`run`; handler=log+assign+log+return; rationale: load test runner captures any setup/request error as a failed test result |
 | `mahavishnu/core/loop_helpers.py` | 200 | Keep | background_task | fn=`detect_until_dry`; handler=assign+break; rationale: per-finding dedup_key may raise per project shape; record and break |
 | `mahavishnu/core/merge_to_main.py` | 1614 | Refactor | narrow: catch the typed errors of review_one; propagate the rest | fn=`_run`; handler=assign+log; rationale: — re-raised in the caller |
 | `mahavishnu/core/merge_to_main.py` | 4811 | Refactor | narrow: catch the typed errors of scan_gate_formatter_drift; propagate the rest | fn=`_run_formatter_drift_preflight`; handler=log+return; rationale: a probe must not mask a merge |
 | `mahavishnu/core/metrics_collector.py` | 332 | Refactor | narrow: catch the typed errors of result.get, self.storage_client.batch_write; propagate the rest | fn=`_flush_batch`; handler=log+return; rationale: no in-tree rationale |
-| `mahavishnu/core/migrator.py` | 554 | Refactor | narrow: catch the typed errors of self.\_postgres.fetchval; propagate the rest | fn=`_validate_row_counts`; handler=assign; rationale: table may not exist in PostgreSQL yet; record 0 and let the mismatch counter flag it |
 | `mahavishnu/core/monitoring.py` | 492 | Keep | background_task | fn=`_monitoring_loop`; handler=log+try; rationale: background_task: a failed check must not kill the loop; it backs off and retries |
 | `mahavishnu/core/observability.py` | 1813 | Keep | background_task | fn=`_loop`; handler=log; rationale: background tick loop must keep running; swallow per-tick failures and retry next cadence |
-| `mahavishnu/core/oneiric_client.py` | 324 | Refactor | narrow: catch the typed errors of \_split_adapter_id, self.\_call_tool; propagate the rest | fn=`get_adapter`; handler=expr+return; rationale: Adapter lookup records circuit-breaker failure and returns None on any unexpected error |
-| `mahavishnu/core/oneiric_client.py` | 351 | Keep | health_probe | fn=`check_adapter_health`; handler=expr+return; rationale: Health probe records circuit-breaker failure and reports unhealthy on any error |
-| `mahavishnu/core/oneiric_client.py` | 397 | Refactor | narrow: catch the typed errors of self.\_call_tool, self.list_adapters; propagate the rest | fn=`health_check`; handler=return; rationale: Health snapshot returns unhealthy payload on any probe failure |
+| `mahavishnu/core/oneiric_client.py` | 382 | Keep | health_probe | fn=`check_adapter_health`; handler=expr+return; rationale: Health probe records circuit-breaker failure and reports unhealthy on any error |
 | `mahavishnu/core/opensearch_integration.py` | 486 | Keep | health_probe | fn=`health_check`; handler=return; rationale: health check — broad catch to report any failure as unhealthy |
 | `mahavishnu/core/production_readiness.py` | 55 | Keep | health_probe | fn=`run_all_checks`; handler=log; rationale: production readiness check — broad catch isolates each check's failure |
 | `mahavishnu/core/production_readiness.py` | 125 | Keep | health_probe | fn=`_check_config_validity`; handler=assign+return; rationale: production readiness check — broad catch isolates each check's failure |
@@ -190,15 +167,10 @@ it is quoted in the Notes column.
 | `mahavishnu/core/routing_alerts.py` | 183 | Refactor | narrow: catch the typed errors of aiohttp.ClientSession, session.post; propagate the rest | fn=`send_alert`; handler=log; rationale: no in-tree rationale |
 | `mahavishnu/core/routing_alerts.py` | 429 | Keep | background_task | fn=`_evaluation_loop`; handler=log; rationale: no in-tree rationale |
 | `mahavishnu/core/routing_metrics_persistence.py` | 624 | Keep | health_probe | fn=`health_check`; handler=return; rationale: health check — broad catch to report any error as unhealthy |
-| `mahavishnu/core/search/hybrid_search.py` | 391 | Refactor | narrow: catch the typed errors of self.\_embedding_service.embed; propagate the rest | fn=`_get_query_embedding`; handler=log+return; rationale: embedding service failure — broad catch to fall back to lexical-only search (per design contract) |
 | `mahavishnu/core/self_heal/l1_retry.py` | 83 | Keep | background_task | fn=`l1_retry`; handler=assign+if+assign+expr; rationale: Background task — L1 retry absorbs every transient Exception and re-raises as L1RetryExhaustedError after the budget |
 | `mahavishnu/core/statistical_router.py` | 394 | Refactor | narrow: catch the typed errors of self.calculate_preference_order; propagate the rest | fn=`recalculate_all_preferences`; handler=log; rationale: per-task-type preference calc can fail on missing metrics; log and continue |
-| `mahavishnu/core/substrate.py` | 85 | Refactor | narrow: catch the typed errors of kv_store.put, \_encode; propagate the rest | fn=`put`; handler=log+return; rationale: — substrate writes are non-authoritative |
-| `mahavishnu/core/sync_coordinator.py` | 395 | Refactor | narrow: catch the typed errors of ExternalIssue, self.external_importer.import_issue; propagate the rest | fn=`sync_approved`; handler=assign+augassign+log; rationale: per-item sync failure — record as conflict, continue iteration |
 | `mahavishnu/core/task_dashboard.py` | 331 | Refactor | narrow: catch the typed errors of self.task_store.list, self.task_list.set_tasks; propagate the rest | fn=`load_tasks`; handler=log+log; rationale: no in-tree rationale |
 | `mahavishnu/core/task_notifications.py` | 264 | Refactor | narrow: catch the typed errors of subscription.callback; propagate the rest | fn=`emit`; handler=log; rationale: one bad callback must not stop the rest |
-| `mahavishnu/core/unified_config.py` | 100 | Refactor | narrow: catch the typed errors of MahavishnuSettings; propagate the rest | fn=`_validate_pydantic_settings`; handler=importfrom+if; rationale: Config validator translates any pydantic validation failure into structured per-field error reports # # PydanticValidationError or similar |
-| `mahavishnu/core/webhook_handler.py` | 385 | Refactor | narrow: catch the typed errors of actions.extend, self.\_handle_push; propagate the rest | fn=`handle_event`; handler=log+return; rationale: Webhook handler translates any event-processing failure into a failed WebhookResult rather than propagating |
 | `mahavishnu/core/worktree_audit.py` | 165 | Refactor | narrow: catch the typed errors of datetime.now(UTC).isoformat, datetime.now; propagate the rest | fn=`_log_to_audit_trail`; handler=log; rationale: best-effort audit logging — broad catch so logging failure never breaks parent worktree operation # # Don't fail if audit logging fails |
 | `mahavishnu/core/worktree_backup.py` | 251 | Refactor | narrow: catch the typed errors of get_audit_logger; propagate the rest | fn=`_log_backup_creation`; handler=log; rationale: Background task — audit-log failures must never block the backup that just succeeded |
 | `mahavishnu/core/worktree_manager.py` | 403 | Refactor | narrow: catch the typed errors of asyncio.to_thread; propagate the rest | fn=`cleanup_worktree`; handler=log; rationale: cleanup must not raise; log and continue so registry cleanup still happens |

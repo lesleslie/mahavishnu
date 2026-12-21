@@ -28,9 +28,39 @@ import logging
 from typing import Any
 import uuid
 
+import httpx as httpx_plain
+import httpx2 as httpx
+
+from mahavishnu.core.errors import MahavishnuError
 from mahavishnu.core.status import DeploymentStatus
 
 logger = logging.getLogger(__name__)
+
+#: HTTP/URL errors an HTTP-backed helper override can raise through the
+#: repo-standard ``httpx2`` (aliased ``httpx``) or plain ``httpx``.
+_HTTP_ERRORS: tuple[type[Exception], ...] = (
+    httpx.HTTPError,
+    httpx.InvalidURL,
+    httpx_plain.HTTPError,
+    httpx_plain.InvalidURL,
+)
+
+#: Failures from the deploy/rollback steps: the slot/health/traffic helpers
+#: are override points (a real implementation talks to a container runtime or
+#: an HTTP endpoint, and may import its driver lazily), so catch the concrete
+#: error families a step can raise and report a FAILED result; anything else
+#: is a programming error.
+_DEPLOYMENT_ERRORS: tuple[type[Exception], ...] = (
+    *_HTTP_ERRORS,
+    MahavishnuError,
+    ImportError,
+    OSError,
+    RuntimeError,
+    TypeError,
+    ValueError,
+    LookupError,
+    AttributeError,
+)
 
 
 @dataclass
@@ -303,7 +333,7 @@ class DeploymentManager:
 
             return result
 
-        except Exception as e:  # Deployment manager wraps any failure in a FAILED result rather than propagating  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _DEPLOYMENT_ERRORS as e:  # deployment failure → FAILED result
             logger.error(f"Deployment {deployment_id} failed: {e}")
             return DeploymentResult(
                 deployment_id=deployment_id,
@@ -363,7 +393,7 @@ class DeploymentManager:
 
             return result
 
-        except Exception as e:  # Rollback manager wraps any failure in a FAILED result rather than propagating  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _DEPLOYMENT_ERRORS as e:  # rollback failure → FAILED result
             logger.error(f"Rollback failed: {e}")
             return DeploymentResult(
                 deployment_id=deployment_id,

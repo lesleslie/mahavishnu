@@ -46,7 +46,7 @@ def test_is_feature_enabled_defaults_when_config_missing() -> None:
 
     with patch(
         "mahavishnu.core.config.get_settings",
-        side_effect=Exception("no settings available"),
+        side_effect=ValueError("no settings available"),
     ):
         assert is_feature_enabled("enabled") is False
         assert is_feature_enabled("mcp_tools_enabled") is True

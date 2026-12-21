@@ -32,6 +32,8 @@ import re
 import sqlite3
 from typing import Any
 
+import asyncpg
+
 # SQLite identifiers cannot be bound as parameters. Restrict table names
 # to a strict subset so attacker-controlled entries in `sqlite_master`
 # cannot escape the string literal and execute additional statements.
@@ -54,6 +56,16 @@ from mahavishnu.core.database import Database, DatabaseConfig
 from mahavishnu.core.errors import DatabaseError
 
 logger = logging.getLogger(__name__)
+
+#: Failures counting rows in PostgreSQL: asyncpg driver/protocol errors, the
+#: socket/timeout errors (TimeoutError is an OSError), and the DatabaseError
+#: raised when the Database cannot connect.
+_PG_COUNT_ERRORS: tuple[type[Exception], ...] = (
+    asyncpg.PostgresError,
+    asyncpg.InterfaceError,
+    OSError,
+    DatabaseError,
+)
 
 
 class MigrationPhase(StrEnum):
@@ -547,12 +559,15 @@ class DatabaseMigrator:
             sqlite_count = cursor.fetchone()[0]
 
             # PostgreSQL count
-            try:
-                pg_count = await self._postgres.fetchval(  # ty: ignore[missing-attribute, missing-union-attribute]
-                    f"SELECT COUNT(*) FROM {table}"
-                )
-            except Exception:  # table may not exist in PostgreSQL yet; record 0 and let the mismatch counter flag it  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
-                pg_count = 0  # Table might not exist yet
+            if self._postgres is None:
+                pg_count = 0
+            else:
+                try:
+                    pg_count = await self._postgres.fetchval(
+                        f"SELECT COUNT(*) FROM {table}"
+                    )
+                except _PG_COUNT_ERRORS:  # table may not exist yet; record 0
+                    pg_count = 0  # Table might not exist yet
 
             result["tables"][table] = {
                 "sqlite": sqlite_count,

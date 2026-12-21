@@ -30,10 +30,28 @@ import logging
 from typing import TYPE_CHECKING, Any
 import uuid
 
+from mahavishnu.core.errors import MahavishnuError
+
 if TYPE_CHECKING:
     from mahavishnu.core.task_store import TaskStore
 
 logger = logging.getLogger(__name__)
+
+#: Failures importing one approved external item: the lazy importer import
+#: can raise ImportError, constructing the ExternalIssue record can raise
+#: TypeError/ValueError, and the pluggable importer can raise domain, I/O,
+#: runtime or malformed-field errors. Record the item as a conflict and
+#: continue with the batch.
+_SYNC_ITEM_ERRORS: tuple[type[Exception], ...] = (
+    ImportError,
+    MahavishnuError,
+    OSError,
+    RuntimeError,
+    TypeError,
+    ValueError,
+    LookupError,
+    AttributeError,
+)
 
 
 class SyncStatus(StrEnum):
@@ -392,7 +410,7 @@ class SyncCoordinator:
                     item.status = SyncStatus.FAILED
                     result["failed"] += 1
 
-            except Exception as e:  # per-item sync failure — record as conflict, continue iteration  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+            except _SYNC_ITEM_ERRORS as e:  # per-item failure — conflict, continue
                 item.status = SyncStatus.CONFLICT
                 result["failed"] += 1
                 logger.error(f"Failed to sync item {item.external_id}: {e}")

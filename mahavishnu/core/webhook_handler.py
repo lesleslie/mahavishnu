@@ -32,10 +32,26 @@ import logging
 from typing import TYPE_CHECKING, Any
 import uuid
 
+from mahavishnu.core.errors import MahavishnuError
+
 if TYPE_CHECKING:
     from mahavishnu.core.task_store import TaskStore
 
 logger = logging.getLogger(__name__)
+
+#: Failures processing a webhook event: handlers read untrusted payload shapes
+#: (AttributeError/TypeError/LookupError/ValueError), can fail on I/O or
+#: runtime errors, or raise a domain error; translate into a failed
+#: WebhookResult rather than propagating to the HTTP layer.
+_WEBHOOK_EVENT_ERRORS: tuple[type[Exception], ...] = (
+    MahavishnuError,
+    OSError,
+    RuntimeError,
+    TypeError,
+    ValueError,
+    LookupError,
+    AttributeError,
+)
 
 
 class WebhookSource(StrEnum):
@@ -382,7 +398,7 @@ class WebhookHandler:
                 event_id=event.event_id,
             )
 
-        except Exception as e:  # Webhook handler translates any event-processing failure into a failed WebhookResult rather than propagating  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _WEBHOOK_EVENT_ERRORS as e:  # translate event failure into failed result
             logger.error(f"Failed to handle event {event.event_id}: {e}")
             return WebhookResult(
                 success=False,

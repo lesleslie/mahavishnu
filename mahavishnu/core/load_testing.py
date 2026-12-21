@@ -33,6 +33,20 @@ from typing import Any
 
 logger = logging.getLogger(__name__)
 
+#: Failures while running/parsing a k6 load test: subprocess spawn/IO errors
+#: (OSError, including FileNotFoundError/PermissionError and TimeoutError),
+#: process errors (RuntimeError), and malformed k6 output (JSONDecodeError
+#: is a ValueError; wrong-shape payloads raise TypeError/AttributeError/
+#: LookupError).
+_LOAD_TEST_ERRORS: tuple[type[Exception], ...] = (
+    OSError,
+    RuntimeError,
+    ValueError,
+    TypeError,
+    LookupError,
+    AttributeError,
+)
+
 
 class MetricType(StrEnum):
     """Performance metric types."""
@@ -326,7 +340,7 @@ class LoadTestRunner:
             self.results.append(result)
             return result
 
-        except Exception as e:  # load test runner captures any setup/request error as a failed test result  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _LOAD_TEST_ERRORS as e:  # record the failure as a failed load test
             logger.error(f"Load test failed: {e}")
             result = LoadTestResult(
                 test_name=self.config.name,

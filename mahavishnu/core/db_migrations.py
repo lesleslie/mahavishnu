@@ -34,9 +34,22 @@ import logging
 import time
 from typing import Any
 
+import asyncpg
+
+from mahavishnu.core.errors import DatabaseError
 from mahavishnu.core.status import MigrationStatus
 
 logger = logging.getLogger(__name__)
+
+#: Failures executing migration SQL: asyncpg driver/protocol errors, the
+#: socket/timeout errors (TimeoutError is an OSError), and the DatabaseError a
+#: pool-backed executor raises when it cannot connect.
+_MIGRATION_DB_ERRORS: tuple[type[Exception], ...] = (
+    asyncpg.PostgresError,
+    asyncpg.InterfaceError,
+    OSError,
+    DatabaseError,
+)
 
 
 @dataclass
@@ -272,7 +285,7 @@ class MigrationManager:
             self._results.append(result)
             return result
 
-        except Exception as e:  # Migration runner wraps any DB error in a FAILED MigrationResult so the batch report stays uniform  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _MIGRATION_DB_ERRORS as e:  # DB error → FAILED result
             migration.status = MigrationStatus.FAILED
             result = MigrationResult(
                 migration_id=migration_id,
@@ -335,7 +348,7 @@ class MigrationManager:
             self._results.append(result)
             return result
 
-        except Exception as e:  # Migration rollback wraps any DB error in a FAILED MigrationResult so the batch report stays uniform  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _MIGRATION_DB_ERRORS as e:  # DB error → FAILED result
             result = MigrationResult(
                 migration_id=migration_id,
                 status=MigrationStatus.FAILED,

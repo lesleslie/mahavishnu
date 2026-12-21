@@ -1,5 +1,6 @@
 """Tests for SyncCoordinator - One-way sync with approval workflow."""
 
+import sys
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -478,7 +479,7 @@ class TestSyncCoordinator:
     ) -> None:
         """Sync handles errors gracefully."""
         mock_external_importer.import_issue = AsyncMock(
-            side_effect=Exception("Import failed")
+            side_effect=RuntimeError("Import failed")
         )
 
         coordinator = SyncCoordinator(mock_task_store, mock_external_importer)
@@ -497,3 +498,33 @@ class TestSyncCoordinator:
         # Item should be marked as failed
         assert result["failed"] == 1
         assert item.status == SyncStatus.CONFLICT  # Error treated as conflict
+
+    @pytest.mark.asyncio
+    async def test_sync_import_error_isolated_per_item(
+        self,
+        mock_task_store: AsyncMock,
+        mock_external_importer: MagicMock,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """A lazy importer ImportError marks each item CONFLICT and continues."""
+        monkeypatch.setitem(
+            sys.modules, "mahavishnu.core.external_issue_importer", None
+        )
+        coordinator = SyncCoordinator(mock_task_store, mock_external_importer)
+        items = [
+            SyncItem(
+                external_id=str(index),
+                title=f"Item {index}",
+                source="github",
+                repository="owner/repo",
+                status=SyncStatus.APPROVED,
+            )
+            for index in (1, 2)
+        ]
+        for item in items:
+            coordinator._items[item.external_id] = item
+
+        result = await coordinator.sync_approved()
+
+        assert result == {"synced": 0, "failed": 2, "skipped": 0}
+        assert all(item.status == SyncStatus.CONFLICT for item in items)

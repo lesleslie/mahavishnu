@@ -22,6 +22,20 @@ from mahavishnu.core.errors import FeatureDisabledError
 
 F = TypeVar("F", bound=Callable[..., Any])
 
+#: Failures loading settings or reading a flag: the settings loader can fail
+#: on an absent oneiric install, malformed YAML or a pydantic validation
+#: error, and a broken config object's attributes can raise lookup/value or
+#: runtime errors. Return the default flag instead of failing the caller.
+_FLAG_CONFIG_ERRORS: tuple[type[Exception], ...] = (
+    ImportError,
+    OSError,
+    RuntimeError,
+    TypeError,
+    ValueError,
+    AttributeError,
+    LookupError,
+)
+
 
 class GoalTeamsFeatureFlags(BaseModel):
     """Feature flags for Goal-Driven Teams.
@@ -139,7 +153,7 @@ def is_feature_enabled(feature_name: str) -> bool:
 
             try:
                 config = get_settings()
-            except Exception:  # CLI entry point — fallback to defaults on settings error  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+            except _FLAG_CONFIG_ERRORS:  # settings load failed — use defaults
                 return _get_default_flag(feature_name)
 
         goal_teams = getattr(config, "goal_teams", None)
@@ -162,7 +176,7 @@ def is_feature_enabled(feature_name: str) -> bool:
         # Check specific feature flag
         return getattr(feature_flags, feature_name, False)
 
-    except Exception:  # feature flag lookup — broad catch returns default on any config or attribute error  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+    except _FLAG_CONFIG_ERRORS:  # malformed config — return default
         # On any error (including malformed config), return default
         return _get_default_flag(feature_name)
 

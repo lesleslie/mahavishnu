@@ -13,6 +13,7 @@ from uuid import uuid4
 
 import pytest
 
+from mahavishnu.core.embeddings import EmbeddingServiceError
 from mahavishnu.core.search import (
     HybridSearchConfig,
     HybridSearchEngine,
@@ -207,7 +208,9 @@ class TestHybridSearchEngine:
     ):
         """Test lexical-only fallback when embedding fails."""
         # Mock embedding failure
-        mock_embedding_service.embed.side_effect = Exception("Embedding failed")
+        mock_embedding_service.embed.side_effect = EmbeddingServiceError(
+            "Embedding failed"
+        )
 
         # Mock database results
         mock_conn = AsyncMock()

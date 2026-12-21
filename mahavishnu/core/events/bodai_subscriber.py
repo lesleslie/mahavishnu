@@ -72,6 +72,27 @@ SOURCE_UNKNOWN = "unknown"
 
 _logger = logging.getLogger(__name__)
 
+#: Failures from a redis client call: redis's own error tree (response,
+#: connection, timeout) plus socket/OS errors and event-loop runtime errors.
+#: redis.asyncio is optional, so the redis error base is added only when the
+#: package is importable.
+_REDIS_CLIENT_ERRORS: tuple[type[Exception], ...] = (OSError, RuntimeError)
+try:
+    from redis.exceptions import RedisError
+except ImportError:  # pragma: no cover - optional dependency
+    pass
+else:
+    _REDIS_CLIENT_ERRORS = (*_REDIS_CLIENT_ERRORS, RedisError)
+
+#: Closing is best-effort and also falls back for legacy clients: a client
+#: without ``aclose`` raises AttributeError, and a non-awaitable ``aclose`` /
+#: ``close`` raises TypeError.
+_REDIS_CLOSE_ERRORS: tuple[type[Exception], ...] = (
+    *_REDIS_CLIENT_ERRORS,
+    AttributeError,
+    TypeError,
+)
+
 
 def _accept_legacy_wire() -> bool:
     """Return True when the legacy Pydantic wire format should be accepted.
@@ -492,9 +513,7 @@ async def _ensure_consumer_group(
             id="$",
             mkstream=True,
         )
-    except (  # background task — broad catch is the documented contract
-        Exception  # noqa: BLE001, RUF100
-    ) as exc:
+    except _REDIS_CLIENT_ERRORS as exc:  # tolerate BUSYGROUP, warn otherwise
         if "BUSYGROUP" in str(exc):
             _logger.debug(
                 "bodai.subscriber: consumer group already exists",
@@ -632,14 +651,10 @@ async def _close_redis_client(client: Any) -> None:
     """Close the redis client via ``aclose`` then ``close`` (best-effort)."""
     try:
         await client.aclose()
-    except (
-        Exception  # noqa: BLE001  # background task — broad catch is the documented contract
-    ):
+    except _REDIS_CLOSE_ERRORS:  # fall back to the legacy close method
         try:
             await client.close()
-        except (  # background task — broad catch is the documented contract
-            Exception  # noqa: BLE001, RUF100
-        ) as e:
+        except _REDIS_CLOSE_ERRORS as e:  # best-effort close — log only
             _logger.debug("Client close error: %s", e)
 
 

@@ -36,6 +36,17 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
+#: Failures a pool call can raise: asyncpg driver/protocol errors, the
+#: socket/timeout errors (TimeoutError is an OSError), the pool lifecycle
+#: InterfaceError when the pool is closed or not initialized, and event-loop
+#: RuntimeError from ``call_later``/``gather`` on a closing or mismatched loop.
+_DB_POOL_ERRORS: tuple[type[Exception], ...] = (
+    asyncpg.PostgresError,
+    asyncpg.InterfaceError,
+    OSError,
+    RuntimeError,
+)
+
 
 class DatabaseStatus(StrEnum):
     """Database connection status."""
@@ -261,7 +272,7 @@ class Database:
             logger.info("Disconnecting from database")
             try:
                 await self._pool.close()
-            except Exception as e:  # pool close is best-effort during shutdown; log and continue  # background task — broad catch is the documented contract  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+            except _DB_POOL_ERRORS as e:  # pool close is best-effort during shutdown
                 logger.warning(f"Error closing database pool: {e}")
             finally:
                 self._pool = None
@@ -290,7 +301,7 @@ class Database:
                 async with asyncio.timeout(5.0):
                     result = await self._pool.fetchval("SELECT 1")
                     health["query_test"] = result == 1
-            except Exception as e:  # health-check query probe may fail any library error; record as query_test=False  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+            except _DB_POOL_ERRORS as e:  # probe failed — query_test=False
                 health["query_test"] = False
                 health["error"] = str(e)
 

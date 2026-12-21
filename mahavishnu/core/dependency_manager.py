@@ -16,17 +16,46 @@ from enum import StrEnum
 import logging
 from typing import TYPE_CHECKING, Any
 
+import httpx as httpx_plain
+import httpx2 as httpx
+
 from mahavishnu.core.dependency_graph import (
     DependencyEdge,
     DependencyGraph,
     DependencyStatus,
     DependencyType,
 )
+from mahavishnu.core.errors import MahavishnuError
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
 logger = logging.getLogger(__name__)
+
+#: HTTP/URL errors a registered handler can raise through the repo-standard
+#: ``httpx2`` (aliased ``httpx``) or plain ``httpx``.
+_HTTP_ERRORS: tuple[type[Exception], ...] = (
+    httpx.HTTPError,
+    httpx.InvalidURL,
+    httpx_plain.HTTPError,
+    httpx_plain.InvalidURL,
+)
+
+#: Failures from a registered event handler: handlers are caller-supplied
+#: callables, so isolate the concrete failure families one can raise
+#: (domain errors, lazy imports, HTTP/URL, I/O, runtime, bad lookups/types) so
+#: one bad handler does not block the rest of the dispatch.
+_HANDLER_ERRORS: tuple[type[Exception], ...] = (
+    *_HTTP_ERRORS,
+    MahavishnuError,
+    ImportError,
+    OSError,
+    RuntimeError,
+    TypeError,
+    ValueError,
+    LookupError,
+    AttributeError,
+)
 
 
 class TaskStatus(StrEnum):
@@ -114,7 +143,7 @@ class DependencyEventEmitter:
         for handler in self._handlers[event_data.event_type]:
             try:
                 handler(event_data)
-            except Exception as e:  # utility event handler dispatcher — broad catch isolates handler failures so one bad handler does not block others  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+            except _HANDLER_ERRORS as e:  # isolate a failing handler from the rest
                 logger.error(f"Error in event handler for {event_data.event_type}: {e}")
 
     def clear_handlers(self) -> None:

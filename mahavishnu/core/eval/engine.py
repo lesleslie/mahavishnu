@@ -24,10 +24,12 @@ import traceback
 from typing import TYPE_CHECKING, Any, Literal, Protocol, runtime_checkable
 from uuid import uuid7
 
+import httpx as httpx_plain
+import httpx2 as httpx
 from opentelemetry import trace
 from pydantic import BaseModel, ConfigDict, Field
 
-from mahavishnu.core.errors import EvalEngineError
+from mahavishnu.core.errors import EvalEngineError, MahavishnuError
 from mahavishnu.core.eval.dataset import Dataset, DatasetCase
 from mahavishnu.core.eval.scorer import Scorer
 from mahavishnu.core.eval.storage import (
@@ -42,6 +44,35 @@ if TYPE_CHECKING:
     from mahavishnu.core.eval.storage import EvalStorage
 
 logger = logging.getLogger(__name__)
+
+#: HTTP errors a pluggable backend or scorer can raise through either the
+#: repo-standard ``httpx2`` (aliased ``httpx``) or plain ``httpx`` used by
+#: third-party provider SDKs.
+_HTTP_ERRORS: tuple[type[Exception], ...] = (
+    httpx.HTTPError,
+    httpx.InvalidURL,
+    httpx_plain.HTTPError,
+    httpx_plain.InvalidURL,
+)
+
+#: Failures from a pluggable eval extension point (model backend, scorer,
+#: storage): implementations are resolved via entry points, so catch the
+#: concrete error families they can raise — core errors, HTTP/URL, lazy-import,
+#: I/O, runtime, and malformed-data type/value/lookup/attribute errors — and
+#: classify them. Plugins are encouraged to raise ``Eval*Error`` (a
+#: ``MahavishnuError``), but provider SDK failures are classified too. Anything
+#: else is a programming error.
+_PLUGIN_ERRORS: tuple[type[Exception], ...] = (
+    *_HTTP_ERRORS,
+    MahavishnuError,
+    ImportError,
+    OSError,
+    RuntimeError,
+    ValueError,
+    TypeError,
+    LookupError,
+    AttributeError,
+)
 
 # req: REQ-EVAL-002, REQ-EVAL-003
 
@@ -377,7 +408,7 @@ class EvalEngine:
         try:
             async with semaphore:
                 response = await self._model_backend.complete(case.input, suite.model)
-        except Exception as exc:  # noqa: BLE001 - the backend may raise anything
+        except _PLUGIN_ERRORS as exc:  # backend failure — record case error
             # Same discipline as the run-failure path: the exception's
             # text is untrusted, so the failure is *classified* rather
             # than attached. `logger.exception` would attach the raw
@@ -426,7 +457,7 @@ class EvalEngine:
         for scorer in suite.scorers:
             try:
                 score = scorer.score(response.output, case.expected, case.metadata)
-            except Exception as exc:  # noqa: BLE001 - a scorer may raise anything
+            except _PLUGIN_ERRORS as exc:  # scorer failure — record and skip
                 # Same discipline as the run-failure path: classify the
                 # failure, and redact the message before it is persisted.
                 logger.error(
@@ -535,7 +566,7 @@ class EvalEngine:
                 finished_at=datetime.now(UTC),
                 summary=self._build_summary(outcome, started),
             )
-        except Exception as exc:  # noqa: BLE001 - the store may raise anything
+        except _PLUGIN_ERRORS as exc:  # storage failure — log, keep original error
             logger.error(
                 "eval.run.record_failed run_id=%s error_type=%s",
                 run_id,
