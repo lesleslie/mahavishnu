@@ -551,3 +551,11 @@ data/ml/quality-labelling-worksheet.md
 
 # Fleet baseline verification lock (scripts/fleet_baseline_verify.py)
 .fleet_baseline.lock
+
+# Project-local MCP server config is machine-local, not source.
+# The server list varies per developer/harness (local ports, extra
+# experimental servers, credential-bearing headers), and the repository
+# is public — so the working file is never tracked. `.mcp.json.sample`
+# holds the template for the five Bodai core MCP servers; copy it to
+# `.mcp.json` and add any extra servers you need locally.
+/.mcp.json

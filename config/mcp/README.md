@@ -10,6 +10,11 @@ views derived from this registry, not independent sources of truth. Add or
 change a server here first; a server that is not in `servers.yaml` is not
 part of the fleet.
 
+A working `.mcp.json` at the repo root is machine-local and gitignored
+(ports and extra servers vary per developer/harness). Copy
+`.mcp.json.sample` — the five Bodai core servers — to `.mcp.json` and add
+anything else you need locally. Never commit it.
+
 ## `servers.yaml` schema
 
 ```yaml

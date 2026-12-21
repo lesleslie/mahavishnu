@@ -1,0 +1,25 @@
+{
+  "mcpServers": {
+    "akosha": {
+      "type": "http",
+      "url": "http://localhost:8682/mcp"
+    },
+    "crackerjack": {
+      "type": "http",
+      "url": "http://localhost:8676/mcp"
+    },
+    "mahavishnu": {
+      "timeout": 900000,
+      "type": "http",
+      "url": "http://localhost:8680/mcp"
+    },
+    "oneiric": {
+      "type": "http",
+      "url": "http://localhost:8681/mcp"
+    },
+    "session-buddy": {
+      "type": "http",
+      "url": "http://localhost:8678/mcp"
+    }
+  }
+}
