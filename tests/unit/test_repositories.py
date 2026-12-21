@@ -1283,6 +1283,41 @@ class TestPydanticModels:
         assert "DELETE FROM search.document_embeddings" not in unguarded
         assert "ALTER COLUMN embedding TYPE vector(1024)" not in unguarded
 
+    def test_document_embeddings_metadata_migration_defines_column(self):
+        from mahavishnu.core.migrations import find_revision_file
+
+        sql = find_revision_file("V202612210002").read_text()
+        assert "ALTER TABLE search.document_embeddings" in sql
+        assert (
+            "ADD COLUMN IF NOT EXISTS metadata JSONB NOT NULL DEFAULT '{}'::jsonb"
+            in sql
+        )
+        assert "COMMENT ON COLUMN search.document_embeddings.metadata" in sql
+
+    def test_document_embeddings_metadata_migration_is_idempotent(self):
+        """Re-running must be a no-op; the migration adds one column only."""
+        from mahavishnu.core.migrations import find_revision_file
+
+        sql = find_revision_file("V202612210002").read_text()
+        assert sql.count("ALTER TABLE search.document_embeddings") == 1
+        assert re.findall(r"ADD COLUMN(?! IF NOT EXISTS)", sql) == []
+        for destructive in ("DROP COLUMN", "DROP TABLE", "ALTER COLUMN", "DELETE FROM"):
+            assert destructive not in sql
+        assert "def downgrade" not in sql
+
+    def test_document_embeddings_metadata_migration_covers_repository(self):
+        """Guard: the repository's metadata column is defined by a migration."""
+        from mahavishnu.core.migrations import find_revision_file
+        from mahavishnu.core.repositories.embeddings import (
+            _INSERT_EMBEDDING,
+            _SELECT_BY_DOC,
+        )
+
+        assert "metadata" in _INSERT_EMBEDDING
+        assert "metadata" in _SELECT_BY_DOC
+        sql = find_revision_file("V202612210002").read_text()
+        assert "metadata JSONB NOT NULL DEFAULT '{}'::jsonb" in sql
+
     def test_embedding_create_schema_advertises_exact_width(self):
         from mahavishnu.core.repositories.embeddings import EmbeddingCreate
 
