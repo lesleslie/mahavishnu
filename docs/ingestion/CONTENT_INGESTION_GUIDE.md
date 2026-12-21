@@ -8,7 +8,8 @@ Mahavishnu's content ingestion pipeline integrates with your existing MCP server
 
 1. **Fetch** content from URLs or local files
 2. **Extract** and clean text from webpages, PDFs, EPUBs
-3. **Generate** embeddings using FastEmbed or OpenAI
+3. **Generate** embeddings with the fleet Oneiric client
+   (`text-embedding-3-large`, 1024 dimensions)
 4. **Store** in Akosha knowledge graph with semantic search
 5. **Index** in Crackerjack for similarity search
 6. **Track** ingestion history in Session-Buddy
@@ -30,14 +31,9 @@ uv pip install pypdf ebooklib
 ### Ingest a Blog Post
 
 ```bash
-# Using default embedding provider (FastEmbed)
+# Embeddings resolve through the fleet oneiric configuration
+# (text-embedding-3-large at 1024 dimensions when a credential is set)
 mahavishnu ingest url https://blog.example.com/post
-
-# Use FastEmbed for local embeddings
-mahavishnu ingest url https://blog.example.com/post --provider fastembed
-
-# Use OpenAI for highest quality
-mahavishnu ingest url https://blog.example.com/post --provider openai
 ```
 
 ### Ingest a PDF Book
@@ -79,7 +75,7 @@ mahavishnu ingest url <URL> [OPTIONS]
 
 **Options:**
 
-- `--provider, -p`: Embedding provider (fastembed, openai)
+- `--provider, -p`: Deprecated provider hint (accepted and ignored)
 - `--chunk-size, -c`: Maximum characters per chunk (default: 1000)
 - `--chunk-overlap, -o`: Character overlap between chunks (default: 200)
 - `--output, -d`: Output directory (default: "ingested")
@@ -101,7 +97,7 @@ mahavishnu ingest file <PATH> [OPTIONS]
 
 **Options:**
 
-- `--provider, -p`: Embedding provider
+- `--provider, -p`: Deprecated provider hint (ignored)
 - `--chunk-size, -c`: Maximum characters per chunk
 - `--chunk-overlap, -o`: Character overlap between chunks
 
@@ -115,7 +111,7 @@ mahavishnu ingest batch <FILE> [OPTIONS]
 
 **Options:**
 
-- `--provider, -p`: Embedding provider
+- `--provider, -p`: Deprecated provider hint (ignored)
 - `--parallel, -n`: Number of parallel ingestions (default: 5)
 
 ### `ingest stats`
@@ -188,13 +184,11 @@ asyncio.run(main())
 
 ```python
 from mahavishnu.ingesters.content_ingester import ContentIngester
-from mahavishnu.core.embeddings import EmbeddingProvider
 
 # Custom chunking for technical documentation
 ingester = ContentIngester(
     chunk_size=2000,  # Larger chunks for detailed content
     chunk_overlap=400,  # More overlap for context
-    embedding_provider=EmbeddingProvider.FASTEMBED,  # Use local embeddings
     output_dir="knowledge_base",  # Custom output directory
 )
 
@@ -238,31 +232,24 @@ async with ingester:
 
 ## Embedding Providers
 
-### FastEmbed (Default)
+Embedding backend selection is automatic: the fleet Oneiric embedding
+configuration (`settings/embeddings.yaml`) selects the backend. There is no
+provider selection on the ingestion CLI — `--provider` is accepted as a
+deprecated, ignored hint.
 
-**Best for:** Production, cross-platform, no dependencies
+### OpenAI (fleet standard)
 
-```bash
-mahavishnu ingest url https://example.com --provider fastembed
-```
+- **Model:** `text-embedding-3-large`, requested at 1024 dimensions
+- **Credential:** `MAHAVISHNU_EMBEDDINGS_OPENAI_API_KEY`
+- **Provider name:** `openai` (Oneiric shared OpenAI embedding client)
 
-- **Model:** BAAI/bge-small-en-v1.5 (384 dimensions)
-- **Speed:** Fast (ONNX Runtime)
-- **Privacy:** 100% local
-- **Platform:** Works on all platforms including Intel Macs
+### Mock fallback
 
-### OpenAI
-
-**Best for:** Highest quality, cloud processing
-
-```bash
-mahavishnu ingest url https://example.com --provider openai
-```
-
-- **Model:** text-embedding-3-large (configurable)
-- **Speed:** Fast (cloud API)
-- **Privacy:** Sends content to OpenAI
-- **Setup:** Requires `OPENAI_API_KEY` environment variable
+Without an OpenAI credential the non-fleet probe legs (`llama_cpp`,
+`minimax`, `model2vec`) are disabled and the deterministic mock fallback
+runs at 1024 dimensions. Akosha's centralized embedding service is a
+separate MCP provider used by the OTel trace ingester, not by content
+ingestion.
 
 ## Chunking Strategy
 
@@ -297,11 +284,12 @@ Process multiple URLs in parallel for faster ingestion:
 mahavishnu ingest batch urls.txt --parallel 10
 ```
 
-### 2. Provider Selection
+### 2. Embedding Configuration
 
-- **Development:** Use FastEmbed (free, local, fast)
-- **Production:** Use FastEmbed (cross-platform, no setup)
-- **Quality:** Use OpenAI (best embeddings, paid)
+- **Embeddings:** set `MAHAVISHNU_EMBEDDINGS_OPENAI_API_KEY` to use the
+  fleet OpenAI client (`text-embedding-3-large` at 1024 dimensions)
+- **Fallback:** without a credential, the deterministic mock runs at 1024
+  dimensions
 
 ### 3. Chunk Sizing
 
@@ -406,7 +394,8 @@ ingester = ContentIngester(
 
 Performance depends on:
 
-- Embedding provider (FastEmbed fastest)
+- Embedding backend (OpenAI API when a credential is set; mock fallback
+  otherwise)
 - Network latency (for URLs)
 - Document size
 - Parallel worker count
@@ -435,17 +424,15 @@ session-buddy mcp start
 ### Embedding Provider Not Available
 
 ```
-EmbeddingProviderError: Requested provider is not available
+EmbeddingServiceError: ...
 ```
 
-**Solution:** Install or configure provider
+**Solution:** Set the fleet OpenAI embedding credential (or accept the
+deterministic mock fallback):
 
 ```bash
-# For FastEmbed (default)
-uv pip install fastembed
-
-# For OpenAI
-export OPENAI_API_KEY="sk-..."
+# Fleet OpenAI embedding credential
+export MAHAVISHNU_EMBEDDINGS_OPENAI_API_KEY="sk-..."
 ```
 
 ### File Not Found

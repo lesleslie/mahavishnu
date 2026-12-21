@@ -9,9 +9,9 @@ echo "Example 1: Ingest a blog post"
 echo "Command: mahavishnu ingest url https://blog.example.com/post"
 echo ""
 
-# Example 2: Ingest with specific embedding provider
-echo "Example 2: Ingest with FastEmbed (local embeddings)"
-echo "Command: mahavishnu ingest url https://example.com --provider fastembed"
+# Example 2: Fleet embedding configuration
+echo "Example 2: Configure fleet embeddings (text-embedding-3-large, 1024 dims)"
+echo "Command: export MAHAVISHNU_EMBEDDINGS_OPENAI_API_KEY='sk-...'"
 echo ""
 
 # Example 3: Ingest a PDF document

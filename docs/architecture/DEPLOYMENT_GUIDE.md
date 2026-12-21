@@ -1008,8 +1008,10 @@ asyncio.run(test())
 
 **Solutions:**
 
-1. Ensure FastEmbed model is downloaded (or use a remote OpenAI endpoint)
-2. Check base URL
+1. Set the fleet OpenAI embedding credential
+   (`MAHAVISHNU_EMBEDDINGS_OPENAI_API_KEY`); without it the embedding
+   service falls back to the deterministic mock at 1024 dimensions
+2. Check the llama-server base URL for the LlamaIndex adapter's embeddings
 
 ```bash
 # Test embedding generation via llama-server
@@ -1018,15 +1020,14 @@ curl http://localhost:8081/v1/embeddings -d '{
   "input": "test"
 }'
 
-# Test from Python (FastEmbed)
+# Test the fleet embeddings service (text-embedding-3-large, 1024 dims)
 python -c "
-from fastembed import TextEmbedding
 import asyncio
+from mahavishnu.core.embeddings_oneiric import get_embeddings_with_oneiric
 
 async def test():
-    embed_model = TextEmbedding(model_name='BAAI/bge-small-en-v1.5')
-    embedding = next(embed_model.embed(['test']))
-    print(f'Embedding dimension: {len(embedding.tolist())}')
+    embeddings = await get_embeddings_with_oneiric(['test'])
+    print(f'Embedding dimension: {len(embeddings[0])}')
 
 asyncio.run(test())
 "

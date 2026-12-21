@@ -64,7 +64,9 @@ Ingest and semantically search OpenTelemetry traces.
 - **DuckDB** — Zero-dependency, in-memory or file-based
 - **PostgreSQL + pgvector** — Production, persistent, vector similarity
 
-Embeds trace spans with fastembed for semantic search.
+Embeds trace spans through the Akosha embedding backend (`akosha`, the
+default centralized service via MCP; optional `sentence_transformers`, or
+a `text_only` fallback) for semantic search.
 
 ### Usage
 

@@ -139,7 +139,7 @@ ______________________________________________________________________
 **Capabilities**:
 
 - Real llama-server integration (not simulated)
-- Vector embeddings with FastEmbed default model
+- Vector embeddings via OpenAI-compatible llama-server (`OpenAIEmbedding`)
 - Document ingestion from `ecosystem.yaml`
 - Semantic search across codebases
 - Configuration-based model selection
@@ -600,7 +600,8 @@ ______________________________________________________________________
 **Current (Production Ready)**:
 
 - **LlamaIndex**: Use for RAG pipelines and semantic search
-- **FastEmbed**: Local embeddings with `BAAI/bge-small-en-v1.5`
+- **Oneiric embeddings**: `text-embedding-3-large` at 1024 dimensions via
+  Oneiric's shared OpenAI embedding client
 - **FastMCP**: MCP server for Claude Desktop integration
 - **Oneiric**: Configuration management
 

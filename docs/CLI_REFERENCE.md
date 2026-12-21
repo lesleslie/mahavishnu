@@ -315,16 +315,19 @@ mahavishnu quality gate-drift [--repo <path>] [--json]  # Report tracked files t
 
 ```bash
 mahavishnu ingest url <url> [--chunk-size 1000] [--chunk-overlap 200]
-                           [--output ingested] [--provider fastembed|openai]
+                           [--output ingested] [--provider <p>]
 mahavishnu ingest file <path> [--chunk-size N] [--chunk-overlap N] [--provider <p>]
 mahavishnu ingest batch <urls.txt> [--parallel N] [--provider <p>]
                            [--baseline-mean F] [--baseline-variance F]
 mahavishnu ingest stats [--provider <p>]
 ```
 
-`--provider` overrides the oneiric probe-chain auto-selection. When
-omitted, `llama_cpp -> minimax -> model2vec -> mock` is consulted
-in order.
+`--provider` is a deprecated hint accepted for backward compatibility
+and ignored. Embeddings resolve through the fleet oneiric embedding
+configuration (`settings/embeddings.yaml`): `text-embedding-3-large` at
+1024 dimensions when `MAHAVISHNU_EMBEDDINGS_OPENAI_API_KEY` is set;
+without a credential the non-fleet probe legs are disabled and the
+deterministic mock fallback runs at 1024 dimensions.
 
 `ingest batch` scores every document it ingests and reports the
 distribution of those scores. With `--baseline-mean`, it also reports

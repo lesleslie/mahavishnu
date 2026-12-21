@@ -44,7 +44,7 @@ python scripts/generate_semantic_embeddings.py \
 
 ```python
 import duckdb
-from fastembed import TextEmbedding
+from sentence_transformers import SentenceTransformer
 
 # Setup
 conn = duckdb.connect("data/learning.db")
@@ -52,8 +52,8 @@ conn.execute("INSTALL vss")
 conn.execute("LOAD vss")
 
 # Generate query embedding
-embed_model = TextEmbedding(model_name="BAAI/bge-small-en-v1.5")
-query_emb = next(embed_model.embed(["your query"])).tolist()
+embed_model = SentenceTransformer("all-MiniLM-L6-v2")
+query_emb = embed_model.encode("your query", normalize_embeddings=True).tolist()
 
 # Search
 array_str = "[" + ",".join(str(x) for x in query_emb) + "]"
@@ -71,7 +71,9 @@ results = conn.execute(f"""
 - **Search Time:** ~8-10ms
 - **Embedding Time:** ~400ms
 - **Accuracy:** 75-85% similarity
-- **Dimensions:** 384 (`all-MiniLM-L6-v2`, the `generate_semantic_embeddings.py` default)
+- **Dimensions:** 384 (`all-MiniLM-L6-v2`, the `generate_semantic_embeddings.py`
+  default; the fleet embedding service resolves through Oneiric's client at
+  1024 dimensions — see `EMBEDDINGS_SETUP_GUIDE.md`)
 
 ## Troubleshooting
 

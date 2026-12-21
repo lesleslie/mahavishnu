@@ -1,17 +1,15 @@
 # Embedding System Architecture Diagrams
 
-> **Status**: these diagrams describe the *provider-selection* design —
-> FastEmbed, Ollama and OpenAI as three interchangeable backends, with a
-> local model cache. None of that exists in this repository:
-> `fastembed` is not a dependency, Ollama is retired fleet-wide
-> (`grep -rl ollama --include='*.py' mahavishnu/` returns nothing), and
-> the chain resolves through Oneiric's `EmbeddingService`.
->
-> The fleet standard replaces provider selection with a single
-> OpenAI-compatible provider — the Bifrost gateway, falling back to direct
-> OpenAI, both serving `text-embedding-3-small`. See
-> `mahavishnu/docs/plans/2026-11-19-fleet-standardisation.md`. The
-> diagrams are kept as the record of the design they drew.
+> **Status**: these diagrams describe the current embedding path:
+> embeddings resolve through Oneiric's `EmbeddingService`, configured by
+> `settings/embeddings.yaml`. The fleet standard is direct OpenAI
+> `text-embedding-3-large` at 1024 dimensions, driven by Oneiric's shared
+> `OpenAIEmbeddingAdapter` when `MAHAVISHNU_EMBEDDINGS_OPENAI_API_KEY` is
+> set; without a credential the non-fleet probe legs are disabled and the
+> deterministic mock fallback runs at 1024 dimensions. FastEmbed and
+> Ollama are not dependencies, and the Bifrost gateway is retired. See
+> `docs/EMBEDDINGS_SETUP_GUIDE.md` and
+> `docs/plans/2026-11-19-fleet-standardisation.md`.
 
 ## 1. Overall Architecture
 
@@ -27,14 +25,13 @@ graph TB
         ADAPTER[OneiricEmbeddingsAdapter]
     end
 
-    subgraph "Providers"
-        GATEWAY[OpenAI-compatible gateway<br/>🔀 Bifrost, x-bf-vk auth<br/>🏆 Fleet standard]
-        DIRECT[OpenAIProvider<br/>☁️ Cloud<br/>💰 Pay-per-use]
+    subgraph "Backends"
+        OPENAI[OpenAIEmbeddingAdapter<br/>☁️ text-embedding-3-large<br/>📐 1024 dimensions]
+        MOCK[Oneiric probe chain<br/>🔒 mock fallback, 1024 dimensions<br/>no credential]
     end
 
-    subgraph "Storage & Caching"
+    subgraph "Caching"
         CACHE[Embedding Cache<br/>Optional]
-        MODELS[Model Cache<br/>Local Storage]
     end
 
     subgraph "MCP Integration"
@@ -50,21 +47,18 @@ graph TB
     CONFIG --> SERVICE
     CONFIG --> ADAPTER
 
-    SERVICE --> GATEWAY
-    SERVICE --> DIRECT
+    SERVICE --> OPENAI
+    SERVICE --> MOCK
 
     ADAPTER --> SERVICE
-
-    GATEWAY --> MODELS
-    DIRECT --> MODELS
 
     SERVICE --> CACHE
 
     MCP --> ADAPTER
     CLIENT --> MCP
 
-    style GATEWAY fill:#90EE90
-    style DIRECT fill:#FFD700
+    style OPENAI fill:#FFD700
+    style MOCK fill:#90EE90
     style CONFIG fill:#DDA0DD
     style SERVICE fill:#F0E68C
 ```
@@ -75,33 +69,17 @@ ______________________________________________________________________
 
 ```mermaid
 flowchart TD
-    START(["Need Embeddings"]) --> CHECK{Environment?}
+    START(["Need Embeddings"]) --> CRED{MAHAVISHNU_<br/>EMBEDDINGS_<br/>OPENAI_API_KEY<br/>set?}
 
-    CHECK -->|Production| PROD{Need<br/>Privacy?}
-    CHECK -->|Development| DEV{Local<br/>Machine?}
-    CHECK -->|Cloud| CLOUD{Have<br/>API Key?}
+    CRED -->|Yes| OPENAI["☁️ OpenAIEmbeddingAdapter<br/>text-embedding-3-large<br/>dimensions: 1024"]
 
-    PROD -->|Yes| FASTEMBED1["🏭 FastEmbed<br/>✅ Cross-platform<br/>⚡ Fast<br/>🔒 Local"]
-    PROD -->|No| CLOUD
+    CRED -->|No| MOCK["🔒 Oneiric probe chain<br/>non-fleet legs disabled<br/>mock fallback, 1024 dimensions"]
 
-    DEV -->|Yes| OLLAMA["🔧 Ollama<br/>🏠 Local service<br/>🔒 Private<br/>✅ Works on Intel Macs"]
-    DEV -->|No| CLOUD
+    OPENAI --> END(["✅ Generate Embeddings"])
+    MOCK --> END
 
-    CLOUD -->|Yes| OPENAI["☁️ OpenAI API<br/>🏆 Best quality<br/>💰 Pay-per-use<br/>⚡ Zero setup"]
-    CLOUD -->|No| FALLBACK{FastEmbed<br/>Available?}
-
-    FALLBACK -->|Yes| FASTEMBED1
-    FALLBACK -->|No| ERROR["❌ No provider<br/>available"]
-
-    FASTEMBED1 --> END(["✅ Generate Embeddings"])
-    OLLAMA --> END
-    OPENAI --> END
-    ERROR --> END
-
-    style FASTEMBED1 fill:#90EE90,stroke:#333,stroke-width:3px
-    style OLLAMA fill:#87CEEB,stroke:#333,stroke-width:3px
     style OPENAI fill:#FFD700,stroke:#333,stroke-width:3px
-    style ERROR fill:#FFB6C1,stroke:#333,stroke-width:3px
+    style MOCK fill:#90EE90,stroke:#333,stroke-width:3px
 ```
 
 ______________________________________________________________________
@@ -117,21 +95,28 @@ flowchart TD
     LAYER2 -->|No file| SKIP2["Skip"]
     LAYER2 -->|Invalid| SKIP2
 
-    LOAD2 --> LAYER3{Layer 3:<br/>settings/local.yaml}
+    LOAD2 --> LAYER3{Layer 3:<br/>settings/embeddings.yaml}
     SKIP2 --> LAYER3
 
-    LAYER3 -->|File exists?| LOAD3["Load Local Config"]
+    LAYER3 -->|File exists?| LOAD3["Load Embeddings Config"]
     LAYER3 -->|No file| SKIP3["Skip"]
     LAYER3 -->|Invalid| SKIP3
 
-    LOAD3 --> LAYER4{Layer 4:<br/>Environment Variables}
+    LOAD3 --> LAYER4{Layer 4:<br/>settings/local.yaml}
     SKIP3 --> LAYER4
 
-    LAYER4 -->|MAHAVISHNU_EMBEDDINGS_*<br/>Set?| LOAD4["Override from ENV"]
-    LAYER4 -->|No ENV| SKIP4["Skip"]
+    LAYER4 -->|File exists?| LOAD4["Load Local Config"]
+    LAYER4 -->|No file| SKIP4["Skip"]
+    LAYER4 -->|Invalid| SKIP4
 
-    LOAD4 --> CONFIG["Final EmbeddingConfig"]
-    SKIP4 --> CONFIG
+    LOAD4 --> LAYER5{Layer 5:<br/>Environment Variables}
+    SKIP4 --> LAYER5
+
+    LAYER5 -->|MAHAVISHNU_EMBEDDINGS_*<br/>Set?| LOAD5["Override from ENV"]
+    LAYER5 -->|No ENV| SKIP5["Skip"]
+
+    LOAD5 --> CONFIG["Final EmbeddingConfig"]
+    SKIP5 --> CONFIG
 
     CONFIG --> VALIDATE{Validate<br/>Config}
     VALIDATE -->|Invalid| ERROR["❌ Config Error"]
@@ -141,6 +126,7 @@ flowchart TD
     style LAYER2 fill:#DDA0DD
     style LAYER3 fill:#DA70D6
     style LAYER4 fill:#BA55D3
+    style LAYER5 fill:#BA55D3
     style CONFIG fill:#90EE90
     style ERROR fill:#FFB6C1
 ```
@@ -154,7 +140,7 @@ sequenceDiagram
     participant User as User Code
     participant Config as EmbeddingConfig
     participant Service as EmbeddingService
-    participant Provider as Provider<br/>(FastEmbed/Ollama/OpenAI)
+    participant Provider as Backend<br/>(OpenAI / mock fallback)
     participant Cache as Optional Cache
     participant Storage as Model Storage
 
@@ -190,8 +176,8 @@ sequenceDiagram
             Service->>Cache: Store in cache (if enabled)
             Service-->>User: EmbeddingResult
         else Provider Unavailable
-            Service->>Service: Try next provider
-            Service->>Service: Fallback chain
+            Service->>Service: Try next backend
+            Service->>Service: Fallback chain (mock at 1024)
         end
     end
 
@@ -200,21 +186,14 @@ sequenceDiagram
 
 ______________________________________________________________________
 
-## 5. Performance Comparison Chart
+## 5. Backend Latency
 
-```mermaid
-xychart-beta
-    title "Embedding Provider Performance Comparison (Intel Mac x86_64)"
-    x-axis ["FastEmbed", "Ollama", "OpenAI"]
-    y-axis "Time (milliseconds)" 0 --> 350
-    bar [20, 80, 250]
-    line [50, 100, 300]
-```
+The earlier performance chart compared FastEmbed, Ollama and OpenAI
+timings; those local backends are no longer part of this repository.
+Embedding latency now follows the active leg:
 
-**Legend:**
-
-- 🟦 **Bar**: Subsequent embeddings (warmed cache)
-- 📈 **Line**: First embedding (cold start)
+- `openai`: one HTTP round trip to the OpenAI embeddings API per batch
+- `mock`: in-process deterministic vector generation
 
 ______________________________________________________________________
 
@@ -222,149 +201,56 @@ ______________________________________________________________________
 
 ```mermaid
 graph LR
-    subgraph "FastEmbed Models"
-        FE1[BAAI/bge-small-en-v1.5<br/>384 dimensions<br/>⚡⚡⚡ Fast<br/>⭐⭐ Quality]
-        FE2[BAAI/bge-base-en-v1.5<br/>768 dimensions<br/>⚡⚡ Medium<br/>⭐⭐⭐ Quality]
-        FE3[BAAI/bge-large-en-v1.5<br/>1024 dimensions<br/>⚡ Slow<br/>⭐⭐⭐⭐ Quality]
+    subgraph "Fleet Model"
+        AI2[text-embedding-3-large<br/>3072 native → 1024 fleet width<br/>request sends dimensions: 1024<br/>⭐⭐⭐⭐ Best]
     end
 
-    subgraph "Ollama Models"
-        O1[nomic-embed-text<br/>768 dimensions<br/>⚡⚡ Medium<br/>⭐⭐⭐ Quality]
-        O2[mxbai-embed-large-v1<br/>1024 dimensions<br/>⚡ Slow<br/>⭐⭐⭐ Quality]
+    subgraph "Fallback"
+        MOCK[Deterministic mock<br/>1024 dimensions<br/>no semantic quality]
     end
 
-    subgraph "OpenAI Models"
-        AI1[text-embedding-3-small<br/>1536 dimensions<br/>⚡⚡⚡ Fast<br/>⭐⭐⭐⭐ Best]
-        AI2[text-embedding-3-large<br/>3072 dimensions<br/>⚡⚡ Medium<br/>⭐⭐⭐⭐ Best]
-    end
-
-    style FE1 fill:#90EE90
-    style FE2 fill:#98FB98
-    style FE3 fill:#00FF7F
-    style O1 fill:#87CEEB
-    style O2 fill:#00BFFF
-    style AI1 fill:#FFD700
     style AI2 fill:#FFA500
+    style MOCK fill:#90EE90
 ```
 
 ______________________________________________________________________
 
-## 7. Setup Flowchart - FastEmbed
+## 7. Setup Flowchart - Fleet OpenAI Embeddings
 
 ```mermaid
 flowchart TD
-    START(["Setup FastEmbed"]) --> CHECK1{Python 3.13<br/>Installed?}
+    START(["Setup Embeddings"]) --> CRED{MAHAVISHNU_<br/>EMBEDDINGS_<br/>OPENAI_API_KEY<br/>set?}
 
-    CHECK1 -->|No| INSTALL_PY["Install Python 3.13"]
-    CHECK1 -->|Yes| CHECK2{Mahavishnu<br/>Installed?}
+    CRED -->|Yes| CONFIGURE["Configure settings/embeddings.yaml<br/>model: text-embedding-3-large<br/>dimensions: 1024"]
+    CRED -->|No| MOCK["Deterministic mock fallback<br/>1024 dimensions"]
 
-    INSTALL_PY --> CHECK2
+    CONFIGURE --> TEST["Test Embeddings<br/>python -c 'from mahavishnu.core.embeddings_oneiric import get_embeddings_with_oneiric'"]
+    MOCK --> TEST
 
-    CHECK2 -->|No| INSTALL_MV["Install Mahavishnu<br/>uv pip install -e mahavishnu"]
-    CHECK2 -->|Yes| VERIFY1["Verify Installation"]
+    TEST --> SUCCESS{✅ Embeddings<br/>Working?}
 
-    INSTALL_MV --> VERIFY1
-
-    VERIFY1 --> TEST1["python -c 'from fastembed import SentenceTransformer'"]
-    TEST1 --> SUCCESS1{✅ FastEmbed<br/>Available?}
-
-    SUCCESS1 -->|Yes| CONFIGURE["Configure Provider<br/>settings/mahavishnu.yaml"]
-    SUCCESS1 -->|No| ERROR1["❌ Installation Failed<br/>Check error message"]
-
-    ERROR1 --> END1(["Fix Issues"])
-
-    CONFIGURE --> SET_YAML["embeddings:<br/>  provider: fastembed<br/>  model: BAAI/bge-small-en-v1.5"]
-
-    SET_YAML --> TEST2["Test Embeddings<br/>python -c 'from mahavishnu.core.embeddings_oneiric import get_embeddings_with_oneiric'"]
-
-    TEST2 --> SUCCESS2{✅ Embeddings<br/>Working?}
-
-    SUCCESS2 -->|Yes| COMPLETE(["🎉 Setup Complete!"])
-    SUCCESS2 -->|No| TROUBLE["Check Troubleshooting<br/>docs/EMBEDDINGS_SETUP_GUIDE.md"]
+    SUCCESS -->|Yes| COMPLETE(["🎉 Setup Complete!"])
+    SUCCESS -->|No| TROUBLE["Check Troubleshooting<br/>docs/EMBEDDINGS_SETUP_GUIDE.md"]
 
     TROUBLE --> COMPLETE
 
-    style SUCCESS1 fill:#90EE90
-    style SUCCESS2 fill:#90EE90
-    style ERROR1 fill:#FFB6C1
     style COMPLETE fill:#FFD700
 ```
 
 ______________________________________________________________________
 
-## 8. Setup Flowchart - Ollama
+## 8. Provider Feature Matrix
 
-```mermaid
-flowchart TD
-    START(["Setup Ollama"]) --> CHECK1{Homebrew<br/>Installed?}
-
-    CHECK1 -->|No| INSTALL_BREW["Install Homebrew<br/>/bin/bash -c '$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)'"]
-    CHECK1 -->|Yes| INSTALL_OLLAMA["Install Ollama<br/>brew install ollama"]
-
-    INSTALL_BREW --> INSTALL_OLLAMA
-
-    INSTALL_OLLAMA --> START_SERVICE["Start Ollama Service<br/>ollama serve &"]
-
-    START_SERVICE --> CHECK2{Service<br/>Running?}
-
-    CHECK2 -->|No| ERROR1["❌ Service Failed<br/>Check logs"]
-    CHECK2 -->|Yes| PULL_MODEL["Pull Embedding Model<br/>ollama pull nomic-embed-text"]
-
-    ERROR1 --> END1(["Fix Issues"])
-
-    PULL_MODEL --> CHECK3{Model<br/>Downloaded?}
-
-    CHECK3 -->|No| ERROR2["❌ Download Failed<br/>Check internet"]
-    CHECK3 -->|Yes| VERIFY1["Verify Installation<br/>curl http://localhost:11434/api/tags"]
-
-    ERROR2 --> END2(["Fix Issues"])
-
-    VERIFY1 --> SUCCESS1{✅ Ollama<br/>Available?}
-
-    SUCCESS1 -->|Yes| INSTALL_DEPS["Install Python Dependencies<br/>uv sync --extra ollama"]
-    SUCCESS1 -->|No| ERROR3["❌ Connection Failed"]
-
-    ERROR3 --> END3(["Check Ollama Service"])
-
-    INSTALL_DEPS --> CONFIGURE["Configure Provider<br/>settings/mahavishnu.yaml"]
-
-    CONFIGURE --> SET_YAML["embeddings:<br/>  provider: ollama<br/>  model: nomic-embed-text<br/>  ollama_base_url: http://localhost:11434"]
-
-    SET_YAML --> TEST2["Test Embeddings<br/>python -c 'from mahavishnu.core.embeddings_oneiric import get_embeddings_with_oneiric'"]
-
-    TEST2 --> SUCCESS2{✅ Embeddings<br/>Working?}
-
-    SUCCESS2 -->|Yes| COMPLETE(["🎉 Setup Complete!"])
-    SUCCESS2 -->|No| TROUBLE["Check Troubleshooting<br/>docs/EMBEDDINGS_SETUP_GUIDE.md"]
-
-    TROUBLE --> COMPLETE
-
-    style SUCCESS1 fill:#90EE90
-    style SUCCESS2 fill:#90EE90
-    style ERROR1 fill:#FFB6C1
-    style ERROR2 fill:#FFB6C1
-    style ERROR3 fill:#FFB6C1
-    style COMPLETE fill:#FFD700
-```
+| Feature | `openai` | `mock` fallback |
+|---------|----------|-----------------|
+| Provider | Oneiric shared `OpenAIEmbeddingAdapter` | Oneiric probe chain |
+| Model | `text-embedding-3-large` at 1024 dimensions | deterministic mock, 1024 wide |
+| Credential | `MAHAVISHNU_EMBEDDINGS_OPENAI_API_KEY` | none |
+| Quality | real semantic embeddings | no semantic signal |
 
 ______________________________________________________________________
 
-## 9. Provider Feature Matrix
-
-See the table below for the canonical feature comparison. (Removed decorative graph-rendering-of-table per wave-8 cleanup.)
-
-| Feature | FastEmbed | Ollama | OpenAI |
-|---------|-----------|--------|--------|
-| Cross-Platform | ✅ Intel Mac | ✅ Intel Mac | ✅ Any Platform |
-| Privacy-First | ✅ Local | ✅ Local | ❌ Cloud |
-| Fast Inference | �⚡⚡ 20ms | ⚡⚡ 80ms | ⚡� 250ms |
-| Cost | 💰 Free | 💰 Free | 💵 Pay-per-use |
-| Quality | ⭐⭐ Good | ⭐⭐⭐ Very Good | ⭐⭐⭐⭐ Best |
-| Setup Complexity | 🟢 Low | 🟡 Medium | � Low |
-
-______________________________________________________________________
-
-## 10. MCP Integration Flow
+## 9. MCP Integration Flow
 
 ```mermaid
 sequenceDiagram
@@ -373,7 +259,7 @@ sequenceDiagram
     participant Tool as get_embeddings<br/>MCP Tool
     participant Adapter as OneiricEmbeddingsAdapter
     participant Service as EmbeddingService
-    participant Provider as Provider
+    participant Provider as Backend<br/>(OpenAI / mock fallback)
 
     Client->>Server: tools/call
     activate Server
@@ -389,7 +275,7 @@ sequenceDiagram
     Tool->>Adapter: adapter.embed(texts)
     activate Adapter
 
-    Adapter->>Service: EmbeddingService(provider)
+    Adapter->>Service: EmbeddingService(config)
     activate Service
 
     Service->>Provider: Get provider instance
@@ -406,7 +292,7 @@ sequenceDiagram
     Adapter-->>Tool: embeddings
     deactivate Adapter
 
-    Tool-->>Server: {<br/>embeddings: [...],<br/>model: "...",<br/>provider: "...",<br/>dimension: 384<br/>}
+    Tool-->>Server: {<br/>embeddings: [...],<br/>model: "...",<br/>provider: "...",<br/>dimension: 1024<br/>}
     deactivate Tool
 
     Server-->>Client: Response with embeddings
@@ -457,6 +343,6 @@ See ] for source.
 
 ______________________________________________________________________
 
-**Last Updated**: 2026-02-03
+**Last Updated**: 2026-12-21
 **Format**: Mermaid v10+
 **Status**: ✅ Ready to render
