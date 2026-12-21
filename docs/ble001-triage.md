@@ -148,7 +148,7 @@ it is quoted in the Notes column.
 | `mahavishnu/core/repository_surface.py` | 268 | Keep | health_probe | fn=`is_healthy`; handler=return; rationale: health_probe: health check failure in any adapter means degraded, not fatal |
 | `mahavishnu/core/resilience.py` | 1187 | Keep | background_task | fn=`monitoring_loop`; handler=log+try; rationale: resilience sweeper — broad catch keeps the long-running monitoring loop alive across transient errors |
 | `mahavishnu/core/routing_alerts.py` | 427 | Keep | background_task | fn=`_evaluation_loop`; handler=log; rationale: background_task: handler failure must not stop the evaluation loop |
-| `mahavishnu/core/routing_metrics_persistence.py` | 624 | Keep | health_probe | fn=`health_check`; handler=return; rationale: health check — broad catch to report any error as unhealthy |
+| `mahavishnu/core/routing_metrics_persistence.py` | 641 | Keep | health_probe | fn=`health_check`; handler=return; rationale: health check — broad catch to report any error as unhealthy |
 | `mahavishnu/core/self_heal/l1_retry.py` | 83 | Keep | background_task | fn=`l1_retry`; handler=assign+if+assign+expr; rationale: Background task — L1 retry absorbs every transient Exception and re-raises as L1RetryExhaustedError after the budget |
 | `mahavishnu/core/worktree_providers/registry.py` | 133 | Keep | health_probe | fn=`get_available_provider`; handler=log; rationale: health_probe: provider health probe failure logs and skips the candidate |
 | `mahavishnu/core/worktree_providers/remote.py` | 1110 | Keep | health_probe | fn=`health`; handler=assign; rationale: health probe — broad catch to mark storage unhealthy on any error |

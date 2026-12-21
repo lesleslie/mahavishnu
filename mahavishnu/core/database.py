@@ -20,6 +20,7 @@ import asyncio
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from enum import StrEnum
+import json
 import logging
 import os
 import time
@@ -46,6 +47,21 @@ _DB_POOL_ERRORS: tuple[type[Exception], ...] = (
     OSError,
     RuntimeError,
 )
+
+
+async def init_jsonb_codec(conn: Connection) -> None:
+    """Register the asyncpg JSONB codec on a pooled connection.
+
+    Repositories bind Python dicts and lists into JSONB columns and expect
+    decoded values back. Without a codec asyncpg rejects dict parameters
+    ("expected str, got dict") and returns JSONB rows as raw ``str``.
+    """
+    await conn.set_type_codec(
+        "jsonb",
+        schema="pg_catalog",
+        encoder=json.dumps,
+        decoder=json.loads,
+    )
 
 
 class DatabaseStatus(StrEnum):
@@ -217,6 +233,7 @@ class Database:
                         timeout=self.config.connection_timeout,
                         command_timeout=self.config.command_timeout,
                         ssl=ssl_config,
+                        init=init_jsonb_codec,
                     ),
                     timeout=self.config.connection_timeout + 5,
                 )

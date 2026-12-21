@@ -399,7 +399,7 @@ class EventStore:
                 event.id,
                 event.task_id,
                 event.event_type.value,
-                json.dumps(event.data),
+                event.data,
                 event.actor,
                 event.occurred_at,
                 event.correlation_id,

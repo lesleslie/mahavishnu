@@ -23,6 +23,7 @@ from mahavishnu.core.metrics_schema import (
 )
 from mahavishnu.core.routing_metrics_persistence import (
     RoutingMetricsPersistence,
+    _init_jsonb_codec,
     get_routing_metrics_persistence,
     initialize_routing_metrics_persistence,
 )
@@ -193,6 +194,33 @@ class TestRoutingMetricsPersistence:
 
         await persistence.close()
         assert persistence._pool is None
+
+    @pytest.mark.asyncio
+    async def test_initialize_registers_jsonb_codec(
+        self,
+        persistence: RoutingMetricsPersistence,
+        monkeypatch: pytest.MonkeyPatch,
+        fake_pool: _FakePool,
+    ) -> None:
+        """initialize() creates its pool with the JSONB codec init callback."""
+        create_pool = AsyncMock(return_value=fake_pool)
+        monkeypatch.setattr(
+            "mahavishnu.core.routing_metrics_persistence.asyncpg.create_pool",
+            create_pool,
+        )
+
+        await persistence.initialize()
+
+        assert create_pool.await_args.kwargs["init"] is _init_jsonb_codec
+        conn = AsyncMock()
+        await _init_jsonb_codec(conn)
+        conn.set_type_codec.assert_awaited_once()
+        assert conn.set_type_codec.await_args.args == ("jsonb",)
+        kwargs = conn.set_type_codec.await_args.kwargs
+        assert kwargs["schema"] == "pg_catalog"
+        assert kwargs["encoder"]({"a": 1}) == '{"a": 1}'
+        assert kwargs["decoder"]('{"a": 1}') == {"a": 1}
+        await persistence.close()
 
     @pytest.mark.asyncio
     async def test_write_and_get_execution(

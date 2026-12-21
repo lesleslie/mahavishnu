@@ -25,6 +25,7 @@ from mahavishnu.core.database import (
     PoolMetrics,
     close_database,
     get_database,
+    init_jsonb_codec,
 )
 
 
@@ -177,6 +178,39 @@ class TestDatabase:
             assert db.status == DatabaseStatus.CONNECTED
             assert db._pool is mock_pool
             mock_create.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_connect_passes_jsonb_init_callback(self) -> None:
+        """The pool is created with the JSONB codec init callback."""
+        db = Database(DatabaseConfig())
+        mock_pool = MagicMock()
+        mock_pool.get_size.return_value = 2
+        mock_pool.get_min_size.return_value = 2
+        mock_pool.get_max_size.return_value = 10
+        mock_pool.get_idle_size.return_value = 2
+
+        with patch(
+            "mahavishnu.core.database.asyncpg.create_pool", new_callable=AsyncMock
+        ) as mock_create:
+            mock_create.return_value = mock_pool
+
+            await db.connect()
+
+            assert mock_create.call_args.kwargs["init"] is init_jsonb_codec
+
+    @pytest.mark.asyncio
+    async def test_init_jsonb_codec_registers_codec(self) -> None:
+        """The init callback registers the pg_catalog jsonb codec."""
+        conn = AsyncMock()
+
+        await init_jsonb_codec(conn)
+
+        conn.set_type_codec.assert_awaited_once()
+        assert conn.set_type_codec.await_args.args == ("jsonb",)
+        kwargs = conn.set_type_codec.await_args.kwargs
+        assert kwargs["schema"] == "pg_catalog"
+        assert kwargs["encoder"]({"a": 1}) == '{"a": 1}'
+        assert kwargs["decoder"]('{"a": 1}') == {"a": 1}
 
     def test_ssl_config_disable(self) -> None:
         """ssl_mode=disable turns SSL off."""

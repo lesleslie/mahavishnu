@@ -19,6 +19,7 @@ from __future__ import annotations
 import asyncio
 from datetime import UTC, datetime
 from decimal import Decimal
+import json
 import logging
 from typing import Any
 
@@ -55,6 +56,21 @@ def _operation_errors(*extra: type[Exception]) -> tuple[type[Exception], ...]:
     if asyncpg is None:
         return extra
     return (asyncpg.PostgresError, asyncpg.InterfaceError, OSError, *extra)
+
+
+async def _init_jsonb_codec(conn: Any) -> None:
+    """Register the asyncpg JSONB codec on a pooled connection.
+
+    The metrics tables store JSONB columns (metadata, error_counts,
+    constraints, alternative_adapters, adapter_scores) that this layer
+    binds as Python dicts/lists and reads back as dicts.
+    """
+    await conn.set_type_codec(
+        "jsonb",
+        schema="pg_catalog",
+        encoder=json.dumps,
+        decoder=json.loads,
+    )
 
 
 class RoutingMetricsPersistence:
@@ -103,6 +119,7 @@ class RoutingMetricsPersistence:
             min_size=2,
             max_size=10,
             command_timeout=30.0,
+            init=_init_jsonb_codec,
         )
 
         # Start periodic flush task

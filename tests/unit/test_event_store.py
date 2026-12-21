@@ -315,6 +315,8 @@ class TestEventStore:
         assert event.task_id == "task-123"
         assert event.event_type == TaskEventType.CREATED
         store.db.execute.assert_called_once()
+        # Bound as a Python dict; the pool's JSONB codec serializes it.
+        assert store.db.execute.await_args.args[4] == {"title": "New task"}
 
     @pytest.mark.asyncio
     async def test_get_task_events(self, store: EventStore) -> None:
