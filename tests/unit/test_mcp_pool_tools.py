@@ -500,7 +500,7 @@ class TestPoolRouteExecuteTool:
             await execute(prompt="write a haiku")
 
         messages = [record.getMessage() for record in caplog.records]
-        assert any("MiniMax-M3" in message for message in messages)
+        assert any("MiniMax-M4" in message for message in messages)
 
     @pytest.mark.asyncio
     async def test_pool_route_execute_rate_limit_envelope(self, mock_pool_manager):

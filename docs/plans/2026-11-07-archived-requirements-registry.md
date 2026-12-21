@@ -377,6 +377,21 @@ requirements:
   - id: REQ-SWEEPERHYGIENE-006
     title: "Health reports the sweeper's real counters instead of a bare ok"
     origin_plan: docs/plans/.archive/2026-11-21-task-orphan-sweeper-group-hygiene.md
+  - id: REQ-CX-001
+    title: "pool_route_execute complexity at or below 25"
+    origin_plan: docs/plans/.archive/2026-11-07-pyscn-complexity-refactor.md
+  - id: REQ-CX-002
+    title: "team_from_goal complexity at or below 25"
+    origin_plan: docs/plans/.archive/2026-11-07-pyscn-complexity-refactor.md
+  - id: REQ-CX-003
+    title: "prune_merged_worktrees._run complexity at or below 25"
+    origin_plan: docs/plans/.archive/2026-11-07-pyscn-complexity-refactor.md
+  - id: REQ-CX-004
+    title: "cross_repo_search complexity at or below 25"
+    origin_plan: docs/plans/.archive/2026-11-07-pyscn-complexity-refactor.md
+  - id: REQ-CX-005
+    title: "No redundant bool cast in repository_surface"
+    origin_plan: docs/plans/.archive/2026-11-07-pyscn-complexity-refactor.md
 ---
 
 # Archived requirements registry — declarations carried forward from retired plans

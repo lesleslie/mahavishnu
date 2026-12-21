@@ -35,11 +35,11 @@ changing what git stores.
 
 ## What is here
 
-- **459** archived documents across **7** archive
+- **460** archived documents across **7** archive
   directories.
-- **300** of them are archived **plans**, which are the
+- **301** of them are archived **plans**, which are the
   documents the archive policy governs (`docs/plans/.archive/`).
-- **325** carry a closed status (`shipped`, `complete` or
+- **326** carry a closed status (`shipped`, `complete` or
   `superseded`) — their work is finished, and they are the documents
   worth re-assessing when a feature is revived.
 - **64** carry no `date` in their frontmatter.
@@ -68,11 +68,11 @@ not prescribe what to do about any individual document.
 scan scope is the live stores, and `.archive/` is skipped — so the
 numbers below come from this generator's own pass over the archive.
 
-Scope: the 300 archived plans in `docs/plans/.archive/`.
+Scope: the 301 archived plans in `docs/plans/.archive/`.
 
 | Condition | Count |
 |---|---|
-| Archived with `status: shipped` | 269 |
+| Archived with `status: shipped` | 270 |
 | Archived with a different status | 31 |
 | ...of which `draft` | 23 |
 | Archived with no `status` field | 0 |
@@ -368,6 +368,7 @@ where the current truth lives.
 | 2026-10-31 | shipped | canonical | plan | substrate-calltime-rewire | Bind the substrate call sites to the live store instead of a dead module lookup — `plans/.archive/2026-10-31-substrate-calltime-rewire.md` |
 | 2026-11-05 | shipped | implementation | plan | yaml-backed-model-routing | Make settings/models.yaml the live source of task-to-model routing — `plans/.archive/2026-11-05-yaml-backed-model-routing.md` |
 | 2026-11-07 | shipped | implementation | plan | bifrost-complexity-accounting | Complexity-router accounting — price the classifier, watch the session binding — `plans/.archive/2026-11-07-bifrost-complexity-accounting.md` |
+| 2026-11-07 | shipped | implementation | plan | quality-gate-complexity | Reduce pyscn complexity in four MCP/CLI hotspots and clear the redundant-cast ty warning — `plans/.archive/2026-11-07-pyscn-complexity-refactor.md` |
 | 2026-11-15 | shipped | implementation | plan | mcp-dispatch-liveness | Report pool dispatch liveness so long calls survive the client idle timeout — `plans/.archive/2026-11-15-pool-dispatch-progress-heartbeat.md` |
 | 2026-11-15 | shipped | implementation | plan | quality-gate-complexity | Bring 27 functions under the pyscn cyclomatic ceiling of 15 — `plans/.archive/2026-11-15-pyscn-complexity-ceiling-15.md` |
 | 2026-11-21 | shipped | implementation | plan | fleet-session-status | Fleet SessionStart Status Banners — Implementation Plan — `plans/.archive/2026-11-21-fleet-session-start-status-banners.md` |
