@@ -6,13 +6,16 @@ and analytics.
 
 from __future__ import annotations
 
+import asyncio
 from datetime import UTC, datetime
+import hashlib
+import json
 import logging
 from typing import TYPE_CHECKING, Any
 
 from mcp_common.clients.common_mcp_client import CommonMCPClient
-from mcp_common.exceptions import MCPServerError
 
+from mahavishnu.core.mcp_result import unwrap_call_tool_result
 from mahavishnu.core.state_backends.mcp import _MCP_SUBSTRATE_ERRORS
 
 if TYPE_CHECKING:
@@ -26,6 +29,32 @@ if TYPE_CHECKING:
 # Type hints for circular imports
 
 logger = logging.getLogger(__name__)
+
+#: Failures an Akosha coordination call can raise. ``_MCP_SUBSTRATE_ERRORS``
+#: covers the MCP client's transport/session errors; ``asyncio.CancelledError``
+#: is a ``BaseException`` that the MCP client's anyio task group raises while
+#: unwinding a failed connection (an unreachable Akosha), so it is listed
+#: explicitly. Following ``merge_review_dispatcher._DISPATCH_ERRORS``, these
+#: best-effort boundaries treat it as an outage; the client's unwinding cannot
+#: be told apart from an external cancel without relying on anyio internals.
+_AKOSHA_ERRORS: tuple[type[BaseException], ...] = (
+    *_MCP_SUBSTRATE_ERRORS,
+    asyncio.CancelledError,
+)
+
+#: A close after a failed connect can raise ``AssertionError`` from the
+#: half-entered MCP session in addition to the call errors.
+_AKOSHA_CLOSE_ERRORS: tuple[type[BaseException], ...] = (
+    *_AKOSHA_ERRORS,
+    AssertionError,
+)
+
+
+def _is_akosha_fallback_row(item: dict[str, Any]) -> bool:
+    """Whether an Akosha search row is its informational fallback entry."""
+    return item.get("conversation_id") == "none" or (
+        "similarity" in item and item.get("similarity") is None
+    )
 
 
 class SessionBuddyMemoryClient:
@@ -356,19 +385,85 @@ class CoordinationMemory:
         """Push a coordination event to Akosha for semantic indexing.
 
         Degrades silently — Akosha unavailability never blocks coordination.
+        Akosha normalizes stored metadata to source/original_id/type/
+        correlation_id, so the other coordination fields are not persisted on
+        the row; ``source`` is forced to ``"mahavishnu"`` because
+        ``akosha_search_all_systems`` filters ``system_id="mahavishnu"``.
         """
         if not self._mcp or not self._akosha_url:
             return
-        try:
-            await self._mcp.call_tool(
-                "store_memory",
-                {
-                    "content": content,
-                    "metadata": metadata,
-                    "collection": self.collection,
-                },
+        akosha_metadata = dict(metadata)
+        akosha_metadata["source"] = "mahavishnu"
+        timestamp = metadata.get("timestamp")
+        if timestamp and "created_at" not in akosha_metadata:
+            akosha_metadata["created_at"] = timestamp
+        memory_id_parts = [
+            self.collection,
+            str(metadata.get("entity_type", "event")),
+            str(metadata.get("entity_id", "")),
+            str(metadata.get("event_type", "")),
+            str(metadata.get("timestamp", "")),
+        ]
+        if not metadata.get("timestamp"):
+            digest_input = (
+                f"{content}:{json.dumps(metadata, sort_keys=True, default=str)}"
             )
-        except MCPServerError as exc:
+            digest = hashlib.sha256(digest_input.encode("utf-8")).hexdigest()[:16]
+            memory_id_parts.append(digest)
+        memory_id = ":".join(memory_id_parts)
+        try:
+            embedding_result = unwrap_call_tool_result(
+                await self._mcp.call_tool(
+                    "akosha_generate_embedding", {"text": content}
+                )
+            )
+            if isinstance(embedding_result, dict) and embedding_result.get("is_error"):
+                logger.warning(
+                    "Akosha coordination push skipped: embedding error: %s",
+                    embedding_result.get("error", ""),
+                )
+                return
+            embedding: list[float] | None = None
+            if isinstance(embedding_result, dict):
+                raw_embedding = embedding_result.get("embedding")
+                if isinstance(raw_embedding, list):
+                    embedding = raw_embedding
+            elif isinstance(embedding_result, list):
+                embedding = embedding_result
+            if not embedding:
+                logger.warning("Akosha coordination push skipped: no embedding")
+                return
+            store_result = unwrap_call_tool_result(
+                await self._mcp.call_tool(
+                    "akosha_store_memory",
+                    {
+                        "memory_id": memory_id,
+                        "text": content,
+                        "embedding": embedding,
+                        "metadata": akosha_metadata,
+                    },
+                )
+            )
+            if (
+                not isinstance(store_result, dict)
+                or store_result.get("status") != "stored"
+            ):
+                status = (
+                    store_result.get("status")
+                    if isinstance(store_result, dict)
+                    else None
+                )
+                error = (
+                    store_result.get("error")
+                    if isinstance(store_result, dict)
+                    else store_result
+                )
+                logger.warning(
+                    "Akosha coordination push failed: status=%s error=%s",
+                    status,
+                    error,
+                )
+        except _AKOSHA_ERRORS as exc:
             logger.warning("Akosha coordination push degraded: %s", exc)
 
     async def search_semantic(
@@ -386,24 +481,41 @@ class CoordinationMemory:
         if not self._mcp or not self._akosha_url:
             return []
         try:
-            result = await self._mcp.call_tool(
-                "search_all_systems",
-                {"query": query, "limit": limit},
+            result = unwrap_call_tool_result(
+                await self._mcp.call_tool(
+                    "akosha_search_all_systems",
+                    {"query": query, "limit": limit},
+                )
             )
-        except MCPServerError as exc:
+        except _AKOSHA_ERRORS as exc:
             logger.warning("Akosha semantic search degraded: %s", exc)
             return []
+        if isinstance(result, dict) and result.get("is_error"):
+            logger.warning("Akosha semantic search error: %s", result.get("error", ""))
+            return []
         if isinstance(result, list):
-            return result
-        if isinstance(result, dict):
-            results = result.get("results") or result.get("result") or []
-            return results if isinstance(results, list) else []
-        return []
+            raw_results = result
+        elif isinstance(result, dict):
+            raw_results = result.get("results") or result.get("result") or []
+        else:
+            raw_results = []
+        if not isinstance(raw_results, list):
+            return []
+        return [
+            item
+            for item in raw_results
+            if not (isinstance(item, dict) and _is_akosha_fallback_row(item))
+        ]
 
     async def close(self) -> None:
         """Close the memory integration and cleanup resources."""
         if self._mcp:
-            await self._mcp.aclose()
+            try:
+                await self._mcp.aclose()
+            except _AKOSHA_CLOSE_ERRORS as exc:
+                # A failed MCP connect leaves the session half-entered, so
+                # aclose raises CancelledError/AssertionError; close must not abort.
+                logger.warning("Akosha coordination close degraded: %s", exc)
 
 
 # Extended manager with memory integration

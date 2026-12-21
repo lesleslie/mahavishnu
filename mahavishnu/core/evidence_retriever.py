@@ -1,18 +1,60 @@
 from __future__ import annotations
 
+import asyncio
 from collections import defaultdict
+from contextlib import suppress
 from datetime import UTC, datetime
 import logging
 from typing import Any, Protocol, cast, runtime_checkable
 from uuid import uuid4
 
+import httpx2 as httpx
+from mcp.shared.exceptions import MCPError
 from mcp_common.clients.common_mcp_client import CommonMCPClient
 from mcp_common.exceptions import MCPServerError
 from pydantic import BaseModel, Field
 
+from mahavishnu.core.mcp_result import unwrap_call_tool_result
 from mahavishnu.core.skill_governance import LearningEvidence
 
 logger = logging.getLogger(__name__)
+
+#: Failures an MCP-backed retrieval call can raise: typed MCP errors,
+#: HTTP/socket failures, session-setup ``RuntimeError``, malformed payloads,
+#: and the ``ExceptionGroup`` anyio raises when the task group fails.
+#: ``asyncio.CancelledError`` is a ``BaseException``, so it is named
+#: explicitly: the MCP client's anyio task group raises it while unwinding a
+#: failed connection (an unreachable Akosha). Following
+#: ``merge_review_dispatcher._DISPATCH_ERRORS``, this best-effort boundary
+#: treats it as an outage; the client's unwinding cannot be told apart from
+#: an external cancel without relying on anyio internals.
+_RETRIEVAL_CALL_ERRORS: tuple[type[BaseException], ...] = (
+    MCPServerError,
+    MCPError,
+    httpx.HTTPError,
+    OSError,
+    RuntimeError,
+    ValueError,
+    TypeError,
+    LookupError,
+    AttributeError,
+    ExceptionGroup,
+    asyncio.CancelledError,
+)
+
+#: A close after a failed connect can raise ``AssertionError`` from the
+#: half-entered MCP session in addition to the call errors.
+_MCP_CLOSE_ERRORS: tuple[type[BaseException], ...] = (
+    *_RETRIEVAL_CALL_ERRORS,
+    AssertionError,
+)
+
+
+def _is_akosha_fallback_row(item: dict[str, Any]) -> bool:
+    """Whether an Akosha search row is its informational fallback entry."""
+    return item.get("conversation_id") == "none" or (
+        "similarity" in item and item.get("similarity") is None
+    )
 
 
 class RetrievedEvidence(BaseModel):
@@ -76,7 +118,9 @@ class EvidenceRetriever:
         try:
             akosha_results = await self._search_akosha(query, limit)
             results.extend(akosha_results)
-        except Exception:
+        except Exception, asyncio.CancelledError:
+            # CancelledError covers the MCP client's anyio task-group
+            # unwinding (see _RETRIEVAL_CALL_ERRORS).
             logger.warning(
                 "akosha_search_failed: falling back to Session-Buddy", exc_info=True
             )
@@ -129,51 +173,71 @@ class EvidenceRetriever:
         try:
             try:
                 result = await client.call_tool(
-                    "search_all_systems",
+                    "akosha_search_all_systems",
                     {"query": query, "limit": limit},
                 )
-            except MCPServerError as exc:
+                result = unwrap_call_tool_result(result)
+            except _RETRIEVAL_CALL_ERRORS as exc:
                 logger.warning("akosha_search_failed: %s", exc)
                 return []
 
-            items: list[dict[str, Any]] = []
+            if isinstance(result, dict) and result.get("is_error"):
+                logger.warning("akosha_search_failed: %s", result.get("error", ""))
+                return []
+
+            items: list[Any] = []
             if isinstance(result, dict):
-                items = (
+                raw_items = (
                     result.get("results")
                     or result.get("content")
                     or result.get("items")
                     or []
                 )
-                if isinstance(items, dict):
-                    items = items.get("items", [])
+                if isinstance(raw_items, dict):
+                    raw_items = raw_items.get("items", [])
+                if isinstance(raw_items, list):
+                    items = raw_items
             elif isinstance(result, list):
                 items = result
 
             results: list[RetrievedEvidence] = []
             for item in items:
-                if isinstance(item, dict):
-                    results.append(
-                        RetrievedEvidence(
-                            evidence_id=item.get(
-                                "id", item.get("evidence_id", f"re_{uuid4().hex}")
-                            ),
-                            similarity=float(
-                                item.get("score", item.get("similarity", 0.0))
-                            ),
-                            goal=item.get("text", item.get("goal", "")),
-                            outcome=item.get(
-                                "outcome", item.get("metadata", {}).get("outcome", "")
-                            ),
-                            observations=item.get(
-                                "observations",
-                                item.get("metadata", {}).get("observations", []),
-                            ),
-                            source="akosha",
-                        )
+                if not isinstance(item, dict):
+                    continue
+                if _is_akosha_fallback_row(item):
+                    continue
+                raw_score = item.get("score")
+                if raw_score is None:
+                    raw_score = item.get("similarity")
+                similarity = float(raw_score) if raw_score is not None else 0.0
+                metadata = item.get("metadata")
+                if not isinstance(metadata, dict):
+                    metadata = {}
+                evidence_id = (
+                    item.get("id")
+                    or item.get("evidence_id")
+                    or item.get("conversation_id")
+                    or f"re_{uuid4().hex}"
+                )
+                goal = item.get("text") or item.get("content") or item.get("goal") or ""
+                results.append(
+                    RetrievedEvidence(
+                        evidence_id=evidence_id,
+                        similarity=similarity,
+                        goal=goal,
+                        outcome=item.get("outcome") or metadata.get("outcome") or "",
+                        observations=item.get("observations")
+                        or metadata.get("observations")
+                        or [],
+                        source="akosha",
                     )
+                )
             return results
         finally:
-            await client.aclose()
+            # Cleanup must not mask the search result: a failed session can
+            # raise CancelledError or AssertionError from its aclose.
+            with suppress(*_MCP_CLOSE_ERRORS):
+                await client.aclose()
 
     async def _search_session_buddy(
         self, query: str, limit: int
@@ -188,10 +252,16 @@ class EvidenceRetriever:
                         "search_conversations",
                         {"query": query, "limit": limit},
                     )
-                except MCPServerError as exc:
+                    result = unwrap_call_tool_result(result)
+                except _RETRIEVAL_CALL_ERRORS as exc:
                     logger.warning("session_buddy_search_failed: %s", exc)
                     return []
 
+                if isinstance(result, dict) and result.get("is_error"):
+                    logger.warning(
+                        "session_buddy_search_failed: %s", result.get("error", "")
+                    )
+                    return []
                 if isinstance(result, dict):
                     items: list[dict[str, Any]] = result.get("conversations", [])
                 elif isinstance(result, list):
@@ -218,7 +288,9 @@ class EvidenceRetriever:
                     )
                 return results
             finally:
-                await client.aclose()
+                # Cleanup must not mask the search result; see _search_akosha.
+                with suppress(*_MCP_CLOSE_ERRORS):
+                    await client.aclose()
         except Exception:
             logger.warning(
                 "session_buddy_search_failed: returning empty", exc_info=True

@@ -1,6 +1,6 @@
 # Budget Enforcement (Phase 3, v2 plan)
 
-> **Note**: This document describes the **v1 design** in which the budget watchdog used the **standalone MCP server for soft leases and persistent state**. That server was **retired 2026-09-20**; the runtime now uses **Oneiric** for the same substrate role (see [the retirement plan](plans/2026-09-20-delete-all-legacy-named-code.md)). The **design rationale below is preserved as historical context** — the *why* of the per-run/per-turn split is unchanged, but the substrate name has moved to Oneiric. The watchdog code (`mahavishnu/core/budget_watchdog.py`) uses the `mcp_unavailable` flag and the `budget.mcp_skip.count` counter.
+> **Note**: This document describes the **v1 design** in which the budget watchdog used the **standalone MCP server for soft leases and persistent state**. That server was **retired 2026-09-20**; the runtime now uses **Oneiric** for the same substrate role (see the retirement plan (archived: `docs/plans/.archive/2026-09-20-delete-all-legacy-named-code.md`)). The **design rationale below is preserved as historical context** — the *why* of the per-run/per-turn split is unchanged, but the substrate name has moved to Oneiric. The watchdog code (`mahavishnu/core/budget_watchdog.py`) uses the `mcp_unavailable` flag and the `budget.mcp_skip.count` counter.
 
 **One line:** Mahavishnu enforces per-workflow budget shapes (tokens,
 turns, wallclock) on `pool_route_execute` runs by polling a control-plane

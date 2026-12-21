@@ -64,7 +64,7 @@ Mahavishnu does not expose an OTLP HTTP receiver route for trace ingestion: the 
 
 `EmbeddingBackend` values:
 
-- `akosha` (default) — calls `generate_embedding` / `generate_batch_embeddings` on Akosha's MCP server at `akosha_url` (default `http://localhost:8682/mcp`). Returns a zero vector on request failure.
+- `akosha` (default) — calls `akosha_generate_embedding` / `akosha_generate_batch_embeddings` on Akosha's MCP server at `akosha_url` (default `http://localhost:8682/mcp`). Returns a zero vector on request failure.
 - `sentence_transformers` — optional local model via `sentence-transformers` (default model `all-MiniLM-L6-v2`).
 - `text_only` — always-available fallback returning zero vectors; semantic search falls back to text-based matching in the HotStore.
 

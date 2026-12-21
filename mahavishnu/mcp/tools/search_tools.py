@@ -12,7 +12,10 @@ patterns established in the mahavishnu.mcp.tools module.
 
 from __future__ import annotations
 
+import asyncio
+from contextlib import suppress
 import hashlib
+import json
 import logging
 from typing import TYPE_CHECKING, Any
 from uuid import UUID
@@ -29,6 +32,7 @@ from websockets.exceptions import WebSocketException
 
 from mahavishnu.core.config import get_settings as _get_settings
 from mahavishnu.core.database import get_database
+from mahavishnu.core.mcp_result import unwrap_call_tool_result
 from mahavishnu.core.search import HybridSearchConfig, HybridSearchEngine
 from mahavishnu.factories import (  # exposed for tests via patch()
     get_websocket_server as _get_websocket_server,
@@ -44,8 +48,13 @@ logger = logging.getLogger(__name__)
 #: (``httpx.HTTPError``/``OSError``), session-setup ``RuntimeError``, malformed
 #: payloads/coercion (``ValueError``/``TypeError``/``LookupError``/
 #: ``AttributeError``), and the ``ExceptionGroup`` anyio raises when the
-#: streamable-HTTP task group fails. Anything else propagates.
-_FANOUT_ERRORS: tuple[type[Exception], ...] = (
+#: streamable-HTTP task group fails. ``asyncio.CancelledError`` is a
+#: ``BaseException``, so it is named explicitly: the MCP client's anyio task
+#: group raises it while unwinding a failed connection (an unreachable
+#: source). Following ``merge_review_dispatcher._DISPATCH_ERRORS``, this
+#: best-effort boundary treats it as a source outage; anything else
+#: propagates.
+_FANOUT_ERRORS: tuple[type[BaseException], ...] = (
     MCPServerError,
     MCPError,
     httpx.HTTPError,
@@ -56,6 +65,14 @@ _FANOUT_ERRORS: tuple[type[Exception], ...] = (
     LookupError,
     AttributeError,
     ExceptionGroup,
+    asyncio.CancelledError,
+)
+
+#: A close after a failed connect can raise ``AssertionError`` from the
+#: half-entered MCP session in addition to the fan-out call errors.
+_FANOUT_CLOSE_ERRORS: tuple[type[BaseException], ...] = (
+    *_FANOUT_ERRORS,
+    AssertionError,
 )
 
 #: Failures of the optional WebSocket broadcast: the server factory's
@@ -73,6 +90,21 @@ _BROADCAST_ERRORS: tuple[type[Exception], ...] = (
 )
 
 
+def _raise_on_tool_error(payload: Any, source: str) -> None:
+    """Raise when an unwrapped MCP payload reports a tool-level error."""
+    if isinstance(payload, dict) and payload.get("is_error"):
+        raise RuntimeError(f"{source} tool error: {payload.get('error', '')}")
+
+
+def _is_akosha_fallback_row(item: Any) -> bool:
+    """Whether an Akosha search row is its informational fallback entry."""
+    if not isinstance(item, dict):
+        return False
+    return item.get("conversation_id") == "none" or (
+        "similarity" in item and item.get("similarity") is None
+    )
+
+
 # =============================================================================
 # mahavishnu_cross_repo_search decomposition.
 # req: REQ-CX-004
@@ -86,25 +118,62 @@ _BROADCAST_ERRORS: tuple[type[Exception], ...] = (
 def _extract_capability_results(payload: Any) -> list[Any]:
     """Unwrap an Akosha capability-search payload into a result list.
 
-    ``CommonMCPClient`` unwraps the JSON-RPC envelope, so the payload may
-    be the bare dict OR a wrapper ``{"result": {"results": [...]}}``.
+    Accepts either the ``CallToolResult`` envelope or an already unwrapped
+    bare dict/list. Structured results live under ``results``; a legacy
+    wrapper may nest them under ``result.results``.
     """
-    if isinstance(payload, dict):
-        return payload.get("results", []) or payload.get("result", {}).get(
-            "results", []
+    payload = unwrap_call_tool_result(payload)
+    if isinstance(payload, list):
+        return payload
+    if not isinstance(payload, dict):
+        return []
+    results = payload.get("results")
+    if isinstance(results, list) and results:
+        return results
+    nested = payload.get("result")
+    if isinstance(nested, dict):
+        nested_results = nested.get("results")
+        if isinstance(nested_results, list):
+            return nested_results
+    return results if isinstance(results, list) else []
+
+
+def _extract_run_results(payload: Any) -> list[dict[str, Any]]:
+    """Normalize an Akosha run-history payload into combined entries.
+
+    Akosha returns ``{system_id, conversation_id, content, similarity,
+    timestamp}`` rows. Mapping them onto ``repo``/``name``/``summary``/
+    ``score`` keeps ``_dedupe_entries`` from collapsing every row to
+    ``akosha||`` and lets them sort by similarity. The informational
+    fallback row (``conversation_id == "none"`` / null similarity) is
+    skipped.
+    """
+    payload = unwrap_call_tool_result(payload)
+    if isinstance(payload, list):
+        raw = payload
+    elif isinstance(payload, dict):
+        raw = payload.get("results") or []
+    else:
+        raw = []
+    if not isinstance(raw, list):
+        return []
+    results: list[dict[str, Any]] = []
+    for item in raw:
+        if not isinstance(item, dict) or _is_akosha_fallback_row(item):
+            continue
+        score = item.get("score")
+        if score is None:
+            score = item.get("similarity")
+        results.append(
+            {
+                **item,
+                "repo": item.get("repo") or item.get("system_id", ""),
+                "name": item.get("name") or item.get("conversation_id", ""),
+                "summary": item.get("summary") or item.get("content", ""),
+                "score": score,
+            }
         )
-    if isinstance(payload, list):
-        return payload
-    return []
-
-
-def _extract_run_results(payload: Any) -> list[Any]:
-    """Unwrap an Akosha run-history payload into a result list."""
-    if isinstance(payload, dict):
-        return payload.get("results", []) or []
-    if isinstance(payload, list):
-        return payload
-    return []
+    return results
 
 
 def _extract_sb_components(payload: Any) -> list[Any]:
@@ -113,16 +182,15 @@ def _extract_sb_components(payload: Any) -> list[Any]:
     The components live under ``result``, and ``result`` may itself be a
     JSON string rather than an already-decoded object.
     """
+    payload = unwrap_call_tool_result(payload)
     if isinstance(payload, dict):
         sb_result = payload.get("result", {})
     else:
         sb_result = {}
     if isinstance(sb_result, str):
-        import json as _json
-
         try:
-            sb_result = _json.loads(sb_result)
-        except _json.JSONDecodeError:
+            sb_result = json.loads(sb_result)
+        except json.JSONDecodeError:
             sb_result = {}
     if not isinstance(sb_result, dict):
         return []
@@ -154,16 +222,22 @@ async def _fan_out_akosha(
                 }
                 if repo_filter:
                     akosha_args["repo_filter"] = repo_filter
-                akosha_payload = await akosha_client.call_tool(
-                    "cross_repo_capability_search",
-                    akosha_args,
+                akosha_payload = unwrap_call_tool_result(
+                    await akosha_client.call_tool(
+                        "akosha_cross_repo_capability_search",
+                        akosha_args,
+                    )
                 )
+                _raise_on_tool_error(akosha_payload, "Akosha")
                 akosha_results = _extract_capability_results(akosha_payload)
             else:  # scope == "runs"
-                akosha_payload = await akosha_client.call_tool(
-                    "search_all_systems",
-                    {"query": query, "limit": limit},
+                akosha_payload = unwrap_call_tool_result(
+                    await akosha_client.call_tool(
+                        "akosha_search_all_systems",
+                        {"query": query, "limit": limit},
+                    )
                 )
+                _raise_on_tool_error(akosha_payload, "Akosha")
                 akosha_results = _extract_run_results(akosha_payload)
             sources.append(
                 {
@@ -178,7 +252,10 @@ async def _fan_out_akosha(
                 r["source"] = "akosha"
                 combined.append(r)
         finally:
-            await akosha_client.aclose()
+            # Cleanup must not mask the fan-out result; a failed session can
+            # raise CancelledError or AssertionError from its aclose.
+            with suppress(*_FANOUT_CLOSE_ERRORS):
+                await akosha_client.aclose()
     except _FANOUT_ERRORS as exc:
         logger.warning("mahavishnu_cross_repo_search: akosha fan-out failed: %s", exc)
         sources.append(
@@ -212,7 +289,10 @@ async def _fan_out_session_buddy(
                 "workflow_id": query,
                 "scope": (repo_filter or "all") if scope == "runs" else "all",
             }
-            sb_payload = await sb_client.call_tool("ecosystem_run_history", sb_args)
+            sb_payload = unwrap_call_tool_result(
+                await sb_client.call_tool("ecosystem_run_history", sb_args)
+            )
+            _raise_on_tool_error(sb_payload, "Session-Buddy")
             sb_components = _extract_sb_components(sb_payload)
             sources.append(
                 {
@@ -227,7 +307,9 @@ async def _fan_out_session_buddy(
                 c["source"] = "session-buddy"
                 combined.append(c)
         finally:
-            await sb_client.aclose()
+            # Cleanup must not mask the fan-out result; see _fan_out_akosha.
+            with suppress(*_FANOUT_CLOSE_ERRORS):
+                await sb_client.aclose()
     except _FANOUT_ERRORS as exc:
         logger.warning(
             "mahavishnu_cross_repo_search: session-buddy fan-out failed: %s", exc
@@ -505,9 +587,9 @@ def register_search_tools(mcp: FastMCP) -> None:
         Args:
             query: Natural-language search query.
             scope: ``capabilities`` (default) fans out to Akosha's
-                ``cross_repo_capability_search``; ``runs`` fans out to
-                Session-Buddy's ``ecosystem_run_history`` (treats ``query``
-                as ``workflow_id``).
+                ``akosha_cross_repo_capability_search``; ``runs`` fans out to
+                Akosha's ``akosha_search_all_systems`` and Session-Buddy's
+                ``ecosystem_run_history`` (treats ``query`` as ``workflow_id``).
             repo_filter: Optional repo key to narrow the search.
             limit: Maximum results to return per source (1-100). Default 20.
             stream_channel: When True, the tool publishes a

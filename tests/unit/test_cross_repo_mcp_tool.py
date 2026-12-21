@@ -12,9 +12,12 @@ instead of httpx2.AsyncClient.post.
 
 from __future__ import annotations
 
+import asyncio
+import json
 from typing import TYPE_CHECKING, Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
+from mcp.types import CallToolResult, TextContent
 import pytest
 
 if TYPE_CHECKING:
@@ -76,19 +79,46 @@ class TestRegisterSearchTools:
 # ---------------------------------------------------------------------------
 
 
+def _call_tool_result(payload: Any) -> Any:
+    """Wrap a bare payload in a real MCP ``CallToolResult`` envelope."""
+    if not isinstance(payload, dict):
+        return payload
+    return CallToolResult(
+        content=[TextContent(type="text", text=json.dumps(payload))],
+        structuredContent=payload,
+    )
+
+
 class _FakeCommonMCPClient:
-    """In-process CommonMCPClient that returns canned payloads keyed by tool name."""
+    """In-process CommonMCPClient that returns canned payloads keyed by tool name.
+
+    By default payloads are wrapped in a real ``CallToolResult``, matching
+    what ``CommonMCPClient.call_tool`` returns under the installed SDK.
+    Pass ``envelope=False`` to exercise the bare-dict compatibility path.
+    """
 
     def __init__(
-        self, payloads: dict[str, Any], *, fail_tools: set[str] | None = None
+        self,
+        payloads: dict[str, Any],
+        *,
+        fail_tools: set[str] | None = None,
+        errors: dict[str, BaseException] | None = None,
+        envelope: bool = True,
     ) -> None:
         self._payloads = payloads
         self._fail_tools = fail_tools or set()
+        self._errors = errors or {}
+        self._envelope = envelope
+        self.calls: list[tuple[str, dict[str, Any]]] = []
 
     async def call_tool(self, name: str, arguments: dict[str, Any]) -> Any:
+        self.calls.append((name, arguments))
+        if name in self._errors:
+            raise self._errors[name]
         if name in self._fail_tools:
             raise RuntimeError(f"fake {name} offline")
-        return self._payloads.get(name)
+        payload = self._payloads.get(name)
+        return _call_tool_result(payload) if self._envelope else payload
 
     async def aclose(self) -> None:
         return None
@@ -106,7 +136,7 @@ def _akosha_capability_payload() -> dict[str, Any]:
             {
                 "repo": "akosha",
                 "kind": "tool",
-                "name": "search_all_systems",
+                "name": "akosha_search_all_systems",
                 "score": 0.81,
             },
             {
@@ -172,7 +202,7 @@ class TestCrossRepoSearchInvocation:
 
         fake_client = _FakeCommonMCPClient(
             {
-                "cross_repo_capability_search": _akosha_capability_payload(),
+                "akosha_cross_repo_capability_search": _akosha_capability_payload(),
                 "ecosystem_run_history": _session_buddy_runs_payload(),
             }
         )
@@ -202,15 +232,206 @@ class TestCrossRepoSearchInvocation:
         assert all(s["status"] == "ok" for s in result["sources"])
         assert result["mode"] == "fanout"
 
-        # Aggregator combines both result sets.
-        assert result["total_combined"] >= 5
+        # Aggregator combines both result sets (4 capabilities + 3 components).
+        assert result["total_combined"] == 7
         assert result["spans_3_components"] is True
+        akosha_source = next(s for s in result["sources"] if s["name"] == "akosha")
+        assert akosha_source["count"] == 4
         repos_seen = {e["repo"] for e in result["combined"] if e.get("repo")}
         assert len(repos_seen) >= 3
 
         # Result entries have a "source" tag identifying the fan-out origin.
         sources_in_combined = {e["source"] for e in result["combined"]}
         assert sources_in_combined == {"akosha", "session-buddy"}
+
+    @pytest.mark.asyncio
+    async def test_fanout_calls_registered_akosha_tool_names(self) -> None:
+        from mahavishnu.mcp.tools.search_tools import register_search_tools
+
+        app = _DummyFastMCP()
+        register_search_tools(app)
+        fn = app.registered["mahavishnu_cross_repo_search"]
+
+        fake_client = _FakeCommonMCPClient(
+            {
+                "akosha_cross_repo_capability_search": {"results": []},
+                "akosha_search_all_systems": {"results": []},
+                "ecosystem_run_history": _session_buddy_runs_payload(),
+            }
+        )
+
+        with (
+            patch(
+                "mahavishnu.mcp.tools.search_tools._get_settings",
+                return_value=_make_settings(
+                    akosha_url="http://localhost:8682/mcp",
+                    session_buddy_url="http://localhost:8678/mcp",
+                ),
+            ),
+            patch(
+                "mahavishnu.mcp.tools.search_tools.CommonMCPClient",
+                return_value=fake_client,
+            ),
+        ):
+            await fn(query="q", scope="capabilities", limit=10)
+            await fn(query="wf", scope="runs", limit=10)
+
+        akosha_calls = [
+            name for name, _ in fake_client.calls if name.startswith("akosha_")
+        ]
+        assert akosha_calls == [
+            "akosha_cross_repo_capability_search",
+            "akosha_search_all_systems",
+        ]
+
+    @pytest.mark.asyncio
+    async def test_runs_scope_normalizes_akosha_rows(self) -> None:
+        from mahavishnu.mcp.tools.search_tools import register_search_tools
+
+        app = _DummyFastMCP()
+        register_search_tools(app)
+        fn = app.registered["mahavishnu_cross_repo_search"]
+
+        fake_client = _FakeCommonMCPClient(
+            {
+                "akosha_search_all_systems": {
+                    "query": "wf",
+                    "total_results": 2,
+                    "results": [
+                        {
+                            "system_id": "mahavishnu",
+                            "conversation_id": "conv-1",
+                            "content": "run one",
+                            "similarity": 0.9,
+                            "timestamp": "2026-12-21T00:00:00+00:00",
+                        },
+                        {
+                            "system_id": "mahavishnu",
+                            "conversation_id": "conv-2",
+                            "content": "run two",
+                            "similarity": 0.4,
+                            "timestamp": "2026-12-21T00:01:00+00:00",
+                        },
+                    ],
+                    "mode": "real",
+                },
+                "ecosystem_run_history": {
+                    "result": {"workflow_id": "wf", "components": []}
+                },
+            }
+        )
+
+        with (
+            patch(
+                "mahavishnu.mcp.tools.search_tools._get_settings",
+                return_value=_make_settings(
+                    akosha_url="http://localhost:8682/mcp",
+                    session_buddy_url="http://localhost:8678/mcp",
+                ),
+            ),
+            patch(
+                "mahavishnu.mcp.tools.search_tools.CommonMCPClient",
+                return_value=fake_client,
+            ),
+        ):
+            result = await fn(query="wf", scope="runs", limit=10)
+
+        akosha_source = next(s for s in result["sources"] if s["name"] == "akosha")
+        assert akosha_source["count"] == 2
+        akosha_rows = [e for e in result["combined"] if e["source"] == "akosha"]
+        assert [e["name"] for e in akosha_rows] == ["conv-1", "conv-2"]
+        assert akosha_rows[0]["repo"] == "mahavishnu"
+        assert akosha_rows[0]["summary"] == "run one"
+        assert akosha_rows[0]["score"] == 0.9
+
+    @pytest.mark.asyncio
+    async def test_runs_scope_skips_akosha_fallback_row(self) -> None:
+        from mahavishnu.mcp.tools.search_tools import register_search_tools
+
+        app = _DummyFastMCP()
+        register_search_tools(app)
+        fn = app.registered["mahavishnu_cross_repo_search"]
+
+        fake_client = _FakeCommonMCPClient(
+            {
+                "akosha_search_all_systems": {
+                    "query": "wf",
+                    "total_results": 1,
+                    "results": [
+                        {
+                            "system_id": "mahavishnu",
+                            "conversation_id": "none",
+                            "content": "No websocket invocations indexed yet.",
+                            "similarity": None,
+                            "timestamp": "2026-12-21T00:00:00+00:00",
+                        }
+                    ],
+                    "mode": "fallback",
+                },
+                "ecosystem_run_history": {
+                    "result": {"workflow_id": "wf", "components": []}
+                },
+            }
+        )
+
+        with (
+            patch(
+                "mahavishnu.mcp.tools.search_tools._get_settings",
+                return_value=_make_settings(
+                    akosha_url="http://localhost:8682/mcp",
+                    session_buddy_url="http://localhost:8678/mcp",
+                ),
+            ),
+            patch(
+                "mahavishnu.mcp.tools.search_tools.CommonMCPClient",
+                return_value=fake_client,
+            ),
+        ):
+            result = await fn(query="wf", scope="runs", limit=10)
+
+        akosha_source = next(s for s in result["sources"] if s["name"] == "akosha")
+        assert akosha_source["count"] == 0
+        assert result["combined"] == []
+
+    @pytest.mark.asyncio
+    async def test_fanout_handles_call_tool_error_envelope(self) -> None:
+        from mahavishnu.mcp.tools.search_tools import register_search_tools
+
+        app = _DummyFastMCP()
+        register_search_tools(app)
+        fn = app.registered["mahavishnu_cross_repo_search"]
+
+        fake_client = _FakeCommonMCPClient(
+            {
+                "akosha_cross_repo_capability_search": CallToolResult(
+                    content=[TextContent(type="text", text="boom")],
+                    isError=True,
+                ),
+                "ecosystem_run_history": {
+                    "result": {"workflow_id": "wf", "components": []}
+                },
+            }
+        )
+
+        with (
+            patch(
+                "mahavishnu.mcp.tools.search_tools._get_settings",
+                return_value=_make_settings(
+                    akosha_url="http://localhost:8682/mcp",
+                    session_buddy_url="http://localhost:8678/mcp",
+                ),
+            ),
+            patch(
+                "mahavishnu.mcp.tools.search_tools.CommonMCPClient",
+                return_value=fake_client,
+            ),
+        ):
+            result = await fn(query="q", scope="capabilities", limit=10)
+
+        akosha_source = next(s for s in result["sources"] if s["name"] == "akosha")
+        assert akosha_source["status"] == "error"
+        assert "boom" in akosha_source["error"]
+        assert result["combined"] == []
 
     @pytest.mark.asyncio
     async def test_fanout_degrades_when_akosha_down(self) -> None:
@@ -224,7 +445,10 @@ class TestCrossRepoSearchInvocation:
             {
                 "ecosystem_run_history": _session_buddy_runs_payload(),
             },
-            fail_tools={"cross_repo_capability_search", "search_all_systems"},
+            fail_tools={
+                "akosha_cross_repo_capability_search",
+                "akosha_search_all_systems",
+            },
         )
 
         with (
@@ -241,6 +465,48 @@ class TestCrossRepoSearchInvocation:
             ),
         ):
             result = await fn(query="wf-2", scope="runs")
+
+        akosha_entry = next(s for s in result["sources"] if s["name"] == "akosha")
+        sb_entry = next(s for s in result["sources"] if s["name"] == "session-buddy")
+        assert akosha_entry["status"] == "error"
+        assert sb_entry["status"] == "ok"
+        assert result["mode"] == "degraded"
+
+    @pytest.mark.asyncio
+    async def test_fanout_degrades_on_cancelled_error(self) -> None:
+        """Closed Akosha raises CancelledError; the source records an error."""
+        from mahavishnu.mcp.tools.search_tools import register_search_tools
+
+        app = _DummyFastMCP()
+        register_search_tools(app)
+        fn = app.registered["mahavishnu_cross_repo_search"]
+
+        fake_client = _FakeCommonMCPClient(
+            {"ecosystem_run_history": _session_buddy_runs_payload()},
+            errors={
+                "akosha_cross_repo_capability_search": asyncio.CancelledError(
+                    "Cancelled via cancel scope"
+                ),
+                "akosha_search_all_systems": asyncio.CancelledError(
+                    "Cancelled via cancel scope"
+                ),
+            },
+        )
+
+        with (
+            patch(
+                "mahavishnu.mcp.tools.search_tools._get_settings",
+                return_value=_make_settings(
+                    akosha_url="http://localhost:8682/mcp",
+                    session_buddy_url="http://localhost:8678/mcp",
+                ),
+            ),
+            patch(
+                "mahavishnu.mcp.tools.search_tools.CommonMCPClient",
+                return_value=fake_client,
+            ),
+        ):
+            result = await fn(query="wf-cancel", scope="runs")
 
         akosha_entry = next(s for s in result["sources"] if s["name"] == "akosha")
         sb_entry = next(s for s in result["sources"] if s["name"] == "session-buddy")
@@ -276,11 +542,13 @@ class TestCrossRepoSearchInvocation:
                 "mode": "phase1_stub",
             }
         }
+        # Bare-dict compatibility path: unwrapped payloads still parse.
         fake_client = _FakeCommonMCPClient(
             {
-                "cross_repo_capability_search": akosha_payload,
+                "akosha_cross_repo_capability_search": akosha_payload,
                 "ecosystem_run_history": sb_payload,
-            }
+            },
+            envelope=False,
         )
 
         with (
@@ -403,7 +671,7 @@ class TestStreamChannelBroadcast:
         }
         fake_client = _FakeCommonMCPClient(
             {
-                "cross_repo_capability_search": akosha_payload,
+                "akosha_cross_repo_capability_search": akosha_payload,
                 "ecosystem_run_history": sb_payload,
             }
         )
@@ -459,7 +727,7 @@ class TestQueryHashStability:
 
         fake_client = _FakeCommonMCPClient(
             {
-                "cross_repo_capability_search": {"results": []},
+                "akosha_cross_repo_capability_search": {"results": []},
                 "ecosystem_run_history": {
                     "result": {
                         "workflow_id": "x",
@@ -501,7 +769,7 @@ class TestQueryHashStability:
 
         fake_client = _FakeCommonMCPClient(
             {
-                "cross_repo_capability_search": {"results": []},
+                "akosha_cross_repo_capability_search": {"results": []},
                 "ecosystem_run_history": {
                     "result": {
                         "workflow_id": "x",

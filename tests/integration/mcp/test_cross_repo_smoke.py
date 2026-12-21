@@ -22,7 +22,7 @@ For end-to-end smoke with a real running Session-Buddy, see
 
 from __future__ import annotations
 
-from typing import Any, TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 from unittest.mock import AsyncMock, MagicMock
 
 from mcp_common.exceptions import MCPServerError
@@ -107,11 +107,11 @@ async def test_observer_sees_akosha_failure(
 
     Mirrors ``mahavishnu/core/coordination/memory.py::_push_to_akosha``.
     """
-    akosha = fake_session_buddy_client({}, fail_tools={"search_all_systems"})
+    akosha = fake_session_buddy_client({}, fail_tools={"akosha_search_all_systems"})
 
     with pytest.raises(MCPServerError, match="simulated offline"):
         await akosha.call_tool(
-            "search_all_systems",
+            "akosha_search_all_systems",
             {"query": "test", "limit": 10},
         )
 

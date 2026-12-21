@@ -39,7 +39,7 @@ ______________________________________________________________________
 
 | Enum | Value | Behavior |
 |------|-------|----------|
-| `EmbeddingBackend.AKOSHA` | `"akosha"` (default) | Calls Akosha MCP `generate_embedding` / `generate_batch_embeddings` at `akosha_url` (default `http://localhost:8682/mcp`) |
+| `EmbeddingBackend.AKOSHA` | `"akosha"` (default) | Calls Akosha MCP `akosha_generate_embedding` / `akosha_generate_batch_embeddings` at `akosha_url` (default `http://localhost:8682/mcp`) |
 | `EmbeddingBackend.SENTENCE_TRANSFORMERS` | `"sentence_transformers"` | Optional local `SentenceTransformer` model; requires `sentence-transformers` |
 | `EmbeddingBackend.TEXT_ONLY` | `"text_only"` | Fallback returning zero vectors; semantic search falls back to text-based matching in the HotStore |
 

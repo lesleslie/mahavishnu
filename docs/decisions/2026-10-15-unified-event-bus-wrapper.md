@@ -70,5 +70,5 @@ The wrapper is a stable intermediate state. The eventual end state remains "lega
 ## Related
 
 - [`docs/specs/2026-09-27-shared-bodai-substrate-design.md`](../specs/2026-09-27-shared-bodai-substrate-design.md) — supersedes the 2026-05-09 unified-event-bus-spec; broader substrate context
-- [`docs/plans/.archive/2026-07-11-phase-6-bodai-observability.md`](../plans/.archive/2026-07-11-phase-6-bodai-observability.md) — shipped and archived 2026-12-21; Phase 6.4 delivered
+- `docs/plans/.archive/2026-07-11-phase-6-bodai-observability.md` — shipped and archived 2026-12-21; Phase 6.4 delivered
 - [`docs/specs/2026-09-27-shared-bodai-substrate-design.md`](../specs/2026-09-27-shared-bodai-substrate-design.md) — broader substrate context

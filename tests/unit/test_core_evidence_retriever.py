@@ -6,10 +6,13 @@ instead of httpx2.AsyncClient.post.
 
 from __future__ import annotations
 
+import asyncio
 from datetime import datetime
+import json
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
+from mcp.types import CallToolResult, TextContent
 import pytest
 
 from mahavishnu.core.evidence_retriever import (
@@ -52,10 +55,11 @@ def sample_evidence() -> LearningEvidence:
 
 @pytest.fixture
 def akosha_success_payload() -> dict:
-    """The unwrapped Akosha payload returned by ``CommonMCPClient.call_tool``.
+    """The Akosha payload inside the ``CommonMCPClient`` result envelope.
 
-    CommonMCPClient strips the JSON-RPC envelope, so the production code
-    reads the bare ``results`` list directly.
+    ``CommonMCPClient.call_tool`` returns ``mcp.types.CallToolResult`` (not a
+    bare dict); ``_patch_common_mcp_client`` wraps this payload in that real
+    envelope by default.
     """
     return {
         "results": [
@@ -77,21 +81,45 @@ def akosha_success_payload() -> dict:
     }
 
 
+def _call_tool_result(payload: Any, *, structured: bool = True) -> CallToolResult:
+    """Build a real MCP ``CallToolResult`` carrying ``payload``."""
+    text = json.dumps(payload)
+    if structured:
+        return CallToolResult(
+            content=[TextContent(type="text", text=text)],
+            structuredContent=payload,
+        )
+    return CallToolResult(content=[TextContent(type="text", text=text)])
+
+
 def _patch_common_mcp_client(
-    payload: Any, *, fail: bool = False, fail_calls: int | None = None
+    payload: Any,
+    *,
+    fail: bool = False,
+    fail_calls: int | None = None,
+    raise_error: BaseException | None = None,
+    envelope: bool = True,
+    structured: bool = True,
 ) -> MagicMock:
     """Patch ``CommonMCPClient`` to return a stub instance with a canned
     payload (or raise ``MCPServerError``).
+
+    ``envelope=True`` (the default) returns a real ``CallToolResult``, matching
+    what ``CommonMCPClient.call_tool`` returns under the installed SDK.
     """
     call_count = 0
 
     async def call_tool(name: str, arguments: dict[str, Any]) -> Any:
         nonlocal call_count
         call_count += 1
+        if raise_error is not None:
+            raise raise_error
         if fail or (fail_calls is not None and call_count <= fail_calls):
             from mcp_common.exceptions import MCPServerError
 
             raise MCPServerError("upstream down")
+        if envelope:
+            return _call_tool_result(payload, structured=structured)
         return payload
 
     instance = MagicMock()
@@ -255,6 +283,34 @@ class TestFindSimilar:
         assert mock_sb.await_count == 1
         assert results[0].source == "session_buddy"
 
+    async def test_cancelled_error_falls_back_to_session_buddy(
+        self, retriever: EvidenceRetriever, sample_evidence: LearningEvidence
+    ) -> None:
+        """The MCP task-group CancelledError falls back instead of escaping."""
+        fallback = RetrievedEvidence(
+            evidence_id="sb-cancelled",
+            similarity=0.7,
+            goal="from sb",
+            outcome="success",
+            source="session_buddy",
+        )
+        with (
+            patch.object(
+                retriever,
+                "_search_akosha",
+                side_effect=asyncio.CancelledError("Cancelled via cancel scope"),
+            ),
+            patch.object(
+                retriever,
+                "_search_session_buddy",
+                AsyncMock(return_value=[fallback]),
+            ) as mock_sb,
+        ):
+            results = await retriever.find_similar(sample_evidence)
+
+        assert mock_sb.await_count == 1
+        assert [r.evidence_id for r in results] == ["sb-cancelled"]
+
     async def test_limit_truncates_results(
         self,
         retriever: EvidenceRetriever,
@@ -284,18 +340,143 @@ class TestSearchAkosha:
             results = await retriever._search_akosha("query", 5)
         assert results == []
 
+    async def test_cancelled_error_returns_empty(self, retriever: EvidenceRetriever):
+        """Closed Akosha raises CancelledError from the MCP task group."""
+        with patch(
+            "mahavishnu.core.evidence_retriever.CommonMCPClient",
+            _patch_common_mcp_client(
+                payload=None,
+                raise_error=asyncio.CancelledError("Cancelled via cancel scope"),
+            ),
+        ):
+            results = await retriever._search_akosha("query", 5)
+        assert results == []
+
+    async def test_aclose_failure_does_not_mask_results(
+        self, retriever: EvidenceRetriever
+    ) -> None:
+        payload = {
+            "results": [
+                {"conversation_id": "conv-close", "content": "kept", "similarity": 0.5}
+            ]
+        }
+        factory = _patch_common_mcp_client(payload)
+        factory.return_value.aclose = AsyncMock(side_effect=AssertionError("half-open"))
+        with patch(
+            "mahavishnu.core.evidence_retriever.CommonMCPClient",
+            factory,
+        ):
+            results = await retriever._search_akosha("q", 5)
+        assert [r.evidence_id for r in results] == ["conv-close"]
+
+    async def test_calls_prefixed_tool_and_parses_akosha_content(
+        self, retriever: EvidenceRetriever
+    ) -> None:
+        payload = {
+            "results": [
+                {
+                    "conversation_id": "conv-1",
+                    "content": "Add HNSW index",
+                    "similarity": 0.91,
+                }
+            ]
+        }
+        factory = _patch_common_mcp_client(payload)
+        with patch(
+            "mahavishnu.core.evidence_retriever.CommonMCPClient",
+            factory,
+        ):
+            results = await retriever._search_akosha("q", 5)
+        assert len(results) == 1
+        assert results[0].evidence_id == "conv-1"
+        assert results[0].goal == "Add HNSW index"
+        assert results[0].similarity == 0.91
+        assert results[0].source == "akosha"
+        factory.return_value.call_tool.assert_awaited_once_with(
+            "akosha_search_all_systems", {"query": "q", "limit": 5}
+        )
+
     async def test_handles_content_key_fallback(self, retriever: EvidenceRetriever):
         # Production code falls back to ``content`` when ``results`` is missing.
+        # Bare-dict payloads still pass through for older callers/tests.
         payload = {
             "content": [{"id": "c1", "score": 0.3, "text": "foo", "outcome": "success"}]
+        }
+        with patch(
+            "mahavishnu.core.evidence_retriever.CommonMCPClient",
+            _patch_common_mcp_client(payload, envelope=False),
+        ):
+            results = await retriever._search_akosha("q", 5)
+        assert len(results) == 1
+        assert results[0].evidence_id == "c1"
+
+    async def test_parses_json_text_without_structured_content(
+        self, retriever: EvidenceRetriever
+    ) -> None:
+        payload = {
+            "results": [
+                {
+                    "conversation_id": "conv-json",
+                    "content": "From JSON text",
+                    "similarity": 0.8,
+                }
+            ]
+        }
+        with patch(
+            "mahavishnu.core.evidence_retriever.CommonMCPClient",
+            _patch_common_mcp_client(payload, structured=False),
+        ):
+            results = await retriever._search_akosha("q", 5)
+        assert [r.evidence_id for r in results] == ["conv-json"]
+        assert results[0].similarity == 0.8
+
+    async def test_skips_live_akosha_fallback_row(
+        self, retriever: EvidenceRetriever
+    ) -> None:
+        # Exact live shape from akosha_search_all_systems when no rows are indexed.
+        payload = {
+            "query": "review probe",
+            "total_results": 1,
+            "results": [
+                {
+                    "system_id": "mahavishnu",
+                    "conversation_id": "none",
+                    "content": (
+                        "No websocket invocations indexed yet. Ensure the "
+                        "WebSocketInvocationsSubscriber is enabled and "
+                        "Mahavishnu has emitted audit rows."
+                    ),
+                    "similarity": None,
+                    "timestamp": "2026-12-21T12:54:07.390860+00:00",
+                }
+            ],
+            "mode": "fallback",
+        }
+        with patch(
+            "mahavishnu.core.evidence_retriever.CommonMCPClient",
+            _patch_common_mcp_client(payload),
+        ):
+            results = await retriever._search_akosha("review probe", 2)
+        assert results == []
+
+    async def test_skips_null_similarity_row_without_crashing(
+        self, retriever: EvidenceRetriever
+    ) -> None:
+        payload = {
+            "results": [
+                {
+                    "conversation_id": "conv-null",
+                    "content": "unscored row",
+                    "similarity": None,
+                }
+            ]
         }
         with patch(
             "mahavishnu.core.evidence_retriever.CommonMCPClient",
             _patch_common_mcp_client(payload),
         ):
             results = await retriever._search_akosha("q", 5)
-        assert len(results) == 1
-        assert results[0].evidence_id == "c1"
+        assert results == []
 
     async def test_handles_metadata_observations(self, retriever: EvidenceRetriever):
         payload = {
@@ -319,12 +500,51 @@ class TestSearchAkosha:
         assert results[0].outcome == "failure"
         assert results[0].observations == ["a", "b"]
 
+    async def test_returns_empty_on_tool_error_envelope(
+        self, retriever: EvidenceRetriever
+    ) -> None:
+        error = CallToolResult(
+            content=[TextContent(type="text", text="boom")], isError=True
+        )
+        with patch(
+            "mahavishnu.core.evidence_retriever.CommonMCPClient",
+            _patch_common_mcp_client(error, envelope=False),
+        ):
+            results = await retriever._search_akosha("q", 5)
+        assert results == []
+
 
 # ============================== _search_session_buddy ==============================
 
 
 class TestSearchSessionBuddy:
     """Direct unit tests for _search_session_buddy."""
+
+    async def test_unwraps_call_tool_result_envelope(
+        self, retriever: EvidenceRetriever
+    ) -> None:
+        payload = {
+            "conversations": [
+                {
+                    "id": "sb-env",
+                    "summary": "wrapped evidence",
+                    "score": 0.8,
+                    "metadata": {
+                        "artifact_type": "learning_evidence",
+                        "outcome": "success",
+                        "observations": ["o1"],
+                    },
+                }
+            ]
+        }
+        with patch(
+            "mahavishnu.core.evidence_retriever.CommonMCPClient",
+            _patch_common_mcp_client(payload),
+        ):
+            results = await retriever._search_session_buddy("q", 10)
+
+        assert [r.evidence_id for r in results] == ["sb-env"]
+        assert results[0].source == "session_buddy"
 
     async def test_returns_only_learning_evidence(self, retriever: EvidenceRetriever):
         payload = {
@@ -348,7 +568,7 @@ class TestSearchSessionBuddy:
         }
         with patch(
             "mahavishnu.core.evidence_retriever.CommonMCPClient",
-            _patch_common_mcp_client(payload),
+            _patch_common_mcp_client(payload, envelope=False),
         ):
             results = await retriever._search_session_buddy("q", 10)
 
@@ -360,6 +580,28 @@ class TestSearchSessionBuddy:
         with patch(
             "mahavishnu.core.evidence_retriever.CommonMCPClient",
             _patch_common_mcp_client(payload=None, fail=True),
+        ):
+            results = await retriever._search_session_buddy("q", 10)
+        assert results == []
+
+    async def test_cancelled_error_returns_empty(self, retriever: EvidenceRetriever):
+        with patch(
+            "mahavishnu.core.evidence_retriever.CommonMCPClient",
+            _patch_common_mcp_client(
+                payload=None,
+                raise_error=asyncio.CancelledError("Cancelled via cancel scope"),
+            ),
+        ):
+            results = await retriever._search_session_buddy("q", 10)
+        assert results == []
+
+    async def test_error_envelope_returns_empty(self, retriever: EvidenceRetriever):
+        error = CallToolResult(
+            content=[TextContent(type="text", text="boom")], isError=True
+        )
+        with patch(
+            "mahavishnu.core.evidence_retriever.CommonMCPClient",
+            _patch_common_mcp_client(error, envelope=False),
         ):
             results = await retriever._search_session_buddy("q", 10)
         assert results == []

@@ -1,9 +1,11 @@
 """Test content ingestion pipeline."""
 
+import json
 from unittest.mock import AsyncMock, MagicMock
 
 from hypothesis import given
 from hypothesis import strategies as st
+from mcp.types import CallToolResult, TextContent
 import pytest
 
 from mahavishnu.ingesters.content_ingester import ContentIngester, ContentType
@@ -96,7 +98,14 @@ async def test_ingest_url_mocked():
 
     # Mock HTTP clients
     ingester._web_reader_client = AsyncMock()
-    ingester._akosha_client = AsyncMock()
+    ingester._akosha_client = MagicMock()
+    ingester._akosha_client.call_tool = AsyncMock(
+        return_value=CallToolResult(
+            content=[TextContent(type="text", text=json.dumps({"status": "stored"}))],
+            structuredContent={"status": "stored"},
+        )
+    )
+    ingester._akosha_client.aclose = AsyncMock()
     ingester._crackerjack_client = AsyncMock()
     ingester._session_buddy_client = AsyncMock()
 
@@ -122,7 +131,6 @@ async def test_ingest_url_mocked():
         return response
 
     ingester._web_reader_client.post = mock_post
-    ingester._akosha_client.post = mock_post
     ingester._crackerjack_client.post = mock_post
     ingester._session_buddy_client.post = mock_post
     ingester._validate_url = MagicMock(return_value=None)

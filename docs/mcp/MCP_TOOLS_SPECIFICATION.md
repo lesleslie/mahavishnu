@@ -1,6 +1,6 @@
 # MCP Server Tool Specification
 
-> **Note**: This document references the legacy standalone MCP server component, which was **decommissioned 2026-09-20** per [the legacy-naming retirement plan](../plans/.archive/2026-09-20-delete-all-legacy-named-code.md). Its responsibilities are now handled by Oneiric and by Mahavishnu's own MCP tools. Legacy mentions in this doc are kept for historical context; the runtime references (ports, CLI flags, config blocks) are no longer applicable.
+> **Note**: This document references the legacy standalone MCP server component, which was **decommissioned 2026-09-20** per the legacy-naming retirement plan (archived: `docs/plans/.archive/2026-09-20-delete-all-legacy-named-code.md`). Its responsibilities are now handled by Oneiric and by Mahavishnu's own MCP tools. Legacy mentions in this doc are kept for historical context; the runtime references (ports, CLI flags, config blocks) are no longer applicable.
 
 ## Overview
 

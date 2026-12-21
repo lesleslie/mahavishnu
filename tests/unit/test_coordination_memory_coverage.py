@@ -6,9 +6,12 @@ CoordinationManagerWithMemory public surface.
 
 from __future__ import annotations
 
+import asyncio
+import json
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
+from mcp.types import CallToolResult, TextContent
 from mcp_common.clients.common_mcp_client import CommonMCPClient
 from mcp_common.exceptions import MCPServerError
 import pytest
@@ -33,6 +36,18 @@ from mahavishnu.core.status import (
     PlanStatus,
     TodoStatus,
 )
+
+
+def _call_tool_result(payload: Any, *, structured: bool = True) -> CallToolResult:
+    """Build a real MCP ``CallToolResult`` carrying ``payload``."""
+    text = json.dumps(payload)
+    if structured:
+        return CallToolResult(
+            content=[TextContent(type="text", text=text)],
+            structuredContent=payload,
+        )
+    return CallToolResult(content=[TextContent(type="text", text=text)])
+
 
 # ---------------------------------------------------------------------------
 # Fixtures and helpers
@@ -617,18 +632,138 @@ class TestCoordinationMemoryAkoshaPush:
     @pytest.mark.asyncio
     async def test_push_to_akosha_with_http(self) -> None:
         mem = CoordinationMemory(akosha_url="http://akosha:8682/mcp")
+        calls: list[tuple[str, dict[str, Any]]] = []
 
-        with patch.object(
-            mem._mcp, "call_tool", new=AsyncMock(return_value=None)
-        ) as mock_call_tool:
+        async def call_tool(name: str, arguments: dict[str, Any]) -> Any:
+            calls.append((name, arguments))
+            if name == "akosha_generate_embedding":
+                return _call_tool_result({"embedding": [0.1, 0.2]})
+            return _call_tool_result({"status": "stored"})
+
+        with patch.object(mem._mcp, "call_tool", new=AsyncMock(side_effect=call_tool)):
             await mem._push_to_akosha("c", {"m": 1})
 
-        mock_call_tool.assert_awaited_once()
-        assert mock_call_tool.await_args.args[0] == "store_memory"
-        arguments = mock_call_tool.await_args.args[1]
-        assert arguments["content"] == "c"
-        assert arguments["metadata"] == {"m": 1}
-        assert arguments["collection"] == "mahavishnu_coordination"
+        assert calls[0] == ("akosha_generate_embedding", {"text": "c"})
+        assert calls[1][0] == "akosha_store_memory"
+        arguments = calls[1][1]
+        assert str(arguments["memory_id"]).startswith("mahavishnu_coordination:")
+        assert arguments["text"] == "c"
+        assert arguments["embedding"] == [0.1, 0.2]
+        assert arguments["metadata"] == {"m": 1, "source": "mahavishnu"}
+        assert "content" not in arguments
+        assert "collection" not in arguments
+
+    @pytest.mark.asyncio
+    async def test_push_to_akosha_logs_in_band_failed_status(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        mem = CoordinationMemory(akosha_url="http://akosha:8682/mcp")
+        calls: list[tuple[str, dict[str, Any]]] = []
+
+        async def call_tool(name: str, arguments: dict[str, Any]) -> Any:
+            calls.append((name, arguments))
+            if name == "akosha_generate_embedding":
+                return _call_tool_result({"embedding": [0.1, 0.2]})
+            return _call_tool_result(
+                {"status": "failed", "memory_id": "x", "error": "duplicate PK"}
+            )
+
+        with (
+            caplog.at_level("WARNING", logger="mahavishnu.core.coordination.memory"),
+            patch.object(mem._mcp, "call_tool", new=AsyncMock(side_effect=call_tool)),
+        ):
+            await mem._push_to_akosha("c", {"m": 1})
+
+        assert [name for name, _ in calls] == [
+            "akosha_generate_embedding",
+            "akosha_store_memory",
+        ]
+        messages = [record.getMessage() for record in caplog.records]
+        assert any("status=failed" in m and "duplicate PK" in m for m in messages)
+
+    @pytest.mark.asyncio
+    async def test_push_to_akosha_maps_timestamp_and_forces_source(self) -> None:
+        mem = CoordinationMemory(akosha_url="http://akosha:8682/mcp")
+        calls: list[tuple[str, dict[str, Any]]] = []
+
+        async def call_tool(name: str, arguments: dict[str, Any]) -> Any:
+            calls.append((name, arguments))
+            if name == "akosha_generate_embedding":
+                return _call_tool_result({"embedding": [0.1, 0.2]})
+            return _call_tool_result({"status": "stored"})
+
+        timestamp = "2026-01-02T03:04:05+00:00"
+        metadata = {
+            "entity_id": "ISSUE-1",
+            "timestamp": timestamp,
+            "source": "caller-source",
+        }
+        with patch.object(mem._mcp, "call_tool", new=AsyncMock(side_effect=call_tool)):
+            await mem._push_to_akosha("c", metadata)
+
+        arguments = calls[1][1]
+        assert arguments["memory_id"] == (
+            f"mahavishnu_coordination:event:ISSUE-1::{timestamp}"
+        )
+        assert arguments["metadata"]["source"] == "mahavishnu"
+        assert arguments["metadata"]["created_at"] == timestamp
+
+    @pytest.mark.asyncio
+    async def test_push_to_akosha_memory_id_includes_digest_without_timestamp(
+        self,
+    ) -> None:
+        mem = CoordinationMemory(akosha_url="http://akosha:8682/mcp")
+        memory_ids: list[str] = []
+
+        async def call_tool(name: str, arguments: dict[str, Any]) -> Any:
+            if name == "akosha_generate_embedding":
+                return _call_tool_result({"embedding": [0.1, 0.2]})
+            memory_ids.append(arguments["memory_id"])
+            return _call_tool_result({"status": "stored"})
+
+        with patch.object(mem._mcp, "call_tool", new=AsyncMock(side_effect=call_tool)):
+            await mem._push_to_akosha("first", {"entity_id": "ISSUE-1"})
+            await mem._push_to_akosha("second", {"entity_id": "ISSUE-1"})
+
+        assert len(memory_ids) == 2
+        assert memory_ids[0] != memory_ids[1]
+        assert all(
+            mid.startswith("mahavishnu_coordination:event:ISSUE-1::")
+            for mid in memory_ids
+        )
+
+    @pytest.mark.asyncio
+    async def test_push_to_akosha_accepts_bare_dict_payloads(self) -> None:
+        mem = CoordinationMemory(akosha_url="http://akosha:8682/mcp")
+        calls: list[tuple[str, dict[str, Any]]] = []
+
+        async def call_tool(name: str, arguments: dict[str, Any]) -> Any:
+            calls.append((name, arguments))
+            if name == "akosha_generate_embedding":
+                return {"embedding": [0.1, 0.2]}
+            return {"status": "stored"}
+
+        with patch.object(mem._mcp, "call_tool", new=AsyncMock(side_effect=call_tool)):
+            await mem._push_to_akosha("c", {"m": 1})
+
+        assert [name for name, _ in calls] == [
+            "akosha_generate_embedding",
+            "akosha_store_memory",
+        ]
+
+    @pytest.mark.asyncio
+    async def test_push_to_akosha_missing_embedding_skips_store(self) -> None:
+        mem = CoordinationMemory(akosha_url="http://akosha:8682/mcp")
+        calls: list[str] = []
+
+        async def call_tool(name: str, arguments: dict[str, Any]) -> Any:
+            calls.append(name)
+            return _call_tool_result({"embedding": None})
+
+        with patch.object(mem._mcp, "call_tool", new=AsyncMock(side_effect=call_tool)):
+            await mem._push_to_akosha("c", {})
+
+        assert calls == ["akosha_generate_embedding"]
 
     @pytest.mark.asyncio
     async def test_push_to_akosha_http_error_logged(self) -> None:
@@ -646,6 +781,35 @@ class TestCoordinationMemoryAkoshaPush:
             mem._mcp, "call_tool", new=AsyncMock(side_effect=MCPServerError("bad"))
         ):
             await mem._push_to_akosha("c", {})
+
+    @pytest.mark.asyncio
+    async def test_push_to_akosha_cancelled_error_degrades(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """Closed Akosha raises CancelledError from the MCP task group."""
+        mem = CoordinationMemory(akosha_url="http://akosha:8682/mcp")
+        mock_call = AsyncMock(
+            side_effect=asyncio.CancelledError("Cancelled via cancel scope")
+        )
+        with (
+            caplog.at_level("WARNING", logger="mahavishnu.core.coordination.memory"),
+            patch.object(mem._mcp, "call_tool", new=mock_call),
+        ):
+            await mem._push_to_akosha("c", {})
+
+        mock_call.assert_awaited_once()
+        assert any("degraded" in r.getMessage() for r in caplog.records)
+
+    @pytest.mark.asyncio
+    async def test_close_tolerates_akosha_session_unwind(self) -> None:
+        mem = CoordinationMemory(akosha_url="http://akosha:8682/mcp")
+        with patch.object(
+            mem._mcp,
+            "aclose",
+            new=AsyncMock(side_effect=asyncio.CancelledError("unwind")),
+        ) as mock_aclose:
+            await mem.close()
+        mock_aclose.assert_awaited_once()
 
     @pytest.mark.asyncio
     async def test_close_closes_http(self) -> None:
@@ -676,7 +840,7 @@ class TestCoordinationMemorySearchSemantic:
     @pytest.mark.asyncio
     async def test_search_semantic_returns_results_key(self) -> None:
         mem = CoordinationMemory(akosha_url="http://akosha:8682/mcp")
-        mock_response = {"results": [{"id": "a"}]}
+        mock_response = _call_tool_result({"results": [{"id": "a"}]})
 
         with patch.object(
             mem._mcp, "call_tool", new=AsyncMock(return_value=mock_response)
@@ -684,6 +848,39 @@ class TestCoordinationMemorySearchSemantic:
             results = await mem.search_semantic("q", limit=3)
 
         assert results == [{"id": "a"}]
+
+    @pytest.mark.asyncio
+    async def test_search_semantic_skips_live_fallback_row(self) -> None:
+        mem = CoordinationMemory(akosha_url="http://akosha:8682/mcp")
+        payload = {
+            "query": "q",
+            "total_results": 1,
+            "results": [
+                {
+                    "system_id": "mahavishnu",
+                    "conversation_id": "none",
+                    "content": "No websocket invocations indexed yet.",
+                    "similarity": None,
+                    "timestamp": "2026-12-21T00:00:00+00:00",
+                }
+            ],
+            "mode": "fallback",
+        }
+        with patch.object(
+            mem._mcp,
+            "call_tool",
+            new=AsyncMock(return_value=_call_tool_result(payload)),
+        ):
+            assert await mem.search_semantic("q") == []
+
+    @pytest.mark.asyncio
+    async def test_search_semantic_handles_error_envelope(self) -> None:
+        mem = CoordinationMemory(akosha_url="http://akosha:8682/mcp")
+        error = CallToolResult(
+            content=[TextContent(type="text", text="boom")], isError=True
+        )
+        with patch.object(mem._mcp, "call_tool", new=AsyncMock(return_value=error)):
+            assert await mem.search_semantic("q") == []
 
     @pytest.mark.asyncio
     async def test_search_semantic_returns_result_key(self) -> None:
@@ -723,6 +920,15 @@ class TestCoordinationMemorySearchSemantic:
         with patch.object(
             mem._mcp, "call_tool", new=AsyncMock(side_effect=MCPServerError("bad"))
         ):
+            assert await mem.search_semantic("q") == []
+
+    @pytest.mark.asyncio
+    async def test_search_semantic_cancelled_error_returns_empty(self) -> None:
+        mem = CoordinationMemory(akosha_url="http://akosha:8682/mcp")
+        mock_call = AsyncMock(
+            side_effect=asyncio.CancelledError("Cancelled via cancel scope")
+        )
+        with patch.object(mem._mcp, "call_tool", new=mock_call):
             assert await mem.search_semantic("q") == []
 
     @pytest.mark.asyncio

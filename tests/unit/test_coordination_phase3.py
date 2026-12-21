@@ -9,16 +9,27 @@ Covers:
 
 from __future__ import annotations
 
+import json
 import os
 import tempfile
 from typing import Any
 from unittest.mock import AsyncMock, patch
 
+from mcp.types import CallToolResult, TextContent
 import pytest
 import yaml
 
 from mahavishnu.core.coordination.manager import CoordinationManager, _run_command_safe
 from mahavishnu.core.coordination.memory import CoordinationMemory
+
+
+def _call_tool_result(payload: dict[str, Any]) -> CallToolResult:
+    """Build a real MCP ``CallToolResult`` carrying ``payload``."""
+    return CallToolResult(
+        content=[TextContent(type="text", text=json.dumps(payload))],
+        structuredContent=payload,
+    )
+
 
 _AKOSHA_TARGET = "mahavishnu.core.coordination.memory"
 
@@ -216,19 +227,39 @@ class TestAkoshaIntegration:
             session_buddy_client=sb,
             akosha_url="http://localhost:8682/mcp",
         )
-        mock_call = AsyncMock(return_value={"result": "ok"})
+        mock_call = AsyncMock(
+            side_effect=[
+                _call_tool_result({"embedding": [0.1] * 384}),
+                _call_tool_result({"status": "stored"}),
+            ]
+        )
         with patch.object(memory._mcp, "call_tool", new=mock_call):
             await memory._store_memory("test content", {"key": "val"})
-        mock_call.assert_awaited_once()
-        args, kwargs = mock_call.await_args
+        assert mock_call.await_count == 2
+        first_args, first_kwargs = mock_call.await_args_list[0]
         # The production code calls ``call_tool(name, arguments)``
         # positionally; both ``args`` and ``kwargs`` carry the same data
         # depending on how the helper forwards them.
-        name = args[0] if args else kwargs.get("name")
-        arguments = args[1] if len(args) > 1 else kwargs.get("arguments", {})
-        assert name == "store_memory"
-        assert arguments["content"] == "test content"
-        assert arguments["metadata"] == {"key": "val"}
+        first_name = first_args[0] if first_args else first_kwargs.get("name")
+        first_arguments = (
+            first_args[1] if len(first_args) > 1 else first_kwargs.get("arguments", {})
+        )
+        assert first_name == "akosha_generate_embedding"
+        assert first_arguments == {"text": "test content"}
+        second_args, second_kwargs = mock_call.await_args_list[1]
+        name = second_args[0] if second_args else second_kwargs.get("name")
+        arguments = (
+            second_args[1]
+            if len(second_args) > 1
+            else second_kwargs.get("arguments", {})
+        )
+        assert name == "akosha_store_memory"
+        assert str(arguments["memory_id"]).startswith("mahavishnu_coordination:")
+        assert arguments["text"] == "test content"
+        assert arguments["embedding"] == [0.1] * 384
+        assert arguments["metadata"] == {"key": "val", "source": "mahavishnu"}
+        assert "content" not in arguments
+        assert "collection" not in arguments
 
     async def test_akosha_push_degrades_on_connect_error(self):
         sb = AsyncMock()
@@ -256,7 +287,9 @@ class TestAkoshaIntegration:
 
     async def test_search_semantic_returns_results(self):
         memory = CoordinationMemory(akosha_url="http://localhost:8682/mcp")
-        mock_call = AsyncMock(return_value={"results": [{"id": "r1", "score": 0.9}]})
+        mock_call = AsyncMock(
+            return_value=_call_tool_result({"results": [{"id": "r1", "score": 0.9}]})
+        )
         with patch.object(memory._mcp, "call_tool", new=mock_call):
             results = await memory.search_semantic("test query")
         assert len(results) == 1
@@ -266,7 +299,7 @@ class TestAkoshaIntegration:
         args, kwargs = mock_call.await_args
         name = args[0] if args else kwargs.get("name")
         arguments = args[1] if len(args) > 1 else kwargs.get("arguments", {})
-        assert name == "search_all_systems"
+        assert name == "akosha_search_all_systems"
         assert arguments["query"] == "test query"
 
     async def test_search_semantic_returns_empty_on_error(self):

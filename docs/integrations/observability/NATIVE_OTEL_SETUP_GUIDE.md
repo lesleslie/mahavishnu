@@ -142,7 +142,7 @@ mahavishnu_search_otel_traces / search_traces()
 1. `preferred_backend` argument, when supplied (`akosha`, `sentence_transformers`, or `text_only`)
 2. `akosha` by default
 
-If the selected backend cannot load during `initialize()`, the ingester tries `sentence_transformers` (when installed) and then `text_only`. The Akosha backend calls `generate_embedding` / `generate_batch_embeddings` over MCP at `akosha_url` (default `http://localhost:8682/mcp`). `text_only` returns zero vectors and lets the HotStore fall back to text-based matching.
+If the selected backend cannot load during `initialize()`, the ingester tries `sentence_transformers` (when installed) and then `text_only`. The Akosha backend calls `akosha_generate_embedding` / `akosha_generate_batch_embeddings` over MCP at `akosha_url` (default `http://localhost:8682/mcp`). `text_only` returns zero vectors and lets the HotStore fall back to text-based matching.
 
 ## Configuration Reference
 

@@ -21,12 +21,16 @@ Covers:
 
 from __future__ import annotations
 
+import asyncio
 import ipaddress
+import json
 from pathlib import Path
 import socket
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import httpx2 as httpx
+from mcp.types import CallToolResult, TextContent
+from mcp_common.exceptions import MCPServerError
 import pytest
 from structlog.testing import capture_logs
 
@@ -79,6 +83,28 @@ def _make_mcp_response(status_code: int = 200, body: dict | None = None) -> Magi
     resp.status_code = status_code
     resp.json.return_value = body or {}
     return resp
+
+
+def _make_akosha_result(payload: dict, *, structured: bool = True) -> CallToolResult:
+    """Build a real MCP ``CallToolResult`` carrying ``payload``."""
+    text = json.dumps(payload)
+    if structured:
+        return CallToolResult(
+            content=[TextContent(type="text", text=text)],
+            structuredContent=payload,
+        )
+    return CallToolResult(content=[TextContent(type="text", text=text)])
+
+
+def _make_akosha_client(payload: dict | None = None) -> MagicMock:
+    """Build a fake CommonMCPClient for Akosha in ContentIngester tests."""
+    client = MagicMock()
+    result = _make_akosha_result(
+        payload if payload is not None else {"status": "stored"}
+    )
+    client.call_tool = AsyncMock(return_value=result)
+    client.aclose = AsyncMock()
+    return client
 
 
 # ---------------------------------------------------------------------------
@@ -336,6 +362,23 @@ class TestContentIngesterInitialize:
             async with ContentIngester(output_dir=str(tmp_path)) as ing:
                 assert ing._initialized is True
             assert ing._initialized is False
+
+    @pytest.mark.asyncio
+    async def test_close_tolerates_akosha_session_unwind(self, tmp_path: Path):
+        """A failed Akosha session makes aclose raise; close must not abort."""
+        ingester = ContentIngester(output_dir=str(tmp_path))
+        mock_akosha = MagicMock()
+        mock_akosha.aclose = AsyncMock(
+            side_effect=asyncio.CancelledError("Cancelled via cancel scope")
+        )
+        ingester._akosha_client = mock_akosha
+        ingester._crackerjack_client = None
+        ingester._session_buddy_client = None
+        ingester._web_reader_client = None
+
+        await ingester.close()
+
+        mock_akosha.aclose.assert_awaited_once()
 
     @pytest.mark.asyncio
     async def test_close_calls_aclose_on_all_clients(self, tmp_path: Path):
@@ -985,8 +1028,10 @@ class TestStoreInAkosha:
     @pytest.mark.asyncio
     async def test_store_success(self, tmp_path: Path):
         ingester = ContentIngester(output_dir=str(tmp_path))
-        mock_client = AsyncMock(spec=httpx.AsyncClient)
-        mock_client.post.return_value = _make_mcp_response(200)
+        mock_client = MagicMock()
+        mock_client.call_tool = AsyncMock(
+            return_value=_make_akosha_result({"status": "stored"})
+        )
         ingester._akosha_client = mock_client
 
         mock_service = AsyncMock()
@@ -995,6 +1040,81 @@ class TestStoreInAkosha:
 
         result = await ingester._store_in_akosha("content", {"key": "val"})
         assert result is True
+        mock_client.call_tool.assert_awaited_once()
+        name, arguments = mock_client.call_tool.await_args.args
+        assert name == "akosha_store_memory"
+        assert arguments["text"] == "content"
+        assert arguments["memory_id"].startswith("content_")
+        assert arguments["embedding"] == [0.1, 0.2]
+        assert arguments["metadata"] == {
+            "key": "val",
+            "source": "mahavishnu",
+        }
+        assert "embedding" not in arguments["metadata"]
+
+    @pytest.mark.asyncio
+    async def test_store_sets_original_id_for_source(self, tmp_path: Path):
+        ingester = ContentIngester(output_dir=str(tmp_path))
+        mock_client = MagicMock()
+        mock_client.call_tool = AsyncMock(
+            return_value=_make_akosha_result({"status": "stored"})
+        )
+        ingester._akosha_client = mock_client
+
+        mock_service = AsyncMock()
+        mock_service.embed.return_value = MagicMock(embeddings=[[0.1, 0.2]])
+        ingester._embedding_service = mock_service
+
+        await ingester._store_in_akosha("content", {"source": "https://example.com"})
+        arguments = mock_client.call_tool.await_args.args[1]
+        assert arguments["metadata"]["source"] == "mahavishnu"
+        assert arguments["metadata"]["original_id"] == "https://example.com"
+
+    @pytest.mark.asyncio
+    async def test_store_accepts_bare_dict_result(self, tmp_path: Path):
+        ingester = ContentIngester(output_dir=str(tmp_path))
+        mock_client = MagicMock()
+        mock_client.call_tool = AsyncMock(return_value={"status": "stored"})
+        ingester._akosha_client = mock_client
+
+        mock_service = AsyncMock()
+        mock_service.embed.return_value = MagicMock(embeddings=[[0.1, 0.2]])
+        ingester._embedding_service = mock_service
+
+        assert await ingester._store_in_akosha("content", {}) is True
+
+    @pytest.mark.asyncio
+    async def test_store_accepts_json_text_result(self, tmp_path: Path):
+        ingester = ContentIngester(output_dir=str(tmp_path))
+        mock_client = MagicMock()
+        mock_client.call_tool = AsyncMock(
+            return_value=_make_akosha_result({"status": "stored"}, structured=False)
+        )
+        ingester._akosha_client = mock_client
+
+        mock_service = AsyncMock()
+        mock_service.embed.return_value = MagicMock(embeddings=[[0.1, 0.2]])
+        ingester._embedding_service = mock_service
+
+        assert await ingester._store_in_akosha("content", {}) is True
+
+    @pytest.mark.asyncio
+    async def test_store_in_band_failed_returns_false(self, tmp_path: Path):
+        ingester = ContentIngester(output_dir=str(tmp_path))
+        mock_client = MagicMock()
+        mock_client.call_tool = AsyncMock(
+            return_value=_make_akosha_result(
+                {"status": "failed", "memory_id": "x", "error": "duplicate PK"}
+            )
+        )
+        ingester._akosha_client = mock_client
+
+        mock_service = AsyncMock()
+        mock_service.embed.return_value = MagicMock(embeddings=[[0.1, 0.2]])
+        ingester._embedding_service = mock_service
+
+        result = await ingester._store_in_akosha("content", {})
+        assert result is False
 
     @pytest.mark.asyncio
     async def test_store_no_client(self, tmp_path: Path):
@@ -1004,10 +1124,10 @@ class TestStoreInAkosha:
         assert result is False
 
     @pytest.mark.asyncio
-    async def test_store_http_error(self, tmp_path: Path):
+    async def test_store_mcp_error_returns_false(self, tmp_path: Path):
         ingester = ContentIngester(output_dir=str(tmp_path))
-        mock_client = AsyncMock(spec=httpx.AsyncClient)
-        mock_client.post.return_value = _make_mcp_response(500)
+        mock_client = MagicMock()
+        mock_client.call_tool = AsyncMock(side_effect=MCPServerError("down"))
         ingester._akosha_client = mock_client
 
         mock_service = AsyncMock()
@@ -1020,8 +1140,41 @@ class TestStoreInAkosha:
     @pytest.mark.asyncio
     async def test_store_exception_returns_false(self, tmp_path: Path):
         ingester = ContentIngester(output_dir=str(tmp_path))
-        mock_client = AsyncMock(spec=httpx.AsyncClient)
-        mock_client.post.side_effect = httpx.ConnectError("refused")
+        mock_client = MagicMock()
+        mock_client.call_tool = AsyncMock(side_effect=httpx.ConnectError("refused"))
+        ingester._akosha_client = mock_client
+
+        mock_service = AsyncMock()
+        mock_service.embed.return_value = MagicMock(embeddings=[[0.1]])
+        ingester._embedding_service = mock_service
+
+        result = await ingester._store_in_akosha("content", {})
+        assert result is False
+
+    @pytest.mark.asyncio
+    async def test_store_cancelled_error_returns_false(self, tmp_path: Path):
+        """Closed Akosha raises CancelledError from the MCP task group."""
+        ingester = ContentIngester(output_dir=str(tmp_path))
+        mock_client = MagicMock()
+        mock_client.call_tool = AsyncMock(
+            side_effect=asyncio.CancelledError("Cancelled via cancel scope")
+        )
+        ingester._akosha_client = mock_client
+
+        mock_service = AsyncMock()
+        mock_service.embed.return_value = MagicMock(embeddings=[[0.1]])
+        ingester._embedding_service = mock_service
+
+        result = await ingester._store_in_akosha("content", {})
+        assert result is False
+
+    @pytest.mark.asyncio
+    async def test_store_exception_group_returns_false(self, tmp_path: Path):
+        ingester = ContentIngester(output_dir=str(tmp_path))
+        mock_client = MagicMock()
+        mock_client.call_tool = AsyncMock(
+            side_effect=ExceptionGroup("task group", [RuntimeError("refused")])
+        )
         ingester._akosha_client = mock_client
 
         mock_service = AsyncMock()
@@ -1153,7 +1306,7 @@ class TestIngestUrl:
         ingester = ContentIngester(output_dir=str(tmp_path))
         ingester._initialized = True
         ingester._web_reader_client = AsyncMock(spec=httpx.AsyncClient)
-        ingester._akosha_client = AsyncMock(spec=httpx.AsyncClient)
+        ingester._akosha_client = _make_akosha_client()
         ingester._crackerjack_client = AsyncMock(spec=httpx.AsyncClient)
         ingester._session_buddy_client = AsyncMock(spec=httpx.AsyncClient)
 
@@ -1164,7 +1317,6 @@ class TestIngestUrl:
         ingester._web_reader_client.post.return_value = _make_mcp_response(
             200, response_data
         )
-        ingester._akosha_client.post.return_value = _make_mcp_response(200)
         ingester._crackerjack_client.post.return_value = _make_mcp_response(200)
         ingester._session_buddy_client.post.return_value = _make_mcp_response(200)
 
@@ -1191,7 +1343,7 @@ class TestIngestUrl:
         ingester = ContentIngester(output_dir=str(tmp_path))
         ingester._initialized = True
         ingester._web_reader_client = AsyncMock(spec=httpx.AsyncClient)
-        ingester._akosha_client = AsyncMock(spec=httpx.AsyncClient)
+        ingester._akosha_client = _make_akosha_client()
         ingester._crackerjack_client = AsyncMock(spec=httpx.AsyncClient)
         ingester._session_buddy_client = AsyncMock(spec=httpx.AsyncClient)
 
@@ -1202,7 +1354,6 @@ class TestIngestUrl:
         ingester._web_reader_client.post.return_value = _make_mcp_response(
             200, response_data
         )
-        ingester._akosha_client.post.return_value = _make_mcp_response(200)
         ingester._crackerjack_client.post.return_value = _make_mcp_response(200)
         ingester._session_buddy_client.post.return_value = _make_mcp_response(200)
 
@@ -1216,6 +1367,41 @@ class TestIngestUrl:
         assert result.success is True
         assert result.content_type == ContentType.BLOG
         assert result.title == "My Blog Post"
+
+    @pytest.mark.asyncio
+    async def test_ingest_url_degrades_when_akosha_unreachable(self, tmp_path: Path):
+        """An unreachable Akosha cancels the MCP call; ingestion still returns."""
+        ingester = ContentIngester(output_dir=str(tmp_path))
+        ingester._initialized = True
+        ingester._web_reader_client = AsyncMock(spec=httpx.AsyncClient)
+        ingester._akosha_client = MagicMock()
+        ingester._akosha_client.call_tool = AsyncMock(
+            side_effect=asyncio.CancelledError("Cancelled via cancel scope")
+        )
+        ingester._crackerjack_client = AsyncMock(spec=httpx.AsyncClient)
+        ingester._session_buddy_client = AsyncMock(spec=httpx.AsyncClient)
+
+        response_data = _make_web_reader_response(
+            text="This is a test article with enough content to be meaningful.",
+            title="Test Article",
+        )
+        ingester._web_reader_client.post.return_value = _make_mcp_response(
+            200, response_data
+        )
+        ingester._crackerjack_client.post.return_value = _make_mcp_response(200)
+        ingester._session_buddy_client.post.return_value = _make_mcp_response(200)
+
+        mock_service = AsyncMock()
+        mock_service.embed.return_value = MagicMock(embeddings=[[0.1] * 384])
+        ingester._embedding_service = mock_service
+
+        with patch.object(ingester, "_validate_url"):
+            result = await ingester.ingest_url("https://example.com/article")
+
+        assert isinstance(result, IngestionResult)
+        assert result.success is True
+        assert result.stored_in_akosha is False
+        assert result.error is None
 
     @pytest.mark.asyncio
     async def test_ingest_url_no_content(self, tmp_path: Path):
@@ -1241,7 +1427,7 @@ class TestIngestUrl:
         assert ingester._initialized is False
 
         ingester._web_reader_client = AsyncMock(spec=httpx.AsyncClient)
-        ingester._akosha_client = AsyncMock(spec=httpx.AsyncClient)
+        ingester._akosha_client = _make_akosha_client()
         ingester._crackerjack_client = AsyncMock(spec=httpx.AsyncClient)
         ingester._session_buddy_client = AsyncMock(spec=httpx.AsyncClient)
 
@@ -1249,7 +1435,6 @@ class TestIngestUrl:
         ingester._web_reader_client.post.return_value = _make_mcp_response(
             200, response_data
         )
-        ingester._akosha_client.post.return_value = _make_mcp_response(200)
         ingester._crackerjack_client.post.return_value = _make_mcp_response(200)
         ingester._session_buddy_client.post.return_value = _make_mcp_response(200)
 
@@ -1286,7 +1471,7 @@ class TestIngestUrl:
         ingester = ContentIngester(output_dir=str(tmp_path))
         ingester._initialized = True
         ingester._web_reader_client = AsyncMock(spec=httpx.AsyncClient)
-        ingester._akosha_client = AsyncMock(spec=httpx.AsyncClient)
+        ingester._akosha_client = _make_akosha_client()
         ingester._crackerjack_client = AsyncMock(spec=httpx.AsyncClient)
         ingester._session_buddy_client = AsyncMock(spec=httpx.AsyncClient)
 
@@ -1297,7 +1482,6 @@ class TestIngestUrl:
         ingester._web_reader_client.post.return_value = _make_mcp_response(
             200, response_data
         )
-        ingester._akosha_client.post.return_value = _make_mcp_response(200)
         ingester._crackerjack_client.post.return_value = _make_mcp_response(200)
         ingester._session_buddy_client.post.return_value = _make_mcp_response(200)
 
@@ -1319,7 +1503,7 @@ class TestIngestUrl:
         ingester = ContentIngester(output_dir=str(tmp_path))
         ingester._initialized = True
         ingester._web_reader_client = AsyncMock(spec=httpx.AsyncClient)
-        ingester._akosha_client = AsyncMock(spec=httpx.AsyncClient)
+        ingester._akosha_client = _make_akosha_client()
         ingester._crackerjack_client = AsyncMock(spec=httpx.AsyncClient)
         ingester._session_buddy_client = AsyncMock(spec=httpx.AsyncClient)
 
@@ -1330,7 +1514,6 @@ class TestIngestUrl:
         ingester._web_reader_client.post.return_value = _make_mcp_response(
             200, response_data
         )
-        ingester._akosha_client.post.return_value = _make_mcp_response(200)
         ingester._crackerjack_client.post.return_value = _make_mcp_response(200)
         ingester._session_buddy_client.post.return_value = _make_mcp_response(200)
 
@@ -1360,7 +1543,7 @@ class TestIngestFile:
     async def test_ingest_text_file(self, tmp_path: Path):
         ingester = ContentIngester(output_dir=str(tmp_path))
         ingester._initialized = True
-        ingester._akosha_client = AsyncMock(spec=httpx.AsyncClient)
+        ingester._akosha_client = _make_akosha_client()
         ingester._crackerjack_client = AsyncMock(spec=httpx.AsyncClient)
         ingester._session_buddy_client = AsyncMock(spec=httpx.AsyncClient)
 
@@ -1372,7 +1555,6 @@ class TestIngestFile:
         mock_service.embed.return_value = MagicMock(embeddings=[[0.1] * 10])
         ingester._embedding_service = mock_service
 
-        ingester._akosha_client.post.return_value = _make_mcp_response(200)
         ingester._crackerjack_client.post.return_value = _make_mcp_response(200)
         ingester._session_buddy_client.post.return_value = _make_mcp_response(200)
 
@@ -1387,7 +1569,7 @@ class TestIngestFile:
     async def test_ingest_markdown_file(self, tmp_path: Path):
         ingester = ContentIngester(output_dir=str(tmp_path))
         ingester._initialized = True
-        ingester._akosha_client = AsyncMock(spec=httpx.AsyncClient)
+        ingester._akosha_client = _make_akosha_client()
         ingester._crackerjack_client = AsyncMock(spec=httpx.AsyncClient)
         ingester._session_buddy_client = AsyncMock(spec=httpx.AsyncClient)
 
@@ -1398,7 +1580,6 @@ class TestIngestFile:
         mock_service.embed.return_value = MagicMock(embeddings=[[0.1] * 10])
         ingester._embedding_service = mock_service
 
-        ingester._akosha_client.post.return_value = _make_mcp_response(200)
         ingester._crackerjack_client.post.return_value = _make_mcp_response(200)
         ingester._session_buddy_client.post.return_value = _make_mcp_response(200)
 
@@ -1431,10 +1612,9 @@ class TestIngestFile:
         mock_service.embed.return_value = MagicMock(embeddings=[[0.1] * 10])
         ingester._embedding_service = mock_service
 
-        ingester._akosha_client = AsyncMock(spec=httpx.AsyncClient)
+        ingester._akosha_client = _make_akosha_client()
         ingester._crackerjack_client = AsyncMock(spec=httpx.AsyncClient)
         ingester._session_buddy_client = AsyncMock(spec=httpx.AsyncClient)
-        ingester._akosha_client.post.return_value = _make_mcp_response(200)
         ingester._crackerjack_client.post.return_value = _make_mcp_response(200)
         ingester._session_buddy_client.post.return_value = _make_mcp_response(200)
 
@@ -1460,7 +1640,7 @@ class TestIngestFile:
         """Accepts Path objects, not just strings."""
         ingester = ContentIngester(output_dir=str(tmp_path))
         ingester._initialized = True
-        ingester._akosha_client = AsyncMock(spec=httpx.AsyncClient)
+        ingester._akosha_client = _make_akosha_client()
         ingester._crackerjack_client = AsyncMock(spec=httpx.AsyncClient)
         ingester._session_buddy_client = AsyncMock(spec=httpx.AsyncClient)
 
@@ -1471,7 +1651,6 @@ class TestIngestFile:
         mock_service.embed.return_value = MagicMock(embeddings=[[0.1] * 10])
         ingester._embedding_service = mock_service
 
-        ingester._akosha_client.post.return_value = _make_mcp_response(200)
         ingester._crackerjack_client.post.return_value = _make_mcp_response(200)
         ingester._session_buddy_client.post.return_value = _make_mcp_response(200)
 
@@ -1484,7 +1663,7 @@ class TestIngestFile:
         """Unknown file extensions fall through to read as text."""
         ingester = ContentIngester(output_dir=str(tmp_path))
         ingester._initialized = True
-        ingester._akosha_client = AsyncMock(spec=httpx.AsyncClient)
+        ingester._akosha_client = _make_akosha_client()
         ingester._crackerjack_client = AsyncMock(spec=httpx.AsyncClient)
         ingester._session_buddy_client = AsyncMock(spec=httpx.AsyncClient)
 
@@ -1495,7 +1674,6 @@ class TestIngestFile:
         mock_service.embed.return_value = MagicMock(embeddings=[[0.1] * 10])
         ingester._embedding_service = mock_service
 
-        ingester._akosha_client.post.return_value = _make_mcp_response(200)
         ingester._crackerjack_client.post.return_value = _make_mcp_response(200)
         ingester._session_buddy_client.post.return_value = _make_mcp_response(200)
 
@@ -1667,7 +1845,7 @@ class TestIngestFileBookFormats:
     async def test_ingest_pdf_file(self, tmp_path: Path):
         ingester = ContentIngester(output_dir=str(tmp_path))
         ingester._initialized = True
-        ingester._akosha_client = AsyncMock(spec=httpx.AsyncClient)
+        ingester._akosha_client = _make_akosha_client()
         ingester._crackerjack_client = AsyncMock(spec=httpx.AsyncClient)
         ingester._session_buddy_client = AsyncMock(spec=httpx.AsyncClient)
 
@@ -1678,7 +1856,6 @@ class TestIngestFileBookFormats:
         mock_service.embed.return_value = MagicMock(embeddings=[[0.1] * 10])
         ingester._embedding_service = mock_service
 
-        ingester._akosha_client.post.return_value = _make_mcp_response(200)
         ingester._crackerjack_client.post.return_value = _make_mcp_response(200)
         ingester._session_buddy_client.post.return_value = _make_mcp_response(200)
 
@@ -1726,7 +1903,7 @@ class TestIngestFileBookFormats:
     async def test_ingest_epub_file(self, tmp_path: Path):
         ingester = ContentIngester(output_dir=str(tmp_path))
         ingester._initialized = True
-        ingester._akosha_client = AsyncMock(spec=httpx.AsyncClient)
+        ingester._akosha_client = _make_akosha_client()
         ingester._crackerjack_client = AsyncMock(spec=httpx.AsyncClient)
         ingester._session_buddy_client = AsyncMock(spec=httpx.AsyncClient)
 
@@ -1737,7 +1914,6 @@ class TestIngestFileBookFormats:
         mock_service.embed.return_value = MagicMock(embeddings=[[0.1] * 10])
         ingester._embedding_service = mock_service
 
-        ingester._akosha_client.post.return_value = _make_mcp_response(200)
         ingester._crackerjack_client.post.return_value = _make_mcp_response(200)
         ingester._session_buddy_client.post.return_value = _make_mcp_response(200)
 
@@ -1766,7 +1942,7 @@ class TestBatchIngestUrls:
         ingester = ContentIngester(output_dir=str(tmp_path))
         ingester._initialized = True
         ingester._web_reader_client = AsyncMock(spec=httpx.AsyncClient)
-        ingester._akosha_client = AsyncMock(spec=httpx.AsyncClient)
+        ingester._akosha_client = _make_akosha_client()
         ingester._crackerjack_client = AsyncMock(spec=httpx.AsyncClient)
         ingester._session_buddy_client = AsyncMock(spec=httpx.AsyncClient)
 
@@ -1776,7 +1952,6 @@ class TestBatchIngestUrls:
                 200, response_data
             )
 
-        ingester._akosha_client.post.return_value = _make_mcp_response(200)
         ingester._crackerjack_client.post.return_value = _make_mcp_response(200)
         ingester._session_buddy_client.post.return_value = _make_mcp_response(200)
 
@@ -1913,7 +2088,7 @@ class TestContentIngesterTurboQuant:
         """ingest_url should populate turboquant_compression when compressor is available."""
         ingester = ContentIngester(output_dir=str(tmp_path), turboquant_bits=4)
         ingester._initialized = True
-        ingester._akosha_client = AsyncMock(spec=httpx.AsyncClient)
+        ingester._akosha_client = _make_akosha_client()
         ingester._crackerjack_client = AsyncMock(spec=httpx.AsyncClient)
         ingester._session_buddy_client = AsyncMock(spec=httpx.AsyncClient)
         ingester._web_reader_client = AsyncMock(spec=httpx.AsyncClient)
@@ -1939,7 +2114,6 @@ class TestContentIngesterTurboQuant:
         ingester._web_reader_client.post.return_value = _make_mcp_response(
             200, web_response
         )
-        ingester._akosha_client.post.return_value = _make_mcp_response(200)
         ingester._crackerjack_client.post.return_value = _make_mcp_response(200)
         ingester._session_buddy_client.post.return_value = _make_mcp_response(200)
 
@@ -1955,7 +2129,7 @@ class TestContentIngesterTurboQuant:
         """turboquant_compression should be None when turboquant_bits was not set."""
         ingester = ContentIngester(output_dir=str(tmp_path))
         ingester._initialized = True
-        ingester._akosha_client = AsyncMock(spec=httpx.AsyncClient)
+        ingester._akosha_client = _make_akosha_client()
         ingester._crackerjack_client = AsyncMock(spec=httpx.AsyncClient)
         ingester._session_buddy_client = AsyncMock(spec=httpx.AsyncClient)
         ingester._web_reader_client = AsyncMock(spec=httpx.AsyncClient)
@@ -1970,7 +2144,6 @@ class TestContentIngesterTurboQuant:
         ingester._web_reader_client.post.return_value = _make_mcp_response(
             200, web_response
         )
-        ingester._akosha_client.post.return_value = _make_mcp_response(200)
         ingester._crackerjack_client.post.return_value = _make_mcp_response(200)
         ingester._session_buddy_client.post.return_value = _make_mcp_response(200)
 
@@ -1983,7 +2156,7 @@ class TestContentIngesterTurboQuant:
         """turboquant_compression should be None when the package is not installed."""
         ingester = ContentIngester(output_dir=str(tmp_path), turboquant_bits=4)
         ingester._initialized = True
-        ingester._akosha_client = AsyncMock(spec=httpx.AsyncClient)
+        ingester._akosha_client = _make_akosha_client()
         ingester._crackerjack_client = AsyncMock(spec=httpx.AsyncClient)
         ingester._session_buddy_client = AsyncMock(spec=httpx.AsyncClient)
         ingester._web_reader_client = AsyncMock(spec=httpx.AsyncClient)
@@ -2002,7 +2175,6 @@ class TestContentIngesterTurboQuant:
         ingester._web_reader_client.post.return_value = _make_mcp_response(
             200, web_response
         )
-        ingester._akosha_client.post.return_value = _make_mcp_response(200)
         ingester._crackerjack_client.post.return_value = _make_mcp_response(200)
         ingester._session_buddy_client.post.return_value = _make_mcp_response(200)
 
@@ -2078,10 +2250,9 @@ class TestEdgeCases:
         mock_service.embed.return_value = MagicMock(embeddings=[[0.1] * 10])
         ingester._embedding_service = mock_service
 
-        ingester._akosha_client = AsyncMock(spec=httpx.AsyncClient)
+        ingester._akosha_client = _make_akosha_client()
         ingester._crackerjack_client = AsyncMock(spec=httpx.AsyncClient)
         ingester._session_buddy_client = AsyncMock(spec=httpx.AsyncClient)
-        ingester._akosha_client.post.return_value = _make_mcp_response(200)
         ingester._crackerjack_client.post.return_value = _make_mcp_response(200)
         ingester._session_buddy_client.post.return_value = _make_mcp_response(200)
 
@@ -2132,8 +2303,10 @@ class TestEdgeCases:
     async def test_store_in_akosha_empty_embeddings(self, tmp_path: Path):
         """When embedding service returns empty list, embedding is []."""
         ingester = ContentIngester(output_dir=str(tmp_path))
-        mock_client = AsyncMock(spec=httpx.AsyncClient)
-        mock_client.post.return_value = _make_mcp_response(200)
+        mock_client = MagicMock()
+        mock_client.call_tool = AsyncMock(
+            return_value=_make_akosha_result({"status": "stored"})
+        )
         ingester._akosha_client = mock_client
 
         mock_service = AsyncMock()
@@ -2143,9 +2316,9 @@ class TestEdgeCases:
         result = await ingester._store_in_akosha("content", {})
         assert result is True
         # Verify the embedding in the call was empty list
-        call_args = mock_client.post.call_args
-        payload = call_args[1]["json"] if "json" in call_args[1] else call_args[0][1]
-        assert payload["params"]["arguments"]["metadata"]["embedding"] == []
+        arguments = mock_client.call_tool.await_args.args[1]
+        assert arguments["embedding"] == []
+        assert "embedding" not in arguments["metadata"]
 
     @pytest.mark.asyncio
     async def test_ingest_url_embedding_dimension_zero(self, tmp_path: Path):
@@ -2153,7 +2326,7 @@ class TestEdgeCases:
         ingester = ContentIngester(output_dir=str(tmp_path))
         ingester._initialized = True
         ingester._web_reader_client = AsyncMock(spec=httpx.AsyncClient)
-        ingester._akosha_client = AsyncMock(spec=httpx.AsyncClient)
+        ingester._akosha_client = _make_akosha_client()
         ingester._crackerjack_client = AsyncMock(spec=httpx.AsyncClient)
         ingester._session_buddy_client = AsyncMock(spec=httpx.AsyncClient)
 
@@ -2161,7 +2334,6 @@ class TestEdgeCases:
         ingester._web_reader_client.post.return_value = _make_mcp_response(
             200, response_data
         )
-        ingester._akosha_client.post.return_value = _make_mcp_response(200)
         ingester._crackerjack_client.post.return_value = _make_mcp_response(200)
         ingester._session_buddy_client.post.return_value = _make_mcp_response(200)
 
@@ -2233,7 +2405,7 @@ class TestIngestFileMetadata:
     async def test_akosha_metadata_contains_expected_fields(self, tmp_path: Path):
         ingester = ContentIngester(output_dir=str(tmp_path))
         ingester._initialized = True
-        ingester._akosha_client = AsyncMock(spec=httpx.AsyncClient)
+        ingester._akosha_client = _make_akosha_client()
         ingester._crackerjack_client = AsyncMock(spec=httpx.AsyncClient)
         ingester._session_buddy_client = AsyncMock(spec=httpx.AsyncClient)
 
@@ -2244,16 +2416,16 @@ class TestIngestFileMetadata:
         mock_service.embed.return_value = MagicMock(embeddings=[[0.1] * 10])
         ingester._embedding_service = mock_service
 
-        ingester._akosha_client.post.return_value = _make_mcp_response(200)
         ingester._crackerjack_client.post.return_value = _make_mcp_response(200)
         ingester._session_buddy_client.post.return_value = _make_mcp_response(200)
 
         await ingester.ingest_file(text_file)
 
-        call_args = ingester._akosha_client.post.call_args
-        payload = call_args[1]["json"] if "json" in call_args[1] else call_args[0][1]
-        meta = payload["params"]["arguments"]["metadata"]
-        assert "source" in meta
+        name, arguments = ingester._akosha_client.call_tool.await_args.args
+        assert name == "akosha_store_memory"
+        meta = arguments["metadata"]
+        assert meta["source"] == "mahavishnu"
+        assert meta["original_id"] == str(text_file)
         assert "title" in meta
         assert "content_type" in meta
         assert "chunk_count" in meta
@@ -2284,7 +2456,7 @@ class TestQualityScoringWiring:
         ingester = ContentIngester(output_dir=str(tmp_path))
         ingester._initialized = True
         ingester._web_reader_client = AsyncMock(spec=httpx.AsyncClient)
-        ingester._akosha_client = AsyncMock(spec=httpx.AsyncClient)
+        ingester._akosha_client = _make_akosha_client()
         ingester._crackerjack_client = AsyncMock(spec=httpx.AsyncClient)
         ingester._session_buddy_client = AsyncMock(spec=httpx.AsyncClient)
 
@@ -2292,7 +2464,6 @@ class TestQualityScoringWiring:
         ingester._web_reader_client.post.return_value = _make_mcp_response(
             200, response_data
         )
-        ingester._akosha_client.post.return_value = _make_mcp_response(200)
         ingester._crackerjack_client.post.return_value = _make_mcp_response(200)
         ingester._session_buddy_client.post.return_value = _make_mcp_response(200)
 
@@ -2336,9 +2507,8 @@ class TestQualityScoringWiring:
         ):
             await ingester.ingest_url("https://example.com")
 
-        call_args = ingester._akosha_client.post.call_args
-        payload = call_args[1]["json"] if "json" in call_args[1] else call_args[0][1]
-        meta = payload["params"]["arguments"]["metadata"]
+        arguments = ingester._akosha_client.call_tool.await_args.args[1]
+        meta = arguments["metadata"]
         assert meta["quality"] is not None
         assert "relevance" in meta["quality"]["metrics"]
 
@@ -2439,7 +2609,7 @@ class TestQualityDrift:
         ingester = ContentIngester(output_dir=str(tmp_path))
         ingester._initialized = True
         ingester._web_reader_client = AsyncMock(spec=httpx.AsyncClient)
-        ingester._akosha_client = AsyncMock(spec=httpx.AsyncClient)
+        ingester._akosha_client = _make_akosha_client()
         ingester._crackerjack_client = AsyncMock(spec=httpx.AsyncClient)
         ingester._session_buddy_client = AsyncMock(spec=httpx.AsyncClient)
 
@@ -2447,7 +2617,6 @@ class TestQualityDrift:
         ingester._web_reader_client.post.return_value = _make_mcp_response(
             200, response_data
         )
-        ingester._akosha_client.post.return_value = _make_mcp_response(200)
         ingester._crackerjack_client.post.return_value = _make_mcp_response(200)
         ingester._session_buddy_client.post.return_value = _make_mcp_response(200)
 
@@ -2539,7 +2708,7 @@ class TestNarrowedExceptionBoundaries:
         ingester._embedding_service.embed.return_value = MagicMock(
             embeddings=[[0.1] * 4]
         )
-        ingester._akosha_client = AsyncMock(spec=httpx.AsyncClient)
+        ingester._akosha_client = _make_akosha_client()
         ingester._crackerjack_client = AsyncMock(spec=httpx.AsyncClient)
         ingester._session_buddy_client = AsyncMock(spec=httpx.AsyncClient)
         return ingester

@@ -26,6 +26,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from enum import Enum
 from functools import lru_cache
+import hashlib
 import ipaddress
 from pathlib import Path
 import socket
@@ -33,6 +34,9 @@ from typing import Any, Self, TypedDict, cast
 import urllib.parse
 
 import httpx2 as httpx
+from mcp.shared.exceptions import MCPError
+from mcp_common.clients.common_mcp_client import CommonMCPClient
+from mcp_common.exceptions import MCPServerError
 import structlog
 
 from ..core.embeddings import (
@@ -41,6 +45,7 @@ from ..core.embeddings import (
     EmbeddingServiceError,
     get_embedding_service,
 )
+from ..core.mcp_result import unwrap_call_tool_result
 from ..core.observability import observe
 from .quality_scorer import ContentQualityScorer
 from .turboquant_compressor import TurboQuantCompressor
@@ -83,6 +88,20 @@ __all__ = [
 
 
 logger = structlog.get_logger()
+
+#: Failures an Akosha client close can raise after a failed connect: the
+#: session is left half-entered, so aclose surfaces ``AssertionError`` or the
+#: anyio task group's ``CancelledError`` alongside the transport errors.
+_AKOSHA_CLOSE_ERRORS: tuple[type[BaseException], ...] = (
+    AssertionError,
+    MCPError,
+    MCPServerError,
+    httpx.HTTPError,
+    OSError,
+    RuntimeError,
+    ExceptionGroup,
+    asyncio.CancelledError,
+)
 
 
 @lru_cache(maxsize=1)
@@ -245,8 +264,8 @@ class ContentIngester:
         # Embedding service (lazy initialized)
         self._embedding_service: EmbeddingService | None = None
 
-        # HTTP clients for MCP servers
-        self._akosha_client: httpx.AsyncClient | None = None
+        # Akosha uses the shared MCP client; the others use HTTP clients
+        self._akosha_client: CommonMCPClient | None = None
         self._crackerjack_client: httpx.AsyncClient | None = None
         self._session_buddy_client: httpx.AsyncClient | None = None
         self._web_reader_client: httpx.AsyncClient | None = None
@@ -296,11 +315,11 @@ class ContentIngester:
                         hint="Install with: uv pip install turboquant-pro",
                     )
 
-            # Create HTTP clients for MCP servers
+            # Create MCP/HTTP clients for MCP servers
             timeout = httpx.Timeout(30.0, connect=10.0)
             if self._akosha_client is None:
-                self._akosha_client = httpx.AsyncClient(
-                    base_url=self._akosha_url, timeout=timeout
+                self._akosha_client = CommonMCPClient(
+                    base_url=self._akosha_url, timeout=30.0
                 )
             if self._crackerjack_client is None:
                 self._crackerjack_client = httpx.AsyncClient(
@@ -325,7 +344,12 @@ class ContentIngester:
     async def close(self) -> None:
         """Close all connections."""
         if self._akosha_client:
-            await self._akosha_client.aclose()
+            try:
+                await self._akosha_client.aclose()
+            except _AKOSHA_CLOSE_ERRORS as exc:
+                # A failed MCP connect leaves the session half-entered, so
+                # aclose raises CancelledError/AssertionError; close must not abort.
+                self._log.warning("akosha_client_close_failed", error=str(exc))
         if self._crackerjack_client:
             await self._crackerjack_client.aclose()
         if self._session_buddy_client:
@@ -596,7 +620,11 @@ class ContentIngester:
             metadata: Metadata dictionary
 
         Returns:
-            True if successful
+            True if Akosha reports ``status == "stored"``.
+
+        Akosha rows are stored with ``source="mahavishnu"`` (the
+        ``system_id`` used by ``akosha_search_all_systems``); the original
+        URL or file path is kept as ``original_id``.
         """
         if not self._akosha_client:
             return False
@@ -607,25 +635,57 @@ class ContentIngester:
             embedding = embeddings[0] if embeddings else []
 
             # Store memory with embedding
-            response = await self._akosha_client.post(
-                "/",
-                json={
-                    "jsonrpc": "2.0",
-                    "id": 1,
-                    "method": "tools/call",
-                    "params": {
-                        "name": "mcp__akosha__akosha_store_memory",
-                        "arguments": {
-                            "content": content,
-                            "metadata": {**metadata, "embedding": embedding},
-                        },
-                    },
-                },
+            original_source = str(metadata.get("source", ""))
+            memory_id = (
+                "content_"
+                + hashlib.sha256(f"{original_source}:{content}".encode()).hexdigest()[
+                    :24
+                ]
             )
+            akosha_metadata = dict(metadata)
+            akosha_metadata["source"] = "mahavishnu"
+            if original_source:
+                akosha_metadata.setdefault("original_id", original_source)
+            try:
+                result = await self._akosha_client.call_tool(
+                    "akosha_store_memory",
+                    {
+                        "memory_id": memory_id,
+                        "text": content,
+                        "embedding": embedding,
+                        "metadata": akosha_metadata,
+                    },
+                )
+                payload = unwrap_call_tool_result(result)
+            except asyncio.CancelledError as exc:
+                # CommonMCPClient's anyio task group raises CancelledError
+                # while unwinding a failed connection (unreachable Akosha).
+                # Named explicitly (merge_review_dispatcher precedent): the
+                # boundary treats it as an outage so storage degrades to
+                # False; genuine cancellation during embedding still propagates.
+                self._log.warning("akosha_store_failed", error=str(exc))
+                return False
+            if not isinstance(payload, dict) or payload.get("status") != "stored":
+                self._log.warning(
+                    "akosha_store_failed",
+                    status=payload.get("status") if isinstance(payload, dict) else None,
+                    error=payload.get("error")
+                    if isinstance(payload, dict)
+                    else payload,
+                )
+                return False
+            return True
 
-            return response.status_code == 200
-
-        except (httpx.HTTPError, OSError, ValueError, KeyError) as e:
+        except (
+            MCPError,
+            MCPServerError,
+            httpx.HTTPError,
+            OSError,
+            RuntimeError,
+            ValueError,
+            KeyError,
+            ExceptionGroup,
+        ) as e:
             self._log.warning("akosha_store_failed", error=str(e))
             return False
 
