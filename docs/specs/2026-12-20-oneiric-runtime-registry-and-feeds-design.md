@@ -258,8 +258,13 @@ A new provider in `mcp_common/auth/providers/local_token.py`:
   never logs the value. `CommonMCPClient` accepts `token=…`, attaches
   the Bearer header, refuses to attach a token to a non-loopback URL,
   and has a per-call `call_tool(..., timeout=…)` separate from the
-  constructor timeout. `mcp_common.clients.common_mcp_client.tool_result_payload(result)`
-  decodes `CallToolResult` into `(ok, payload)` for all consumers.
+  constructor timeout; it wraps connection/transport failures as
+  `MCPClientConnectionError(MCPClientError)` (exported with
+  `MCPClientHTTPError`/`MCPClientTimeoutError`) so consumers do not import
+  httpx. `mcp_common.clients.common_mcp_client.tool_result_payload(result)`
+  decodes `CallToolResult` into `(ok, payload)` for all consumers and
+  tolerates empty content/non-dict JSON (never raises `IndexError`/
+  `AttributeError`).
 
 ### 5.2 Oneiric auth enabling and tool classification
 
@@ -350,46 +355,68 @@ A new provider in `mcp_common/auth/providers/local_token.py`:
     hashes/tokens).
   - `revoke-token --component <name>` (sets `revoked_at`).
 
-- **Caller identity check:** when a Principal is present,
-  `oneiric_report_runtime` requires `principal.subject == caller_component`; a mismatch returns a failure, does not write, and
-  is logged in the runtime audit log. Cross-component write access is
-  deliberately not restricted beyond that: all tokens live under the
+- **Caller identity check:** `oneiric_report_runtime` requires a
+  Principal (`None` raises `AuthenticationRequiredError`) with
+  `principal.subject == caller_component`; a mismatch returns a failure,
+  does not write, and is logged in the runtime audit log. In addition,
+  the `(domain, key, provider)` tuple must match the component's canonical
+  namespace (Mahavishnu `engine` with `provider==key`; Akosha `agent`/
+  `provider="akosha"`; Session-Buddy and Crackerjack `component` with
+  `key==provider==component`; unknown components must use
+  `domain="component"` with `key==provider==caller_component`). A mismatch
+  returns `report_identity_mismatch`. All tokens still live under the
   same user's `~/.oneiric/auth/`, and that user can already edit
-  `adapter_registry.json` directly; per-entry ownership scoping is a
-  follow-up.
+  `adapter_registry.json` directly; this is a same-UID trust boundary.
 
 ### 5.3 Catalog population
 
-- **`AdapterRecord`** gains two fields with backward-compatible load
+- **`AdapterRecord`** gains three fields with backward-compatible load
   defaults:
   - `origin: str = "unknown"` — `"builtin"`, `"stored"`, or
-    `"reported"`.
+    `"reported"`; `"unknown"` for an id in the builtin catalog is
+    normalized to `"builtin"` on sync.
   - `runtime_reported_at: str | None = None` — server-stamped ISO time
     of the last successful report (for future staleness checks; not
     enforced here).
+  - `reported_by: str | None = None` — the `caller_component` that last
+    reported facts (preserved on re-seed and re-report when non-empty).
+- **Corrupt registry:** `OneiricAdapterRegistry._load` raises
+  `AdapterRegistryCorruptError(ValueError)` on invalid JSON or bad shape
+  instead of silently returning `{}`; boot seeding catches/logs without
+  writing, while `record_runtime_facts_async` propagates it so the report
+  tool returns `persist_failed` and records a feed error.
 - **Builtin seeding.** A new idempotent sync runs at server boot (from
   `build_mcp_server` after resolving `adapter_registry`, disabled via a
   parameter for isolated tests) over `builtin_adapter_metadata()`:
   - map each `AdapterMetadata` to `domain="adapter"`,
     `key=category`, `provider=provider`,
     `version=version or "unknown"`,
-    `factory_path=` string form of `factory` (string as-is; callable →
-    `module.qualname`), `capabilities=list(capabilities)`,
-    `metadata={description, owner, requires_secrets}`.
+    `factory_path=` dotted form of `factory` (`module:Class` string
+    normalized to `module.Class`; callable → `module.qualname`),
+    `capabilities=list(capabilities)`, and
+    `metadata={description, owner, requires_secrets, settings_model}`
+    with `settings_model` as a `module:qualname` string and no
+    callable/class objects (JSON primitives only).
   - upsert only: never delete non-builtin entries, never overwrite an
-    existing `runtime_facts`, `runtime_reported_at`, `health_status`, or
-    non-empty user fields; new entries get `origin="builtin"`. Save once
-    and log created/updated counts. Entries whose factory path cannot be
-    derived are skipped with a warning (boot does not fail).
+    existing `runtime_facts`, `runtime_reported_at`, `reported_by`,
+    `health_status`, or non-empty user fields; new entries get
+    `origin="builtin"`; existing `origin` in `("", "unknown")` for a
+    builtin id is normalized to `"builtin"`. Load-modify-save happens
+    under one lock on `self._adapters` (re-read from disk first) and saves
+    only when changed. Entries whose factory path cannot be derived are
+    skipped with a warning (boot does not fail).
   - This fixes `oneiric_list_adapters` returning zero (m#10984) and
     preserves the existing list wire shape.
 - **Auto-register on report.** `oneiric_report_runtime` uses a new
-  registry method (or a `create_if_missing=True` path on
-  `set_runtime_facts_async`) that creates a minimal `AdapterRecord` with
-  `origin="reported"` when the id is unknown, then store the sanitized
-  `runtime_facts` and stamp `runtime_reported_at`. Existing
-  `set_runtime_facts_async` strict semantics remain available for
-  callers/tests that rely on `KeyError`.
+  registry method returning `(adapter_id, created, entities_count)` from
+  one locked critical section; when the id is unknown it creates a full
+  `AdapterRecord` (all legacy keys at defaults) with `origin="reported"`,
+  `reported_by=caller_component`, then stores the sanitized
+  `runtime_facts` and stamps `runtime_reported_at`. The tool uses that
+  returned count for `_record_feed_success`. `store_adapter` has no
+  `runtime_facts` parameter and update_version preserves those fields
+  (regression-tested). Existing `set_runtime_facts_async` strict
+  semantics remain available for callers/tests that rely on `KeyError`.
 - **Canonical ids for the four consumers:**
   - Mahavishnu: `domain="engine"`, `key=<adapter>` , `provider=<adapter>`
     (unchanged).
@@ -466,13 +493,14 @@ async with CommonMCPClient(url, timeout=…) as client:
     })
 ```
 
-`CommonMCPClient` is constructed with `token=token` so the Bearer header
-travels on every request; the client must be entered as an async context
-manager so the streamable-HTTP session is closed. Result handling checks
-both MCP-level errors (`isError: true` / a JSON-RPC `error` envelope,
-which FastMCP delivers in an HTTP 200 body) and the tool's
-`{"success": false, "error": …}` payload; failures stay fail-soft and
-keep each repo's existing log line
+`CommonMCPClient` is constructed with `token=token` inside the try so
+the Bearer header travels on every request and the loopback-URL guard's
+`ValueError` is caught; the client is entered as an async context manager
+so the streamable-HTTP session is closed. Result handling uses
+`tool_result_payload` and catches every failure channel: auth/token
+errors, `MCPError` (from `mcp.shared.exceptions`), `MCPClientError`
+(includes timeout, HTTP 5xx, connection), `ValueError`, and session-open
+failures. Failures stay fail-soft and keep each repo's existing log line
 (`runtime-push component=… status=ok|fail` with a short reason, never a
 token, header, or payload dump).
 

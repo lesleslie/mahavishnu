@@ -33,11 +33,11 @@ related:
 - Consumers use the public MCP/HTTP surface only, never import Oneiric internals, and the legacy `list_adapters` response shape stays compatible (m#4200). Decode every `CallToolResult` with the shared `tool_result_payload` helper and catch auth, `MCPError`, timeout, 5xx and connection errors (fail-soft).
 - Only `oneiric_report_runtime` is fail-closed (`allow_anonymous=False`); every other Oneiric tool is explicitly `allow_anonymous=True`. When a principal is present its exact `Permission` is still enforced.
 - The report tool takes exactly five arguments: `domain`, `key`, `provider`, `runtime_facts`, `caller_component` — no `envelope`.
-- Canonical ids: Mahavishnu `engine/<adapter>/<adapter>`; Akosha `agent/<agent>/akosha`; Session-Buddy and Crackerjack `component/<component>/<component>`. Builtin catalog ids are `adapter/<category>/<provider>` (a separate namespace; documented).
+- Canonical ids: Mahavishnu `engine/<adapter>/<adapter>`; Akosha `agent/<agent>/akosha`; Session-Buddy and Crackerjack `component/<component>/<component>`. Builtin catalog ids are `adapter/<category>/<provider>` (a separate namespace; documented). Registry storage `adapter_id` is `f"{domain}:{key}:{provider}"` (colon form); the slash form is the report argument decomposition.
 - Auth rejections surface as MCP errors in an HTTP 200 body (`isError: true` or JSON-RPC `error`), not HTTP 401/403.
 - Do not add `idle` / `no_producer_caller_driven` to `mcp-common`'s shared `StatusValue` / `ReasonCode` enums; idle is Oneiric-local output appended **after** metric emission.
 - `mcp-common 0.38.0` must be published (operator-approved) or locally sourced before Oneiric/consumers pin it; no task assumes an unpublished version resolves from PyPI.
-- Live `~/.config/oneiric/local.yaml` must be migrated (Task 4) **before** the new Oneiric code is restarted; fail-fast plus launchd KeepAlive would otherwise restart-loop.
+- Live `~/.config/oneiric/local.yaml` must be backed up and migrated in Task 14 Step 1 immediately before the new Oneiric code is restarted; fail-fast plus launchd KeepAlive would otherwise restart-loop. Do not restart Oneiric while implementing Tasks 3–13.
 - Follow each repo's conventions (`uv run pytest`, `uv run ruff check`, `uv run ruff format`, `uv run ty check`); do not push or publish without operator approval.
 
 ## Review Focus
@@ -653,7 +653,7 @@ ______________________________________________________________________
 
 - Consumes: `mcp_common.health.feed.{HealthFeedState, is_healthy, StatusValue}`; existing `aggregate_feed_states` (plain dict snapshot).
 
-- Produces: `CALLER_DRIVEN_FEEDS = frozenset({"settings", "context", "progress"})`; idle entries `{"status":"idle","healthy":False,"reason_codes":["no_producer_caller_driven"],"entities_count":0,"last_updated_timestamp":None,"cycles_total":0,"errors_total":0}` spliced after metrics/HTTP mapping; overall status computed without them while `cycles_total == 0`.
+- Produces: `CALLER_DRIVEN_FEEDS = frozenset({"settings", "context", "progress"})`; a caller-driven feed is idle only when never written (`cycles_total == 0 and errors_total == 0 and last_updated_timestamp is None`; `_record_feed_error` bumps `cycles_total`, so error-only feeds participate); idle entries `{"status":"idle","healthy":False,"reason_codes":["no_producer_caller_driven"],"entities_count":0,"last_updated_timestamp":None,"cycles_total":0,"errors_total":0}` spliced after metrics/HTTP mapping; overall status computed without them while never written.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -684,10 +684,15 @@ def test_bucket_write_makes_feed_participate_and_uses_same_instances() -> None:
 def test_runtime_registry_feed_degraded_until_first_report_then_healthy() -> None:
     ...  # fresh runtime_registry -> degraded/feed_never_populated; after report -> healthy with entities_count > 0
 
-def test_no_strict_health_parser_breaks_on_idle() -> None:
-    # audit regex/known consumers in mahavishnu/akosha/session-buddy/crackerjack/penny for StatusValue(...)/ReasonCode(...)
-    # against oneiric /health; if found update to treat idle as informational or add tolerance test here
+def test_idle_caller_driven_feeds_do_not_degrade_overall_health_or_metrics(monkeypatch) -> None:
+    # runtime_registry healthy + populated, skills_signer healthy, three bucket feeds idle/never-written:
+    # aggregate returns HEALTHY/200; captured typed snapshot passed to update_health_metrics contains no "idle" status
+
+def test_error_only_caller_driven_feed_participates_instead_of_idle() -> None:
+    # call _record_feed_error on a bucket feed -> cycles_total == 1 -> not excluded, degraded reason present
 ```
+
+Note: downstream `/health` consumer auditing (grep for `StatusValue(...)`/`ReasonCode(...)`/`["healthy"]` aggregation over Oneiric checks) is performed in Task 14 preflight and documented in `docs/substrate.md`; update any strict parser found there rather than assuming a `penny` consumer.
 
 - [ ] **Step 2: Run to verify failure**
 
@@ -696,7 +701,7 @@ Expected: FAIL (prewarmed success; no idle overlay; read cycles).
 
 - [ ] **Step 3: Implement feed truthfulness**
 
-Remove the prewarm success loop. In `_aggregate_health_status`: build `aggregate_states` excluding caller-driven feeds with `cycles_total == 0`; `snapshot = aggregate_feed_states(aggregate_states, halflife_seconds=halflife)`; compute `status`/`http_code`; call `update_health_metrics` on this typed snapshot; then build `checks = dict(snapshot["checks"])`, add the idle entries for excluded feeds, and return `(http_code, {**snapshot, "checks": checks})`. Remove feed calls from the three read tools only. Update docs, including that `runtime_registry` reflects reports since process start (degraded after restart until a component re-pushes; Task 14 restarts components).
+Remove the prewarm success loop. In `_aggregate_health_status`: build `aggregate_states` excluding caller-driven feeds that are never written (`cycles_total == 0 and errors_total == 0 and last_updated_timestamp is None`); `snapshot = aggregate_feed_states(aggregate_states, halflife_seconds=halflife)`; compute `status`/`http_code`; call `update_health_metrics` (keyword `snap=`) on this typed snapshot; then build `checks = dict(snapshot["checks"])`, add the idle entries for excluded feeds, and return `(http_code, {**snapshot, "checks": checks})`. `skills_signer` stays projected and participates normally. Remove feed calls from the three read tools only. Update docs, including that `runtime_registry` reflects reports since process start (degraded after restart until a component re-pushes; Task 14 restarts components) and that `healthy: false` on idle entries is intentional.
 
 - [ ] **Step 4: Run to verify pass**
 
@@ -732,33 +737,47 @@ LEGACY_ADAPTER_KEYS = frozenset({"schema_version","domain","key","provider","ver
     "dependencies","capabilities","metadata","env","adapter_id","created_at","updated_at",
     "health_status","last_health_check","runtime_facts"})
 
+# Fixtures are function-scoped: each test gets its own tmp tokens file/server and a fresh token set.
+
 async def test_handshake_report_roundtrip_and_health_body(e2e_server) -> None:
     # CommonMCPClient(base_url, token=token, timeout=...) -> call_tool("oneiric_report_runtime", five args);
     # ok, payload = tool_result_payload(result); assert ok; registry JSON entry has runtime_facts;
     # GET /health body: checks["runtime_registry"]["status"] == "healthy", entities_count > 0
 
 def test_raw_post_without_handshake_is_rejected(e2e_server) -> None:
-    # raw httpx POST tools/call (Content-Type json; with and without Accept both) -> status in (400, 406)
-    # and registry unchanged
+    # raw httpx POST tools/call (Content-Type json; Accept both) -> documented SDK status (observe and pin; 400/406/4xx);
+    # assert no tool executed and registry unchanged; do not hardcode blindly
 
 async def test_auth_negative_cases_are_mcp_errors_and_anonymous_reads_work(e2e_server, tmp_path) -> None:
-    # anonymous report, read-only token, unknown token, revoked token, expired (ttl_days=-1) token,
+    # anonymous report, read-only token, unknown token, revoked token, expired token (ttl_days=-1 or edited expires_at),
     # malformed Authorization header, chmod 0644 tokens.json:
-    # each -> HTTP 200 + isError/JSON-RPC error (or documented FastMCP error surface) and no registry write;
-    # oneiric_list_adapters without token still succeeds
+    # each -> HTTP 200 + isError/JSON-RPC error per existing contract (record exact observed surface) and no registry write;
+    # oneiric_list_adapters without token still succeeds; restore chmod in finally
+
+async def test_missing_empty_or_corrupt_tokens_file_starts_and_rejects_all_tokens(tmp_path) -> None:
+    # fresh server with absent/empty/invalid tokens.json: /health answers, anonymous list succeeds,
+    # any bearer report is an MCP error, registry unchanged
+
+async def test_write_only_token_rejected_on_read_tool_but_allowed_for_report(e2e_server) -> None:
+    # issue a permissions=("write",) token for akosha; oneiric_list_adapters returns MCP InsufficientPermission error;
+    # oneiric_report_runtime with that token succeeds
 
 async def test_token_rotation_reloads_over_http_without_restart(e2e_server) -> None:
-    # issue new token for same component; new accepted, old rejected without server restart
+    # issue new token for same component (keep_existing=True for the old one if needed);
+    # new accepted, old rejected (after default rotation) without server restart
 
 async def test_cli_issued_token_roundtrips_to_common_mcp_client(tmp_path, e2e_server_factory) -> None:
-    # run `oneiric auth issue-token ...` CLI against tmp files; start server with that tokens_file; client succeeds
+    # run `oneiric auth issue-token ...` CLI against tmp files; start server with that tokens_file;
+    # client resolves the token via token_dir=... (or component env var) and succeeds
 
-async def test_parallel_and_sequential_reports_no_session_leak(e2e_server, tmp_path) -> None:
+async def test_parallel_and_sequential_reports_and_registry_integrity(e2e_server, tmp_path) -> None:
     # 20 sequential + 5 concurrent report launches with distinct keys via real CommonMCPClient contexts;
-    # all succeed; registry contains all 25 entries; runtime_registry entities_count == 25; follow-up call succeeds
+    # all succeed; registry contains all 25 entries; runtime_registry entities_count == 25;
+    # each client context exits cleanly and a follow-up call succeeds (assert no leaked sessions where observable)
 
 async def test_list_adapters_legacy_keys_snapshot(e2e_server) -> None:
-    # every listed adapter dict contains all LEGACY_ADAPTER_KEYS; additive origin/runtime_reported_at allowed
+    # top-level payload has success/count/adapters and count == len(adapters);
+    # every listed adapter dict contains all LEGACY_ADAPTER_KEYS; additive origin/runtime_reported_at/reported_by allowed
 ```
 
 - [ ] **Step 2: Run to verify failure**
@@ -768,7 +787,7 @@ Expected: FAIL (server harness missing).
 
 - [ ] **Step 3: Implement the hermetic harness**
 
-Build the FastMCP app in-process with injected `adapter_registry=OneiricAdapterRegistry(root=tmp_path)`, `health_feeds=_build_warm_feeds()`, task-auth config + `LocalTokenIdentityProvider(tokens_file=tmp_tokens)`; serve it with uvicorn on `127.0.0.1:0` in a background thread (capture the actual bound port), waiting for `/health` to answer. Decode everything with `tool_result_payload`; poll `/health` body for feed assertions. Note the raw-POST status is SDK-version coupled (accept 400/406).
+Build the FastMCP app in-process with injected `adapter_registry=OneiricAdapterRegistry(root=tmp_path)`, `health_feeds=_build_warm_feeds()`, auth config + `LocalTokenIdentityProvider(tokens_file=tmp_tokens)`; obtain the ASGI app via FastMCP's HTTP app (e.g. `mcp.http_app()` / streamable-HTTP app), serve it with uvicorn on `127.0.0.1:0` in a background thread with `lifespan="on"` (required for the session manager), capture the actual bound port, and wait for any HTTP response from `/health` (fresh server may return 503 until first report — do not wait for 200). Use function-scoped tokens/server fixtures and restore file modes in `finally`; decode everything with `tool_result_payload`; poll `/health` body for feed assertions. Verify raw-POST/malformed-header statuses against the pinned SDK and assert no session acquired/no registry write.
 
 - [ ] **Step 4: Run to verify pass**
 
@@ -795,9 +814,9 @@ ______________________________________________________________________
 
 **Interfaces:**
 
-- Consumes: Task 1 `CommonMCPClient`, `resolve_service_token("akosha")`, `tool_result_payload`; `LocalTokenNotFoundError`, `LocalTokenFilePermissionError`, `MCPError`, `MCPClientError`, `MCPClientTimeoutError`, `MCPClientHTTPError`.
+- Consumes: Task 1 `CommonMCPClient`, `resolve_service_token("akosha")`, `tool_result_payload`; `LocalTokenNotFoundError`, `LocalTokenFilePermissionError`, `MCPClientConnectionError`, `MCPClientError`, `MCPClientTimeoutError`, `MCPClientHTTPError`, `MCPError` (imported from `mcp.shared.exceptions`), and `ValueError` (loopback guard at client construction).
 
-- Produces: `report_runtime_to_oneiric(app: FastMCP) -> None` with one `CommonMCPClient` session for the boot loop; per-call `call_tool(..., timeout=timeout_seconds)`; arguments exactly `{"domain":"agent","key":name,"provider":"akosha","runtime_facts":runtime_facts,"caller_component":"akosha"}`; all failures fail-soft with existing `runtime-push ... status=fail` log.
+- Produces: `report_runtime_to_oneiric(app: FastMCP) -> None` with one `CommonMCPClient` session for the boot loop; per-call `call_tool(..., timeout=timeout_seconds)`; arguments exactly `{"domain":"agent","key":name,"provider":"akosha","runtime_facts":runtime_facts,"caller_component":"akosha"}`; all failures fail-soft with existing `runtime-push ... status=fail` log; token/headers never logged.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -806,15 +825,13 @@ def test_report_uses_akosha_token_five_arguments_and_timeout(monkeypatch) -> Non
     # fake CommonMCPClient records token, call args, timeout; assert five keys, no envelope, timeout passed
 
 def test_report_fails_soft_on_all_error_channels(monkeypatch, caplog) -> None:
-    # LocalTokenNotFoundError, LocalTokenFilePermissionError, CallToolResult(isError=True),
-    # payload success False, MCPError, MCPClientTimeoutError, ConnectError -> status=fail logged, no raise
+    # LocalTokenNotFoundError, LocalTokenFilePermissionError, CallToolResult(isError=True), payload success False,
+    # MCPError, MCPClientTimeoutError, MCPClientHTTPError, MCPClientConnectionError, ValueError (non-loopback URL),
+    # session-open failure -> status=fail logged, no raise; sentinel token absent from every log record
 
 def test_operations_use_common_mcp_client_no_raw_httpx() -> None:
-    import akosha.mcp.oneiric_runtime as mod
-    assert not hasattr(mod, "_build_jsonrpc_payload")
-    assert "httpx" not in {name for name in mod.__dict__}
-    source = Path(mod.__file__).read_text()
-    assert "tools/call" not in source
+    # use AST: no import of httpx/httpx2 in akosha/mcp/oneiric_runtime.py and no "tools/call" string constant;
+    # module has no _build_jsonrpc_payload/_build_envelope helpers
 ```
 
 - [ ] **Step 2: Run to verify failure**
@@ -824,7 +841,7 @@ Expected: FAIL (old raw POST, envelope, no token).
 
 - [ ] **Step 3: Implement the swap**
 
-Resolve token inside the try/except; open one `async with CommonMCPClient(oneiric_url, timeout=timeout_seconds, token=token) as client:`; inside the loop call `_push_one_agent(client, ...)` with five args and `timeout=timeout_seconds`; decode with `tool_result_payload`; on any failure log fail-soft and continue per agent. Update pins/lock.
+Resolve token inside the try/except; construct and open one `async with CommonMCPClient(oneiric_url, timeout=timeout_seconds, token=token) as client:` inside the try; inside the loop call `_push_one_agent(client, ...)` with five args and `timeout=timeout_seconds`; decode with `tool_result_payload`; catch `LocalTokenNotFoundError`, `LocalTokenFilePermissionError`, `MCPError`, `MCPClientError` (including timeout/HTTP/connection) and `ValueError`, logging fail-soft per agent and continuing; never log token/headers. Update pins/lock.
 
 - [ ] **Step 4: Run to verify pass**
 
@@ -851,9 +868,9 @@ ______________________________________________________________________
 
 **Interfaces:**
 
-- Consumes: Task 1 APIs (`CommonMCPClient` is pre-existing; `resolve_service_token`, `tool_result_payload` are new).
+- Consumes: Task 1 APIs (`CommonMCPClient` is pre-existing; `resolve_service_token`, `tool_result_payload` are new); error channels `LocalTokenNotFoundError`, `LocalTokenFilePermissionError`, `MCPClientConnectionError`, `MCPClientError`/`MCPClientTimeoutError`/`MCPClientHTTPError`, `MCPError` (`mcp.shared.exceptions`), `ValueError` (loopback guard).
 
-- Produces: `report_runtime_to_oneiric() -> None` (signature unchanged); arguments exactly `{"domain":"component","key":"session-buddy","provider":"session-buddy","runtime_facts":runtime_facts,"caller_component":"session-buddy"}`; token component `"session-buddy"`; per-call timeout; fail-soft on all error channels.
+- Produces: `report_runtime_to_oneiric() -> None` (signature unchanged); arguments exactly `{"domain":"component","key":"session-buddy","provider":"session-buddy","runtime_facts":runtime_facts,"caller_component":"session-buddy"}`; token component `"session-buddy"`; per-call timeout; fail-soft on all error channels; never logs token.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -865,17 +882,19 @@ def test_report_uses_service_token_closes_session_and_passes_timeout(monkeypatch
     ...  # resolve_service_token("session-buddy") called; context __aexit__ ran; timeout passed to call_tool
 
 def test_report_fail_soft_on_all_error_channels(monkeypatch, caplog) -> None:
-    # missing token, permission error, isError, success False, MCPError, timeout, connect refused -> log, no raise
+    # missing token, permission error, isError, success False, MCPError, timeout, HTTP 5xx,
+    # MCPClientConnectionError/connect refused, ValueError loopback guard, session-open failure -> log, no raise;
+    # sentinel token absent from logs
 ```
 
 - [ ] **Step 2: Run to verify failure**
 
 Run: `cd session-buddy && uv run pytest tests/unit/mcp/test_oneiric_runtime_client.py -v`
-Expected: FAIL (old `session_buddy/__main__/__main__` raw POST).
+Expected: FAIL (current `session_buddy/mcp/oneiric_runtime.py` raw JSON-RPC POST using `domain="session_buddy"`, `key=provider="__main__"`).
 
 - [ ] **Step 3: Implement the swap**
 
-Replace payload/POST with `CommonMCPClient` + `resolve_service_token("session-buddy")`, canonical component id, five arguments, `tool_result_payload`, per-call timeout, fail-soft log line; update/remove `DOMAIN`/`FACT_KEY` constants with callers updated. Update pins/lock.
+Replace payload/POST in `session_buddy/mcp/oneiric_runtime.py` with `CommonMCPClient` (constructed/opened inside the try) + `resolve_service_token("session-buddy")`, canonical component id, five arguments, `tool_result_payload`, per-call timeout, fail-soft log line on all consumed error channels; update/remove `DOMAIN`/`FACT_KEY` constants with callers updated; never log token. Update pins/lock.
 
 - [ ] **Step 4: Run to verify pass**
 
@@ -898,13 +917,13 @@ ______________________________________________________________________
 
 - Modify: `crackerjack/crackerjack/mcp/oneiric_runtime.py`
 - Modify: `crackerjack/pyproject.toml` (`mcp-common>=0.38.0`) and `uv.lock`
-- Test: `crackerjack/crackerjack/tests/test_runtime_facts.py`, `crackerjack/tests/integration/test_oneiric_transport_roundtrip.py`, create `crackerjack/tests/unit/test_oneiric_runtime_push.py`
+- Test: `crackerjack/crackerjack/tests/test_runtime_facts.py` (from repo root `cd crackerjack`: `crackerjack/tests/test_runtime_facts.py`), `crackerjack/tests/integration/test_oneiric_transport_roundtrip.py`, create `crackerjack/tests/unit/test_oneiric_runtime_push.py`
 
 **Interfaces:**
 
-- Consumes: Task 1 APIs; `crackerjack.core.runtime_facts.RuntimeFactsBuilder(app).build_all()`.
+- Consumes: Task 1 APIs; `crackerjack.core.runtime_facts.RuntimeFactsBuilder(app).build_all()`; error channels including `MCPClientConnectionError`, `MCPClientHTTPError`, `ValueError` (loopback guard), `MCPError` (`mcp.shared.exceptions`).
 
-- Produces: `report_runtime_to_oneiric(app: FastMCP, *, url: str = ONEIRIC_DEFAULT_URL, tool_name: str = ONEIRIC_DEFAULT_TOOL) -> None` (signature unchanged, daemon-thread sync wrapper kept); arguments exactly `{"domain":"component","key":"crackerjack","provider":"crackerjack","runtime_facts":facts,"caller_component":"crackerjack"}`; per-call timeout; fail-soft on all error channels.
+- Produces: `report_runtime_to_oneiric(app: FastMCP, *, url: str = ONEIRIC_DEFAULT_URL, tool_name: str = ONEIRIC_DEFAULT_TOOL) -> None` (signature unchanged, daemon-thread sync wrapper kept); arguments exactly `{"domain":"component","key":"crackerjack","provider":"crackerjack","runtime_facts":facts,"caller_component":"crackerjack"}`; per-call timeout; `_push_async` may raise for the thread boundary while `_run_in_thread`/the sync wrapper catches and logs fail-soft; never logs token.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -913,7 +932,9 @@ def test_push_async_calls_common_mcp_client_with_exact_arguments_and_timeout(mon
     ...  # fake client; five keys, no envelope; token component crackerjack; timeout passed
 
 def test_report_runtime_to_oneiric_signature_and_thread_fail_soft(monkeypatch) -> None:
-    # inspect.signature matches (app, *, url, tool_name); missing token/MCPError/connect failure does not raise
+    # inspect.signature matches (app, *, url, tool_name); missing token, permission error, MCPError, timeout,
+    # HTTP 5xx, connection error, loopback ValueError, session-open failure -> no exception escapes the wrapper;
+    # sentinel token absent from logs
 
 def test_envelope_builders_removed() -> None:
     import crackerjack.mcp.oneiric_runtime as mod
@@ -927,7 +948,7 @@ Expected: FAIL (envelope-shaped arguments, raw POST).
 
 - [ ] **Step 3: Implement the swap**
 
-Delete `_build_envelope`/`_build_jsonrpc_payload`; `_push_async(app, url, tool_name)` resolves token inside try, opens `CommonMCPClient(url, timeout=PUSH_TIMEOUT_SECONDS, token=token)`, calls `tool_name` with five arguments and `timeout=PUSH_TIMEOUT_SECONDS`, decodes with `tool_result_payload`, catches all error channels, re-raises/logs as today; keep `_run_in_thread` and sync API. Update pins/lock.
+Delete `_build_envelope`/`_build_jsonrpc_payload`; `_push_async(app, url, tool_name)` resolves token and constructs/opens `CommonMCPClient(url, timeout=PUSH_TIMEOUT_SECONDS, token=token)` inside its try, calls `tool_name` with five arguments and `timeout=PUSH_TIMEOUT_SECONDS`, decodes with `tool_result_payload`; `_run_in_thread`/the sync wrapper catches `LocalTokenNotFoundError`, permission errors, `MCPError`, `MCPClientError` (timeout/HTTP/connection), `ValueError`, session-open failures and logs fail-soft; keep the daemon-thread wrapper and sync API; never log token. Update pins/lock.
 
 - [ ] **Step 4: Run to verify pass**
 
@@ -954,9 +975,9 @@ ______________________________________________________________________
 
 **Interfaces:**
 
-- Consumes: Task 1 APIs (`CommonMCPClient`, `resolve_service_token("mahavishnu")`, `tool_result_payload`); `RuntimeFactsBuilder.build_all()` legacy shape (unchanged); existing circuit breaker/watcher.
+- Consumes: Task 1 APIs (`CommonMCPClient`, `resolve_service_token("mahavishnu")`, `tool_result_payload`); `RuntimeFactsBuilder.build_all()` legacy shape (unchanged); existing circuit breaker/watcher; error channels `LocalTokenNotFoundError`, `LocalTokenFilePermissionError`, `MCPClientConnectionError`, `MCPClientError`/timeout/HTTP, `MCPError` (`mcp.shared.exceptions`), `ValueError` (loopback guard).
 
-- Produces: `report_runtime_facts` opens one client per batch and `_push(client, key, provider, legacy_entry, runtime_meta)` sends exactly `{"domain":"engine","key":key,"provider":provider,"runtime_facts":...,"caller_component":"mahavishnu"}` with per-call timeout; missing token / client errors counted as circuit-breaker failures and logged once per open circuit, not every 5 s.
+- Produces: `report_runtime_facts` opens one client per batch and `_push(client, key, provider, legacy_entry, runtime_meta)` sends exactly `{"domain":"engine","key":key,"provider":provider,"runtime_facts":...,"caller_component":"mahavishnu"}` with per-call timeout; a failed adapter logs `status=fail` for that adapter and continues the remaining adapters while recording a circuit-breaker failure; missing token/client errors are breaker failures logged once per open circuit (not every 5 s), never logging token/headers.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -965,7 +986,11 @@ def test_push_sends_five_arguments_with_token_and_timeout(monkeypatch) -> None:
     ...  # fake client records args; five keys, no envelope; token component mahavishnu; per-call timeout
 
 def test_missing_token_and_client_errors_trip_circuit_breaker_without_log_spam(monkeypatch, caplog) -> None:
-    # LocalTokenNotFoundError, MCPError, timeout, isError -> failure recorded; repeated watcher ticks rate-limited
+    # LocalTokenNotFoundError, MCPError, timeout, HTTP 5xx, MCPClientConnectionError, ValueError, isError -> failure recorded;
+    # 3 watcher ticks while circuit open produce exactly one warning (assert exact record count); token sentinel absent
+
+def test_partial_adapter_failure_continues_remaining_adapters(monkeypatch) -> None:
+    # first adapter raises MCPError; second still pushed and succeeds; breaker records the failure
 
 def test_runtime_facts_builder_legacy_shape_unchanged() -> None:
     ...  # existing assertion build_all keys {"adapters","count","available_names"}
@@ -986,7 +1011,7 @@ Expected: FAIL (extra `envelope`, raw httpx POST, no token).
 
 - [ ] **Step 3: Implement the swap**
 
-Resolve token once in `report_runtime_facts`; wrap the batch (token resolution + client context + pushes) so errors hit the existing circuit breaker; open one `CommonMCPClient(oneiric_url, timeout=timeout_seconds, token=token)` context and pass `client` into `_push`; call the tool with five args and `timeout=timeout_seconds`; decode with `tool_result_payload`; treat not-ok as raised failure for the breaker; never log token/headers. Keep `RuntimeFactsBuilder.build_all()` untouched; update pins/lock.
+Resolve token once in `report_runtime_facts`; wrap the batch (token resolution + client construction/context + pushes) so errors hit the existing circuit breaker; construct/open one `CommonMCPClient(oneiric_url, timeout=timeout_seconds, token=token)` context inside the try and pass `client` into `_push`; call the tool with five args and `timeout=timeout_seconds`; decode with `tool_result_payload`; treat not-ok as raised failure for the breaker; catch/store-breaker failures for missing token, `MCPError`, `MCPClientError` (timeout/HTTP/connection), `ValueError`, and session-open errors; per-adapter `_push` failure logs fail-soft and continues the loop; never log token/headers. Keep `RuntimeFactsBuilder.build_all()` untouched; update pins/lock.
 
 - [ ] **Step 4: Run to verify pass**
 
@@ -1007,19 +1032,38 @@ ______________________________________________________________________
 
 **Files:**
 
-- No source edits. Runtime state: `~/.oneiric/auth/tokens.json`, `~/.oneiric/auth/tokens.d/*.token`, `~/.oneiric/adapter_registry.json` (backed up before rollout).
+- No source edits. Runtime state: `~/.oneiric/auth/tokens.json`, `~/.oneiric/auth/tokens.d/*.token`, `~/.oneiric/adapter_registry.json`, `~/.config/oneiric/local.yaml` (all backed up before rollout).
 
 **Interfaces:**
 
-- Consumes: Tasks 1–13 merged/published; Task 4 minted tokens and updated `~/.config/oneiric/local.yaml`; `tool_result_payload`.
+- Consumes: Tasks 1–13 merged/published; Task 4 minted tokens; `tool_result_payload`.
 
-- [ ] **Step 1: Preflight checks**
+- [ ] **Step 1: Preflight, backups, and live YAML migration**
 
-Confirm `mcp-common 0.38.0` is resolvable/published; tokens exist for all four components (files 0600) and `~/.config/oneiric/local.yaml` has the auth block from Task 4; remove any stale `ONEIRIC_MCP_TOKEN*` env vars from the four launchd plists/shell env; confirm all components and Oneiric run as the same OS user; back up `~/.oneiric/adapter_registry.json` and `~/.config/oneiric/local.yaml`; record the four component log line format for `runtime-push`.
+Confirm `mcp-common 0.38.0` is resolvable/published; tokens exist for all four components (files 0600); remove any stale `ONEIRIC_MCP_TOKEN*` env vars from the four launchd plists/shell env; confirm all components and Oneiric run as the same OS user; verify the launchd label with `launchctl list | grep oneiric`; record each component's literal `runtime-push` log line. Audit downstream consumers for strict Oneiric `/health` parsing (`rg -n "StatusValue|ReasonCode|\[\"healthy\"\]"` in repos that actually parse `/health`; fix tolerance if found) and confirm `skills_signer` and probes (launchd wrapper accepts any HTTP status; 503-before-first-report window is expected).
+
+Back up **first**:
+```bash
+cp ~/.config/oneiric/local.yaml ~/.config/oneiric/local.yaml.bak
+[ -f ~/.oneiric/adapter_registry.json ] && cp ~/.oneiric/adapter_registry.json ~/.oneiric/adapter_registry.json.bak
+```
+Then replace the `auth:` block in `~/.config/oneiric/local.yaml` **wholesale** (no leftover `providers.jwt`/`auth.jwt_secret`; provider block has only `type`/`tokens_file`, which Task 5 validates strictly):
+```yaml
+auth:
+  enabled: true
+  service_name: oneiric
+  default_provider: local_token
+  trusted_issuers: [oneiric-local]
+  providers:
+    local_token:
+      type: local_token
+      tokens_file: ~/.oneiric/auth/tokens.json
+```
+Print the loaded block to verify before restarting. Do not restart Oneiric until this migration and backup are complete.
 
 - [ ] **Step 2: Restart Oneiric and verify its health/registry shape**
 
-Restart Oneiric (`launchctl kickstart -k gui/$(id -u)/com.mcp.oneiric`; wait until bound). If it fails to start, capture the error and confirm the auth block/keys match Task 3 (`service_name` accepted, extra keys ignored).
+Restart Oneiric (`launchctl kickstart -k gui/$(id -u)/com.mcp.oneiric`, confirming the label; wait until bound). If it fails to start, capture the error and confirm the auth block matches Task 3 (`service_name` accepted; model ignores extra keys, provider block does not).
 
 ```bash
 curl -s http://127.0.0.1:8681/health | python3 -m json.tool
@@ -1033,13 +1077,13 @@ print(len(d), origins)
 EOF
 ```
 
-Expected: registry has builtin count matching `len(builtin_catalog_entries())` (59 on 2026-12-20) and includes both namespaces; `/health` checks include `runtime_registry` healthy with `entities_count > 0` after reports (degraded/503 until first report is expected), `settings`/`context`/`progress` are `idle` with `no_producer_caller_driven`, and `skills_signer` is checked — report the actual overall status rather than assuming healthy.
+Expected: registry has builtin count matching `len(builtin_catalog_entries())` (59 on 2026-12-20; pre-existing entries without `origin` are normalized to `builtin` on sync, so print `origins` and assert `builtins >= len(builtin_catalog_entries())`) and includes both namespaces; `/health` checks include `runtime_registry` healthy with `entities_count > 0` after reports (degraded/503 until first report is expected; Akosha/Session-Buddy/Crackerjack push at boot only, so restart components promptly), `settings`/`context`/`progress` are `idle` with `no_producer_caller_driven`, and `skills_signer` is checked — report the actual overall status rather than assuming healthy.
 
 - [ ] **Step 3: Restart the four components and verify pushes**
 
 Restart Akosha, Session-Buddy, Crackerjack, Mahavishnu. Expected in each component's log: `runtime-push component=<name> ... status=ok`. Re-check `/health` and the registry: reported entries now exist for `engine:*` (Mahavishnu), `agent:*` (Akosha), `component:session-buddy:*`, `component:crackerjack:*`; `runtime_registry` entities_count > 0.
 
-- [ ] **Step 4: Verify `oneiric_list_adapters` over MCP using the shared helper**
+- [ ] **Step 4: Verify `oneiric_list_adapters` and fail-closed report over MCP using the shared helper**
 
 ```bash
 cd ~/Projects/oneiric && .venv/bin/python - <<'EOF'
@@ -1051,16 +1095,23 @@ async def main():
     async with CommonMCPClient("http://127.0.0.1:8681/mcp", timeout=10.0,
                                token=resolve_service_token("akosha")) as c:
         ok, payload = tool_result_payload(await c.call_tool("oneiric_list_adapters", {}, timeout=10.0))
-        print(ok, payload.get("count"), [a.get("adapter_id") for a in (payload.get("adapters") or [])[:5]])
+        assert ok and payload.get("count") == len(payload.get("adapters") or [])
+        print(payload.get("count"), [a.get("adapter_id") for a in (payload.get("adapters") or [])[:5]])
+    async with CommonMCPClient("http://127.0.0.1:8681/mcp", timeout=10.0) as anon:
+        ok, payload = tool_result_payload(await anon.call_tool("oneiric_report_runtime", {
+            "domain": "component", "key": "session-buddy", "provider": "session-buddy",
+            "runtime_facts": {}, "caller_component": "session-buddy"}, timeout=10.0))
+        assert not ok  # deployed process must reject anonymous report writes
+        print("anonymous report rejected:", payload)
 asyncio.run(main())
 EOF
 ```
 
-Expected: `ok True`, count includes builtins + reported entries, no `isError`.
+Expected: list `ok True`, top-level keys `success`/`count`/`adapters` present, count includes builtins + reported entries; anonymous report is an MCP error (`ok False`) with no write.
 
 - [ ] **Step 5: Rollback procedure (document and be ready)**
 
-Stop the four components and Oneiric; restore `~/.config/oneiric/local.yaml` auth block and `adapter_registry.json` from backups; revert the Oneiric/consumer commits and repin the previous `mcp-common`; optionally `revoke-token --component …` and delete `~/.oneiric/auth/tokens.d/*.token` and `tokens.json`; restart the old Oneiric then components. Note that new consumers against old Oneiric still fail (old tool requires auth with no provider), so rollback must revert Oneiric and consumers together; the old Oneiric commit restores its prior broken-but-serving state without fail-fast.
+While the new Oneiric CLI is still installed, **first** revoke/remove credentials: `oneiric auth revoke-token --component <each>` (or delete `~/.oneiric/auth/tokens.d/*.token` and `tokens.json`). Then stop the four components and Oneiric, revert the Oneiric and consumer code commits together (code, not just pins — they import the new `mcp-common` symbols), repin the previous `mcp-common` (0.38.0 stays published), restore `~/.config/oneiric/local.yaml` and `adapter_registry.json` from backups, and restart the old Oneiric then components. New consumers against old Oneiric fail: old `oneiric_report_runtime` keeps `allow_anonymous=False` with no provider/middleware, so it raises `AuthenticationRequiredError`; old Oneiric also cannot load the new registry fields (`origin` etc. are ignored, and its next save drops them, so treat registry backup as the rollback source). The old Oneiric commit restores its prior broken-but-serving state without fail-fast.
 
 - [ ] **Step 6: Record the rollout result**
 
