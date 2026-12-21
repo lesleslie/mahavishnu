@@ -5,6 +5,7 @@ This file was created in the pool-bootstrap plan (2026-10-09).
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
 from unittest.mock import patch
 
 import pytest
@@ -15,6 +16,28 @@ from mahavishnu.bodai_hook_bridge import (
     handle,
     handle_pool_bootstrap,
 )
+from mahavishnu.mcp.hook_bridge_feed import (
+    HOOK_BRIDGE_FEED_STATE_PATH_ENV,
+    reset_hook_bridge_feed_state,
+)
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
+    from pathlib import Path
+
+
+@pytest.fixture(autouse=True)
+def _isolate_hook_bridge_feed_state(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> Iterator[None]:
+    """Keep bridge publish recording out of the real app state directory."""
+    monkeypatch.setenv(
+        HOOK_BRIDGE_FEED_STATE_PATH_ENV,
+        str(tmp_path / "hook_bridge_feed.json"),
+    )
+    reset_hook_bridge_feed_state()
+    yield
+    reset_hook_bridge_feed_state()
 
 
 def _make_env(harness: str = "claude") -> CanonicalEnvelope:

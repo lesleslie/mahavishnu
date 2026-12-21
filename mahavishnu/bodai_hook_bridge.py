@@ -22,7 +22,8 @@ from typing import TYPE_CHECKING, Any, Protocol
 
 from mahavishnu.mcp.hook_bridge_feed import (
     HOOK_BRIDGE_FEED_NAME,
-    get_hook_bridge_feed_state,
+    record_hook_bridge_feed_cycle,
+    record_hook_bridge_feed_publish_failure,
 )
 
 logger = logging.getLogger(__name__)
@@ -480,8 +481,10 @@ def _record_publish_failure() -> None:
 
     An injected ``_health_monitor`` (the test hook) wins when it serves the
     feed. Otherwise the production singleton the MCP lifespan installs
-    (:mod:`mahavishnu.mcp.hook_bridge_feed`) is used. Before either exists —
-    a hook process that never started the server — this is a no-op.
+    (:mod:`mahavishnu.mcp.hook_bridge_feed`) is used. A hook process that
+    never started the server has no singleton, so the feed persists the
+    delta to its shared state file instead; the server's ``/health`` reads
+    those persisted totals.
     """
     monitor = _health_monitor
     feed = monitor.get_feed(HOOK_BRIDGE_FEED_NAME) if monitor is not None else None
@@ -489,16 +492,12 @@ def _record_publish_failure() -> None:
         feed.errors_total = getattr(feed, "errors_total", 0) + 1
         feed.publish_failures_total = getattr(feed, "publish_failures_total", 0) + 1
         return
-    state = get_hook_bridge_feed_state()
-    if state is not None:
-        state.record_publish_failure()
+    record_hook_bridge_feed_publish_failure()
 
 
 def _record_publish_cycle() -> None:
     """Count a publish that was handed to the bus on the production feed."""
-    state = get_hook_bridge_feed_state()
-    if state is not None:
-        state.record_cycle()
+    record_hook_bridge_feed_cycle()
 
 
 def _channel_for(event: str) -> str:

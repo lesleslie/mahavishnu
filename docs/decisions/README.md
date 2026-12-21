@@ -25,6 +25,7 @@ decision states a rule; add the file to the list either way.
 | `2026-12-11-pax-main-harness-adoption.md` | Pax is adopted as the main harness **without** Phase C's paired pilot: the operator decided on 2026-12-11 that the pilot is not a precondition, so it is not run and is superseded by this record. What the pilot would have measured — agent routing, MCP profile fidelity, worktree isolation and session-import fidelity — is accepted as unmeasured, and the pilot's setup gates become phases of the replacement plan rather than gates on a measurement. | Active — canonical; the replacement work is `docs/plans/2026-12-11-pax-main-harness-and-review-economics.md`. Superseded in part 2026-12-14: the closing clause of *Consequences* is superseded by `2026-12-14-pax-only-worker-surfaces.md`. |
 | `2026-12-14-pax-only-worker-surfaces.md` | Pax is the only coding-agent harness the fleet launches. Shepherd (syscall jail) and Crow (Python) stay; Pi, OpenClaw and the other non-Python coding harnesses are retirement candidates, and nothing leaves the registry until the row-by-row review of 2026-12-15 decides each row. This supersedes the closing clause of `2026-12-11-pax-main-harness-adoption.md` and all of `2026-11-05-terminal-codex-worker-and-bifrost-routing.md`. Bifrost is retired. The durable session substrate, the merge-review switch date and the result channel are not decided here. | Active — canonical; no default changes until a real Vishnu-pool read-only task records executable, model string, permission source, cwd and cleanup. |
 | `2026-12-19-pydantic-ai-pax-only-focus.md` | The operator changed the fleet's focus on 2026-12-19: Mahavishnu supports and integrates **only Pydantic AI and Pax** going forward. Harness-agnosticism is no longer a design goal; new work targets Pydantic AI and Pax directly, and existing other-harness compatibility layers are legacy candidates for simplification or removal when next touched. This narrows the forward direction of `2026-12-11-pax-main-harness-adoption.md`, supersedes in part the standing-surface commitments of `2026-12-14-pax-only-worker-surfaces.md` to the extent they keep non-Pydantic-AI or non-Pax surfaces, and supersedes the Agno-stays posture of `2026-12-06-pydantic-ai-posture.md`. Existing estate is not deleted by this record; retirement timing is separate. | Active — canonical; forward direction decided 2026-12-19. |
+| `2026-12-21-hook-bridge-feed-cross-process-state.md` | The hook-bridge `/health` feed persists its counters to a shared JSON file under the app state directory: every publish cycle or failure atomically adds a delta under a file lock, `as_dict()` reads the shared totals without double counting the process-local view, and an unwritable path degrades silently to in-memory state. Hook subprocesses record directly to the file when the server singleton is not installed. | Active — 2026-12-21; implemented in `mahavishnu/mcp/hook_bridge_feed.py` and `mahavishnu/bodai_hook_bridge.py`. |
 | `2026-12-11-oneiric-pax-bridge.md` | No Oneiric-Pax bridge is built now. Oneiric's reach into a Pax session comes through two paths that already exist or are already planned — models through the native routing gateway, tools through MCP — and the eleven named mismatches a Pax plugin would have to carry are real engineering that nothing in the fleet's current work needs. Oneiric takes no new dependency, and a bridge would live outside Oneiric. | Active — canonical; reopened if a Pax session needs an Oneiric capability that is neither a model nor an MCP tool. |
 | `2026-10-13-prepushconsolidationgate.md` | The pre-push consolidation gate (stage 4.5): a push is held back when co-located worktrees have unmerged WIP or the pending commits are not squash-merge-shaped. It enumerates `<worktree-base>/<basename-of-cwd>/`, which is **disjoint** from the Tier-B `agent-*` cohort — 78 live worktree directories are invisible to it. | Active; the gap between the two cohorts is recorded, not fixed. |
 | `2026-10-13-worktree-policy.md` | The worktree policy: two tiers, the canonical bucket (`MAHAVISHNU_WORKTREE_BASE_PATH` → `~/.local/state/mahavishnu/worktrees/<basename-of-cwd>/`) and the `agent-*` cohort Tier B sits in. | Active — the Tier-B row matches `mahavishnu/core/worktree_scan.py`. |
@@ -198,7 +199,13 @@ Sorted oldest-first by filename.
 
 - `2026-12-14-pax-only-worker-surfaces.md`
 
+- `2026-12-18-execution-authorization-metadata.md` *(no rule summary above)*
+
+- `2026-12-18-hook-surface-registry-path.md` *(no rule summary above)*
+
 - `2026-12-19-pydantic-ai-pax-only-focus.md`
+
+- `2026-12-21-hook-bridge-feed-cross-process-state.md`
 
 - `README.md`
 
@@ -237,7 +244,3 @@ Sorted oldest-first by filename.
 - `ty-ignore-codes.md` *(no rule summary above)*
 
 - `wire-up-contract.md` *(no rule summary above)*
-
-- `2026-12-18-execution-authorization-metadata.md` *(no rule summary above)*
-
-- `2026-12-18-hook-surface-registry-path.md` *(no rule summary above)*
