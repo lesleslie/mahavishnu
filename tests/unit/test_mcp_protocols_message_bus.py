@@ -17,6 +17,7 @@ Covers:
 from __future__ import annotations
 
 import asyncio
+import logging
 import time
 from unittest.mock import AsyncMock, MagicMock
 
@@ -263,6 +264,44 @@ class TestPublishSubscribers:
             await asyncio.sleep(0.01)
         assert len(seen_a) == 1
         assert len(seen_b) == 1
+
+    @pytest.mark.asyncio
+    async def test_non_coroutine_subscriber_is_logged_and_skipped(
+        self, bus: MessageBus, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """A sync handler is rejected before dispatch; publish still returns."""
+
+        def sync_handler(msg: Message) -> None:
+            return None
+
+        bus.subscribe(MessageType.TASK_DELEGATE, sync_handler)
+        with caplog.at_level(logging.ERROR):
+            await bus.publish({"type": "task_delegate", "payload": {}})
+        assert any("Subscriber error" in r.getMessage() for r in caplog.records)
+
+    @pytest.mark.asyncio
+    async def test_sync_subscriber_failure_does_not_block_later_subscribers(
+        self, bus: MessageBus, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """A sync handler that would raise is skipped, later handlers run."""
+        received: list[Message] = []
+
+        def bad_sync_handler(msg: Message) -> None:
+            raise KeyError("bug")
+
+        async def good_handler(msg: Message) -> None:
+            received.append(msg)
+
+        bus.subscribe(MessageType.TASK_DELEGATE, bad_sync_handler)
+        bus.subscribe(MessageType.TASK_DELEGATE, good_handler)
+        with caplog.at_level(logging.ERROR):
+            await bus.publish({"type": "task_delegate", "payload": {}})
+        for _ in range(30):
+            if received:
+                break
+            await asyncio.sleep(0.01)
+        assert len(received) == 1
+        assert any("Subscriber error" in r.getMessage() for r in caplog.records)
 
 
 # ============== Receive ==============

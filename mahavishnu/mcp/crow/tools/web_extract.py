@@ -30,8 +30,14 @@ from html.parser import HTMLParser
 import re
 from typing import TYPE_CHECKING, Any, TypedDict
 
+import httpx2
 from rapidfuzz import fuzz, process
-from selectolax.lexbor import LexborHTMLParser as _SelectolaxParser
+from selectolax.lexbor import (
+    LexborHTMLParser as _SelectolaxParser,
+)
+from selectolax.lexbor import (
+    SelectolaxError,
+)
 
 from mahavishnu.mcp.crow.client import get_http_client
 from mahavishnu.mcp.crow.path_security import validate_url
@@ -66,6 +72,33 @@ _WS_RE = re.compile(r"[ \t\f\v]+")
 _NL_RE = re.compile(r"\n{2,}")
 
 
+#: What constructing the selectolax parser can raise: a malformed or
+#: oversized document (``SelectolaxError``/``ValueError``), a non-str/bytes
+#: input (``TypeError``), or an internal NULL document (``RuntimeError``).
+_SELECTOLAX_ERRORS: tuple[type[Exception], ...] = (
+    SelectolaxError,
+    TypeError,
+    ValueError,
+    RuntimeError,
+)
+
+#: What the stdlib ``HTMLParser`` fallback can raise on pathological HTML:
+#: its own internal invariant assertions (``AssertionError``) and a
+#: non-string input (``TypeError``).
+_HTML_PARSER_ERRORS: tuple[type[Exception], ...] = (AssertionError, TypeError)
+
+#: What the HTTP fetch can raise: any transport, status or decode failure
+#: (``httpx2.HTTPError``), a malformed URL (``httpx2.InvalidURL``), raw
+#: socket I/O (``OSError``), or a closed client / stream protocol failure
+#: (``RuntimeError``; ``httpx2.StreamError`` is a ``RuntimeError``).
+_FETCH_ERRORS: tuple[type[Exception], ...] = (
+    httpx2.HTTPError,
+    httpx2.InvalidURL,
+    OSError,
+    RuntimeError,
+)
+
+
 def _trafilatura_extract(html: str) -> str:
     """Primary extraction via trafilatura. Returns visible article text
     or an empty string if trafilatura finds no main content.
@@ -81,7 +114,7 @@ def _selectolax_extract(html: str, selector: str) -> str:
     """
     try:
         tree = _SelectolaxParser(html)
-    except Exception:  # Utility — any HTML parse failure degrades to "no matches", letting the next extraction tier try  # MCP tool error handler — broad catch is the documented contract  # noqa: BLE001, RUF100
+    except _SELECTOLAX_ERRORS:  # parser rejected the HTML
         return ""
     matches = tree.css(selector)
     if not matches:
@@ -170,7 +203,7 @@ def _stdlib_fallback(html: str) -> str:
     try:
         parser.feed(html)
         parser.close()
-    except Exception:  # Utility — stdlib fallback degrades to a stripped raw string on pathological HTML instead of raising  # MCP tool error handler — broad catch is the documented contract  # noqa: BLE001, RUF100
+    except _HTML_PARSER_ERRORS:  # fall back to stripped raw HTML
         return re.sub(r"<[^>]+>", "", html)
     text = "".join(parser._chunks)
     text = _WS_RE.sub(" ", text)
@@ -245,7 +278,7 @@ async def web_extract(
     t0 = time.perf_counter()
     try:
         resp = await client.get(url, headers={"Accept": "text/html,*/*"})
-    except Exception as exc:  # MCP tool error handler — HTTP fetch failures are surfaced as a structured ExtractResult with the captured error  # MCP tool error handler — broad catch is the documented contract  # noqa: BLE001, RUF100
+    except _FETCH_ERRORS as exc:  # surfaced as a structured ExtractResult
         return ExtractResult(
             url=url,
             content="",

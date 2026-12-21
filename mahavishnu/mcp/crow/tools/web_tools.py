@@ -27,6 +27,8 @@ import time
 from typing import TYPE_CHECKING, Any, TypedDict
 from urllib.parse import urljoin
 
+import httpx2
+
 from mahavishnu.mcp.crow.client import get_http_client
 from mahavishnu.mcp.crow.path_security import validate_url
 
@@ -97,15 +99,32 @@ _WS_RE = re.compile(r"[ \t\f\v]+")
 _NL_RE = re.compile(r"\n{2,}")
 
 
+#: What the stdlib ``HTMLParser`` text extraction can raise on pathological
+#: HTML: its own internal invariant assertions (``AssertionError``) and a
+#: non-string input (``TypeError``).
+_HTML_PARSER_ERRORS: tuple[type[Exception], ...] = (AssertionError, TypeError)
+
+#: What :func:`web_fetch` can raise for one URL: URL validation and
+#: redirect resolution failures (``ValueError``/``TypeError``; SSRF
+#: ``PermissionError`` is an ``OSError``), HTTP transport, status or decode
+#: errors (``httpx2.HTTPError``/``httpx2.InvalidURL``/``OSError``), and a
+#: redirect chain over the limit or a closed client (``RuntimeError``).
+_FETCH_ERRORS: tuple[type[Exception], ...] = (
+    httpx2.HTTPError,
+    httpx2.InvalidURL,
+    OSError,
+    RuntimeError,
+    TypeError,
+    ValueError,
+)
+
+
 def _extract_text(html: str) -> str:
     parser = _TextExtractor()
     try:
         parser.feed(html)
         parser.close()
-    except (
-        Exception  # noqa: BLE001, RUF100
-    ):
-        # Best-effort: fall back to a stripped raw string.
+    except _HTML_PARSER_ERRORS:  # fall back to a stripped raw string
         return re.sub(r"<[^>]+>", "", html)
     text = "".join(parser._chunks)
     text = _WS_RE.sub(" ", text)
@@ -213,7 +232,7 @@ async def web_fetch_batch(
                     error=None,
                     duration_ms=result["duration_ms"],
                 )
-            except Exception as exc:  # MCP tool error handler — broad catch is the documented contract  # noqa: BLE001, RUF100
+            except _FETCH_ERRORS as exc:  # per-URL failure captured in-band
                 return BatchItem(
                     url=u,
                     final_url=None,

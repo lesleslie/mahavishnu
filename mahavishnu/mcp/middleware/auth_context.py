@@ -53,6 +53,7 @@ from typing import TYPE_CHECKING, Any
 # re-export lets us swap the pinned FastMCP version in one place.
 from mcp_common.fastmcp import Middleware
 
+from mahavishnu.core.errors import AuthenticationError
 from mahavishnu.mcp.auth import USER_ID_STATE_KEY, extract_auth_from_request
 from mahavishnu.mcp.fleet_auth import (
     FLEET_CREDENTIAL_STATE_KEY,
@@ -93,6 +94,16 @@ logger = logging.getLogger(__name__)
 # middleware and :func:`mahavishnu.mcp.auth.resolved_user_id` cannot
 # drift apart on the key name.
 __all__ = ["USER_ID_STATE_KEY", "AuthContextMiddleware"]
+
+#: What :func:`extract_auth_from_request` can raise: no identity in the
+#: arguments (``AuthenticationError``), or a non-string credential value
+#: (``AttributeError`` for an int-like value, ``TypeError`` for bytes whose
+#: ``startswith`` argument is a ``str``).
+_AUTH_EXTRACT_ERRORS: tuple[type[Exception], ...] = (
+    AuthenticationError,
+    AttributeError,
+    TypeError,
+)
 
 
 class AuthContextMiddleware(Middleware):
@@ -213,7 +224,7 @@ class AuthContextMiddleware(Middleware):
             try:
                 extracted = await extract_auth_from_request(request_dict)
                 user_id = extracted["user_id"]
-            except Exception:  # MCP tool error handler — broad catch is the documented contract  # noqa: BLE001, RUF100
+            except _AUTH_EXTRACT_ERRORS:  # no identity extracted
                 user_id = None
 
             if self._mode == MODE_VERIFIED and verified_principal is not None:

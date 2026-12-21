@@ -385,6 +385,60 @@ class TestAuthContextMiddleware:
 
         assert result == {"status": "next-ok"}
 
+    @pytest.mark.asyncio
+    async def test_middleware_swallows_non_string_credential(self) -> None:
+        """A non-string header value (AttributeError) extracts no identity."""
+        fake_ctx = _FakeContext()
+        call_context = _build_call_context(
+            arguments={"headers": {"Authorization": 123}},
+            fastmcp_context=fake_ctx,
+        )
+
+        middleware = AuthContextMiddleware()
+        result = await middleware.on_call_tool(
+            call_context, call_next=_next_call_returns
+        )
+
+        assert result == {"status": "next-ok"}
+        assert await fake_ctx.get_state(USER_ID_STATE_KEY) is None
+
+    @pytest.mark.asyncio
+    async def test_middleware_swallows_bytes_credential(self) -> None:
+        """A bytes header value (TypeError) extracts no identity."""
+        fake_ctx = _FakeContext()
+        call_context = _build_call_context(
+            arguments={"headers": {"Authorization": b"Bearer xyz"}},
+            fastmcp_context=fake_ctx,
+        )
+
+        middleware = AuthContextMiddleware()
+        result = await middleware.on_call_tool(
+            call_context, call_next=_next_call_returns
+        )
+
+        assert result == {"status": "next-ok"}
+        assert await fake_ctx.get_state(USER_ID_STATE_KEY) is None
+
+    @pytest.mark.asyncio
+    async def test_middleware_propagates_unexpected_extraction_error(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """An error outside the extraction tuple is not swallowed."""
+        from mahavishnu.mcp.middleware import auth_context as ac
+
+        async def _boom(_request: dict[str, Any]) -> dict[str, Any]:
+            raise KeyError("bug")
+
+        monkeypatch.setattr(ac, "extract_auth_from_request", _boom)
+        call_context = _build_call_context(
+            arguments={"headers": {"Authorization": "Bearer xyz"}},
+            fastmcp_context=_FakeContext(),
+        )
+
+        middleware = AuthContextMiddleware()
+        with pytest.raises(KeyError):
+            await middleware.on_call_tool(call_context, call_next=_next_call_returns)
+
     def test_user_id_state_key_is_namespaced(self) -> None:
         """The Context-state key is namespaced to avoid collisions with other middleware."""
         assert USER_ID_STATE_KEY == "mahavishnu.user_id"

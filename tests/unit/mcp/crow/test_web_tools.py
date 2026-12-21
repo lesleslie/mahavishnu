@@ -19,7 +19,6 @@ from mahavishnu.mcp.crow.tools.web_tools import web_fetch, web_fetch_batch
 from tests.unit.mcp.crow._http_mock import _mock_http_client
 from tests.unit.mcp.crow.conftest import mock_settings
 
-
 # ---- happy path -------------------------------------------------------------
 
 
@@ -307,6 +306,10 @@ async def test_web_fetch_redirect_to_suspicious_scheme_blocked(tmp_path):
 @pytest.mark.unit
 async def test_web_fetch_batch_partial_failure(tmp_path):
     """One URL fails, the other succeeds — partial result, no raise."""
+
+    def _fail(_request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("connection refused")
+
     original_getaddrinfo = _socket.getaddrinfo
     _socket.getaddrinfo = lambda *_a, **_k: [
         (None, None, None, None, ("93.184.216.34", 0))
@@ -314,6 +317,7 @@ async def test_web_fetch_batch_partial_failure(tmp_path):
     try:
         async with _mock_http_client(
             {
+                "https://bad.example.com": _fail,
                 "https://good.example.com": httpx.Response(
                     200,
                     text="<html><body>ok</body></html>",
@@ -358,3 +362,52 @@ async def test_web_fetch_reports_duration(tmp_path):
             "https://e.example/", mock_settings(tmp_path), raw=True
         )
     assert result["duration_ms"] >= 0
+
+
+@pytest.mark.unit
+async def test_web_fetch_batch_captures_url_validation_error(tmp_path):
+    """A validation failure is captured in-band like a fetch failure."""
+    results = await web_fetch_batch(
+        ["file:///etc/passwd"], mock_settings(tmp_path), raw=True
+    )
+    assert results[0]["error"] is not None
+    assert "Only http" in results[0]["error"]
+
+
+@pytest.mark.unit
+async def test_web_fetch_batch_propagates_an_unexpected_error(tmp_path, monkeypatch):
+    """An error outside the fetch tuple is not swallowed by the batch."""
+
+    async def _boom(*_args, **_kwargs):
+        raise KeyError("unexpected")
+
+    monkeypatch.setattr("mahavishnu.mcp.crow.tools.web_tools.web_fetch", _boom)
+    with pytest.raises(KeyError):
+        await web_fetch_batch(["https://e.example/"], mock_settings(tmp_path), raw=True)
+
+
+@pytest.mark.unit
+def test_extract_text_falls_back_when_parser_raises(monkeypatch):
+    """A pathological-HTML parser failure still yields stripped text."""
+    from mahavishnu.mcp.crow.tools import web_tools
+
+    class _BoomParser:
+        def feed(self, _html: str) -> None:
+            raise AssertionError("pathological html")
+
+    monkeypatch.setattr(web_tools, "_TextExtractor", _BoomParser)
+    assert web_tools._extract_text("<p>hi</p>") == "hi"
+
+
+@pytest.mark.unit
+def test_extract_text_propagates_unexpected_parser_error(monkeypatch):
+    """An error outside the parser tuple is not swallowed."""
+    from mahavishnu.mcp.crow.tools import web_tools
+
+    class _BoomParser:
+        def feed(self, _html: str) -> None:
+            raise KeyError("bug")
+
+    monkeypatch.setattr(web_tools, "_TextExtractor", _BoomParser)
+    with pytest.raises(KeyError):
+        web_tools._extract_text("<p>hi</p>")

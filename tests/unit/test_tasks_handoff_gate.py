@@ -133,8 +133,8 @@ def test_the_gate_is_false_when_the_installed_session_buddy_is_drifted() -> None
 @pytest.mark.unit
 @pytest.mark.parametrize(
     "exc_type",
-    [RuntimeError, ValueError],
-    ids=["runtime-error", "value-error"],
+    [RuntimeError, ValueError, ZeroDivisionError, NameError],
+    ids=["runtime-error", "value-error", "zero-division", "name-error"],
 )
 def test_the_gate_never_raises_when_the_session_buddy_import_fails(
     monkeypatch: pytest.MonkeyPatch,

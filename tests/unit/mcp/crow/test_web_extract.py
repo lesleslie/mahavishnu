@@ -191,3 +191,81 @@ async def test_web_extract_batch_returns_list(tmp_path):
     assert len(results) == 2
     assert "A" in results[0]["content"]
     assert "B" in results[1]["content"]
+
+
+# ---- narrowed fetch/extract boundaries --------------------------------------
+
+
+@pytest.mark.unit
+async def test_web_extract_returns_error_on_invalid_url(tmp_path):
+    def fail_handler(_request: httpx.Request) -> httpx.Response:
+        raise httpx.InvalidURL("bad url")
+
+    async with _mock_http_client(
+        {"https://e.example/": fail_handler}, target_module=_TARGET
+    ):
+        result = await web_extract("https://e.example/", mock_settings(tmp_path))
+    assert result["error"] is not None
+    assert result["content"] == ""
+
+
+@pytest.mark.unit
+async def test_web_extract_propagates_unexpected_fetch_error(tmp_path):
+    def fail_handler(_request: httpx.Request) -> httpx.Response:
+        raise KeyError("unexpected")
+
+    async with _mock_http_client(
+        {"https://e.example/": fail_handler}, target_module=_TARGET
+    ):
+        with pytest.raises(KeyError):
+            await web_extract("https://e.example/", mock_settings(tmp_path))
+
+
+@pytest.mark.unit
+def test_stdlib_fallback_returns_stripped_html_when_parser_raises(monkeypatch):
+    from mahavishnu.mcp.crow.tools import web_extract as we
+
+    class _BoomParser:
+        def feed(self, _html: str) -> None:
+            raise AssertionError("pathological html")
+
+    monkeypatch.setattr(we, "_ArticleExtractor", _BoomParser)
+    assert we._stdlib_fallback("<p>hi</p>") == "hi"
+
+
+@pytest.mark.unit
+def test_selectolax_extract_returns_empty_when_parser_raises(monkeypatch):
+    from selectolax.lexbor import SelectolaxError
+
+    from mahavishnu.mcp.crow.tools import web_extract as we
+
+    def _boom(_html: str):
+        raise SelectolaxError("cannot parse")
+
+    monkeypatch.setattr(we, "_SelectolaxParser", _boom)
+    assert we._selectolax_extract("<p>hi</p>", "p") == ""
+
+
+@pytest.mark.unit
+def test_stdlib_fallback_propagates_unexpected_parser_error(monkeypatch):
+    from mahavishnu.mcp.crow.tools import web_extract as we
+
+    class _BoomParser:
+        def feed(self, _html: str) -> None:
+            raise KeyError("bug")
+
+    monkeypatch.setattr(we, "_ArticleExtractor", _BoomParser)
+    with pytest.raises(KeyError):
+        we._stdlib_fallback("<p>hi</p>")
+
+
+@pytest.mark.unit
+def test_selectolax_extract_propagates_unexpected_parser_error(monkeypatch):
+    from mahavishnu.mcp.crow.tools import web_extract as we
+
+    def _boom(_html: str):
+        raise KeyError("bug")
+
+    monkeypatch.setattr(we, "_SelectolaxParser", _boom)
+    with pytest.raises(KeyError):
+        we._selectolax_extract("<p>hi</p>", "p")

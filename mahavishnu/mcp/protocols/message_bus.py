@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 from dataclasses import dataclass
 from enum import Enum
+import inspect
 import logging
 import time
 from typing import TYPE_CHECKING, Any
@@ -15,6 +16,22 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
 logger = logging.getLogger(__name__)
+
+#: What ``asyncio.create_task`` can raise while dispatching one subscriber:
+#: no running event loop (``RuntimeError``) or a handler call that returns a
+#: non-coroutine object despite passing the async-callable check
+#: (``TypeError``). Non-async callables are skipped before dispatch.
+_SUBSCRIBER_DISPATCH_ERRORS: tuple[type[Exception], ...] = (
+    TypeError,
+    RuntimeError,
+)
+
+
+def _is_async_callable(subscriber: Any) -> bool:
+    """Return True when calling ``subscriber`` returns a coroutine."""
+    if inspect.iscoroutinefunction(subscriber):
+        return True
+    return inspect.iscoroutinefunction(type(subscriber).__call__)
 
 
 class MessageType(Enum):
@@ -164,10 +181,15 @@ class MessageBus:
 
         # Deliver to subscribers
         for subscriber in self._subscribers.get(msg_type, []):
+            if not _is_async_callable(subscriber):
+                logger.error(
+                    f"Subscriber error: {subscriber!r} is not an async function"
+                )
+                continue
             try:
                 # Run subscriber asynchronously
                 asyncio.create_task(subscriber(msg))
-            except Exception as e:  # message bus — per-subscriber failure must not block other subscribers  # MCP tool error handler — broad catch is the documented contract  # noqa: BLE001, RUF100
+            except _SUBSCRIBER_DISPATCH_ERRORS as e:  # dispatch failed
                 logger.error(f"Subscriber error: {e}")
 
     async def _publish_canonical_event(self, msg: Message) -> None:
@@ -199,7 +221,9 @@ class MessageBus:
 
         Args:
             msg_type: Type of message to subscribe to
-            handler: Async callback function that takes Message as parameter
+            handler: Async callback function that takes Message as parameter.
+                A non-async handler is logged and skipped at publish time so
+                its failure cannot block later subscribers.
 
         Example:
             ```python

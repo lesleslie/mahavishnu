@@ -11,8 +11,8 @@ Owning plan:
 ## Baseline
 
 - Scope: `mahavishnu/` (Python files).
-- `# noqa: BLE001` directives: **299** across 103 files (251 with `, RUF100`; 48 plain).
-- Directive lines: 247 on the `except` line, 52 on continuation lines of multi-line `except` tuples.
+- `# noqa: BLE001` directives: **289** across 98 files (241 with `, RUF100`; 48 plain).
+- Directive lines: 238 on the `except` line, 51 on continuation lines of multi-line `except` tuples.
 - The plan's historical figures (753, 720, 637, 83) are stale.
 
 ## Method
@@ -48,9 +48,9 @@ it is quoted in the Notes column.
 
 ## Summary
 
-- Total sites: 299
+- Total sites: 289
 - Keep: 197
-- Refactor: 102
+- Refactor: 92
 - Delete: 0
 
 ## Triage sheet
@@ -195,14 +195,6 @@ it is quoted in the Notes column.
 | `mahavishnu/factories.py` | 212 | Refactor | narrow: catch the typed errors of importlib.import_module, factory; propagate the rest | fn=`_resolve_bridge_from_env`; handler=return; rationale: opt-in factory hook — invalid env var implies no bridge configured |
 | `mahavishnu/jot/drain.py` | 744 | Keep | background_task | fn=`_background_reconciler_loop`; handler=log+continue; rationale: no in-tree rationale |
 | `mahavishnu/jot/drain.py` | 755 | Keep | background_task | fn=`_background_reconciler_loop`; handler=log; rationale: no in-tree rationale |
-| `mahavishnu/mcp/crow/raw_jsonrpc.py` | 190 | Refactor | narrow: catch the typed errors of msg.get, self.\_pending.pop; propagate the rest | fn=`_read_loop`; handler=log; rationale: MCP substrate reader loop — broad catch to log loop crash without teardown (CancelledError re-raised above) |
-| `mahavishnu/mcp/crow/raw_jsonrpc.py` | 266 | Refactor | narrow: catch the typed errors of asyncio.shield; propagate the rest | fn=`aclose`; handler=log; rationale: crow-mcp reader shutdown — broad catch ensures pending cleanup runs on cancellation |
-| `mahavishnu/mcp/crow/raw_jsonrpc.py` | 277 | Refactor | narrow: catch the typed errors of proc.stdin.close; propagate the rest | fn=`aclose`; handler=log; rationale: best-effort subprocess teardown — broad catch so stdin close failure doesn't prevent SIGKILL reap below |
-| `mahavishnu/mcp/crow/tools/web_extract.py` | 84 | Refactor | narrow: catch the typed errors of \_SelectolaxParser; propagate the rest | fn=`_selectolax_extract`; handler=return; rationale: Utility — any HTML parse failure degrades to "no matches", letting the next extraction tier try |
-| `mahavishnu/mcp/crow/tools/web_extract.py` | 173 | Refactor | narrow: catch the typed errors of parser.feed, parser.close; propagate the rest | fn=`_stdlib_fallback`; handler=return; rationale: Utility — stdlib fallback degrades to a stripped raw string on pathological HTML instead of raising |
-| `mahavishnu/mcp/crow/tools/web_extract.py` | 248 | Refactor | narrow: catch the typed errors of client.get; propagate the rest | fn=`web_extract`; handler=return; rationale: MCP tool error handler — HTTP fetch failures are surfaced as a structured ExtractResult with the captured error |
-| `mahavishnu/mcp/crow/tools/web_tools.py` | 106 | Refactor | narrow: catch the typed errors of parser.feed, parser.close; propagate the rest | fn=`_extract_text`; handler=return; rationale: Best-effort: fall back to a stripped raw string. |
-| `mahavishnu/mcp/crow/tools/web_tools.py` | 216 | Refactor | narrow: catch the typed errors of web_fetch, BatchItem; propagate the rest | fn=`fetch_one`; handler=return; rationale: no in-tree rationale |
 | `mahavishnu/mcp/lifecycle.py` | 120 | Keep | background_task | fn=`start_change_point_tick_loop`; handler=log; rationale: background task init — keep server alive on any failure |
 | `mahavishnu/mcp/lifecycle.py` | 182 | Refactor | narrow: catch the typed errors of init_eval_feed_state; propagate the rest | fn=`_lifespan`; handler=log; rationale: background_task: eval feed init is pure in-memory with no typed raises; degrade /health instead of aborting startup |
 | `mahavishnu/mcp/lifecycle.py` | 217 | Keep | background_task | fn=`_lifespan`; handler=log; rationale: background task init — keep server alive on any failure |
@@ -210,8 +202,6 @@ it is quoted in the Notes column.
 | `mahavishnu/mcp/lifecycle.py` | 315 | Refactor | keep the broad catch: documented behavior, no narrow exception set derivable from this body | fn=`_lifespan`; handler=log; rationale: background_task: teardown awaits the plan-index init task; any escaped failure is logged so shutdown continues |
 | `mahavishnu/mcp/lifecycle.py` | 334 | Refactor | narrow: catch the typed errors of reset_signer_feed_state; propagate the rest | fn=`_lifespan`; handler=log; rationale: background_task: teardown resets a pure in-memory singleton (no typed raises); log rather than abort shutdown |
 | `mahavishnu/mcp/lifecycle.py` | 466 | Refactor | keep the broad catch: documented behavior, no narrow exception set derivable from this body | fn=`stop_server`; handler=log; rationale: background_task: teardown awaits an arbitrary sweeper task; any failure is logged so shutdown continues |
-| `mahavishnu/mcp/middleware/auth_context.py` | 216 | Refactor | narrow: catch the typed errors of extract_auth_from_request; propagate the rest | fn=`on_call_tool`; handler=assign; rationale: no in-tree rationale |
-| `mahavishnu/mcp/protocols/message_bus.py` | 170 | Refactor | narrow: catch the typed errors of asyncio.create_task, subscriber; propagate the rest | fn=`publish`; handler=log; rationale: message bus — per-subscriber failure must not block other subscribers |
 | `mahavishnu/mcp/server_core.py` | 511 | Keep | mcp_tool_handler | fn=`mahavishnu_list_repos`; handler=return; rationale: mcp_tool_handler: registry read failures are returned as an error payload |
 | `mahavishnu/mcp/server_core.py` | 739 | Keep | mcp_tool_handler | fn=`mahavishnu_trigger_workflow`; handler=assign+with+return; rationale: mcp_tool_handler: dispatch failures are returned as an error payload Create a workflow ID for the error case. The suffix is the BOUNDED routing type, for the same reason as the timeout branch's. |
 | `mahavishnu/mcp/server_core.py` | 821 | Keep | mcp_tool_handler | fn=`mahavishnu_get_workflow_status`; handler=return; rationale: mcp_tool_handler: state lookup failures are returned as an error payload |

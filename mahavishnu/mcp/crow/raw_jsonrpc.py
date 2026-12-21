@@ -43,6 +43,17 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
+#: What the reader loop can raise while routing a frame: a pipe read error
+#: or an over-limit line (``OSError``/``ValueError``), a non-object JSON
+#: frame (``AttributeError`` on ``msg.get``/``err.get``), or an unhashable
+#: request id (``TypeError`` from the pending-futures lookup).
+_READ_LOOP_ERRORS: tuple[type[Exception], ...] = (
+    OSError,
+    ValueError,
+    AttributeError,
+    TypeError,
+)
+
 
 @dataclass
 class _RawJsonRpcError(Exception):
@@ -187,7 +198,7 @@ class _RawJsonRpcClient:
                     fut.set_result(msg)
         except asyncio.CancelledError:
             raise
-        except Exception as exc:  # MCP substrate reader loop — broad catch to log loop crash without teardown (CancelledError re-raised above)  # MCP tool error handler — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _READ_LOOP_ERRORS as exc:  # malformed frame or pipe read failure
             logger.warning("crow-mcp reader loop crashed: %s", exc)
 
     async def _round_trip(
@@ -263,7 +274,7 @@ class _RawJsonRpcClient:
             self._reader_task.cancel()
             try:
                 await asyncio.wait_for(asyncio.shield(self._reader_task), timeout=2.0)
-            except BaseException as exc:  # crow-mcp reader shutdown — broad catch ensures pending cleanup runs on cancellation  # MCP tool error handler — broad catch is the documented contract  # noqa: BLE001, RUF100
+            except (asyncio.CancelledError, TimeoutError) as exc:  # timeout/cancel
                 logger.debug("crow-mcp reader shutdown skipped: %s", exc)
         # Fail any still-pending futures.
         for fut in self._pending.values():
@@ -274,7 +285,7 @@ class _RawJsonRpcClient:
         if proc.stdin is not None:
             try:
                 proc.stdin.close()
-            except Exception as exc:  # best-effort subprocess teardown — broad catch so stdin close failure doesn't prevent SIGKILL reap below  # MCP tool error handler — broad catch is the documented contract  # noqa: BLE001, RUF100
+            except (OSError, RuntimeError) as exc:  # stdin close failed
                 logger.debug("subprocess stdin close failed: %s", exc)
         # SIGKILL + reap.
         if proc.returncode is None:
