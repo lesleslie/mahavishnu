@@ -261,3 +261,114 @@ def test_live_sheet_covers_every_directive_and_is_current() -> None:
     # count is tied to the live sites instead.
     site_rows = [line for line in doc.splitlines() if line.startswith("| `mahavishnu/")]
     assert len(site_rows) == len(sites)
+
+
+def test_explicit_background_task_prefix_outranks_best_effort_heuristic(
+    tmp_path: Path,
+) -> None:
+    generator = _load_generator()
+    _write(
+        tmp_path,
+        "mahavishnu/core/app.py",
+        "from __future__ import annotations\n"
+        "\n"
+        "async def stop_task() -> None:\n"
+        "    try:\n"
+        "        await pending()\n"
+        "    except Exception as exc:  # noqa: BLE001, RUF100  "
+        "# background_task: teardown awaits a task; failure is logged so "
+        "shutdown continues\n"
+        "        log(exc)\n",
+    )
+
+    sites = generator.collect_sites(tmp_path / "mahavishnu")
+
+    assert generator.classify(sites[0]) == ("Keep", "background_task")
+
+
+def test_explicit_health_probe_prefix_is_kept(tmp_path: Path) -> None:
+    generator = _load_generator()
+    _write(
+        tmp_path,
+        "mahavishnu/websocket/server.py",
+        "from __future__ import annotations\n"
+        "\n"
+        "def _get_pool_status() -> dict[str, object]:\n"
+        "    try:\n"
+        "        return query()\n"
+        "    except Exception as exc:  # noqa: BLE001, RUF100  "
+        "# health_probe: cleanup path returns structured error envelope\n"
+        "        return {}\n",
+    )
+
+    sites = generator.collect_sites(tmp_path / "mahavishnu")
+
+    assert generator.classify(sites[0]) == ("Keep", "health_probe")
+
+
+def test_contract_prefix_needs_a_colon_and_a_reason(tmp_path: Path) -> None:
+    generator = _load_generator()
+    _write(
+        tmp_path,
+        "mahavishnu/core/example.py",
+        "from __future__ import annotations\n"
+        "\n"
+        "def no_colon() -> None:\n"
+        "    try:\n"
+        "        work()\n"
+        "    except Exception:  # noqa: BLE001  # background_task\n"
+        "        log()\n"
+        "\n"
+        "def empty_reason() -> None:\n"
+        "    try:\n"
+        "        work()\n"
+        "    except Exception:  # noqa: BLE001  # background_task:\n"
+        "        log()\n"
+        "\n"
+        "def unknown_name() -> None:\n"
+        "    try:\n"
+        "        work()\n"
+        "    except Exception:  # noqa: BLE001  # retention_policy: keep it\n"
+        "        log()\n"
+        "\n"
+        "def mixed_case() -> None:\n"
+        "    try:\n"
+        "        work()\n"
+        "    except Exception:  # noqa: BLE001  # Background_Task: mixed case\n"
+        "        log()\n"
+        "\n"
+        "def space_before_colon() -> None:\n"
+        "    try:\n"
+        "        work()\n"
+        "    except Exception:  # noqa: BLE001  # background_task : keep it\n"
+        "        log()\n",
+    )
+
+    by_function = {
+        site.function: generator.classify(site)
+        for site in generator.collect_sites(tmp_path / "mahavishnu")
+    }
+
+    triage = {name: result[0] for name, result in by_function.items()}
+
+    assert triage == {
+        "no_colon": "Refactor",
+        "empty_reason": "Refactor",
+        "unknown_name": "Refactor",
+        "mixed_case": "Keep",
+        "space_before_colon": "Refactor",
+    }
+    assert by_function["mixed_case"] == ("Keep", "background_task")
+
+
+def test_live_refactor_rows_do_not_open_with_a_contract_prefix() -> None:
+    generator = _load_generator()
+    sites = generator.collect_sites(REPO_ROOT / "mahavishnu")
+    offenders = [
+        (site.file, site.line)
+        for site in sites
+        if generator.classify(site)[0] == "Refactor"
+        and generator._explicit_contract(site) is not None
+    ]
+
+    assert offenders == []

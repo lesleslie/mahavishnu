@@ -20,7 +20,11 @@ Keep — the handler sits at one of the plan's five top-level boundaries:
 ``@server.tool()`` handler in ``mcp/server_core.py``),
 ``tui_handler`` (a handler module in ``tui/``), ``health_probe`` (health
 check / production-readiness isolation), ``background_task`` (a handler
-inside a loop body, or documented background work).
+inside a loop body, or documented background work). A rationale that opens
+with one of those five names followed by a colon and a reason, e.g.
+``# background_task: <why>``, records the contract explicitly and classifies
+the site Keep even where the best-effort / teardown keyword heuristic would
+otherwise exclude it.
 
 Refactor — everything else. The proposed replacement comes from the try
 body:
@@ -652,7 +656,31 @@ def _is_best_effort(site: Site) -> bool:
     )
 
 
+def _explicit_contract(site: Site) -> str | None:
+    """Return the contract a rationale opens with explicitly, if any.
+
+    The Phase-3 justification hook accepts one of the five Phase-1 contract
+    names anywhere in the noqa tail. This generator requires the stricter
+    explicit prefix ``<contract>: <reason>`` at the start of the rationale
+    (the convention used on kept-broad lines). That prefix is the author's
+    recorded contract and outranks the keyword heuristic in
+    ``_is_best_effort``, which otherwise keeps teardown and shutdown sites
+    in Refactor. ``site.rationale`` folds an immediately preceding comment
+    into the text, so a preceding comment line that opens with the prefix
+    also counts — the rule trusts that recorded contract.
+    """
+    lowered = site.rationale.strip().lower()
+    for name in KEEP_CONTRACTS:
+        prefix = f"{name}:"
+        if lowered.startswith(prefix) and lowered[len(prefix) :].strip():
+            return name
+    return None
+
+
 def _keep_contract(site: Site) -> str | None:
+    explicit = _explicit_contract(site)
+    if explicit is not None:
+        return explicit
     if _is_best_effort(site):
         return None
     if site.file == "mahavishnu/_main_cli.py":
@@ -843,7 +871,9 @@ def render(sites: list[Site]) -> str:
         "",
         "- **Keep** — the handler sits at a top-level boundary where catching any",
         "  error is the documented contract. A handler documented as best-effort,",
-        "  cleanup, teardown or an internal fallback is never Keep:",
+        "  cleanup, teardown or an internal fallback is never Keep unless its",
+        "  rationale opens with an explicit contract name and reason",
+        "  (`<contract>: <why>`), which records the contract and classifies Keep:",
     ]
     for name, description in KEEP_CONTRACTS.items():
         lines.append(f"  - `{name}` — {description}; {keep_counts.get(name, 0)} sites")

@@ -1125,11 +1125,14 @@ ______________________________________________________________________
 Confirm `mcp-common 0.38.0` is resolvable/published; tokens exist for all four components (files 0600); remove any stale `ONEIRIC_MCP_TOKEN*` and `ONEIRIC_AUTH_*` env vars from the four launchd plists/shell/secrets.env; confirm all components and Oneiric run as the same OS user; verify the launchd label with `launchctl list | grep oneiric`; record each component's literal `runtime-push` log line. Audit downstream consumers for strict Oneiric `/health` parsing (`rg -n "StatusValue|ReasonCode|warming_up|\[\"healthy\"\]"` in repos that actually parse `/health`; fix tolerance if found) and confirm `skills_signer` and probes (launchd wrapper accepts any HTTP status; 503-before-first-report window is expected).
 
 Back up **first**:
+
 ```bash
 cp ~/.config/oneiric/local.yaml ~/.config/oneiric/local.yaml.bak
 [ -f ~/.oneiric/adapter_registry.json ] && cp ~/.oneiric/adapter_registry.json ~/.oneiric/adapter_registry.json.bak
 ```
+
 Then replace the `auth:` block in `~/.config/oneiric/local.yaml` **wholesale** (no leftover `providers.jwt`/`auth.jwt_secret`; provider block has only `type`/`tokens_file`, which Task 5 validates strictly):
+
 ```yaml
 auth:
   enabled: true
@@ -1141,6 +1144,7 @@ auth:
       type: local_token
       tokens_file: ~/.oneiric/auth/tokens.json
 ```
+
 Print the loaded block to verify before restarting. Do not restart Oneiric until this migration and backup are complete.
 
 - [ ] **Step 2: Restart Oneiric and verify its health/registry shape**

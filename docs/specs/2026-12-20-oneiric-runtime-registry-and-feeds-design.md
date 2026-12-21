@@ -417,8 +417,7 @@ A new provider in `mcp_common/auth/providers/local_token.py`:
     (trimming whitespace; real metadata uses `module: Class` with a space
     and must normalize to `module.Class`; callable →
     `module.qualname`), `capabilities=list(capabilities)`, and
-    `metadata={description, owner, requires_secrets, category=category,
-    settings_model=settings_model_path(settings_model)}` with
+    `metadata={description, owner, requires_secrets, category=category, settings_model=settings_model_path(settings_model)}` with
     `settings_model` dotted and no callable/class objects (JSON primitives
     only). `list_adapters_async(category=...)` must find seeded builtins.
   - upsert only: never delete non-builtin entries; preserves `config`,
@@ -489,8 +488,7 @@ A new provider in `mcp_common/auth/providers/local_token.py`:
     never-written bucket look cycled or populated. Only the corresponding
     `oneiric_write_*` tools update feed state.
   - In Oneiric's `/health` aggregation, exclude any of these three feeds
-    that are never written (`cycles_total == 0 and
-    last_updated_timestamp is None`; `_record_feed_error` bumps
+    that are never written (`cycles_total == 0 and last_updated_timestamp is None`; `_record_feed_error` bumps
     `cycles_total`) from the aggregate status calculation and
     report its checks entry with the full `FeedSnapshot` field set and
     local values: `status: "idle"`, `healthy: false`,

@@ -22,12 +22,14 @@ or **Delete**.
 
 - **Keep** — the handler sits at a top-level boundary where catching any
   error is the documented contract. A handler documented as best-effort,
-  cleanup, teardown or an internal fallback is never Keep:
+  cleanup, teardown or an internal fallback is never Keep unless its
+  rationale opens with an explicit contract name and reason
+  (`<contract>: <why>`), which records the contract and classifies Keep:
   - `cli_top_level` — CLI command boundary in `_main_cli.py` or `cli/`; 48 sites
   - `mcp_tool_handler` — public MCP tool function in `mcp/tools/` or `@server.tool()` handler in `mcp/server_core.py`; 76 sites
   - `tui_handler` — TUI handler module in `tui/`; 17 sites
-  - `health_probe` — health check / production-readiness isolation; 39 sites
-  - `background_task` — handler inside a loop body or documented background task; 18 sites
+  - `health_probe` — health check / production-readiness isolation; 40 sites
+  - `background_task` — handler inside a loop body or documented background task; 25 sites
 - **Refactor** — every other site. The proposed replacement is derived
   from the try body: a repository boundary re-raising `RepositoryError`
   narrows to the driver errors; an import-only body becomes
@@ -49,8 +51,8 @@ it is quoted in the Notes column.
 ## Summary
 
 - Total sites: 212
-- Keep: 198
-- Refactor: 14
+- Keep: 206
+- Refactor: 6
 - Delete: 0
 
 ## Triage sheet
@@ -107,8 +109,8 @@ it is quoted in the Notes column.
 | `mahavishnu/cli/team_cli.py` | 407 | Keep | cli_top_level | fn=`_create`; handler=log+raise; rationale: no in-tree rationale |
 | `mahavishnu/cli/team_cli.py` | 454 | Keep | cli_top_level | fn=`_parse`; handler=log+raise; rationale: no in-tree rationale |
 | `mahavishnu/cli/worktree_cli.py` | 437 | Keep | cli_top_level | fn=`_scan_prune_candidates`; handler=if+log; rationale: no in-tree rationale |
-| `mahavishnu/core/app.py` | 605 | Refactor | keep the broad catch: documented behavior, no narrow exception set derivable from this body | fn=`stop_budget_watchdog`; handler=log; rationale: background_task: shutdown drain re-raises any in-flight task failure; no narrower set derivable from run_watchdog's contract |
-| `mahavishnu/core/app.py` | 609 | Refactor | except TimeoutError: | fn=`stop_budget_watchdog`; handler=log; rationale: background_task: teardown guard after TimeoutError; awaiting the cancelled watchdog task re-raises whatever ended it |
+| `mahavishnu/core/app.py` | 605 | Keep | background_task | fn=`stop_budget_watchdog`; handler=log; rationale: background_task: shutdown drain re-raises any in-flight task failure; no narrower set derivable from run_watchdog's contract |
+| `mahavishnu/core/app.py` | 609 | Keep | background_task | fn=`stop_budget_watchdog`; handler=log; rationale: background_task: teardown guard after TimeoutError; awaiting the cancelled watchdog task re-raises whatever ended it |
 | `mahavishnu/core/ecosystem_status.py` | 797 | Keep | health_probe | fn=`_probe_service`; handler=log+return; rationale: health probe over HTTP may fail any library error; report the failure |
 | `mahavishnu/core/gate_format_drift.py` | 518 | Refactor | narrow: catch the typed errors of \_rendering_changes; propagate the rest | fn=`_same_markdown_rendering`; handler=return; rationale: unknown rendering counts as content |
 | `mahavishnu/core/health.py` | 1172 | Keep | health_probe | fn=`merge_driver_health`; handler=log+return; rationale: Health probe wraps every failure as a structured empty payload so /health always returns a well-formed response # # C3: the function used to claim "catches all subprocess errors" but the body didn't actually wrap the probe helpers, so any `TypeError`/`AttributeError` (e.g. on a malformed binary path that survived `shutil.which`) would propagate and break the entire `/health` endpoint. Wrap the whole body and return the canonical empty payload so the health endpoint always serves a well-formed response. |
@@ -158,12 +160,12 @@ it is quoted in the Notes column.
 | `mahavishnu/jot/drain.py` | 744 | Keep | background_task | fn=`_background_reconciler_loop`; handler=log+continue; rationale: no in-tree rationale |
 | `mahavishnu/jot/drain.py` | 755 | Keep | background_task | fn=`_background_reconciler_loop`; handler=log; rationale: no in-tree rationale |
 | `mahavishnu/mcp/lifecycle.py` | 120 | Keep | background_task | fn=`start_change_point_tick_loop`; handler=log; rationale: background task init — keep server alive on any failure |
-| `mahavishnu/mcp/lifecycle.py` | 182 | Refactor | narrow: catch the typed errors of init_eval_feed_state; propagate the rest | fn=`_lifespan`; handler=log; rationale: background_task: eval feed init is pure in-memory with no typed raises; degrade /health instead of aborting startup |
+| `mahavishnu/mcp/lifecycle.py` | 182 | Keep | background_task | fn=`_lifespan`; handler=log; rationale: background_task: eval feed init is pure in-memory with no typed raises; degrade /health instead of aborting startup |
 | `mahavishnu/mcp/lifecycle.py` | 217 | Keep | background_task | fn=`_lifespan`; handler=log; rationale: background task init — keep server alive on any failure |
-| `mahavishnu/mcp/lifecycle.py` | 296 | Refactor | keep the broad catch: documented behavior, no narrow exception set derivable from this body | fn=`_lifespan`; handler=log; rationale: background_task: teardown awaits an arbitrary sweeper task; any failure is logged so shutdown continues |
-| `mahavishnu/mcp/lifecycle.py` | 315 | Refactor | keep the broad catch: documented behavior, no narrow exception set derivable from this body | fn=`_lifespan`; handler=log; rationale: background_task: teardown awaits the plan-index init task; any escaped failure is logged so shutdown continues |
-| `mahavishnu/mcp/lifecycle.py` | 334 | Refactor | narrow: catch the typed errors of reset_signer_feed_state; propagate the rest | fn=`_lifespan`; handler=log; rationale: background_task: teardown resets a pure in-memory singleton (no typed raises); log rather than abort shutdown |
-| `mahavishnu/mcp/lifecycle.py` | 466 | Refactor | keep the broad catch: documented behavior, no narrow exception set derivable from this body | fn=`stop_server`; handler=log; rationale: background_task: teardown awaits an arbitrary sweeper task; any failure is logged so shutdown continues |
+| `mahavishnu/mcp/lifecycle.py` | 296 | Keep | background_task | fn=`_lifespan`; handler=log; rationale: background_task: teardown awaits an arbitrary sweeper task; any failure is logged so shutdown continues |
+| `mahavishnu/mcp/lifecycle.py` | 315 | Keep | background_task | fn=`_lifespan`; handler=log; rationale: background_task: teardown awaits the plan-index init task; any escaped failure is logged so shutdown continues |
+| `mahavishnu/mcp/lifecycle.py` | 334 | Keep | background_task | fn=`_lifespan`; handler=log; rationale: background_task: teardown resets a pure in-memory singleton (no typed raises); log rather than abort shutdown |
+| `mahavishnu/mcp/lifecycle.py` | 466 | Keep | background_task | fn=`stop_server`; handler=log; rationale: background_task: teardown awaits an arbitrary sweeper task; any failure is logged so shutdown continues |
 | `mahavishnu/mcp/server_core.py` | 511 | Keep | mcp_tool_handler | fn=`mahavishnu_list_repos`; handler=return; rationale: mcp_tool_handler: registry read failures are returned as an error payload |
 | `mahavishnu/mcp/server_core.py` | 739 | Keep | mcp_tool_handler | fn=`mahavishnu_trigger_workflow`; handler=assign+with+return; rationale: mcp_tool_handler: dispatch failures are returned as an error payload Create a workflow ID for the error case. The suffix is the BOUNDED routing type, for the same reason as the timeout branch's. |
 | `mahavishnu/mcp/server_core.py` | 821 | Keep | mcp_tool_handler | fn=`mahavishnu_get_workflow_status`; handler=return; rationale: mcp_tool_handler: state lookup failures are returned as an error payload |
@@ -263,7 +265,7 @@ it is quoted in the Notes column.
 | `mahavishnu/tui/monitor_app.py` | 36 | Keep | tui_handler | fn=`get_pools`; handler=return; rationale: no in-tree rationale |
 | `mahavishnu/tui/monitor_app.py` | 55 | Keep | tui_handler | fn=`get_workers`; handler=return; rationale: no in-tree rationale |
 | `mahavishnu/tui/monitor_app.py` | 117 | Keep | tui_handler | fn=`action_refresh`; handler=log; rationale: TUI refresh — broad catch to log skip and continue with stale data so the dashboard never crashes |
-| `mahavishnu/websocket/server.py` | 543 | Refactor | keep the broad catch: documented behavior, no narrow exception set derivable from this body | fn=`_get_pool_status`; handler=log+return; rationale: health_probe: pool status query returns structured error envelope |
+| `mahavishnu/websocket/server.py` | 543 | Keep | health_probe | fn=`_get_pool_status`; handler=log+return; rationale: health_probe: pool status query returns structured error envelope |
 | `mahavishnu/workers/base.py` | 237 | Keep | health_probe | fn=`health_check`; handler=return; rationale: health check soft-fails to unhealthy with the raw error message |
 | `mahavishnu/workers/manager.py` | 681 | Keep | background_task | fn=`execute_task`; handler=log+assign+log+log+return; rationale: Background task — worker execution converts every failure into a FAILED WorkerResult with metrics update |
 | `mahavishnu/workers/manager.py` | 768 | Keep | background_task | fn=`monitor_workers`; handler=log+assign; rationale: Background task — monitor loop must keep going when a single worker probe fails |
