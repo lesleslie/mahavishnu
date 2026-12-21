@@ -176,6 +176,32 @@ class TestPeerRouteResolver:
         assert result is None
 
     @pytest.mark.asyncio
+    async def test_unexpected_client_error_propagates(self) -> None:
+        """A programming bug in the duck-typed client is not swallowed."""
+        client = MagicMock()
+        client.peer_context = AsyncMock(side_effect=TypeError("bug"))
+        resolver = PeerRouteResolver(
+            session_buddy_client=client,
+            acl_provider=lambda _peer_id: {"peer_models:read": True},
+        )
+        with pytest.raises(TypeError, match="bug"):
+            await resolver.resolve_pool(peer_id="alice", project_id="proj-x")
+
+    @pytest.mark.asyncio
+    async def test_client_without_peer_context_returns_none(self) -> None:
+        """A wired client lacking peer_context degrades to None, not a crash."""
+
+        class _NoPeerContext:
+            pass
+
+        resolver = PeerRouteResolver(
+            session_buddy_client=_NoPeerContext(),
+            acl_provider=lambda _peer_id: {"peer_models:read": True},
+        )
+        result = await resolver.resolve_pool(peer_id="alice", project_id="proj-x")
+        assert result is None
+
+    @pytest.mark.asyncio
     async def test_pool_id_is_trimmed(self) -> None:
         """`pool:   pool_abc ` (with extra whitespace) should still resolve cleanly."""
         client = MagicMock()

@@ -674,3 +674,40 @@ def test_without_settings_the_capability_check_refuses_everything() -> None:
 
     assert report.state is WorkerCapabilityState.CONFIGURED
     assert report.missing_requirements == ["workers.enabled"]
+
+
+def test_resolve_settings_valueerror_returns_none(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from mahavishnu.pools import mahavishnu_pool
+
+    def _boom():
+        raise ValueError("bad config")
+
+    monkeypatch.setattr("mahavishnu.core.config.get_settings", _boom)
+    assert mahavishnu_pool._resolve_settings() is None
+
+
+def test_resolve_settings_attributeerror_returns_none(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from mahavishnu.pools import mahavishnu_pool
+
+    def _boom():
+        raise AttributeError("partial config")
+
+    monkeypatch.setattr("mahavishnu.core.config.get_settings", _boom)
+    assert mahavishnu_pool._resolve_settings() is None
+
+
+def test_resolve_settings_unexpected_error_propagates(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from mahavishnu.pools import mahavishnu_pool
+
+    def _boom():
+        raise ZeroDivisionError("bug")
+
+    monkeypatch.setattr("mahavishnu.core.config.get_settings", _boom)
+    with pytest.raises(ZeroDivisionError, match="bug"):
+        mahavishnu_pool._resolve_settings()

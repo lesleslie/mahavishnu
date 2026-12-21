@@ -123,6 +123,32 @@ except ImportError:  # pragma: no cover - optional import for test patching  # m
 
 logger = logging.getLogger(__name__)
 
+#: Failures reading settings in the best-effort helpers below:
+#: ``get_settings`` imports Oneiric (``ImportError``) and builds pydantic
+#: settings from YAML/env (``OSError``, ``RuntimeError`` on an unresolvable
+#: path, ``ValueError`` covering pydantic ``ValidationError`` and
+#: ``SettingsError``); a partially wired settings object surfaces missing
+#: attributes (``AttributeError``) or wrong types (``TypeError``). Anything
+#: else propagates.
+_SETTINGS_READ_ERRORS: tuple[type[Exception], ...] = (
+    AttributeError,
+    ImportError,
+    OSError,
+    RuntimeError,
+    TypeError,
+    ValueError,
+)
+
+#: Failures parsing a prompt through ``classify_task``: a non-string prompt
+#: raises ``AttributeError`` or ``TypeError``. A malformed pattern in the
+#: classifier table is a programming error and propagates.
+_CLASSIFY_ERRORS: tuple[type[Exception], ...] = (AttributeError, TypeError)
+
+#: Failures coercing a wire caller-kind through ``coerce_caller_kind``:
+#: an unhashable value raises ``TypeError`` in the enum lookup, and a
+#: substituted funnel may raise ``ValueError``; both degrade to ``None``.
+_COERCE_CALLER_ERRORS: tuple[type[Exception], ...] = (TypeError, ValueError)
+
 
 # Module-level singleton gate (per-process scope documented in
 # ``docs/runbooks/CONCURRENCY_LIMIT_STORM.md``). Test suites that want
@@ -238,7 +264,7 @@ async def _path_is_git_repo(path: Path) -> bool:
             stderr=asyncio.subprocess.PIPE,
         )
         stdout, _ = await proc.communicate()
-    except Exception:  # subprocess probing helper — broad catch to return False on any failure  # MCP tool error handler — broad catch is the documented contract  # MCP tool error handler — broad catch is the documented contract  # noqa: BLE001, RUF100
+    except OSError:  # spawning git or reading its pipes failed
         return False
     return proc.returncode == 0 and stdout.decode().strip() == "true"
 
@@ -390,12 +416,12 @@ def _validate_repo_path(path: Path) -> tuple[Path | None, str]:
         )
         return None, REPO_UNRESOLVED
 
-    from mahavishnu.core.validators import PathValidator
+    from mahavishnu.core.validators import PathValidationError, PathValidator
 
     validator = PathValidator(allowed_base_dirs=allowed)
     try:
         return validator.validate_path(path, must_exist=True), REPO_ALLOWED
-    except Exception:  # an unauthorized path is refused, not raised  # noqa: BLE001
+    except PathValidationError:  # path is refused, not raised
         logger.warning(
             "repository %s is not inside an allowed repository root",
             path,
@@ -633,7 +659,7 @@ def _coerce_caller_kind(caller_kind: str) -> Any:
         return None
     try:
         return coerce_caller_kind(caller_kind)
-    except Exception:  # MCP tool error handler — broad catch is the documented contract  # noqa: BLE001, RUF100
+    except _COERCE_CALLER_ERRORS:  # malformed wire value -> no quota bucket
         return None
 
 
@@ -647,7 +673,7 @@ def _classify_prompt(prompt: str) -> TaskCategoryType | None:
         return None
     try:
         return classify_task(prompt)
-    except Exception:  # MCP tool error handler — broad catch is the documented contract  # noqa: BLE001, RUF100
+    except _CLASSIFY_ERRORS:  # malformed prompt -> no category limit
         return None
 
 
@@ -664,7 +690,7 @@ def _resolve_auto_spawn(auto_spawn: bool | None) -> bool:
         return False
     try:
         return get_settings().pools.auto_spawn
-    except Exception:  # MCP tool error handler — broad catch is the documented contract  # noqa: BLE001, RUF100
+    except _SETTINGS_READ_ERRORS:  # settings unavailable -> never auto-spawn
         return False
 
 
@@ -1061,7 +1087,7 @@ async def _discard_worktree_branch(
             )
         else:
             logger.info("Discarded worktree branch %s", branch_name)
-    except Exception as exc:  # MCP tool error handler — broad catch is the documented contract  # noqa: BLE001, RUF100
+    except OSError as exc:  # spawning git or reading its pipes failed
         logger.warning(
             "worktree branch discard failed for %s: %s",
             branch_name,
@@ -1076,6 +1102,8 @@ async def _cleanup_worktree(
     repo_path: Path | None,
 ) -> None:
     """Remove the isolated worktree; a cleanup failure is non-fatal."""
+    from mahavishnu.core.errors import MahavishnuError
+
     try:
         await wt_manager.cleanup_worktree(
             worktree_id=worktree_info.worktree_id,
@@ -1085,7 +1113,7 @@ async def _cleanup_worktree(
         # down with the worktree. A gauge that only ever climbs is a
         # lie the on-call engineer acts on.
         WORKTREE_ACTIVE_COUNT.set(len(wt_manager.list_worktrees()))
-    except Exception as exc:  # MCP tool error handler — broad catch is the documented contract  # noqa: BLE001, RUF100
+    except (MahavishnuError, OSError, RuntimeError, TypeError, ValueError) as exc:
         logger.warning(
             "worktree cleanup failed: %s",
             exc,
@@ -2037,10 +2065,10 @@ def register_pool_tools(
                 )
 
             return result
-        except Exception as exc:  # MCP tool error handler — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except Exception as exc:  # noqa: BLE001, RUF100  # mcp_tool_handler: errors
             # If idempotency is wired, mark the record FAILED so a future
-            # retry does not return stale PENDING. Best-effort — a DB
-            # hiccup here must not mask the original dispatch error.
+            # retry does not return stale PENDING. A DB error here must
+            # not mask the original dispatch error.
             if _idempotency_wired(existing_event, idem_store, breaker):
                 await _mark_idempotency_failed(idem_store, breaker, existing_event, exc)
 

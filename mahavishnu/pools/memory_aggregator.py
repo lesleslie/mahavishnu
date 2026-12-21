@@ -22,8 +22,12 @@ import pathlib
 import time
 from typing import TYPE_CHECKING, Any
 
+import httpx2 as httpx
+from mcp.shared.exceptions import MCPError
 from mcp_common.clients.common_mcp_client import CommonMCPClient
 from mcp_common.exceptions import MCPServerError
+
+from mahavishnu.core.errors import DatabaseError
 
 # Outbox (Q2 data-plane durability) is opt-in. Operators set the env vars
 # explicitly; the default behavior matches pre-Task-2 exactly.
@@ -40,6 +44,54 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
+#: Failures a pool's ``collect_memory()`` can raise: pool adapters surface
+#: upstream MCP failures as ``MCPServerError``, ``MCPError``,
+#: ``httpx.HTTPError``, or ``ExceptionGroup`` (the documented
+#: ``CommonMCPClient.call_tool`` / ``_ensure_session`` boundary, not wrapped
+#: by ``SessionBuddyPool.collect_memory``), transport and subprocess errors
+#: as ``OSError``, session/setup failures as ``RuntimeError``, and malformed
+#: results as ``KeyError``/``TypeError``/``ValueError``/``AttributeError``.
+_POOL_MEMORY_ERRORS: tuple[type[Exception], ...] = (
+    MCPServerError,
+    MCPError,
+    httpx.HTTPError,
+    OSError,
+    RuntimeError,
+    ValueError,
+    TypeError,
+    KeyError,
+    AttributeError,
+    ExceptionGroup,
+)
+
+
+def _outbox_drain_errors() -> tuple[type[Exception], ...]:
+    """Errors one outbox drain pass can raise, including DuckDB's base.
+
+    The DuckDB writer reports integrity failures as ``DatabaseError`` and
+    query/IO failures through DuckDB's ``Error`` hierarchy or ``OSError``;
+    the breaker and writer interface are duck-typed seams. Sink failures are
+    handled inside the drainer itself.
+    """
+    try:
+        import duckdb  # ty: ignore[import-not-found]
+    except ImportError:
+        duckdb_errors: tuple[type[Exception], ...] = ()
+    else:
+        duckdb_errors = (duckdb.Error,)
+    return (
+        DatabaseError,
+        OSError,
+        RuntimeError,
+        ValueError,
+        TypeError,
+        AttributeError,
+        *duckdb_errors,
+    )
+
+
+_OUTBOX_DRAIN_ERRORS = _outbox_drain_errors()
+
 
 async def _await_if_needed(value: Any) -> Any:
     if hasattr(value, "__await__"):
@@ -47,15 +99,16 @@ async def _await_if_needed(value: Any) -> Any:
     return value
 
 
-class SinkDeliveryError(Exception):
+class SinkDeliveryError(RuntimeError):
     """Raised when the outbox drainer sink does not deliver exactly one row.
 
     Why a typed exception rather than a return-value sentinel: the drainer's
     ``sink`` contract is ``Callable[[str, dict], Awaitable[None]]`` (no return
-    value), so the only way to signal "did not deliver" is to raise. Any
-    exception bubbles to the drainer, which then leaves the row ``pending``
-    for retry. This is the path that protects against a network-200 / no-row
-    data-loss failure mode in ``_insert_batch_to_session_buddy``.
+    value), so the only way to signal "did not deliver" is to raise. It
+    subclasses ``RuntimeError`` so the low-level drainer's ``_SINK_ERRORS``
+    catches it without importing this module; the drainer then leaves the row
+    ``pending`` for retry. This is the path that protects against a network-200
+    / no-row data-loss failure mode in ``_insert_batch_to_session_buddy``.
     """
 
 
@@ -222,7 +275,7 @@ class MemoryAggregator:
             memory_items = await _await_if_needed(pool.collect_memory())
             logger.info(f"Collected {len(memory_items)} items from pool {pool_id}")
             return memory_items
-        except Exception as e:  # Pool memory collection logs and returns empty list so aggregation can still proceed  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _POOL_MEMORY_ERRORS as e:  # collect failure -> empty list
             logger.warning(f"Failed to collect from pool {pool_id}: {e}")
             return []
 
@@ -547,7 +600,7 @@ class MemoryAggregator:
         if self._outbox_drainer is not None:
             try:
                 await self._outbox_drainer.drain_once()
-            except Exception as e:  # Outbox drainer failure logs and lets the rest of the sync proceed  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+            except _OUTBOX_DRAIN_ERRORS as e:  # drain failure -> keep syncing
                 logger.warning(f"Outbox drainer failed during collect_and_sync: {e}")
 
         # REQ-CLEAN-003: Akosha sync removed. The only tool called
@@ -721,7 +774,7 @@ class MemoryAggregator:
                         "pool_type": pool.config.pool_type,
                         "status": (await _await_if_needed(pool.status())).value,
                     }
-                except Exception as e:  # Pool stats collection logs and records zero count so aggregation can still return per-pool data  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+                except _POOL_MEMORY_ERRORS as e:  # stats failure -> zero row
                     stats[pool_id] = {
                         "error": str(e),
                         "memory_count": 0,

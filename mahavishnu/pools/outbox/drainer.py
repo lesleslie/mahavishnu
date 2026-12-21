@@ -15,8 +15,25 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol
 
+from mcp_common.exceptions import MCPServerError
+
 if TYPE_CHECKING:
     from .writer import MemoryOutboxWriter
+
+#: Failures a sink call can raise: the aggregator's ``SinkDeliveryError``
+#: (a ``RuntimeError`` subclass) when a row does not insert, MCP transport
+#: failures as ``MCPServerError``, and custom sinks raise I/O or malformed
+#: payload errors (``OSError``/``RuntimeError``/``ValueError``/``TypeError``/
+#: ``KeyError``/``AttributeError``). Anything else is a bug and propagates.
+_SINK_ERRORS: tuple[type[Exception], ...] = (
+    MCPServerError,
+    OSError,
+    RuntimeError,
+    ValueError,
+    TypeError,
+    KeyError,
+    AttributeError,
+)
 
 
 class CircuitBreakerLike(Protocol):
@@ -49,9 +66,10 @@ class DrainResult:
 
 
 # A sink is an async callable that takes a (key, payload) pair and writes
-# it to the downstream service (e.g. Session-Buddy MCP). Raising any
-# exception signals failure for that row; the drainer decides whether to
-# retry or mark it `failed` based on attempts vs. max_attempts.
+# it to the downstream service (e.g. Session-Buddy MCP). Raising one of
+# the drainer's handled sink errors signals failure for that row; the
+# drainer decides whether to retry or mark it `failed` based on attempts
+# vs. max_attempts. Other exceptions propagate.
 Sink = Callable[[str, dict[str, object]], Awaitable[None]]
 
 
@@ -96,7 +114,7 @@ class MemoryOutboxDrainer:
         for row in batch:
             try:
                 await self._sink(row.key, row.payload)
-            except Exception as exc:  # Drainer wraps any sink error so it can mark rows failed or retry without aborting the batch  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+            except _SINK_ERRORS as exc:  # sink failure -> retry/fail row
                 # Stop the batch on first sink exception to preserve ordering.
                 # If this attempt would push us past max_attempts, mark the
                 # row failed (terminal); otherwise bump attempts and leave it

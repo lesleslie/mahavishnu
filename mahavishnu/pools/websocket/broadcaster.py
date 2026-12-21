@@ -16,6 +16,18 @@ from mcp_common.websocket import WebSocketProtocol
 
 logger = logging.getLogger(__name__)
 
+#: Failures creating or broadcasting a WebSocket event: pydantic message
+#: validation and encoding (``ValueError``/``TypeError``), the server's
+#: send path (``OSError``/``RuntimeError``), and a mismatched server object
+#: (``AttributeError``).
+_BROADCAST_ERRORS: tuple[type[Exception], ...] = (
+    AttributeError,
+    OSError,
+    RuntimeError,
+    TypeError,
+    ValueError,
+)
+
 
 class WebSocketBroadcaster:
     """Broadcasts pool management events to WebSocket subscribers.
@@ -353,9 +365,7 @@ class WebSocketBroadcaster:
             logger.debug(f"Broadcast {event} to {room}")
             return True
 
-        except (  # background task — broad catch is the documented contract
-            Exception  # noqa: BLE001, RUF100
-        ) as e:
+        except _BROADCAST_ERRORS as e:  # encode/send failure -> False
             logger.warning(f"Failed to broadcast {event}: {e}")
             if self._buffer_enabled:
                 self._buffer_event(event, event_data, room)

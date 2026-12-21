@@ -405,11 +405,11 @@ class TestErrorHandling:
         assert result is False
 
     async def test_broadcast_with_exception(self):
-        """Test broadcasting when server raises exception."""
+        """Test broadcasting when server raises a typed connection error."""
         mock_server = MagicMock()
         mock_server.is_running = True
         mock_server.broadcast_to_room = AsyncMock(
-            side_effect=Exception("Connection error")
+            side_effect=ConnectionError("Connection error")
         )
 
         broadcaster = WebSocketBroadcaster(websocket_server=mock_server)
@@ -417,6 +417,17 @@ class TestErrorHandling:
         result = await broadcaster.broadcast_pool_spawned("pool_abc", {})
 
         assert result is False
+
+    async def test_broadcast_unexpected_error_propagates(self):
+        """A programming error outside _BROADCAST_ERRORS must not be swallowed."""
+        mock_server = MagicMock()
+        mock_server.is_running = True
+        mock_server.broadcast_to_room = AsyncMock(side_effect=ZeroDivisionError("bug"))
+
+        broadcaster = WebSocketBroadcaster(websocket_server=mock_server)
+
+        with pytest.raises(ZeroDivisionError, match="bug"):
+            await broadcaster.broadcast_pool_spawned("pool_abc", {})
 
     async def test_set_server(self):
         """Test setting WebSocket server after initialization."""
@@ -528,7 +539,7 @@ class TestEventBuffering:
         async def failing_broadcast(*args, **kwargs):
             call_count[0] += 1
             if call_count[0] == 2:
-                raise Exception("Broadcast failed")
+                raise RuntimeError("Broadcast failed")
 
         mock_server = MagicMock()
         mock_server.is_running = True

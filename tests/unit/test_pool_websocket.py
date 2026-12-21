@@ -321,7 +321,7 @@ class TestConnectionManagement:
     @pytest.mark.asyncio
     async def test_broadcast_fails_gracefully_on_exception(self, mock_server) -> None:
         """Test broadcast handles exceptions gracefully."""
-        mock_server.broadcast_to_room.side_effect = Exception("Connection error")
+        mock_server.broadcast_to_room.side_effect = ConnectionError("Connection error")
         broadcaster = WebSocketBroadcaster(websocket_server=mock_server)
 
         result = await broadcaster.broadcast_pool_spawned("pool_123", {})
@@ -329,11 +329,20 @@ class TestConnectionManagement:
         assert result is False
 
     @pytest.mark.asyncio
+    async def test_broadcast_unexpected_error_propagates(self, mock_server) -> None:
+        """A bug outside the broadcast boundary is not swallowed."""
+        mock_server.broadcast_to_room.side_effect = ZeroDivisionError("bug")
+        broadcaster = WebSocketBroadcaster(websocket_server=mock_server)
+
+        with pytest.raises(ZeroDivisionError, match="bug"):
+            await broadcaster.broadcast_pool_spawned("pool_123", {})
+
+    @pytest.mark.asyncio
     async def test_broadcast_with_connection_error_triggers_reconnect(
         self, mock_server
     ) -> None:
         """Test broadcast with connection error attempts reconnection."""
-        mock_server.broadcast_to_room.side_effect = Exception(
+        mock_server.broadcast_to_room.side_effect = ConnectionError(
             "Connection reset by peer"
         )
         broadcaster = WebSocketBroadcaster(websocket_server=mock_server)

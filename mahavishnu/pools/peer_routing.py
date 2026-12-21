@@ -22,7 +22,28 @@ import logging
 import re
 from typing import Any
 
+import httpx2 as httpx
+from mcp.shared.exceptions import MCPError
+from mcp_common.exceptions import MCPServerError
+
 logger = logging.getLogger(__name__)
+
+#: Failures a peer-context MCP round trip can raise: typed MCP client
+#: errors (``MCPServerError`` subclasses and ``MCPError``), HTTP/socket
+#: failures, session-setup ``RuntimeError``, malformed payloads
+#: (``ValueError``), the anyio ``ExceptionGroup`` when the streamable-
+#: HTTP task group fails to connect, and ``AttributeError`` when the wired
+#: client has no ``peer_context`` method (a degraded hint, not a crash).
+_MCP_CALL_ERRORS: tuple[type[Exception], ...] = (
+    MCPServerError,
+    MCPError,
+    httpx.HTTPError,
+    OSError,
+    RuntimeError,
+    ValueError,
+    AttributeError,
+    ExceptionGroup,
+)
 
 
 # ``pool: <pool_id>`` — lowercase prefix, ASCII pool id (letters,
@@ -176,7 +197,7 @@ class PeerRouteResolver:
                 peer_id=peer_id,
                 project_id=project_id,
             )
-        except Exception as exc:  # peer MCP failure — broad catch to fall back to None so caller uses LEAST_LOADED (peer is hint, not authority)  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _MCP_CALL_ERRORS as exc:  # peer hint is advisory -> None
             logger.warning(
                 "peer_route_session_buddy_failure: peer_id=%r project_id=%r err=%s",
                 peer_id,

@@ -1,7 +1,5 @@
 """RunPod Public Endpoint pool — REST substrate for first-party public endpoints.
 
-from __future__ import annotations
-
 Sister substrate to :mod:`runpod_pool` (SDK 2.0). Where ``RunPodPool``
 binds to a *private* serverless endpoint over the ``runpod`` Python
 SDK, ``RunPodPublicEndpointPool`` binds to *public* serverless
@@ -34,6 +32,8 @@ surfaces as a pool-start error rather than failing inside
 ``execute_task``.
 """
 
+from __future__ import annotations
+
 import asyncio
 import collections
 import logging
@@ -61,6 +61,25 @@ try:
     HTTPStatusError = httpx.HTTPStatusError
 except AttributeError, TypeError:
     HTTPStatusError = Exception
+
+#: Non-status failures the sync httpx dispatch can raise: transport errors
+#: (``HTTPError``), JSON decode failures (``ValueError``), malformed
+#: response bodies (``AttributeError``/``TypeError``), and client/session
+#: state errors (``OSError``/``RuntimeError``). ``HTTPStatusError`` has its
+#: own handler above.
+try:
+    _HTTP_ERROR: type[Exception] = httpx.HTTPError
+except AttributeError, TypeError:
+    _HTTP_ERROR = Exception
+
+_RUNPOD_PUBLIC_TASK_ERRORS: tuple[type[Exception], ...] = (
+    AttributeError,
+    _HTTP_ERROR,
+    OSError,
+    RuntimeError,
+    TypeError,
+    ValueError,
+)
 
 DEFAULT_RUNPOD_BASE_URL = "https://api.runpod.ai"
 
@@ -250,7 +269,7 @@ class RunPodPublicEndpointPool(BasePool):
                 "error": f"HTTP {response.status_code}: {response.text[:500]}",
                 "duration": duration,
             }
-        except Exception as e:  # Pool task execution converts every failure into a structured failed-result envelope  # noqa: BLE001, RUF100
+        except _RUNPOD_PUBLIC_TASK_ERRORS as e:  # failed task -> failed envelope
             self._tasks_failed += 1
             duration = time.time() - start_time
             logger.error("RunPod public-endpoint task failed: %s", e)

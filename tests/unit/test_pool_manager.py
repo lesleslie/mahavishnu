@@ -6,7 +6,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from mahavishnu.core.config import MahavishnuSettings, PoolConfig as SettingsPoolConfig
+from mahavishnu.core.config import MahavishnuSettings
+from mahavishnu.core.config import PoolConfig as SettingsPoolConfig
 from mahavishnu.core.status import PoolStatus
 from mahavishnu.mcp.protocols.message_bus import MessageBus
 from mahavishnu.pools.base import BasePool, PoolConfig, PoolMetrics
@@ -771,7 +772,7 @@ class TestPersistPoolState:
     ):
         """Test _persist_pool_state() handles mcp exceptions gracefully."""
         mock_mcp = AsyncMock()
-        mock_mcp.persist_pool.side_effect = Exception("MCP error")
+        mock_mcp.persist_pool.side_effect = RuntimeError("MCP error")
         pool_manager = PoolManager(
             terminal_manager=terminal_manager,
             session_buddy_client=session_buddy,
@@ -785,6 +786,27 @@ class TestPersistPoolState:
 
         # Should not raise - exceptions are logged and swallowed
         await pool_manager._persist_pool_state("test-pool", mock_pool, "running")
+
+    @pytest.mark.asyncio
+    async def test_persist_pool_state_unexpected_error_propagates(
+        self, terminal_manager, session_buddy, message_bus
+    ):
+        """A programming error outside the persistence boundary propagates."""
+        mock_mcp = AsyncMock()
+        mock_mcp.persist_pool.side_effect = ZeroDivisionError("bug")
+        pool_manager = PoolManager(
+            terminal_manager=terminal_manager,
+            session_buddy_client=session_buddy,
+            message_bus=message_bus,
+            mcp_state=mock_mcp,
+        )
+
+        config = PoolConfig(name="test", pool_type="mahavishnu", min_workers=1)
+        mock_pool = MockPool(config, "test-pool")
+        await mock_pool.start()
+
+        with pytest.raises(ZeroDivisionError, match="bug"):
+            await pool_manager._persist_pool_state("test-pool", mock_pool, "running")
 
 
 class TestPersistRoutingDecision:
@@ -851,7 +873,7 @@ class TestPersistRoutingDecision:
     ):
         """Test _persist_routing_decision() handles mcp exceptions gracefully."""
         mock_mcp = AsyncMock()
-        mock_mcp.persist_routing_decision.side_effect = Exception("MCP error")
+        mock_mcp.persist_routing_decision.side_effect = RuntimeError("MCP error")
         pool_manager = PoolManager(
             terminal_manager=terminal_manager,
             session_buddy_client=session_buddy,
@@ -867,6 +889,141 @@ class TestPersistRoutingDecision:
             None,
             "least_loaded",
         )
+
+    @pytest.mark.asyncio
+    async def test_persist_routing_decision_unexpected_error_propagates(
+        self, terminal_manager, session_buddy, message_bus
+    ):
+        """A programming error outside the persistence boundary propagates."""
+        mock_mcp = AsyncMock()
+        mock_mcp.persist_routing_decision.side_effect = ZeroDivisionError("bug")
+        pool_manager = PoolManager(
+            terminal_manager=terminal_manager,
+            session_buddy_client=session_buddy,
+            message_bus=message_bus,
+            mcp_state=mock_mcp,
+        )
+
+        with pytest.raises(ZeroDivisionError, match="bug"):
+            await pool_manager._persist_routing_decision(
+                {"category": "code"},
+                "pool-1",
+                PoolSelector.LEAST_LOADED,
+                None,
+                "least_loaded",
+            )
+
+
+# =============================================================================
+# Narrowed BLE001 helper boundaries
+# =============================================================================
+
+
+def test_resolve_auto_spawn_defaults_settings_failure_uses_fallback(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def _boom() -> Any:
+        raise ValueError("bad config")
+
+    monkeypatch.setattr("mahavishnu.core.config.get_settings", _boom)
+    result = PoolManager._resolve_auto_spawn_defaults()
+    assert result["spawn_type"] == "mahavishnu"
+    assert result["max_workers"] == 3
+
+
+def test_resolve_auto_spawn_defaults_unexpected_error_propagates(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def _boom() -> Any:
+        raise ZeroDivisionError("bug")
+
+    monkeypatch.setattr("mahavishnu.core.config.get_settings", _boom)
+    with pytest.raises(ZeroDivisionError, match="bug"):
+        PoolManager._resolve_auto_spawn_defaults()
+
+
+def test_allowlist_tokens_settings_failure_fails_closed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("MAHAVISHNU_PEER_AFFINITY_ALLOWLIST", raising=False)
+
+    def _boom() -> Any:
+        raise ValueError("bad config")
+
+    monkeypatch.setattr("mahavishnu.core.config.get_settings", _boom)
+    assert PoolManager._allowlist_tokens() is None
+
+
+def test_allowlist_tokens_unexpected_error_propagates(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("MAHAVISHNU_PEER_AFFINITY_ALLOWLIST", raising=False)
+
+    def _boom() -> Any:
+        raise ZeroDivisionError("bug")
+
+    monkeypatch.setattr("mahavishnu.core.config.get_settings", _boom)
+    with pytest.raises(ZeroDivisionError, match="bug"):
+        PoolManager._allowlist_tokens()
+
+
+def test_get_queueing_settings_malformed_config_disables_queueing() -> None:
+    manager = PoolManager(
+        terminal_manager=MagicMock(),
+        session_buddy_client=MagicMock(),
+        message_bus=MessageBus(),
+        mcp_state=None,
+    )
+
+    class _BadPools:
+        @property
+        def queueing_enabled(self) -> bool:
+            raise ValueError("bad config")
+
+    class _BadSettings:
+        pools = _BadPools()
+
+    manager._settings = _BadSettings()  # ty: ignore[missing-attribute]
+    assert manager._get_queueing_settings() == {"queueing_enabled": False}
+
+
+def test_get_queueing_settings_unexpected_error_propagates() -> None:
+    manager = PoolManager(
+        terminal_manager=MagicMock(),
+        session_buddy_client=MagicMock(),
+        message_bus=MessageBus(),
+        mcp_state=None,
+    )
+
+    class _BadPools:
+        @property
+        def queueing_enabled(self) -> bool:
+            raise ZeroDivisionError("bug")
+
+    class _BadSettings:
+        pools = _BadPools()
+
+    manager._settings = _BadSettings()  # ty: ignore[missing-attribute]
+    with pytest.raises(ZeroDivisionError, match="bug"):
+        manager._get_queueing_settings()
+
+
+def test_compute_predicted_wait_unexpected_error_propagates() -> None:
+    manager = PoolManager(
+        terminal_manager=MagicMock(),
+        session_buddy_client=MagicMock(),
+        message_bus=MessageBus(),
+        mcp_state=None,
+    )
+
+    class _BadModel:
+        def safe_expected_wait_time(self) -> float:
+            raise ZeroDivisionError("bug")
+
+    buffer = MagicMock()
+    buffer.fitted_model = _BadModel()
+    with pytest.raises(ZeroDivisionError, match="bug"):
+        manager._compute_predicted_wait(buffer)
 
 
 class TestRouteTaskGpuOverride:
@@ -1141,7 +1298,7 @@ class TestPoolManagerIntegration:
 
         # Override collect_memory to raise exception
         async def failing_collect():
-            raise Exception("Collection failed")
+            raise RuntimeError("Collection failed")
 
         mock_pool.collect_memory = failing_collect
 
@@ -1182,7 +1339,7 @@ async def test_route_task_auto_spawn_reads_settings(
         )
 
     mock_spawn.assert_awaited_once()
-    args, kwargs = mock_spawn.call_args
+    args, _kwargs = mock_spawn.call_args
     config = args[1]
     assert config.min_workers == 2
     assert config.max_workers == 5

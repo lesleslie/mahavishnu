@@ -13,10 +13,14 @@ import random
 import time
 from typing import TYPE_CHECKING, Any, cast
 
+import httpx2 as httpx
+from mcp.shared.exceptions import MCPError
+from mcp_common.exceptions import MCPServerError
+
 from monitoring.metrics import pool_workers_active
 
 from ..core._producer_metrics import WORKTREE_ISOLATION_REFUSALS_TOTAL
-from ..core.errors import RateLimitError
+from ..core.errors import QueueingModelError, RateLimitError
 from ..mcp.protocols.message_bus import MessageBus
 from ._registry import get_pool_factory, list_pool_types
 
@@ -43,6 +47,71 @@ _effective_allowlist_logged = False
 #: pick is the server's own choice — a fallback, which the pin gate does
 #: not speak for.
 _HONORED_PIN_REASONS = frozenset({"affinity", "peer_affinity"})
+
+#: Failures a settings read in the best-effort helpers below can raise:
+#: ``get_settings`` imports Oneiric (``ImportError``) and builds pydantic
+#: settings (``OSError``, ``RuntimeError`` on an unresolvable path,
+#: ``ValueError`` covering pydantic ``ValidationError`` and
+#: ``SettingsError``); a partially wired settings object surfaces missing
+#: attributes (``AttributeError``) or wrong types (``TypeError``).
+_SETTINGS_READ_ERRORS: tuple[type[Exception], ...] = (
+    AttributeError,
+    ImportError,
+    OSError,
+    RuntimeError,
+    TypeError,
+    ValueError,
+)
+
+#: Failures reading the optional queueing config block: missing attributes
+#: and malformed values fall back to queueing disabled.
+_CONFIG_READ_ERRORS: tuple[type[Exception], ...] = (
+    AttributeError,
+    TypeError,
+    ValueError,
+)
+
+#: Failures persisting best-effort observability state: MCPStateBackend
+#: and substituted backends can raise typed MCP errors (``MCPServerError``/
+#: ``MCPError``), HTTP/socket failures (``httpx.HTTPError``/``OSError``),
+#: session-setup ``RuntimeError``, malformed payload ``ValueError``, anyio
+#: ``ExceptionGroup``, and malformed pool/task/selector objects
+#: (``AttributeError``/``TypeError``).
+_PERSIST_STATE_ERRORS: tuple[type[Exception], ...] = (
+    MCPServerError,
+    MCPError,
+    httpx.HTTPError,
+    OSError,
+    RuntimeError,
+    ValueError,
+    ExceptionGroup,
+    AttributeError,
+    TypeError,
+)
+
+#: Failures computing the advisory queueing prediction: a corrupt fitted
+#: model can raise ``QueueingModelError`` (a ``MahavishnuError``), invalid
+#: math raises ``ValueError``/``TypeError``, and malformed model objects
+#: raise ``AttributeError``/``RuntimeError``.
+_PREDICTION_ERRORS: tuple[type[Exception], ...] = (
+    AttributeError,
+    QueueingModelError,
+    RuntimeError,
+    TypeError,
+    ValueError,
+)
+
+#: Failures reading advisory fitness signals: the reader's internal
+#: comparison failures (``AttributeError``/``KeyError``/``TypeError``) and
+#: a substituted reader's ``OSError``/``RuntimeError``/``ValueError``.
+_FITNESS_READ_ERRORS: tuple[type[Exception], ...] = (
+    AttributeError,
+    KeyError,
+    OSError,
+    RuntimeError,
+    TypeError,
+    ValueError,
+)
 
 
 async def _await_if_needed(value: Any) -> Any:
@@ -362,7 +431,7 @@ class PoolManager:
                     "updated_at": datetime.now(UTC).isoformat(),
                 },
             )
-        except Exception as exc:  # persistence is best-effort observability, never blocks routing  # background task — broad catch is the documented contract  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _PERSIST_STATE_ERRORS as exc:  # persistence is advisory
             logger.debug("Failed to persist pool state for %s: %s", pool_id, exc)
 
     async def _persist_routing_decision(
@@ -408,7 +477,7 @@ class PoolManager:
                 record,
                 timestamp=datetime.now(UTC),
             )
-        except Exception as exc:  # persistence is best-effort observability, never blocks routing  # background task — broad catch is the documented contract  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _PERSIST_STATE_ERRORS as exc:  # persistence is advisory
             logger.debug("Failed to persist routing decision for %s: %s", pool_id, exc)
 
     def _refresh_pool_worker_metrics(self) -> None:
@@ -469,7 +538,7 @@ class PoolManager:
             pools_cfg = get_settings().pools
             requested = pools_cfg.auto_spawn_type
             valid_types = list_pool_types()
-        except Exception as exc:  # settings may not be wired; safe fallback per documented contract  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _SETTINGS_READ_ERRORS as exc:  # settings unavailable -> defaults
             logger.warning(
                 "auto_spawn defaults: settings unavailable, using safe fallback",
                 extra={"error": str(exc)},
@@ -956,7 +1025,7 @@ class PoolManager:
             from mahavishnu.core.config import get_settings
 
             configured = get_settings().pools.caller_pool_allowlist
-        except Exception:  # settings are optional here — a read failure must fail closed  # noqa: BLE001, RUF100
+        except _SETTINGS_READ_ERRORS:  # settings unavailable -> fail closed
             return None
         if not configured:
             return None
@@ -1497,7 +1566,7 @@ class PoolManager:
             return None
         try:
             wait = buffer.fitted_model.safe_expected_wait_time()
-        except Exception:  # boundary handler — missing prediction beats routing failure  # background task — broad catch is the documented contract  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _PREDICTION_ERRORS:  # missing prediction beats routing failure
             return None
         if wait == float("inf") or wait < 0.0 or not math.isfinite(wait):
             return None
@@ -1655,7 +1724,7 @@ class PoolManager:
                     pools_cfg, "queueing_warmup_min_seconds", 600.0
                 ),
             }
-        except Exception:  # settings may not be wired; queueing disabled is the safe default  # background task — broad catch is the documented contract  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _CONFIG_READ_ERRORS:  # missing/malformed config -> queueing off
             return {"queueing_enabled": False}
 
     def get_pool_queue_depths(self) -> dict[str, float]:
@@ -1748,7 +1817,7 @@ class PoolManager:
                         return override
                     except ValueError:
                         pass  # Unknown selector string — keep current selector
-        except Exception as e:  # MCP fitness probe is advisory; failures keep current selector  # background task — broad catch is the documented contract  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _FITNESS_READ_ERRORS as e:  # advisory probe; keep selector
             logger.debug("MCP selector override skipped: %s", e)
         return selector
 

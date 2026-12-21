@@ -119,6 +119,32 @@ class TestRoutingFitnessReader:
         assert await reader.get_fitness_signals("code_generation") == {}
 
     @pytest.mark.asyncio
+    async def test_get_fitness_signals_unexpected_error_propagates(self):
+        mcp_state = MagicMock()
+        mcp_state.list_prefix = AsyncMock(side_effect=ZeroDivisionError("bug"))
+        reader = RoutingFitnessReader(mcp_state=mcp_state)
+
+        with pytest.raises(ZeroDivisionError, match="bug"):
+            await reader.get_fitness_signals("code_generation")
+
+    @pytest.mark.asyncio
+    async def test_get_fitness_signals_unexpected_parse_error_propagates(self):
+        class _ExplodingDict(dict):
+            def get(self, key, default=None):
+                raise ZeroDivisionError("bug")
+
+        mcp_state = MagicMock()
+        mcp_state.list_prefix = AsyncMock(
+            return_value=[
+                ("routing_fitness/code_generation/least_loaded", _ExplodingDict())
+            ]
+        )
+        reader = RoutingFitnessReader(mcp_state=mcp_state)
+
+        with pytest.raises(ZeroDivisionError, match="bug"):
+            await reader.get_fitness_signals("code_generation")
+
+    @pytest.mark.asyncio
     async def test_get_best_selector_chooses_highest_score(self):
         mcp_state = MagicMock()
         mcp_state.list_prefix = AsyncMock(

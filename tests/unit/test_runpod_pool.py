@@ -23,6 +23,22 @@ def _make_pool_config(**overrides) -> PoolConfig:
     return PoolConfig(**defaults)
 
 
+class _StubRunPodError(Exception):
+    """Stub of ``runpod.error.RunPodError`` (the SDK exception base)."""
+
+
+class _StubJobError(_StubRunPodError):
+    """Stub of ``runpod.error.JobError`` raised by ``Job.output()``."""
+
+
+class _StubErrorModule:
+    RunPodError = _StubRunPodError
+
+
+class _StubRunPodModule:
+    error = _StubErrorModule
+
+
 def _fake_run_request(
     status_value: str = "COMPLETED", output_value: object = None, job_id: str = "job-1"
 ):
@@ -235,7 +251,7 @@ class TestExecuteTask:
     async def test_output_raising_maps_to_pool_failed(self):
         # FAILED is signalled by ``.output()`` raising an exception,
         # NOT by ``.status()`` returning "FAILED". The pool catches
-        # the raise in the ``except Exception`` branch and reports
+        # the raise in the narrowed execute-task error boundary and reports
         # a structured failed envelope with ``output=None``.
         cfg = _make_pool_config()
         pool = RunPodPool(config=cfg)
@@ -256,6 +272,49 @@ class TestExecuteTask:
         assert "out of memory" in result["error"]
         assert pool._tasks_completed == 0
         assert pool._tasks_failed == 1
+
+    @pytest.mark.asyncio
+    async def test_output_raising_sdk_job_error_maps_to_pool_failed(self):
+        # runpod >= 2.3 raises JobError(RunPodError(Exception)) from
+        # ``.output()`` when a job ends FAILED, TIMED_OUT or CANCELLED.
+        # The boundary resolves RunPodError from the SDK module lazily, so
+        # the failed job still produces a structured failed envelope.
+        cfg = _make_pool_config()
+        pool = RunPodPool(config=cfg)
+        pool._status = PoolStatus.RUNNING
+        req = MagicMock()
+        req.id = "job-uuid-joberror"
+        req.job_id = "job-uuid-joberror"
+        req.status.return_value = "FAILED"
+        req.output.side_effect = _StubJobError("job failed: worker error")
+        pool._endpoint = MagicMock(run=MagicMock(return_value=req))
+
+        with patch("mahavishnu.pools.runpod_pool.runpod", _StubRunPodModule()):
+            result = await pool.execute_task({"prompt": "big"})
+
+        assert result["status"] == "failed"
+        assert result["output"] is None
+        assert "job failed: worker error" in result["error"]
+        assert pool._tasks_completed == 0
+        assert pool._tasks_failed == 1
+
+    @pytest.mark.asyncio
+    async def test_sdk_boundary_propagates_unexpected_error(self):
+        cfg = _make_pool_config()
+        pool = RunPodPool(config=cfg)
+        pool._status = PoolStatus.RUNNING
+        req = MagicMock()
+        req.id = "job-uuid-bug"
+        req.job_id = "job-uuid-bug"
+        req.status.return_value = "FAILED"
+        req.output.side_effect = ZeroDivisionError("bug")
+        pool._endpoint = MagicMock(run=MagicMock(return_value=req))
+
+        with patch("mahavishnu.pools.runpod_pool.runpod", _StubRunPodModule()):
+            with pytest.raises(ZeroDivisionError, match="bug"):
+                await pool.execute_task({"prompt": "bug task"})
+
+        assert pool._tasks_failed == 0
 
     @pytest.mark.asyncio
     async def test_output_returning_means_completed_regardless_of_status(self):
@@ -359,6 +418,18 @@ class TestExecuteTask:
         assert result["status"] == "failed"
         assert "GPU out of memory" in result["error"]
         assert pool._tasks_failed == 1
+
+    @pytest.mark.asyncio
+    async def test_unexpected_error_propagates(self):
+        cfg = _make_pool_config()
+        pool = RunPodPool(config=cfg)
+        pool._status = PoolStatus.RUNNING
+
+        endpoint_mock = MagicMock(run=MagicMock(side_effect=ZeroDivisionError("bug")))
+        pool._endpoint = endpoint_mock
+
+        with pytest.raises(ZeroDivisionError, match="bug"):
+            await pool.execute_task({"prompt": "bug task"})
 
     @pytest.mark.asyncio
     async def test_result_stored_in_task_results(self):

@@ -12,6 +12,8 @@ from datetime import UTC, datetime, timedelta
 import time
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import httpx2 as httpx
+from mcp.shared.exceptions import MCPError
 from mcp_common.exceptions import MCPServerError
 import pytest
 
@@ -821,3 +823,94 @@ class TestGetPoolMemoryStats:
         mock_pm._pools = {}
         result = await aggregator.get_pool_memory_stats(mock_pm)
         assert result == {}
+
+
+# ---------------------------------------------------------------------------
+# Narrowed BLE001 boundaries
+# ---------------------------------------------------------------------------
+
+
+class TestNarrowedCollectionBoundaries:
+    @pytest.mark.parametrize(
+        "exc",
+        [
+            MCPError(32000, "server error"),
+            httpx.ConnectError("connect failed"),
+            ExceptionGroup("streamable http failed", [ValueError("inner")]),
+        ],
+        ids=["mcp_error", "httpx_http_error", "exception_group"],
+    )
+    @pytest.mark.asyncio
+    async def test_collect_from_pool_mcp_client_error_returns_empty(
+        self, aggregator: MemoryAggregator, exc: Exception
+    ):
+        pool = AsyncMock()
+        pool.collect_memory.side_effect = exc
+        assert await aggregator._collect_from_pool(pool, "pool_1") == []
+
+    @pytest.mark.parametrize(
+        "exc",
+        [
+            MCPError(32000, "server error"),
+            httpx.ConnectError("connect failed"),
+            ExceptionGroup("streamable http failed", [ValueError("inner")]),
+        ],
+        ids=["mcp_error", "httpx_http_error", "exception_group"],
+    )
+    @pytest.mark.asyncio
+    async def test_get_pool_memory_stats_mcp_client_error_records_zero(
+        self, aggregator: MemoryAggregator, exc: Exception
+    ):
+        pool = AsyncMock()
+        pool.collect_memory.side_effect = exc
+        mock_pm = MagicMock()
+        mock_pm.list_pools = AsyncMock(return_value=[{"pool_id": "p1"}])
+        mock_pm._pools = {"p1": pool}
+        result = await aggregator.get_pool_memory_stats(mock_pm)
+        assert result["p1"]["memory_count"] == 0
+        assert result["p1"]["error"] == str(exc)
+
+    @pytest.mark.asyncio
+    async def test_collect_from_pool_unexpected_error_propagates(
+        self, aggregator: MemoryAggregator
+    ):
+        pool = AsyncMock()
+        pool.collect_memory.side_effect = ZeroDivisionError("bug")
+        with pytest.raises(ZeroDivisionError, match="bug"):
+            await aggregator._collect_from_pool(pool, "pool_1")
+
+    @pytest.mark.asyncio
+    async def test_get_pool_memory_stats_unexpected_error_propagates(
+        self, aggregator: MemoryAggregator
+    ):
+        pool = AsyncMock()
+        pool.collect_memory.side_effect = ZeroDivisionError("bug")
+        mock_pm = MagicMock()
+        mock_pm.list_pools = AsyncMock(return_value=[{"pool_id": "p1"}])
+        mock_pm._pools = {"p1": pool}
+        with pytest.raises(ZeroDivisionError, match="bug"):
+            await aggregator.get_pool_memory_stats(mock_pm)
+
+    @pytest.mark.asyncio
+    async def test_collect_and_sync_drainer_oserror_is_logged(
+        self, aggregator: MemoryAggregator
+    ):
+        aggregator._outbox_drainer = MagicMock()
+        aggregator._outbox_drainer.drain_once = AsyncMock(side_effect=OSError("disk"))
+        mock_pm = AsyncMock()
+        mock_pm.list_pools.return_value = []
+        result = await aggregator.collect_and_sync(mock_pm)
+        assert result["pools_synced"] == 0
+
+    @pytest.mark.asyncio
+    async def test_collect_and_sync_drainer_unexpected_error_propagates(
+        self, aggregator: MemoryAggregator
+    ):
+        aggregator._outbox_drainer = MagicMock()
+        aggregator._outbox_drainer.drain_once = AsyncMock(
+            side_effect=ZeroDivisionError("bug")
+        )
+        mock_pm = AsyncMock()
+        mock_pm.list_pools.return_value = []
+        with pytest.raises(ZeroDivisionError, match="bug"):
+            await aggregator.collect_and_sync(mock_pm)

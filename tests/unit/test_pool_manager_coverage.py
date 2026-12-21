@@ -897,8 +897,10 @@ async def test_route_task_peer_affinity_no_caller_allowlist_falls_back(
     pool_mgr_with_pools: PoolManager,
 ) -> None:
     """No allowlist → refuse peer hint, fall back to LEAST_LOADED."""
+    client = MagicMock()
+    client.peer_context = AsyncMock(return_value=None)
     pool_mgr_with_pools._peer_resolver = PeerRouteResolver(
-        session_buddy_client=MagicMock(),
+        session_buddy_client=client,
         acl_provider=lambda _pid: {"peer_models:read": True},
     )
     r = await pool_mgr_with_pools.route_task(
@@ -1157,6 +1159,24 @@ async def test_route_task_fitness_reader_raises_falls_back() -> None:
         pool_selector=PoolSelector.LEAST_LOADED,
     )
     assert r["pool_id"] == "pool_a"
+
+
+@pytest.mark.unit
+async def test_fitness_aware_routing_unexpected_error_propagates() -> None:
+    """A programming bug in the fitness reader must not be swallowed."""
+    mgr = PoolManager(
+        terminal_manager=MagicMock(),
+        session_buddy_client=None,
+        message_bus=MessageBus(),
+    )
+    mgr._routing_fitness_reader.get_fitness_signals = AsyncMock(
+        side_effect=ZeroDivisionError("bug")
+    )
+
+    with pytest.raises(ZeroDivisionError, match="bug"):
+        await mgr._apply_fitness_aware_routing(
+            PoolSelector.LEAST_LOADED, "code_generation"
+        )
 
 
 @pytest.mark.unit

@@ -1,7 +1,5 @@
 """RunPod serverless GPU pool — runpod SDK 2.0 thin client.
 
-from __future__ import annotations
-
 Executes GPU tasks against a pre-existing RunPod serverless endpoint by
 id (one GPU type, one dependency set per endpoint — handler logic and
 hardware config are operator-managed in the RunPod console or via the
@@ -27,13 +25,17 @@ terminal state. The pool only consults ``.status()`` AFTER ``.output()``
 has settled, and only for telemetry: a non-COMPLETED status at that
 point triggers a warning (defensive against SDK contract drift) but
 the caller still receives ``status="completed"`` because ``.output()``
-returned. Failed jobs are caught by the ``except Exception`` branch
-when ``.output()`` raises.
+returned. Failed jobs are handled by the narrowed execute-task error
+boundary when ``.output()`` raises, including the SDK's own
+``runpod.error.RunPodError`` base (parent of ``JobError``) resolved lazily
+when the optional SDK is importable.
 
 Authorisation: SDK 2.0 reads ``RUNPOD_API_KEY`` from the environment.
 The ``api_key`` config field is retained for backward compatibility
 but unused at dispatch time.
 """
+
+from __future__ import annotations
 
 import asyncio
 import collections
@@ -62,6 +64,44 @@ try:
     runpod = importlib.import_module("runpod")
 except ImportError:
     runpod = None
+
+#: Non-SDK failures the RunPod SDK dispatch can surface: job
+#: failure/transport errors as ``RuntimeError`` or ``OSError``, malformed SDK
+#: payloads as ``ValueError``/``TypeError``, and contract drift on the
+#: response object as ``AttributeError``. ``TimeoutError`` has its own handler
+#: above. The optional SDK's own error base is appended lazily by
+#: ``_runpod_task_errors()`` when the SDK is importable.
+_RUNPOD_TASK_ERRORS: tuple[type[Exception], ...] = (
+    AttributeError,
+    OSError,
+    RuntimeError,
+    TypeError,
+    ValueError,
+)
+
+
+def _runpod_task_errors() -> tuple[type[Exception], ...]:
+    """Errors a RunPod SDK dispatch can raise, including its base error.
+
+    The optional ``runpod`` SDK (>= 2.3) raises ``runpod.error.JobError`` — a
+    subclass of ``runpod.error.RunPodError(Exception)`` — from ``Job.output()``
+    and ``Endpoint.run()`` when a job ends FAILED, TIMED_OUT or CANCELLED.
+    None of those derive from the stdlib types in ``_RUNPOD_TASK_ERRORS``, so
+    the SDK base is resolved lazily from the injected/imported ``runpod``
+    module; this module stays importable without the SDK installed.
+    """
+    if runpod is None:
+        return _RUNPOD_TASK_ERRORS
+    error_module = getattr(runpod, "error", None)
+    if error_module is None:
+        try:
+            error_module = importlib.import_module("runpod.error")
+        except ImportError:
+            return _RUNPOD_TASK_ERRORS
+    base = getattr(error_module, "RunPodError", None)
+    if isinstance(base, type) and issubclass(base, Exception):
+        return (*_RUNPOD_TASK_ERRORS, base)
+    return _RUNPOD_TASK_ERRORS
 
 
 class RunPodPool(BasePool):
@@ -236,7 +276,7 @@ class RunPodPool(BasePool):
                 "error": str(e),
                 "duration": duration,
             }
-        except Exception as e:  # Pool task execution converts every failure into a structured failed-result envelope  # noqa: BLE001, RUF100
+        except _runpod_task_errors() as e:  # failed task -> failed envelope
             self._tasks_failed += 1
             duration = time.time() - start_time
             logger.error("RunPod task failed: %s", e)

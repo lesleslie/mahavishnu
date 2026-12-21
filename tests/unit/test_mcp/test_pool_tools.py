@@ -19,6 +19,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from mahavishnu.mcp.tools import pool_tools
 from mahavishnu.mcp.tools.pool_tools import register_pool_tools
 
 pytestmark = pytest.mark.unit
@@ -409,7 +410,6 @@ class TestPoolHealth:
                 f"feed {name!r} reports a different state from the canonical "
                 f"body: {result['checks'][name]['status']!r} != {check['status']!r}"
             )
-
 
     async def test_health_failure(
         self, registered_mcp: _StubMCP, mock_pool_manager: AsyncMock
@@ -1064,3 +1064,151 @@ async def test_pool_bootstrap_returns_failed_on_spawn_error(
     result = await registered_mcp.tools["mahavishnu_pool_bootstrap"]()
     assert result["status"] == "failed"
     assert "spawn failed" in result["error"]
+
+
+# =============================================================================
+# Narrowed BLE001 helper boundaries
+# =============================================================================
+
+
+def test_coerce_caller_kind_unexpected_error_propagates(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def _boom(_value: Any) -> Any:
+        raise ZeroDivisionError("bug")
+
+    monkeypatch.setattr(pool_tools, "coerce_caller_kind", _boom)
+    with pytest.raises(ZeroDivisionError, match="bug"):
+        pool_tools._coerce_caller_kind("claude_code")
+
+
+@pytest.mark.parametrize("error", [TypeError("bad"), ValueError("bad")])
+def test_coerce_caller_kind_typed_error_degrades_to_none(
+    monkeypatch: pytest.MonkeyPatch, error: Exception
+) -> None:
+    def _boom(_value: Any) -> Any:
+        raise error
+
+    monkeypatch.setattr(pool_tools, "coerce_caller_kind", _boom)
+    assert pool_tools._coerce_caller_kind("claude_code") is None
+
+
+def test_classify_prompt_unexpected_error_propagates(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def _boom(_prompt: str) -> Any:
+        raise ZeroDivisionError("bug")
+
+    monkeypatch.setattr(pool_tools, "classify_task", _boom)
+    with pytest.raises(ZeroDivisionError, match="bug"):
+        pool_tools._classify_prompt("prompt")
+
+
+def test_classify_prompt_non_string_prompt_degrades_to_none() -> None:
+    assert pool_tools._classify_prompt(123) is None  # ty: ignore[invalid-argument-type]
+
+
+def test_resolve_auto_spawn_settings_failure_returns_false(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def _boom() -> Any:
+        raise ValueError("bad config")
+
+    monkeypatch.setattr(pool_tools, "get_settings", _boom)
+    assert pool_tools._resolve_auto_spawn(None) is False
+
+
+def test_resolve_auto_spawn_unexpected_error_propagates(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def _boom() -> Any:
+        raise ZeroDivisionError("bug")
+
+    monkeypatch.setattr(pool_tools, "get_settings", _boom)
+    with pytest.raises(ZeroDivisionError, match="bug"):
+        pool_tools._resolve_auto_spawn(None)
+
+
+@pytest.mark.asyncio
+async def test_path_is_git_repo_spawn_oserror_returns_false(
+    tmp_path: Any,
+) -> None:
+    spawn = AsyncMock(side_effect=FileNotFoundError("git"))
+    with patch(
+        "mahavishnu.mcp.tools.pool_tools.asyncio.create_subprocess_exec",
+        new=spawn,
+    ):
+        assert await pool_tools._path_is_git_repo(tmp_path) is False
+
+
+@pytest.mark.asyncio
+async def test_path_is_git_repo_unexpected_error_propagates(
+    tmp_path: Any,
+) -> None:
+    spawn = AsyncMock(side_effect=ZeroDivisionError("bug"))
+    with patch(
+        "mahavishnu.mcp.tools.pool_tools.asyncio.create_subprocess_exec",
+        new=spawn,
+    ):
+        with pytest.raises(ZeroDivisionError, match="bug"):
+            await pool_tools._path_is_git_repo(tmp_path)
+
+
+@pytest.mark.asyncio
+async def test_discard_worktree_branch_spawn_oserror_is_non_fatal(
+    tmp_path: Any,
+) -> None:
+    info = MagicMock(branch_name="feature/ephemeral")
+    spawn = AsyncMock(side_effect=OSError("no git"))
+    with patch(
+        "mahavishnu.mcp.tools.pool_tools.asyncio.create_subprocess_exec",
+        new=spawn,
+    ):
+        await pool_tools._discard_worktree_branch(info, tmp_path)
+
+
+@pytest.mark.asyncio
+async def test_discard_worktree_branch_unexpected_error_propagates(
+    tmp_path: Any,
+) -> None:
+    info = MagicMock(branch_name="feature/ephemeral")
+    spawn = AsyncMock(side_effect=ZeroDivisionError("bug"))
+    with patch(
+        "mahavishnu.mcp.tools.pool_tools.asyncio.create_subprocess_exec",
+        new=spawn,
+    ):
+        with pytest.raises(ZeroDivisionError, match="bug"):
+            await pool_tools._discard_worktree_branch(info, tmp_path)
+
+
+@pytest.mark.asyncio
+async def test_cleanup_worktree_mahavishnu_error_is_non_fatal() -> None:
+    from mahavishnu.core.errors import WorktreeError
+
+    manager = MagicMock()
+    manager.cleanup_worktree = AsyncMock(side_effect=WorktreeError("gone"))
+    await pool_tools._cleanup_worktree(manager, MagicMock(worktree_id="wt-1"), None)
+
+
+@pytest.mark.asyncio
+async def test_cleanup_worktree_unexpected_error_propagates() -> None:
+    manager = MagicMock()
+    manager.cleanup_worktree = AsyncMock(side_effect=ZeroDivisionError("bug"))
+    with pytest.raises(ZeroDivisionError, match="bug"):
+        await pool_tools._cleanup_worktree(manager, MagicMock(worktree_id="wt-1"), None)
+
+
+def test_validate_repo_path_unexpected_error_propagates(
+    tmp_path: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from mahavishnu.core.validators import PathValidator
+
+    settings = MagicMock(allowed_repo_paths=[str(tmp_path)])
+    monkeypatch.setattr(pool_tools, "get_settings", lambda: settings)
+
+    def _boom(self: Any, path: Any, must_exist: bool = False) -> Any:
+        raise ZeroDivisionError("bug")
+
+    monkeypatch.setattr(PathValidator, "validate_path", _boom)
+    with pytest.raises(ZeroDivisionError, match="bug"):
+        pool_tools._validate_repo_path(tmp_path)

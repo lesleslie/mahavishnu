@@ -329,6 +329,23 @@ class TestExecuteTask:
         assert "network down" in (result["error"] or "")
         assert pool._tasks_failed == 1
 
+    @pytest.mark.asyncio
+    async def test_unexpected_error_propagates(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setenv("RUNPOD_API_KEY", "rp-test-key")
+        cfg = _make_pool_config()
+        pool = RunPodPublicEndpointPool(config=cfg)
+
+        with patch("mahavishnu.pools.runpod_public_pool.httpx") as mock_httpx:
+            fake_client = MagicMock(name="client")
+            fake_client.post = MagicMock(side_effect=ZeroDivisionError("bug"))
+            mock_httpx.Client.return_value = fake_client
+            await pool.start()
+
+            with pytest.raises(ZeroDivisionError, match="bug"):
+                await pool.execute_task({"prompt": "x"})
+
 
 # ---------------------------------------------------------------------------
 # Health + metrics + memory + stop

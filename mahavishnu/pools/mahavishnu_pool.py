@@ -35,6 +35,31 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
+#: Failures initializing a Shepherd workspace: the inner ``vcs_core``
+#: import (``ImportError``), filesystem setup (``OSError``), and store
+#: validation/creation errors. ``WorkspaceInitError`` subclasses
+#: ``RuntimeError``, and invalid baseline adoption raises ``ValueError``.
+_SHEPHERD_INIT_ERRORS: tuple[type[Exception], ...] = (
+    ImportError,
+    OSError,
+    RuntimeError,
+    ValueError,
+)
+
+#: Failures loading project settings, aligned with the sibling settings
+#: tuples in ``pool_tools``/``manager``: Oneiric import (``ImportError``),
+#: unreadable config or path (``OSError``), an unresolvable path
+#: (``RuntimeError``), pydantic validation/settings errors (``ValueError``),
+#: and a partially wired settings object (``AttributeError``/``TypeError``).
+_SETTINGS_LOAD_ERRORS: tuple[type[Exception], ...] = (
+    AttributeError,
+    ImportError,
+    OSError,
+    RuntimeError,
+    TypeError,
+    ValueError,
+)
+
 
 def _initialize_shepherd_workspace(path: Path) -> bool:
     """Create the Shepherd workspace inside ``path``.
@@ -72,7 +97,7 @@ def _initialize_shepherd_workspace(path: Path) -> bool:
         return False
     try:
         initialize_workspace(path, adopt="none")
-    except Exception:  # best-effort operation — broad catch is the documented contract  # noqa: BLE001, RUF100
+    except _SHEPHERD_INIT_ERRORS:  # workspace init failed -> report, no raise
         logger.exception(
             "Failed to auto-initialize the Shepherd workspace at %s. "
             "Run `sp init %s` by hand.",
@@ -101,7 +126,7 @@ def _resolve_settings() -> Any:
 
     try:
         return get_settings()
-    except Exception as exc:  # MCP tool error handler — settings load is best-effort, never fatal  # noqa: BLE001, RUF100
+    except _SETTINGS_LOAD_ERRORS as exc:  # settings unavailable -> None
         logger.warning(f"Could not load settings for the pool: {exc}")
         return None
 

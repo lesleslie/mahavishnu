@@ -11,7 +11,35 @@ from dataclasses import dataclass
 import re
 from typing import Any
 
+import httpx2 as httpx
+from mcp.shared.exceptions import MCPError
+from mcp_common.exceptions import MCPServerError
+
 logger = __import__("logging").getLogger(__name__)
+
+#: Failures ``MCPStateBackend.list_prefix`` or a substituted backend can
+#: raise: typed MCP errors (``MCPServerError``/``MCPError``), HTTP/socket
+#: failures (``httpx.HTTPError``/``OSError``), session-setup
+#: ``RuntimeError``, malformed payloads (``ValueError``), and the anyio
+#: task-group ``ExceptionGroup``.
+_MCP_READ_ERRORS: tuple[type[Exception], ...] = (
+    MCPServerError,
+    MCPError,
+    httpx.HTTPError,
+    OSError,
+    RuntimeError,
+    ValueError,
+    ExceptionGroup,
+)
+
+#: Failures parsing one stored signal dict: a non-mapping value raises
+#: ``AttributeError``, and non-numeric fields raise ``TypeError`` or
+#: ``ValueError`` during float/int coercion.
+_SIGNAL_PARSE_ERRORS: tuple[type[Exception], ...] = (
+    AttributeError,
+    TypeError,
+    ValueError,
+)
 
 # UTC-aware datetime helper (avoids compat imports where not needed)
 _KEY_COMPONENT_RE = re.compile(r"^[a-zA-Z0-9_]{1,50}$")
@@ -102,7 +130,7 @@ class RoutingFitnessReader:
         prefix = f"routing_fitness/{safe_task_class}/"
         try:
             entries = await self._mcp_state.list_prefix(prefix)
-        except Exception as exc:  # best-effort read from MCP storage — broad catch returns safe default on transient failures  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _MCP_READ_ERRORS as exc:  # read failure -> empty signals
             logger.debug("Failed to list_prefix(%r) from MCP: %s", prefix, exc)
             return {}
 
@@ -115,7 +143,7 @@ class RoutingFitnessReader:
                 if selector:
                     try:
                         signals[selector] = FitnessSignal.from_dict(value)
-                    except Exception as exc:  # best-effort read from MCP storage — broad catch returns safe default on transient failures  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+                    except _SIGNAL_PARSE_ERRORS as exc:  # bad row -> skip
                         logger.debug(
                             "Failed to parse fitness signal at %r: %s", key, exc
                         )
