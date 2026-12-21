@@ -17,7 +17,10 @@ from mahavishnu.core.embeddings import (
 from mahavishnu.core.resilient_embeddings import (
     STANDARD_EMBEDDING_DIMENSION,
     CircuitBreaker,
+    EmbeddingDimensionError,
     EmbeddingSource,
+    EmbeddingSourceError,
+    EmbeddingUnavailableError,
     ResilientEmbeddingClient,
     ResilientEmbeddingResult,
     create_resilient_client,
@@ -66,7 +69,7 @@ class TestResilientEmbeddingResult:
         """Test dictionary conversion."""
         result = ResilientEmbeddingResult(
             embedding=[0.1, 0.2, 0.3],
-            source=EmbeddingSource.MOCK,
+            source=EmbeddingSource.AKOSHA_MCP,
             dimension=3,
             latency_ms=1.5,
             cached=False,
@@ -74,7 +77,7 @@ class TestResilientEmbeddingResult:
         d = result.to_dict()
 
         assert d["embedding_dim"] == 3
-        assert d["source"] == "mock"
+        assert d["source"] == "akosha_mcp"
         assert d["latency_ms"] == 1.5
         assert d["cached"] is False
 
@@ -88,58 +91,66 @@ class TestResilientEmbeddingClient:
         assert client._standard_dimension == STANDARD_EMBEDDING_DIMENSION
         assert client._akosha_url == "http://localhost:8682/mcp"
 
-    def test_mock_embedding_deterministic(self) -> None:
-        """Test that mock embeddings are deterministic."""
+    def test_standard_dimension_is_fleet_width(self) -> None:
+        """Default dimension is the 1024-wide fleet index width."""
         client = ResilientEmbeddingClient()
+        assert STANDARD_EMBEDDING_DIMENSION == 1024
+        assert client._standard_dimension == 1024
+        assert create_resilient_client()._standard_dimension == 1024
 
-        text = "hello world"
-        emb1 = client._generate_mock_embedding(text)
-        emb2 = client._generate_mock_embedding(text)
-
-        assert emb1 == emb2
-        assert len(emb1) == STANDARD_EMBEDDING_DIMENSION
-
-    def test_mock_embedding_different_texts(self) -> None:
-        """Test that different texts produce different mock embeddings."""
-        client = ResilientEmbeddingClient()
-
-        emb1 = client._generate_mock_embedding("hello")
-        emb2 = client._generate_mock_embedding("world")
-
-        assert emb1 != emb2
+    def test_mock_source_and_generator_removed(self) -> None:
+        """There is no mock tier left to fall back to."""
+        assert not hasattr(EmbeddingSource, "MOCK")
+        assert not hasattr(ResilientEmbeddingClient, "_generate_mock_embedding")
+        assert issubclass(EmbeddingUnavailableError, EmbeddingSourceError)
+        assert issubclass(EmbeddingDimensionError, EmbeddingSourceError)
 
     def test_dimension_validation(self) -> None:
-        """Test dimension validation."""
+        """Test dimension validation accepts the standard width."""
         client = ResilientEmbeddingClient(standard_dimension=384)
 
         # Valid dimension
         valid = [0.1] * 384
-        assert client._validate_dimension(valid, "test") is True
+        assert client._validate_dimension(valid, "test") is None
 
         # Invalid dimension
         invalid = [0.1] * 768
-        assert client._validate_dimension(invalid, "test") is False
+        with pytest.raises(EmbeddingDimensionError):
+            client._validate_dimension(invalid, "test")
+
+    def test_default_dimension_mismatch_rejected(self) -> None:
+        """A 384-wide vector is rejected at the 1024 default."""
+        client = ResilientEmbeddingClient()
+
+        with pytest.raises(EmbeddingDimensionError, match="expected=1024, actual=384"):
+            client._validate_dimension([0.1] * 384, "test")
 
     def test_dimension_mismatch_tracking(self) -> None:
         """Test that dimension mismatches are tracked."""
         client = ResilientEmbeddingClient(standard_dimension=384)
 
         # Trigger mismatches
-        client._validate_dimension([0.1] * 100, "test")
-        client._validate_dimension([0.1] * 200, "test")
+        with pytest.raises(EmbeddingDimensionError):
+            client._validate_dimension([0.1] * 100, "test")
+        with pytest.raises(EmbeddingDimensionError):
+            client._validate_dimension([0.1] * 200, "test")
 
         assert client._dimension_mismatches == 2
 
     @pytest.mark.asyncio
-    async def test_generate_embedding_returns_mock_on_no_sources(self) -> None:
-        """Test that mock embedding is returned when no sources available."""
+    async def test_generate_embedding_raises_when_no_sources(self) -> None:
+        """All real sources failing raises instead of returning mock."""
         client = ResilientEmbeddingClient()
 
-        # With no Akosha, no local service, and no cache, should return mock
-        result = await client.generate_embedding("test query", use_cache=False)
-
-        assert result.source == EmbeddingSource.MOCK
-        assert len(result.embedding) == STANDARD_EMBEDDING_DIMENSION
+        # With no Akosha, no local service, and no cache, fail explicitly.
+        # Stub Akosha so the test does not depend on a live local server.
+        with patch.object(
+            client,
+            "_get_client",
+            MagicMock(side_effect=httpx.HTTPError("down")),
+        ):
+            with pytest.raises(EmbeddingUnavailableError):
+                await client.generate_embedding("test query", use_cache=False)
 
     @pytest.mark.asyncio
     async def test_get_stats(self) -> None:
@@ -160,14 +171,27 @@ class TestResilientEmbeddingClient:
 
     @pytest.mark.asyncio
     async def test_batch_embeddings(self) -> None:
-        """Test batch embedding generation."""
-        client = ResilientEmbeddingClient()
+        """Test batch embedding generation via the local service."""
+        client = ResilientEmbeddingClient(circuit_breaker_threshold=10)
+        client._circuit_breaker._is_open = True
+        client._circuit_breaker.last_failure_time = time.monotonic()
+        vector = [0.1] * STANDARD_EMBEDDING_DIMENSION
+        service = MagicMock(spec=EmbeddingService)
+        service.embed = AsyncMock(
+            return_value=EmbeddingResult(
+                embeddings=[vector, vector, vector],
+                model="m",
+                provider=EmbeddingProvider.FASTEMBED,
+            )
+        )
+        client._embedding_service = service
 
         texts = ["hello", "world", "test"]
         results = await client.generate_batch_embeddings(texts, use_cache=False)
 
         assert len(results) == 3
         for result in results:
+            assert result.source == EmbeddingSource.LOCAL_SERVICE
             assert len(result.embedding) == STANDARD_EMBEDDING_DIMENSION
 
 
@@ -260,8 +284,8 @@ class TestResilientEmbeddingClientAkosha:
         assert cached == embedding
 
     @pytest.mark.asyncio
-    async def test_akosha_http_failure_falls_through(self) -> None:
-        """If Akosha raises, client should fall through to local/mock."""
+    async def test_akosha_http_failure_raises_when_no_fallback(self) -> None:
+        """If Akosha raises and nothing else exists, fail explicitly."""
         client = ResilientEmbeddingClient(circuit_breaker_threshold=10)
         client._embedding_service = None
 
@@ -270,10 +294,8 @@ class TestResilientEmbeddingClientAkosha:
             "_get_client",
             MagicMock(side_effect=httpx.HTTPError("connection failed")),
         ):
-            result = await client.generate_embedding("hi", use_cache=False)
-
-        # No local service, no cache: should fall back to mock
-        assert result.source == EmbeddingSource.MOCK
+            with pytest.raises(EmbeddingUnavailableError):
+                await client.generate_embedding("hi", use_cache=False)
 
     @pytest.mark.asyncio
     async def test_akosha_invalid_response_falls_through(self) -> None:
@@ -291,13 +313,12 @@ class TestResilientEmbeddingClientAkosha:
                 return_value=MagicMock(call_tool=AsyncMock(return_value=payload))
             ),
         ):
-            result = await client.generate_embedding("hi", use_cache=False)
-
-        assert result.source == EmbeddingSource.MOCK
+            with pytest.raises(EmbeddingUnavailableError):
+                await client.generate_embedding("hi", use_cache=False)
 
     @pytest.mark.asyncio
-    async def test_akosha_dimension_mismatch_falls_through(self) -> None:
-        """Akosha returning wrong-dim vector should be rejected (no success)."""
+    async def test_akosha_dimension_mismatch_raises(self) -> None:
+        """Akosha returning a wrong-width vector raises explicitly."""
         client = ResilientEmbeddingClient(
             circuit_breaker_threshold=10,
             standard_dimension=STANDARD_EMBEDDING_DIMENSION,
@@ -314,11 +335,28 @@ class TestResilientEmbeddingClientAkosha:
                 return_value=MagicMock(call_tool=AsyncMock(return_value=payload))
             ),
         ):
-            result = await client.generate_embedding("hi", use_cache=False)
+            with pytest.raises(EmbeddingDimensionError):
+                await client.generate_embedding("hi", use_cache=False)
 
-        # Falls through to mock because dimension mismatch
-        assert result.source == EmbeddingSource.MOCK
         assert client._dimension_mismatches >= 1
+
+    @pytest.mark.asyncio
+    async def test_akosha_dimension_mismatch_records_breaker_failure(self) -> None:
+        """A wrong-width Akosha response feeds the circuit breaker."""
+        client = ResilientEmbeddingClient(circuit_breaker_threshold=10)
+        payload = {"embedding": [0.5] * 10}
+
+        with patch.object(
+            client,
+            "_get_client",
+            MagicMock(
+                return_value=MagicMock(call_tool=AsyncMock(return_value=payload))
+            ),
+        ):
+            with pytest.raises(EmbeddingDimensionError):
+                await client._try_akosha("hi")
+
+        assert client._circuit_breaker.failure_count == 1
 
     @pytest.mark.asyncio
     async def test_circuit_open_short_circuits_akosha(self) -> None:
@@ -347,8 +385,8 @@ class TestResilientEmbeddingClientAkosha:
         assert result is None
 
     @pytest.mark.asyncio
-    async def test_try_local_service_wrong_dim_returns_none(self) -> None:
-        """Local service returning wrong dim should be rejected."""
+    async def test_try_local_service_wrong_dim_raises(self) -> None:
+        """Local service returning a wrong-width vector raises."""
         client = ResilientEmbeddingClient(
             standard_dimension=STANDARD_EMBEDDING_DIMENSION
         )
@@ -362,8 +400,8 @@ class TestResilientEmbeddingClientAkosha:
         )
         client._embedding_service = service
 
-        result = await client._try_local_service("test")
-        assert result is None
+        with pytest.raises(EmbeddingDimensionError):
+            await client._try_local_service("test")
         assert client._dimension_mismatches >= 1
 
     @pytest.mark.asyncio
@@ -399,8 +437,8 @@ class TestResilientEmbeddingClientAkosha:
         assert result == emb
 
     @pytest.mark.asyncio
-    async def test_try_cache_wrong_dim_returns_none(self) -> None:
-        """Cached value with wrong dim is rejected."""
+    async def test_try_cache_wrong_dim_raises(self) -> None:
+        """Cached value with the wrong width raises."""
         client = ResilientEmbeddingClient(
             standard_dimension=STANDARD_EMBEDDING_DIMENSION
         )
@@ -410,8 +448,8 @@ class TestResilientEmbeddingClientAkosha:
         await cache.set("text", [0.1] * STANDARD_EMBEDDING_DIMENSION)
         client._embedding_cache = cache
 
-        result = await client._try_cache("text")
-        assert result is None
+        with pytest.raises(EmbeddingDimensionError):
+            await client._try_cache("text")
 
     @pytest.mark.asyncio
     async def test_try_cache_exception_returns_none(self) -> None:
@@ -489,16 +527,23 @@ class TestResilientEmbeddingClientAkosha:
         await cache.set("text", emb)
         client._embedding_cache = cache
 
-        # With use_cache=False, should not consult cache
-        with patch.object(
-            client,
-            "_try_cache",
-            AsyncMock(side_effect=AssertionError("should not call")),
-        ) as cache_mock:
-            result = await client.generate_embedding("text", use_cache=False)
+        # With use_cache=False, should not consult cache and no source
+        # succeeds, so the call fails explicitly.
+        with (
+            patch.object(
+                client,
+                "_get_client",
+                MagicMock(side_effect=httpx.HTTPError("down")),
+            ),
+            patch.object(
+                client,
+                "_try_cache",
+                AsyncMock(side_effect=AssertionError("should not call")),
+            ) as cache_mock,
+        ):
+            with pytest.raises(EmbeddingUnavailableError):
+                await client.generate_embedding("text", use_cache=False)
 
-        # Mock fallback used
-        assert result.source == EmbeddingSource.MOCK
         cache_mock.assert_not_called()
 
     @pytest.mark.asyncio
@@ -549,31 +594,136 @@ class TestBatchEmbeddingsEdgeCases:
         assert results[1].embedding == e2
 
     @pytest.mark.asyncio
+    async def test_batch_cached_wrong_dim_raises(self) -> None:
+        """A stale wrong-width cache entry is rejected in batch mode."""
+        client = ResilientEmbeddingClient()
+        cache = EmbeddingCache()
+        await cache.set("a", [0.1] * 384)
+        client._embedding_cache = cache
+
+        with pytest.raises(EmbeddingDimensionError, match="source=cache"):
+            await client.generate_batch_embeddings(["a"], use_cache=True)
+
+    @pytest.mark.asyncio
+    async def test_batch_cache_lookup_error_treated_as_uncached(self) -> None:
+        """A failing cache lookup falls through to the real sources."""
+        client = ResilientEmbeddingClient(circuit_breaker_threshold=10)
+        cache = MagicMock()
+        cache.get = AsyncMock(side_effect=RuntimeError("boom"))
+        cache.set = AsyncMock()
+        client._embedding_cache = cache
+        vector = [0.1] * STANDARD_EMBEDDING_DIMENSION
+
+        with patch.object(
+            client,
+            "_get_client",
+            MagicMock(
+                return_value=MagicMock(
+                    call_tool=AsyncMock(return_value={"embedding": vector})
+                )
+            ),
+        ):
+            results = await client.generate_batch_embeddings(["a"], use_cache=True)
+
+        assert len(results) == 1
+        assert results[0].embedding == vector
+        assert results[0].source == EmbeddingSource.AKOSHA_MCP
+
+    @pytest.mark.asyncio
     async def test_batch_uses_cache_when_enabled(self) -> None:
         """With use_cache=False, the cache should not be consulted."""
         client = ResilientEmbeddingClient()
         cache = EmbeddingCache()
         client._embedding_cache = cache
 
-        with patch.object(
-            cache, "get", AsyncMock(side_effect=AssertionError("should not call"))
-        ) as get_mock:
-            await client.generate_batch_embeddings(["a"], use_cache=False)
+        with (
+            patch.object(
+                client,
+                "_get_client",
+                MagicMock(side_effect=httpx.HTTPError("down")),
+            ),
+            patch.object(
+                cache, "get", AsyncMock(side_effect=AssertionError("should not call"))
+            ) as get_mock,
+        ):
+            with pytest.raises(EmbeddingUnavailableError):
+                await client.generate_batch_embeddings(["a"], use_cache=False)
         get_mock.assert_not_called()
 
     @pytest.mark.asyncio
-    async def test_batch_akosha_failure_falls_back_per_item(self) -> None:
-        """When batch Akosha fails, each item is generated individually."""
+    async def test_batch_akosha_failure_without_sources_raises(self) -> None:
+        """When batch Akosha fails and no other source exists, raise."""
         client = ResilientEmbeddingClient(circuit_breaker_threshold=1)
         # Pre-open circuit to short-circuit Akosha batch
         client._circuit_breaker._is_open = True
         client._circuit_breaker.last_failure_time = time.monotonic()
 
+        with pytest.raises(EmbeddingUnavailableError):
+            await client.generate_batch_embeddings(["a", "b"], use_cache=False)
+
+    @pytest.mark.asyncio
+    async def test_batch_local_service_wrong_dim_raises(self) -> None:
+        """A wrong-width local batch is rejected instead of used."""
+        client = ResilientEmbeddingClient(circuit_breaker_threshold=10)
+        client._circuit_breaker._is_open = True
+        client._circuit_breaker.last_failure_time = time.monotonic()
+        service = MagicMock(spec=EmbeddingService)
+        service.embed = AsyncMock(
+            return_value=EmbeddingResult(
+                embeddings=[[0.0] * 5],
+                model="m",
+                provider=EmbeddingProvider.FASTEMBED,
+            )
+        )
+        client._embedding_service = service
+
+        with pytest.raises(EmbeddingDimensionError):
+            await client.generate_batch_embeddings(["a"], use_cache=False)
+
+    @pytest.mark.asyncio
+    async def test_batch_local_service_length_mismatch_falls_back(self) -> None:
+        """A short local batch is discarded and recomputed per item."""
+        client = ResilientEmbeddingClient(circuit_breaker_threshold=10)
+        client._circuit_breaker._is_open = True
+        client._circuit_breaker.last_failure_time = time.monotonic()
+        vector = [0.1] * STANDARD_EMBEDDING_DIMENSION
+        service = MagicMock(spec=EmbeddingService)
+        service.embed = AsyncMock(
+            return_value=EmbeddingResult(
+                embeddings=[vector],
+                model="m",
+                provider=EmbeddingProvider.FASTEMBED,
+            )
+        )
+        client._embedding_service = service
+
         results = await client.generate_batch_embeddings(["a", "b"], use_cache=False)
+
         assert len(results) == 2
-        for r in results:
-            # Falls through to mock
-            assert r.source == EmbeddingSource.MOCK
+        assert [r.embedding for r in results] == [vector, vector]
+        assert all(r.source == EmbeddingSource.LOCAL_SERVICE for r in results)
+        # One mismatched batch call plus one per-item recompute each.
+        assert service.embed.await_count == 3
+
+    @pytest.mark.asyncio
+    async def test_batch_akosha_dimension_mismatch_records_breaker_failure(
+        self,
+    ) -> None:
+        """A wrong-width Akosha batch response feeds the circuit breaker."""
+        client = ResilientEmbeddingClient(circuit_breaker_threshold=10)
+        payload = {"embeddings": [[0.5] * 10]}
+
+        with patch.object(
+            client,
+            "_get_client",
+            MagicMock(
+                return_value=MagicMock(call_tool=AsyncMock(return_value=payload))
+            ),
+        ):
+            with pytest.raises(EmbeddingDimensionError):
+                await client._try_batch_akosha(["hi"])
+
+        assert client._circuit_breaker.failure_count == 1
 
 
 class TestGetStatsAdvanced:
@@ -583,11 +733,23 @@ class TestGetStatsAdvanced:
     async def test_stats_records_sources_after_calls(self) -> None:
         """Stats should reflect source counts after generation calls."""
         client = ResilientEmbeddingClient(circuit_breaker_threshold=10)
+        client._circuit_breaker._is_open = True
+        client._circuit_breaker.last_failure_time = time.monotonic()
+        service = MagicMock(spec=EmbeddingService)
+        service.embed = AsyncMock(
+            return_value=EmbeddingResult(
+                embeddings=[[0.1] * STANDARD_EMBEDDING_DIMENSION],
+                model="m",
+                provider=EmbeddingProvider.FASTEMBED,
+            )
+        )
+        client._embedding_service = service
         await client.generate_embedding("text1", use_cache=False)
         await client.generate_embedding("text2", use_cache=False)
 
         stats = client.get_stats()
-        assert stats["source_counts"]["mock"] >= 2
+        assert stats["source_counts"]["local_service"] >= 2
+        assert "mock" not in stats["source_counts"]
         assert stats["total_requests"] >= 2
 
     @pytest.mark.asyncio
@@ -673,11 +835,12 @@ class TestNarrowedExceptionBoundaries:
 
         assert await client._try_local_service("text") is None
 
-        # Tier 1 is short-circuited so the provider HTTP failure falls to MOCK.
+        # Tier 1 is short-circuited, so the provider HTTP failure leaves no
+        # usable source and the call raises instead of returning mock.
         client._circuit_breaker._is_open = True
         client._circuit_breaker.last_failure_time = time.monotonic()
-        result = await client.generate_embedding("text", use_cache=False)
-        assert result.source == EmbeddingSource.MOCK
+        with pytest.raises(EmbeddingUnavailableError):
+            await client.generate_embedding("text", use_cache=False)
 
     @pytest.mark.asyncio
     async def test_try_local_service_falls_through_on_provider_read_error(
@@ -696,8 +859,8 @@ class TestNarrowedExceptionBoundaries:
 
         client._circuit_breaker._is_open = True
         client._circuit_breaker.last_failure_time = time.monotonic()
-        result = await client.generate_embedding("text", use_cache=False)
-        assert result.source == EmbeddingSource.MOCK
+        with pytest.raises(EmbeddingUnavailableError):
+            await client.generate_embedding("text", use_cache=False)
 
     @pytest.mark.asyncio
     async def test_generate_uncached_local_batch_falls_through_on_provider_http_error(
@@ -713,12 +876,8 @@ class TestNarrowedExceptionBoundaries:
         client._circuit_breaker._is_open = True
         client._circuit_breaker.last_failure_time = time.monotonic()
 
-        results = await client.generate_batch_embeddings(["a", "b"], use_cache=False)
-
-        assert [r.source for r in results] == [
-            EmbeddingSource.MOCK,
-            EmbeddingSource.MOCK,
-        ]
+        with pytest.raises(EmbeddingUnavailableError):
+            await client.generate_batch_embeddings(["a", "b"], use_cache=False)
 
     @pytest.mark.asyncio
     async def test_try_akosha_falls_through_on_invalid_url(self) -> None:

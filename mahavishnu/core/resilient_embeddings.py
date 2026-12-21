@@ -20,9 +20,9 @@ Architecture:
     │  - Versioned cache keys                                    │
     │  - May return stale results                                │
     ├─────────────────────────────────────────────────────────────┤
-    │  Tier 4: Mock Embedding (last resort)                      │
-    │  - Deterministic hash-based                                │
-    │  - Non-semantic but functional                             │
+    │  Failure: typed error (no mock tier)                       │
+    │  - EmbeddingUnavailableError when every source fails       │
+    │  - EmbeddingDimensionError on a width mismatch             │
     └─────────────────────────────────────────────────────────────┘
 
 Usage:
@@ -36,7 +36,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import Enum
-import hashlib
 import logging
 import time
 from typing import TYPE_CHECKING, Any
@@ -52,8 +51,9 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-# Ecosystem standard embedding dimension
-STANDARD_EMBEDDING_DIMENSION = 384
+# Ecosystem standard embedding dimension: the fleet index width
+# (``text-embedding-3-large`` requested with ``dimensions: 1024``).
+STANDARD_EMBEDDING_DIMENSION = 1024
 
 # HTTP failures shared by every httpx-backed boundary: transport errors and
 # malformed URLs (``InvalidURL`` is not an ``HTTPError`` subclass).
@@ -125,13 +125,32 @@ def _local_embedding_errors() -> tuple[type[Exception], ...]:
     )
 
 
+class EmbeddingSourceError(RuntimeError):
+    """Base error for failures that leave no usable embedding.
+
+    There is no mock fallback: callers must handle the failure explicitly
+    rather than silently accepting a non-semantic vector.
+
+    Derives from ``RuntimeError`` for compatibility with the module's existing
+    error contract; subclasses are raised outside the broad tuple ``except``
+    clauses and must remain outside them.
+    """
+
+
+class EmbeddingUnavailableError(EmbeddingSourceError):
+    """Raised when every real embedding source fails to produce a vector."""
+
+
+class EmbeddingDimensionError(EmbeddingSourceError):
+    """Raised when a source returns a vector of the wrong width."""
+
+
 class EmbeddingSource(Enum):
     """Source of generated embedding."""
 
     AKOSHA_MCP = "akosha_mcp"
     LOCAL_SERVICE = "local_service"
     CACHE = "cache"
-    MOCK = "mock"
 
 
 @dataclass
@@ -222,9 +241,11 @@ class ResilientEmbeddingClient:
     1. Primary: Akosha MCP (with circuit breaker)
     2. Fallback: Local EmbeddingService
     3. Cache: LRU cache lookup
-    4. Mock: Deterministic hash-based embeddings
 
-    All tiers validate dimension compatibility with ecosystem standard.
+    All tiers validate dimension compatibility with the ecosystem standard
+    and raise ``EmbeddingDimensionError`` on a mismatch. There is no mock
+    tier: when every real source fails, ``EmbeddingUnavailableError`` is
+    raised instead of returning a non-semantic vector.
     """
 
     def __init__(
@@ -275,57 +296,24 @@ class ResilientEmbeddingClient:
             )
         return self._client
 
-    def _validate_dimension(self, embedding: list[float], source: str) -> bool:
+    def _validate_dimension(self, embedding: list[float], source: str) -> None:
         """Validate embedding dimension matches standard.
 
         Args:
             embedding: Embedding vector to validate
-            source: Source name for logging
+            source: Source name for the error message
 
-        Returns:
-            True if valid, False if mismatch
+        Raises:
+            EmbeddingDimensionError: If the vector width differs from the
+                client's ``standard_dimension``.
         """
         actual_dim = len(embedding)
         if actual_dim != self._standard_dimension:
-            logger.warning(
+            self._dimension_mismatches += 1
+            raise EmbeddingDimensionError(
                 f"dimension_mismatch: source={source}, "
                 f"expected={self._standard_dimension}, actual={actual_dim}"
             )
-            self._dimension_mismatches += 1
-            return False
-        return True
-
-    def _generate_mock_embedding(self, text: str) -> list[float]:
-        """Generate deterministic mock embedding.
-
-        Creates a reproducible embedding based on text hash.
-        Not semantically meaningful but functional for testing.
-
-        Args:
-            text: Input text
-
-        Returns:
-            Mock embedding vector of standard dimension
-        """
-        # Use SHA256 hash to generate deterministic values
-        # SHA256 produces 64 hex chars, need to cycle for larger dimensions
-        text_hash = hashlib.sha256(text.encode()).hexdigest()
-
-        # Convert hash segments to floats in [-1, 1]
-        embedding = []
-        hash_len = len(text_hash)
-
-        for i in range(self._standard_dimension):
-            # Cycle through hash if needed
-            idx = (i * 2) % (hash_len - 1)
-            segment = text_hash[idx : idx + 2]
-            if len(segment) == 2:
-                value = int(segment, 16) / 127.5 - 1.0  # Normalize to [-1, 1]
-            else:
-                value = 0.0
-            embedding.append(value)
-
-        return embedding
 
     async def _try_akosha(self, text: str) -> list[float] | None:
         """Try to get embedding from Akosha MCP.
@@ -346,24 +334,28 @@ class ResilientEmbeddingClient:
                 "generate_embedding",
                 {"text": text},
             )
-            if isinstance(result, dict) and isinstance(result.get("embedding"), list):
-                embedding = result["embedding"]
-                if embedding and self._validate_dimension(embedding, "akosha"):
-                    self._circuit_breaker.record_success()
-                    return embedding
-            if isinstance(result, list):
-                embedding = result
-                if embedding and self._validate_dimension(embedding, "akosha"):
-                    self._circuit_breaker.record_success()
-                    return embedding
-
-            self._circuit_breaker.record_failure()
-            return None
-
         except _MCP_CALL_ERRORS as e:  # record the failure and fall through
             logger.debug(f"akosha_embedding_failed: {e}")
             self._circuit_breaker.record_failure()
             return None
+
+        embedding: list[float] | None = None
+        if isinstance(result, dict) and isinstance(result.get("embedding"), list):
+            embedding = result["embedding"]
+        elif isinstance(result, list):
+            embedding = result
+
+        if embedding:
+            try:
+                self._validate_dimension(embedding, "akosha")
+            except EmbeddingDimensionError:
+                self._circuit_breaker.record_failure()
+                raise
+            self._circuit_breaker.record_success()
+            return embedding
+
+        self._circuit_breaker.record_failure()
+        return None
 
     async def _try_local_service(self, text: str) -> list[float] | None:
         """Try to get embedding from local service.
@@ -379,14 +371,15 @@ class ResilientEmbeddingClient:
 
         try:
             result = await self._embedding_service.embed([text])
-            if result.embeddings:
-                embedding = result.embeddings[0]
-                if self._validate_dimension(embedding, "local_service"):
-                    return embedding
-            return None
         except _local_embedding_errors() as e:  # log and fall through
             logger.debug(f"local_embedding_failed: {e}")
             return None
+
+        if result.embeddings:
+            embedding = result.embeddings[0]
+            self._validate_dimension(embedding, "local_service")
+            return embedding
+        return None
 
     async def _try_cache(self, text: str) -> list[float] | None:
         """Try to get embedding from cache.
@@ -402,12 +395,14 @@ class ResilientEmbeddingClient:
 
         try:
             cached = await self._embedding_cache.get(text)
-            if cached and self._validate_dimension(cached, "cache"):
-                return cached
-            return None
         except _CACHE_LOOKUP_ERRORS as e:  # log and fall through
             logger.debug(f"cache_lookup_failed: {e}")
             return None
+
+        if cached:
+            self._validate_dimension(cached, "cache")
+            return cached
+        return None
 
     async def generate_embedding(
         self,
@@ -419,8 +414,7 @@ class ResilientEmbeddingClient:
         Tries in order:
         1. Akosha MCP (primary, with circuit breaker)
         2. Local EmbeddingService (fallback)
-        3. EmbeddingCache (LRU lookup)
-        4. Mock embedding (last resort)
+        3. EmbeddingCache (LRU lookup, tried first when ``use_cache``)
 
         Args:
             text: Text to embed
@@ -428,6 +422,11 @@ class ResilientEmbeddingClient:
 
         Returns:
             ResilientEmbeddingResult with embedding and metadata
+
+        Raises:
+            EmbeddingUnavailableError: If every real source fails.
+            EmbeddingDimensionError: If a source returns a vector whose
+                width differs from ``standard_dimension``.
         """
         start_time = time.perf_counter()
 
@@ -479,19 +478,11 @@ class ResilientEmbeddingClient:
                 latency_ms=latency_ms,
             )
 
-        # Tier 4: Mock embedding (last resort)
-        # Skip tier 3 (cache) since we already checked above
-        embedding = self._generate_mock_embedding(text)
-        latency_ms = (time.perf_counter() - start_time) * 1000
-        self._source_counts[EmbeddingSource.MOCK] += 1
-
-        logger.warning("using_mock_embedding: no other sources available for text")
-
-        return ResilientEmbeddingResult(
-            embedding=embedding,
-            source=EmbeddingSource.MOCK,
-            dimension=len(embedding),
-            latency_ms=latency_ms,
+        # No tier produced a usable vector. Fail explicitly instead of
+        # inventing a non-semantic one.
+        raise EmbeddingUnavailableError(
+            "no embedding source succeeded "
+            "(akosha MCP, local service, and cache all failed)"
         )
 
     async def _partition_by_cache(
@@ -501,8 +492,13 @@ class ResilientEmbeddingClient:
         uncached_indices: list[int] = []
         if use_cache and self._embedding_cache:
             for i, text in enumerate(texts):
-                cached = await self._embedding_cache.get(text)
-                if cached is not None:
+                try:
+                    cached = await self._embedding_cache.get(text)
+                except _CACHE_LOOKUP_ERRORS as e:  # log and treat as uncached
+                    logger.debug(f"cache_lookup_failed: {e}")
+                    cached = None
+                if cached:
+                    self._validate_dimension(cached, "cache")
                     cached_results[i] = cached
                 else:
                     uncached_indices.append(i)
@@ -515,18 +511,29 @@ class ResilientEmbeddingClient:
     ) -> list[ResilientEmbeddingResult]:
         uncached_texts = [texts[i] for i in uncached_indices]
         batch_embeddings = await self._try_batch_akosha(uncached_texts)
+        batch_source = EmbeddingSource.AKOSHA_MCP
         if batch_embeddings is None and self._embedding_service:
             try:
                 result = await self._embedding_service.embed(uncached_texts)
-                if result.embeddings:
-                    batch_embeddings = result.embeddings
             except _local_embedding_errors() as e:  # log and fall back per item
                 logger.debug(f"local_batch_failed: {e}")
+            else:
+                if len(result.embeddings) != len(uncached_texts):
+                    logger.debug(
+                        "local_batch_length_mismatch: "
+                        f"expected={len(uncached_texts)}, "
+                        f"actual={len(result.embeddings)}"
+                    )
+                else:
+                    for embedding in result.embeddings:
+                        self._validate_dimension(embedding, "local_service_batch")
+                    batch_embeddings = result.embeddings
+                    batch_source = EmbeddingSource.LOCAL_SERVICE
 
         results: list[ResilientEmbeddingResult] = []
         for i, idx in enumerate(uncached_indices):
             if batch_embeddings and i < len(batch_embeddings):
-                emb, source = batch_embeddings[i], EmbeddingSource.AKOSHA_MCP
+                emb, source = batch_embeddings[i], batch_source
             else:
                 r = await self.generate_embedding(texts[idx], use_cache=False)
                 emb, source = r.embedding, r.source
@@ -551,7 +558,7 @@ class ResilientEmbeddingClient:
     ) -> list[ResilientEmbeddingResult]:
         final: list[ResilientEmbeddingResult] = []
         new_idx = 0
-        for i, text in enumerate(texts):
+        for i in range(len(texts)):
             if i in cached_results:
                 emb = cached_results[i]
                 final.append(
@@ -567,15 +574,8 @@ class ResilientEmbeddingClient:
                 final.append(new_results[new_idx])
                 new_idx += 1
             else:
-                emb = self._generate_mock_embedding(text)
-                final.append(
-                    ResilientEmbeddingResult(
-                        embedding=emb,
-                        source=EmbeddingSource.MOCK,
-                        dimension=len(emb),
-                        latency_ms=0.0,
-                        cached=False,
-                    )
+                raise EmbeddingUnavailableError(
+                    f"no embedding generated for text at index {i}"
                 )
         return final
 
@@ -594,6 +594,11 @@ class ResilientEmbeddingClient:
 
         Returns:
             List of ResilientEmbeddingResult objects
+
+        Raises:
+            EmbeddingUnavailableError: If any text has no successful source.
+            EmbeddingDimensionError: If a source returns a vector whose
+                width differs from ``standard_dimension``.
         """
         cached_results, uncached_indices = await self._partition_by_cache(
             texts, use_cache
@@ -623,26 +628,28 @@ class ResilientEmbeddingClient:
                 "generate_batch_embeddings",
                 {"texts": texts},
             )
-            embeddings: list[list[float]] = []
-            if isinstance(result, dict) and isinstance(result.get("embeddings"), list):
-                embeddings = result["embeddings"]
-            elif isinstance(result, list):
-                embeddings = result
-
-            valid = all(
-                self._validate_dimension(emb, "akosha_batch") for emb in embeddings
-            )
-            if valid and len(embeddings) == len(texts):
-                self._circuit_breaker.record_success()
-                return embeddings
-
-            self._circuit_breaker.record_failure()
-            return None
-
         except _MCP_CALL_ERRORS as e:  # record the failure and fall through
             logger.debug(f"akosha_batch_failed: {e}")
             self._circuit_breaker.record_failure()
             return None
+
+        embeddings: list[list[float]] = []
+        if isinstance(result, dict) and isinstance(result.get("embeddings"), list):
+            embeddings = result["embeddings"]
+        elif isinstance(result, list):
+            embeddings = result
+
+        if len(embeddings) != len(texts):
+            self._circuit_breaker.record_failure()
+            return None
+        try:
+            for embedding in embeddings:
+                self._validate_dimension(embedding, "akosha_batch")
+        except EmbeddingDimensionError:
+            self._circuit_breaker.record_failure()
+            raise
+        self._circuit_breaker.record_success()
+        return embeddings
 
     def get_stats(self) -> dict[str, Any]:
         """Get client statistics.
@@ -694,7 +701,10 @@ def create_resilient_client(
 __all__ = [
     "STANDARD_EMBEDDING_DIMENSION",
     "CircuitBreaker",
+    "EmbeddingDimensionError",
     "EmbeddingSource",
+    "EmbeddingSourceError",
+    "EmbeddingUnavailableError",
     "ResilientEmbeddingClient",
     "ResilientEmbeddingResult",
     "create_resilient_client",
