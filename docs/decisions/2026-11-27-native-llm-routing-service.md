@@ -9,7 +9,7 @@ blocks_on: []
 topic: llm-routing
 title: "Native LLM routing service — scope decisions"
 related:
-  - docs/plans/2026-11-27-native-llm-routing-evaluation.md
+  - docs/analysis/2026-11-27-native-llm-routing-evaluation.md
   - docs/decisions/2026-10-14-decision-adapter-category.md
   - docs/decisions/2026-11-07-bifrost-complexity-router.md
   - docs/decisions/2026-10-03-plans-specs-canonical-paths.md
@@ -23,7 +23,7 @@ Mahavishnu routes its LLM traffic through a locally-running Bifrost gateway.
 The gateway carries operational friction, duplicated configuration, and a
 complexity router whose measured behaviour did not match its stated policy. The
 evidence is recorded in
-`docs/plans/2026-11-27-native-llm-routing-evaluation.md`.
+`docs/analysis/2026-11-27-native-llm-routing-evaluation.md`.
 
 The April 2026 decision that selected Bifrost over TensorZero (m#5541) no
 longer discriminates: TensorZero was archived on 12 June 2026 and Helicone's

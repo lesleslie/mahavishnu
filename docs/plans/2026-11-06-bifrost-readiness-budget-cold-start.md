@@ -1,10 +1,10 @@
 ---
 status: complete
-role: implementation
+role: superseded
 kind: plan
 date: 2026-11-06
-last_reviewed: 2026-11-06
-superseded_by:
+last_reviewed: 2026-12-21
+superseded_by: docs/decisions/2026-11-27-native-llm-routing-service.md
 topic: bifrost-readiness-budget
 title: "Make the Bifrost readiness budget clear the observed cold start"
 requirements:
@@ -19,6 +19,10 @@ requirements:
 ---
 
 # Make the Bifrost readiness budget clear the observed cold start
+
+> **Superseded 2026-12-21.** The Bifrost gateway is retired by
+> `docs/decisions/2026-11-27-native-llm-routing-service.md`; the replacement
+> is `docs/plans/2026-11-28-native-llm-routing-service-implementation.md`.
 
 ## 1. Outcome
 

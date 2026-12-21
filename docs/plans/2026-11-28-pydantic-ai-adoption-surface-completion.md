@@ -20,7 +20,7 @@ related:
   - docs/decisions/2026-12-11-pax-main-harness-adoption.md
   - docs/plans/2026-12-11-pax-main-harness-and-review-economics.md
   - docs/plans/.archive/2026-10-03-eval-adapter-phase1.md
-  - docs/plans/2026-11-27-native-llm-routing-evaluation.md
+  - docs/analysis/2026-11-27-native-llm-routing-evaluation.md
   - docs/specs/2026-11-27-native-llm-routing-service-design.md
   - docs/plans/2026-11-19-fleet-standardisation.md
 ---
@@ -146,7 +146,7 @@ split along the same seam:
 ## 3. Non-Goals
 
 - **Not a routing decision.** Option D is settled in
-  `docs/plans/2026-11-27-native-llm-routing-evaluation.md` §12.
+  `docs/analysis/2026-11-27-native-llm-routing-evaluation.md` §12.
 - **Not a memory decision.** §4.4 of the first audit settles it: reject.
 - **Not an embeddings decision.** Settled in
   `docs/plans/2026-11-19-fleet-standardisation.md` §1.
@@ -4885,7 +4885,7 @@ argument.
 - `docs/plans/.archive/2026-10-03-eval-adapter-phase1.md` — the origin plan for the
   hand-rolled eval framework; its deferred Phases 2-5 are what pydantic-evals
   would deliver.
-- `docs/plans/2026-11-27-native-llm-routing-evaluation.md` — the routing
+- `docs/analysis/2026-11-27-native-llm-routing-evaluation.md` — the routing
   surface, resolved to Option D.
 - `docs/plans/2026-11-19-fleet-standardisation.md` — the settled embedding
   contract this document must not reopen.

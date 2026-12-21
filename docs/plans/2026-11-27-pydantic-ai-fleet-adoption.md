@@ -10,7 +10,7 @@ topic: pydantic-ai-adoption
 title: "Pydantic AI adoption across the fleet — the surfaces the routing plan does not cover"
 related:
   - docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md
-  - docs/plans/2026-11-27-native-llm-routing-evaluation.md
+  - docs/analysis/2026-11-27-native-llm-routing-evaluation.md
   - docs/specs/2026-11-27-native-llm-routing-service-design.md
   - docs/decisions/2026-11-27-native-llm-routing-service.md
   - docs/plans/2026-11-19-fleet-standardisation.md
@@ -25,7 +25,7 @@ and the phases below are sequenced and ready, but **no phase is authorised for
 implementation yet**. The operator's outstanding decisions are consolidated
 in §6.3.
 **Companion:** the routing surface is already resolved in
-`docs/plans/2026-11-27-native-llm-routing-evaluation.md` (§12, "Resolved
+`docs/analysis/2026-11-27-native-llm-routing-evaluation.md` (§12, "Resolved
 2026-11-27: Option D"). This document covers the surfaces that plan does not.
 
 ## 1. Outcome
@@ -1087,7 +1087,7 @@ argument.
 
 ## 11. Related documents
 
-- `docs/plans/2026-11-27-native-llm-routing-evaluation.md` — the routing
+- `docs/analysis/2026-11-27-native-llm-routing-evaluation.md` — the routing
   surface, resolved to Option D.
 - `docs/plans/2026-11-19-fleet-standardisation.md` — the settled embedding
   contract this document must not reopen.

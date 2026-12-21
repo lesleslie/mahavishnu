@@ -10,7 +10,7 @@ topic: llm-routing
 title: "Native LLM routing service — implementation plan"
 related:
   - docs/specs/2026-11-27-native-llm-routing-service-design.md
-  - docs/plans/2026-11-27-native-llm-routing-evaluation.md
+  - docs/analysis/2026-11-27-native-llm-routing-evaluation.md
   - docs/decisions/2026-11-27-native-llm-routing-service.md
   - docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md
   - docs/plans/2026-11-19-fleet-standardisation.md
@@ -2612,7 +2612,7 @@ argument.
 
 - `docs/specs/2026-11-27-native-llm-routing-service-design.md` — the design
   this plan implements.
-- `docs/plans/2026-11-27-native-llm-routing-evaluation.md` — the research
+- `docs/analysis/2026-11-27-native-llm-routing-evaluation.md` — the research
   record behind the design.
 - `docs/decisions/2026-11-27-native-llm-routing-service.md` — the thirteen
   scope decisions.

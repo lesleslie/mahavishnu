@@ -1,10 +1,10 @@
 ---
 status: complete
-role: implementation
+role: superseded
 kind: plan
 date: 2026-10-17
-last_reviewed: 2026-10-19
-superseded_by:
+last_reviewed: 2026-12-21
+superseded_by: docs/decisions/2026-11-27-native-llm-routing-service.md
 blocks_on: []
 related:
   - docs/plans/.archive/2026-10-16-drop-ollama-favor-llama-server.md
@@ -19,6 +19,10 @@ title: "Bifrost gateway as a oneiric LLM router — Bodai LLM call-site consolid
 ---
 
 # Bifrost gateway as a oneiric LLM router — Bodai LLM call-site consolidation
+
+> **Superseded 2026-12-21.** The Bifrost gateway is retired by
+> `docs/decisions/2026-11-27-native-llm-routing-service.md`; the replacement
+> is `docs/plans/2026-11-28-native-llm-routing-service-implementation.md`.
 
 > **Review status (2026-10-18)**: Plan rewritten twice after agent reviews.
 >

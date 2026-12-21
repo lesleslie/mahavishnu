@@ -9,7 +9,7 @@ blocks_on: []
 topic: llm-routing
 title: "Native LLM routing service and Pydantic AI migration — design"
 related:
-  - docs/plans/2026-11-27-native-llm-routing-evaluation.md
+  - docs/analysis/2026-11-27-native-llm-routing-evaluation.md
   - docs/decisions/2026-11-27-native-llm-routing-service.md
   - docs/decisions/2026-10-14-decision-adapter-category.md
   - docs/plans/.archive/2026-10-14-decision-adapter-category.md
@@ -159,7 +159,7 @@ These bound the design and are not negotiable within it.
 ### The classifier-and-router: Option D, chosen
 
 Four options were carried in
-`docs/plans/2026-11-27-native-llm-routing-evaluation.md` §12. Option D was
+`docs/analysis/2026-11-27-native-llm-routing-evaluation.md` §12. Option D was
 chosen: Pydantic AI's `SelectModel` capability with `typesafe:jev-latest`,
 rather than a hand-built Oneiric `decision/` category.
 
@@ -1232,7 +1232,7 @@ rather than a blank.
 
 ## Related documents
 
-- `docs/plans/2026-11-27-native-llm-routing-evaluation.md` — the research
+- `docs/analysis/2026-11-27-native-llm-routing-evaluation.md` — the research
   record behind this design.
 - `docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md` — the **sibling
   plan**: the Pydantic AI adoption surfaces the routing plan does not cover
