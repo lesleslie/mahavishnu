@@ -951,7 +951,7 @@ class TestValidateDependencyBranch:
         finally:
             os.unlink(path)
 
-    def test_validation_unexpected_exception(
+    def test_validation_os_error_branch(
         self, manager: CoordinationManager, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         # The default fixture has no validation, so first add one via the
@@ -968,11 +968,31 @@ class TestValidateDependencyBranch:
         dep = manager.list_dependencies()[0]
         monkeypatch.setattr(
             "mahavishnu.core.coordination.manager._run_command_safe",
-            lambda _c: (_ for _ in ()).throw(RuntimeError("boom")),
+            lambda _c: (_ for _ in ()).throw(OSError("boom")),
         )
         result = manager._validate_dependency(dep)
         assert result["passed"] is False
         assert result["details"] == "boom"
+
+    def test_validation_unexpected_error_propagates(
+        self, manager: CoordinationManager, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        manager._coordination["dependencies"] = [
+            {
+                **_dep(),
+                "validation": {
+                    "command": "echo x",
+                    "expected_pattern": "x",
+                },
+            }
+        ]
+        dep = manager.list_dependencies()[0]
+        monkeypatch.setattr(
+            "mahavishnu.core.coordination.manager._run_command_safe",
+            lambda _c: (_ for _ in ()).throw(RuntimeError("bug")),
+        )
+        with pytest.raises(RuntimeError, match="bug"):
+            manager._validate_dependency(dep)
 
     def test_validation_skipped_when_no_command(self, ecosystem_path: str) -> None:
         path = _write(

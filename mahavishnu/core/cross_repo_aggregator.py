@@ -28,6 +28,7 @@ from dataclasses import dataclass, field
 import logging
 from typing import TYPE_CHECKING, Any
 
+from mahavishnu.core.cross_repo_filter import _REPO_REGISTRY_ERRORS
 from mahavishnu.core.task_store import (
     Task,
     TaskListFilter,
@@ -377,7 +378,8 @@ class CrossRepoAggregator:
             repos = self.repo_manager.list_repos()
             for repo in repos:
                 repo_to_role[repo.name] = getattr(repo, "role", "unknown")
-        except Exception as e:  # repo listing can fail on registry/IO errors; log and treat roles as unknown  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        # Repo listing can fail on registry/IO errors; treat roles as unknown.
+        except _REPO_REGISTRY_ERRORS as e:
             logger.warning(f"Could not get repo roles: {e}")
 
         result: dict[str, list[Task]] = defaultdict(list)

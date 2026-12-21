@@ -451,6 +451,38 @@ class TestCrossRepoAggregator:
         assert isinstance(result, dict)
 
     @pytest.mark.asyncio
+    async def test_aggregate_by_role_survives_registry_error(
+        self, mock_task_store: AsyncMock, mock_repo_manager: MagicMock
+    ) -> None:
+        mock_task_store.list.return_value = [
+            Task(
+                id="task-1",
+                title="Task 1",
+                repository="mahavishnu",
+                status=TaskStatus.PENDING,
+                priority=TaskPriority.MEDIUM,
+                created_at=datetime.now(UTC),
+            )
+        ]
+        mock_repo_manager.list_repos.side_effect = OSError("registry unreadable")
+        aggregator = CrossRepoAggregator(mock_task_store, mock_repo_manager)
+
+        result = await aggregator.aggregate_by_role()
+
+        assert [t.id for t in result["unknown"]] == ["task-1"]
+
+    @pytest.mark.asyncio
+    async def test_aggregate_by_role_unexpected_error_propagates(
+        self, mock_task_store: AsyncMock, mock_repo_manager: MagicMock
+    ) -> None:
+        mock_task_store.list.return_value = []
+        mock_repo_manager.list_repos.side_effect = RuntimeError("bug")
+        aggregator = CrossRepoAggregator(mock_task_store, mock_repo_manager)
+
+        with pytest.raises(RuntimeError, match="bug"):
+            await aggregator.aggregate_by_role()
+
+    @pytest.mark.asyncio
     async def test_get_cross_repo_summary(
         self, mock_task_store: AsyncMock, mock_repo_manager: MagicMock
     ) -> None:

@@ -644,3 +644,57 @@ class TestCrossRepoFilter:
         result = await filter.filter(criteria)
 
         assert result.total_count == 2
+
+
+@pytest.mark.asyncio
+async def test_available_filters_survive_repo_registry_os_error(
+    mock_task_store: AsyncMock, mock_repo_manager: MagicMock
+) -> None:
+    mock_task_store.list.return_value = []
+    mock_repo_manager.list_repos.side_effect = OSError("registry unreadable")
+    filter = CrossRepoFilter(mock_task_store, mock_repo_manager)
+
+    result = await filter.get_available_filters()
+
+    assert result["repo_roles"] == []
+    assert result["repo_tags"] == []
+
+
+@pytest.mark.asyncio
+async def test_resolve_repos_unexpected_error_propagates(
+    mock_task_store: AsyncMock, mock_repo_manager: MagicMock
+) -> None:
+    mock_repo_manager.get_repos_by_tag.side_effect = RuntimeError("bug")
+    filter = CrossRepoFilter(mock_task_store, mock_repo_manager)
+
+    with pytest.raises(RuntimeError, match="bug"):
+        await filter._resolve_repos_by_tags(["python"])
+
+
+@pytest.mark.asyncio
+async def test_resolve_repos_by_roles_returns_partials_on_registry_error(
+    mock_task_store: AsyncMock, mock_repo_manager: MagicMock
+) -> None:
+    repo = MagicMock()
+    repo.name = "mahavishnu"
+
+    def _by_role(role: str) -> list[MagicMock]:
+        if role == "good":
+            return [repo]
+        raise OSError("registry unreadable")
+
+    mock_repo_manager.get_repos_by_role.side_effect = _by_role
+    filter = CrossRepoFilter(mock_task_store, mock_repo_manager)
+
+    assert await filter._resolve_repos_by_roles(["good", "bad"]) == ["mahavishnu"]
+
+
+@pytest.mark.asyncio
+async def test_resolve_repos_by_roles_unexpected_error_propagates(
+    mock_task_store: AsyncMock, mock_repo_manager: MagicMock
+) -> None:
+    mock_repo_manager.get_repos_by_role.side_effect = RuntimeError("bug")
+    filter = CrossRepoFilter(mock_task_store, mock_repo_manager)
+
+    with pytest.raises(RuntimeError, match="bug"):
+        await filter._resolve_repos_by_roles(["orchestrator"])

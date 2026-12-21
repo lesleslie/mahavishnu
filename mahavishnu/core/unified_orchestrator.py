@@ -30,7 +30,21 @@ except ImportError:
         return uuid7().hex
 
 
-from mahavishnu.core.errors import ConfigurationError
+from mahavishnu.core.errors import ConfigurationError, MahavishnuError
+
+#: Failures of routing/state plumbing and pluggable adapter calls: library
+#: errors (``MahavishnuError``), I/O and transport failures, runtime errors
+#: from adapters, malformed inputs/shapes (``ValueError``/``TypeError``/
+#: ``LookupError``), and missing adapter attributes (``AttributeError``).
+_ORCHESTRATION_ERRORS: tuple[type[Exception], ...] = (
+    MahavishnuError,
+    OSError,
+    RuntimeError,
+    ValueError,
+    TypeError,
+    LookupError,
+    AttributeError,
+)
 
 
 class UnifiedOrchestrator:
@@ -159,9 +173,8 @@ class UnifiedOrchestrator:
 
             return workflow_id
 
-        except (
-            Exception  # noqa: BLE001  # background task — broad catch is the documented contract
-        ) as e:
+        # Workflow failure — log error, update state, and wrap as config error.
+        except _ORCHESTRATION_ERRORS as e:
             # Log error and update state
             await self.task_router.state_manager.update_adapter_state(
                 workflow_id=workflow_id,
@@ -222,7 +235,8 @@ class UnifiedOrchestrator:
                     canceller = cast("Any", adapter)
                     await canceller.cancel_workflow(workflow_id)
                     logger.info(f"Cancelled {adapter_name} workflow: {workflow_id}")
-            except Exception as e:  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+            # One adapter's cancel failure must not abort the remaining ones.
+            except _ORCHESTRATION_ERRORS as e:
                 logger.error(f"Failed to cancel with {adapter_name}: {e}")
 
         await self.task_router.state_manager.update_adapter_state(
@@ -249,7 +263,8 @@ class UnifiedOrchestrator:
             if adapter and hasattr(adapter, "get_health"):
                 try:
                     adapter_health[adapter_name] = await adapter.get_health()
-                except Exception as e:  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+                # A failing adapter reports an error entry, not an exception.
+                except _ORCHESTRATION_ERRORS as e:
                     adapter_health[adapter_name] = {
                         "status": "error",
                         "error": str(e),

@@ -12,6 +12,7 @@ from mahavishnu.core.cross_repo_dependency import (
     DependencyStatus,
     DependencyType,
 )
+from mahavishnu.core.errors import DatabaseError
 from mahavishnu.core.task_store import Task, TaskPriority, TaskStatus
 
 
@@ -780,6 +781,23 @@ class TestMissingTaskHandling:
 
         with pytest.raises(CrossRepoDependencyError, match="already exists"):
             await linker.create_dependency("t1", "t2", DependencyType.BLOCKS)
+
+    @pytest.mark.asyncio
+    async def test_get_task_database_error_returns_none(self) -> None:
+        mock_store = AsyncMock()
+        mock_store.get.side_effect = DatabaseError("not found")
+        linker = CrossRepoDependencyLinker(mock_store)
+
+        assert await linker._get_task("missing") is None
+
+    @pytest.mark.asyncio
+    async def test_get_task_unexpected_error_propagates(self) -> None:
+        mock_store = AsyncMock()
+        mock_store.get.side_effect = RuntimeError("bug")
+        linker = CrossRepoDependencyLinker(mock_store)
+
+        with pytest.raises(RuntimeError, match="bug"):
+            await linker._get_task("task-1")
 
     @pytest.mark.asyncio
     async def test_requires_status_not_found(self) -> None:

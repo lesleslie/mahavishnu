@@ -35,7 +35,11 @@ from mahavishnu.core.coordination.models import (
     Priority,
     TodoStatus,
 )
-from mahavishnu.core.errors import ConfigurationError
+from mahavishnu.core.errors import (
+    ConfigurationError,
+    RateLimitError,
+    WorkerUnavailableError,
+)
 from mahavishnu.core.status import IssueStatus, PlanStatus
 
 # ---------------------------------------------------------------------------
@@ -1395,11 +1399,40 @@ class TestValidateDependency:
             dep = cm.list_dependencies()[0]
             monkeypatch.setattr(
                 "mahavishnu.core.coordination.manager._run_command_safe",
-                lambda _command: (_ for _ in ()).throw(RuntimeError("boom")),
+                lambda _command: (_ for _ in ()).throw(OSError("boom")),
             )
             result = cm._validate_dependency(dep)
             assert result["passed"] is False
             assert result["details"] == "boom"
+        finally:
+            os.unlink(path)
+
+    def test_validate_command_unexpected_error_propagates(self, monkeypatch):
+        deps_data = [
+            {
+                "id": "DEP-EXC",
+                "consumer": "a",
+                "provider": "b",
+                "type": "runtime",
+                "version_constraint": ">=1.0",
+                "status": "satisfied",
+                "created": "2026-01-15T00:00:00",
+                "updated": "2026-01-15T00:00:00",
+                "notes": "test",
+                "validation": {"command": "echo hello"},
+            }
+        ]
+        data = _make_ecosystem_yaml(dependencies=deps_data)
+        path = _write_ecosystem(data)
+        try:
+            cm = CoordinationManager(path)
+            dep = cm.list_dependencies()[0]
+            monkeypatch.setattr(
+                "mahavishnu.core.coordination.manager._run_command_safe",
+                lambda _command: (_ for _ in ()).throw(RuntimeError("bug")),
+            )
+            with pytest.raises(RuntimeError, match="bug"):
+                cm._validate_dependency(dep)
         finally:
             os.unlink(path)
 
@@ -2510,3 +2543,100 @@ class TestCoordinationExecutorSequential:
             assert results[0]["success"] is False
         finally:
             os.unlink(path)
+
+
+class TestCoordinationNarrowedBoundaries:
+    """The narrowed handlers only swallow their documented error set."""
+
+    @pytest.mark.asyncio
+    async def test_execute_todo_unexpected_error_propagates(self, ecosystem_path):
+        cm = CoordinationManager(ecosystem_path)
+        executor = CoordinationExecutor(coordination_manager=cm)
+
+        async def _buggy_simulate(t):
+            raise KeyError("unexpected")
+
+        executor._simulate_execution = _buggy_simulate
+        with pytest.raises(KeyError, match="unexpected"):
+            await executor.execute_todo("TODO-001")
+
+    @pytest.mark.asyncio
+    async def test_execute_via_pool_unexpected_error_propagates(self):
+        executor = CoordinationExecutor(coordination_manager=MagicMock())
+        pool_mgr = AsyncMock()
+        pool_mgr.route_task.side_effect = KeyError("unexpected")
+        executor.pool_manager = pool_mgr
+
+        with patch("mahavishnu.pools.PoolSelector") as mock_sel_cls:
+            mock_sel_cls.return_value = "least_loaded"
+            with pytest.raises(KeyError, match="unexpected"):
+                await executor._execute_via_pool(
+                    {"prompt": "test"}, "mahavishnu", "least_loaded"
+                )
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "error",
+        [
+            RateLimitError(limit="caller_kind=ultracode", retry_after_seconds=5.0),
+            WorkerUnavailableError(
+                worker_type="terminal-claude",
+                state="not-ready",
+                missing_requirements=["claude"],
+                message="claude binary missing",
+            ),
+        ],
+    )
+    async def test_execute_via_pool_callee_errors_become_error_dict(self, error):
+        executor = CoordinationExecutor(coordination_manager=MagicMock())
+        pool_mgr = AsyncMock()
+        pool_mgr.route_task.side_effect = error
+        executor.pool_manager = pool_mgr
+
+        with patch("mahavishnu.pools.PoolSelector") as mock_sel_cls:
+            mock_sel_cls.return_value = "least_loaded"
+            result = await executor._execute_via_pool(
+                {"prompt": "test"}, "mahavishnu", "least_loaded"
+            )
+
+        assert result["success"] is False
+        assert str(error) in result["error"]
+
+    @pytest.mark.asyncio
+    async def test_execute_todo_route_task_callee_error_returns_failure(
+        self, ecosystem_path
+    ):
+        cm = CoordinationManager(ecosystem_path)
+        pool_mgr = AsyncMock()
+        pool_mgr.route_task.side_effect = WorkerUnavailableError(
+            worker_type="terminal-claude",
+            state="not-ready",
+            missing_requirements=["claude"],
+            message="claude binary missing",
+        )
+        executor = CoordinationExecutor(coordination_manager=cm, pool_manager=pool_mgr)
+
+        result = await executor.execute_todo("TODO-001")
+
+        assert result["success"] is False
+        assert "unavailable" in result["error"]
+        # _execute_via_pool converts callee errors into a failure dict, so
+        # execute_todo takes its normal failure path (status stays in_progress).
+        updated = cm.get_todo("TODO-001")
+        assert updated.status.value == "in_progress"
+
+    @pytest.mark.asyncio
+    async def test_execute_todo_mahavishnu_error_sets_blocked(self, ecosystem_path):
+        cm = CoordinationManager(ecosystem_path)
+        executor = CoordinationExecutor(coordination_manager=cm)
+
+        async def _unavailable(_todo):
+            raise RateLimitError(limit="caller_kind=ultracode")
+
+        executor._simulate_execution = _unavailable
+        result = await executor.execute_todo("TODO-001")
+
+        assert result["success"] is False
+        assert "Rate limit exceeded" in result["error"]
+        updated = cm.get_todo("TODO-001")
+        assert updated.status.value == "blocked"

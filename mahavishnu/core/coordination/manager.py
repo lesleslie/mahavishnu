@@ -5,6 +5,8 @@ This module provides the CoordinationManager class that loads, queries,
 and updates coordination data from ecosystem.yaml.
 """
 
+from __future__ import annotations
+
 import os
 from pathlib import Path
 import re
@@ -256,7 +258,7 @@ class CoordinationManager:
 
         try:
             return IssueStatus(normalized)
-        except Exception:  # unknown legacy status falls back to PENDING; ValueError is the only realistic failure mode here  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except ValueError:  # unknown legacy status falls back to PENDING
             return IssueStatus.PENDING
 
     def _normalize_issue_priority(self, value: Any) -> str:
@@ -297,7 +299,7 @@ class CoordinationManager:
 
         try:
             return TodoStatus(normalized)
-        except Exception:  # unknown legacy status falls back to PENDING; ValueError is the only realistic failure mode here  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except ValueError:  # unknown legacy status falls back to PENDING
             return TodoStatus.PENDING
 
     def _stringify_datetime(self, value: Any) -> Any:
@@ -759,7 +761,8 @@ class CoordinationManager:
             except subprocess.CalledProcessError as e:
                 result["passed"] = False
                 result["details"] = getattr(e, "output", str(e))
-            except Exception as e:  # post-check runner captures subprocess/OS errors as failures; never raises out of the loop  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+            # Validation runner captures subprocess/OS/regex errors as failures.
+            except (OSError, ValueError, re.error) as e:
                 result["passed"] = False
                 result["details"] = str(e)
 

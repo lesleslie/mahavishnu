@@ -13,6 +13,8 @@ from typing import TYPE_CHECKING, Any
 from mcp_common.clients.common_mcp_client import CommonMCPClient
 from mcp_common.exceptions import MCPServerError
 
+from mahavishnu.core.state_backends.mcp import _MCP_SUBSTRATE_ERRORS
+
 if TYPE_CHECKING:
     from mahavishnu.core.coordination.models import (
         CrossRepoIssue,
@@ -300,7 +302,8 @@ class CoordinationMemory:
                 limit=limit,
             )
             return results
-        except Exception as e:  # best-effort cross-system memory operation — broad catch isolates storage backend failures from caller  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        # Best-effort search — isolate storage backend failures from caller.
+        except _MCP_SUBSTRATE_ERRORS as e:
             # If search fails, log error and return empty results
             logger.error(f"Coordination memory search failed: {e}")
             return []
@@ -343,7 +346,8 @@ class CoordinationMemory:
                 content=content,
                 metadata=metadata,
             )
-        except Exception as e:  # best-effort cross-system memory operation — broad catch isolates storage backend failures from caller  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        # Best-effort store — isolate storage backend failures from caller.
+        except _MCP_SUBSTRATE_ERRORS as e:
             logger.error("Failed to store coordination memory in Session-Buddy: %s", e)
 
         await self._push_to_akosha(content, metadata)

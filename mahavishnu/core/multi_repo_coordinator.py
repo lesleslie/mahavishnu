@@ -36,9 +36,20 @@ from mahavishnu.core.cross_repo_dependency import (
     DependencyStatus,
     DependencyType,
 )
+from mahavishnu.core.errors import DatabaseError, ValidationError
 from mahavishnu.core.task_store import TaskStatus, TaskStore, TaskUpdate
 
 logger = logging.getLogger(__name__)
+
+#: Failures of ``TaskStore`` calls and row decoding (``DatabaseError`` for
+#: query/connection failures, ``ValidationError`` for rejected updates,
+#: ``KeyError``/``ValueError`` for malformed rows or enum values).
+_TASK_STORE_ERRORS: tuple[type[Exception], ...] = (
+    DatabaseError,
+    ValidationError,
+    KeyError,
+    ValueError,
+)
 
 
 class CoordinationStatus(StrEnum):
@@ -381,7 +392,8 @@ class MultiRepoCoordinator:
             )
             return True
 
-        except Exception as e:  # task store update may raise any library error; mark step failed and let caller decide  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        # Task store failure — mark step failed and let caller decide.
+        except _TASK_STORE_ERRORS as e:
             step.status = CoordinationStatus.FAILED
             step.error = str(e)
             logger.error(f"Failed to execute step {step.step_id}: {e}")
@@ -440,7 +452,8 @@ class MultiRepoCoordinator:
                         step.status = CoordinationStatus.ROLLED_BACK
                         rollback_count += 1
                         logger.info(f"Rolled back step {step.task_id}")
-                except Exception as e:  # rollback failures should not abort the rest of the rollback loop  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+                # Rollback failures must not abort the rest of the rollback loop.
+                except _TASK_STORE_ERRORS as e:
                     logger.error(f"Failed to rollback step {step.step_id}: {e}")
 
         plan.status = CoordinationStatus.ROLLED_BACK
@@ -485,7 +498,8 @@ class MultiRepoCoordinator:
                         sync_status="in_sync",
                     )
                 )
-            except Exception as e:  # one repository sync probe must not break the rest of the query  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+            # One repository sync probe must not break the rest of the query.
+            except _TASK_STORE_ERRORS as e:
                 states.append(
                     RepoSyncState(
                         repository=repo,

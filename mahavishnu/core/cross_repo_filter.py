@@ -33,6 +33,7 @@ import logging
 import re
 from typing import Any
 
+from mahavishnu.core.errors import ValidationError
 from mahavishnu.core.task_store import (
     Task,
     TaskListFilter,
@@ -42,6 +43,19 @@ from mahavishnu.core.task_store import (
 )
 
 logger = logging.getLogger(__name__)
+
+#: Failures resolving repositories through the injected repo manager: an
+#: uninitialized registry (``AttributeError``/``TypeError``), an invalid role
+#: (``ValidationError``), malformed entries (``KeyError``/``ValueError``), or
+#: registry I/O errors (``OSError``).
+_REPO_REGISTRY_ERRORS: tuple[type[Exception], ...] = (
+    OSError,
+    ValidationError,
+    AttributeError,
+    TypeError,
+    KeyError,
+    ValueError,
+)
 
 
 class SortOrder(StrEnum):
@@ -318,7 +332,8 @@ class CrossRepoFilter:
                 repos = self.repo_manager.get_repos_by_role(role)
                 for repo in repos:
                     repo_names.append(repo.name)
-        except Exception as e:  # repo registry may not be initialized; return partials  # background task — broad catch is the documented contract  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        # Repo registry may not be initialized; return partials.
+        except _REPO_REGISTRY_ERRORS as e:
             logger.warning(f"Failed to resolve repos by roles: {e}")
 
         return repo_names
@@ -332,7 +347,8 @@ class CrossRepoFilter:
                 repos = self.repo_manager.get_repos_by_tag(tag)
                 for repo in repos:
                     repo_names.append(repo.name)
-        except Exception as e:  # repo registry may not be initialized; return partials  # background task — broad catch is the documented contract  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        # Repo registry may not be initialized; return partials.
+        except _REPO_REGISTRY_ERRORS as e:
             logger.warning(f"Failed to resolve repos by tags: {e}")
 
         return repo_names
@@ -480,7 +496,8 @@ class CrossRepoFilter:
                     repo_roles.add(repo.role)
                 if hasattr(repo, "tags"):
                     repo_tags.update(repo.tags)
-        except Exception as e:  # filter aggregation — missing metadata is non-fatal  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        # Filter aggregation — missing repo metadata is non-fatal.
+        except _REPO_REGISTRY_ERRORS as e:
             logger.warning(f"Could not get repo metadata: {e}")
 
         return {

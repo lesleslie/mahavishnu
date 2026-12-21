@@ -32,9 +32,13 @@ import logging
 from typing import Any
 import uuid
 
+from mahavishnu.core.errors import DatabaseError
 from mahavishnu.core.task_store import Task, TaskStatus, TaskStore
 
 logger = logging.getLogger(__name__)
+
+#: Task lookup miss (``DatabaseError``) and malformed row decoding.
+_LOOKUP_ERRORS: tuple[type[Exception], ...] = (DatabaseError, ValueError, KeyError)
 
 
 class DependencyType(StrEnum):
@@ -444,7 +448,8 @@ class CrossRepoDependencyLinker:
         """Get a task by ID."""
         try:
             return await self.task_store.get(task_id)
-        except Exception:  # lookup miss is non-fatal; caller treats None as "skip"  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        # Lookup miss is non-fatal; caller treats None as "skip".
+        except _LOOKUP_ERRORS:
             return None
 
     def _would_create_cycle(

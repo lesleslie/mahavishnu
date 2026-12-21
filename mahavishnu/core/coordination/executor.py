@@ -12,6 +12,7 @@ import logging
 from typing import TYPE_CHECKING, Any
 
 from mahavishnu.core.coordination.manager import CoordinationManager
+from mahavishnu.core.errors import MahavishnuError
 
 if TYPE_CHECKING:
     from mahavishnu.core.coordination.models import CrossRepoTodo
@@ -157,7 +158,8 @@ class CoordinationExecutor:
                 "end_time": end_time.isoformat(),
             }
 
-        except Exception as e:  # todo execution — translate any failure to blocked + error dict  # background task — broad catch is the documented contract  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        # Todo execution — translate failure to blocked + error dict.
+        except (MahavishnuError, OSError, AttributeError, RuntimeError) as e:
             # Update todo to blocked if execution failed
             self._update_todo_status(todo_id, "blocked")
 
@@ -287,7 +289,8 @@ class CoordinationExecutor:
             )
             return result
 
-        except Exception as e:  # pool dispatch — any failure surfaces as error dict, never raise  # background task — broad catch is the documented contract  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        # Pool dispatch — failures surface as an error dict, never raise.
+        except (ImportError, OSError, ValueError, RuntimeError, MahavishnuError) as e:
             return {
                 "success": False,
                 "error": str(e),

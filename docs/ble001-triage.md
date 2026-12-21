@@ -11,8 +11,8 @@ Owning plan:
 ## Baseline
 
 - Scope: `mahavishnu/` (Python files).
-- `# noqa: BLE001` directives: **348** across 129 files (294 with `, RUF100`; 54 plain).
-- Directive lines: 292 on the `except` line, 56 on continuation lines of multi-line `except` tuples.
+- `# noqa: BLE001` directives: **327** across 119 files (274 with `, RUF100`; 53 plain).
+- Directive lines: 272 on the `except` line, 55 on continuation lines of multi-line `except` tuples.
 - The plan's historical figures (753, 720, 637, 83) are stale.
 
 ## Method
@@ -48,9 +48,9 @@ it is quoted in the Notes column.
 
 ## Summary
 
-- Total sites: 348
+- Total sites: 327
 - Keep: 197
-- Refactor: 151
+- Refactor: 130
 - Delete: 0
 
 ## Triage sheet
@@ -120,22 +120,9 @@ it is quoted in the Notes column.
 | `mahavishnu/cli/team_cli.py` | 454 | Keep | cli_top_level | fn=`_parse`; handler=log+raise; rationale: no in-tree rationale |
 | `mahavishnu/cli/worktree_cli.py` | 426 | Keep | cli_top_level | fn=`_scan_prune_candidates`; handler=if+log; rationale: no in-tree rationale |
 | `mahavishnu/cli/worktree_cli.py` | 668 | Refactor | narrow: catch the typed errors of coordinator.prune_stale_metadata; propagate the rest | fn=`_prune_stale_metadata_for_repos`; handler=log+continue; rationale: no in-tree rationale |
-| `mahavishnu/core/adapters/worker.py` | 286 | Refactor | narrow: catch the typed errors of worker_manager.execute_batch; propagate the rest | fn=`execute`; handler=log+assign; rationale: Batch execution logs and recovers any partial results before returning |
 | `mahavishnu/core/app.py` | 605 | Refactor | keep the broad catch: documented behavior, no narrow exception set derivable from this body | fn=`stop_budget_watchdog`; handler=log; rationale: background_task: shutdown drain re-raises any in-flight task failure; no narrower set derivable from run_watchdog's contract |
 | `mahavishnu/core/app.py` | 609 | Refactor | except TimeoutError: | fn=`stop_budget_watchdog`; handler=log; rationale: background_task: teardown guard after TimeoutError; awaiting the cancelled watchdog task re-raises whatever ended it |
 | `mahavishnu/core/approval_manager.py` | 352 | Refactor | narrow: catch the typed errors of self.\_dict_to_request; propagate the rest | fn=`restore_from_mcp_entries`; handler=log; rationale: per-entry restoration — broad catch to skip malformed records and continue restoring the rest |
-| `mahavishnu/core/coordination/executor.py` | 160 | Refactor | narrow: catch the typed errors of self.\_simulate_execution, self.\_execute_via_pool; propagate the rest | fn=`execute_todo`; handler=log+return; rationale: todo execution — translate any failure to blocked + error dict # # # Update todo to blocked if execution failed |
-| `mahavishnu/core/coordination/executor.py` | 290 | Refactor | narrow: catch the typed errors of PoolSelector, self.pool_manager.route_task; propagate the rest | fn=`_execute_via_pool`; handler=return; rationale: pool dispatch — any failure surfaces as error dict, never raise |
-| `mahavishnu/core/coordination/manager.py` | 259 | Refactor | narrow: catch the typed errors of IssueStatus; propagate the rest | fn=`_normalize_issue_status`; handler=return; rationale: unknown legacy status falls back to PENDING; ValueError is the only realistic failure mode here |
-| `mahavishnu/core/coordination/manager.py` | 300 | Refactor | narrow: catch the typed errors of TodoStatus; propagate the rest | fn=`_normalize_todo_status`; handler=return; rationale: unknown legacy status falls back to PENDING; ValueError is the only realistic failure mode here |
-| `mahavishnu/core/coordination/manager.py` | 762 | Refactor | narrow: catch the typed errors of \_run_command_safe, re.compile; propagate the rest | fn=`_validate_dependency`; handler=assign+assign; rationale: post-check runner captures subprocess/OS errors as failures; never raises out of the loop |
-| `mahavishnu/core/coordination/memory.py` | 303 | Refactor | narrow: catch the typed errors of self.session_buddy.search; propagate the rest | fn=`search_coordination_history`; handler=log+return; rationale: best-effort cross-system memory operation — broad catch isolates storage backend failures from caller # # If search fails, log error and return empty results |
-| `mahavishnu/core/coordination/memory.py` | 346 | Refactor | narrow: catch the typed errors of self.session_buddy.store_memory; propagate the rest | fn=`_store_memory`; handler=log; rationale: best-effort cross-system memory operation — broad catch isolates storage backend failures from caller |
-| `mahavishnu/core/cross_repo_aggregator.py` | 380 | Refactor | narrow: catch the typed errors of self.repo_manager.list_repos; propagate the rest | fn=`aggregate_by_role`; handler=log; rationale: repo listing can fail on registry/IO errors; log and treat roles as unknown |
-| `mahavishnu/core/cross_repo_dependency.py` | 447 | Refactor | narrow: catch the typed errors of self.task_store.get; propagate the rest | fn=`_get_task`; handler=return; rationale: lookup miss is non-fatal; caller treats None as "skip" |
-| `mahavishnu/core/cross_repo_filter.py` | 321 | Refactor | narrow: catch the typed errors of self.repo_manager.get_repos_by_role, repo_names.append; propagate the rest | fn=`_resolve_repos_by_roles`; handler=log; rationale: repo registry may not be initialized; return partials |
-| `mahavishnu/core/cross_repo_filter.py` | 335 | Refactor | narrow: catch the typed errors of self.repo_manager.get_repos_by_tag, repo_names.append; propagate the rest | fn=`_resolve_repos_by_tags`; handler=log; rationale: repo registry may not be initialized; return partials |
-| `mahavishnu/core/cross_repo_filter.py` | 483 | Refactor | narrow: catch the typed errors of self.repo_manager.list_repos, repo_roles.add; propagate the rest | fn=`get_available_filters`; handler=log; rationale: filter aggregation — missing metadata is non-fatal |
 | `mahavishnu/core/database.py` | 264 | Refactor | narrow: catch the typed errors of self.\_pool.close; propagate the rest | fn=`disconnect`; handler=log; rationale: pool close is best-effort during shutdown; log and continue |
 | `mahavishnu/core/database.py` | 293 | Refactor | narrow: catch the typed errors of asyncio.timeout, self.\_pool.fetchval; propagate the rest | fn=`health_check`; handler=assign+assign; rationale: health-check query probe may fail any library error; record as query_test=False |
 | `mahavishnu/core/db_migrations.py` | 275 | Refactor | narrow: catch the typed errors of self.\_execute_sql, time.time; propagate the rest | fn=`run_migration`; handler=assign+assign+log+return; rationale: Migration runner wraps any DB error in a FAILED MigrationResult so the batch report stays uniform |
@@ -170,9 +157,6 @@ it is quoted in the Notes column.
 | `mahavishnu/core/metrics_collector.py` | 332 | Refactor | narrow: catch the typed errors of result.get, self.storage_client.batch_write; propagate the rest | fn=`_flush_batch`; handler=log+return; rationale: no in-tree rationale |
 | `mahavishnu/core/migrator.py` | 554 | Refactor | narrow: catch the typed errors of self.\_postgres.fetchval; propagate the rest | fn=`_validate_row_counts`; handler=assign; rationale: table may not exist in PostgreSQL yet; record 0 and let the mismatch counter flag it |
 | `mahavishnu/core/monitoring.py` | 492 | Keep | background_task | fn=`_monitoring_loop`; handler=log+try; rationale: background_task: a failed check must not kill the loop; it backs off and retries |
-| `mahavishnu/core/multi_repo_coordinator.py` | 384 | Refactor | narrow: catch the typed errors of self.task_store.get, self.task_store.update; propagate the rest | fn=`execute_step`; handler=assign+assign+log+return; rationale: task store update may raise any library error; mark step failed and let caller decide |
-| `mahavishnu/core/multi_repo_coordinator.py` | 443 | Refactor | narrow: catch the typed errors of self.task_store.get, self.task_store.update; propagate the rest | fn=`rollback_plan`; handler=log; rationale: rollback failures should not abort the rest of the rollback loop |
-| `mahavishnu/core/multi_repo_coordinator.py` | 488 | Refactor | narrow: catch the typed errors of self.task_store.list, TaskListFilter; propagate the rest | fn=`get_sync_states`; handler=log; rationale: one repository sync probe must not break the rest of the query |
 | `mahavishnu/core/observability.py` | 1813 | Keep | background_task | fn=`_loop`; handler=log; rationale: background tick loop must keep running; swallow per-tick failures and retry next cadence |
 | `mahavishnu/core/oneiric_client.py` | 324 | Refactor | narrow: catch the typed errors of \_split_adapter_id, self.\_call_tool; propagate the rest | fn=`get_adapter`; handler=expr+return; rationale: Adapter lookup records circuit-breaker failure and returns None on any unexpected error |
 | `mahavishnu/core/oneiric_client.py` | 351 | Keep | health_probe | fn=`check_adapter_health`; handler=expr+return; rationale: Health probe records circuit-breaker failure and reports unhealthy on any error |
@@ -214,11 +198,6 @@ it is quoted in the Notes column.
 | `mahavishnu/core/task_dashboard.py` | 331 | Refactor | narrow: catch the typed errors of self.task_store.list, self.task_list.set_tasks; propagate the rest | fn=`load_tasks`; handler=log+log; rationale: no in-tree rationale |
 | `mahavishnu/core/task_notifications.py` | 264 | Refactor | narrow: catch the typed errors of subscription.callback; propagate the rest | fn=`emit`; handler=log; rationale: one bad callback must not stop the rest |
 | `mahavishnu/core/unified_config.py` | 100 | Refactor | narrow: catch the typed errors of MahavishnuSettings; propagate the rest | fn=`_validate_pydantic_settings`; handler=importfrom+if; rationale: Config validator translates any pydantic validation failure into structured per-field error reports # # PydanticValidationError or similar |
-| `mahavishnu/core/unified_orchestrator.py` | 163 | Refactor | narrow: catch the typed errors of self.task_router.execute_with_fallback, results.append; propagate the rest | fn=`execute_workflow`; handler=expr+raise; rationale: Log error and update state |
-| `mahavishnu/core/unified_orchestrator.py` | 225 | Refactor | narrow: catch the typed errors of self.task_router.adapter_manager.get_adapter, cast; propagate the rest | fn=`cancel_workflow`; handler=log; rationale: no in-tree rationale |
-| `mahavishnu/core/unified_orchestrator.py` | 252 | Refactor | narrow: catch the typed errors of adapter.get_health; propagate the rest | fn=`get_adapter_health`; handler=assign; rationale: no in-tree rationale |
-| `mahavishnu/core/verification.py` | 104 | Refactor | narrow: catch the typed errors of MCPStateBackend, VerificationStore; propagate the rest | fn=`build_default_store`; handler=log+return; rationale: MCP backend may be unavailable at boot; degrade gracefully per documented contract |
-| `mahavishnu/core/verification.py` | 623 | Refactor | narrow: catch the typed errors of self.mcp.put; propagate the rest | fn=`persist`; handler=log+log+return; rationale: MCP write may fail any library error; encode as persisted=False with dead-letter fallback |
 | `mahavishnu/core/webhook_handler.py` | 385 | Refactor | narrow: catch the typed errors of actions.extend, self.\_handle_push; propagate the rest | fn=`handle_event`; handler=log+return; rationale: Webhook handler translates any event-processing failure into a failed WebhookResult rather than propagating |
 | `mahavishnu/core/worktree_audit.py` | 165 | Refactor | narrow: catch the typed errors of datetime.now(UTC).isoformat, datetime.now; propagate the rest | fn=`_log_to_audit_trail`; handler=log; rationale: best-effort audit logging — broad catch so logging failure never breaks parent worktree operation # # Don't fail if audit logging fails |
 | `mahavishnu/core/worktree_backup.py` | 251 | Refactor | narrow: catch the typed errors of get_audit_logger; propagate the rest | fn=`_log_backup_creation`; handler=log; rationale: Background task — audit-log failures must never block the backup that just succeeded |

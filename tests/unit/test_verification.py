@@ -14,6 +14,7 @@ the Phase 1 Exit Criteria in
 from __future__ import annotations
 
 import json
+from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
 from pydantic import ValidationError
@@ -28,6 +29,7 @@ from mahavishnu.core.verification import (
     RefuterVerdictValue,
     VerificationResult,
     VerificationStore,
+    build_default_store,
     verify_proposal,
 )
 
@@ -315,6 +317,64 @@ async def test_persisted_false_on_mcp_write_failure(
     payload = json.loads(dead_letter.read_text())
     assert payload["proposal_id"] == "pid-deadletter"
     assert payload["consensus"] == Consensus.APPROVE.value
+
+
+async def test_persist_unexpected_error_propagates() -> None:
+    """Errors outside the MCP write contract are not converted to persisted=False."""
+
+    class _BuggyMCP:
+        async def put(self, key: str, payload: dict) -> None:
+            raise ZeroDivisionError("bug")
+
+    store = VerificationStore(mcp=_BuggyMCP())
+    result = VerificationResult(
+        proposal_id="pid-bug",
+        verdicts=[
+            RefuterVerdict(
+                strategy_name="a",
+                verdict=RefuterVerdictValue.APPROVE,
+                rationale="ok",
+                concerns=[],
+                latency_seconds=0.1,
+            ),
+        ],
+        consensus=Consensus.APPROVE,
+        concerns_aggregated=[],
+    )
+
+    with pytest.raises(ZeroDivisionError, match="bug"):
+        await store.persist(result)
+
+
+def test_build_default_store_degrades_on_bad_mcp_config(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import mahavishnu.core.state_backends.mcp as mcp_backend
+
+    class _BadBackend:
+        def __init__(self, **kwargs: object) -> None:
+            raise ValueError("bad url")
+
+    monkeypatch.setattr(mcp_backend, "MCPStateBackend", _BadBackend)
+    app = SimpleNamespace(settings=SimpleNamespace(mcp_url="bad://x"))
+
+    assert build_default_store(app) is None
+
+
+def test_build_default_store_unexpected_error_propagates(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import mahavishnu.core.state_backends.mcp as mcp_backend
+
+    class _BuggyBackend:
+        def __init__(self, **kwargs: object) -> None:
+            raise ZeroDivisionError("bug")
+
+    monkeypatch.setattr(mcp_backend, "MCPStateBackend", _BuggyBackend)
+    app = SimpleNamespace(settings=SimpleNamespace(mcp_url="http://localhost:8680/mcp"))
+
+    with pytest.raises(ZeroDivisionError, match="bug"):
+        build_default_store(app)
 
 
 # ---------------------------------------------------------------------------

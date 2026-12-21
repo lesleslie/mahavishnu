@@ -11,6 +11,7 @@ from mahavishnu.core.cross_repo_dependency import (
     DependencyStatus,
     DependencyType,
 )
+from mahavishnu.core.errors import DatabaseError
 from mahavishnu.core.multi_repo_coordinator import (
     CoordinationPlan,
     CoordinationStatus,
@@ -564,3 +565,145 @@ class TestMultiRepoCoordinator:
         assert len(order) == 2
         assert "task-1" in order
         assert "task-2" in order
+
+
+class TestMultiRepoCoordinatorNarrowedBoundaries:
+    """The narrowed task-store handlers only swallow their documented set."""
+
+    @pytest.mark.asyncio
+    async def test_execute_step_task_store_failure_marks_failed(
+        self,
+        mock_task_store: AsyncMock,
+        mock_dependency_linker: MagicMock,
+    ) -> None:
+        mock_task_store.get.side_effect = DatabaseError("db down")
+        coordinator = MultiRepoCoordinator(mock_task_store, mock_dependency_linker)
+        step = CoordinationStep(
+            step_id="step-1",
+            task_id="task-1",
+            repository="mahavishnu",
+            action="complete",
+            dependencies=[],
+        )
+
+        assert await coordinator.execute_step(step) is False
+        assert step.status == CoordinationStatus.FAILED
+        assert "db down" in (step.error or "")
+
+    @pytest.mark.asyncio
+    async def test_execute_step_unexpected_error_propagates(
+        self,
+        mock_task_store: AsyncMock,
+        mock_dependency_linker: MagicMock,
+    ) -> None:
+        mock_task_store.get.side_effect = RuntimeError("bug")
+        coordinator = MultiRepoCoordinator(mock_task_store, mock_dependency_linker)
+        step = CoordinationStep(
+            step_id="step-1",
+            task_id="task-1",
+            repository="mahavishnu",
+            action="complete",
+            dependencies=[],
+        )
+
+        with pytest.raises(RuntimeError, match="bug"):
+            await coordinator.execute_step(step)
+
+    @pytest.mark.asyncio
+    async def test_get_sync_states_captures_database_error(
+        self,
+        mock_task_store: AsyncMock,
+        mock_dependency_linker: MagicMock,
+    ) -> None:
+        mock_task_store.list.side_effect = DatabaseError("db down")
+        coordinator = MultiRepoCoordinator(mock_task_store, mock_dependency_linker)
+
+        states = await coordinator.get_sync_states(["mahavishnu"])
+
+        assert states[0].sync_status == "error"
+        assert "db down" in (states[0].error or "")
+
+    @pytest.mark.asyncio
+    async def test_get_sync_states_unexpected_error_propagates(
+        self,
+        mock_task_store: AsyncMock,
+        mock_dependency_linker: MagicMock,
+    ) -> None:
+        mock_task_store.list.side_effect = RuntimeError("bug")
+        coordinator = MultiRepoCoordinator(mock_task_store, mock_dependency_linker)
+
+        with pytest.raises(RuntimeError, match="bug"):
+            await coordinator.get_sync_states(["mahavishnu"])
+
+    @pytest.mark.asyncio
+    async def test_rollback_plan_task_store_error_continues_loop(
+        self,
+        mock_task_store: AsyncMock,
+        mock_dependency_linker: MagicMock,
+    ) -> None:
+        ok_task = Task(id="task-1", title="T1", repository="mahavishnu")
+
+        def _get(task_id: str) -> Task:
+            if task_id == "task-2":
+                raise DatabaseError("db down")
+            return ok_task
+
+        mock_task_store.get.side_effect = _get
+        mock_task_store.update.return_value = ok_task
+        coordinator = MultiRepoCoordinator(mock_task_store, mock_dependency_linker)
+
+        good = CoordinationStep(
+            step_id="step-1",
+            task_id="task-1",
+            repository="mahavishnu",
+            action="complete",
+            dependencies=[],
+            status=CoordinationStatus.COMPLETED,
+        )
+        bad = CoordinationStep(
+            step_id="step-2",
+            task_id="task-2",
+            repository="mahavishnu",
+            action="complete",
+            dependencies=[],
+            status=CoordinationStatus.COMPLETED,
+        )
+        plan = CoordinationPlan(
+            plan_id="plan-1",
+            goal="Test plan",
+            steps=[good, bad],
+            repositories_involved=["mahavishnu"],
+        )
+
+        rollback_count = await coordinator.rollback_plan(plan)
+
+        assert rollback_count == 1
+        assert good.status == CoordinationStatus.ROLLED_BACK
+        assert bad.status == CoordinationStatus.COMPLETED
+        assert plan.status == CoordinationStatus.ROLLED_BACK
+
+    @pytest.mark.asyncio
+    async def test_rollback_plan_unexpected_error_propagates(
+        self,
+        mock_task_store: AsyncMock,
+        mock_dependency_linker: MagicMock,
+    ) -> None:
+        mock_task_store.get.side_effect = RuntimeError("bug")
+        coordinator = MultiRepoCoordinator(mock_task_store, mock_dependency_linker)
+        step = CoordinationStep(
+            step_id="step-1",
+            task_id="task-1",
+            repository="mahavishnu",
+            action="complete",
+            dependencies=[],
+            status=CoordinationStatus.COMPLETED,
+        )
+        plan = CoordinationPlan(
+            plan_id="plan-1",
+            goal="Test plan",
+            steps=[step],
+            repositories_involved=["mahavishnu"],
+        )
+
+        with pytest.raises(RuntimeError, match="bug"):
+            await coordinator.rollback_plan(plan)

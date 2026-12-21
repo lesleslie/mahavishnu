@@ -257,6 +257,74 @@ async def test_get_adapter_health_collects_errors() -> None:
     assert "health down" in health["adapters"]["agno"]["error"]
 
 
+@pytest.mark.asyncio
+async def test_execute_workflow_wraps_runtime_error_and_marks_failed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(uo, "generate_config_id", lambda: "wf-runtime-err")
+
+    class _RaisingRouter(_FakeTaskRouter):
+        async def execute_with_fallback(self, **kwargs):
+            raise RuntimeError("adapter exploded")
+
+    router = _RaisingRouter()
+    orchestrator = uo.UnifiedOrchestrator(task_router=router)
+
+    with pytest.raises(
+        MahavishnuError, match="Workflow execution failed: adapter exploded"
+    ):
+        await orchestrator.execute_workflow(
+            workflow_name="broken", tasks=[{"task_type": "workflow"}]
+        )
+
+    state = await router.state_manager.get_workflow_state("wf-runtime-err")
+    assert state["adapter_states"]["task_router"]["status"] == "failed"
+    assert "adapter exploded" in state["adapter_states"]["task_router"]["error"]
+
+
+@pytest.mark.asyncio
+async def test_execute_workflow_unexpected_error_propagates(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(uo, "generate_config_id", lambda: "wf-unexpected-err")
+
+    class _BuggyRouter(_FakeTaskRouter):
+        async def execute_with_fallback(self, **kwargs):
+            raise ZeroDivisionError("bug")
+
+    router = _BuggyRouter()
+    orchestrator = uo.UnifiedOrchestrator(task_router=router)
+
+    with pytest.raises(ZeroDivisionError, match="bug"):
+        await orchestrator.execute_workflow(
+            workflow_name="broken", tasks=[{"task_type": "workflow"}]
+        )
+
+
+@pytest.mark.asyncio
+async def test_cancel_workflow_unexpected_error_propagates() -> None:
+    adapters = {"agno": _Adapter(cancel_error=ZeroDivisionError("bug"))}
+    router = _FakeTaskRouter(adapters=adapters)
+    router.state_manager.states["wf-3"] = {
+        "workflow_id": "wf-3",
+        "adapter_states": {"agno": {}},
+    }
+    orchestrator = uo.UnifiedOrchestrator(task_router=router)
+
+    with pytest.raises(ZeroDivisionError, match="bug"):
+        await orchestrator.cancel_workflow("wf-3")
+
+
+@pytest.mark.asyncio
+async def test_get_adapter_health_unexpected_error_propagates() -> None:
+    adapters = {"agno": _Adapter(health_error=ZeroDivisionError("bug"))}
+    router = _FakeTaskRouter(adapters=adapters)
+    orchestrator = uo.UnifiedOrchestrator(task_router=router)
+
+    with pytest.raises(ZeroDivisionError, match="bug"):
+        await orchestrator.get_adapter_health()
+
+
 def test_generate_config_id_fallback_branch(monkeypatch: pytest.MonkeyPatch) -> None:
     original_import = builtins.__import__
 

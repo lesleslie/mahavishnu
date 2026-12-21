@@ -69,7 +69,7 @@ class _Manager:
     ) -> dict[str, _Result]:
         self.exec_calls.append((worker_ids, tasks))
         if self.raise_exec:
-            raise RuntimeError("exec failed")
+            raise ValueError("exec failed")
         return {
             worker_ids[0]: _Result("completed", "ok", 1.0, True),
             worker_ids[1]: _Result("failed", "x" * 250, 2.0, False),
@@ -172,6 +172,28 @@ async def test_execute_validation_and_success_and_fallback(
     # spawn failure surfaces
     mgr.raise_spawn = True
     with pytest.raises(RuntimeError):
+        await adapter.execute({"prompt": "x", "count": 1}, ["/repo"])
+
+
+@pytest.mark.asyncio
+async def test_execute_batch_unexpected_error_propagates(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """An error outside execute_batch's ValueError contract is not swallowed."""
+
+    class _BrokenBatch(_Manager):
+        async def execute_batch(
+            self, worker_ids: list[str], tasks: list[dict]
+        ) -> dict[str, _Result]:
+            raise KeyError("unexpected")
+
+    mgr = _BrokenBatch()
+    adapter = wa.WorkerOrchestratorAdapter(worker_manager=mgr)
+    monkeypatch.setattr(
+        wa, "resolve_worker_type", lambda req, task_type, prompt: "terminal-claude"
+    )
+
+    with pytest.raises(KeyError, match="unexpected"):
         await adapter.execute({"prompt": "x", "count": 1}, ["/repo"])
 
 

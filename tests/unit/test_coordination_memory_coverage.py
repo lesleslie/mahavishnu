@@ -318,6 +318,14 @@ class TestCoordinationMemoryStoreIssueEvent:
         await mem.store_issue_event("created", issue)
 
     @pytest.mark.asyncio
+    async def test_unexpected_store_error_propagates(self) -> None:
+        sb = MagicMock()
+        sb.store_memory = AsyncMock(side_effect=KeyError("unexpected"))
+        mem = CoordinationMemory(session_buddy_client=sb)
+        with pytest.raises(KeyError, match="unexpected"):
+            await mem.store_issue_event("created", _make_issue())
+
+    @pytest.mark.asyncio
     async def test_capitalizes_event_type_in_content(self) -> None:
         sb = MagicMock()
         sb.store_memory = AsyncMock()
@@ -556,6 +564,15 @@ class TestCoordinationMemorySearch:
 
         results = await mem.search_coordination_history("foo")
         assert results == []
+
+    @pytest.mark.asyncio
+    async def test_search_unexpected_error_propagates(self) -> None:
+        sb = MagicMock()
+        sb.search = AsyncMock(side_effect=KeyError("unexpected"))
+        mem = CoordinationMemory(session_buddy_client=sb)
+
+        with pytest.raises(KeyError, match="unexpected"):
+            await mem.search_coordination_history("foo")
 
 
 @pytest.mark.unit

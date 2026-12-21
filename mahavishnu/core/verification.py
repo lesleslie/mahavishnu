@@ -48,6 +48,7 @@ from oneiric.core.logging import get_logger
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from mahavishnu.core.mcp_adapter import DEFAULT_SUBSTRATE_MCP_URL
+from mahavishnu.core.state_backends.mcp import _MCP_SUBSTRATE_ERRORS
 
 if TYPE_CHECKING:
     from mahavishnu.core.state_backends.mcp import MCPStateBackend
@@ -101,7 +102,8 @@ def build_default_store(app: Any) -> VerificationStore | None:
 
         backend = MCPStateBackend(base_url=mcp_url)
         return VerificationStore(mcp=backend)
-    except Exception:  # MCP backend may be unavailable at boot; degrade gracefully per documented contract  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+    # MCP backend may be unavailable at boot; degrade gracefully.
+    except ImportError, AttributeError, TypeError, ValueError:
         logger.warning("build_default_store: MCP unavailable, persistence disabled")
         return None
 
@@ -620,7 +622,8 @@ class VerificationStore:
                     "persisted_at": payload["persisted_at"],
                 },
             )
-        except Exception as exc:  # MCP write may fail any library error; encode as persisted=False with dead-letter fallback  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        # MCP write failure — encode as persisted=False with dead-letter fallback.
+        except _MCP_SUBSTRATE_ERRORS as exc:
             logger.warning(
                 "verification.persist_failure proposal_id=%s error=%s",
                 result.proposal_id,
