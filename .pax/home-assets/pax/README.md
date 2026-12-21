@@ -51,7 +51,7 @@ those changes must live here.
 | `ui.rendering.tool_output` | `_patch_tool_output` | Tool-name accents (`TOOL_ACCENTS`); live markdown-block headers with a pulsing dot that settles green/red; violet shell headers; green `exit 0` result rows |
 | `ui.rendering.explored_group` | `_patch_explored_group` | Green `● Explored …` line with a pulsing dot that settles on the group's outcome |
 | `ui.rendering.rendering` | `_patch_markdown_style` | Orange markdown borders/bullets/numbers, green prompt marker; wraps `StreamRenderer._render_result` to settle tool-call dots by outcome, and `StreamRenderer._render_with_plugins` so plugin-drawn tool headers (from `run_summary.py`) render as live dot blocks |
-| `ui.prompt.live_prompt` | `_patch_live_prompt` | Working spinner coloured by activity, white prompt rules; wraps `tick()` to invalidate running dot blocks each frame (the pulse driver) |
+| `ui.prompt.live_prompt` | `_patch_live_prompt` | Working spinner coloured by activity, white prompt rules; wraps `tick()` to invalidate running dot blocks each frame (the pulse driver); prompt pets: idle scenes with a cat (chasing dog or yarn ball), a mooing cow, or a mushroom; typing sends them running off the right end ahead of typed text (`PENNY_CAT=0` disables, `PENNY_DOG=0` disables the dog) |
 | `ui.prompt.prompt_surface` | `_patch_prompt_surface` | "more below" hint in the rule colour |
 | `runtime.tasks` | `_patch_tasks` | Task rows, background-tool rows and the `/tasks` panel coloured by task type / activity, with a spacer row below the task panel |
 | `ui.menus.task_view` | `_patch_task_view` | `/tasks` inspector rows coloured by task type and tool |
@@ -60,6 +60,38 @@ those changes must live here.
 | `pydantic_ai_harness.file_system._events` / `_changes` / `_toolset` | `_patch_diff_*` | Raises diff limits (event chars, source chars, line pairs) |
 | `pydantic_ai_pax.cli.self_update` | `_pin_update_command` | Pins `/update` to Python 3.15 and runs `uv` against `~` |
 | `pydantic_ai_pax.cli.install` | `_brand_command` | Names the command `penny` in resume hints and similar messages |
+
+### Prompt pets
+
+While no turn runs and the draft is empty, one idle scene plays on the prompt
+row every 20–75 s on the editor's own tick:
+
+- **Cat (55%)** — a cat (`🐈`) enters from either end, wanders a cell at a time
+  with occasional pauses and turns, and leaves at either edge. A dog (`🐕`)
+  sometimes turns up on a visit (55%, 3–10 s in) from the far end of the cat and
+  chases it out that side: a cat in the left half gets driven out left by a dog
+  entering right, and a cat in the right half is chased back out right by a dog
+  entering left.
+- **Yarn (15%)** — a ball of yarn (`🧶`) appears; a cat arrives from the nearer
+  end, walks up and bats it away (a 3–7 cell roll), chases it, and bats again
+  until the yarn rolls off an edge, then trots after it and leaves the same
+  side.
+- **Cow (15%)** — a cow (`🐄`) ambles in slowly from one edge, stops to stand in
+  one spot for 6–12 s, moos (`moo` beside it every 2–4 s for about 1.6 s), then
+  wanders off.
+- **Mushroom (15%)** — a mushroom (`🍄`) pops up mid-row and disappears 4–9 s
+  later; typing makes it pop back down at once.
+
+Typing sends everything running right: a cat left of the dog turns and chases it
+out, while a dog left of the cat keeps chasing its fleeing cat; the yarn cat bats
+its ball ahead and chases it out (a lone yarn ball rolls off by itself); the cow
+bolts; the mushroom pops down. All stay a blank cell or more ahead of the
+incoming text and exit right. Scenes stay hidden while a question owns the keys,
+the editor is suspended, or a turn is running. Emoji keep their font-drawn facing
+(all face left); direction is shown by movement.
+
+`PENNY_CAT=0` disables the pets, `PENNY_DOG=0` keeps the cat and never spawns
+the dog, and `PENNY_CAT_SEED` repeats the walks.
 
 ### Tool-call dots
 

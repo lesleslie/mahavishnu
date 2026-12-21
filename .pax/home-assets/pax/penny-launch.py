@@ -7,6 +7,7 @@ from importlib.machinery import PathFinder, SourceFileLoader
 import json
 import math
 import os
+import random
 from pathlib import Path
 import sys
 from textwrap import indent
@@ -824,8 +825,755 @@ def _patch_session_runtime(module: ModuleType) -> None:
     runtime._attach_editor = _attach_editor
 
 
+CAT_GLYPH = "🐈"
+DOG_GLYPH = "🐕"
+COW_GLYPH = "🐄"
+MUSHROOM_GLYPH = "🍄"
+YARN_GLYPH = "🧶"
+MOO_TEXT = "moo"
+PET_WIDTH = 2
+"""Prompt pets: idle scenes on the empty prompt row — a cat (with a chasing dog or a yarn ball), a mooing cow, or a mushroom."""
+CAT_APPEAR_SECONDS = (20.0, 75.0)
+CAT_SCENE_CHANCE = 0.55
+YARN_SCENE_CHANCE = 0.15
+COW_SCENE_CHANCE = 0.15
+CAT_WALK_SECONDS = (0.07, 0.14)
+CAT_PAUSE_SECONDS = (0.5, 1.8)
+CAT_PAUSE_CHANCE = 0.1
+CAT_TURN_CHANCE = 0.08
+CHASE_SECONDS = 0.08
+DOG_STEP = 2
+DOG_APPEAR_SECONDS = (3.0, 10.0)
+DOG_CHANCE = 0.55
+CAT_BAT_SECONDS = 0.25
+YARN_ROLL_SECONDS = 0.05
+YARN_ROLL_CELLS = (3, 7)
+YARN_CAT_ARRIVE_SECONDS = (0.4, 1.2)
+COW_STEP_SECONDS = 0.4
+COW_STAND_SECONDS = (6.0, 12.0)
+COW_MOO_SECONDS = 1.6
+COW_MOO_GAP = (2.2, 4.0)
+MUSHROOM_SECONDS = (4.0, 9.0)
+PET_GAP = 1
+PET_LEAVE_SECONDS = 0.05
+PET_LEAVE_STEP = 3
+
+
+class _PetsState:
+    """Where the current idle prompt scene's actors are, and when they next move or a scene starts."""
+
+    __slots__ = (
+        "scene",
+        "next_appear",
+        "rng",
+        "dog_enabled",
+        "visible",
+        "leaving",
+        "x",
+        "direction",
+        "next_step",
+        "dog_x",
+        "dog_direction",
+        "dog_next_step",
+        "dog_appear_at",
+        "yarn_x",
+        "yarn_direction",
+        "yarn_roll_left",
+        "yarn_bat_until",
+        "yarn_leaving",
+        "yarn_next_step",
+        "yarn_arrive_at",
+        "cow_x",
+        "cow_mode",
+        "cow_direction",
+        "cow_target",
+        "cow_next_step",
+        "cow_stand_until",
+        "cow_next_moo",
+        "cow_moo_until",
+        "cow_leaving",
+        "mushroom_x",
+        "mushroom_until",
+    )
+
+    def __init__(self) -> None:
+        self.scene: str | None = None
+        """The active idle scene: `cat`, `cow`, `mushroom`, or None between scenes."""
+        self.next_appear: float | None = None
+        self.dog_enabled = os.environ.get("PENNY_DOG") != "0"
+        seed = os.environ.get("PENNY_CAT_SEED")
+        self.rng = (
+            random.Random(int(seed))
+            if seed and seed.lstrip("-").isdigit()
+            else random.Random()
+        )
+        # Cat scene (and its chasing dog).
+        self.visible = False
+        self.leaving = False
+        self.x = 0
+        """Draft-column of the cat's left cell, counted from the input field's start (after `❯ `)."""
+        self.direction = 1
+        self.next_step = 0.0
+        self.dog_x: int | None = None
+        """Draft-column of the dog's left cell, or None while no dog is on the prompt."""
+        self.dog_direction = -1
+        self.dog_next_step = 0.0
+        self.dog_appear_at: float | None = None
+        # Yarn scene (a cat batting a ball of yarn).
+        self.yarn_x: int | None = None
+        self.yarn_direction = 1
+        self.yarn_roll_left = 0
+        self.yarn_bat_until = 0.0
+        self.yarn_leaving = False
+        self.yarn_next_step = 0.0
+        self.yarn_arrive_at: float | None = None
+        # Cow scene.
+        self.cow_x: int | None = None
+        self.cow_mode = "walk"
+        self.cow_direction = 1
+        self.cow_target = 0
+        self.cow_next_step = 0.0
+        self.cow_stand_until = 0.0
+        self.cow_next_moo = 0.0
+        self.cow_moo_until = 0.0
+        self.cow_leaving = False
+        # Mushroom scene.
+        self.mushroom_x: int | None = None
+        self.mushroom_until = 0.0
+
+
+def _pets_state(prompt: Any) -> _PetsState:
+    state = getattr(prompt, "_penny_pets", None)
+    if state is None:
+        state = _PetsState()
+        prompt._penny_pets = state
+    return state
+
+
+def _pets_questions(prompt: Any) -> bool:
+    questions = getattr(prompt, "questions", None)
+    return bool(questions is not None and (questions.focused or questions.routing))
+
+
+def _pets_idle(prompt: Any) -> bool:
+    """Whether the editor waits for input: no turn running, no draft, no menu holding the keys."""
+    return (
+        not prompt.interrupts.active
+        and not prompt.buffer.text
+        and getattr(prompt, "_editing", None) is None
+        and getattr(prompt, "_suspended", 0) == 0
+        and not _pets_questions(prompt)
+    )
+
+
+def _pets_typing(prompt: Any) -> bool:
+    """Whether the user is entering text into an otherwise available prompt."""
+    return (
+        bool(prompt.buffer.text)
+        and not prompt.interrupts.active
+        and getattr(prompt, "_editing", None) is None
+        and getattr(prompt, "_suspended", 0) == 0
+    )
+
+
+def _pets_on_screen(state: _PetsState) -> bool:
+    """Whether any prompt pet or scene prop is currently drawn."""
+    return (
+        state.visible
+        or state.dog_x is not None
+        or state.yarn_x is not None
+        or state.cow_x is not None
+        or state.mushroom_x is not None
+    )
+
+
+def _pets_clear(state: _PetsState) -> None:
+    """Hide every prompt actor and return to the between-scenes idle state."""
+    state.scene = None
+    state.visible = False
+    state.leaving = False
+    state.dog_x = None
+    state.dog_appear_at = None
+    state.yarn_x = None
+    state.yarn_roll_left = 0
+    state.yarn_bat_until = 0.0
+    state.yarn_leaving = False
+    state.yarn_arrive_at = None
+    state.cow_x = None
+    state.cow_leaving = False
+    state.mushroom_x = None
+    state.mushroom_until = 0.0
+    state.next_appear = None
+
+
+def _pet_style(module: ModuleType) -> str:
+    return _style_sgr(module.theme, module.theme.WARNING)
+
+
+def _pet_glyph(module: ModuleType, glyph: str) -> str:
+    return f"{_pet_style(module)}{glyph}\x1b[0m"
+
+
+def _pets_due(state: _PetsState, now: float) -> float | None:
+    """When the prompt pets next need a tick, given the current clock."""
+    times: list[float] = []
+    if state.visible:
+        times.append(state.next_step)
+    if state.dog_x is not None and (state.leaving or not state.visible):
+        times.append(state.dog_next_step)
+    if state.visible and state.dog_appear_at is not None:
+        times.append(state.dog_appear_at)
+    if state.yarn_arrive_at is not None:
+        times.append(state.yarn_arrive_at)
+    if state.yarn_x is not None and (state.yarn_leaving or state.yarn_roll_left > 0):
+        times.append(state.yarn_next_step)
+    if state.yarn_bat_until > 0.0:
+        times.append(state.yarn_bat_until)
+    if state.cow_x is not None:
+        if state.cow_leaving or state.cow_mode != "stand":
+            times.append(state.cow_next_step)
+        else:
+            times.append(state.cow_stand_until)
+            times.append(state.cow_next_moo)
+            if state.cow_moo_until > 0.0:
+                times.append(state.cow_moo_until)
+    if state.mushroom_x is not None:
+        times.append(state.mushroom_until)
+    if state.next_appear is not None:
+        times.append(state.next_appear)
+    future = [time for time in times if time > now]
+    return min(future) if future else None
+
+
+def _spawn_cat(state: _PetsState, now: float, width: int) -> None:
+    state.scene = "cat"
+    state.next_appear = None
+    state.visible = True
+    state.leaving = False
+    state.direction = 1 if state.rng.random() < 0.5 else -1
+    state.x = 0 if state.direction > 0 else width - 2 - PET_WIDTH
+    state.next_step = now + state.rng.uniform(0.2, 0.6)
+    state.dog_x = None
+    state.dog_appear_at = (
+        now + state.rng.uniform(*DOG_APPEAR_SECONDS)
+        if state.dog_enabled and state.rng.random() < DOG_CHANCE
+        else None
+    )
+
+
+def _spawn_cow(state: _PetsState, now: float, width: int) -> None:
+    rightmost = width - 2 - PET_WIDTH
+    low = max(3, rightmost // 4)
+    high = max(low + 1, rightmost // 2)
+    state.scene = "cow"
+    state.next_appear = None
+    state.cow_leaving = False
+    state.cow_mode = "walk"
+    state.cow_moo_until = 0.0
+    state.cow_next_step = now + COW_STEP_SECONDS
+    if state.rng.random() < 0.5:
+        state.cow_x = 0
+        state.cow_direction = 1
+        state.cow_target = state.rng.randint(low, high)
+    else:
+        state.cow_x = rightmost
+        state.cow_direction = -1
+        state.cow_target = state.rng.randint(high, max(high, rightmost - low))
+
+
+def _spawn_mushroom(state: _PetsState, now: float, width: int) -> None:
+    rightmost = width - 2 - PET_WIDTH
+    margin = 6
+    state.scene = "mushroom"
+    state.next_appear = None
+    state.mushroom_x = state.rng.randint(margin, max(margin, rightmost - margin))
+    state.mushroom_until = now + state.rng.uniform(*MUSHROOM_SECONDS)
+
+
+def _spawn_yarn(state: _PetsState, now: float, width: int) -> None:
+    rightmost = width - 2 - PET_WIDTH
+    margin = 5
+    state.scene = "yarn"
+    state.next_appear = None
+    state.yarn_x = state.rng.randint(margin, max(margin, rightmost - margin))
+    state.yarn_direction = 1
+    state.yarn_roll_left = 0
+    state.yarn_bat_until = 0.0
+    state.yarn_leaving = False
+    state.yarn_next_step = 0.0
+    state.yarn_arrive_at = now + state.rng.uniform(*YARN_CAT_ARRIVE_SECONDS)
+    state.visible = False
+    state.leaving = False
+
+
+def _start_scene(state: _PetsState, now: float, width: int) -> None:
+    """Pick the next idle prompt scene; cats are the most frequent, then yarn, cows and mushrooms."""
+    if width < 16:
+        _spawn_cat(state, now, width)
+        return
+    roll = state.rng.random()
+    if roll < CAT_SCENE_CHANCE:
+        _spawn_cat(state, now, width)
+    elif roll < CAT_SCENE_CHANCE + YARN_SCENE_CHANCE:
+        _spawn_yarn(state, now, width)
+    elif roll < CAT_SCENE_CHANCE + YARN_SCENE_CHANCE + COW_SCENE_CHANCE:
+        _spawn_cow(state, now, width)
+    else:
+        _spawn_mushroom(state, now, width)
+
+
+def _pets_flee_right(state: _PetsState, now: float) -> None:
+    """Typing sends everything on the prompt running right ahead of the text."""
+    if state.scene == "cat" or state.visible or state.dog_x is not None:
+        if (state.visible or state.dog_x is not None) and not state.leaving:
+            # A cat left of the dog turns and chases it out; a pursuing dog keeps following its
+            # fleeing cat; either way both lead the text off the right edge.
+            state.leaving = True
+            state.direction = 1
+            state.next_step = min(state.next_step, now)
+            if state.dog_x is not None:
+                state.dog_direction = 1
+                state.dog_next_step = min(state.dog_next_step, now)
+    if state.cow_x is not None and not state.cow_leaving:
+        state.cow_leaving = True
+        state.cow_direction = 1
+        state.cow_moo_until = 0.0
+        state.cow_next_step = min(state.cow_next_step, now)
+    if state.yarn_x is not None and not state.yarn_leaving:
+        # The cat bats the yarn ahead of itself, and both run off to the right.
+        state.yarn_leaving = True
+        state.yarn_direction = 1
+        state.yarn_roll_left = 0
+        state.yarn_bat_until = 0.0
+        state.yarn_next_step = min(state.yarn_next_step, now)
+        state.yarn_arrive_at = None
+        if state.visible:
+            state.yarn_x = max(state.yarn_x, state.x + PET_WIDTH + PET_GAP)
+    if state.mushroom_x is not None:
+        # Typing spooks the mushroom back underground.
+        state.mushroom_x = None
+        state.mushroom_until = 0.0
+        if state.scene == "mushroom":
+            state.scene = None
+            state.next_appear = None
+
+
+def _advance_cat(state: _PetsState, now: float, width: int) -> bool:
+    if not state.visible:
+        if state.dog_x is not None:
+            step = PET_LEAVE_STEP if state.leaving else DOG_STEP
+            interval = PET_LEAVE_SECONDS if state.leaving else CHASE_SECONDS
+            if now >= state.dog_next_step:
+                state.dog_x += (1 if state.leaving else state.dog_direction) * step
+                state.dog_next_step = now + interval
+                if state.dog_x <= 0 or 2 + state.dog_x >= width:
+                    state.dog_x = None
+            if state.dog_x is None:
+                _pets_clear(state)
+                return False
+            return True
+        _pets_clear(state)
+        return False
+    if state.leaving:
+        if now >= state.next_step:
+            state.next_step = now + PET_LEAVE_SECONDS
+            state.dog_next_step = state.next_step
+            state.x += PET_LEAVE_STEP
+            if 2 + state.x >= width:
+                state.visible = False
+            if state.dog_x is not None:
+                state.dog_x += PET_LEAVE_STEP
+                if 2 + state.dog_x >= width:
+                    state.dog_x = None
+        if not state.visible and state.dog_x is None:
+            _pets_clear(state)
+            return False
+        return True
+    if state.dog_x is not None:
+        if now >= state.next_step:
+            direction = -1 if state.dog_x > state.x else 1
+            state.dog_direction = direction
+            state.x += direction
+            if (direction < 0 and state.x <= 0) or (direction > 0 and 2 + state.x >= width):
+                state.visible = False
+            if state.visible:
+                if direction < 0:
+                    state.dog_x = max(state.dog_x - DOG_STEP, state.x + PET_WIDTH + PET_GAP)
+                else:
+                    state.dog_x = min(state.dog_x + DOG_STEP, state.x - PET_WIDTH - PET_GAP)
+            else:
+                state.dog_x += direction * DOG_STEP
+            state.next_step = now + CHASE_SECONDS
+            state.dog_next_step = state.next_step
+            if state.dog_x <= 0 or 2 + state.dog_x >= width:
+                state.dog_x = None
+            if not state.visible and state.dog_x is None:
+                _pets_clear(state)
+                return False
+        return True
+    if state.dog_appear_at is not None and now >= state.dog_appear_at:
+        state.dog_appear_at = None
+        rightmost = width - 2 - PET_WIDTH
+        if state.x < rightmost / 2:
+            state.dog_x = rightmost
+            state.dog_direction = -1
+        else:
+            state.dog_x = 0
+            state.dog_direction = 1
+        state.next_step = now + 0.15
+        return True
+    if now < state.next_step:
+        return True
+    if state.rng.random() < CAT_PAUSE_CHANCE:
+        state.next_step = now + state.rng.uniform(*CAT_PAUSE_SECONDS)
+        return True
+    if state.rng.random() < CAT_TURN_CHANCE:
+        state.direction = -state.direction
+    state.x += state.direction
+    state.next_step = now + state.rng.uniform(*CAT_WALK_SECONDS)
+    if (state.direction < 0 and state.x <= 0) or (
+        state.direction > 0 and 2 + state.x >= width
+    ):
+        state.visible = False
+    if not state.visible and state.dog_x is None:
+        _pets_clear(state)
+        return False
+    return True
+
+
+def _advance_cow(state: _PetsState, now: float, width: int) -> bool:
+    if state.cow_x is None:
+        _pets_clear(state)
+        return False
+    if state.cow_leaving:
+        if now >= state.cow_next_step:
+            state.cow_next_step = now + PET_LEAVE_SECONDS
+            state.cow_x += PET_LEAVE_STEP
+            state.cow_moo_until = 0.0
+            if 2 + state.cow_x >= width:
+                _pets_clear(state)
+                return False
+        return True
+    if state.cow_mode == "walk":
+        if now >= state.cow_next_step:
+            state.cow_next_step = now + COW_STEP_SECONDS
+            if state.cow_x != state.cow_target:
+                state.cow_direction = 1 if state.cow_target > state.cow_x else -1
+                state.cow_x += state.cow_direction
+            if state.cow_x == state.cow_target:
+                state.cow_mode = "stand"
+                state.cow_stand_until = now + state.rng.uniform(*COW_STAND_SECONDS)
+                state.cow_next_moo = now + 0.5
+        return True
+    if state.cow_mode == "stand":
+        if state.cow_moo_until and now >= state.cow_moo_until:
+            state.cow_moo_until = 0.0
+        if now >= state.cow_next_moo:
+            state.cow_moo_until = now + COW_MOO_SECONDS
+            state.cow_next_moo = now + state.rng.uniform(*COW_MOO_GAP)
+        if now >= state.cow_stand_until:
+            state.cow_mode = "leave"
+            rightmost = width - 2 - PET_WIDTH
+            state.cow_direction = -1 if state.cow_x < rightmost / 2 else 1
+            state.cow_next_step = now + COW_STEP_SECONDS
+            state.cow_moo_until = 0.0
+        return True
+    if now >= state.cow_next_step:
+        state.cow_next_step = now + COW_STEP_SECONDS
+        state.cow_x += state.cow_direction
+        if (state.cow_direction < 0 and state.cow_x <= 0) or (
+            state.cow_direction > 0 and 2 + state.cow_x >= width
+        ):
+            _pets_clear(state)
+            return False
+    return True
+
+
+def _advance_mushroom(state: _PetsState, now: float, width: int) -> bool:
+    if state.mushroom_x is None:
+        _pets_clear(state)
+        return False
+    if now >= state.mushroom_until:
+        _pets_clear(state)
+        return False
+    return True
+
+
+def _advance_yarn(state: _PetsState, now: float, width: int) -> bool:
+    if state.yarn_x is None and not state.visible:
+        _pets_clear(state)
+        return False
+    if state.yarn_leaving:
+        if state.yarn_x is not None and now >= state.yarn_next_step:
+            state.yarn_next_step = now + PET_LEAVE_SECONDS
+            state.yarn_x += PET_LEAVE_STEP
+            if 2 + state.yarn_x >= width:
+                state.yarn_x = None
+        if state.visible and state.leaving and now >= state.next_step:
+            state.next_step = now + PET_LEAVE_SECONDS
+            state.x += PET_LEAVE_STEP
+            if 2 + state.x >= width:
+                state.visible = False
+        if not state.visible and state.yarn_x is None:
+            _pets_clear(state)
+            return False
+        return True
+    if not state.visible:
+        if (
+            state.yarn_x is not None
+            and state.yarn_arrive_at is not None
+            and now >= state.yarn_arrive_at
+        ):
+            state.yarn_arrive_at = None
+            rightmost = width - 2 - PET_WIDTH
+            if state.yarn_x < rightmost / 2:
+                state.x = 0
+                state.direction = 1
+            else:
+                state.x = rightmost
+                state.direction = -1
+            state.visible = True
+            state.leaving = False
+            state.next_step = now + 0.1
+        return state.visible or state.yarn_x is not None
+    if state.leaving:
+        if now >= state.next_step:
+            state.next_step = now + PET_LEAVE_SECONDS
+            state.x += PET_LEAVE_STEP
+            if 2 + state.x >= width:
+                state.visible = False
+            if state.yarn_x is not None:
+                state.yarn_x += PET_LEAVE_STEP
+                if 2 + state.yarn_x >= width:
+                    state.yarn_x = None
+        if not state.visible and state.yarn_x is None:
+            _pets_clear(state)
+            return False
+        return True
+    if state.yarn_x is None:
+        # The ball rolled off the edge; the cat trots after it and leaves the same side.
+        if now >= state.next_step:
+            state.next_step = now + state.rng.uniform(*CAT_WALK_SECONDS)
+            state.x += state.direction
+            if state.x <= 0 or 2 + state.x >= width:
+                _pets_clear(state)
+                return False
+        return True
+    if state.yarn_bat_until > 0.0:
+        if now >= state.yarn_bat_until:
+            state.yarn_bat_until = 0.0
+            state.yarn_direction = 1 if state.yarn_x > state.x else -1
+            state.yarn_roll_left = state.rng.randint(*YARN_ROLL_CELLS)
+            state.yarn_next_step = now + YARN_ROLL_SECONDS
+        return True
+    if state.yarn_roll_left > 0:
+        if now >= state.yarn_next_step:
+            state.yarn_next_step = now + YARN_ROLL_SECONDS
+            state.yarn_x += state.yarn_direction
+            state.yarn_roll_left -= 1
+            if (state.yarn_direction < 0 and state.yarn_x <= 0) or (
+                state.yarn_direction > 0 and 2 + state.yarn_x >= width
+            ):
+                state.yarn_x = None
+                state.direction = state.yarn_direction
+                state.next_step = now + state.rng.uniform(*CAT_WALK_SECONDS)
+        return True
+    if now < state.next_step:
+        return True
+    if state.x < state.yarn_x:
+        if state.yarn_x - state.x <= PET_WIDTH + PET_GAP:
+            state.yarn_bat_until = now + CAT_BAT_SECONDS
+            state.next_step = state.yarn_bat_until
+        else:
+            state.direction = 1
+            state.x += 1
+            state.next_step = now + state.rng.uniform(*CAT_WALK_SECONDS)
+    elif state.x > state.yarn_x:
+        if state.x - state.yarn_x <= PET_WIDTH + PET_GAP:
+            state.yarn_bat_until = now + CAT_BAT_SECONDS
+            state.next_step = state.yarn_bat_until
+        else:
+            state.direction = -1
+            state.x -= 1
+            state.next_step = now + state.rng.uniform(*CAT_WALK_SECONDS)
+    else:
+        state.yarn_bat_until = now + CAT_BAT_SECONDS
+        state.next_step = state.yarn_bat_until
+    return True
+
+
+def _pets_advance(prompt: Any, module: ModuleType) -> bool:
+    """Move the idle prompt scene's actors on the editor's tick, returning whether anything is on screen."""
+    state = _pets_state(prompt)
+    now = prompt.clock()
+    width = max(1, prompt.console.size[0])
+    idle = _pets_idle(prompt)
+    typing = _pets_typing(prompt)
+    if not idle and not typing:
+        if state.scene is not None or _pets_on_screen(state):
+            _pets_clear(state)
+        state.next_appear = None
+        return False
+    if typing:
+        _pets_flee_right(state, now)
+    if state.scene == "yarn":
+        return _advance_yarn(state, now, width)
+    if state.scene == "cow":
+        return _advance_cow(state, now, width)
+    if state.scene == "mushroom":
+        return _advance_mushroom(state, now, width)
+    if state.scene == "cat":
+        return _advance_cat(state, now, width)
+    if not idle:
+        state.next_appear = None
+        return False
+    if state.next_appear is None:
+        state.next_appear = now + state.rng.uniform(*CAT_APPEAR_SECONDS)
+    if now >= state.next_appear and width >= 12:
+        state.next_appear = None
+        _start_scene(state, now, width)
+    return _pets_on_screen(state)
+
+
+def _pets_overlay(
+    prompt: Any,
+    module: ModuleType,
+    row: str,
+    marker: str,
+    width: int,
+) -> str:
+    """Draw the prompt scene's actors on the draft row, running ahead of any text just typed."""
+    state = getattr(prompt, "_penny_pets", None)
+    if state is None or not _pets_on_screen(state):
+        return row
+    if (
+        prompt.interrupts.active
+        or getattr(prompt, "_suspended", 0)
+        or getattr(prompt, "_editing", None) is not None
+    ):
+        return row
+    typing = _pets_typing(prompt)
+    if not typing and not _pets_idle(prompt):
+        return row
+    now = prompt.clock()
+    row_visible = module.visible_length(row)
+    ahead = row_visible - 1 if typing else 0
+
+    # Bring the running state in line with text entered since the last tick.
+    if state.scene == "cow":
+        if state.cow_x is not None and (state.cow_leaving or typing):
+            state.cow_leaving = True
+            state.cow_direction = 1
+            state.cow_moo_until = 0.0
+            if typing:
+                state.cow_next_step = min(state.cow_next_step, now)
+            state.cow_x = max(state.cow_x, ahead)
+    elif state.scene == "mushroom":
+        if typing:
+            return row
+    elif state.scene == "yarn":
+        if typing:
+            if state.visible:
+                state.leaving = True
+                state.next_step = min(state.next_step, now)
+                state.x = max(state.x, ahead)
+            if state.yarn_x is not None:
+                state.yarn_leaving = True
+                state.yarn_direction = 1
+                state.yarn_roll_left = 0
+                state.yarn_bat_until = 0.0
+                state.yarn_next_step = min(state.yarn_next_step, now)
+                state.yarn_arrive_at = None
+                if state.visible:
+                    state.yarn_x = max(state.yarn_x, state.x + PET_WIDTH + PET_GAP)
+                else:
+                    state.yarn_x = max(state.yarn_x, ahead)
+        elif state.leaving or state.yarn_leaving:
+            if state.visible:
+                state.x = max(state.x, ahead)
+                if state.yarn_x is not None:
+                    state.yarn_x = max(state.yarn_x, state.x + PET_WIDTH + PET_GAP)
+            elif state.yarn_x is not None:
+                state.yarn_x = max(state.yarn_x, ahead)
+    elif state.leaving or typing:
+        if state.visible or state.dog_x is not None:
+            state.leaving = True
+            if typing:
+                state.next_step = min(state.next_step, now)
+                if state.dog_x is not None:
+                    state.dog_next_step = min(state.dog_next_step, now)
+            # One blank cell between the typed text and the pets, so they lead the input off the right.
+            if state.visible and state.dog_x is not None:
+                if state.dog_x >= state.x:
+                    state.x = max(state.x, ahead)
+                    state.dog_x = max(state.dog_x, state.x + PET_WIDTH + PET_GAP)
+                else:
+                    state.dog_x = max(state.dog_x, ahead)
+                    state.x = max(state.x, state.dog_x + PET_WIDTH + PET_GAP)
+            elif state.visible:
+                state.x = max(state.x, ahead)
+            elif state.dog_x is not None:
+                state.dog_x = max(state.dog_x, ahead)
+
+    style = _pet_style(module)
+
+    def glyph(ch: str) -> str:
+        return f"{style}{ch}\x1b[0m"
+
+    items: list[tuple[int, str]] = []
+    loose: list[tuple[int, str]] = []
+    if state.visible:
+        items.append((state.x, glyph(CAT_GLYPH)))
+    if state.dog_x is not None:
+        items.append((state.dog_x, glyph(DOG_GLYPH)))
+    if state.yarn_x is not None:
+        items.append((state.yarn_x, glyph(YARN_GLYPH)))
+    if state.cow_x is not None:
+        items.append((state.cow_x, glyph(COW_GLYPH)))
+        if not state.cow_leaving and now < state.cow_moo_until:
+            if state.cow_x >= 4:
+                loose.append((state.cow_x - 4, glyph(MOO_TEXT)))
+            else:
+                loose.append((state.cow_x + PET_WIDTH + 1, glyph(MOO_TEXT)))
+    if state.mushroom_x is not None:
+        items.append((state.mushroom_x, glyph(MUSHROOM_GLYPH)))
+    items.sort()
+    if not items:
+        return row
+    if items[0][0] <= 0:
+        # A glyph at the field's first column takes the cursor's cell.
+        composed, col = f"{marker}\x1b[0m ", 2
+    else:
+        composed, col = row, row_visible
+    spans: list[tuple[int, int]] = []
+    placements: list[tuple[int, str, int]] = []
+    for x, text in items:
+        glyph_width = module.visible_length(text)
+        target = 2 + x
+        if x < 0 or target < col or target >= width:
+            continue
+        spans.append((target, target + glyph_width))
+        placements.append((target, text, glyph_width))
+    for x, text in sorted(loose):
+        glyph_width = module.visible_length(text)
+        target = 2 + x
+        if x < 0 or target < col or target >= width:
+            continue
+        if any(target < end and start < target + glyph_width for start, end in spans):
+            continue
+        spans.append((target, target + glyph_width))
+        placements.append((target, text, glyph_width))
+    placements.sort()
+    for target, text, glyph_width in placements:
+        if target < col or target >= width:
+            continue
+        composed += " " * (target - col) + text
+        col = target + glyph_width
+    return module.truncate(composed, width)
+
+
 def _patch_live_prompt(module: ModuleType) -> None:
-    """Colour the working spinner by what the session is doing, with white prompt rules."""
+    """Colour the working spinner by what the session is doing, with white prompt rules and idle prompt pets."""
     theme = module.theme
     prompt = getattr(module, "LivePrompt", None)
     original_title = getattr(prompt, "_working_title", None)
@@ -858,6 +1606,8 @@ def _patch_live_prompt(module: ModuleType) -> None:
 
         prompt._working_title = _working_title
 
+    pets_enabled = os.environ.get("PENNY_CAT") != "0"
+
     if callable(original_frame):
 
         def frame(self: Any) -> tuple[str, ...]:
@@ -883,6 +1633,8 @@ def _patch_live_prompt(module: ModuleType) -> None:
             prompt_marker = f"{_style_sgr(theme, f'bold {theme.SUCCESS}')}❯"
             shell_prefix = f"{theme.sgr(theme.ACCENT)}!"
             shell_marker = f"{_style_sgr(theme, f'bold {SHELL_VIOLET}')}!"
+            draft_index: int | None = None
+            draft_marker = ""
             for index, row in enumerate(rows):
                 if row == bottom:
                     rows[index] = white_bottom
@@ -890,8 +1642,14 @@ def _patch_live_prompt(module: ModuleType) -> None:
                     rows[index] = f"{rule}{'─' * width}{reset}"
                 elif row.startswith(marker_prefix):
                     rows[index] = prompt_marker + row[len(marker_prefix) :]
+                    draft_index, draft_marker = index, prompt_marker
                 elif row.startswith(shell_prefix):
                     rows[index] = shell_marker + row[len(shell_prefix) :]
+                    draft_index, draft_marker = index, shell_marker
+            if pets_enabled and draft_index is not None:
+                rows[draft_index] = _pets_overlay(
+                    self, module, rows[draft_index], draft_marker, width
+                )
             return tuple(rows)
 
         prompt.frame = frame
@@ -901,7 +1659,21 @@ def _patch_live_prompt(module: ModuleType) -> None:
 
         def tick(self: Any) -> float:
             _pulse_dots()
-            return original_tick(self)
+            state = getattr(self, "_penny_pets", None)
+            was_visible = bool(
+                pets_enabled and state is not None and _pets_on_screen(state)
+            )
+            shown = pets_enabled and _pets_advance(self, module)
+            if was_visible or shown:
+                self._animated_at = self.clock()
+            wait = original_tick(self)
+            state = getattr(self, "_penny_pets", None)
+            if pets_enabled and state is not None:
+                due = _pets_due(state, self.clock())
+                if due is not None:
+                    # Hit the pets' next step (or the end of a pause) exactly, instead of on the 0.1 s repaint.
+                    wait = min(wait, max(0.02, due - self.clock()))
+            return wait
 
         prompt.tick = tick
 
