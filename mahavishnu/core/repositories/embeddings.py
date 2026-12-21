@@ -16,7 +16,7 @@ import logging
 from typing import Any
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from mahavishnu.core.repositories.base import (
     DB_ERRORS,
@@ -25,6 +25,11 @@ from mahavishnu.core.repositories.base import (
 )
 
 logger = logging.getLogger(__name__)
+
+#: Fleet embedding width. Must match ``search.document_embeddings.embedding``
+#: (pgvector ``vector(1024)`` after V202612210001). pgvector's HNSW index cap
+#: is 2000 dimensions, so 1024 indexes without a cast expression.
+EMBEDDING_DIMENSION = 1024
 
 # ---------------------------------------------------------------------------
 # Static query constants — no f-strings, all user values via positional params.
@@ -74,20 +79,66 @@ _LIST_BY_MODEL = (
 # =============================================================================
 
 
+def validate_embedding_vector(
+    embedding: list[float],
+    embedding_dim: int | None = None,
+) -> int:
+    """Validate an embedding against the stored vector column width.
+
+    Both production write paths (the repository and hybrid search's raw
+    upsert) call this so the contract rejects vectors the ``vector(1024)``
+    column cannot store.
+
+    Args:
+        embedding: Embedding vector to validate.
+        embedding_dim: Optional declared dimension that must match the
+            vector's length.
+
+    Returns:
+        The validated vector width.
+
+    Raises:
+        ValueError: If the vector width differs from ``EMBEDDING_DIMENSION``
+            or the declared dimension differs from the vector length.
+    """
+    length = len(embedding)
+    if length != EMBEDDING_DIMENSION:
+        raise ValueError(
+            f"embedding has width {length}, expected {EMBEDDING_DIMENSION}"
+        )
+    if embedding_dim is not None and embedding_dim != length:
+        raise ValueError(
+            f"embedding_dim {embedding_dim} does not match embedding length {length}"
+        )
+    return length
+
+
 class EmbeddingCreate(BaseModel):
     """Embedding creation request model."""
 
     document_id: UUID = Field(..., description="Document ID")
     model_name: str = Field(..., description="Embedding model name")
     embedding_dim: int = Field(
-        default=384, ge=128, le=1024, description="Embedding dimension"
+        default=EMBEDDING_DIMENSION,
+        ge=EMBEDDING_DIMENSION,
+        le=EMBEDDING_DIMENSION,
+        description="Embedding dimension (fixed to the stored vector width)",
     )
     embedding: list[float] = Field(
-        ..., min_length=128, max_length=1024, description="Embedding vector"
+        ...,
+        min_length=EMBEDDING_DIMENSION,
+        max_length=EMBEDDING_DIMENSION,
+        description="Embedding vector (fixed to the stored vector width)",
     )
     metadata: dict[str, Any] = Field(
         default_factory=dict, description="Additional metadata"
     )
+
+    @model_validator(mode="after")
+    def _validate_embedding_width(self) -> EmbeddingCreate:
+        """Reject vectors that do not match the column width and declared dim."""
+        validate_embedding_vector(self.embedding, self.embedding_dim)
+        return self
 
 
 class EmbeddingRead(BaseModel):
@@ -118,7 +169,12 @@ class EmbeddingSearchResult(BaseModel):
 class EmbeddingUpdate(BaseModel):
     """Embedding update request model (all fields optional)."""
 
-    embedding: list[float] | None = Field(None, description="Updated embedding vector")
+    embedding: list[float] | None = Field(
+        None,
+        min_length=EMBEDDING_DIMENSION,
+        max_length=EMBEDDING_DIMENSION,
+        description="Updated embedding vector (fixed to the stored vector width)",
+    )
     metadata: dict[str, Any] | None = Field(None, description="Metadata updates")
 
 
@@ -179,7 +235,13 @@ class EmbeddingRepository(
         limit: int = 20,
         similarity_threshold: float = 0.5,
     ) -> list[EmbeddingSearchResult]:
-        """Search for documents with similar embeddings using cosine similarity."""
+        """Search for documents with similar embeddings using cosine similarity.
+
+        Raises:
+            ValueError: If the query vector width differs from
+                ``EMBEDDING_DIMENSION``.
+        """
+        validate_embedding_vector(query_embedding)
         try:
             async with self.connection() as conn:
                 rows = await conn.fetch(
@@ -248,9 +310,11 @@ class EmbeddingRepository(
 
 
 __all__ = [
+    "EMBEDDING_DIMENSION",
     "EmbeddingCreate",
     "EmbeddingRead",
     "EmbeddingRepository",
     "EmbeddingSearchResult",
     "EmbeddingUpdate",
+    "validate_embedding_vector",
 ]

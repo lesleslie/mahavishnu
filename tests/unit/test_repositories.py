@@ -7,6 +7,7 @@ layer so no real PostgreSQL is needed.
 
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
+import re
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
 
@@ -128,8 +129,8 @@ def _make_embedding_row(**overrides):
     defaults = {
         "document_id": uuid4(),
         "model_name": "all-MiniLM-L6-v2",
-        "embedding_dim": 384,
-        "embedding": [0.1] * 384,
+        "embedding_dim": 1024,
+        "embedding": [0.1] * 1024,
         "created_at": datetime.now(UTC),
         "metadata": {},
     }
@@ -946,7 +947,7 @@ class TestEmbeddingRepository:
                 EmbeddingCreate(
                     document_id=doc_id,
                     model_name="all-MiniLM-L6-v2",
-                    embedding=[0.1] * 384,
+                    embedding=[0.1] * 1024,
                 ),
             )
 
@@ -1014,7 +1015,7 @@ class TestEmbeddingRepository:
             {
                 "document_id": doc_id,
                 "model_name": "all-MiniLM-L6-v2",
-                "embedding_dim": 384,
+                "embedding_dim": 1024,
                 "score": 0.87,
                 "metadata": {},
             },
@@ -1028,10 +1029,27 @@ class TestEmbeddingRepository:
 
             repo = EmbeddingRepository()
             repo._database = db
-            results = await repo.search_similar([0.1] * 384, limit=5)
+            results = await repo.search_similar([0.1] * 1024, limit=5)
 
             assert len(results) == 1
             assert results[0].score == 0.87
+
+    async def test_search_similar_rejects_wrong_query_width(self, mock_db):
+        """A query vector outside the stored width fails before hitting the DB."""
+        mock_conn, db = mock_db
+
+        with patch(
+            "mahavishnu.core.repositories.embeddings.EmbeddingRepository._get_database",
+            return_value=db,
+        ):
+            from mahavishnu.core.repositories.embeddings import EmbeddingRepository
+
+            repo = EmbeddingRepository()
+            repo._database = db
+            with pytest.raises(ValueError, match="embedding has width 384"):
+                await repo.search_similar([0.1] * 384, limit=5)
+
+        mock_conn.fetch.assert_not_awaited()
 
     async def test_delete_embedding_success(self, mock_db):
         mock_conn, db = mock_db
@@ -1172,7 +1190,46 @@ class TestPydanticModels:
             EmbeddingCreate(
                 document_id=uuid4(),
                 model_name="test",
-                embedding=[0.1] * 127,  # Below min_length=128
+                embedding=[0.1] * 127,  # Not the stored vector width
+            )
+
+    def test_embedding_create_rejects_legacy_width(self):
+        import pydantic
+
+        from mahavishnu.core.repositories.embeddings import EmbeddingCreate
+
+        with pytest.raises(pydantic.ValidationError):
+            EmbeddingCreate(
+                document_id=uuid4(),
+                model_name="test",
+                embedding=[0.1] * 384,
+                embedding_dim=384,
+            )
+
+    def test_embedding_create_rejects_too_wide_vector(self):
+        import pydantic
+
+        from mahavishnu.core.repositories.embeddings import EmbeddingCreate
+
+        with pytest.raises(pydantic.ValidationError):
+            EmbeddingCreate(
+                document_id=uuid4(),
+                model_name="test",
+                embedding=[0.1] * 1025,
+                embedding_dim=1025,
+            )
+
+    def test_embedding_create_rejects_dim_length_mismatch(self):
+        import pydantic
+
+        from mahavishnu.core.repositories.embeddings import EmbeddingCreate
+
+        with pytest.raises(pydantic.ValidationError):
+            EmbeddingCreate(
+                document_id=uuid4(),
+                model_name="test",
+                embedding=[0.1] * 1024,
+                embedding_dim=512,
             )
 
     def test_embedding_create_valid(self):
@@ -1181,11 +1238,70 @@ class TestPydanticModels:
         e = EmbeddingCreate(
             document_id=uuid4(),
             model_name="test",
-            embedding=[0.1] * 256,
-            embedding_dim=256,
+            embedding=[0.1] * 1024,
         )
-        assert e.embedding_dim == 256
-        assert len(e.embedding) == 256
+        assert e.embedding_dim == 1024
+        assert len(e.embedding) == 1024
+
+    def test_validate_embedding_vector_rejects_dim_mismatch(self):
+        from mahavishnu.core.repositories.embeddings import (
+            EMBEDDING_DIMENSION,
+            validate_embedding_vector,
+        )
+
+        assert validate_embedding_vector([0.1] * EMBEDDING_DIMENSION) == 1024
+        with pytest.raises(ValueError, match="does not match embedding length"):
+            validate_embedding_vector([0.1] * EMBEDDING_DIMENSION, 768)
+
+    def test_widen_embedding_migration_targets_fleet_width(self):
+        from mahavishnu.core.migrations import find_revision_file
+
+        sql = find_revision_file("V202612210001").read_text()
+        assert "ALTER COLUMN embedding TYPE vector(1024)" in sql
+        assert "Vector embeddings (1024-dim)" in sql
+        assert "USING hnsw (embedding vector_cosine_ops)" in sql
+
+    def test_widen_embedding_migration_is_idempotent(self):
+        """Re-running must not drop the live index or delete widened rows."""
+        from mahavishnu.core.migrations import find_revision_file
+
+        sql = find_revision_file("V202612210001").read_text()
+        guard = re.search(
+            r"IF current_type <> 'vector\(1024\)' THEN(?P<body>.*?)END IF;",
+            sql,
+            re.DOTALL,
+        )
+        assert guard is not None
+        guarded = guard.group("body")
+        assert "DROP INDEX IF EXISTS search.idx_document_embeddings_hnsw;" in guarded
+        assert "DELETE FROM search.document_embeddings;" in guarded
+        assert "ALTER COLUMN embedding TYPE vector(1024)" in guarded
+
+        # No destructive or widening statement may sit outside the type guard.
+        unguarded = sql[: guard.start()] + sql[guard.end() :]
+        assert "DROP INDEX" not in unguarded
+        assert "DELETE FROM search.document_embeddings" not in unguarded
+        assert "ALTER COLUMN embedding TYPE vector(1024)" not in unguarded
+
+    def test_embedding_create_schema_advertises_exact_width(self):
+        from mahavishnu.core.repositories.embeddings import EmbeddingCreate
+
+        schema = EmbeddingCreate.model_json_schema()["properties"]
+        assert schema["embedding_dim"]["minimum"] == 1024
+        assert schema["embedding_dim"]["maximum"] == 1024
+        assert schema["embedding"]["minItems"] == 1024
+        assert schema["embedding"]["maxItems"] == 1024
+
+    def test_embedding_update_rejects_wrong_width(self):
+        import pydantic
+
+        from mahavishnu.core.repositories.embeddings import EmbeddingUpdate
+
+        with pytest.raises(pydantic.ValidationError):
+            EmbeddingUpdate(embedding=[0.1] * 384)
+        update = EmbeddingUpdate(embedding=[0.1] * 1024)
+        assert update.embedding is not None
+        assert len(update.embedding) == 1024
 
     def test_task_enums(self):
         from mahavishnu.core.repositories.tasks import DependencyType, TaskPriority

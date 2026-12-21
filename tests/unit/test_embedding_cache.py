@@ -38,7 +38,10 @@ class TestEmbeddingCacheConfig:
         assert config.l2_ttl_jitter == 0.2  # 20% jitter to prevent thundering herd
         assert config.l2_tls_verify is True
         assert config.metrics_enabled is True
-        assert config.model_version == "1.0.0"
+        assert config.embedding_provider == "openai"
+        assert config.embedding_model == "text-embedding-3-large"
+        assert config.embedding_dim == 1024
+        assert config.space_id == "openai:text-embedding-3-large:1024"
         assert config.circuit_breaker_threshold == 5
         assert config.circuit_breaker_recovery == 30.0
         assert config.singleflight_enabled is True
@@ -50,7 +53,9 @@ class TestEmbeddingCacheConfig:
             l2_enabled=True,
             l2_redis_url="rediss://localhost:6379/1",
             l2_ttl_seconds=3600,
-            model_version="2.0.0",
+            embedding_provider="cohere",
+            embedding_model="embed-v4",
+            embedding_dim=768,
             circuit_breaker_threshold=3,
             singleflight_enabled=False,
         )
@@ -58,9 +63,43 @@ class TestEmbeddingCacheConfig:
         assert config.l2_enabled is True
         assert config.l2_redis_url == "rediss://localhost:6379/1"
         assert config.l2_ttl_seconds == 3600
-        assert config.model_version == "2.0.0"
+        assert config.embedding_provider == "cohere"
+        assert config.embedding_model == "embed-v4"
+        assert config.embedding_dim == 768
+        assert config.space_id == "cohere:embed-v4:768"
         assert config.circuit_breaker_threshold == 3
         assert config.singleflight_enabled is False
+
+    def test_validates_embedding_space_fields(self) -> None:
+        """Empty provider/model and non-positive width are rejected."""
+        with pytest.raises(ValueError, match="embedding_provider"):
+            EmbeddingCacheConfig(embedding_provider="")
+        with pytest.raises(ValueError, match="embedding_provider"):
+            EmbeddingCacheConfig(embedding_provider="   ")
+        with pytest.raises(ValueError, match="embedding_model"):
+            EmbeddingCacheConfig(embedding_model="")
+        with pytest.raises(ValueError, match="embedding_dim"):
+            EmbeddingCacheConfig(embedding_dim=0)
+        with pytest.raises(ValueError, match="embedding_dim"):
+            EmbeddingCacheConfig(embedding_dim=-1)
+
+    def test_space_id_escapes_delimiters(self) -> None:
+        """Colon-bearing identifiers cannot collide in the space id."""
+        first = EmbeddingCacheConfig(embedding_provider="a:b", embedding_model="c")
+        second = EmbeddingCacheConfig(embedding_provider="a", embedding_model="b:c")
+        assert first.space_id == "a%3Ab:c:1024"
+        assert first.space_id != second.space_id
+
+        ollama = EmbeddingCacheConfig(
+            embedding_provider="ollama", embedding_model="model:latest"
+        )
+        assert ollama.space_id == "ollama:model%3Alatest:1024"
+
+        percent = EmbeddingCacheConfig(embedding_provider="a%3Ab", embedding_model="c")
+        assert percent.space_id != first.space_id
+        assert EmbeddingCache(percent)._hash_text("x") != EmbeddingCache(
+            first
+        )._hash_text("x")
 
     def test_get_ttl_with_jitter(self) -> None:
         """Test TTL jitter calculation."""
@@ -178,9 +217,11 @@ class TestEmbeddingCache:
         hash1 = cache._hash_text("test text")
         hash2 = cache._hash_text("test text")
         assert hash1 == hash2
-        # Format is {model_version}:{sha256_hash} = "1.0.0:" (6) + 64 hex chars = 70 chars
-        assert ":" in hash1  # Version separator present
-        assert len(hash1) == 70  # Version prefix + SHA256 hex length
+        # Format is {space_id}:{sha256_hash}; the space id carries
+        # provider, model, and dimension width.
+        space_id = cache._config.space_id
+        assert hash1.startswith(f"{space_id}:")
+        assert len(hash1) == len(space_id) + 1 + 64
 
     def test_hash_text_different(self) -> None:
         """Test that different texts produce different hashes."""
@@ -188,6 +229,25 @@ class TestEmbeddingCache:
         hash1 = cache._hash_text("text 1")
         hash2 = cache._hash_text("text 2")
         assert hash1 != hash2
+
+    def test_hash_text_changes_with_dimension(self) -> None:
+        """Test that a width change invalidates the cache key."""
+        cache_1024 = EmbeddingCache(EmbeddingCacheConfig(embedding_dim=1024))
+        cache_384 = EmbeddingCache(EmbeddingCacheConfig(embedding_dim=384))
+        assert cache_1024._hash_text("same text") != cache_384._hash_text("same text")
+
+    def test_hash_text_changes_with_model_or_provider(self) -> None:
+        """Test that model and provider changes invalidate the cache key."""
+        base = EmbeddingCache()
+        other_model = EmbeddingCache(
+            EmbeddingCacheConfig(embedding_model="text-embedding-3-small")
+        )
+        other_provider = EmbeddingCache(
+            EmbeddingCacheConfig(embedding_provider="cohere")
+        )
+        text = "same text"
+        assert base._hash_text(text) != other_model._hash_text(text)
+        assert base._hash_text(text) != other_provider._hash_text(text)
 
     @pytest.mark.asyncio
     async def test_set_and_get(self) -> None:
@@ -992,11 +1052,20 @@ class TestEmbeddingCacheStats:
         stats = cache.get_stats()
         assert stats["l2_available"] is True
 
-    def test_stats_includes_model_version(self) -> None:
-        """get_stats should report model version."""
-        cache = EmbeddingCache(EmbeddingCacheConfig(model_version="3.0.0"))
+    def test_stats_includes_embedding_space(self) -> None:
+        """get_stats should report the embedding space identity."""
+        cache = EmbeddingCache(
+            EmbeddingCacheConfig(
+                embedding_provider="cohere",
+                embedding_model="embed-v4",
+                embedding_dim=768,
+            )
+        )
         stats = cache.get_stats()
-        assert stats["model_version"] == "3.0.0"
+        assert stats["embedding_space"] == "cohere:embed-v4:768"
+        assert stats["embedding_provider"] == "cohere"
+        assert stats["embedding_model"] == "embed-v4"
+        assert stats["embedding_dim"] == 768
 
     def test_stats_singleflight_disabled(self) -> None:
         """get_stats should report singleflight status."""
@@ -1241,7 +1310,7 @@ class TestEmbeddingCacheSetGetEdgeCases:
         key = cache._hash_text("text")
         # Set with very short TTL
         cache._l1.set(key, [0.1, 0.2, 0.3], ttl=0.01)
-        time.sleep(0.02)
+        await asyncio.sleep(0.02)
         result = await cache.get("text")
         assert result is None
 

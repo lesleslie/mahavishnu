@@ -179,9 +179,9 @@ class TestHybridSearchEngine:
         """Test hybrid search with embedding."""
         # Mock embedding service
         mock_embedding_service.embed.return_value = MagicMock(
-            embeddings=[[0.1] * 384],  # 384-dimensional embedding
+            embeddings=[[0.1] * 1024],  # 1024-dimensional fleet embedding
             model="test-model",
-            dimension=384,
+            dimension=1024,
         )
 
         # Mock database results
@@ -238,9 +238,9 @@ class TestHybridSearchEngine:
 
         # Mock embedding service
         mock_embedding_service.embed.return_value = MagicMock(
-            embeddings=[[0.1] * 384],
+            embeddings=[[0.1] * 1024],
             model="test-model",
-            dimension=384,
+            dimension=1024,
         )
 
         # Mock database connection
@@ -272,6 +272,45 @@ class TestHybridSearchEngine:
 
         # Verify execute was called
         assert mock_conn.execute.called
+
+    @pytest.mark.asyncio
+    async def test_index_document_rejects_wrong_embedding_width(
+        self, mock_pool, mock_embedding_service, search_config
+    ):
+        """Test that a wrong-width embedding is rejected before the upsert."""
+        mock_embedding_service.embed.return_value = MagicMock(
+            embeddings=[[0.1] * 384],
+            model="test-model",
+            dimension=384,
+        )
+
+        mock_conn = AsyncMock()
+        mock_conn.execute = AsyncMock(return_value="INSERT 1")
+        mock_conn.transaction = MagicMock(return_value=AsyncMock())
+        mock_conn.transaction.return_value.__aenter__ = MagicMock(
+            return_value=mock_conn
+        )
+        mock_conn.transaction.return_value.__aexit__ = MagicMock(return_value=None)
+        mock_pool.acquire.return_value.__aenter__ = MagicMock(return_value=mock_conn)
+        mock_pool.acquire.return_value.__aexit__ = MagicMock(return_value=None)
+
+        engine = HybridSearchEngine(
+            connection_pool=mock_pool,
+            config=search_config,
+            embedding_service=mock_embedding_service,
+        )
+
+        with pytest.raises(ValueError, match="embedding has width 384"):
+            await engine.index_document(
+                doc_id=uuid4(),
+                title="Test Document",
+                content="This is test content for indexing",
+                metadata={"category": "test"},
+                repository="mahavishnu",
+            )
+
+        # Only the document insert ran; the embedding upsert was not reached.
+        mock_conn.execute.assert_awaited_once()
 
     @pytest.mark.asyncio
     async def test_index_document_empty_content(

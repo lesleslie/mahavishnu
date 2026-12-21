@@ -180,6 +180,11 @@ class Singleflight:
             del self._in_flight[key]
 
 
+def _escape_space_component(value: str) -> str:
+    """Percent-escape delimiters so space-id fields stay unambiguous."""
+    return value.replace("%", "%25").replace(":", "%3A")
+
+
 @dataclass
 class EmbeddingCacheConfig:
     """Configuration for embedding cache.
@@ -192,7 +197,9 @@ class EmbeddingCacheConfig:
         l2_ttl_jitter: Jitter factor for TTL (0.0-1.0, prevents thundering herd)
         l2_tls_verify: Whether to verify TLS certificate
         metrics_enabled: Whether to emit Prometheus metrics
-        model_version: Version string for cache key namespacing
+        embedding_provider: Provider identity that produced the vectors
+        embedding_model: Model identity that produced the vectors
+        embedding_dim: Dimension width of the vectors
         circuit_breaker_threshold: Failures before opening circuit
         circuit_breaker_recovery: Seconds before retry
         singleflight_enabled: Whether to coalesce concurrent requests
@@ -205,10 +212,33 @@ class EmbeddingCacheConfig:
     l2_ttl_jitter: float = 0.2  # +/- 20% jitter
     l2_tls_verify: bool = True
     metrics_enabled: bool = True
-    model_version: str = "1.0.0"  # Bump on model change to invalidate cache
+    embedding_provider: str = "openai"
+    embedding_model: str = "text-embedding-3-large"
+    embedding_dim: int = 1024
     circuit_breaker_threshold: int = 5
     circuit_breaker_recovery: float = 30.0
     singleflight_enabled: bool = True
+
+    def __post_init__(self) -> None:
+        """Reject an incomplete or invalid embedding space identity."""
+        if not self.embedding_provider.strip():
+            raise ValueError("embedding_provider must be non-empty")
+        if not self.embedding_model.strip():
+            raise ValueError("embedding_model must be non-empty")
+        if self.embedding_dim <= 0:
+            raise ValueError("embedding_dim must be positive")
+
+    @property
+    def space_id(self) -> str:
+        """Identifier for the embedding space: provider, model, and width.
+
+        Provider and model are escaped before joining on ``:`` so values
+        containing colons (e.g. an Ollama model tag) cannot make two different
+        spaces serialize to the same id.
+        """
+        provider = _escape_space_component(self.embedding_provider)
+        model = _escape_space_component(self.embedding_model)
+        return f"{provider}:{model}:{self.embedding_dim}"
 
     def get_ttl_with_jitter(self) -> int:
         """Get TTL with random jitter to prevent synchronized expiration.
@@ -350,25 +380,26 @@ class EmbeddingCache:
         )
 
     def _hash_text(self, text: str) -> str:
-        """Create versioned cache key hash from text.
+        """Create cache key hash from text within the configured space.
 
-        Uses SHA256 for consistent, collision-resistant hashing.
-        Includes model_version in the key to invalidate cache on model changes.
+        Uses SHA256 for consistent, collision-resistant hashing. The key
+        includes the embedding space id (provider, model, and width) so a
+        change to any of them invalidates cached vectors automatically.
 
         Args:
             text: Input text
 
         Returns:
-            Versioned hash string for cache key
+            Space-scoped hash string for cache key
         """
         text_hash = hashlib.sha256(text.encode("utf-8")).hexdigest()
-        return f"{self._config.model_version}:{text_hash}"
+        return f"{self._config.space_id}:{text_hash}"
 
     def _make_l2_key(self, key: str) -> str:
         """Create full L2 (Redis) key with namespace.
 
         Args:
-            key: Versioned key from _hash_text
+            key: Space-scoped key from _hash_text
 
         Returns:
             Full Redis key with namespace prefix
@@ -593,7 +624,10 @@ class EmbeddingCache:
         stats["l1_max_size"] = self._config.l1_max_size
         stats["l2_enabled"] = self._config.l2_enabled
         stats["l2_available"] = self._l2_available
-        stats["model_version"] = self._config.model_version
+        stats["embedding_space"] = self._config.space_id
+        stats["embedding_provider"] = self._config.embedding_provider
+        stats["embedding_model"] = self._config.embedding_model
+        stats["embedding_dim"] = self._config.embedding_dim
         stats["singleflight_enabled"] = self._config.singleflight_enabled
         stats["circuit_breaker"] = {
             "state": self._circuit_breaker.state.value,

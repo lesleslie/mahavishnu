@@ -54,6 +54,7 @@ from mahavishnu.core.embeddings import (
     EmbeddingService,
     EmbeddingServiceError,
 )
+from mahavishnu.core.repositories.embeddings import validate_embedding_vector
 
 if TYPE_CHECKING:
     from asyncpg import Pool
@@ -599,7 +600,8 @@ class HybridSearchEngine:
 
         Raises:
             RuntimeError: If database connection fails
-            ValueError: If content is empty
+            ValueError: If content is empty or the embedding width does not
+                match the stored 1024-dim vector contract.
         """
         if not content or not content.strip():
             raise ValueError("Content cannot be empty")
@@ -653,6 +655,13 @@ class HybridSearchEngine:
                 embedding_result = await self._embedding_service.embed([content])
                 if embedding_result.embeddings and len(embedding_result.embeddings) > 0:
                     embedding = embedding_result.embeddings[0]
+                    # Validate through the shared contract before the raw
+                    # upsert so a wrong-width vector cannot bypass the
+                    # repository bounds and reach vector(1024).
+                    validate_embedding_vector(
+                        embedding,
+                        embedding_result.dimension,
+                    )
                     await conn.execute(
                         """
                             INSERT INTO search.document_embeddings (
