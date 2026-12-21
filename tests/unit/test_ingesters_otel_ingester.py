@@ -1130,3 +1130,6 @@ class TestAkoshaEmbedder:
 
         result = await embedder.encode_batch_async(["a", "b"])
         assert result == [[0.0] * 4, [0.0] * 4]
+        fake_client.call_tool.assert_awaited_once_with(
+            "akosha_generate_batch_embeddings", {"texts": ["a", "b"]}
+        )

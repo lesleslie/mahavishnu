@@ -241,10 +241,10 @@ fragments through Pax's `get_status_segments()`.
      per-slice start-time/generation counter so an older read cannot overwrite
      a newer live read;
    - an in-flight guard so refreshes do not stack.
-   Define `services_complete` as a successful read with `service_errors == []`,
-   `configured_services` present and every expected service present, and
-   every entry parseable with a valid status and reachability; do not infer
-   it from key presence alone.
+     Define `services_complete` as a successful read with `service_errors == []`,
+     `configured_services` present and every expected service present, and
+     every entry parseable with a valid status and reachability; do not infer
+     it from key presence alone.
 2. Add pure formatting helpers for:
    - fleet aggregate text with status normalization and reachability
      precedence (`healthy`/`warming_up`/`failed` aliases; `disabled`->off;
@@ -303,12 +303,12 @@ fragments through Pax's `get_status_segments()`.
    - the Pax-interpreter compile/import/segment smoke check documented in
      `.pax/home-assets/pax/README.md` (not a pytest lane — its interpreter has
      no pytest).
-   Cases: all-ok, `warming_up`, one degraded, multiple non-ok, disabled,
-   empty map, partial map/errors, stale, hook+heartbeat filtering,
-   newest-across-sources, mixed naive/aware/unknown timestamps, truncation
-   at 22/24 cells, denial/`RuntimeError`/`data=None`, `Root` normalization,
-   token formatting, sanitization with ESC/OSC/CR/LF/wide characters, and a
-   120-column footer visibility reference check.
+     Cases: all-ok, `warming_up`, one degraded, multiple non-ok, disabled,
+     empty map, partial map/errors, stale, hook+heartbeat filtering,
+     newest-across-sources, mixed naive/aware/unknown timestamps, truncation
+     at 22/24 cells, denial/`RuntimeError`/`data=None`, `Root` normalization,
+     token formatting, sanitization with ESC/OSC/CR/LF/wide characters, and a
+     120-column footer visibility reference check.
 
 **Exit criteria:** The plugin compiles and imports under Pax; two fragments
 are returned only in an eligible session; a seeded snapshot produces the
@@ -469,11 +469,10 @@ surfaces agree.
    - `uv run python scripts/audit_doc_frontmatter.py`
    - `uv run python scripts/check_mcp_tool_surface.py --capture tests/fixtures/mcp_surface/tools_list.json`
      (requires all fleet servers in `SERVER_URLS` reachable)
-   then check offline with
-   `uv run python scripts/check_mcp_tool_surface.py --fixture tests/fixtures/mcp_surface/tools_list.json`.
-   The generated indexes and surface fixture are committed, not hand-edited.
-3. Run the targeted tests, the repo quality gates (`uv run ruff check
-   mahavishnu tests`, `uv run ty check mahavishnu`, `crackerjack run -v -t`
+     then check offline with
+     `uv run python scripts/check_mcp_tool_surface.py --fixture tests/fixtures/mcp_surface/tools_list.json`.
+     The generated indexes and surface fixture are committed, not hand-edited.
+3. Run the targeted tests, the repo quality gates (`uv run ruff check mahavishnu tests`, `uv run ty check mahavishnu`, `crackerjack run -v -t`
    or the equivalent coverage-floor gate), and the Pax-interpreter
    compile/import/segment smoke check; run a Penny session smoke check for
    the footer, `/fleet`, `/activity`, `/tasks`, and a non-terminal/web

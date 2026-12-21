@@ -38,6 +38,7 @@ replaces Phase C's gates is
 authorisation of the remaining phases does **not** settle is the individual
 decisions §6.3 lists — a phase whose decision is unmade is `ready` but not
 yet executable — and those decisions are consolidated in §6.3.
+
 > **2026-12-21 — Pax-only refresh.** Phase C remains superseded; Agno Phase N
 > is not run (D3 = b); Phase R and Phase U target the Pax-preferred
 > `.agents/` estate and the `.pax/hooks/` materializer; Phase O targets

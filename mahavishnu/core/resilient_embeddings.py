@@ -331,7 +331,7 @@ class ResilientEmbeddingClient:
         try:
             client = self._get_client()
             result = await client.call_tool(
-                "generate_embedding",
+                "akosha_generate_embedding",
                 {"text": text},
             )
         except _MCP_CALL_ERRORS as e:  # record the failure and fall through
@@ -625,7 +625,7 @@ class ResilientEmbeddingClient:
         try:
             client = self._get_client()
             result = await client.call_tool(
-                "generate_batch_embeddings",
+                "akosha_generate_batch_embeddings",
                 {"texts": texts},
             )
         except _MCP_CALL_ERRORS as e:  # record the failure and fall through

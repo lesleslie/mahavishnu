@@ -264,6 +264,9 @@ class TestAkoshaEmbedder:
         with patch.object(embedder, "_get_client", return_value=mock_client):
             result = await embedder._encode_async("test")
         assert result == [0.5] * 384
+        mock_client.call_tool.assert_awaited_once_with(
+            "akosha_generate_embedding", {"text": "test"}
+        )
 
     async def test_encode_async_unexpected_response(self) -> None:
         """Unexpected content shape returns a zero vector."""
@@ -290,6 +293,9 @@ class TestAkoshaEmbedder:
             available = await embedder.check_available()
         assert available is True
         assert embedder._available is True
+        mock_client.call_tool.assert_awaited_once_with(
+            "akosha_generate_embedding", {"text": "test"}
+        )
         # Second call should not re-check (cache hit)
         with patch.object(
             embedder, "_get_client", side_effect=AssertionError("should not be called")
@@ -326,6 +332,9 @@ class TestAkoshaEmbedder:
         with patch.object(embedder, "_get_client", return_value=mock_client):
             result = await embedder.encode_batch_async(["a", "b"])
         assert result == [[0.1] * 384, [0.2] * 384]
+        mock_client.call_tool.assert_awaited_once_with(
+            "akosha_generate_batch_embeddings", {"texts": ["a", "b"]}
+        )
 
     async def test_encode_batch_async_unexpected(self) -> None:
         embedder = AkoshaEmbedder()
@@ -340,6 +349,31 @@ class TestAkoshaEmbedder:
         with patch.object(embedder, "_get_client", side_effect=RuntimeError("boom")):
             result = await embedder.encode_batch_async(["a"])
         assert result == [[0.0] * 384]
+
+    async def test_embedder_never_uses_unprefixed_akosha_names(self) -> None:
+        """All Akosha embedder calls use the registered prefixed tool names."""
+        embedder = AkoshaEmbedder()
+        mock_client = MagicMock()
+        mock_client.call_tool = AsyncMock(
+            side_effect=[
+                {"embedding": [0.1] * 384},
+                {"embedding": [0.1] * 384},
+                {"embeddings": [[0.1] * 384]},
+            ]
+        )
+        with patch.object(embedder, "_get_client", return_value=mock_client):
+            await embedder.check_available()
+            await embedder.encode_batch_async(["a"])
+            await embedder._encode_async("a")
+
+        called_names = [c.args[0] for c in mock_client.call_tool.await_args_list]
+        assert called_names == [
+            "akosha_generate_embedding",
+            "akosha_generate_batch_embeddings",
+            "akosha_generate_embedding",
+        ]
+        assert "generate_embedding" not in called_names
+        assert "generate_batch_embeddings" not in called_names
 
     async def test_get_client_lazy(self) -> None:
         embedder = AkoshaEmbedder()

@@ -267,18 +267,20 @@ class TestResilientEmbeddingClientAkosha:
         # CommonMCPClient unwraps the JSON-RPC envelope, so call_tool returns
         # the bare ``{"embedding": [...]}`` payload.
         payload = {"embedding": embedding}
+        call_tool = AsyncMock(return_value=payload)
 
         with patch.object(
             client,
             "_get_client",
-            MagicMock(
-                return_value=MagicMock(call_tool=AsyncMock(return_value=payload))
-            ),
+            MagicMock(return_value=MagicMock(call_tool=call_tool)),
         ):
             result = await client.generate_embedding("hello", use_cache=True)
 
         assert result.source == EmbeddingSource.AKOSHA_MCP
         assert result.embedding == embedding
+        call_tool.assert_awaited_once_with(
+            "akosha_generate_embedding", {"text": "hello"}
+        )
         # Should be cached
         cached = await cache.get("hello")
         assert cached == embedding
@@ -305,16 +307,17 @@ class TestResilientEmbeddingClientAkosha:
 
         # CommonMCPClient unwraps the envelope, so call_tool returns the bare dict.
         payload = {"unexpected": "shape"}
+        call_tool = AsyncMock(return_value=payload)
 
         with patch.object(
             client,
             "_get_client",
-            MagicMock(
-                return_value=MagicMock(call_tool=AsyncMock(return_value=payload))
-            ),
+            MagicMock(return_value=MagicMock(call_tool=call_tool)),
         ):
             with pytest.raises(EmbeddingUnavailableError):
                 await client.generate_embedding("hi", use_cache=False)
+
+        call_tool.assert_awaited_once_with("akosha_generate_embedding", {"text": "hi"})
 
     @pytest.mark.asyncio
     async def test_akosha_dimension_mismatch_raises(self) -> None:
@@ -712,17 +715,19 @@ class TestBatchEmbeddingsEdgeCases:
         """A wrong-width Akosha batch response feeds the circuit breaker."""
         client = ResilientEmbeddingClient(circuit_breaker_threshold=10)
         payload = {"embeddings": [[0.5] * 10]}
+        call_tool = AsyncMock(return_value=payload)
 
         with patch.object(
             client,
             "_get_client",
-            MagicMock(
-                return_value=MagicMock(call_tool=AsyncMock(return_value=payload))
-            ),
+            MagicMock(return_value=MagicMock(call_tool=call_tool)),
         ):
             with pytest.raises(EmbeddingDimensionError):
                 await client._try_batch_akosha(["hi"])
 
+        call_tool.assert_awaited_once_with(
+            "akosha_generate_batch_embeddings", {"texts": ["hi"]}
+        )
         assert client._circuit_breaker.failure_count == 1
 
 
@@ -775,6 +780,44 @@ class TestNarrowedExceptionBoundaries:
         ):
             with pytest.raises(ZeroDivisionError):
                 await client._try_akosha("hello")
+
+    @pytest.mark.asyncio
+    async def test_akosha_calls_use_prefixed_tool_names(self) -> None:
+        """Single and batch calls use Akosha's registered prefixed tool names."""
+        vector = [0.1] * STANDARD_EMBEDDING_DIMENSION
+        client = ResilientEmbeddingClient(circuit_breaker_threshold=10)
+        single_call = AsyncMock(return_value={"embedding": vector})
+        with patch.object(
+            client,
+            "_get_client",
+            MagicMock(
+                return_value=MagicMock(call_tool=single_call),
+            ),
+        ):
+            assert await client._try_akosha("hi") == vector
+
+        batch_call = AsyncMock(return_value={"embeddings": [vector]})
+        with patch.object(
+            client,
+            "_get_client",
+            MagicMock(
+                return_value=MagicMock(call_tool=batch_call),
+            ),
+        ):
+            assert await client._try_batch_akosha(["hi"]) == [vector]
+
+        single_call.assert_awaited_once_with(
+            "akosha_generate_embedding", {"text": "hi"}
+        )
+        batch_call.assert_awaited_once_with(
+            "akosha_generate_batch_embeddings", {"texts": ["hi"]}
+        )
+        called_names = {
+            single_call.await_args.args[0],
+            batch_call.await_args.args[0],
+        }
+        assert "generate_embedding" not in called_names
+        assert "generate_batch_embeddings" not in called_names
 
     @pytest.mark.asyncio
     async def test_try_batch_akosha_propagates_unexpected(self) -> None:

@@ -283,10 +283,10 @@ events by source. Verified facts and required fixes:
      when present);
   2. otherwise the Redis stream message-id millisecond prefix (the broker's
      append time) as an estimated event time.
-  Normalize every parsed timestamp to UTC-aware; reject unusable/mixed-naive
-  timestamps rather than crashing sorting; record the estimate source when
-  the display retains an estimated time. Both the `last` fragment and
-  `/activity` sort by this normalized event time.
+     Normalize every parsed timestamp to UTC-aware; reject unusable/mixed-naive
+     timestamps rather than crashing sorting; record the estimate source when
+     the display retains an estimated time. Both the `last` fragment and
+     `/activity` sort by this normalized event time.
 - **Bounded reverse scan belongs in the EventBridge reader.** The only
   reverse helper today is `read_bodai_events_since(newest=True)`, a single
   `XREVRANGE max="+" min="-" count=count` with no cursor. Add a paged

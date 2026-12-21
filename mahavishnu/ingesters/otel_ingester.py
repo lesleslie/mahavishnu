@@ -259,7 +259,7 @@ class AkoshaEmbedder:
         try:
             client = self._get_client()
             await client.call_tool(
-                "generate_embedding",
+                "akosha_generate_embedding",
                 {"text": "test"},
             )
             self._available = True
@@ -308,7 +308,7 @@ class AkoshaEmbedder:
         try:
             client = self._get_client()
             result = await client.call_tool(
-                "generate_embedding",
+                "akosha_generate_embedding",
                 {"text": text},
             )
             # CommonMCPClient surfaces the tool result payload directly.
@@ -335,7 +335,7 @@ class AkoshaEmbedder:
         try:
             client = self._get_client()
             result = await client.call_tool(
-                "generate_batch_embeddings",
+                "akosha_generate_batch_embeddings",
                 {"texts": texts},
             )
             if isinstance(result, dict) and isinstance(result.get("embeddings"), list):
