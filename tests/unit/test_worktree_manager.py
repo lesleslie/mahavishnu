@@ -367,6 +367,55 @@ class TestCleanupWorktree:
         assert await mgr.cleanup_worktree("wt-1") is True
         assert "wt-1" not in mgr._registry
 
+    @pytest.mark.asyncio
+    async def test_cleanup_worktree_git_failure_is_logged(self, tmp_path: Path) -> None:
+        mgr = WorktreeManager(base_path=str(tmp_path / "wt"))
+        wt_path = tmp_path / "external" / "repo" / "wt-1"
+        wt_path.mkdir(parents=True)
+        mgr._registry["wt-1"] = WorktreeInfo(
+            worktree_id="wt-1",
+            repo_path=tmp_path / "repo",
+            worktree_path=wt_path,
+            branch_name="feature/wt-1",
+            base_branch="main",
+            created_at=datetime.now(UTC),
+            ttl_seconds=3600,
+        )
+        with patch(
+            "mahavishnu.core.worktree_manager.subprocess.run",
+            side_effect=OSError("git missing"),
+        ):
+            assert await mgr.cleanup_worktree("wt-1") is True
+        assert "wt-1" not in mgr._registry
+
+    @pytest.mark.asyncio
+    async def test_cleanup_worktree_propagates_unexpected_error(
+        self, tmp_path: Path
+    ) -> None:
+        mgr = WorktreeManager(base_path=str(tmp_path / "wt"))
+        wt_path = tmp_path / "external" / "repo" / "wt-2"
+        wt_path.mkdir(parents=True)
+        mgr._registry["wt-2"] = WorktreeInfo(
+            worktree_id="wt-2",
+            repo_path=tmp_path / "repo",
+            worktree_path=wt_path,
+            branch_name="feature/wt-2",
+            base_branch="main",
+            created_at=datetime.now(UTC),
+            ttl_seconds=3600,
+        )
+
+        class _UnexpectedError(Exception):
+            pass
+
+        with patch(
+            "mahavishnu.core.worktree_manager.subprocess.run",
+            side_effect=_UnexpectedError("bug"),
+        ):
+            with pytest.raises(_UnexpectedError):
+                await mgr.cleanup_worktree("wt-2")
+        assert "wt-2" not in mgr._registry
+
 
 class TestAbandonWorktree:
     @pytest.mark.asyncio

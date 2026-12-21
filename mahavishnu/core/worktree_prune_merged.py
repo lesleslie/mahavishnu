@@ -28,12 +28,42 @@ from pathlib import Path
 import subprocess  # nosec B404 — argv-list only, no shell
 from typing import TYPE_CHECKING
 
+from mahavishnu.core.errors import ConfigurationError
 from mahavishnu.core.worktree_audit import WorktreeAuditLogger
+from mahavishnu.core.worktree_providers.errors import WorktreeOperationError
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
     from mahavishnu.core.worktree_coordination import WorktreeCoordinator
+
+#: Failures enumerating worktrees via the coordinator: missing repository
+#: config (``ConfigurationError``), provider/protocol errors
+#: (``WorktreeOperationError``, ``NotImplementedError``), and git/IO
+#: failures (``OSError``, ``UnicodeDecodeError``). The git listing is still
+#: authoritative and is returned when the coordinator is unavailable.
+_COORDINATOR_LIST_ERRORS: tuple[type[Exception], ...] = (
+    ConfigurationError,
+    NotImplementedError,
+    OSError,
+    UnicodeDecodeError,
+    WorktreeOperationError,
+)
+
+#: Failures of one candidate removal: coordinator validation
+#: (``ConfigurationError``/``ValueError``), provider removal errors
+#: (``WorktreeOperationError``, ``NotImplementedError``/``OSError``), and a
+#: malformed result payload (``AttributeError``/``TypeError``). Converted
+#: into a structured ``WorktreePruneResult`` for the caller.
+_REMOVE_CANDIDATE_ERRORS: tuple[type[Exception], ...] = (
+    AttributeError,
+    ConfigurationError,
+    NotImplementedError,
+    OSError,
+    TypeError,
+    ValueError,
+    WorktreeOperationError,
+)
 
 
 class WorktreeScanError(RuntimeError):
@@ -384,7 +414,7 @@ async def _candidate_worktree_paths(
         return paths
     try:
         listed = await coordinator.list_worktrees(repo_nickname=repo_nickname)
-    except Exception:  # candidate enumeration — broad catch to fall back to the git listing when the coordinator is unavailable  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+    except _COORDINATOR_LIST_ERRORS:  # fall back to the git listing
         return paths
     if not listed.get("success"):
         return paths
@@ -592,7 +622,7 @@ class WorktreePruner:
             )
         try:
             return await self._remove_with_escalation(candidate, force_reason, user_id)
-        except Exception as exc:  # per-candidate removal wrapper — broad catch to convert any failure into a structured PruneResult  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _REMOVE_CANDIDATE_ERRORS as exc:  # report failure result
             return WorktreePruneResult(candidate, False, None, str(exc))
 
     @staticmethod

@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import logging
 from unittest.mock import patch
+
+import pytest
 
 from mahavishnu.core.worktree_audit import WorktreeAuditLogger
 
@@ -39,6 +42,44 @@ class TestWorktreeAuditCoverage:
             "mahavishnu.core.worktree_audit._audit_logger.info",
             side_effect=OSError("disk full"),
         ):
+            WorktreeAuditLogger()._log_to_audit_trail(
+                event_type="evt",
+                user_id="u-1",
+                tool_name="t",
+                params={},
+                result="success",
+            )
+
+    def test_audit_logger_serialization_error_is_swallowed(
+        self, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        def _bad_dumps(*args: object, **kwargs: object) -> str:
+            raise TypeError("not serializable")
+
+        monkeypatch.setattr("mahavishnu.core.worktree_audit.json.dumps", _bad_dumps)
+        with caplog.at_level(logging.ERROR, logger="mahavishnu.core.worktree_audit"):
+            WorktreeAuditLogger()._log_to_audit_trail(
+                event_type="evt",
+                user_id="u-1",
+                tool_name="t",
+                params={},
+                result="success",
+            )
+
+        assert "Failed to write to audit log" in caplog.text
+        assert "not serializable" in caplog.text
+
+    def test_audit_logger_propagates_unexpected_error(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        class _UnexpectedError(Exception):
+            pass
+
+        def _buggy_dumps(*args: object, **kwargs: object) -> str:
+            raise _UnexpectedError("bug")
+
+        monkeypatch.setattr("mahavishnu.core.worktree_audit.json.dumps", _buggy_dumps)
+        with pytest.raises(_UnexpectedError):
             WorktreeAuditLogger()._log_to_audit_trail(
                 event_type="evt",
                 user_id="u-1",

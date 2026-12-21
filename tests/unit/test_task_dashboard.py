@@ -6,6 +6,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
+from mahavishnu.core.errors import DatabaseError
 from mahavishnu.core.task_dashboard import (
     DashboardState,
     DashboardTheme,
@@ -311,6 +312,48 @@ class TestTaskDashboard:
 
         assert len(dashboard.task_list.tasks) == 3
         mock_task_store.list.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_load_tasks_handles_store_failure(
+        self,
+        mock_task_store: AsyncMock,
+    ) -> None:
+        """A typed store failure empties the panel instead of crashing."""
+        mock_task_store.list.side_effect = OSError("db down")
+        dashboard = TaskDashboard(task_store=mock_task_store)
+        dashboard.task_list.set_tasks([{"id": "stale"}])
+
+        await dashboard.load_tasks()
+
+        assert dashboard.task_list.tasks == []
+
+    @pytest.mark.asyncio
+    async def test_load_tasks_handles_database_error(
+        self,
+        mock_task_store: AsyncMock,
+    ) -> None:
+        """A DatabaseError from the TaskStore empties the panel."""
+        mock_task_store.list.side_effect = DatabaseError("db down")
+        dashboard = TaskDashboard(task_store=mock_task_store)
+        dashboard.task_list.set_tasks([{"id": "stale"}])
+
+        await dashboard.load_tasks()
+
+        assert dashboard.task_list.tasks == []
+
+    @pytest.mark.asyncio
+    async def test_load_tasks_propagates_unexpected_error(
+        self,
+        mock_task_store: AsyncMock,
+    ) -> None:
+        class _UnexpectedError(Exception):
+            pass
+
+        mock_task_store.list.side_effect = _UnexpectedError("bug")
+        dashboard = TaskDashboard(task_store=mock_task_store)
+
+        with pytest.raises(_UnexpectedError):
+            await dashboard.load_tasks()
 
     @pytest.mark.asyncio
     async def test_select_task(

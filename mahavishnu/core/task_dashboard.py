@@ -22,7 +22,28 @@ from enum import StrEnum
 import logging
 from typing import Any, ClassVar
 
+from asyncpg.exceptions import InterfaceError, PostgresError
+
+from .errors import DatabaseError
+
 logger = logging.getLogger(__name__)
+
+#: Failures loading the dashboard task list: the TaskStore query raises the
+#: repo's typed ``DatabaseError`` when the pool cannot connect, asyncpg
+#: driver/protocol errors, or socket/timeout failures (``OSError``), plus
+#: malformed filter/row values (``ValueError``/``TypeError``/``KeyError``)
+#: and ``TaskListPanel.set_tasks`` copying the result (``AttributeError``
+#: when the store returns a non-list). Any other error propagates.
+_TASK_LOAD_ERRORS: tuple[type[Exception], ...] = (
+    DatabaseError,
+    PostgresError,
+    InterfaceError,
+    OSError,
+    AttributeError,
+    KeyError,
+    TypeError,
+    ValueError,
+)
 
 
 class DashboardState(StrEnum):
@@ -327,9 +348,7 @@ class TaskDashboard:
         try:
             tasks = await self.task_store.list()
             self.task_list.set_tasks(tasks)
-        except (
-            Exception  # noqa: BLE001  # background task — broad catch is the documented contract
-        ) as e:
+        except _TASK_LOAD_ERRORS as e:  # show empty list on load failure
             logger.error(f"Failed to load tasks: {e}")
             self.task_list.set_tasks([])
 

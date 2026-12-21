@@ -19,6 +19,16 @@ logger = logging.getLogger(__name__)
 # force_reason fields).
 _audit_logger = logging.getLogger("mahavishnu.audit.worktree")
 
+#: Failures emitting the structured audit record: ``json.dumps`` rejects
+#: non-JSON key/value shapes (``TypeError``/``ValueError``), and the audit
+#: logger's handler can fail writing to disk (``OSError``). Best-effort: the
+#: parent worktree operation continues.
+_AUDIT_WRITE_ERRORS: tuple[type[Exception], ...] = (
+    OSError,
+    TypeError,
+    ValueError,
+)
+
 
 class WorktreeAuditLogger:
     """Comprehensive audit logging for worktree operations.
@@ -162,7 +172,7 @@ class WorktreeAuditLogger:
                     default=str,
                 )
             )
-        except Exception as e:  # best-effort audit logging — broad catch so logging failure never breaks parent worktree operation  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _AUDIT_WRITE_ERRORS as e:  # best-effort audit write
             # Don't fail if audit logging fails
             logger.error(f"Failed to write to audit log: {e}")
 

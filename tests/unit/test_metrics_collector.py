@@ -535,6 +535,28 @@ class TestFlushBatch:
         result = await t._flush_batch()
         assert result["status"] == "error"
 
+    async def test_flush_batch_propagates_unexpected_error(self):
+        t = ExecutionTracker(
+            sampling_strategy=SamplingStrategy.FULL,
+            batch_size=100,
+            aggregate_interval_ms=60000,
+        )
+
+        class _UnexpectedError(Exception):
+            pass
+
+        mock_storage = AsyncMock()
+        mock_storage.batch_write = AsyncMock(side_effect=_UnexpectedError("bug"))
+        t.storage_client = mock_storage
+
+        eid = await t.record_execution_start(
+            AdapterType.PREFECT, TaskType.AI_TASK, ["/path"]
+        )
+        await t.record_execution_end(eid, success=True)
+
+        with pytest.raises(_UnexpectedError):
+            await t._flush_batch()
+
     async def test_flush_batch_legacy_storage(self):
         t = ExecutionTracker(
             sampling_strategy=SamplingStrategy.FULL,

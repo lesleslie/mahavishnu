@@ -13,6 +13,20 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
+#: Failures of the optional Oneiric resolver lookup: the synchronous
+#: resolver reads in-memory candidate metadata and selection overrides
+#: (``AttributeError``/``LookupError``/``TypeError``/``ValueError``), and
+#: its logging/tracing hooks can surface ``OSError``/``RuntimeError``.
+#: A resolver fault is logged and the legacy provider order is used.
+_RESOLVER_FAULT_ERRORS: tuple[type[Exception], ...] = (
+    AttributeError,
+    LookupError,
+    OSError,
+    RuntimeError,
+    TypeError,
+    ValueError,
+)
+
 
 class WorktreeProviderRegistry:
     """Registry with automatic fallback + Oneiric resolver wiring (ADR §4).
@@ -86,7 +100,7 @@ class WorktreeProviderRegistry:
                     capabilities=["worktree", "v4"],
                     require_all=True,
                 )
-            except Exception as exc:  # Resolver fallback path logs any resolver fault and continues with legacy selection  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+            except _RESOLVER_FAULT_ERRORS as exc:  # fall back to legacy order
                 # pragma: no cover - resolver faults
                 logger.warning(
                     "worktree-resolver-fault",
@@ -116,7 +130,7 @@ class WorktreeProviderRegistry:
                             if hasattr(p, "health") and await cast("Any", p).health():
                                 self._provider_health[p.provider_name()] = True
                                 return p
-                        except Exception:  # Provider health probe logs and skips on any failure  # background task — broad catch is the documented contract  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+                        except Exception:  # noqa: BLE001, RUF100  # health_probe: provider health probe failure logs and skips the candidate
                             logger.warning(
                                 "worktree-resolver-selected-unhealthy",
                                 extra={"provider": p.provider_name()},

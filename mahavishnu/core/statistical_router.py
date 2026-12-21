@@ -36,6 +36,18 @@ from mahavishnu.core.routing_metrics import RoutingMetrics, get_routing_metrics
 
 logger = logging.getLogger(__name__)
 
+#: Failures calculating one task type's preference order: malformed or
+#: missing metrics (``AttributeError``/``KeyError``/``TypeError``/
+#: ``ValueError``) and the metrics counter's initialization guard
+#: (``RuntimeError``). The loop logs and continues with the next task type.
+_PREFERENCE_CALC_ERRORS: tuple[type[Exception], ...] = (
+    AttributeError,
+    KeyError,
+    RuntimeError,
+    TypeError,
+    ValueError,
+)
+
 
 class ScoringWeights:
     """Weights for multi-objective scoring."""
@@ -391,7 +403,7 @@ class StatisticalRouter:
                     f"{pref.adapters[0].value if pref.adapters else 'none'} "
                     f"({pref.confidence.value})"
                 )
-            except Exception as e:  # per-task-type preference calc can fail on missing metrics; log and continue  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+            except _PREFERENCE_CALC_ERRORS as e:  # log and continue
                 logger.error(
                     f"Failed to calculate preference for {task_type.value}: {e}"
                 )

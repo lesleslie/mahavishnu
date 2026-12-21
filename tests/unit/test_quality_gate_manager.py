@@ -2,6 +2,7 @@
 
 from unittest.mock import AsyncMock, MagicMock
 
+from mcp_common.exceptions import MCPServerError
 import pytest
 
 from mahavishnu.core.quality_gate_manager import (
@@ -559,7 +560,9 @@ class TestQualityGateManager:
         mock_crackerjack_client: MagicMock,
     ) -> None:
         """Handle exception during check execution."""
-        mock_crackerjack_client.run_quality_checks.side_effect = Exception("MCP error")
+        mock_crackerjack_client.run_quality_checks.side_effect = MCPServerError(
+            "MCP error"
+        )
 
         rules = [
             QualityGateRule("lint", CheckType.LINT, CheckSeverity.REQUIRED, "Lint"),
@@ -575,6 +578,29 @@ class TestQualityGateManager:
 
         # Exception should be caught and check marked as failed
         assert result.passed is False
+
+    @pytest.mark.asyncio
+    async def test_run_checks_propagates_unexpected_error(
+        self,
+        mock_task_store: AsyncMock,
+        mock_crackerjack_client: MagicMock,
+    ) -> None:
+        """Only concrete client/coercion failures become failed results."""
+
+        class _UnexpectedError(Exception):
+            pass
+
+        mock_crackerjack_client.run_quality_checks.side_effect = _UnexpectedError("bug")
+        rules = [
+            QualityGateRule("lint", CheckType.LINT, CheckSeverity.REQUIRED, "Lint"),
+        ]
+        manager = QualityGateManager(
+            task_store=mock_task_store,
+            crackerjack_client=mock_crackerjack_client,
+            rules=rules,
+        )
+        with pytest.raises(_UnexpectedError):
+            await manager.run_all_checks("/path/to/repo")
 
     @pytest.mark.asyncio
     async def test_calculate_overall_score(

@@ -846,6 +846,49 @@ async def test_remove_handle_not_found_returns_false() -> None:
     assert removed is False
 
 
+@pytest.mark.asyncio
+async def test_index_cleanup_records_drift_on_proxy_error() -> None:
+    """Best-effort index cleanup counts an MCPProxyError as drift."""
+    from mahavishnu.core.mcp_client import MCPProxyError
+    from mahavishnu.core.worktree_providers.mcp_registry import (
+        _cleanup_principal_index,
+        _cleanup_repo_index,
+    )
+
+    class _FailingClient:
+        async def execute(
+            self, sql: str, params: dict[str, Any] | None = None
+        ) -> dict[str, Any]:
+            raise MCPProxyError("proxy down")
+
+    client = _FailingClient()
+    assert await _cleanup_principal_index(client, "h-1") == 1
+    assert await _cleanup_repo_index(client, "h-1") == 1
+
+
+@pytest.mark.asyncio
+async def test_index_cleanup_propagates_unexpected_error() -> None:
+    """Unexpected cleanup errors are not disguised as index drift."""
+    from mahavishnu.core.worktree_providers.mcp_registry import (
+        _cleanup_principal_index,
+        _cleanup_repo_index,
+    )
+
+    class _UnexpectedError(Exception):
+        pass
+
+    class _BuggyClient:
+        async def execute(
+            self, sql: str, params: dict[str, Any] | None = None
+        ) -> dict[str, Any]:
+            raise _UnexpectedError("bug")
+
+    with pytest.raises(_UnexpectedError):
+        await _cleanup_principal_index(_BuggyClient(), "h-1")
+    with pytest.raises(_UnexpectedError):
+        await _cleanup_repo_index(_BuggyClient(), "h-1")
+
+
 # ---------------------------------------------------------------------------
 # Principal.has_scope (Phase 6 closure: audit_orphans finding for has_scope)
 # ---------------------------------------------------------------------------

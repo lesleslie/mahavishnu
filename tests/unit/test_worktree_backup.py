@@ -12,6 +12,7 @@ Tests comprehensive backup creation and restoration for worktree safety:
 
 from datetime import UTC, datetime, timedelta
 import json
+import logging
 from unittest.mock import MagicMock, patch
 
 import aiofiles
@@ -357,16 +358,12 @@ class TestWorktreeBackupManager:
         assert call_kwargs["result"] == "success"
 
     def test_log_backup_creation_handles_audit_failure(self, tmp_path, caplog):
-        """Test that backup creation continues even if audit logging fails."""
+        """Real AuditLogger lacks .log: AttributeError is swallowed and logged."""
         backup_dir = tmp_path / "backups"
         manager = WorktreeBackupManager(backup_dir=backup_dir)
 
-        # Mock get_audit_logger to raise exception
-        with patch(
-            "mahavishnu.mcp.auth.get_audit_logger",
-            side_effect=Exception("Audit log unavailable"),
-        ):
-            # Should not raise exception
+        with caplog.at_level(logging.ERROR, logger="mahavishnu.core.worktree_backup"):
+            # Should not raise: the production audit logger has no .log method.
             manager._log_backup_creation(
                 worktree_path=tmp_path / "worktree",
                 backup_path=backup_dir / "backup",
@@ -375,7 +372,51 @@ class TestWorktreeBackupManager:
                 user_id="user-123",
             )
 
-        # Backup creation should succeed (audit logging failure is logged but not raised)
+        assert "Failed to log backup to audit trail" in caplog.text
+        assert "has no attribute 'log'" in caplog.text
+
+    def test_log_backup_creation_handles_audit_oserror(self, tmp_path, caplog):
+        """An I/O failure from a compatible audit logger is swallowed and logged."""
+        backup_dir = tmp_path / "backups"
+        manager = WorktreeBackupManager(backup_dir=backup_dir)
+
+        with patch(
+            "mahavishnu.mcp.auth.get_audit_logger",
+            side_effect=OSError("Audit log unavailable"),
+        ):
+            with caplog.at_level(
+                logging.ERROR, logger="mahavishnu.core.worktree_backup"
+            ):
+                manager._log_backup_creation(
+                    worktree_path=tmp_path / "worktree",
+                    backup_path=backup_dir / "backup",
+                    repo_nickname="repo",
+                    branch="main",
+                    user_id="user-123",
+                )
+
+        assert "Failed to log backup to audit trail" in caplog.text
+
+    def test_log_backup_creation_propagates_unexpected_error(self, tmp_path):
+        """Unexpected audit logger errors are not swallowed."""
+        backup_dir = tmp_path / "backups"
+        manager = WorktreeBackupManager(backup_dir=backup_dir)
+
+        class _UnexpectedError(Exception):
+            pass
+
+        with patch(
+            "mahavishnu.mcp.auth.get_audit_logger",
+            side_effect=_UnexpectedError("bug"),
+        ):
+            with pytest.raises(_UnexpectedError):
+                manager._log_backup_creation(
+                    worktree_path=tmp_path / "worktree",
+                    backup_path=backup_dir / "backup",
+                    repo_nickname="repo",
+                    branch="main",
+                    user_id="user-123",
+                )
 
     # =========================================================================
     # Backup Restoration Tests

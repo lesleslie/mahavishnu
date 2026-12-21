@@ -4,6 +4,7 @@ import asyncio
 from datetime import UTC, datetime
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import aiohttp
 import pytest
 
 from mahavishnu.core.metrics_schema import AdapterType
@@ -479,8 +480,27 @@ class TestWebhookAlertHandler:
             severity=AlertSeverity.WARNING,
             message="Too many fallbacks",
         )
-        with patch("aiohttp.ClientSession", side_effect=RuntimeError("network error")):
+        with patch(
+            "aiohttp.ClientSession",
+            side_effect=aiohttp.ClientError("network error"),
+        ):
             await handler.send_alert(alert)  # Should log error, not raise
+
+    @pytest.mark.asyncio
+    async def test_send_alert_propagates_unexpected_error(self):
+        handler = WebhookAlertHandler("https://example.com/hook")
+        alert = Alert(
+            alert_type=AlertType.EXCESSIVE_FALLBACKS,
+            severity=AlertSeverity.WARNING,
+            message="Too many fallbacks",
+        )
+
+        class _UnexpectedError(Exception):
+            pass
+
+        with patch("aiohttp.ClientSession", side_effect=_UnexpectedError("bug")):
+            with pytest.raises(_UnexpectedError):
+                await handler.send_alert(alert)
 
 
 # =========================================================================

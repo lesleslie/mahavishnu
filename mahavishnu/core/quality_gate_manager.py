@@ -28,10 +28,32 @@ from enum import StrEnum
 import logging
 from typing import TYPE_CHECKING, Any
 
+import httpx2 as httpx
+from mcp.shared.exceptions import MCPError
+from mcp_common.exceptions import MCPServerError
+
 if TYPE_CHECKING:
     from mahavishnu.core.task_store import TaskStore
 
 logger = logging.getLogger(__name__)
+
+#: Failures of the Crackerjack quality-check client call and its result
+#: coercion: typed MCP errors (``MCPServerError``/``MCPError``), HTTP/socket
+#: failures (``httpx.HTTPError``/``OSError``), session-setup ``RuntimeError``,
+#: malformed results (``AttributeError``/``TypeError``/``ValueError``), and
+#: the anyio ``ExceptionGroup`` on a failed streamable-HTTP session. The
+#: handler turns the failure into a failed ``QualityCheckResult``.
+_QUALITY_CHECK_ERRORS: tuple[type[Exception], ...] = (
+    MCPServerError,
+    MCPError,
+    httpx.HTTPError,
+    OSError,
+    RuntimeError,
+    TypeError,
+    ValueError,
+    AttributeError,
+    ExceptionGroup,
+)
 
 
 class CheckSeverity(StrEnum):
@@ -355,7 +377,7 @@ class QualityGateManager:
                 severity=rule.severity,
             )
 
-        except Exception as e:  # Quality check wraps any check-tool failure in a failed QualityCheckResult rather than propagating  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _QUALITY_CHECK_ERRORS as e:  # report failed check result
             logger.error(f"Quality check {rule.name} failed with error: {e}")
             return QualityCheckResult(
                 check_name=rule.name,

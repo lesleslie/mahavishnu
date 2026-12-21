@@ -11,11 +11,26 @@ from logging import getLogger
 from typing import TYPE_CHECKING, Any, cast
 
 from ..core.rate_limit import RateLimitConfig, RateLimiter
+from .errors import MahavishnuError
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
 logger = getLogger(__name__)
+
+#: Failures of a pluggable ``key_func`` while extracting the rate-limit key
+#: from tool kwargs: core domain errors, I/O, runtime and malformed-kwargs
+#: (``TypeError``/``ValueError``) failures, and lookup/attribute errors.
+#: Anything else is a programming error and propagates.
+_KEY_FUNC_ERRORS: tuple[type[Exception], ...] = (
+    MahavishnuError,
+    OSError,
+    RuntimeError,
+    TypeError,
+    ValueError,
+    LookupError,
+    AttributeError,
+)
 
 
 # Global rate limiter instance
@@ -110,7 +125,7 @@ def rate_limit_tool(
             if key_func and kwargs:
                 try:
                     key = key_func(kwargs)
-                except Exception as e:  # Rate-limit key extraction logs any callback error and falls back to default key  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+                except _KEY_FUNC_ERRORS as e:  # fall back to default key
                     logger.warning(f"Failed to get rate limit key: {e}")
                     key = "default"
 

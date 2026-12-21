@@ -299,6 +299,25 @@ class TestApprovalManagerMCPPersistence:
         restored = manager.restore_from_mcp_entries(entries)
         assert restored == 0
 
+    def test_restore_skips_entries_with_wrong_types(self) -> None:
+        manager = ApprovalManager()
+        entries = [
+            ("approval/v1/not-a-dict", None),
+            ("approval/v1/bad-options", {"id": "x", "options": "not-a-list"}),
+        ]
+        restored = manager.restore_from_mcp_entries(entries)
+        assert restored == 0
+
+    def test_restore_propagates_unexpected_error(self, monkeypatch) -> None:
+        manager = ApprovalManager()
+
+        def _boom(_data):
+            raise RuntimeError("bug in deserializer")
+
+        monkeypatch.setattr(manager, "_dict_to_request", _boom)
+        with pytest.raises(RuntimeError, match="bug in deserializer"):
+            manager.restore_from_mcp_entries([("approval/v1/bad", {})])
+
     def test_default_timeout_is_24h(self) -> None:
         manager = ApprovalManager()
         request = manager.create_request(approval_type="publish", context={})

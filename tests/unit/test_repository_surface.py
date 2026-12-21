@@ -220,6 +220,23 @@ class TestPermissions:
         )
         assert rs.check_user_repo_permission(app, "u1", "/repo") is True
 
+    def test_check_user_repo_permission_propagates_unexpected_error(self, monkeypatch):
+        class _UnexpectedError(Exception):
+            pass
+
+        async def _buggy(user_id, repo_path, permission):
+            raise _UnexpectedError("bug")
+
+        app = _make_app(rbac_manager=SimpleNamespace(check_permission=_buggy))
+        monkeypatch.setattr(
+            asyncio,
+            "get_running_loop",
+            lambda: (_ for _ in ()).throw(RuntimeError("no loop")),
+            raising=True,
+        )
+        with pytest.raises(_UnexpectedError):
+            rs.check_user_repo_permission(app, "u1", "/repo")
+
 
 class TestAccessors:
     def test_role_and_repo_accessors(self):

@@ -179,9 +179,7 @@ class WebhookAlertHandler(AlertHandler):
                     )
                 else:
                     self.logger.error(f"Failed to send alert: HTTP {response.status}")
-        except (
-            Exception  # noqa: BLE001  # background task — broad catch is the documented contract
-        ) as e:
+        except (aiohttp.ClientError, OSError) as e:  # webhook transport failure
             self.logger.error(f"Webhook alert failed: {e}")
 
 
@@ -426,7 +424,7 @@ class RoutingAlertManager:
                     for handler in self.handlers:
                         try:
                             await handler.send_alert(alert)
-                        except Exception as e:  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+                        except Exception as e:  # noqa: BLE001, RUF100  # background_task: handler failure must not stop the evaluation loop
                             self.logger.error(
                                 f"Handler {handler.__class__.__name__} failed: {e}"
                             )

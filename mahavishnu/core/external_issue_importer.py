@@ -27,9 +27,21 @@ from enum import StrEnum
 import logging
 from typing import Any
 
+from mahavishnu.core.errors import DatabaseError, ValidationError
 from mahavishnu.core.task_store import Task, TaskPriority, TaskStatus, TaskStore
 
 logger = logging.getLogger(__name__)
+
+#: Failures importing one external issue: ``TaskStore.create`` documents
+#: ``ValidationError`` and ``DatabaseError``, and a malformed store response
+#: surfaces as ``AttributeError`` (including the ``Task``/``TaskCreate``
+#: mismatch in the current create call). A failed issue returns ``None`` so
+#: the batch loop can continue with the rest.
+_IMPORT_ISSUE_ERRORS: tuple[type[Exception], ...] = (
+    AttributeError,
+    DatabaseError,
+    ValidationError,
+)
 
 
 class IssueSource(StrEnum):
@@ -382,7 +394,7 @@ class ExternalIssueImporter:
 
             return created_task.id
 
-        except Exception as e:  # Single-issue importer returns None on failure so the batch can continue with remaining issues  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _IMPORT_ISSUE_ERRORS as e:  # skip failed issue for the batch
             logger.error(f"Failed to import issue {issue.external_id}: {e}")
             return None
 

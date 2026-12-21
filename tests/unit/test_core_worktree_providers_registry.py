@@ -117,6 +117,23 @@ async def test_resolver_falls_back_to_legacy_on_resolver_fault() -> None:
 
 
 @pytest.mark.asyncio
+async def test_resolver_propagates_unexpected_exception() -> None:
+    """Unexpected resolver bugs are not hidden by the fallback."""
+
+    class _UnexpectedError(Exception):
+        pass
+
+    class _BrokenResolver:
+        def resolve(self, *args: object, **kwargs: object) -> list[object]:
+            raise _UnexpectedError("bug")
+
+    providers = [_FakeProvider("p1", healthy=True)]
+    registry = WorktreeProviderRegistry(providers, resolver=_BrokenResolver())
+    with pytest.raises(_UnexpectedError):
+        await registry.get_available_provider()
+
+
+@pytest.mark.asyncio
 async def test_resolver_picks_unhealthy_provider_falls_back() -> None:
     """If the resolver picks a registered provider that's unhealthy,
     we fall back to the legacy health-fallback (don't error out)."""

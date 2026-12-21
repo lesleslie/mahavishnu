@@ -33,12 +33,27 @@ import logging
 from typing import TYPE_CHECKING, Any
 import uuid
 
+from .errors import MahavishnuError
 from .events.contract import EventPublisherProtocol, create_event_envelope
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
 logger = logging.getLogger(__name__)
+
+#: Failures of a subscribed event callback: core domain errors, I/O,
+#: runtime and malformed-event errors (``ValueError``/``TypeError``),
+#: lookup and attribute errors. One bad callback is logged so the rest
+#: still receive the event; anything else propagates.
+_CALLBACK_ERRORS: tuple[type[Exception], ...] = (
+    MahavishnuError,
+    OSError,
+    RuntimeError,
+    ValueError,
+    TypeError,
+    LookupError,
+    AttributeError,
+)
 
 
 class TaskEventType(StrEnum):
@@ -261,7 +276,7 @@ class TaskEventEmitter:
             if subscription.should_receive(event):
                 try:
                     subscription.callback(event)
-                except Exception as e:  # background task — broad catch is the documented contract; one bad callback must not stop the rest  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+                except _CALLBACK_ERRORS as e:  # isolate callback failure
                     logger.error(
                         f"Error in event callback for {subscription.subscription_id}: {e}"
                     )

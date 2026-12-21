@@ -14,6 +14,19 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
+#: Failures logging backup creation to the audit trail: importing the auth
+#: audit module (``ImportError``), the audit logger lacking ``log``
+#: (``AttributeError``), or the logger failing to write/serialize
+#: (``OSError``/``TypeError``/``ValueError``). Best-effort: the backup that
+#: just succeeded must not be blocked.
+_BACKUP_AUDIT_ERRORS: tuple[type[Exception], ...] = (
+    AttributeError,
+    ImportError,
+    OSError,
+    TypeError,
+    ValueError,
+)
+
 
 class WorktreeBackupManager:
     """Manager for creating and restoring worktree backups.
@@ -248,7 +261,7 @@ class WorktreeBackupManager:
                 },
                 result="success",
             )
-        except Exception as e:  # Background task — audit-log failures must never block the backup that just succeeded  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _BACKUP_AUDIT_ERRORS as e:  # audit logging is best-effort
             logger.error(f"Failed to log backup to audit trail: {e}")
 
     async def restore_from_backup(

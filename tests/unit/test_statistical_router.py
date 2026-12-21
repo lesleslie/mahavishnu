@@ -659,6 +659,37 @@ class TestRecalculationLoop:
         )
 
     @pytest.mark.asyncio
+    async def test_recalculation_skips_failing_task_type(
+        self, router, tracker, monkeypatch: pytest.MonkeyPatch
+    ):
+        """A per-task-type calculation error is logged and skipped."""
+        original = router.calculate_preference_order
+
+        async def _calculate(task_type, metrics_tracker):
+            if task_type is TaskType.WORKFLOW:
+                raise KeyError("missing metrics")
+            return await original(task_type, metrics_tracker)
+
+        monkeypatch.setattr(router, "calculate_preference_order", _calculate)
+        preferences = await router.recalculate_all_preferences(tracker)
+        assert TaskType.WORKFLOW.value not in preferences
+        assert len(preferences) == len(TaskType) - 1
+
+    @pytest.mark.asyncio
+    async def test_recalculation_propagates_unexpected_error(
+        self, router, tracker, monkeypatch: pytest.MonkeyPatch
+    ):
+        class _UnexpectedError(Exception):
+            pass
+
+        async def _buggy(task_type, metrics_tracker):
+            raise _UnexpectedError("bug")
+
+        monkeypatch.setattr(router, "calculate_preference_order", _buggy)
+        with pytest.raises(_UnexpectedError):
+            await router.recalculate_all_preferences(tracker)
+
+    @pytest.mark.asyncio
     async def test_recalculation_clears_cache(self, router, tracker):
         """Should clear cache after recalculation."""
         # Generate initial preference (cached)

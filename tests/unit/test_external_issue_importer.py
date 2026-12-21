@@ -6,6 +6,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
+from mahavishnu.core.errors import DatabaseError
 from mahavishnu.core.external_issue_importer import (
     ExternalIssue,
     ExternalIssueImporter,
@@ -491,3 +492,45 @@ class TestExternalIssueImporter:
         # With auto_approve, should_import should return True
         assert importer.should_import(issue) is True
         assert importer._config.auto_approve is True
+
+    @pytest.mark.asyncio
+    async def test_import_returns_none_on_store_failure(
+        self,
+        mock_task_store: AsyncMock,
+    ) -> None:
+        """Documented store failures return None so the batch continues."""
+        mock_task_store.create.side_effect = DatabaseError("db down")
+        importer = ExternalIssueImporter(mock_task_store)
+        issue = ExternalIssue(
+            external_id="1",
+            source=IssueSource.GITHUB,
+            title="Failure case",
+            description="",
+            status="open",
+            labels=[],
+            url="https://github.com/owner/repo/issues/1",
+            repository="owner/repo",
+        )
+        assert await importer.import_issue(issue) is None
+        mock_task_store.create.assert_awaited_once()
+
+    @pytest.mark.asyncio
+    async def test_import_propagates_unexpected_error(
+        self,
+        mock_task_store: AsyncMock,
+    ) -> None:
+        """Unexpected exceptions are not swallowed by the importer."""
+        mock_task_store.create.side_effect = RuntimeError("bug")
+        importer = ExternalIssueImporter(mock_task_store)
+        issue = ExternalIssue(
+            external_id="1",
+            source=IssueSource.GITHUB,
+            title="Unexpected failure",
+            description="",
+            status="open",
+            labels=[],
+            url="https://github.com/owner/repo/issues/1",
+            repository="owner/repo",
+        )
+        with pytest.raises(RuntimeError, match="bug"):
+            await importer.import_issue(issue)

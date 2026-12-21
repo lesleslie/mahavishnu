@@ -44,6 +44,19 @@ except ImportError:
 
 logger = logging.getLogger(__name__)
 
+#: Failures of one ``batch_write`` call to the storage client: socket/DB
+#: failures surface as ``OSError`` (including ``TimeoutError``), the async
+#: write lock can raise ``RuntimeError``, and a malformed result mapping
+#: raises ``AttributeError``/``TypeError`` (``ValueError`` covers invalid
+#: record coercion). Anything else propagates.
+_BATCH_WRITE_ERRORS: tuple[type[Exception], ...] = (
+    AttributeError,
+    OSError,
+    RuntimeError,
+    TypeError,
+    ValueError,
+)
+
 
 class SamplingStrategy(StrEnum):
     """Sampling strategies for metrics collection."""
@@ -329,7 +342,7 @@ class ExecutionTracker:
                     # Fallback for legacy interface
                     await asyncio.sleep(0.001)
                     written = len(records)
-            except Exception as e:  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+            except _BATCH_WRITE_ERRORS as e:  # storage write failed
                 logger.error(f"PostgreSQL write failed: {e}")
                 return {"status": "error", "error": str(e), "written": 0}
         else:

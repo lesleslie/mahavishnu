@@ -162,6 +162,26 @@ async def test_rate_limit_tool_key_func_failure_falls_back_default(
 
 
 @pytest.mark.asyncio
+async def test_rate_limit_tool_key_func_unexpected_error_propagates(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(rate_limit_tools, "RateLimiter", _FakeLimiter)
+
+    class _UnexpectedError(Exception):
+        pass
+
+    def buggy_key_func(_params: dict[str, object]) -> str:
+        raise _UnexpectedError("bug")
+
+    @rate_limit_tools.rate_limit_tool(key_func=buggy_key_func)
+    async def key_tool(value: str) -> dict[str, str]:
+        return {"value": value}
+
+    with pytest.raises(_UnexpectedError):
+        await key_tool(value="x")
+
+
+@pytest.mark.asyncio
 async def test_rate_limit_tool_reraises_underlying_tool_exception(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

@@ -22,6 +22,20 @@ from .errors import ValidationError
 from .permissions import Permission
 from .repo_nicknames import get_repo_nicknames
 
+#: Failures of the RBAC permission probe: loop detection / executor
+#: submission / ``asyncio.run`` (``RuntimeError``), thread spawn and
+#: ``future.result(timeout=5.0)`` (``TimeoutError`` is an ``OSError``),
+#: invalid executor or argument combinations (``ValueError``/``TypeError``),
+#: and a malformed RBAC manager (``AttributeError``). RBAC fails open for
+#: these; anything else propagates.
+_PERMISSION_CHECK_ERRORS: tuple[type[Exception], ...] = (
+    AttributeError,
+    OSError,
+    RuntimeError,
+    TypeError,
+    ValueError,
+)
+
 
 def validate_path(path_str: str, allowed_base_paths: list[str] | None = None) -> Path:
     """Validate a path to prevent directory traversal attacks."""
@@ -197,7 +211,7 @@ def check_user_repo_permission(app: Any, user_id: str, repo_path: str) -> bool:
                     user_id, repo_path, Permission.READ_REPO
                 )
             )
-    except Exception:  # RBAC fail-open: deny-by-default would be a stronger posture, but compatibility wins here  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+    except _PERMISSION_CHECK_ERRORS:  # RBAC fail-open
         return True
 
 
@@ -251,7 +265,7 @@ async def is_healthy(app: Any) -> bool:
             health = await adapter.get_health()
             if health.get("status") != "healthy":
                 return False
-        except Exception:  # health probe — exception in any adapter means degraded, not fatal  # background task — broad catch is the documented contract  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except Exception:  # noqa: BLE001, RUF100  # health_probe: health check failure in any adapter means degraded, not fatal
             return False
 
     return True

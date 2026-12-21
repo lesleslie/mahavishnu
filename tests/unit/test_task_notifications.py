@@ -657,6 +657,26 @@ class TestTaskEventEmitter:
 
         callback_ok.assert_called_once_with(event)
 
+    def test_callback_unexpected_error_propagates(self) -> None:
+        """Errors outside the callback contract propagate to the caller."""
+        emitter = TaskEventEmitter()
+
+        class _UnexpectedError(Exception):
+            pass
+
+        def bug_callback(event: TaskEvent) -> None:
+            raise _UnexpectedError("bug")
+
+        emitter.subscribe(bug_callback)
+        event = TaskEvent(
+            event_type=TaskEventType.CREATED,
+            task_id="task-123",
+            data={},
+        )
+
+        with pytest.raises(_UnexpectedError):
+            emitter.emit(event)
+
     def test_to_json_raises_for_non_serializable(self) -> None:
         """json_serial raises TypeError for objects that aren't datetime (line 93)."""
 

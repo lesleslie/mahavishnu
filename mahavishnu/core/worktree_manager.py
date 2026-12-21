@@ -55,6 +55,18 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
+#: Failures of the best-effort ``git worktree remove`` call: spawning or
+#: communicating with git raises ``OSError`` or ``subprocess.SubprocessError``
+#: (``check=False`` suppresses ``CalledProcessError``), invalid argv/cwd
+#: raises ``ValueError``, and the ``asyncio.to_thread`` dispatch raises
+#: ``RuntimeError`` when the default executor is unavailable.
+_CLEANUP_WORKTREE_ERRORS: tuple[type[Exception], ...] = (
+    OSError,
+    RuntimeError,
+    subprocess.SubprocessError,
+    ValueError,
+)
+
 
 @dataclass
 class WorktreeInfo:
@@ -400,7 +412,7 @@ class WorktreeManager:
                     )
 
                 await asyncio.to_thread(_git_worktree_remove)
-        except Exception as exc:  # cleanup must not raise; log and continue so registry cleanup still happens  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _CLEANUP_WORKTREE_ERRORS as exc:  # cleanup must not raise
             logger.warning("Failed to git-worktree-remove %s: %s", worktree_id, exc)
         finally:
             self._registry.pop(worktree_id, None)

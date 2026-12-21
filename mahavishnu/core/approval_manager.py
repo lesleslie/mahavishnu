@@ -18,6 +18,17 @@ if TYPE_CHECKING:
 
 logger = get_logger(__name__)
 
+#: Failures deserializing one MCP-stored approval entry: missing keys
+#: (``KeyError``), non-mapping or non-iterable fields (``AttributeError``,
+#: ``TypeError``), and unparsable timestamps (``ValueError``). A malformed
+#: record is skipped so the remaining entries still restore.
+_RESTORE_ENTRY_ERRORS: tuple[type[Exception], ...] = (
+    AttributeError,
+    KeyError,
+    TypeError,
+    ValueError,
+)
+
 
 def _approval_log_v1_enabled() -> bool:
     """Read the APPROVAL_LOG_V1_ENABLED feature flag (default True).
@@ -349,7 +360,7 @@ class ApprovalManager:
                 if not request.is_expired and request.id not in self._pending_requests:
                     self._pending_requests[request.id] = request
                     restored += 1
-            except Exception as e:  # per-entry restoration — broad catch to skip malformed records and continue restoring the rest  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+            except _RESTORE_ENTRY_ERRORS as e:  # malformed stored entry
                 logger.debug("Skipped approval request: %s", e)
         return restored
 

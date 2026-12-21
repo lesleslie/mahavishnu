@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from mahavishnu.core.worktree_providers.errors import WorktreeOperationError
 from mahavishnu.core.worktree_prune_merged import (
     WorktreePruneCandidate,
     WorktreePruner,
@@ -253,17 +254,34 @@ class FakeCoordinator:
 class ListingCoordinator:
     """A coordinator that reports a worktree list of its own choosing."""
 
-    def __init__(self, paths: list[str], *, fail: bool = False) -> None:
+    def __init__(
+        self,
+        paths: list[str],
+        *,
+        fail: bool = False,
+        error: Exception | None = None,
+    ) -> None:
         self.paths = paths
         self.fail = fail
+        self.error = error or WorktreeOperationError("coordinator unavailable")
 
     async def list_worktrees(self, **kwargs: object) -> dict[str, object]:
         if self.fail:
-            raise RuntimeError("coordinator unavailable")
+            raise self.error
         return {
             "success": True,
             "worktrees": [{"path": path} for path in self.paths],
         }
+
+
+class RaisingCoordinator:
+    """A coordinator whose removal raises the given exception."""
+
+    def __init__(self, error: Exception) -> None:
+        self.error = error
+
+    async def remove_worktree(self, **kwargs: object) -> dict[str, object]:
+        raise self.error
 
 
 @pytest.mark.asyncio
@@ -294,7 +312,9 @@ async def test_find_merged_worktrees_finds_worktrees_the_coordinator_omits(
 
     # The coordinator knows about some OTHER path, not this worktree.
     coordinator = ListingCoordinator([str(tmp_path / "somewhere-else")])
-    found = await find_merged_worktrees(repo, repo_nickname="mh", coordinator=coordinator)
+    found = await find_merged_worktrees(
+        repo, repo_nickname="mh", coordinator=coordinator
+    )
 
     assert [str(c.worktree_path) for c in found] == [str(wt)]
     assert found[0].merge_status == "merged"
@@ -324,9 +344,26 @@ async def test_find_merged_worktrees_survives_a_failing_coordinator(
     run_git("worktree", "add", str(wt), "feat", cwd=repo)
 
     coordinator = ListingCoordinator([], fail=True)
-    found = await find_merged_worktrees(repo, repo_nickname="mh", coordinator=coordinator)
+    found = await find_merged_worktrees(
+        repo, repo_nickname="mh", coordinator=coordinator
+    )
 
     assert [str(c.worktree_path) for c in found] == [str(wt)]
+
+
+@pytest.mark.asyncio
+async def test_candidate_worktree_paths_propagates_unexpected_error(
+    tmp_path: Path,
+) -> None:
+    """Unexpected coordinator bugs are not hidden by the git fallback."""
+    from mahavishnu.core.worktree_prune_merged import _candidate_worktree_paths
+
+    class _UnexpectedError(Exception):
+        pass
+
+    coordinator = ListingCoordinator([], fail=True, error=_UnexpectedError("bug"))
+    with pytest.raises(_UnexpectedError):
+        await _candidate_worktree_paths(tmp_path, None, coordinator, git_paths=[])
 
 
 @pytest.mark.req(["REQ-PRUNE-003"])
@@ -531,6 +568,35 @@ async def test_worktree_pruner_remove_writes_partial_event_when_some_fail(
     )
     assert [result.success for result in results] == [True, False]
     assert len(audit.partial_calls) == 1
+
+
+@pytest.mark.asyncio
+async def test_worktree_pruner_reports_typed_removal_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    allow_revalidation(monkeypatch)
+    coordinator = RaisingCoordinator(WorktreeOperationError("removal failed"))
+    results = await WorktreePruner(coordinator, FakeAudit()).remove(
+        [candidate(tmp_path / "wt")]
+    )
+    assert results[0].success is False
+    assert results[0].error == "removal failed"
+
+
+@pytest.mark.asyncio
+async def test_worktree_pruner_propagates_unexpected_removal_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    allow_revalidation(monkeypatch)
+
+    class _UnexpectedError(Exception):
+        pass
+
+    coordinator = RaisingCoordinator(_UnexpectedError("bug"))
+    with pytest.raises(_UnexpectedError):
+        await WorktreePruner(coordinator, FakeAudit()).remove(
+            [candidate(tmp_path / "wt")]
+        )
 
 
 class CliRepo:
