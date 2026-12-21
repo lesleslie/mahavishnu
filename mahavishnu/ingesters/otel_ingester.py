@@ -41,6 +41,7 @@ if TYPE_CHECKING:
     )  # substrate Protocol (ADR 017)
 
 from mahavishnu.core.errors import ValidationError
+from mahavishnu.core.mcp_result import unwrap_call_tool_result
 from mahavishnu.ingesters.turboquant_compressor import (
     TQPackedVector,
     TurboQuantCompressor,
@@ -258,10 +259,11 @@ class AkoshaEmbedder:
 
         try:
             client = self._get_client()
-            await client.call_tool(
+            result = await client.call_tool(
                 "akosha_generate_embedding",
                 {"text": "test"},
             )
+            unwrap_call_tool_result(result)
             self._available = True
             logger.info("akosha_embedding_service_available")
             return True
@@ -311,12 +313,12 @@ class AkoshaEmbedder:
                 "akosha_generate_embedding",
                 {"text": text},
             )
-            # CommonMCPClient surfaces the tool result payload directly.
-            if isinstance(result, dict) and "embedding" in result:
-                return result["embedding"]
-            if isinstance(result, list):
-                return result
-            logger.warning(f"unexpected_akosha_response: {result}")
+            payload = unwrap_call_tool_result(result)
+            if isinstance(payload, dict) and "embedding" in payload:
+                return payload["embedding"]
+            if isinstance(payload, list):
+                return payload
+            logger.warning(f"unexpected_akosha_response: {payload}")
             return [0.0] * self._dimension
 
         except _MCP_CALL_ERRORS as e:  # fall back to zero-vector placeholder
@@ -338,10 +340,13 @@ class AkoshaEmbedder:
                 "akosha_generate_batch_embeddings",
                 {"texts": texts},
             )
-            if isinstance(result, dict) and isinstance(result.get("embeddings"), list):
-                return result["embeddings"]
-            if isinstance(result, list):
-                return result
+            payload = unwrap_call_tool_result(result)
+            if isinstance(payload, dict) and isinstance(
+                payload.get("embeddings"), list
+            ):
+                return payload["embeddings"]
+            if isinstance(payload, list):
+                return payload
             return [[0.0] * self._dimension] * len(texts)
 
         except _MCP_CALL_ERRORS as e:  # fall back to zero-vector placeholders

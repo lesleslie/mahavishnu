@@ -45,6 +45,8 @@ from mcp.shared.exceptions import MCPError
 from mcp_common.clients.common_mcp_client import CommonMCPClient
 from mcp_common.exceptions import MCPServerError
 
+from mahavishnu.core.mcp_result import unwrap_call_tool_result
+
 if TYPE_CHECKING:
     from mahavishnu.core.embedding_cache import EmbeddingCache
     from mahavishnu.core.embeddings import EmbeddingService
@@ -334,16 +336,17 @@ class ResilientEmbeddingClient:
                 "akosha_generate_embedding",
                 {"text": text},
             )
+            payload = unwrap_call_tool_result(result)
         except _MCP_CALL_ERRORS as e:  # record the failure and fall through
             logger.debug(f"akosha_embedding_failed: {e}")
             self._circuit_breaker.record_failure()
             return None
 
         embedding: list[float] | None = None
-        if isinstance(result, dict) and isinstance(result.get("embedding"), list):
-            embedding = result["embedding"]
-        elif isinstance(result, list):
-            embedding = result
+        if isinstance(payload, dict) and isinstance(payload.get("embedding"), list):
+            embedding = payload["embedding"]
+        elif isinstance(payload, list):
+            embedding = payload
 
         if embedding:
             try:
@@ -628,16 +631,17 @@ class ResilientEmbeddingClient:
                 "akosha_generate_batch_embeddings",
                 {"texts": texts},
             )
+            payload = unwrap_call_tool_result(result)
         except _MCP_CALL_ERRORS as e:  # record the failure and fall through
             logger.debug(f"akosha_batch_failed: {e}")
             self._circuit_breaker.record_failure()
             return None
 
         embeddings: list[list[float]] = []
-        if isinstance(result, dict) and isinstance(result.get("embeddings"), list):
-            embeddings = result["embeddings"]
-        elif isinstance(result, list):
-            embeddings = result
+        if isinstance(payload, dict) and isinstance(payload.get("embeddings"), list):
+            embeddings = payload["embeddings"]
+        elif isinstance(payload, list):
+            embeddings = payload
 
         if len(embeddings) != len(texts):
             self._circuit_breaker.record_failure()

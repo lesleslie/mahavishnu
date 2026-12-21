@@ -29,6 +29,7 @@ from types import ModuleType
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
+from mcp.types import CallToolResult, TextContent
 import pytest
 
 from mahavishnu.core.errors import ValidationError
@@ -75,6 +76,14 @@ _install_akosha_stub()
 
 def _fake_embedding(dim: int = 384) -> list[float]:
     return [float(i) / dim for i in range(dim)]
+
+
+def _text_call_result(payload: dict[str, Any]) -> CallToolResult:
+    """Build the live Akosha shape: JSON in the first TextContent block."""
+    return CallToolResult(
+        content=[TextContent(type="text", text=json.dumps(payload))],
+        is_error=False,
+    )
 
 
 def _make_ingester(**kwargs: Any) -> OtelIngester:
@@ -268,6 +277,63 @@ class TestAkoshaEmbedder:
             "akosha_generate_embedding", {"text": "test"}
         )
 
+    async def test_encode_async_unwraps_text_call_tool_result(self) -> None:
+        """Live Akosha shape: JSON in content[0].text parses the embedding."""
+        embedder = AkoshaEmbedder()
+        mock_client = MagicMock()
+        mock_client.call_tool = AsyncMock(
+            return_value=_text_call_result({"embedding": [0.5] * 384})
+        )
+
+        with patch.object(embedder, "_get_client", return_value=mock_client):
+            result = await embedder._encode_async("test")
+        assert result == [0.5] * 384
+
+    async def test_encode_async_unwraps_structured_content_result(self) -> None:
+        """A CallToolResult with structured_content returns its embedding."""
+        embedder = AkoshaEmbedder()
+        mock_client = MagicMock()
+        mock_client.call_tool = AsyncMock(
+            return_value=CallToolResult(
+                content=[],
+                structured_content={"embedding": [0.75] * 384},
+            )
+        )
+
+        with patch.object(embedder, "_get_client", return_value=mock_client):
+            result = await embedder._encode_async("test")
+        assert result == [0.75] * 384
+
+    async def test_encode_async_is_error_result_returns_zeros(self) -> None:
+        """An is_error CallToolResult falls back to a zero vector."""
+        embedder = AkoshaEmbedder()
+        mock_client = MagicMock()
+        mock_client.call_tool = AsyncMock(
+            return_value=CallToolResult(
+                content=[TextContent(type="text", text="dimension mismatch")],
+                is_error=True,
+            )
+        )
+
+        with patch.object(embedder, "_get_client", return_value=mock_client):
+            result = await embedder._encode_async("test")
+        assert result == [0.0] * 384
+
+    async def test_encode_async_non_json_text_returns_zeros(self) -> None:
+        """Non-JSON text falls back to raw text and then a zero vector."""
+        embedder = AkoshaEmbedder()
+        mock_client = MagicMock()
+        mock_client.call_tool = AsyncMock(
+            return_value=CallToolResult(
+                content=[TextContent(type="text", text="not json")],
+                is_error=False,
+            )
+        )
+
+        with patch.object(embedder, "_get_client", return_value=mock_client):
+            result = await embedder._encode_async("test")
+        assert result == [0.0] * 384
+
     async def test_encode_async_unexpected_response(self) -> None:
         """Unexpected content shape returns a zero vector."""
         embedder = AkoshaEmbedder()
@@ -303,6 +369,35 @@ class TestAkoshaEmbedder:
             available2 = await embedder.check_available()
         assert available2 is True
 
+    async def test_check_available_unwraps_text_call_tool_result(self) -> None:
+        """A successful CallToolResult envelope marks Akosha available."""
+        embedder = AkoshaEmbedder()
+        mock_client = MagicMock()
+        mock_client.call_tool = AsyncMock(
+            return_value=_text_call_result({"embedding": [0.1] * 384})
+        )
+
+        with patch.object(embedder, "_get_client", return_value=mock_client):
+            available = await embedder.check_available()
+        assert available is True
+        assert embedder._available is True
+
+    async def test_check_available_is_error_result_marks_unavailable(self) -> None:
+        """An is_error CallToolResult fails the availability probe."""
+        embedder = AkoshaEmbedder()
+        mock_client = MagicMock()
+        mock_client.call_tool = AsyncMock(
+            return_value=CallToolResult(
+                content=[TextContent(type="text", text="unavailable")],
+                is_error=True,
+            )
+        )
+
+        with patch.object(embedder, "_get_client", return_value=mock_client):
+            available = await embedder.check_available()
+        assert available is False
+        assert embedder._available is False
+
     async def test_check_available_failure(self) -> None:
         embedder = AkoshaEmbedder()
         with patch.object(embedder, "_get_client", side_effect=RuntimeError("nope")):
@@ -335,6 +430,48 @@ class TestAkoshaEmbedder:
         mock_client.call_tool.assert_awaited_once_with(
             "akosha_generate_batch_embeddings", {"texts": ["a", "b"]}
         )
+
+    async def test_encode_batch_async_unwraps_text_call_tool_result(self) -> None:
+        """Batch Akosha JSON text envelope parses into embeddings."""
+        embedder = AkoshaEmbedder()
+        mock_client = MagicMock()
+        mock_client.call_tool = AsyncMock(
+            return_value=_text_call_result({"embeddings": [[0.1] * 384, [0.2] * 384]})
+        )
+
+        with patch.object(embedder, "_get_client", return_value=mock_client):
+            result = await embedder.encode_batch_async(["a", "b"])
+        assert result == [[0.1] * 384, [0.2] * 384]
+
+    async def test_encode_batch_async_unwraps_structured_content_result(self) -> None:
+        """A batch CallToolResult with structured_content uses it directly."""
+        embedder = AkoshaEmbedder()
+        mock_client = MagicMock()
+        mock_client.call_tool = AsyncMock(
+            return_value=CallToolResult(
+                content=[],
+                structured_content={"embeddings": [[0.3] * 384]},
+            )
+        )
+
+        with patch.object(embedder, "_get_client", return_value=mock_client):
+            result = await embedder.encode_batch_async(["a"])
+        assert result == [[0.3] * 384]
+
+    async def test_encode_batch_async_is_error_result_returns_zeros(self) -> None:
+        """An is_error batch CallToolResult falls back to zero vectors."""
+        embedder = AkoshaEmbedder()
+        mock_client = MagicMock()
+        mock_client.call_tool = AsyncMock(
+            return_value=CallToolResult(
+                content=[TextContent(type="text", text="batch error")],
+                is_error=True,
+            )
+        )
+
+        with patch.object(embedder, "_get_client", return_value=mock_client):
+            result = await embedder.encode_batch_async(["a", "b"])
+        assert result == [[0.0] * 384, [0.0] * 384]
 
     async def test_encode_batch_async_unexpected(self) -> None:
         embedder = AkoshaEmbedder()

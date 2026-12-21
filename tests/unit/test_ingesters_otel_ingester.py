@@ -22,11 +22,13 @@ public API surface:
 from __future__ import annotations
 
 from datetime import UTC, datetime
+import json
 import sys
 from types import ModuleType
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
+from mcp.types import CallToolResult, TextContent
 import pytest
 
 from mahavishnu.core.errors import ValidationError
@@ -1133,3 +1135,51 @@ class TestAkoshaEmbedder:
         fake_client.call_tool.assert_awaited_once_with(
             "akosha_generate_batch_embeddings", {"texts": ["a", "b"]}
         )
+
+    @pytest.mark.asyncio
+    async def test_encode_async_unwraps_call_tool_result_envelope(self) -> None:
+        """A live CallToolResult envelope is unwrapped before parsing."""
+        embedder = AkoshaEmbedder(dimension=4)
+        result = CallToolResult(
+            content=[
+                TextContent(type="text", text=json.dumps({"embedding": [1.0] * 4}))
+            ],
+            is_error=False,
+        )
+        fake_client = MagicMock()
+        fake_client.call_tool = AsyncMock(return_value=result)
+        embedder._client = fake_client
+
+        assert await embedder._encode_async("hello") == [1.0] * 4
+
+    @pytest.mark.asyncio
+    async def test_encode_batch_async_unwraps_call_tool_result_envelope(self) -> None:
+        """A live batch CallToolResult envelope is unwrapped before parsing."""
+        embedder = AkoshaEmbedder(dimension=4)
+        result = CallToolResult(
+            content=[
+                TextContent(
+                    type="text",
+                    text=json.dumps({"embeddings": [[1.0] * 4, [2.0] * 4]}),
+                )
+            ],
+            is_error=False,
+        )
+        fake_client = MagicMock()
+        fake_client.call_tool = AsyncMock(return_value=result)
+        embedder._client = fake_client
+
+        assert await embedder.encode_batch_async(["a", "b"]) == [
+            [1.0] * 4,
+            [2.0] * 4,
+        ]
+
+    @pytest.mark.asyncio
+    async def test_encode_async_keeps_bare_dict_compatibility(self) -> None:
+        """A bare-dict call_tool mock still parses as before."""
+        embedder = AkoshaEmbedder(dimension=4)
+        fake_client = MagicMock()
+        fake_client.call_tool = AsyncMock(return_value={"embedding": [1.0] * 4})
+        embedder._client = fake_client
+
+        assert await embedder._encode_async("hello") == [1.0] * 4

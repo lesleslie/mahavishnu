@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import json
 import time
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import httpx2 as httpx
+from mcp.types import CallToolResult, TextContent
 import pytest
 
 from mahavishnu.core.embedding_cache import EmbeddingCache
@@ -14,6 +16,7 @@ from mahavishnu.core.embeddings import (
     EmbeddingResult,
     EmbeddingService,
 )
+from mahavishnu.core.mcp_result import unwrap_call_tool_result
 from mahavishnu.core.resilient_embeddings import (
     STANDARD_EMBEDDING_DIMENSION,
     CircuitBreaker,
@@ -253,6 +256,61 @@ class TestCircuitBreakerRecovery:
         assert cb.is_open is True
 
 
+def _text_result(payload: dict[str, object]) -> CallToolResult:
+    """Build the live Akosha shape: JSON in the first TextContent block."""
+    return CallToolResult(
+        content=[TextContent(type="text", text=json.dumps(payload))],
+        is_error=False,
+    )
+
+
+class TestUnwrapCallToolResult:
+    """Tests for the shared CallToolResult unwrap helper."""
+
+    def test_bare_dict_and_list_pass_through(self) -> None:
+        payload: dict[str, object] = {"embedding": [1.0]}
+        assert unwrap_call_tool_result(payload) is payload
+        items = [[1.0]]
+        assert unwrap_call_tool_result(items) is items
+
+    def test_json_text_content_is_parsed(self) -> None:
+        result = _text_result({"embedding": [1.0], "embedding_dim": 1})
+        assert unwrap_call_tool_result(result) == {
+            "embedding": [1.0],
+            "embedding_dim": 1,
+        }
+
+    def test_structured_content_wins_when_present(self) -> None:
+        structured = {"embedding": [2.0]}
+        result = CallToolResult(
+            content=[TextContent(type="text", text="ignored")],
+            structured_content=structured,
+        )
+        assert unwrap_call_tool_result(result) is structured
+
+    def test_non_json_text_falls_back_to_raw_text(self) -> None:
+        result = CallToolResult(
+            content=[TextContent(type="text", text="not-json")],
+            is_error=False,
+        )
+        assert unwrap_call_tool_result(result) == "not-json"
+
+    def test_empty_content_returns_none(self) -> None:
+        result = CallToolResult(content=[], is_error=False)
+        assert unwrap_call_tool_result(result) is None
+
+    def test_non_envelope_value_passes_through(self) -> None:
+        assert unwrap_call_tool_result("scalar") == "scalar"
+
+    def test_is_error_raises_runtime_error_with_message(self) -> None:
+        result = CallToolResult(
+            content=[TextContent(type="text", text="boom")],
+            is_error=True,
+        )
+        with pytest.raises(RuntimeError, match="boom"):
+            unwrap_call_tool_result(result)
+
+
 class TestResilientEmbeddingClientAkosha:
     """Tests for ResilientEmbeddingClient Akosha fallback paths."""
 
@@ -264,8 +322,7 @@ class TestResilientEmbeddingClientAkosha:
         client._embedding_cache = cache
 
         embedding = [0.1] * STANDARD_EMBEDDING_DIMENSION
-        # CommonMCPClient unwraps the JSON-RPC envelope, so call_tool returns
-        # the bare ``{"embedding": [...]}`` payload.
+        # A bare dict remains accepted for callers/mocks that unwrap early.
         payload = {"embedding": embedding}
         call_tool = AsyncMock(return_value=payload)
 
@@ -284,6 +341,126 @@ class TestResilientEmbeddingClientAkosha:
         # Should be cached
         cached = await cache.get("hello")
         assert cached == embedding
+
+    @pytest.mark.asyncio
+    async def test_akosha_unwraps_text_call_tool_result(self) -> None:
+        """Live Akosha shape: JSON in content[0].text parses successfully."""
+        vector = [0.25] * STANDARD_EMBEDDING_DIMENSION
+        client = ResilientEmbeddingClient(circuit_breaker_threshold=10)
+        call_tool = AsyncMock(return_value=_text_result({"embedding": vector}))
+
+        with patch.object(
+            client,
+            "_get_client",
+            MagicMock(return_value=MagicMock(call_tool=call_tool)),
+        ):
+            assert await client._try_akosha("hi") == vector
+
+        assert client._circuit_breaker.failure_count == 0
+
+    @pytest.mark.asyncio
+    async def test_akosha_accepts_structured_content_result(self) -> None:
+        """A CallToolResult with structured_content uses it directly."""
+        vector = [0.3] * STANDARD_EMBEDDING_DIMENSION
+        result = CallToolResult(
+            content=[],
+            structured_content={"embedding": vector},
+        )
+        client = ResilientEmbeddingClient(circuit_breaker_threshold=10)
+
+        with patch.object(
+            client,
+            "_get_client",
+            MagicMock(return_value=MagicMock(call_tool=AsyncMock(return_value=result))),
+        ):
+            assert await client._try_akosha("hi") == vector
+
+    @pytest.mark.asyncio
+    async def test_akosha_is_error_result_records_failure(self) -> None:
+        """An is_error CallToolResult falls through and trips the breaker."""
+        result = CallToolResult(
+            content=[TextContent(type="text", text="dimension mismatch")],
+            is_error=True,
+        )
+        client = ResilientEmbeddingClient(circuit_breaker_threshold=10)
+        client._embedding_service = None
+
+        with patch.object(
+            client,
+            "_get_client",
+            MagicMock(return_value=MagicMock(call_tool=AsyncMock(return_value=result))),
+        ):
+            with pytest.raises(EmbeddingUnavailableError):
+                await client.generate_embedding("hi", use_cache=False)
+
+        assert client._circuit_breaker.failure_count == 1
+
+    @pytest.mark.asyncio
+    async def test_akosha_non_json_text_result_falls_through(self) -> None:
+        """Non-JSON text falls back to raw text and then unexpected shape."""
+        result = CallToolResult(
+            content=[TextContent(type="text", text="not json")],
+            is_error=False,
+        )
+        client = ResilientEmbeddingClient(circuit_breaker_threshold=10)
+
+        with patch.object(
+            client,
+            "_get_client",
+            MagicMock(return_value=MagicMock(call_tool=AsyncMock(return_value=result))),
+        ):
+            assert await client._try_akosha("hi") is None
+
+        assert client._circuit_breaker.failure_count == 1
+
+    @pytest.mark.asyncio
+    async def test_akosha_empty_content_result_falls_through(self) -> None:
+        """An envelope with no content blocks yields no embedding."""
+        result = CallToolResult(content=[], is_error=False)
+        client = ResilientEmbeddingClient(circuit_breaker_threshold=10)
+
+        with patch.object(
+            client,
+            "_get_client",
+            MagicMock(return_value=MagicMock(call_tool=AsyncMock(return_value=result))),
+        ):
+            assert await client._try_akosha("hi") is None
+
+        assert client._circuit_breaker.failure_count == 1
+
+    @pytest.mark.asyncio
+    async def test_batch_akosha_unwraps_text_call_tool_result(self) -> None:
+        """Batch Akosha JSON text envelope parses into embeddings."""
+        vector = [0.4] * STANDARD_EMBEDDING_DIMENSION
+        client = ResilientEmbeddingClient(circuit_breaker_threshold=10)
+        result = _text_result({"embeddings": [vector]})
+
+        with patch.object(
+            client,
+            "_get_client",
+            MagicMock(return_value=MagicMock(call_tool=AsyncMock(return_value=result))),
+        ):
+            assert await client._try_batch_akosha(["hi"]) == [vector]
+
+        assert client._circuit_breaker.failure_count == 0
+
+    @pytest.mark.asyncio
+    async def test_batch_akosha_is_error_result_records_failure(self) -> None:
+        """An is_error batch envelope records a breaker failure and returns None."""
+        result = CallToolResult(
+            content=[TextContent(type="text", text="batch error")],
+            is_error=True,
+        )
+        client = ResilientEmbeddingClient(circuit_breaker_threshold=10)
+
+        with patch.object(
+            client,
+            "_get_client",
+            MagicMock(return_value=MagicMock(call_tool=AsyncMock(return_value=result))),
+        ):
+            assert await client._try_batch_akosha(["hi"]) is None
+
+        assert client._circuit_breaker.failure_count == 1
 
     @pytest.mark.asyncio
     async def test_akosha_http_failure_raises_when_no_fallback(self) -> None:
@@ -305,7 +482,6 @@ class TestResilientEmbeddingClientAkosha:
         client = ResilientEmbeddingClient(circuit_breaker_threshold=10)
         client._embedding_service = None
 
-        # CommonMCPClient unwraps the envelope, so call_tool returns the bare dict.
         payload = {"unexpected": "shape"}
         call_tool = AsyncMock(return_value=payload)
 
