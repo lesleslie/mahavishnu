@@ -41,7 +41,10 @@ import logging
 import time
 from typing import TYPE_CHECKING, Any
 
+import httpx2 as httpx
+from mcp.shared.exceptions import MCPError
 from mcp_common.clients.common_mcp_client import CommonMCPClient
+from mcp_common.exceptions import MCPServerError
 
 if TYPE_CHECKING:
     from mahavishnu.core.embedding_cache import EmbeddingCache
@@ -51,6 +54,75 @@ logger = logging.getLogger(__name__)
 
 # Ecosystem standard embedding dimension
 STANDARD_EMBEDDING_DIMENSION = 384
+
+# HTTP failures shared by every httpx-backed boundary: transport errors and
+# malformed URLs (``InvalidURL`` is not an ``HTTPError`` subclass).
+_HTTPX_ERRORS: tuple[type[Exception], ...] = (httpx.HTTPError, httpx.InvalidURL)
+
+# Failures a ``CommonMCPClient.call_tool`` round trip can raise: typed MCP
+# client errors (``MCPServerError`` subclasses and the transport's
+# ``MCPError``), HTTP/URL/socket failures, session-setup ``RuntimeError``,
+# malformed payloads, and the ``ExceptionGroup`` anyio raises when the
+# streamable-HTTP task group fails to connect.
+_MCP_CALL_ERRORS: tuple[type[Exception], ...] = (
+    MCPServerError,
+    MCPError,
+    *_HTTPX_ERRORS,
+    OSError,
+    RuntimeError,
+    ValueError,
+    TypeError,
+    LookupError,
+    AttributeError,
+    ExceptionGroup,
+)
+
+# Failures of a pure cache lookup outside the L2 errors ``EmbeddingCache``
+# already handles internally.
+_CACHE_LOOKUP_ERRORS: tuple[type[Exception], ...] = (
+    OSError,
+    RuntimeError,
+    ValueError,
+    TypeError,
+)
+
+
+def _local_embedding_errors() -> tuple[type[Exception], ...]:
+    """Concrete errors a local ``EmbeddingService.embed`` call can raise.
+
+    ``EmbeddingService.embed`` wraps the provider chain's
+    ``RuntimeError``/``OSError``/``ValueError`` in ``EmbeddingServiceError``
+    but lets the underlying oneiric ``httpx2`` failures through unwrapped
+    (``HTTPStatusError``/``ConnectError``/``ReadError`` and malformed-URL
+    ``InvalidURL``); a malformed result shape surfaces as ``TypeError``/
+    ``LookupError``/``AttributeError``, and the lazy ``model2vec`` import
+    raises ``ImportError``. The import is deferred so the heavy
+    numpy/oneiric stack is only touched on the error path.
+    """
+    try:
+        from mahavishnu.core.embeddings import EmbeddingServiceError
+    except ImportError:  # pragma: no cover - embeddings stack absent
+        return (
+            *_HTTPX_ERRORS,
+            OSError,
+            RuntimeError,
+            ValueError,
+            TypeError,
+            LookupError,
+            AttributeError,
+            ImportError,
+        )
+    return (
+        EmbeddingServiceError,
+        *_HTTPX_ERRORS,
+        OSError,
+        RuntimeError,
+        ValueError,
+        TypeError,
+        LookupError,
+        AttributeError,
+        ImportError,
+    )
 
 
 class EmbeddingSource(Enum):
@@ -288,7 +360,7 @@ class ResilientEmbeddingClient:
             self._circuit_breaker.record_failure()
             return None
 
-        except Exception as e:  # Embedding tier records circuit-breaker failure and falls through to next tier on any error  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _MCP_CALL_ERRORS as e:  # record the failure and fall through
             logger.debug(f"akosha_embedding_failed: {e}")
             self._circuit_breaker.record_failure()
             return None
@@ -312,7 +384,7 @@ class ResilientEmbeddingClient:
                 if self._validate_dimension(embedding, "local_service"):
                     return embedding
             return None
-        except Exception as e:  # Local embedding tier logs and falls through to next tier on any error  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _local_embedding_errors() as e:  # log and fall through
             logger.debug(f"local_embedding_failed: {e}")
             return None
 
@@ -333,7 +405,7 @@ class ResilientEmbeddingClient:
             if cached and self._validate_dimension(cached, "cache"):
                 return cached
             return None
-        except Exception as e:  # Cache tier logs and falls through to next tier on any error  # background task — broad catch is the documented contract  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _CACHE_LOOKUP_ERRORS as e:  # log and fall through
             logger.debug(f"cache_lookup_failed: {e}")
             return None
 
@@ -448,7 +520,7 @@ class ResilientEmbeddingClient:
                 result = await self._embedding_service.embed(uncached_texts)
                 if result.embeddings:
                     batch_embeddings = result.embeddings
-            except Exception as e:  # Batch embedding logs and continues with per-item fallback on any error  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+            except _local_embedding_errors() as e:  # log and fall back per item
                 logger.debug(f"local_batch_failed: {e}")
 
         results: list[ResilientEmbeddingResult] = []
@@ -567,7 +639,7 @@ class ResilientEmbeddingClient:
             self._circuit_breaker.record_failure()
             return None
 
-        except Exception as e:  # Akosha batch embedding records circuit-breaker failure and falls through to next tier on any error  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _MCP_CALL_ERRORS as e:  # record the failure and fall through
             logger.debug(f"akosha_batch_failed: {e}")
             self._circuit_breaker.record_failure()
             return None

@@ -12,13 +12,14 @@ Tests cover:
 from __future__ import annotations
 
 import asyncio
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
 from mahavishnu.adapters.ai.pydantic_ai_adapter import (
     MAX_AGENTS,
     MAX_PROMPT_LENGTH,
+    AgentStatus,
     FallbackStrategy,
     MCPToolConfig,
     ModelConfig,
@@ -493,3 +494,148 @@ class TestShutdown:
         await initialized_adapter.shutdown()
 
         assert initialized_adapter._initialized is False
+
+
+# ============================================================================
+# Narrowed Exception Boundary Tests
+# ============================================================================
+
+
+class TestNarrowedExceptionBoundaries:
+    """Typed adapter failures are converted; unexpected errors propagate."""
+
+    @pytest.mark.asyncio
+    async def test_execute_returns_failed_on_typed_error(
+        self, initialized_adapter: PydanticAIAdapter
+    ) -> None:
+        with patch.object(
+            initialized_adapter,
+            "_execute_with_fallback",
+            AsyncMock(side_effect=RuntimeError("model down")),
+        ):
+            result = await initialized_adapter.execute(
+                task={"prompt": "hello"}, repos=[]
+            )
+        assert result["status"] == AgentStatus.FAILED
+        assert "model down" in result["error"]
+
+    @pytest.mark.asyncio
+    async def test_execute_propagates_unexpected_error(
+        self, initialized_adapter: PydanticAIAdapter
+    ) -> None:
+        with patch.object(
+            initialized_adapter,
+            "_execute_with_fallback",
+            AsyncMock(side_effect=ZeroDivisionError("bug")),
+        ):
+            with pytest.raises(ZeroDivisionError):
+                await initialized_adapter.execute(task={"prompt": "hello"}, repos=[])
+
+    @pytest.mark.asyncio
+    async def test_execute_agent_converts_typed_error(
+        self, initialized_adapter: PydanticAIAdapter
+    ) -> None:
+        agent = MagicMock()
+        agent.run = AsyncMock(side_effect=ValueError("bad output"))
+        initialized_adapter._agents["agent-1"] = {
+            "name": "test",
+            "agent": agent,
+            "model": "openai:gpt-4",
+        }
+        result = await initialized_adapter.execute_agent("agent-1", "hello")
+        assert result.status == AgentStatus.FAILED
+        assert "bad output" in (result.error or "")
+
+    @pytest.mark.asyncio
+    async def test_execute_agent_propagates_unexpected_error(
+        self, initialized_adapter: PydanticAIAdapter
+    ) -> None:
+        agent = MagicMock()
+        agent.run = AsyncMock(side_effect=ZeroDivisionError("bug"))
+        initialized_adapter._agents["agent-1"] = {
+            "name": "test",
+            "agent": agent,
+            "model": "openai:gpt-4",
+        }
+        with pytest.raises(ZeroDivisionError):
+            await initialized_adapter.execute_agent("agent-1", "hello")
+
+    @pytest.mark.asyncio
+    async def test_cleanup_mcp_servers_keeps_going_on_typed_error(
+        self, initialized_adapter: PydanticAIAdapter
+    ) -> None:
+        failing = MagicMock()
+        failing.close = AsyncMock(side_effect=RuntimeError("close failed"))
+        healthy = MagicMock()
+        healthy.close = AsyncMock()
+        initialized_adapter._mcp_servers["bad"] = failing
+        initialized_adapter._mcp_servers["good"] = healthy
+        await initialized_adapter._cleanup_mcp_servers()
+        healthy.close.assert_awaited_once()
+        assert initialized_adapter._mcp_servers == {}
+
+    @pytest.mark.asyncio
+    async def test_cleanup_mcp_servers_propagates_unexpected_error(
+        self, initialized_adapter: PydanticAIAdapter
+    ) -> None:
+        failing = MagicMock()
+        failing.close = AsyncMock(side_effect=ZeroDivisionError("bug"))
+        initialized_adapter._mcp_servers["bad"] = failing
+        with pytest.raises(ZeroDivisionError):
+            await initialized_adapter._cleanup_mcp_servers()
+
+    @pytest.mark.asyncio
+    async def test_initialize_mcp_servers_continues_on_typed_error(
+        self, mcp_tool_config: MCPToolConfig
+    ) -> None:
+        settings = PydanticAISettings(mcp_tools=[mcp_tool_config])
+        adapter = PydanticAIAdapter(settings)
+        with patch("pydantic_ai.mcp.MCPToolset", side_effect=ValueError("bad server")):
+            await adapter._initialize_mcp_servers()
+        assert adapter._failed_mcp_servers == ["test_tool"]
+        assert adapter._mcp_servers == {}
+
+    @pytest.mark.asyncio
+    async def test_initialize_mcp_servers_propagates_unexpected_error(
+        self, mcp_tool_config: MCPToolConfig
+    ) -> None:
+        settings = PydanticAISettings(mcp_tools=[mcp_tool_config])
+        adapter = PydanticAIAdapter(settings)
+        with patch("pydantic_ai.mcp.MCPToolset", side_effect=ZeroDivisionError("bug")):
+            with pytest.raises(ZeroDivisionError):
+                await adapter._initialize_mcp_servers()
+
+    @pytest.mark.asyncio
+    async def test_execute_with_fallback_converts_typed_error(
+        self, initialized_adapter: PydanticAIAdapter
+    ) -> None:
+        class _FailingAgent:
+            def __init__(self, **kwargs: object) -> None:
+                self.kwargs = kwargs
+
+            async def run(self, prompt: str) -> object:
+                raise RuntimeError("model down")
+
+        with patch("pydantic_ai.Agent", _FailingAgent):
+            result = await initialized_adapter._execute_with_fallback(
+                execution_id="exec-1", task={"prompt": "hello"}, repos=[]
+            )
+        assert result.status == AgentStatus.FAILED
+        assert "model down" in (result.error or "")
+
+    @pytest.mark.asyncio
+    async def test_execute_with_fallback_propagates_unexpected_error(
+        self, initialized_adapter: PydanticAIAdapter
+    ) -> None:
+        class _BuggyAgent:
+            def __init__(self, **kwargs: object) -> None:
+                self.kwargs = kwargs
+
+            async def run(self, prompt: str) -> object:
+                raise ZeroDivisionError("bug")
+
+        with patch("pydantic_ai.Agent", _BuggyAgent):
+            with pytest.raises(ZeroDivisionError):
+                await initialized_adapter._execute_with_fallback(
+                    execution_id="exec-1", task={"prompt": "hello"}, repos=[]
+                )

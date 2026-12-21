@@ -26,6 +26,7 @@ from typing import Any
 
 from oneiric.core.logging import get_logger
 from pydantic import BaseModel, ConfigDict, Field
+import yaml
 
 from mahavishnu.core.embeddings import (
     EmbeddingProvider,
@@ -102,8 +103,6 @@ class EmbeddingConfig(BaseModel):
         pass a small standalone file. Keys the model does not declare are
         ignored so the loader stays fail-soft on YAML drift.
         """
-        import yaml
-
         with path.open() as f:
             data = yaml.safe_load(f) or {}
         if not isinstance(data, dict):
@@ -215,7 +214,7 @@ class EmbeddingConfig(BaseModel):
                 continue
             try:
                 merged.update(cls._read_yaml_section(path))
-            except Exception as e:  # Layered config loader skips missing/unreadable YAML files and falls through to the next layer  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+            except (OSError, yaml.YAMLError, ValueError) as e:  # skip unreadable layer
                 logger.debug("Config file skipped: %s", e)
 
         config = cls(**merged) if merged else cls()

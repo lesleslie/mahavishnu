@@ -38,6 +38,11 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
+# Failures ``worker.stop()`` may raise while tearing down a worker: the
+# ``RuntimeError`` its contract documents and I/O errors from process or
+# filesystem cleanup.
+_STOP_ERRORS: tuple[type[Exception], ...] = (OSError, RuntimeError)
+
 
 def _substitute_argv(
     argv: list[str],
@@ -827,7 +832,7 @@ class WorkerManager:
             try:
                 await worker.stop()
                 logger.info(f"Closed worker {worker_id}")
-            except Exception as e:  # Background task — close failures must not break the calling cleanup path  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+            except _STOP_ERRORS as e:  # close failure must not break cleanup
                 logger.error(f"Failed to close worker {worker_id}: {e}")
             finally:
                 self._workers.pop(worker_id, None)

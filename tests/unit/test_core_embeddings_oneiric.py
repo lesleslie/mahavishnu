@@ -253,6 +253,33 @@ class TestLayeredLoad:
         assert cfg.batch_size == 32
 
 
+class TestLayeredLoadErrorBoundaries:
+    """Narrowed YAML layer errors: unreadable skipped, bugs propagate."""
+
+    def test_malformed_yaml_layer_is_skipped(self, clean_env, tmp_path):
+        (tmp_path / "mahavishnu.yaml").write_text("embeddings: [unclosed\n")
+        (tmp_path / "embeddings.yaml").write_text(
+            "embeddings:\n  model: from-embeddings\n"
+        )
+        cfg = EmbeddingConfig.load(tmp_path)
+        assert cfg.model == "from-embeddings"
+
+    def test_unreadable_yaml_layer_is_skipped(self, clean_env, tmp_path):
+        (tmp_path / "mahavishnu.yaml").mkdir()
+        cfg = EmbeddingConfig.load(tmp_path)
+        assert isinstance(cfg, EmbeddingConfig)
+
+    def test_unexpected_error_propagates(self, clean_env, tmp_path, monkeypatch):
+        (tmp_path / "mahavishnu.yaml").write_text("embeddings:\n  model: x\n")
+
+        def _boom(cls, path):
+            raise ZeroDivisionError("bug")
+
+        monkeypatch.setattr(EmbeddingConfig, "_read_yaml_section", classmethod(_boom))
+        with pytest.raises(ZeroDivisionError):
+            EmbeddingConfig.load(tmp_path)
+
+
 # ============================== get_embedding_config (singleton) ==============================
 
 

@@ -14,6 +14,7 @@ from dataclasses import FrozenInstanceError
 from datetime import UTC, datetime
 from unittest.mock import AsyncMock
 
+import httpx2 as httpx
 import pytest
 
 from mahavishnu.workflows.progress import (
@@ -259,6 +260,55 @@ async def test_record_progress_snapshot_tolerates_substrate_failure(
     snapshots = await list_progress_snapshots("wf-fail")
     assert len(snapshots) == 1
     assert snapshots[0] == snap
+
+
+@pytest.mark.asyncio
+async def test_record_progress_snapshot_tolerates_httpx_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """An httpx substrate failure is swallowed and the snapshot kept."""
+    from mahavishnu.workflows import progress as progress_mod
+
+    progress_mod._recorders.clear()
+    monkeypatch.setattr(
+        progress_mod,
+        "_persister",
+        AsyncMock(side_effect=httpx.ConnectError("substrate down")),
+    )
+
+    snap = await record_progress_snapshot(
+        workflow_id="wf-http-fail",
+        step="init",
+        percent=10,
+        message="hello",
+    )
+    assert snap.workflow_id == "wf-http-fail"
+
+
+@pytest.mark.asyncio
+async def test_record_progress_snapshot_propagates_unexpected_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """An unexpected persister error propagates after recording in-process."""
+    from mahavishnu.workflows import progress as progress_mod
+
+    progress_mod._recorders.clear()
+    monkeypatch.setattr(
+        progress_mod,
+        "_persister",
+        AsyncMock(side_effect=ZeroDivisionError("bug")),
+    )
+
+    with pytest.raises(ZeroDivisionError):
+        await record_progress_snapshot(
+            workflow_id="wf-unexpected",
+            step="init",
+            percent=10,
+            message="hello",
+        )
+
+    snapshots = await list_progress_snapshots("wf-unexpected")
+    assert len(snapshots) == 1
 
 
 def test_module_exports() -> None:

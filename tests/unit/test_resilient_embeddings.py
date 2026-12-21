@@ -598,3 +598,136 @@ class TestGetStatsAdvanced:
 
         stats = client.get_stats()
         assert stats["circuit_breaker_open"] is True
+
+
+class TestNarrowedExceptionBoundaries:
+    """Typed failures fall through; unexpected errors propagate."""
+
+    @pytest.mark.asyncio
+    async def test_try_akosha_propagates_unexpected(self) -> None:
+        client = ResilientEmbeddingClient(circuit_breaker_threshold=10)
+        with patch.object(
+            client,
+            "_get_client",
+            MagicMock(side_effect=ZeroDivisionError("bug")),
+        ):
+            with pytest.raises(ZeroDivisionError):
+                await client._try_akosha("hello")
+
+    @pytest.mark.asyncio
+    async def test_try_batch_akosha_propagates_unexpected(self) -> None:
+        client = ResilientEmbeddingClient(circuit_breaker_threshold=10)
+        with patch.object(
+            client,
+            "_get_client",
+            MagicMock(side_effect=ZeroDivisionError("bug")),
+        ):
+            with pytest.raises(ZeroDivisionError):
+                await client._try_batch_akosha(["hello"])
+
+    @pytest.mark.asyncio
+    async def test_try_local_service_propagates_unexpected(self) -> None:
+        client = ResilientEmbeddingClient()
+        service = MagicMock(spec=EmbeddingService)
+        service.embed = AsyncMock(side_effect=ZeroDivisionError("bug"))
+        client._embedding_service = service
+        with pytest.raises(ZeroDivisionError):
+            await client._try_local_service("text")
+
+    @pytest.mark.asyncio
+    async def test_try_cache_propagates_unexpected(self) -> None:
+        client = ResilientEmbeddingClient()
+        cache = MagicMock()
+        cache.get = AsyncMock(side_effect=ZeroDivisionError("bug"))
+        client._embedding_cache = cache
+        with pytest.raises(ZeroDivisionError):
+            await client._try_cache("text")
+
+    @pytest.mark.asyncio
+    async def test_generate_uncached_local_batch_propagates_unexpected(self) -> None:
+        client = ResilientEmbeddingClient(circuit_breaker_threshold=1)
+        client._circuit_breaker._is_open = True
+        client._circuit_breaker.last_failure_time = time.monotonic()
+        service = MagicMock(spec=EmbeddingService)
+        service.embed = AsyncMock(side_effect=ZeroDivisionError("bug"))
+        client._embedding_service = service
+        with pytest.raises(ZeroDivisionError):
+            await client._generate_uncached(["a"], [0], use_cache=False)
+
+    @pytest.mark.asyncio
+    async def test_try_local_service_falls_through_on_provider_http_error(
+        self,
+    ) -> None:
+        client = ResilientEmbeddingClient(circuit_breaker_threshold=10)
+        service = EmbeddingService()
+        service._initialized = True
+        request = httpx.Request("POST", "http://localhost:8080/embed")
+        service.encode_batch = AsyncMock(
+            side_effect=httpx.HTTPStatusError(
+                "503 Service Unavailable",
+                request=request,
+                response=httpx.Response(503, request=request),
+            )
+        )
+        client._embedding_service = service
+
+        assert await client._try_local_service("text") is None
+
+        # Tier 1 is short-circuited so the provider HTTP failure falls to MOCK.
+        client._circuit_breaker._is_open = True
+        client._circuit_breaker.last_failure_time = time.monotonic()
+        result = await client.generate_embedding("text", use_cache=False)
+        assert result.source == EmbeddingSource.MOCK
+
+    @pytest.mark.asyncio
+    async def test_try_local_service_falls_through_on_provider_read_error(
+        self,
+    ) -> None:
+        client = ResilientEmbeddingClient(circuit_breaker_threshold=10)
+        service = EmbeddingService()
+        service._initialized = True
+        request = httpx.Request("POST", "http://localhost:8080/embed")
+        service.encode_batch = AsyncMock(
+            side_effect=httpx.ReadError("connection reset", request=request)
+        )
+        client._embedding_service = service
+
+        assert await client._try_local_service("text") is None
+
+        client._circuit_breaker._is_open = True
+        client._circuit_breaker.last_failure_time = time.monotonic()
+        result = await client.generate_embedding("text", use_cache=False)
+        assert result.source == EmbeddingSource.MOCK
+
+    @pytest.mark.asyncio
+    async def test_generate_uncached_local_batch_falls_through_on_provider_http_error(
+        self,
+    ) -> None:
+        client = ResilientEmbeddingClient(circuit_breaker_threshold=10)
+        service = EmbeddingService()
+        service._initialized = True
+        service.encode_batch = AsyncMock(
+            side_effect=httpx.ReadError("connection reset")
+        )
+        client._embedding_service = service
+        client._circuit_breaker._is_open = True
+        client._circuit_breaker.last_failure_time = time.monotonic()
+
+        results = await client.generate_batch_embeddings(["a", "b"], use_cache=False)
+
+        assert [r.source for r in results] == [
+            EmbeddingSource.MOCK,
+            EmbeddingSource.MOCK,
+        ]
+
+    @pytest.mark.asyncio
+    async def test_try_akosha_falls_through_on_invalid_url(self) -> None:
+        client = ResilientEmbeddingClient(circuit_breaker_threshold=10)
+        with patch.object(
+            client,
+            "_get_client",
+            MagicMock(side_effect=httpx.InvalidURL("Invalid port: 'abc'")),
+        ):
+            result = await client._try_akosha("hello")
+        assert result is None
+        assert client._circuit_breaker.failure_count == 1

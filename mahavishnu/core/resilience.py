@@ -12,6 +12,8 @@ import random
 import time
 from typing import TYPE_CHECKING, Any
 
+import httpx2 as httpx
+
 from mahavishnu.core.errors import ErrorCode, MahavishnuError
 
 from .status import WorkflowStatus
@@ -47,6 +49,27 @@ except ImportError:  # pragma: no cover - optional dependency
 
 
 logger = logging.getLogger(__name__)
+
+# HTTP failures an HTTP-backed operation can raise: transport errors and
+# malformed URLs (``InvalidURL`` is not an ``HTTPError`` subclass).
+_HTTPX_ERRORS: tuple[type[Exception], ...] = (httpx.HTTPError, httpx.InvalidURL)
+
+# Failures a resilience boundary handles: core errors, I/O and socket/HTTP
+# failures (``TimeoutError`` is an ``OSError``), malformed payloads
+# (``ValueError``, ``TypeError``, ``LookupError``, ``AttributeError``), and
+# resource exhaustion (``MemoryError``, which has a dedicated RESOURCE recovery
+# action). Anything else is a programming error and propagates.
+_HANDLED_ERRORS: tuple[type[Exception], ...] = (
+    MahavishnuError,
+    MemoryError,
+    OSError,
+    RuntimeError,
+    ValueError,
+    TypeError,
+    LookupError,
+    AttributeError,
+    *_HTTPX_ERRORS,
+)
 
 
 class CircuitBreakerOpenError(MahavishnuError):
@@ -607,7 +630,7 @@ class ErrorRecoveryManager:
                 "attempts": 1,
                 "execution_time": execution_time,
             }
-        except Exception as error:  # resilience retry path — broad catch classifies any error and feeds retry decision  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _HANDLED_ERRORS as error:  # classify and recover
             execution_time = time.time() - start_time
             error_category = await self.classify_error(error)
 
@@ -741,7 +764,7 @@ class ErrorRecoveryManager:
                     "attempts": attempt,
                     "recovered": True,
                 }
-            except Exception as e:  # resilience retry path — broad catch captures the last failure for retry decision  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+            except _HANDLED_ERRORS as e:  # keep the last failure for retry
                 last_exception = e
                 self.logger.warning(
                     f"Attempt {attempt}/{max_attempts} failed for workflow {workflow_id}: {e}"
@@ -793,7 +816,7 @@ class ErrorRecoveryManager:
             )
 
             return {"success": True, "result": result, "attempts": 1, "recovered": True}
-        except Exception as e:  # resilience fallback path — broad catch logs fallback failure and continues  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _HANDLED_ERRORS as e:  # log fallback failure
             self.logger.error(
                 f"Fallback function failed for workflow {workflow_id}: {e}"
             )
@@ -985,7 +1008,7 @@ class ErrorRecoveryManager:
             # Also check for workflows that have been stuck for too long
             await self._check_stuck_workflows()
 
-        except Exception as e:  # resilience sweeper — broad catch keeps the monitoring loop alive  # background task — broad catch is the documented contract  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _HANDLED_ERRORS as e:  # keep the sweeper alive
             self.logger.error(f"Error in workflow monitoring: {e}")
 
     async def _heal_workflow(
@@ -1048,7 +1071,7 @@ class ErrorRecoveryManager:
                 )
                 return False
 
-        except Exception as e:  # resilience sweeper — broad catch logs heal failure and returns False so other workflows still process  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _HANDLED_ERRORS as e:  # log and return False
             self.logger.error(f"Error healing workflow {workflow_id}: {e}")
             return False
 
@@ -1090,7 +1113,7 @@ class ErrorRecoveryManager:
                         # If we can't parse the date, skip this workflow
                         continue
 
-        except Exception as e:  # resilience sweeper — broad catch keeps stuck-workflow scan alive across individual failures  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except _HANDLED_ERRORS as e:  # keep the stuck-workflow scan alive
             self.logger.error(f"Error checking for stuck workflows: {e}")
 
     async def get_recovery_metrics(self) -> dict[str, Any]:

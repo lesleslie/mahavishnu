@@ -32,7 +32,23 @@ from datetime import UTC, datetime
 import logging
 from typing import Any
 
+import httpx2 as httpx
+
 logger = logging.getLogger(__name__)
+
+# HTTP failures shared by the substrate persister boundary: transport errors
+# and malformed URLs (``InvalidURL`` is not an ``HTTPError`` subclass).
+_HTTPX_ERRORS: tuple[type[Exception], ...] = (httpx.HTTPError, httpx.InvalidURL)
+
+# Failures the best-effort substrate persister can raise: the documented
+# implementation is an httpx POST (transport error or bad URL), a malformed
+# payload is a ValueError, and the socket/mock paths add OSError/RuntimeError.
+_PERSISTER_ERRORS: tuple[type[Exception], ...] = (
+    *_HTTPX_ERRORS,
+    OSError,
+    RuntimeError,
+    ValueError,
+)
 
 
 # ---------------------------------------------------------------------------
@@ -210,7 +226,7 @@ async def record_progress_snapshot(
     snap = recorder.record(step=step, percent=percent, message=message, ts=ts)
     try:
         await _persister(snap)
-    except Exception as exc:  # substrate is observational, not blocking  # best-effort operation — broad catch is the documented contract  # noqa: BLE001, RUF100
+    except _PERSISTER_ERRORS as exc:  # best-effort — keep the snapshot
         logger.warning(
             "progress snapshot substrate persister failed",
             extra={

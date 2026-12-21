@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import httpx2 as httpx
 import pytest
 
 from mahavishnu.core import resilience as resilience_mod
@@ -807,7 +808,7 @@ class TestExecuteWithResilience:
             call_count += 1
             if call_count < 2:
                 # Use a real TRANSIENT keyword so the recovery action picks RETRY
-                raise Exception("service busy")
+                raise RuntimeError("service busy")
             return "ok"
 
         # TRANSIENT default has max_attempts=5
@@ -821,7 +822,7 @@ class TestExecuteWithResilience:
         mgr = ErrorRecoveryManager(app)
 
         async def op():
-            raise Exception("permission denied")
+            raise PermissionError("permission denied")
 
         result = await mgr.execute_with_resilience(op)
         assert result["success"] is False
@@ -833,7 +834,7 @@ class TestExecuteWithResilience:
         mgr = ErrorRecoveryManager(app)
 
         async def op():
-            raise Exception("resource exhausted")
+            raise RuntimeError("resource exhausted")
 
         result = await mgr.execute_with_resilience(op)
         assert result["success"] is True
@@ -844,7 +845,7 @@ class TestExecuteWithResilience:
         mgr = ErrorRecoveryManager(app)
 
         async def op():
-            raise Exception("transient unavailable")
+            raise RuntimeError("transient unavailable")
 
         # Patch random to avoid jitter variance
         with patch("mahavishnu.core.resilience.random.uniform", return_value=0.0):
@@ -861,7 +862,7 @@ class TestExecuteWithResilience:
         mgr.recovery_actions.pop("TRANSIENT", None)
 
         async def op():
-            raise Exception("transient busy")
+            raise RuntimeError("transient busy")
 
         with patch("mahavishnu.core.resilience.random.uniform", return_value=0.0):
             result = await mgr.execute_with_resilience(op)
@@ -880,7 +881,7 @@ class TestExecuteWithResilience:
         mgr.recovery_actions["RESOURCE"].fallback_function = bad_fallback
 
         async def op():
-            raise Exception("resource exhausted")
+            raise RuntimeError("resource exhausted")
 
         result = await mgr.execute_with_resilience(op)
         assert result["success"] is False
@@ -895,7 +896,7 @@ class TestExecuteWithResilience:
         )
 
         async def op():
-            raise Exception("some unknown error")
+            raise RuntimeError("some unknown error")
 
         result = await mgr.execute_with_resilience(op)
         assert result["success"] is False
@@ -1276,7 +1277,7 @@ class TestResiliencePatternsEdgeBranches:
         )
 
         async def op():
-            raise Exception("service busy")
+            raise RuntimeError("service busy")
 
         with patch("mahavishnu.core.resilience.random.uniform", return_value=0.0):
             result = await mgr.execute_with_resilience(op)
@@ -1362,3 +1363,106 @@ class TestResiliencePatterns:
         assert rp._shutdown_event.is_set() is True
         # Allow the monitoring loop task to finish
         await asyncio.sleep(0.05)
+
+
+@pytest.mark.unit
+class TestNarrowedExceptionBoundaries:
+    """Typed failures stay recoverable; unexpected errors propagate."""
+
+    async def test_execute_with_resilience_propagates_unexpected(self) -> None:
+        app = _make_app()
+        mgr = ErrorRecoveryManager(app)
+
+        async def op():
+            raise ZeroDivisionError("bug")
+
+        with pytest.raises(ZeroDivisionError):
+            await mgr.execute_with_resilience(op)
+
+    async def test_retry_operation_propagates_unexpected(self) -> None:
+        app = _make_app()
+        mgr = ErrorRecoveryManager(app)
+
+        async def op():
+            raise ZeroDivisionError("bug")
+
+        with pytest.raises(ZeroDivisionError):
+            await mgr._retry_operation(op, (), {}, max_attempts=2, backoff_factor=1.0)
+
+    async def test_execute_fallback_propagates_unexpected(self) -> None:
+        app = _make_app()
+        mgr = ErrorRecoveryManager(app)
+
+        async def bad_fallback(*args, **kwargs):
+            raise ZeroDivisionError("bug")
+
+        with pytest.raises(ZeroDivisionError):
+            await mgr._execute_fallback(bad_fallback, (), {})
+
+    async def test_monitor_and_heal_propagates_unexpected(self) -> None:
+        app = _make_app()
+        app.workflow_state_manager.list_workflows = AsyncMock(
+            side_effect=ZeroDivisionError("bug")
+        )
+        mgr = ErrorRecoveryManager(app)
+        with pytest.raises(ZeroDivisionError):
+            await mgr.monitor_and_heal_workflows()
+
+    async def test_heal_workflow_propagates_unexpected(self) -> None:
+        app = _make_app()
+        app.execute_workflow = AsyncMock(return_value={"status": "ok"})
+        app.workflow_state_manager.update = AsyncMock(
+            side_effect=ZeroDivisionError("bug")
+        )
+        mgr = ErrorRecoveryManager(app)
+        state = {
+            "id": "wf1",
+            "task": {"adapter": "prefect", "id": "t1"},
+            "repos": ["/repo1"],
+            "errors": [],
+        }
+        with pytest.raises(ZeroDivisionError):
+            await mgr._heal_workflow("wf1", state)
+
+    async def test_check_stuck_workflows_propagates_unexpected(self) -> None:
+        app = _make_app()
+        app.workflow_state_manager.list_workflows = AsyncMock(
+            side_effect=ZeroDivisionError("bug")
+        )
+        mgr = ErrorRecoveryManager(app)
+        with pytest.raises(ZeroDivisionError):
+            await mgr._check_stuck_workflows()
+
+    async def test_execute_with_resilience_retries_http_error(self) -> None:
+        app = _make_app()
+        mgr = ErrorRecoveryManager(app)
+        calls = 0
+
+        async def op():
+            nonlocal calls
+            calls += 1
+            if calls < 2:
+                raise httpx.ConnectError("connection refused")
+            return "ok"
+
+        with (
+            patch("mahavishnu.core.resilience.random.uniform", return_value=0.0),
+            patch("mahavishnu.core.resilience.asyncio.sleep", AsyncMock()),
+        ):
+            result = await mgr.execute_with_resilience(op)
+
+        assert result["success"] is True
+        assert result["recovered"] is True
+        assert result["attempts"] == 2
+
+    async def test_execute_with_resilience_classifies_invalid_url(self) -> None:
+        app = _make_app()
+        mgr = ErrorRecoveryManager(app)
+
+        async def op():
+            raise httpx.InvalidURL("bad url")
+
+        result = await mgr.execute_with_resilience(op)
+        assert result["success"] is False
+        assert result["skipped"] is True
+        assert result["recovered"] is True

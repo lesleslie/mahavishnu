@@ -11,8 +11,8 @@ Owning plan:
 ## Baseline
 
 - Scope: `mahavishnu/` (Python files).
-- `# noqa: BLE001` directives: **368** across 134 files (313 with `, RUF100`; 55 plain).
-- Directive lines: 312 on the `except` line, 56 on continuation lines of multi-line `except` tuples.
+- `# noqa: BLE001` directives: **348** across 129 files (294 with `, RUF100`; 54 plain).
+- Directive lines: 292 on the `except` line, 56 on continuation lines of multi-line `except` tuples.
 - The plan's historical figures (753, 720, 637, 83) are stale.
 
 ## Method
@@ -48,9 +48,9 @@ it is quoted in the Notes column.
 
 ## Summary
 
-- Total sites: 368
+- Total sites: 348
 - Keep: 197
-- Refactor: 171
+- Refactor: 151
 - Delete: 0
 
 ## Triage sheet
@@ -79,11 +79,6 @@ it is quoted in the Notes column.
 | `mahavishnu/a2a/server.py` | 75 | Refactor | narrow: catch the typed errors of version; propagate the rest | fn=`_get_version`; handler=return; rationale: Utility — package metadata lookup falls back to "0.0.0" when distribution metadata is missing or unparsable |
 | `mahavishnu/acp/observability.py` | 63 | Refactor | narrow: catch the typed errors of trace.get_tracer; propagate the rest | fn=`get_session_tracer`; handler=return; rationale: Provider not configured or other init issue — treat as no-op. |
 | `mahavishnu/acp/observability.py` | 87 | Refactor | narrow: catch the typed errors of trace.get_tracer_provider; propagate the rest | fn=`is_otel_active`; handler=return; rationale: no in-tree rationale |
-| `mahavishnu/adapters/ai/pydantic_ai_adapter.py` | 563 | Refactor | narrow: catch the typed errors of self.\_execute_with_fallback, datetime.now(UTC) - start_time.total_seconds; propagate the rest | fn=`execute`; handler=log+return; rationale: Adapter execute converts every underlying failure into a FAILED AgentResult with sanitized message |
-| `mahavishnu/adapters/ai/pydantic_ai_adapter.py` | 776 | Refactor | narrow: catch the typed errors of agent.run, datetime.now(UTC) - start_time.total_seconds; propagate the rest | fn=`execute_agent`; handler=log+return; rationale: Adapter execute_agent converts every underlying failure into a FAILED AgentResult |
-| `mahavishnu/adapters/ai/pydantic_ai_adapter.py` | 897 | Refactor | narrow: catch the typed errors of asyncio.timeout, server.close; propagate the rest | fn=`_cleanup_mcp_servers`; handler=log+log; rationale: Adapter cleanup_mcp_servers keeps going when a single server close fails |
-| `mahavishnu/adapters/ai/pydantic_ai_adapter.py` | 933 | Refactor | narrow: catch the typed errors of MCPToolset, StdioTransport; propagate the rest | fn=`_initialize_mcp_servers`; handler=log+log; rationale: Adapter MCP init keeps going when one server fails — record failure and continue |
-| `mahavishnu/adapters/ai/pydantic_ai_adapter.py` | 1062 | Refactor | narrow: catch the typed errors of Agent, model_config.to_model_string; propagate the rest | fn=`_execute_with_fallback`; handler=assign+log+if; rationale: Adapter fallback loop catches every per-model failure and continues to the next model |
 | `mahavishnu/adapters/pgvector_adapter.py` | 212 | Keep | health_probe | fn=`health`; handler=log+return; rationale: pgvector health probe soft-fails to False on any DB connect/auth error |
 | `mahavishnu/agents/mahavishnu_agent.py` | 346 | Refactor | narrow: catch the typed errors of get_pool_manager, pool_mgr.list_pools; propagate the rest | fn=`get_pool_status`; handler=log+return; rationale: Agent tool entry point translates any pool-status failure into a typed PoolStatusResult |
 | `mahavishnu/agents/mahavishnu_agent.py` | 384 | Refactor | narrow: catch the typed errors of TaskType, RoutingStrategy; propagate the rest | fn=`get_routing_info`; handler=log+return; rationale: Agent tool entry point translates any routing-info failure into a typed RoutingInfoResult |
@@ -150,7 +145,6 @@ it is quoted in the Notes column.
 | `mahavishnu/core/deployment_manager.py` | 306 | Refactor | narrow: catch the typed errors of self.\_deploy_to_inactive, DeploymentResult; propagate the rest | fn=`deploy`; handler=log+return; rationale: Deployment manager wraps any failure in a FAILED result rather than propagating |
 | `mahavishnu/core/deployment_manager.py` | 366 | Refactor | narrow: catch the typed errors of self.\_switch_traffic, DeploymentResult; propagate the rest | fn=`rollback`; handler=log+return; rationale: Rollback manager wraps any failure in a FAILED result rather than propagating |
 | `mahavishnu/core/ecosystem_status.py` | 797 | Keep | health_probe | fn=`_probe_service`; handler=log+return; rationale: health probe over HTTP may fail any library error; report the failure |
-| `mahavishnu/core/embeddings_oneiric.py` | 218 | Refactor | narrow: catch the typed errors of merged.update, cls.\_read_yaml_section; propagate the rest | fn=`load`; handler=log; rationale: Layered config loader skips missing/unreadable YAML files and falls through to the next layer |
 | `mahavishnu/core/eval/engine.py` | 380 | Refactor | narrow: catch the typed errors of self.\_model_backend.complete; propagate the rest | fn=`_run_one_case`; handler=log+log+assign+expr+return; rationale: the backend may raise anything Same discipline as the run-failure path: the exception's text is untrusted, so the failure is *classified* rather than attached. `logger.exception` would attach the raw message and the raw traceback to the log record; the operator still gets the detail, redacted, at debug level. |
 | `mahavishnu/core/eval/engine.py` | 429 | Refactor | narrow: catch the typed errors of scorer.score; propagate the rest | fn=`_score_case`; handler=log+log+assign+continue; rationale: a scorer may raise anything Same discipline as the run-failure path: classify the failure, and redact the message before it is persisted. |
 | `mahavishnu/core/eval/engine.py` | 538 | Refactor | narrow: catch the typed errors of self.\_storage.finish_run, datetime.now; propagate the rest | fn=`_mark_run_failed`; handler=log+log; rationale: the store may raise anything |
@@ -208,18 +202,7 @@ it is quoted in the Notes column.
 | `mahavishnu/core/rate_limit_tools.py` | 113 | Refactor | narrow: catch the typed errors of key_func; propagate the rest | fn=`wrapper`; handler=log+assign; rationale: Rate-limit key extraction logs any callback error and falls back to default key |
 | `mahavishnu/core/repository_surface.py` | 200 | Refactor | narrow: catch the typed errors of asyncio.get_running_loop, concurrent.futures.ThreadPoolExecutor; propagate the rest | fn=`check_user_repo_permission`; handler=return; rationale: RBAC fail-open: deny-by-default would be a stronger posture, but compatibility wins here |
 | `mahavishnu/core/repository_surface.py` | 254 | Keep | health_probe | fn=`is_healthy`; handler=return; rationale: health probe — exception in any adapter means degraded, not fatal |
-| `mahavishnu/core/resilience.py` | 610 | Refactor | narrow: catch the typed errors of operation, time.time; propagate the rest | fn=`execute_with_resilience`; handler=assign+assign+expr+assign+return; rationale: resilience retry path — broad catch classifies any error and feeds retry decision |
-| `mahavishnu/core/resilience.py` | 744 | Refactor | narrow: catch the typed errors of random.uniform, asyncio.sleep; propagate the rest | fn=`_retry_operation`; handler=assign+log+expr; rationale: resilience retry path — broad catch captures the last failure for retry decision |
-| `mahavishnu/core/resilience.py` | 796 | Refactor | narrow: catch the typed errors of fallback_function, self.\_log_recovery_action; propagate the rest | fn=`_execute_fallback`; handler=log+expr+return; rationale: resilience fallback path — broad catch logs fallback failure and continues |
-| `mahavishnu/core/resilience.py` | 988 | Refactor | narrow: catch the typed errors of self.app.workflow_state_manager.list_workflows, workflow.get; propagate the rest | fn=`monitor_and_heal_workflows`; handler=log; rationale: resilience sweeper — broad catch keeps the monitoring loop alive |
-| `mahavishnu/core/resilience.py` | 1051 | Refactor | narrow: catch the typed errors of workflow_state.get, original_task.get; propagate the rest | fn=`_heal_workflow`; handler=log+return; rationale: resilience sweeper — broad catch logs heal failure and returns False so other workflows still process |
-| `mahavishnu/core/resilience.py` | 1093 | Refactor | narrow: catch the typed errors of self.app.workflow_state_manager.list_workflows, datetime.now; propagate the rest | fn=`_check_stuck_workflows`; handler=log; rationale: resilience sweeper — broad catch keeps stuck-workflow scan alive across individual failures |
-| `mahavishnu/core/resilience.py` | 1164 | Keep | background_task | fn=`monitoring_loop`; handler=log+try; rationale: resilience sweeper — broad catch keeps the long-running monitoring loop alive across transient errors |
-| `mahavishnu/core/resilient_embeddings.py` | 291 | Refactor | narrow: catch the typed errors of self.\_get_client, client.call_tool; propagate the rest | fn=`_try_akosha`; handler=log+log+return; rationale: Embedding tier records circuit-breaker failure and falls through to next tier on any error |
-| `mahavishnu/core/resilient_embeddings.py` | 315 | Refactor | narrow: catch the typed errors of self.\_embedding_service.embed, self.\_validate_dimension; propagate the rest | fn=`_try_local_service`; handler=log+return; rationale: Local embedding tier logs and falls through to next tier on any error |
-| `mahavishnu/core/resilient_embeddings.py` | 336 | Refactor | narrow: catch the typed errors of self.\_embedding_cache.get, self.\_validate_dimension; propagate the rest | fn=`_try_cache`; handler=log+return; rationale: Cache tier logs and falls through to next tier on any error |
-| `mahavishnu/core/resilient_embeddings.py` | 451 | Refactor | narrow: catch the typed errors of self.\_embedding_service.embed; propagate the rest | fn=`_generate_uncached`; handler=log; rationale: Batch embedding logs and continues with per-item fallback on any error |
-| `mahavishnu/core/resilient_embeddings.py` | 570 | Refactor | narrow: catch the typed errors of self.\_get_client, client.call_tool; propagate the rest | fn=`_try_batch_akosha`; handler=log+log+return; rationale: Akosha batch embedding records circuit-breaker failure and falls through to next tier on any error |
+| `mahavishnu/core/resilience.py` | 1187 | Keep | background_task | fn=`monitoring_loop`; handler=log+try; rationale: resilience sweeper — broad catch keeps the long-running monitoring loop alive across transient errors |
 | `mahavishnu/core/routing_alerts.py` | 183 | Refactor | narrow: catch the typed errors of aiohttp.ClientSession, session.post; propagate the rest | fn=`send_alert`; handler=log; rationale: no in-tree rationale |
 | `mahavishnu/core/routing_alerts.py` | 429 | Keep | background_task | fn=`_evaluation_loop`; handler=log; rationale: no in-tree rationale |
 | `mahavishnu/core/routing_metrics_persistence.py` | 624 | Keep | health_probe | fn=`health_check`; handler=return; rationale: health check — broad catch to report any error as unhealthy |
@@ -417,11 +400,8 @@ it is quoted in the Notes column.
 | `mahavishnu/tui/monitor_app.py` | 55 | Keep | tui_handler | fn=`get_workers`; handler=return; rationale: no in-tree rationale |
 | `mahavishnu/tui/monitor_app.py` | 117 | Keep | tui_handler | fn=`action_refresh`; handler=log; rationale: TUI refresh — broad catch to log skip and continue with stale data so the dashboard never crashes |
 | `mahavishnu/websocket/server.py` | 543 | Refactor | keep the broad catch: documented behavior, no narrow exception set derivable from this body | fn=`_get_pool_status`; handler=log+return; rationale: health_probe: pool status query returns structured error envelope |
-| `mahavishnu/workers/acp_backend.py` | 528 | Refactor | narrow: catch the typed errors of http.stream, ready.set; propagate the rest | fn=`_read_stream`; handler=log+expr; rationale: the reader must not die silently The inbox is told the connection is gone, so a pending reply fails fast instead of waiting out its timeout. |
 | `mahavishnu/workers/base.py` | 237 | Keep | health_probe | fn=`health_check`; handler=return; rationale: health check soft-fails to unhealthy with the raw error message |
-| `mahavishnu/workers/manager.py` | 676 | Keep | background_task | fn=`execute_task`; handler=log+assign+log+log+return; rationale: Background task — worker execution converts every failure into a FAILED WorkerResult with metrics update |
-| `mahavishnu/workers/manager.py` | 763 | Keep | background_task | fn=`monitor_workers`; handler=log+assign; rationale: Background task — monitor loop must keep going when a single worker probe fails |
-| `mahavishnu/workers/manager.py` | 805 | Keep | background_task | fn=`collect_results`; handler=log+assign; rationale: Background task — result collector keeps going when a single worker fetch fails |
-| `mahavishnu/workers/manager.py` | 830 | Refactor | narrow: catch the typed errors of worker.stop; propagate the rest | fn=`close_worker`; handler=log; rationale: Background task — close failures must not break the calling cleanup path |
-| `mahavishnu/workers/manager.py` | 861 | Keep | background_task | fn=`list_workers`; handler=log; rationale: Background task — list snapshot keeps going when a single worker status probe fails |
-| `mahavishnu/workflows/progress.py` | 213 | Refactor | narrow: catch the typed errors of \_persister; propagate the rest | fn=`record_progress_snapshot`; handler=log; rationale: substrate is observational, not blocking |
+| `mahavishnu/workers/manager.py` | 681 | Keep | background_task | fn=`execute_task`; handler=log+assign+log+log+return; rationale: Background task — worker execution converts every failure into a FAILED WorkerResult with metrics update |
+| `mahavishnu/workers/manager.py` | 768 | Keep | background_task | fn=`monitor_workers`; handler=log+assign; rationale: Background task — monitor loop must keep going when a single worker probe fails |
+| `mahavishnu/workers/manager.py` | 810 | Keep | background_task | fn=`collect_results`; handler=log+assign; rationale: Background task — result collector keeps going when a single worker fetch fails |
+| `mahavishnu/workers/manager.py` | 866 | Keep | background_task | fn=`list_workers`; handler=log; rationale: Background task — list snapshot keeps going when a single worker status probe fails |

@@ -190,6 +190,22 @@ class AcpAgentError(MahavishnuError):
         )
 
 
+#: HTTP failures shared by the SSE stream boundary: transport errors and
+#: malformed URLs (``InvalidURL`` is not an ``HTTPError`` subclass).
+_HTTPX_ERRORS: tuple[type[Exception], ...] = (httpx.HTTPError, httpx.InvalidURL)
+
+#: Failures the SSE reader handles: transport/stream errors, a closed HTTP
+#: client, and a frame the agent sent that is not valid JSON. Anything else is
+#: a programming error and propagates out of the reader task.
+_STREAM_ERRORS: tuple[type[Exception], ...] = (
+    AcpAgentError,
+    *_HTTPX_ERRORS,
+    OSError,
+    RuntimeError,
+    ValueError,
+)
+
+
 def _free_port(host: str = DEFAULT_ACP_HOST) -> int:
     """Return a currently free TCP port on *host*.
 
@@ -525,7 +541,7 @@ class AcpAgentClient:
                     await self._inbox.put(message)
         except asyncio.CancelledError:
             raise
-        except Exception as exc:  # noqa: BLE001 -- the reader must not die silently
+        except _STREAM_ERRORS as exc:  # stream ended — tell the inbox
             # The inbox is told the connection is gone, so a pending
             # reply fails fast instead of waiting out its timeout.
             failure.append(exc)

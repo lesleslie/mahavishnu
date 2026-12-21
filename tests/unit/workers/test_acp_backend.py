@@ -347,6 +347,72 @@ class TestTheAcpClient:
             for entry in agent.requests
         )
 
+    async def test_read_stream_records_transport_error(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A transport failure is recorded and the inbox told the stream ended."""
+        from mahavishnu.workers import acp_backend as acp_mod
+
+        async def _failing_messages(response: Any):
+            raise httpx.ReadError("connection reset")
+            yield  # pragma: no cover
+
+        monkeypatch.setattr(acp_mod, "_iter_sse_messages", _failing_messages)
+        agent = _FakeAcpAgent()
+        client = AcpAgentClient("http://agent.invalid", transport=agent.transport())
+        client._http = httpx.AsyncClient(transport=agent.transport())
+        ready = asyncio.Event()
+        failure: list[BaseException] = []
+        try:
+            await client._read_stream(
+                {
+                    "Accept": "text/event-stream",
+                    CONNECTION_ID_HEADER: _CONNECTION_ID,
+                },
+                None,
+                ready,
+                failure,
+            )
+        finally:
+            await client.close()
+        assert ready.is_set()
+        assert len(failure) == 1
+        assert isinstance(failure[0], httpx.ReadError)
+        assert client._inbox.get_nowait() is None
+
+    async def test_read_stream_propagates_unexpected_error(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A programming error in stream decoding propagates out of the reader."""
+        from mahavishnu.workers import acp_backend as acp_mod
+
+        async def _buggy_messages(response: Any):
+            raise ZeroDivisionError("bug")
+            yield  # pragma: no cover
+
+        monkeypatch.setattr(acp_mod, "_iter_sse_messages", _buggy_messages)
+        agent = _FakeAcpAgent()
+        client = AcpAgentClient("http://agent.invalid", transport=agent.transport())
+        client._http = httpx.AsyncClient(transport=agent.transport())
+        ready = asyncio.Event()
+        failure: list[BaseException] = []
+        try:
+            with pytest.raises(ZeroDivisionError):
+                await client._read_stream(
+                    {
+                        "Accept": "text/event-stream",
+                        CONNECTION_ID_HEADER: _CONNECTION_ID,
+                    },
+                    None,
+                    ready,
+                    failure,
+                )
+        finally:
+            await client.close()
+        assert ready.is_set()
+        assert failure == []
+        assert client._inbox.empty()
+
     async def test_refuses_to_send_the_bearer_off_this_machine(self) -> None:
         # The bearer is the operator's credential. An endpoint that is
         # not loopback would take it off the machine.

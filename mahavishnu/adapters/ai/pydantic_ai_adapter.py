@@ -16,6 +16,7 @@ import logging
 import re
 from typing import Any, TypeVar, cast
 
+import httpx2 as httpx
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 try:
@@ -54,6 +55,47 @@ logger = logging.getLogger(__name__)
 MAX_AGENTS = 100
 MAX_PROMPT_LENGTH = 100000
 MCP_SHUTDOWN_TIMEOUT = 10
+
+# HTTP failures shared by every httpx-backed boundary: transport errors and
+# malformed URLs (``InvalidURL`` is not an ``HTTPError`` subclass).
+_HTTPX_ERRORS: tuple[type[Exception], ...] = (httpx.HTTPError, httpx.InvalidURL)
+
+# Failures an adapter execution or MCP server lifecycle step converts into a
+# FAILED result or a logged skip: core errors, HTTP/URL/socket failures
+# (``TimeoutError`` is an ``OSError``), pydantic-ai's run errors
+# (``AgentRunError``/``UserError`` derive from ``RuntimeError``), malformed
+# payloads, lazy provider imports, and the ``ExceptionGroup`` anyio raises
+# when an MCP task group fails.
+_ADAPTER_ERRORS: tuple[type[Exception], ...] = (
+    MahavishnuError,
+    *_HTTPX_ERRORS,
+    OSError,
+    RuntimeError,
+    ValueError,
+    TypeError,
+    LookupError,
+    AttributeError,
+    ImportError,
+    ExceptionGroup,
+)
+
+# Failures while closing one MCP server: transport/teardown errors and the
+# anyio task group's ``ExceptionGroup``.
+_MCP_CLOSE_ERRORS: tuple[type[Exception], ...] = (
+    *_HTTPX_ERRORS,
+    OSError,
+    RuntimeError,
+    ValueError,
+    ExceptionGroup,
+)
+
+# Failures while constructing one MCP toolset from its transport config.
+_MCP_INIT_ERRORS: tuple[type[Exception], ...] = (
+    OSError,
+    RuntimeError,
+    ValueError,
+    TypeError,
+)
 
 
 class AgentStatus(StrEnum):
@@ -560,7 +602,7 @@ class PydanticAIAdapter[OutputT: BaseModel](OrchestratorAdapter):
 
             except PydanticAIAdapterError:
                 raise
-            except Exception as e:  # Adapter execute converts every underlying failure into a FAILED AgentResult with sanitized message  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+            except _ADAPTER_ERRORS as e:  # return a FAILED result
                 logger.error(
                     "Agent execution failed: %s", self._sanitize_error_message(e)
                 )
@@ -773,7 +815,7 @@ class PydanticAIAdapter[OutputT: BaseModel](OrchestratorAdapter):
                     tokens_used=getattr(result, "usage", {}).get("total_tokens"),
                 )
 
-            except Exception as e:  # Adapter execute_agent converts every underlying failure into a FAILED AgentResult  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+            except _ADAPTER_ERRORS as e:  # return a FAILED result
                 logger.error(
                     "Agent execution failed: %s", self._sanitize_error_message(e)
                 )
@@ -894,7 +936,7 @@ class PydanticAIAdapter[OutputT: BaseModel](OrchestratorAdapter):
             except TimeoutError:
                 logger.error("MCP server %s cleanup timed out", name)
                 failed_servers.append(name)
-            except Exception as e:  # Adapter cleanup_mcp_servers keeps going when a single server close fails  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+            except _MCP_CLOSE_ERRORS as e:  # keep closing the rest
                 logger.warning("Error closing MCP server %s: %s", name, e)
                 failed_servers.append(name)
 
@@ -930,7 +972,7 @@ class PydanticAIAdapter[OutputT: BaseModel](OrchestratorAdapter):
                 self._mcp_servers[tool_config.name] = server
                 logger.info("Initialized MCP server: %s", tool_config.name)
 
-            except Exception as e:  # Adapter MCP init keeps going when one server fails — record failure and continue  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+            except _MCP_INIT_ERRORS as e:  # record failure, continue
                 logger.warning(
                     "Failed to initialize MCP server %s: %s",
                     tool_config.name,
@@ -1059,7 +1101,7 @@ class PydanticAIAdapter[OutputT: BaseModel](OrchestratorAdapter):
                     ),
                 )
 
-            except Exception as e:  # Adapter fallback loop catches every per-model failure and continues to the next model  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+            except _ADAPTER_ERRORS as e:  # try the next fallback model
                 last_error = e
                 logger.warning(
                     "Model %s failed: %s",
