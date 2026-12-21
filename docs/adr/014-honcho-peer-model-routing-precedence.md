@@ -187,4 +187,4 @@ own code and agent documentation: `merge-review` (the merge reviewer
 provisions it) and `claude-pool` (the pool the specialist agent
 documents for an affinity dispatch).
 
-Plan: `docs/plans/2026-11-16-narrow-the-affinity-policy.md`.
+Plan: `docs/plans/.archive/2026-11-16-narrow-the-affinity-policy.md`.

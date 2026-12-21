@@ -21,7 +21,7 @@ failures:
 
 See:
 - ``docs/followups/2026-10-09-spawn-cli-stale-worker-allowlist.md``
-- ``docs/plans/2026-11-16-pool-affinity-and-worker-type-allowlist.md``
+- ``docs/plans/.archive/2026-11-16-pool-affinity-and-worker-type-allowlist.md``
 """
 
 from __future__ import annotations

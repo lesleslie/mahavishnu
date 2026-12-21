@@ -479,6 +479,27 @@ requirements:
   - id: REQ-DOCDRIFT-013
     title: "No live plan carries Bifrost work the gateway's retirement made moot"
     origin_plan: docs/plans/.archive/2026-11-29-doc-contradiction-remediation.md
+  - id: REQ-POLICY-001
+    title: "The operator's policy gates pinning, not server-chosen routing"
+    origin_plan: docs/plans/.archive/2026-11-16-narrow-the-affinity-policy.md
+  - id: REQ-POLICY-002
+    title: "Both sides of the authorization test speak in canonical pool ids"
+    origin_plan: docs/plans/.archive/2026-11-16-narrow-the-affinity-policy.md
+  - id: REQ-POLICY-003
+    title: "The shipped policy names the deployment's pinnable pools"
+    origin_plan: docs/plans/.archive/2026-11-16-narrow-the-affinity-policy.md
+  - id: REQ-AFFINITY-001
+    title: "pool_affinity honours a server-side, operator-configured allowlist"
+    origin_plan: docs/plans/.archive/2026-11-16-pool-affinity-and-worker-type-allowlist.md
+  - id: REQ-AFFINITY-002
+    title: "The affinity allowlist is never keyed on a wire-supplied value"
+    origin_plan: docs/plans/.archive/2026-11-16-pool-affinity-and-worker-type-allowlist.md
+  - id: REQ-WORKERTYPE-001
+    title: "The CLI and the MCP spawn tool accept the same pool-capable worker types"
+    origin_plan: docs/plans/.archive/2026-11-16-pool-affinity-and-worker-type-allowlist.md
+  - id: REQ-WORKERTYPE-002
+    title: "The pool-capable worker-type set is derived from the worker registry"
+    origin_plan: docs/plans/.archive/2026-11-16-pool-affinity-and-worker-type-allowlist.md
 ---
 
 # Archived requirements registry — declarations carried forward from retired plans

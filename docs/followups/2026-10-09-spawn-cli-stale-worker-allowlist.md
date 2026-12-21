@@ -31,7 +31,7 @@ now enriches the error envelope with the current `PATH` and a
 `tests/unit/workers/test_manager_validate_tool.py` (130 LOC).
 
 **Correction 2026-11-16** — the premise of item 1 was wrong, and the fix
-was reverted in `docs/plans/2026-11-16-pool-affinity-and-worker-type-allowlist.md`.
+was reverted in `docs/plans/.archive/2026-11-16-pool-affinity-and-worker-type-allowlist.md`.
 
 The 2026-09-24 decision retired the *isolated* backends —
 `apple_container` and `e2b_sandbox`, whose modules were deleted — and

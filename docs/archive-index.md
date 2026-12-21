@@ -35,11 +35,11 @@ changing what git stores.
 
 ## What is here
 
-- **466** archived documents across **7** archive
+- **468** archived documents across **7** archive
   directories.
-- **307** of them are archived **plans**, which are the
+- **309** of them are archived **plans**, which are the
   documents the archive policy governs (`docs/plans/.archive/`).
-- **332** carry a closed status (`shipped`, `complete` or
+- **334** carry a closed status (`shipped`, `complete` or
   `superseded`) — their work is finished, and they are the documents
   worth re-assessing when a feature is revived.
 - **64** carry no `date` in their frontmatter.
@@ -68,11 +68,11 @@ not prescribe what to do about any individual document.
 scan scope is the live stores, and `.archive/` is skipped — so the
 numbers below come from this generator's own pass over the archive.
 
-Scope: the 307 archived plans in `docs/plans/.archive/`.
+Scope: the 309 archived plans in `docs/plans/.archive/`.
 
 | Condition | Count |
 |---|---|
-| Archived with `status: shipped` | 276 |
+| Archived with `status: shipped` | 278 |
 | Archived with a different status | 31 |
 | ...of which `draft` | 23 |
 | Archived with no `status` field | 0 |
@@ -374,6 +374,8 @@ where the current truth lives.
 | 2026-11-14 | shipped | implementation | plan | ty-only-migration | Migrate the fleet from mypy-syntax suppressions to ty — `plans/.archive/2026-11-14-ty-only-migration.md` |
 | 2026-11-15 | shipped | implementation | plan | mcp-dispatch-liveness | Report pool dispatch liveness so long calls survive the client idle timeout — `plans/.archive/2026-11-15-pool-dispatch-progress-heartbeat.md` |
 | 2026-11-15 | shipped | implementation | plan | quality-gate-complexity | Bring 27 functions under the pyscn cyclomatic ceiling of 15 — `plans/.archive/2026-11-15-pyscn-complexity-ceiling-15.md` |
+| 2026-11-16 | shipped | implementation | plan | pool-routing-affinity | Narrow the shipped affinity policy to the deployment's pinnable pools — `plans/.archive/2026-11-16-narrow-the-affinity-policy.md` |
+| 2026-11-16 | shipped | implementation | plan | pool-routing-affinity | Make pool affinity reachable and the worker-type allowlist agree with the registry — `plans/.archive/2026-11-16-pool-affinity-and-worker-type-allowlist.md` |
 | 2026-11-21 | shipped | implementation | plan | fleet-session-status | Fleet SessionStart Status Banners — Implementation Plan — `plans/.archive/2026-11-21-fleet-session-start-status-banners.md` |
 | 2026-11-21 | shipped | implementation | plan | worktree-prune | Prune sweep recognises squash-merged branches and every worktree git knows about — `plans/.archive/2026-11-21-prune-squash-merged-detection.md` |
 | 2026-11-21 | shipped | canonical | plan | redis-stream-consumer-groups | Task-orphan sweeper group hygiene — reclaim, prune, honest health — `plans/.archive/2026-11-21-task-orphan-sweeper-group-hygiene.md` |
