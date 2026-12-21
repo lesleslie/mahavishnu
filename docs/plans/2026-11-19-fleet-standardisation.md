@@ -1033,14 +1033,14 @@ sometimes engages — it is what the running server uses.
 - **Fulfils**: `REQ-FLEETSTD-006`, `REQ-FLEETSTD-007`,
   `REQ-FLEETSTD-008`.
 
-- [ ] **Adopt the shared embedding client** and delete the local
+- [x] **Adopt the shared embedding client** and delete the local
   `EmbeddingService` subclass in favour of Oneiric's — the August
   design's Phase 4 ("Simplify mahavishnu"), never done. Mahavishnu
   currently subclasses Oneiric's service but builds
   `_OneiricEmbeddingSettings()` from library defaults, so it never
   sees the fleet's settings either.
 
-- [ ] **Delete the dead config.** `EmbeddingConfig.provider` and
+- [x] **Delete the dead config.** `EmbeddingConfig.provider` and
   `.model` (`mahavishnu/core/embeddings_oneiric.py:48-57`) have no
   effect: `EmbeddingService(provider=...)` at `:232` is
   *accepted-and-ignored* (`:149-158` — *"retained for API
@@ -1049,7 +1049,7 @@ sometimes engages — it is what the running server uses.
   nothing. The `backend == "openai"` branch at `embeddings.py:218-221`
   is unreachable. This is `REQ-DEAD-001` again, in the same file.
 
-- [ ] **Remove the FastEmbed traces the dead-config work does not
+- [x] **Remove the FastEmbed traces the dead-config work does not
   reach.** FastEmbed survives in two places that are not the dead
   config:
   \- `mahavishnu/ingesters/otel_ingester.py` carries its **own**
@@ -1069,7 +1069,7 @@ sometimes engages — it is what the running server uses.
   in the same edit as the subclass removal; the OTel leg, the CLI
   strings and the two settings go with it.
 
-- [ ] **The committed `embeddings:` YAML block is unreachable.**
+- [x] **The committed `embeddings:` YAML block is unreachable.**
   `settings/mahavishnu.yaml:413` nests it under `embeddings:`, but
   `EmbeddingConfig` has no such sub-model and pydantic's
   `extra="ignore"` drops the nested dict — it only reads **top-level**
@@ -1080,14 +1080,14 @@ sometimes engages — it is what the running server uses.
   replacing rather than merging (`:173`) and its CWD-relative paths
   (`:168-171`).
 
-- [ ] **Remove the mock tier from `ResilientEmbeddingClient`.**
+- [x] **Remove the mock tier from `ResilientEmbeddingClient`.**
   `mahavishnu/core/resilient_embeddings.py:26-27` documents Tier 4 as
   *"Mock Embedding (last resort) — Non-semantic but functional"* and
   implements it at `:236-246`. It is live, via
   `mahavishnu/pools/memory_aggregator.py:66`. This is the clearest
   single violation of the fleet rule.
 
-- [ ] **Fix the ecosystem dimension constant.**
+- [x] **Fix the ecosystem dimension constant.**
   `mahavishnu/core/resilient_embeddings.py:53`
   `STANDARD_EMBEDDING_DIMENSION = 384` → 1024, and
   `_validate_dimension` (`:206-222`) must *reject* a mismatch rather
@@ -1096,7 +1096,7 @@ sometimes engages — it is what the running server uses.
   (`:227-252`) — so a width change becomes **100% mock embeddings
   with one `logger.warning` per call**, and no error anywhere.
 
-- [ ] **Carry the width in the embedding cache key.**
+- [x] **Carry the width in the embedding cache key.**
   `core/embedding_cache.py:190` declares `model_version: str = "1.0.0"`
   and the cache key is `f"{model_version}:{text_hash}"` (`:347`) —
   it carries **no width and no space id**. A width change without
@@ -1104,7 +1104,7 @@ sometimes engages — it is what the running server uses.
   cache. The key must include the space id, not a hand-bumped
   version string.
 
-- [ ] **Raise `EmbeddingCreate`'s width bounds.**
+- [x] **Raise `EmbeddingCreate`'s width bounds.**
   `core/repositories/embeddings.py:78-83` caps `embedding_dim` at
   `le=1024` and `embedding` at `max_length=1024`, while the column it
   writes to is `vector(384)`
@@ -1116,7 +1116,7 @@ sometimes engages — it is what the running server uses.
   Two write paths, two different gates, one table: both must go
   through the contract.
 
-- [ ] **Delete the committed `bifrost:` block.** *(2026-11-29: the "or make
+- [x] **Delete the committed `bifrost:` block.** *(2026-11-29: the "or make
   it live" half is decided — the block is deleted, not revived. `bifrost` is
   not a `MahavishnuSettings` field and the gateway is retired, so there is
   nothing to make live.)*
@@ -1127,7 +1127,7 @@ sometimes engages — it is what the running server uses.
   an env prefix that reads **env vars only**, never YAML. Same for
   `settings/local.yaml:86`.
 
-- [ ] **Make the pgvector fork a true subclass of Oneiric's.** It is a
+- [x] **Make the pgvector fork a true subclass of Oneiric's.** It is a
   standalone 715-line class with zero `oneiric` imports
   (`mahavishnu/adapters/pgvector_adapter.py:143`), despite its own
   docstring at `:3`. Oneiric's adapter has **no HNSW**, no GIN index
@@ -1148,7 +1148,7 @@ sometimes engages — it is what the running server uses.
   connection inside one explicit transaction. The configured value has
   **never** reached a query before this.
 
-- [ ] **Add a real-Postgres integration test for that path.** The
+- [x] **Add a real-Postgres integration test for that path.** The
   `AsyncMock` harness structurally cannot catch a SQL syntax error —
   which is why the bug survived. *(Still open 2026-12-20: the repo has
   no real-Postgres integration-test pattern or skip convention; the
@@ -1224,6 +1224,19 @@ sometimes engages — it is what the running server uses.
   its export/tests; deleted `core/vector_search.py` (+ its tests and
   orphan-baseline entry); deleted the 0-byte script and repointed the
   three observability docs and example to first-use schema creation.
+
+- **Progress 2026-12-21:** the 11 embedding-chain bullets above landed on
+  mahavishnu main across four reviewed slices: `fe71032f0` (shared client
+  wired to fleet settings and width enforcement, dead embedding config,
+  FastEmbed traces, YAML layering; bifrost block verified gone),
+  `41186c41e` (mock tier removed, 1024 constant, width mismatch raises),
+  `5d89c9c60` (embedding-space cache key, EmbeddingCreate bounds + new
+  `vector(1024)` migration, hybrid_search width validation), `1aaafd7cb`
+  (pgvector adapter is a true Oneiric subclass + real-Postgres ef_search
+  test). Still open: re-embed the live pgvector table (the widening
+  migration clears the 384-dim rows). Follow-ups: `document_embeddings`
+  metadata column drift, CACHE_POLICY.md cache-key wording, benchmark
+  scripts needing the new error contract, stale 384-width cache TTL.
 
 ### 3.4 Akosha
 
