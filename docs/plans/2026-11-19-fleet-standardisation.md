@@ -1193,15 +1193,19 @@ sometimes engages — it is what the running server uses.
   a plain connection); `"disable"`/`"require"` unchanged. Tests cover all
   three modes and the pool-connect kwarg.
 
-- [ ] **Re-embed the live pgvector table.** In the `mahavishnu` database,
+- [x] **Re-embed the live pgvector table.** In the `mahavishnu` database,
   `public.vectors_otel_traces` holds **7 rows, all 384-dim**, with the
   fork's exact schema and its HNSW (`m=16, ef_construction=64`) and GIN
   indexes. The rows carry `task.class` values of
   `CODE_GENERATION`/`REASONING`/`SEARCH` — **never** `mcp_tool_call` —
   and are from a manual run, not a live feed. A 1024 move needs a new
   column or table plus a re-embed; the rows cannot be reused.
-  *(Blocked 2026-12-21 on a 1024-dim embedding provider — see
-  the Progress note below.)*
+  *(Done 2026-12-21: all 7 rows re-embedded from `metadata.content` with
+  `text-embedding-3-large` at 1024 dims and
+  `public.vectors_otel_traces.embedding` migrated to `vector(1024)` with
+  its HNSW and GIN metadata indexes verified; live
+  `search.document_embeddings` also migrated via V202612210001 +
+  V202612210002.)*
 
 - [x] **Promote `transcript_path` and `prompt_id` to the top level of the
   hook payload.** *(Done 2026-12-20, mahavishnu `86da55807`:)*
@@ -1239,12 +1243,17 @@ sometimes engages — it is what the running server uses.
   metadata column migration), `837310446` (FastEmbed stale docs),
   `991659881` (benchmark scripts on the no-mock 1024 contract),
   `3e18a4198` (observability docs/alerting rules/CACHE_POLICY space-id
-  key), `3eacd69a2` (hook-bridge feed cross-process persistence). Still open:
-  re-embed the live pgvector table (blocked 2026-12-21 — no 1024-dim
-  provider reachable: Akosha MCP returns 384-dim vectors, no OpenAI
-  credential is configured, and the resilient client calls Akosha's tool
-  as `generate_embedding` while the server registers
-  `akosha_generate_embedding`).
+  key), `3eacd69a2` (hook-bridge feed cross-process persistence).
+  Issue-resolution fixes 2026-12-21: `6c765f51d` + `2ae2a0485` (Akosha MCP
+  registered tool names, `CallToolResult` unwrapping, cancellation
+  handling, and shared `mcp_result` helper across all Akosha call sites),
+  `bd20172bc` (asyncpg JSONB codec on the shared `Database` pools),
+  `a9ed2d227` (`CallToolResult` unwrap in embedding callers). Live DB:
+  `search.document_embeddings` widened to `vector(1024)` with `metadata`
+  column applied, and `public.vectors_otel_traces` 7 rows re-embedded and
+  migrated to `vector(1024)`. Remaining follow-ups: Akosha still serves
+  384-dim embeddings until its fleet-width work lands; the skipped live
+  smoke test still uses old Akosha names/args.
 
 ### 3.4 Akosha
 

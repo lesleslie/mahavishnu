@@ -12,7 +12,7 @@ The four core Bodai components. Each repo's `profiles.py` docstring links to thi
 
 | Repo | Env var | Default | Groups |
 |---|---|---|---|
-| `mahavishnu` | `MAHAVISHNU_TOOL_PROFILE` | `FULL` | _register_otel_tools, _register_self_improvement_tools, _register_clone_tools, _register_goal_team_tools, _register_treesitter_tools, _register_pycharm_tools, _register_search_tools, _register_plan_tools, mahavishnu_jot_list, mahavishnu_jot_show, mahavishnu_jot_add, mahavishnu_jot_edit, mahavishnu_jot_done, mahavishnu_jot_reopen, mahavishnu_jot_vitals, mahavishnu_jot_search, mahavishnu_jot_drain, mahavishnu_jot_dispatch, mahavishnu_jot_defer, mahavishnu_jot_delete, mahavishnu_jot_retry, mahavishnu_jot_resurface, _register_bodai_activity_tools, _register_merge_tools |
+| `mahavishnu` | `MAHAVISHNU_TOOL_PROFILE` | `FULL` | \_register_otel_tools, \_register_self_improvement_tools, \_register_clone_tools, \_register_goal_team_tools, \_register_treesitter_tools, \_register_pycharm_tools, \_register_search_tools, \_register_plan_tools, mahavishnu_jot_list, mahavishnu_jot_show, mahavishnu_jot_add, mahavishnu_jot_edit, mahavishnu_jot_done, mahavishnu_jot_reopen, mahavishnu_jot_vitals, mahavishnu_jot_search, mahavishnu_jot_drain, mahavishnu_jot_dispatch, mahavishnu_jot_defer, mahavishnu_jot_delete, mahavishnu_jot_retry, mahavishnu_jot_resurface, \_register_bodai_activity_tools, \_register_merge_tools |
 | `akosha` | `AKOSHA_TOOL_PROFILE` | `FULL` | register_session_buddy_tools, register_pycharm_tools, register_otel_query_tools, register_otel_span_tools, register_fitness_tools, register_eventbridge_tools, register_cross_repo_tools, register_ecosystem_skills |
 | `session-buddy` | `SESSION_BUDDY_TOOL_PROFILE` | `FULL` | 3/16/0 |
 | `crackerjack` | `?` | `FULL` | eventbridge_tools, language_tools, monitoring_tools, otel_tools, progress_tools, proactive_tools, pycharm_tools, semantic_tools |
@@ -49,7 +49,7 @@ Bodai-managed `*-mcp` servers that wire `apply_tool_profile`. These follow the T
 
 ## Tier-C MCP servers (3 repos — NOT wired)
 
-`profiles.py` exists on disk but `apply_tool_profile` wiring is not yet verified. Excluded from the 20-adopter count. Re-run this script after Plan 9 (or the equivalent) wires the missing calls — Tier-C repos move to `Bodai-maintained \`-mcp\`` once `apply_tool_profile` is callable from their `server.py` startup.
+`profiles.py` exists on disk but `apply_tool_profile` wiring is not yet verified. Excluded from the 20-adopter count. Re-run this script after Plan 9 (or the equivalent) wires the missing calls — Tier-C repos move to `Bodai-maintained \`-mcp\``once`apply_tool_profile`is callable from their`server.py\` startup.
 
 | Repo | Status |
 |---|---|
@@ -83,6 +83,5 @@ The Tier-A repos expose the conventional 3-tier model (`MINIMAL` / `STANDARD` / 
 ## How to add a new Bodai-maintained `*-mcp`
 
 1. Wire `_apply_tool_profile` (or `apply_tool_profile` in a sync context) from the new repo's `server.py` startup path.
-2. Move the repo entry from Tier-C to `Bodai-maintained \`-mcp\`` in `REPO_LIST`.
+2. Move the repo entry from Tier-C to `Bodai-maintained \`-mcp\``in`REPO_LIST\`.
 3. Re-run `python scripts/generate_tool_profiles_doc.py`.
-

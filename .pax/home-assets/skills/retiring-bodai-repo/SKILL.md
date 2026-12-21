@@ -55,8 +55,10 @@ Retirement is a fleet-wide scrub plus an archive, not just `git rm`. Work in thi
 
 1. `settings/ecosystem.yaml` (gitignored, per-machine) — delete the `<name>:`
    entry from `repos:`; bump `last_updated`.
+
 2. `settings/registry_metadata.yaml` (tracked) — delete the repo's overlay block
    (provenance/notes/pins).
+
 3. `settings/registry_metadata.local.yaml` (gitignored, per-machine) — add under
    `archived_repos:`:
 
@@ -69,16 +71,20 @@ Retirement is a fleet-wide scrub plus an archive, not just `git rm`. Work in thi
 
    Do not put it in `excluded_repos:` — that section is for non-archived
    exclusions.
+
 4. Regenerate the tracked registry:
    `.venv/bin/python scripts/regen_bodai_registry.py`
    It removes the active row, adds a row to `Deprecated / Archived`, updates the
    counts, and keeps paths relative. Verify with `--check`.
+
 5. If it is an MCP tool-profile adopter: remove the repo from
    `scripts/generate_tool_profiles_doc.py` (`REPO_LIST` and hardcoded counts/
    comments), then regenerate:
    `.venv/bin/python scripts/generate_tool_profiles_doc.py --output-path docs/ecosystem/MCP_TOOL_PROFILES.md`
    That doc is generated — never hand-edit it.
+
 6. Update live docs/trackers that enumerate fleet members:
+
    - `docs/mcp/SERVER_MIGRATION_TRACKER.md` — remove the row and adjust the
      heading count.
    - `scripts/audit_mcp_launchers.py` — remove examples/comments and count refs.
