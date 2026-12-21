@@ -1,7 +1,7 @@
 # Prometheus Alerting Rules for Mahavishnu RAG System
 #
-# These rules monitor the health and performance of the embedding
-# and vector search infrastructure.
+# These rules monitor the health and performance of the embedding,
+# cache, database, and routing infrastructure.
 #
 # Usage:
 #   Copy to Prometheus configuration directory and add to prometheus.yml:
@@ -63,30 +63,6 @@ groups:
         annotations:
           summary: "Cache hit rate below 20%"
           description: "Current hit rate is {{ $value | humanizePercentage }}. Cache may be undersized or traffic pattern changed."
-
-  - name: mahavishnu-vector-search
-    interval: 30s
-    rules:
-      # Vector search latency alerts
-      - alert: VectorSearchSlow
-        expr: histogram_quantile(0.95, rate(vector_search_latency_seconds_bucket[5m])) > 0.1
-        for: 5m
-        labels:
-          severity: warning
-          component: vector_search
-        annotations:
-          summary: "Vector search P95 > 100ms"
-          description: "Vector search is slow. P95 latency is {{ $value | humanizeDuration }}. Check HNSW index configuration."
-
-      - alert: VectorSearchCritical
-        expr: histogram_quantile(0.99, rate(vector_search_latency_seconds_bucket[5m])) > 0.5
-        for: 2m
-        labels:
-          severity: critical
-          component: vector_search
-        annotations:
-          summary: "Vector search P99 > 500ms"
-          description: "Vector search is critically slow. P99 latency is {{ $value | humanizeDuration }}. May need index rebuild."
 
   - name: mahavishnu-database
     interval: 30s

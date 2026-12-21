@@ -1,72 +1,83 @@
 # Native OTel API Reference
 
-Complete API reference for the native OpenTelemetry storage implementation using Akosha HotStore and DuckDB.
+Complete API reference for the native OpenTelemetry ingester in `mahavishnu.ingesters.otel_ingester`. It supports DuckDB (via Akosha/Oneiric HotStore) as the default storage backend and PostgreSQL + pgvector for durable storage.
 
 ______________________________________________________________________
 
 ## Table of Contents
 
+- [Backends](#backends)
 - [OtelIngester](#otelingester)
   - [__init__](#init)
   - [initialize](#initialize)
-  - [ingest_log_file](#ingest_log_file)
   - [ingest_trace](#ingest_trace)
-  - [batch_store](#batch_store)
+  - [ingest_batch](#ingest_batch)
   - [search_traces](#search_traces)
-  - [get_trace](#get_trace)
-  - [get_statistics](#get_statistics)
-  - [health_check](#health_check)
-  - [flush](#flush)
+  - [get_trace_by_id](#get_trace_by_id)
   - [close](#close)
+  - [Context manager](#context-manager)
+- [create_otel_ingester](#create_otel_ingester)
+- [Trace data format](#trace-data-format)
+- [Result shapes](#result-shapes)
+- [MCP tool response shapes](#mcp-tool-response-shapes)
+- [Error handling](#error-handling)
+- [Best practices](#best-practices)
+- [Performance considerations](#performance-considerations)
+
+______________________________________________________________________
+
+## Backends
+
+### Storage backends
+
+| Enum | Value | Implementation | Notes |
+|------|-------|----------------|-------|
+| `StorageType.DUCKDB` | `"duckdb"` (default) | `oneiric.adapters.vector.duckdb_hot_store.DuckdbHotStore` | Local in-memory (`":memory:"`) or file-backed |
+| `StorageType.POSTGRESQL` | `"postgresql"` | `mahavishnu.adapters.pgvector_adapter.PgvectorAdapter` | Requires `pgvector_dsn`; collection defaults to `otel_traces` with cosine distance |
+
+### Embedding backends
+
+| Enum | Value | Behavior |
+|------|-------|----------|
+| `EmbeddingBackend.AKOSHA` | `"akosha"` (default) | Calls Akosha MCP `generate_embedding` / `generate_batch_embeddings` at `akosha_url` (default `http://localhost:8682/mcp`) |
+| `EmbeddingBackend.SENTENCE_TRANSFORMERS` | `"sentence_transformers"` | Optional local `SentenceTransformer` model; requires `sentence-transformers` |
+| `EmbeddingBackend.TEXT_ONLY` | `"text_only"` | Fallback returning zero vectors; semantic search falls back to text-based matching in the HotStore |
+
+During `initialize()`, if the selected backend raises `ImportError`, the ingester tries the remaining backends in preference order and falls back to `text_only`.
 
 ______________________________________________________________________
 
 ## OtelIngester
 
-Main class for ingesting and searching OpenTelemetry traces using Akosha HotStore.
+Main class for ingesting and searching OpenTelemetry traces.
 
 ### Class Definition
 
 ```python
-from mahavishnu.otel import OtelIngester
-
-
-class OtelIngester:
-    """Ingest OTel traces into Akosha HotStore with semantic search.
-
-    This class provides a high-level interface for:
-    - Ingesting OTel trace logs from files
-    - Generating semantic embeddings for traces
-    - Storing traces in DuckDB HotStore
-    - Performing semantic search queries
-    - Retrieving traces by ID
-    - Gathering statistics
-
-    Example:
-        >>> ingester = OtelIngester()
-        >>> await ingester.initialize()
-        >>> await ingester.ingest_log_file("/path/to/session.json")
-        >>> results = await ingester.search_traces("authentication error")
-        >>> await ingester.close()
-    """
+from mahavishnu.ingesters.otel_ingester import OtelIngester
 ```
 
-______________________________________________________________________
+Unlike the earlier `mahavishnu.otel` alias, the current module path is `mahavishnu.ingesters.otel_ingester`.
 
 ### __init__
 
-Initialize the OTel ingester with configuration.
+Initialize the OTel ingester configuration. Storage and embedding resources are created by `initialize()`.
 
 **Signature:**
 
 ```python
 def __init__(
-    database_path: str = ":memory:",
+    hot_store: HotStore | None = None,
     embedding_model: str = "all-MiniLM-L6-v2",
-    embedding_dimension: int = 384,
     cache_size: int = 1000,
-    similarity_threshold: float = 0.75,
-    batch_size: int = 100,
+    preferred_backend: EmbeddingBackend | str | None = None,
+    storage_type: StorageType | str = StorageType.DUCKDB,
+    pgvector_dsn: str | None = None,
+    pgvector_collection: str = "otel_traces",
+    akosha_url: str = "http://localhost:8682/mcp",
+    turboquant_bits: int | None = None,
+    duckdb_path: str = ":memory:",
+    similarity_threshold: float = 0.7,
 ) -> None
 ```
 
@@ -74,48 +85,31 @@ def __init__(
 
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
-| `database_path` | `str` | `":memory:"` | DuckDB database path. Use `":memory:"` for in-memory, or file path for persistence |
-| `embedding_model` | `str` | `"all-MiniLM-L6-v2"` | Name of sentence-transformers model to use for embeddings |
-| `embedding_dimension` | `int` | `384` | Dimension of embedding vectors (must match model) |
-| `cache_size` | `int` | `1000` | Number of embeddings to cache in memory |
-| `similarity_threshold` | `float` | `0.75` | Minimum similarity score for search results (0.0-1.0) |
-| `batch_size` | `int` | `100` | Number of traces to batch for bulk operations |
+| `hot_store` | `HotStore \| None` | `None` | Existing DuckDB HotStore instance; creates its own when `None` |
+| `embedding_model` | `str` | `"all-MiniLM-L6-v2"` | Model name passed to the embedding backend |
+| `cache_size` | `int` | `1000` | Maximum number of embeddings retained in the in-memory cache |
+| `preferred_backend` | `EmbeddingBackend \| str \| None` | `None` | Embedding backend; `None` selects Akosha |
+| `storage_type` | `StorageType \| str` | `StorageType.DUCKDB` | `"duckdb"` or `"postgresql"` |
+| `pgvector_dsn` | `str \| None` | `None` | PostgreSQL DSN, required for `storage_type="postgresql"` |
+| `pgvector_collection` | `str` | `"otel_traces"` | Collection/table name for pgvector |
+| `akosha_url` | `str` | `"http://localhost:8682/mcp"` | Akosha MCP endpoint for centralized embeddings |
+| `turboquant_bits` | `int \| None` | `None` | Enable TurboQuant embedding-cache compression (`3` or `4` bits); `None` disables |
+| `duckdb_path` | `str` | `":memory:"` | DuckDB database path; `":memory:"` or a file path |
+| `similarity_threshold` | `float` | `0.7` | Stored as the default threshold; `search_traces()` uses its own `threshold` parameter (default `0.7`) |
 
 **Raises:**
 
-- `ValueError`: If `embedding_dimension` doesn't match model output
-- `ValueError`: If `similarity_threshold` not in range [0.0, 1.0]
-- `ValueError`: If `cache_size` or `batch_size` \<= 0
+- `ValueError`: If `storage_type` is not `"duckdb"` or `"postgresql"`, or `preferred_backend` is not a valid backend value.
 
-**Example:**
+**Properties:**
 
-```python
-# Default configuration (in-memory)
-ingester = OtelIngester()
-
-# Persistent storage
-ingester = OtelIngester(database_path="/var/lib/mahavishnu/otel.db")
-
-# High-quality embeddings
-ingester = OtelIngester(
-    embedding_model="all-mpnet-base-v2",
-    embedding_dimension=768,
-    similarity_threshold=0.80,
-)
-
-# Custom tuning
-ingester = OtelIngester(
-    cache_size=5000,
-    batch_size=500,
-    similarity_threshold=0.70,
-)
-```
-
-______________________________________________________________________
+- `backend -> EmbeddingBackend`
+- `storage_type -> StorageType`
+- `embedding_dimension -> int`
 
 ### initialize
 
-Initialize the HotStore database and embedding model.
+Initialize the storage backend, embedding backend, and optional TurboQuant compressor.
 
 **Signature:**
 
@@ -123,237 +117,50 @@ Initialize the HotStore database and embedding model.
 async def initialize() -> None
 ```
 
-**Description:**
+**Behavior:**
 
-Creates the DuckDB database schema, initializes the HNSW vector index, and loads the sentence-transformers model. This method must be called before any other operations.
-
-**Raises:**
-
-- `RuntimeError`: If database initialization fails
-- `ConnectionError`: If DuckDB cannot connect to database file
-- `OSError`: If database file path is not writable
-
-**Example:**
-
-```python
-ingester = OtelIngester()
-await ingester.initialize()
-
-# Ready to ingest and search
-```
-
-______________________________________________________________________
-
-### ingest_log_file
-
-Ingest OTel traces from a log file.
-
-**Signature:**
-
-```python
-async def ingest_log_file(
-    file_path: str,
-) -> dict[str, Any]
-```
-
-**Parameters:**
-
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| `file_path` | `str` | Yes | Path to OTel log file (JSON format) |
-
-**Returns:**
-
-```python
-{
-    "status": "success",  # "success" or "error"
-    "file_path": "/path/to/file.json",
-    "traces_ingested": 127,
-    "spans_ingested": 542,
-    "errors": [],  # List of parsing errors (if any)
-    "ingestion_time_seconds": 0.45,
-}
-```
+- DuckDB: creates `DuckdbHotStore(database_path=duckdb_path)` when no `hot_store` was supplied and initializes it.
+- PostgreSQL: requires `pgvector_dsn`; creates a `PgvectorAdapter`, runs `init()`, and creates the collection (`otel_traces` by default) with cosine distance.
+- Loads the embedding model; falls back through available embedding backends if the preferred one is unavailable.
+- Initializes `TurboQuantCompressor(dimension=..., bits=...)` when `turboquant_bits` is set. If `turboquant-pro` is not installed, logs a warning and continues uncompressed.
 
 **Raises:**
 
-- `FileNotFoundError`: If log file doesn't exist
-- `json.JSONDecodeError`: If file is not valid JSON
-- `ValueError`: If file is not in expected OTel format
-
-**Description:**
-
-Parses an OTel log file (JSON format), extracts traces and spans, generates embeddings, and stores them in HotStore. The file should contain OTel trace data in the standard OpenTelemetry JSON format.
-
-**Supported File Formats:**
-
-1. **OTel JSON Export Format:**
-
-```json
-{
-  "resourceSpans": [
-    {
-      "resource": {...},
-      "scopeSpans": [
-        {
-          "scope": {...},
-          "spans": [
-            {
-              "traceId": "abc123...",
-              "spanId": "def456...",
-              "name": "span.name",
-              "kind": "CLIENT",
-              "startTimeUnixNano": 1234567890000000,
-              "endTimeUnixNano": 1234567891000000,
-              "status": {...},
-              "attributes": {...},
-              "events": [...],
-              "links": [...]
-            }
-          ]
-        }
-      ]
-    }
-  ]
-}
-```
-
-2. **Custom JSON Format:**
-
-```json
-{
-  "traces": [
-    {
-      "trace_id": "abc123",
-      "span_id": "def456",
-      "name": "operation.name",
-      "summary": "Human-readable summary",
-      "attributes": {...}
-    }
-  ]
-}
-```
-
-**Example:**
-
-```python
-# Ingest a single file
-result = await ingester.ingest_log_file("/path/to/session.json")
-print(f"Ingested {result['traces_ingested']} traces")
-
-# Check for errors
-if result["errors"]:
-    for error in result["errors"]:
-        print(f"Error: {error}")
-```
-
-______________________________________________________________________
+- `RuntimeError`: Wraps any storage or embedding initialization failure. In particular, missing `pgvector_dsn` with `storage_type="postgresql"` is reported as a `RuntimeError` with the underlying message.
 
 ### ingest_trace
 
-Ingest a single trace into HotStore.
+Ingest a single trace dictionary.
 
 **Signature:**
 
 ```python
-async def ingest_trace(
-    trace_id: str,
-    span_id: str,
-    name: str,
-    summary: str,
-    start_time: datetime,
-    end_time: datetime,
-    kind: str = "INTERNAL",
-    status: str = "UNSET",
-    parent_span_id: str | None = None,
-    attributes: dict[str, Any] | None = None,
-    events: list[dict[str, Any]] | None = None,
-    links: list[dict[str, Any]] | None = None,
-) -> dict[str, Any]
+async def ingest_trace(trace_data: dict[str, Any]) -> None
 ```
 
 **Parameters:**
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `trace_id` | `str` | Yes | Unique trace identifier (hex string) |
-| `span_id` | `str` | Yes | Unique span identifier (hex string) |
-| `name` | `str` | Yes | Span name (e.g., "http.request") |
-| `summary` | `str` | Yes | Human-readable summary for semantic search |
-| `start_time` | `datetime` | Yes | Span start time (UTC) |
-| `end_time` | `datetime` | Yes | Span end time (UTC) |
-| `kind` | `str` | No | Span kind. Default: "INTERNAL" |
-| `status` | `str` | No | Span status. Default: "UNSET" |
-| `parent_span_id` | `str \| None` | No | Parent span ID if nested |
-| `attributes` | `dict \| None` | No | Span attributes (key-value pairs) |
-| `events` | `list \| None` | No | Span events (timestamps + annotations) |
-| `links` | `list \| None` | No | Links to other spans |
+| `trace_data` | `dict[str, Any]` | Yes | Trace dictionary containing `trace_id` and a non-empty `spans` list |
 
-**Span Kind Values:**
-
-- `INTERNAL`: Internal operation within service
-- `SERVER`: Server-side handler (e.g., HTTP request)
-- `CLIENT`: Client-side call (e.g., HTTP request)
-- `PRODUCER`: Message producer
-- `CONSUMER`: Message consumer
-
-**Status Values:**
-
-- `UNSET`: Status not set
-- `OK`: Operation completed successfully
-- `ERROR`: Operation failed with error
-
-**Returns:**
-
-```python
-{
-    "status": "success",
-    "trace_id": "abc123...",
-    "span_id": "def456...",
-    "embedding_generated": True,
-    "indexed": True,
-}
-```
+**Returns:** `None`.
 
 **Raises:**
 
-- `ValueError`: If required fields are missing or invalid
-- `RuntimeError`: If embedding generation fails
+- `ValidationError`: If `trace_data` has no `trace_id`.
+- `RuntimeError`: If the storage backend has not been initialized.
 
-**Example:**
+Per-trace backend failures (for example malformed spans or a backend `AttributeError`/`KeyError`/`ImportError`) are logged and swallowed so batch ingestion can continue. A trace with an empty `spans` list is logged and skipped.
 
-```python
-from datetime import datetime, timezone
+### ingest_batch
 
-# Ingest a trace
-result = await ingester.ingest_trace(
-    trace_id="abc123def456",
-    span_id="789ghi012jkl",
-    name="http.client.request",
-    summary="HTTP POST request to /api/users endpoint",
-    start_time=datetime.now(timezone.utc),
-    end_time=datetime.now(timezone.utc),
-    kind="CLIENT",
-    status="OK",
-    attributes={
-        "http.method": "POST",
-        "http.url": "https://api.example.com/users",
-        "http.status_code": 201,
-        "net.peer.name": "api.example.com",
-    },
-)
-```
-
-______________________________________________________________________
-
-### batch_store
-
-Store multiple traces in a single batch.
+Ingest multiple trace dictionaries sequentially and collect per-trace errors.
 
 **Signature:**
 
 ```python
-async def batch_store(
+async def ingest_batch(
     traces: list[dict[str, Any]],
 ) -> dict[str, Any]
 ```
@@ -362,57 +169,19 @@ async def batch_store(
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `traces` | `list[dict]` | Yes | List of trace dictionaries (same format as `ingest_trace`) |
+| `traces` | `list[dict[str, Any]]` | Yes | List of trace dictionaries in the same format as `ingest_trace()` |
 
 **Returns:**
 
 ```python
 {
-    "status": "success",
-    "traces_stored": 100,
-    "batch_size": 100,
-    "embeddings_generated": 100,
-    "time_seconds": 0.23,
+    "success_count": 100,
+    "error_count": 0,
+    "errors": [],
 }
 ```
 
-**Raises:**
-
-- `ValueError`: If traces list is empty
-- `RuntimeError`: If batch insertion fails
-
-**Description:**
-
-More efficient than calling `ingest_trace` multiple times. Uses DuckDB's batch insert capability for better performance.
-
-**Example:**
-
-```python
-from datetime import datetime, timezone
-
-# Create batch of traces
-traces = []
-for i in range(100):
-    traces.append(
-        {
-            "trace_id": f"trace-{i}",
-            "span_id": f"span-{i}",
-            "name": f"operation.{i}",
-            "summary": f"Operation number {i} processing data",
-            "start_time": datetime.now(timezone.utc),
-            "end_time": datetime.now(timezone.utc),
-            "kind": "INTERNAL",
-            "status": "OK",
-            "attributes": {"index": i},
-        }
-    )
-
-# Store in batch
-result = await ingester.batch_store(traces)
-print(f"Stored {result['traces_stored']} traces in {result['time_seconds']:.2f}s")
-```
-
-______________________________________________________________________
+`success_count` and `error_count` count calls to `ingest_trace()` that returned normally or raised `ValidationError` / `RuntimeError`, respectively. Error strings are prefixed with the trace ID when available.
 
 ### search_traces
 
@@ -424,8 +193,8 @@ Perform semantic search over ingested traces.
 async def search_traces(
     query: str,
     limit: int = 10,
-    threshold: float | None = None,
-    filters: dict[str, Any] | None = None,
+    system_id: str | None = None,
+    threshold: float = 0.7,
 ) -> list[dict[str, Any]]
 ```
 
@@ -434,88 +203,39 @@ async def search_traces(
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `query` | `str` | Yes | Natural language search query |
-| `limit` | `int` | No | Maximum results to return. Default: 10 |
-| `threshold` | `float \| None` | No | Minimum similarity score (0.0-1.0). Default: from config |
-| `filters` | `dict \| None` | No | Attribute filters (e.g., `{"kind": "CLIENT"}`) |
+| `limit` | `int` | No | Maximum results to return. Default: `10` |
+| `system_id` | `str \| None` | No | Optional service/system filter |
+| `threshold` | `float` | No | Minimum similarity score (0.0-1.0). Default: `0.7` |
 
-**Returns:**
+**Returns:** a list of result dictionaries:
 
 ```python
 [
     {
-        "trace_id": "abc123...",
-        "span_id": "def456...",
-        "similarity": 0.892,  # Cosine similarity (0-1)
-        "name": "http.client.request",
-        "summary": "HTTP POST request to /api/users endpoint",
+        "conversation_id": "abc123",
+        "content": "HTTP request /api/users",
         "timestamp": "2025-01-31T14:23:45Z",
-        "kind": "CLIENT",
-        "status": "OK",
-        "duration_ms": 1234,
-        "attributes": {
-            "http.method": "POST",
-            "http.url": "https://api.example.com/users",
-        },
+        "metadata": {...},
+        "similarity": 0.892,
     },
-    # ... more results
 ]
 ```
 
+For PostgreSQL, cosine distance is converted to similarity (`1 - score`), results below `threshold` are dropped, and `system_id` is applied as a metadata filter. For DuckDB, both filters are passed to `HotStore.search_similar()`.
+
 **Raises:**
 
-- `ValueError`: If `query` is empty or `limit` \<= 0
-- `ValueError`: If `threshold` not in range [0.0, 1.0]
+- `RuntimeError`: If the embedding backend has not been loaded (`initialize()` was not called).
+- Backend `AttributeError` / `KeyError` failures are logged and return an empty list.
 
-**Description:**
+### get_trace_by_id
 
-Performs semantic search using cosine similarity between query embedding and stored trace embeddings. Results are sorted by similarity score (highest first).
-
-**Search Algorithm:**
-
-1. Generate embedding for query using same model as traces
-2. Query HNSW index for nearest neighbors
-3. Filter by similarity threshold
-4. Apply attribute filters if provided
-5. Sort by similarity and limit results
-
-**Example:**
-
-```python
-# Basic search
-results = await ingester.search_traces(query="authentication error when accessing API")
-
-# Search with threshold
-results = await ingester.search_traces(
-    query="memory usage spike",
-    threshold=0.80,  # Only high-quality matches
-)
-
-# Search with filters
-results = await ingester.search_traces(
-    query="database connection",
-    filters={
-        "kind": "CLIENT",
-        "status": "ERROR",
-    },
-)
-
-# Search with pagination
-results = await ingester.search_traces(
-    query="timeout during request",
-    limit=50,
-)
-```
-
-______________________________________________________________________
-
-### get_trace
-
-Retrieve a specific trace by ID.
+Retrieve a stored trace by its trace ID (stored as `conversation_id`).
 
 **Signature:**
 
 ```python
-async def get_trace(
+async def get_trace_by_id(
     trace_id: str,
 ) -> dict[str, Any] | None
 ```
@@ -524,205 +244,42 @@ async def get_trace(
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `trace_id` | `str` | Yes | Trace identifier (hex string) |
+| `trace_id` | `str` | Yes | Trace identifier |
 
 **Returns:**
 
-```python
-{
-    "trace_id": "abc123...",
-    "span_id": "def456...",
-    "parent_span_id": "ghi789...",  # If nested
-    "name": "http.client.request",
-    "kind": "CLIENT",
-    "status": "OK",
-    "start_time": "2025-01-31T14:23:45.123456Z",
-    "end_time": "2025-01-31T14:23:46.567890Z",
-    "duration_ms": 1444,
-    "attributes": {
-        "http.method": "POST",
-        "http.url": "https://api.example.com/users",
-        "http.status_code": 201,
-        "net.peer.name": "api.example.com",
-    },
-    "events": [
-        {
-            "time": "2025-01-31T14:23:45.500000Z",
-            "name": "connection.opened",
-        },
-    ],
-    "links": [],
-    "summary": "HTTP POST request to /api/users endpoint",
-    "embedding": [0.123, -0.456, ...],  # 384-dim vector
-    "created_at": "2025-01-31T14:23:45Z",
-}
-```
-
-Returns `None` if trace not found.
-
-**Example:**
-
-```python
-# Get specific trace
-trace = await ingester.get_trace("abc123def456")
-
-if trace:
-    print(f"Trace: {trace['name']}")
-    print(f"Duration: {trace['duration_ms']}ms")
-    print(f"Status: {trace['status']}")
-    print(f"Summary: {trace['summary']}")
-else:
-    print("Trace not found")
-```
-
-______________________________________________________________________
-
-### get_statistics
-
-Get statistics about ingested traces.
-
-**Signature:**
-
-```python
-async def get_statistics() -> dict[str, Any]
-```
-
-**Parameters:** None
-
-**Returns:**
+- DuckDB backend:
 
 ```python
 {
-    "total_traces": 12458,
-    "total_spans": 45623,
-    "unique_names": 234,
-    "avg_duration_ms": 234.5,
-    "min_duration_ms": 1.2,
-    "max_duration_ms": 15234.5,
-    "by_status": {
-        "OK": 11200,
-        "ERROR": 892,
-        "UNSET": 366,
-    },
-    "by_kind": {
-        "INTERNAL": 5423,
-        "SERVER": 3211,
-        "CLIENT": 3456,
-        "PRODUCER": 234,
-        "CONSUMER": 134,
-    },
-    "storage_backend": "duckdb_hotstore",
-    "database_size_mb": 48.2,
-    "index_size_mb": 12.3,
-    "cache_hit_rate": 0.85,
+    "system_id": "claude",
+    "conversation_id": "abc123",
+    "content": "...",
+    "timestamp": "...",
+    "metadata": {...},
 }
 ```
 
-**Example:**
-
-```python
-# Get statistics
-stats = await ingester.get_statistics()
-
-print(f"Total traces: {stats['total_traces']}")
-print(f"Average duration: {stats['avg_duration_ms']:.2f}ms")
-print(f"Traces by status:")
-for status, count in stats["by_status"].items():
-    print(f"  {status}: {count}")
-```
-
-______________________________________________________________________
-
-### health_check
-
-Check the health of the HotStore database.
-
-**Signature:**
-
-```python
-async def health_check() -> dict[str, Any]
-```
-
-**Parameters:** None
-
-**Returns:**
+- PostgreSQL backend:
 
 ```python
 {
-    "healthy": True,
-    "database_path": ":memory:",
-    "storage_backend": "duckdb_hotstore",
-    "total_traces": 12458,
-    "cache_size": 1000,
-    "cache_entries": 850,
-    "index_built": True,
-    "index_type": "HNSW",
-    "embedding_model": "all-MiniLM-L6-v2",
-    "embedding_dimension": 384,
-    "database_size_mb": 48.2,
-    "last_ingestion_time": "2025-01-31T14:23:45Z",
+    "conversation_id": "abc123",
+    "content": "...",
+    "timestamp": "...",
+    "metadata": {...},
 }
 ```
 
-**Example:**
+Returns `None` when the trace is not found. Backend failures are logged and return `None`.
 
-```python
-# Check health
-health = await ingester.health_check()
+**Raises:**
 
-if health["healthy"]:
-    print("✅ HotStore is healthy")
-    print(f"   Traces: {health['total_traces']}")
-    print(f"   Cache: {health['cache_entries']}/{health['cache_size']}")
-else:
-    print("❌ HotStore is unhealthy")
-```
-
-______________________________________________________________________
-
-### flush
-
-Force flush any pending traces to storage.
-
-**Signature:**
-
-```python
-async def flush() -> dict[str, Any]
-```
-
-**Parameters:** None
-
-**Returns:**
-
-```python
-{
-    "status": "success",
-    "traces_flushed": 47,
-    "batches_flushed": 1,
-    "time_seconds": 0.02,
-}
-```
-
-**Description:**
-
-Flushes any pending traces from the batch buffer to persistent storage. Normally called automatically during `close()`, but can be called manually to ensure persistence.
-
-**Example:**
-
-```python
-# Ingest traces
-await ingester.ingest_log_file("/path/to/file.json")
-
-# Force flush (optional)
-result = await ingester.flush()
-print(f"Flushed {result['traces_flushed']} traces")
-```
-
-______________________________________________________________________
+- `RuntimeError`: If the storage backend has not been initialized.
 
 ### close
 
-Close the ingester and release resources.
+Close the storage backend and clear the in-memory embedding cache.
 
 **Signature:**
 
@@ -730,334 +287,283 @@ Close the ingester and release resources.
 async def close() -> None
 ```
 
-**Parameters:** None
+**Returns:** `None`. Cleanup failures are logged and suppressed.
 
-**Returns:** None
+### Context manager
 
-**Description:**
-
-Flushes any pending traces, closes the DuckDB connection, and releases resources. Should be called when done using the ingester.
-
-**Example:**
+`OtelIngester` implements `__aenter__` (calls `initialize()` and returns `self`) and `__aexit__` (calls `close()`):
 
 ```python
-try:
-    ingester = OtelIngester()
-    await ingester.initialize()
-
-    # ... do work ...
-
-finally:
-    await ingester.close()
+async with OtelIngester(duckdb_path=":memory:") as ingester:
+    await ingester.ingest_trace(trace_data)
+    results = await ingester.search_traces("authentication error")
 ```
 
 ______________________________________________________________________
 
-## Type Definitions
+## create_otel_ingester
 
-### TraceData
+Factory that resolves layered storage configuration, constructs an `OtelIngester`, and calls `initialize()`.
+
+**Signature:**
 
 ```python
-type TraceData = {
-    "trace_id": str,
-    "span_id": str,
-    "parent_span_id": str | None,
-    "name": str,
-    "kind": str,  # "INTERNAL" | "SERVER" | "CLIENT" | "PRODUCER" | "CONSUMER"
-    "status": str,  # "UNSET" | "OK" | "ERROR"
-    "start_time": datetime,
-    "end_time": datetime,
-    "duration_ms": float,
-    "attributes": dict[str, Any],
-    "events": list[dict[str, Any]],
-    "links": list[dict[str, Any]],
-    "summary": str,
+async def create_otel_ingester(
+    hot_store_path: str = ":memory:",
+    embedding_model: str = "all-MiniLM-L6-v2",
+    cache_size: int = 1000,
+    preferred_backend: EmbeddingBackend | str | None = None,
+    storage_type: StorageType | str | None = None,
+    pgvector_dsn: str | None = None,
+    pgvector_collection: str = "otel_traces",
+    akosha_url: str = "http://localhost:8682/mcp",
+    turboquant_bits: int | None = None,
+) -> OtelIngester
+```
+
+**Parameters:**
+
+| Parameter | Type | Default | Description |
+|-----------|------|---------|-------------|
+| `hot_store_path` | `str` | `":memory:"` | DuckDB path. `None` resolves to the XDG user data path `mahavishnu/mahavishnu_otel.duckdb`; `~` is expanded |
+| `embedding_model` | `str` | `"all-MiniLM-L6-v2"` | Embedding model name |
+| `cache_size` | `int` | `1000` | Embedding cache size |
+| `preferred_backend` | `EmbeddingBackend \| str \| None` | `None` | Embedding backend; `None` selects Akosha |
+| `storage_type` | `StorageType \| str \| None` | `None` | Storage backend; resolved when `None` |
+| `pgvector_dsn` | `str \| None` | `None` | PostgreSQL DSN; resolved when `None` |
+| `pgvector_collection` | `str` | `"otel_traces"` | pgvector collection/table name |
+| `akosha_url` | `str` | `"http://localhost:8682/mcp"` | Akosha MCP endpoint |
+| `turboquant_bits` | `int \| None` | `None` | TurboQuant cache compression bits (`3` or `4`), `None` disables |
+
+**Storage resolution order (highest precedence first):**
+
+1. Explicit `storage_type` / `pgvector_dsn` arguments
+2. Legacy environment variables `MAHAVISHNU__OTEL_INGESTER__STORAGE__TYPE` and `MAHAVISHNU__OTEL_INGESTER__STORAGE__PG_URL`
+3. Settings from `get_settings().otel_ingester.storage_type` / `.pg_url` (loaded from YAML/XDG/settings env vars such as `MAHAVISHNU_OTEL_INGESTER__STORAGE_TYPE`)
+4. Default `duckdb`
+
+**Returns:** an initialized `OtelIngester` instance.
+
+**Raises:** `RuntimeError` from `initialize()` on storage or embedding setup failure.
+
+______________________________________________________________________
+
+## Trace data format
+
+`ingest_trace()` and `ingest_batch()` accept dictionaries shaped like this:
+
+```python
+{
+    "trace_id": "abc123",
+    "spans": [
+        {
+            "name": "HTTP GET /api/users",
+            "start_time": "2025-01-31T14:23:45Z",
+            "attributes": {
+                "service.name": "claude",
+                "http.method": "GET",
+            },
+        }
+    ],
 }
 ```
+
+Mapping into the stored record:
+
+| Source | Stored field |
+|--------|--------------|
+| `trace_id` (required) | `conversation_id` |
+| `attributes["service.name"]` from spans | `system_id` |
+| Span names concatenated | `content` (embedded) |
+| First span's `start_time` | `timestamp` |
+| Span attributes | `metadata["attributes"]` (plus `trace_id`, `span_count`; pgvector also stores `system_id`, `content`, `timestamp`) |
+
+MCP tool `mahavishnu_ingest_otel_traces` can also read JSON files: either a list of these trace dictionaries, or an object containing `traces` or `data` lists.
+
+______________________________________________________________________
+
+## Result shapes
 
 ### SearchResult
 
 ```python
-type SearchResult = {
-    "trace_id": str,
-    "span_id": str,
+{
+    "conversation_id": str,
+    "content": str,
+    "timestamp": str,
+    "metadata": dict[str, Any],
     "similarity": float,  # 0.0 to 1.0
-    "name": str,
-    "summary": str,
-    "timestamp": str,  # ISO 8601
-    "kind": str,
-    "status": str,
-    "duration_ms": float,
-    "attributes": dict[str, Any],
 }
 ```
 
-### IngestionResult
+### TraceRecord
+
+DuckDB:
 
 ```python
-type IngestionResult = {
-    "status": str,  # "success" | "error"
-    "traces_ingested": int,
-    "spans_ingested": int,
+{
+    "system_id": str,
+    "conversation_id": str,
+    "content": str,
+    "timestamp": str,
+    "metadata": dict[str, Any],
+}
+```
+
+PostgreSQL:
+
+```python
+{
+    "conversation_id": str,
+    "content": str,
+    "timestamp": str,
+    "metadata": dict[str, Any],
+}
+```
+
+### BatchResult
+
+```python
+{
+    "success_count": int,
+    "error_count": int,
     "errors": list[str],
-    "ingestion_time_seconds": float,
 }
 ```
 
 ______________________________________________________________________
 
-## Error Handling
+## MCP tool response shapes
 
-### Common Exceptions
-
-| Exception | Cause | Solution |
-|-----------|-------|----------|
-| `FileNotFoundError` | Log file doesn't exist | Check file path |
-| `json.JSONDecodeError` | Invalid JSON format | Validate file format |
-| `ValueError` | Invalid parameter | Check parameter values |
-| `RuntimeError` | Database operation failed | Check database path and permissions |
-| `ConnectionError` | Cannot connect to database | Verify database file is accessible |
-| `OSError` | File system error | Check file permissions |
-
-### Error Handling Pattern
+### mahavishnu_ingest_otel_traces
 
 ```python
-from mahavishnu.otel import OtelIngester
-
-
-async def safe_ingestion():
-    ingester = OtelIngester()
-
-    try:
-        await ingester.initialize()
-        result = await ingester.ingest_log_file("/path/to/file.json")
-        return result
-
-    except FileNotFoundError as e:
-        print(f"File not found: {e}")
-        # Handle missing file
-
-    except json.JSONDecodeError as e:
-        print(f"Invalid JSON: {e}")
-        # Handle parsing error
-
-    except ValueError as e:
-        print(f"Invalid parameter: {e}")
-        # Handle validation error
-
-    except RuntimeError as e:
-        print(f"Database error: {e}")
-        # Handle database error
-
-    finally:
-        await ingester.close()
+{
+    "status": "success",  # "success" | "warning" | "error"
+    "traces_ingested": int,
+    "files_processed": int,
+    "errors": list[str],
+    "system_id": str,
+    "storage_backend": "duckdb_hotstore",  # or "postgresql_pgvector"; "none" on import failure
+}
 ```
+
+On error, adds `"error": str`. `status` is `"warning"` when no traces were ingested and `"error"` for validation/import/unexpected failures.
+
+### mahavishnu_search_otel_traces
+
+Returns `list[SearchResult]` (see above); returns `[]` on import or search errors.
+
+### mahavishnu_get_otel_trace
+
+Returns a `TraceRecord` (above) or `None`.
+
+### mahavishnu_otel_ingester_stats
+
+Returns the configured values plus a storage probe result. `storage_backend` is `duckdb_hotstore` for `storage_type: duckdb` and `postgresql_pgvector` for `storage_type: postgresql`.
+
+DuckDB (probed):
+
+```python
+{
+    "storage_backend": "duckdb_hotstore",
+    "hot_store_path": "/tmp/test.duckdb",
+    "embedding_model": "all-MiniLM-L6-v2",
+    "cache_size": 1000,
+    "similarity_threshold": 0.7,
+    "turboquant_bits": 4,
+    "turboquant_compression": True,
+    "status": "healthy",
+    "total_traces": "unknown",
+    "traces_by_system": {},
+}
+```
+
+PostgreSQL (not probed, no HotStore opened):
+
+```python
+{
+    "storage_backend": "postgresql_pgvector",
+    "hot_store_path": None,
+    "embedding_model": "all-MiniLM-L6-v2",
+    "cache_size": 1000,
+    "similarity_threshold": 0.7,
+    "turboquant_bits": 4,
+    "turboquant_compression": True,
+    "status": "not_probed",
+    "total_traces": "unknown",
+    "traces_by_system": {},
+}
+```
+
+For DuckDB, `status` becomes `"healthy"` after the HotStore probe succeeds; a probe failure returns `{"storage_backend": "duckdb_hotstore", "status": "error", "error": ...}`. For PostgreSQL, `status` is always `"not_probed"` and `hot_store_path` is `None`. An import failure returns `{"storage_backend": "none", "status": "error", "error": "OtelIngester or HotStore not available"}`.
+
+### query_local_traces
+
+Returns normalized trace records (`outcome`, `duration_ms`, `selector`, `component_name`, `task_class`, `timestamp`), or raw metadata when `dry_run=True` (clamped to 20 rows). Returns `[]` on validation failure, no matches, or a store error.
 
 ______________________________________________________________________
 
-## Best Practices
+## Error handling
 
-### 1. Resource Management
+| Exception / condition | Cause | Handling |
+|-----------------------|-------|----------|
+| `ValidationError` | `trace_data` missing `trace_id` | Raised by `ingest_trace()`; counted by `ingest_batch()` |
+| `RuntimeError` | Initialization failure, or storage/embedder not initialized | Raised by `initialize()`, `ingest_trace()`, `search_traces()`, `get_trace_by_id()` |
+| `ValueError` | Invalid `storage_type` / `preferred_backend` string | Raised by `__init__` |
+| `ImportError` | Optional embedding backend unavailable | Falls back during `initialize()` to the next available backend / `text_only` |
+| Backend `AttributeError` / `KeyError` / database errors | Malformed data or backend failure | Logged; ingest is per-trace soft-fail, search returns `[]`, `get_trace_by_id()` returns `None` |
+| MCP file I/O / JSON errors | Missing file, invalid JSON, bad payload shape | Collected in the `errors` list returned by `mahavishnu_ingest_otel_traces` |
 
-Always use `async with` or `try/finally` to ensure cleanup:
+## Best practices
+
+### 1. Resource management
+
+Use `async with` or `try/finally` so `close()` runs:
 
 ```python
-# Pattern 1: try/finally
 ingester = OtelIngester()
 try:
     await ingester.initialize()
-    # ... do work ...
+    await ingester.ingest_trace(trace_data)
 finally:
     await ingester.close()
-
-# Pattern 2: Use context manager (if available)
-async with OtelIngester() as ingester:
-    await ingester.initialize()
-    # ... do work ...
 ```
 
-### 2. Batch Ingestion
+### 2. Batch ingestion
 
-Use `batch_store` for multiple traces:
+Use `ingest_batch()` for multiple traces:
 
 ```python
-# Good: Batch ingestion
-traces = [parse_trace(line) for line in lines]
-await ingester.batch_store(traces)
-
-# Avoid: Individual ingestion
-for trace in traces:
-    await ingester.ingest_trace(**trace)  # Slower
+result = await ingester.ingest_batch(traces)
+if result["error_count"]:
+    for error in result["errors"]:
+        print(error)
 ```
 
-### 3. Search Optimization
+### 3. Search tuning
 
-Start with broad queries, then refine:
+Use `system_id` to narrow the search space, set `threshold` per call, and keep `limit` small:
 
 ```python
-# Step 1: Broad search
 results = await ingester.search_traces(
     query="database error",
-    limit=100,
-)
-
-# Step 2: Filter results
-error_results = [r for r in results if r["status"] == "ERROR"]
-
-# Step 3: Analyze top results
-for result in error_results[:10]:
-    print(result["summary"])
-```
-
-### 4. Memory Management
-
-Use in-memory mode for testing, file mode for production:
-
-```python
-# Development: In-memory (fast, no persistence)
-ingester = OtelIngester(database_path=":memory:")
-
-# Production: File-backed (persistent)
-ingester = OtelIngester(database_path="/var/lib/mahavishnu/otel.db")
-```
-
-### 5. Error Handling
-
-Always handle exceptions and provide context:
-
-```python
-try:
-    result = await ingester.ingest_log_file(file_path)
-    logger.info(f"Ingested {result['traces_ingested']} traces from {file_path}")
-except Exception as e:
-    logger.error(f"Failed to ingest {file_path}: {e}")
-    raise
-```
-
-______________________________________________________________________
-
-## Performance Considerations
-
-### Embedding Generation
-
-Embedding generation is the bottleneck (~80% of ingestion time). Optimize by:
-
-1. **Choosing the right model:**
-
-   - `all-MiniLM-L6-v2`: Fast, good quality (384 dims)
-   - `all-mpnet-base-v2`: Slower, better quality (768 dims)
-
-2. **Using batch ingestion:**
-
-   ```python
-   # Batch embedding generation
-   await ingester.batch_store(traces)  # Faster
-   ```
-
-3. **Caching embeddings:**
-
-   ```python
-   # Larger cache for repeated queries
-   ingester = OtelIngester(cache_size=5000)
-   ```
-
-### Search Performance
-
-HNSW index provides O(log N) search complexity:
-
-- **1,000 traces:** ~12ms
-- **10,000 traces:** ~28ms
-- **100,000 traces:** ~95ms
-- **1,000,000 traces:** ~450ms
-
-Optimize by:
-
-1. **Adjusting similarity threshold:**
-
-   ```python
-   # Higher threshold = fewer results, faster
-   results = await ingester.search_traces(query, threshold=0.85)
-   ```
-
-2. **Using attribute filters:**
-
-   ```python
-   # Pre-filter by attributes
-   results = await ingester.search_traces(
-       query,
-       filters={"kind": "CLIENT"},  # Reduces search space
-   )
-   ```
-
-3. **Limiting results:**
-
-   ```python
-   # Smaller limit = faster
-   results = await ingester.search_traces(query, limit=10)
-   ```
-
-### Memory Usage
-
-**In-Memory Mode:**
-
-- Base: ~10MB (DuckDB overhead)
-- Per trace: ~4KB (including embedding)
-- Example: 10,000 traces ≈ 50MB
-
-**File-Backed Mode:**
-
-- Same memory footprint
-- Disk usage: ~2x memory size
-- Startup penalty: ~200ms
-
-______________________________________________________________________
-
-## Advanced Usage
-
-### Custom Embedding Models
-
-```python
-# Use custom model
-ingester = OtelIngester(
-    embedding_model="sentence-transformers/all-roberta-large-v1",
-    embedding_dimension=1024,
+    system_id="claude",
+    limit=10,
+    threshold=0.8,
 )
 ```
 
-### Multi-Process Ingestion
+### 4. Memory management
 
-```python
-# Process multiple files in parallel
-import asyncio
+For in-memory development use `duckdb_path=":memory:"`; for production durability use a file path or `storage_type="postgresql"` with `pgvector_dsn`. The embedding cache is bounded by `cache_size`; TurboQuant compression is opt-in with `turboquant_bits`.
 
+## Performance considerations
 
-async def ingest_files(file_paths):
-    tasks = [ingester.ingest_log_file(fp) for fp in file_paths]
-    results = await asyncio.gather(*tasks)
-    return results
-```
-
-### Distributed Search
-
-```python
-# Search multiple HotStore instances
-async def distributed_search(query, stores):
-    tasks = [store.search_traces(query, limit=10) for store in stores]
-    all_results = await asyncio.gather(*tasks)
-
-    # Merge and deduplicate results
-    merged = []
-    seen = set()
-    for results in all_results:
-        for result in results:
-            if result["trace_id"] not in seen:
-                merged.append(result)
-                seen.add(result["trace_id"])
-
-    # Sort by similarity
-    merged.sort(key=lambda r: r["similarity"], reverse=True)
-    return merged[:10]
-```
+- Embedding generation is the dominant cost during ingestion. The Akosha backend is the default centralized embedder; sentence-transformers is optional and can be selected with `preferred_backend="sentence_transformers"`.
+- Embeddings are cached by content string up to `cache_size` entries (FIFO eviction). `turboquant_bits=4` reduces cache RAM when `turboquant-pro` is installed.
+- PostgreSQL queries use the pgvector adapter's HNSW index; DuckDB runs in-process through the HotStore.
+- Ingestion is sequential per trace in `ingest_batch()`; the MCP tool processes files one at a time.
 
 ______________________________________________________________________
 

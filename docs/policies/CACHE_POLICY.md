@@ -1,7 +1,7 @@
 # Cache Policy
 
 **Version**: 1.0.0
-**Last Updated**: 2026-04-05
+**Last Updated**: 2026-12-21
 **Scope**: All caching in the Mahavishnu codebase
 
 ## Overview
@@ -17,13 +17,13 @@ Fastest tier. Lives in the Python process's address space. Lost on restart.
 | Cache | Location | Max Size | TTL | Eviction | Key Format |
 |-------|----------|----------|-----|----------|------------|
 | LRUCache (generic) | `core/cache_manager.py:160` | 1,000 | Per-entry | LRU | `str` |
-| EmbeddingCache L1 | `core/embedding_cache.py:321` | 50,000 | None (managed by L2) | LRU | SHA-256 hash of text + model version |
+| EmbeddingCache L1 | `core/embedding_cache.py:334` | 50,000 | None (managed by L2) | LRU | `<provider>:<model>:<dim>:sha256(text)` (embedding-space key; see Cache Key Construction) |
 | ResolutionCache | `core/adapter_registry.py:167` | Unbounded | 300s | TTL expiry | `domain:key:cap1,cap2` |
 | AdapterDiscovery | `core/adapter_discovery.py:258` | Unbounded | 300s | TTL expiry | `domain` / `capability` |
 | CrossRepoBlocker | `core/cross_repo_blocker.py:157-158` | Unbounded | None | Manual | `task_id` |
 | Tree-sitter parse cache | `mcp/tools/treesitter_tools.py:25` | Configurable | None | Content-hash | File content SHA-256 |
 | Pool search cache | `pools/memory_aggregator.py:146` | Unbounded | None | Manual clear | `query:limit` |
-| OTel embedding cache | `ingesters/otel_ingester.py:460` | Configurable | None | FIFO | Raw content string |
+| OTel embedding cache | `ingesters/otel_ingester.py:475` | Configurable | None | FIFO | Raw content string |
 | Content ingester | `ingesters/content_ingester.py:917` | Unbounded | Process lifetime | `@lru_cache` | Function args |
 
 ### L2 — SQLite (Persistent)
@@ -63,7 +63,7 @@ Optional backend. Only active when Redis is configured. Falls back to L1 when un
 
 | Trigger | What Gets Invalidated |
 |---------|-----------------------|
-| Model version bump | EmbeddingCache (via key prefix) |
+| Embedding-space change (provider, model, or dimension) | EmbeddingCache (via key prefix — entries for the old space are no longer addressed) |
 | Content-hash change | Tree-sitter parse cache |
 | TTL expiry | ResolutionCache, AdapterDiscovery, Redis entries |
 | LRU eviction | LRUCache, EmbeddingCache L1 |
@@ -83,7 +83,7 @@ Optional backend. Only active when Redis is configured. Falls back to L1 when un
 ### Missing Invalidation (Known Gaps)
 
 1. **CrossRepoBlocker** (`core/cross_repo_blocker.py:157-158`): ~~\_chain_cache and \_blocker_cache have no TTL or size limit~~ **FIXED (I11-2)** — 1-hour TTL added via `(value, timestamp)` tuples
-2. **OTel embedding cache** (`ingesters/otel_ingester.py:460`): Uses FIFO eviction but no TTL — stale embeddings served indefinitely until capacity pressure
+2. **OTel embedding cache** (`ingesters/otel_ingester.py:475`): Uses FIFO eviction but no TTL — stale embeddings served indefinitely until capacity pressure
 3. **Content ingester** (`ingesters/content_ingester.py:917`): ~~`@lru_cache` with no maxsize~~ **FIXED (I11-2)** — `maxsize=512` applied
 4. **Pool search cache** (`pools/memory_aggregator.py:146`): ~~No TTL, entries cached indefinitely~~ **ALREADY HAD TTL** — 5-minute `CACHE_TTL` enforced on read (verified I11-2)
 
@@ -92,11 +92,21 @@ Optional backend. Only active when Redis is configured. Falls back to L1 when un
 | Cache | Key Strategy | Collision Risk |
 |-------|-------------|----------------|
 | CacheManager | `namespace:identifier[:suffix]` | Low (structured keys) |
-| EmbeddingCache | SHA-256(text + model_version) | Negligible |
+| EmbeddingCache | `<provider>:<model>:<dim>:sha256(text)` — `EmbeddingCacheConfig.space_id` (`core/embedding_cache.py:232-241`; `provider`/`model` percent-escaped for `%` and `:`) joined to SHA-256 of UTF-8 text (`_hash_text()`, `:382-396`); L2 prefixes `embedding:` (`_make_l2_key()`, `:398-407`) | Negligible (space id disambiguates provider/model/width; 64-hex SHA-256 text hash) |
 | ResolutionCache | `domain:key:cap1,cap2` | Low (sorted capabilities) |
 | AdapterDiscovery | Domain or capability string | Low |
 | Tree-sitter | SHA-256(file content) | Negligible |
 | Pool search | `query:limit` | Medium (different queries can collide on short limit) |
+
+**Legacy `model_version:hash` keys.** Before the embedding-space key change,
+`_hash_text()` (`core/embedding_cache.py:382-396`) returned
+`<model_version>:<sha256(text)>`. Those legacy entries are unreachable now that
+`_hash_text()` returns `<space_id>:<sha256(text)>`: a current caller never
+constructs the old key, so a stale entry (for example, a 384-dim vector under a
+1024-dim space) cannot be read. There is no migration or stale-width read path;
+L2 entries age out by the 24h ± 20% TTL and L1 entries disappear on process
+restart or LRU eviction. This closes the recorded "stale 384-width cache TTL"
+follow-up.
 
 ## Observability
 
@@ -105,7 +115,7 @@ Optional backend. Only active when Redis is configured. Falls back to L1 when un
 | Cache | Hit/Miss Tracking | Stats Method |
 |-------|-------------------|-------------|
 | CacheManager (LRU) | ✅ | `CacheStats.to_dict()` — hits, misses, evictions, hit_rate |
-| EmbeddingCache | ✅ | Prometheus metrics exposed via `core/embedding_cache.py` |
+| EmbeddingCache | ✅ | `EmbeddingCache.get_stats()` — L1/L2 hits, misses, hit rates, computes, embedding space, circuit breaker state |
 | Tree-sitter | ✅ | `treesitter_cache_stats` MCP tool |
 | Pool search | ✅ | `MemoryAggregator.get_cache_stats()` — hits, size, hit_rate |
 | AdapterResolution | ⚠️ | Debug logging only |
@@ -121,8 +131,7 @@ stats = cache_manager.get_stats()
 print(f"Hit rate: {stats.hit_rate():.1%}")
 
 # From EmbeddingCache
-l1_stats = embedding_cache.get_l1_stats()
-l2_stats = embedding_cache.get_l2_stats()
+stats = embedding_cache.get_stats()
 
 # From tree-sitter
 stats = await treesitter_cache_stats()

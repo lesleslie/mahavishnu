@@ -2,256 +2,127 @@
 
 ## Executive Summary
 
-**We don't need Docker containers.** Akosha's HotStore with DuckDB provides everything we need for OTel trace storage with semantic search.
+Mahavishnu's `OtelIngester` (`mahavishnu/ingesters/otel_ingester.py`) stores OpenTelemetry traces with semantic embeddings. It has two storage backends:
 
-## Why DuckDB > PostgreSQL + pgvector
+- **DuckDB** via Akosha/Oneiric HotStore (`storage_type: duckdb`, the default) — zero-setup local storage, in-memory or file-backed.
+- **PostgreSQL + pgvector** (`storage_type: postgresql`) — durable, shared storage with HNSW indexing.
 
-| Feature | DuckDB (Akosha) | PostgreSQL + pgvector |
-|---------|----------------|----------------------|
-| **Setup** | Zero setup (pip install) | Docker container required |
-| **Vector Search** | Built-in HNSW index | Requires pgvector extension |
-| **Embedding Storage** | Native FLOAT[384] | Requires custom schema |
-| **Similarity Function** | Built-in cosine similarity | Requires extension |
-| **In-Memory Mode** | ✅ Yes (instant startup) | ❌ No (always disk-based) |
-| **File Persistence** | ✅ Optional | ✅ Required |
-| **Dependencies** | duckdb only | postgres + pgvector + asyncpg |
-| **Zero Configuration** | ✅ Works out of the box | ❌ Requires setup scripts |
+Embeddings come from Akosha's MCP embedding service by default, with optional `sentence-transformers` and a `text_only` zero-vector fallback.
 
 ## Architecture
 
-```
-Claude Sessions → Log Files
-                         ↓
-Qwen Sessions   → Log Files
-                         ↓
-              OTel Collector (file receiver)
-                         ↓
-           Mahavishnu OTel Ingester
-                         ↓
-           Akosha HotStore (DuckDB)
-            - In-memory HNSW index
-            - array_cosine_similarity()
-            - FLOAT[384] embeddings
-                         ↓
-           Semantic Search Queries
+```text
+Claude/Qwen session logs or direct trace dictionaries
+                         |
+                         v
+        MCP tool mahavishnu_ingest_otel_traces
+                    (or OtelIngester API)
+                         |
+                         v
+             OtelIngester.ingest_trace()
+             / ingest_batch()
+       - validate trace_id and spans
+       - system_id from attributes["service.name"]
+       - content from span names
+       - embed via Akosha MCP (default) or fallback
+       - timestamp from first span
+                         |
+          +--------------+--------------+
+          |                             |
+          v                             v
+DuckDB HotStore                 PostgreSQL + pgvector
+(conversations table)           (collection: otel_traces)
+          |                             |
+          +--------------+--------------+
+                         |
+                         v
+     search_traces() [semantic search]
+     get_trace_by_id() [direct lookup]
+                         |
+                         v
+   MCP tools: mahavishnu_search_otel_traces,
+              mahavishnu_get_otel_trace,
+              query_local_traces,
+              mahavishnu_otel_ingester_stats
 ```
 
-## Implementation
+Mahavishnu does not expose an OTLP HTTP receiver route for trace ingestion: the MCP server exposes `/mcp`, `/health`, `/healthz`, and `/metrics`. Trace ingestion arrives through `mahavishnu_ingest_otel_traces` (log files or trace data) or directly through `OtelIngester`. The repository's `config/otel-collector-config.yaml` is the OTel Collector configuration for the broader observability pipeline.
 
-### 1. Configure OTel Collector for File Logs
+## Storage Backends
+
+| Config `storage_type` | Reported `storage_backend` | Backend | Notes |
+|-----------------------|----------------------------|---------|-------|
+| `duckdb` (default) | `duckdb_hotstore` | Oneiric `DuckdbHotStore` | `hot_store_path`: `":memory:"`, explicit file, or `null` for XDG data path |
+| `postgresql` | `postgresql_pgvector` | `PgvectorAdapter` | Requires `pg_url`; collection defaults to `otel_traces`, cosine distance |
+
+`mahavishnu_otel_ingester_stats` probes only the DuckDB backend:
+
+- DuckDB: opens and closes the configured HotStore; `status` is `"healthy"` after a successful probe (or `"error"` with an `error` field if the probe fails), and `hot_store_path` reports the configured path.
+- PostgreSQL: opens nothing; `status` is `"not_probed"`, `hot_store_path` is `None`, and `storage_backend` is `"postgresql_pgvector"`. Configuration is reported, health is not claimed.
+
+## Embedding Backends
+
+`EmbeddingBackend` values:
+
+- `akosha` (default) — calls `generate_embedding` / `generate_batch_embeddings` on Akosha's MCP server at `akosha_url` (default `http://localhost:8682/mcp`). Returns a zero vector on request failure.
+- `sentence_transformers` — optional local model via `sentence-transformers` (default model `all-MiniLM-L6-v2`).
+- `text_only` — always-available fallback returning zero vectors; semantic search falls back to text-based matching in the HotStore.
+
+If the preferred backend fails to import during `initialize()`, `OtelIngester` tries the remaining backends in preference order and falls back to `text_only`.
+
+## Configuration
+
+`OTelIngesterConfig` (`mahavishnu/core/config.py`) is configured under `otel_ingester:` in `settings/mahavishnu.yaml` / `settings/local.yaml` and rejects unknown keys (`extra="forbid"`).
 
 ```yaml
-# config/otel-collector-config.yaml
-receivers:
-  filelog/claude:
-    include: ["/path/to/claude/logs/*.json"]
-    start_at: beginning
-
-  filelog/qwen:
-    include: ["/path/to/qwen/logs/*.json"]
-    start_at: beginning
-
-processors:
-  batch:
-
-exporters:
-  # Mahavishnu OTel ingester (HTTP endpoint)
-  otlp/mahavishnu:
-    endpoint: http://localhost:3035/otel
-    tls:
-      insecure: true
-
-service:
-  pipelines:
-    traces:
-      receivers: [filelog/claude, filelog/qwen]
-      processors: [batch]
-      exporters: [otlp/mahavishnu]
+otel_ingester:
+  enabled: true
+  hot_store_path: ":memory:"   # or a file path, or null for XDG default
+  storage_type: duckdb         # default; or postgresql
+  # pg_url: "postgresql://user:password@host:5432/mahavishnu"
+  embedding_model: "all-MiniLM-L6-v2"
+  cache_size: 1000             # 100-10000
+  similarity_threshold: 0.7    # 0.0-1.0
+  turboquant_bits: 4           # 3, 4, or null to disable
 ```
 
-### 2. Mahavishnu OTel Ingester
-
-```python
-# mahavishnu/ingesters/otel_ingester.py
-from akosha.storage import HotStore
-from opentelemetry import trace
-
-
-class OtelIngester:
-    """Ingest OTel traces into Akosha HotStore."""
-
-    def __init__(self):
-        self.hot_store = HotStore(database_path=":memory:")
-        self.tracer = trace.get_tracer(__name__)
-
-    async def initialize(self):
-        """Initialize HotStore with schema."""
-        await self.hot_store.initialize()
-
-    async def ingest_trace(self, trace_data: dict):
-        """Ingest OTel trace with embedding."""
-        # Convert OTel trace to HotRecord
-        record = HotRecord(
-            system_id=trace_data["service_name"],
-            conversation_id=trace_data["trace_id"],
-            content=trace_data["span_summary"],
-            embedding=self._generate_embedding(trace_data),
-            timestamp=datetime.now(UTC),
-            metadata=trace_data["attributes"],
-        )
-        await self.hot_store.insert(record)
-
-    async def search_traces(self, query: str, limit: int = 10):
-        """Semantic search over traces."""
-        from mahavishnu.core.embeddings_oneiric import (
-            get_embeddings_with_oneiric,
-        )
-
-        vectors = await get_embeddings_with_oneiric([query])
-        query_embedding = list(vectors[0])
-
-        results = await self.hot_store.search_similar(
-            query_embedding=query_embedding,
-            limit=limit,
-            threshold=0.75,
-        )
-        return results
-```
-
-### 3. Mahavishnu MCP Tool
-
-```python
-# mahavishnu/mcp/tools/otel_tools.py
-from fastmcp import FastMCP
-
-mcp = FastMCP("mahavishnu-otel")
-
-
-@mcp.tool()
-async def ingest_otel_traces(log_files: list[str]) -> dict:
-    """Ingest OTel trace log files into Akosha HotStore.
-
-    Args:
-        log_files: List of log file paths to ingest
-
-    Returns:
-        Ingestion summary with trace count and status
-    """
-    ingester = OtelIngester()
-    await ingester.initialize()
-
-    traces_count = 0
-    for log_file in log_files:
-        # Parse OTel JSON logs
-        traces = parse_otel_logs(log_file)
-        for trace in traces:
-            await ingester.ingest_trace(trace)
-            traces_count += 1
-
-    return {
-        "status": "success",
-        "traces_ingested": traces_count,
-        "storage_backend": "duckdb_hotstore",
-    }
-
-
-@mcp.tool()
-async def search_otel_traces(query: str, limit: int = 10) -> list[dict]:
-    """Semantic search over OTel traces.
-
-    Args:
-        query: Natural language query
-        limit: Maximum results to return
-
-    Returns:
-        List of similar traces with metadata
-    """
-    ingester = OtelIngester()
-    await ingester.initialize()
-
-    results = await ingester.search_traces(query, limit)
-    return results
-```
-
-## Quick Start
-
-### 1. Install Dependencies
+Settings environment variables use `MAHAVISHNU_` as the prefix and `__` as the section delimiter, for example:
 
 ```bash
-cd ~/Projects/mahavishnu
-
-# DuckDB is already in Akosha dependencies
-pip install duckdb sentence-transformers
-
-# No PostgreSQL, no pgvector, no asyncpg required!
+export MAHAVISHNU_OTEL_INGESTER__STORAGE_TYPE=postgresql
+export MAHAVISHNU_OTEL_INGESTER__PG_URL="postgresql://user:password@host:5432/mahavishnu"
 ```
 
-### 2. Start Mahavishnu MCP Server
+`create_otel_ingester()` also accepts the legacy `MAHAVISHNU__OTEL_INGESTER__STORAGE__TYPE` and `MAHAVISHNU__OTEL_INGESTER__STORAGE__PG_URL` fallback environment variables.
 
-```bash
-mahavishnu mcp start
-```
+## Ingestion Flow
 
-### 3. Ingest Claude/Qwen Logs
+`OtelIngester.ingest_trace(trace_data)` expects:
 
-```python
-# Via MCP
-await mcp.call_tool(
-    "ingest_otel_traces",
-    {"log_files": ["/path/to/claude/session_1.json", "/path/to/qwen/session_1.json"]},
-)
-```
+- `trace_id` (required)
+- `spans`: non-empty list of span dictionaries with `name`, optional `start_time`, and `attributes`
 
-### 4. Search Traces
+Each span's `attributes["service.name"]` determines `system_id`; span names form the embedded `content`; the first span's `start_time` becomes the record timestamp; span attributes are stored as metadata. An empty `spans` list is skipped. A missing `trace_id` raises `ValidationError`.
 
-```python
-# Semantic search
-results = await mcp.call_tool(
-    "search_otel_traces", {"query": " Claude refused to answer about ", "limit": 5}
-)
-```
+`ingest_batch(traces)` ingests sequentially and returns `{"success_count", "error_count", "errors"}`. Per-trace backend failures are logged and do not abort the batch.
 
-## Benefits
+## MCP Tools
 
-✅ **Zero Docker** - No containers, no ports, no networking
-✅ **Instant Startup** - DuckDB in-memory mode is instant
-✅ **Built-in Vector Search** - HNSW index with cosine similarity
-✅ **File Persistence** - Optional: DuckDB file or pure in-memory
-✅ **No External DB** - PostgreSQL not required
-✅ **No Extension Setup** - pgvector not required
-✅ **Native Python** - No asyncpg connection pools
-✅ **Simpler Architecture** - 1 component (Akosha) vs 3 (Docker + Postgres + pgvector)
+The OTel tools registered in `mahavishnu/mcp/tools/otel_tools.py` are:
 
-## Migration from Docker Approach
+| Tool | Purpose |
+|------|---------|
+| `mahavishnu_ingest_otel_traces` | Ingest from JSON log files or direct `trace_data` |
+| `mahavishnu_search_otel_traces` | Semantic search by query, optional `system_id`, `limit`, `threshold` |
+| `mahavishnu_get_otel_trace` | Retrieve one trace by `trace_id` |
+| `query_local_traces` | Query local HotStore traces for a `task_class` and time window |
+| `mahavishnu_otel_ingester_stats` | Report configured settings and DuckDB probe status |
 
-**Before (Docker):**
+Ingestion and search responses derive `storage_backend` from the configured `storage_type`: `duckdb_hotstore` or `postgresql_pgvector` (an ingestion import failure reports `"none"`). Search returns records with `conversation_id`, `content`, `timestamp`, `metadata`, and `similarity`; `get` returns a trace record or `None`.
 
-```bash
-docker run -d --name postgres-otel -p 5432:5432 pgvector/pgvector:pg16
-# Wait for DB to start...
-# Configure connection strings...
-# Run migrations...
-```
+## Operational Notes
 
-**After (Native):**
-
-```python
-from akosha.storage import HotStore
-
-hot_store = HotStore()  # Done!
-await hot_store.initialize()  # Instant!
-```
-
-## Performance
-
-| Operation | DuckDB HotStore | PostgreSQL + pgvector |
-|-----------|----------------|----------------------|
-| **Startup Time** | \<100ms | ~5s (Docker) |
-| **Ingest 1000 traces** | ~500ms | ~1.2s |
-| **Semantic Search** | ~50ms (HNSW) | ~80ms (IVFFlat) |
-| **Memory Usage** | ~50MB (in-memory) | ~200MB (Postgres) |
-| **Disk Usage** | Optional | Required (WAL, etc.) |
-
-## Conclusion
-
-**Use Akosha's HotStore.** It's faster, simpler, and has zero infrastructure dependencies.
+- DuckDB in-memory mode (`hot_store_path: ":memory:"`) is fast for development/tests; use an explicit file path or PostgreSQL for durability.
+- PostgreSQL requires the `vector` extension. `PgvectorAdapter` creates the extension/collection on initialization and uses cosine distance; the default collection is `otel_traces`.
+- The in-memory embedding cache is bounded by `cache_size` and uses FIFO eviction. `turboquant_bits` enables TurboQuant compression when `turboquant-pro` is installed.
+- The public Python API is documented in [`NATIVE_OTEL_API.md`](NATIVE_OTEL_API.md); setup steps are in [`NATIVE_OTEL_SETUP_GUIDE.md`](NATIVE_OTEL_SETUP_GUIDE.md).
