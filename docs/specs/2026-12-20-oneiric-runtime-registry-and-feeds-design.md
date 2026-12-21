@@ -72,8 +72,7 @@ Additional verified facts that shape the design:
   Because every other Oneiric tool passes
   `allow_anonymous=not auth_enabled`, enabling auth would force a token
   on all 16 tools — including reads used interactively.
-- Builtin adapter metadata maps to `Candidate(domain="adapter",
-  key=category, provider=provider)` (`oneiric/adapters/metadata.py:39-61`),
+- Builtin adapter metadata maps to `Candidate(domain="adapter", key=category, provider=provider)` (`oneiric/adapters/metadata.py:39-61`),
   so seeding builtins alone does **not** satisfy the consumer ids
   (`engine:*`, `agent:*`).
 - The launchd health wrapper
@@ -221,27 +220,25 @@ A new provider in `mcp_common/auth/providers/local_token.py`:
   active) or by `token_id` and returns the count; `list_local_tokens`
   returns token_id/component/permissions/timestamps and never the hash
   or token.
-- **Provider:** `LocalTokenIdentityProvider(name="local_token",
-  tokens_file)` implementing the existing `IdentityProvider` protocol
+
+- **Provider:** `LocalTokenIdentityProvider(name="local_token", tokens_file)` implementing the existing `IdentityProvider` protocol
   (constructor does no file I/O). `verify_token` accepts and ignores
   `expected_audience` (the middleware always passes
   `service_name="oneiric"`; local tokens carry no audience claim),
   re-stats the file with `os.lstat` and re-validates owner/mode/symlink
-  on every call (cache key includes `st_ino, st_mode, st_uid,
-  st_ctime_ns, st_mtime_ns, st_size`), treats missing/empty/corrupt/unsafe
+  on every call (cache key includes `st_ino, st_mode, st_uid, st_ctime_ns, st_mtime_ns, st_size`), treats missing/empty/corrupt/unsafe
   files as auth failures (never `JSONDecodeError`), rejects
   revoked/expired/unknown/unknown-permission entries with
   `TokenInvalidError` (permission faults with
   `LocalTokenFilePermissionError`), and returns
-  `Principal(issuer="oneiric-local", subject=<component>,
-  permissions=frozenset(Permission(v)), expires_at=…,
-  raw_claims={"component": …, "token_id": …, "auth_provider":
-  "local_token"})` with no token or hash in claims/errors/logs. It has
+  `Principal(issuer="oneiric-local", subject=<component>, permissions=frozenset(Permission(v)), expires_at=…, raw_claims={"component": …, "token_id": …, "auth_provider": "local_token"})` with no token or hash in claims/errors/logs. It has
   no provider-level `trusted_issuers` parameter; the middleware's
   `AuthConfig.trusted_issuers` is the single enforcement point.
+
 - **Issuer check:** the middleware's service-level
   `_enforce_trusted_issuers` runs on every Principal, so Oneiric's
   `trusted_issuers` must include `"oneiric-local"`.
+
 - **Config plumbing:** extend `IdentityProviderSpec.type` (and
   `IdentityProviderConfig.type` if still used) with `"local_token"`;
   `validate_auth_config` accepts it (no shared secret required).
@@ -250,9 +247,9 @@ A new provider in `mcp_common/auth/providers/local_token.py`:
   require and pass through the configured provider type from
   `auth.providers.<name>.type` (no silent default), rejecting unknown
   provider names/types or extra provider-block keys.
+
 - **Token resolution for callers:**
-  `mcp_common/auth/local_token.py:resolve_service_token(component, *,
-  env_var=None, token_dir=None)` checks the component-scoped env var
+  `mcp_common/auth/local_token.py:resolve_service_token(component, *, env_var=None, token_dir=None)` checks the component-scoped env var
   `ONEIRIC_MCP_TOKEN_<COMPONENT_UPPER_SNAKE>` (blank treated as unset),
   then `<token_dir>/<component>.token` after validating component
   syntax, rejecting symlinks, and requiring owner + 0600 file / 0700
@@ -281,6 +278,7 @@ A new provider in `mcp_common/auth/providers/local_token.py`:
   remains the env overlay. `~/.oneiric/settings.yaml` is retired and is
   not edited; the live YAML file is `~/.config/oneiric/local.yaml`, and
   the committed project file is `settings/oneiric.yaml`.
+
 - **Settings content.** Committed `settings/oneiric.yaml` and live
   `~/.config/oneiric/local.yaml` gain:
 
@@ -301,6 +299,7 @@ A new provider in `mcp_common/auth/providers/local_token.py`:
   empty or absent token registry (all token calls rejected until tokens
   are minted; anonymous reads still work). Tests that exercise
   `report_runtime` mint/seed a token in an isolated registry root.
+
 - **Provider wiring.** Both boot paths must wire the same factories:
   `oneiric/scripts/launch_mcp.py` currently passes
   `provider_factories={}`; move the factory builder to
@@ -310,6 +309,7 @@ A new provider in `mcp_common/auth/providers/local_token.py`:
   the provider config block (tokens_file expanded). The provider
   tolerates a missing/empty `tokens.json` at startup (it verifies
   every token as unknown until one is minted).
+
 - **Fail-fast invariant.** `build_mcp_server` always registers
   `oneiric_report_runtime`, which requires a principal. If
   `auth_config.enabled` is false or no providers are supplied, it must
@@ -317,13 +317,15 @@ A new provider in `mcp_common/auth/providers/local_token.py`:
   errors. This removes the current half-state; tests that build a
   server without auth must seed a principal or pass an explicit
   auth-enabled config.
+
 - **`allow_anonymous` convention (replaces
   `allow_anonymous=not auth_enabled`).** Per the approved scope, **only
   `oneiric_report_runtime` requires a principal**:
+
   - `oneiric_report_runtime`: `allow_anonymous=False` (requires a
     `WRITE` Principal).
   - Every other Oneiric tool — all reads (list/get/validate/health/
-    contract-info/read_*) **and** the other write tools
+    contract-info/read\_\*) **and** the other write tools
     (`oneiric_write_settings|context|progress`,
     `oneiric_schedule_task`, `oneiric_store_adapter`) — is set
     explicitly to `allow_anonymous=True` so existing interactive and
@@ -332,9 +334,10 @@ A new provider in `mcp_common/auth/providers/local_token.py`:
     scope.
   - A tool not covered by the list follows `allow_anonymous=True`; the
     single fail-closed tool is the report path.
+
 - **CLI.** New `oneiric auth` sub-app:
-  - `issue-token --component <name> [--permission write ...]
-    [--ttl-days N] [--tokens-file ...] [--out-dir ...]` — generates
+
+  - `issue-token --component <name> [--permission write ...] [--ttl-days N] [--tokens-file ...] [--out-dir ...]` — generates
     `secrets.token_urlsafe(32)`, records its SHA-256 in `tokens.json`
     and writes the plaintext to `tokens.d/<component>.token` (0600;
     `tokens.d` 0700, `tokens.json` 0600). The default granted
@@ -346,9 +349,9 @@ A new provider in `mcp_common/auth/providers/local_token.py`:
   - `list-tokens` (component, permissions, expiry, revoked; never
     hashes/tokens).
   - `revoke-token --component <name>` (sets `revoked_at`).
+
 - **Caller identity check:** when a Principal is present,
-  `oneiric_report_runtime` requires `principal.subject ==
-  caller_component`; a mismatch returns a failure, does not write, and
+  `oneiric_report_runtime` requires `principal.subject == caller_component`; a mismatch returns a failure, does not write, and
   is logged in the runtime audit log. Cross-component write access is
   deliberately not restricted beyond that: all tokens live under the
   same user's `~/.oneiric/auth/`, and that user can already edit
@@ -396,8 +399,8 @@ A new provider in `mcp_common/auth/providers/local_token.py`:
     `provider="session-buddy"` (replaces `session_buddy/__main__/__main__`).
   - Crackerjack: `domain="component"`, `key="crackerjack"`,
     `provider="crackerjack"` (previously sent no valid id at all).
-  No existing registry file exists, so there is nothing to migrate; a
-  pre-existing entry under an old id is untouched.
+    No existing registry file exists, so there is nothing to migrate; a
+    pre-existing entry under an old id is untouched.
 
 ### 5.4 Feed truthfulness
 

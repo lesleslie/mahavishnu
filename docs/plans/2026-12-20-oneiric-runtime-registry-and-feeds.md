@@ -48,11 +48,12 @@ related:
 - Restart or re-seed must preserve existing `runtime_facts`, `runtime_reported_at`, `origin`, and non-builtin entries; seeding runs under one lock and never fails boot — tests in Task 6.
 - Rapid or concurrent real reports (Mahavishnu's 5 s watcher) must complete without registry loss or session leakage — real-server test in Task 9 plus consumer mocks in Task 13.
 
----
+______________________________________________________________________
 
 ### Task 1: mcp-common local token store, provider, resolver, and client helpers
 
 **Files:**
+
 - Create: `mcp-common/mcp_common/auth/local_token.py`
 - Create: `mcp-common/mcp_common/auth/providers/local_token.py`
 - Modify: `mcp-common/mcp_common/auth/exceptions.py` (add `LocalTokenNotFoundError`, `LocalTokenFilePermissionError`, both subclass `AuthError`)
@@ -61,8 +62,11 @@ related:
 - Test: `mcp-common/tests/auth/test_local_token.py`, create `mcp-common/tests/clients/test_common_mcp_client_helpers.py`
 
 **Interfaces:**
+
 - Consumes: `mcp_common.auth.provider.IdentityProvider`, `ProviderHealth`; `mcp_common.auth.principal.Principal`; `mcp_common.auth.permissions.Permission`; `mcp_common.auth.exceptions.{AuthError, TokenInvalidError}`.
+
 - Produces:
+
   - `local_token.py`: `LOCAL_ISSUER = "oneiric-local"`, `DEFAULT_PERMISSIONS = ("read", "write")`, `COMPONENT_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")`, `IssuedLocalToken(token_id: str, token_file: Path)`, `hash_token(token: str) -> str`, `issue_local_token(*, component: str, tokens_file: Path | None = None, token_dir: Path | None = None, permissions: Sequence[str] = DEFAULT_PERMISSIONS, ttl_days: int | None = 180, keep_existing: bool = False) -> IssuedLocalToken`, `revoke_local_token(*, tokens_file: Path | None = None, component: str | None = None, token_id: str | None = None) -> int`, `list_local_tokens(tokens_file: Path | None = None) -> list[dict[str, Any]]`, `resolve_service_token(component: str, *, env_var: str | None = None, token_dir: Path | None = None) -> str`. Resolve `Path.home()` lazily inside each function when a path is `None` (`~/.oneiric/auth/tokens.json`, `~/.oneiric/auth/tokens.d`) so monkeypatched HOME works; plaintext file is `<token_dir>/<component>.token`; `token_dir` defaults to `tokens_file.parent / "tokens.d"`; `env_var` defaults to `f"ONEIRIC_MCP_TOKEN_{component.upper().replace('-', '_')}"`. `issue_local_token` accepts any int `ttl_days` (negative/zero produce an already-expired entry; the CLI rejects `< 0`); `revoke_local_token` with neither or both identifiers raises `ValueError`.
   - `LocalTokenIdentityProvider(*, name: str = "local_token", tokens_file: Path)` with `async verify_token(token: str, *, expected_audience: str | None = None) -> Principal` (ignores `expected_audience`) and `async health() -> ProviderHealth` returning `ProviderHealth(name="local_token", state="healthy"|"dead", last_check_at=..., last_error=...)` (`ProviderHealth` fields: `name`, `state` Literal healthy/degraded/dead, `last_check_at`, `last_error`); constructor performs **no I/O**.
   - `mcp_common.auth.context.current_principal() -> Principal | None`.
@@ -94,7 +98,7 @@ def test_rotation_preserves_other_component_tokens(tmp_path) -> None:
     ...  # issue for akosha and mahavishnu; rotate akosha; mahavishnu token still verifies; akosha old rejected, new accepted
 
 def test_issue_defaults_to_read_write_and_rejects_invalid_permissions(tmp_path) -> None:
-    # default permissions == ["read", "write"]; permissions=("wrtie",) raises ValueError, writes nothing
+    # default permissions == ["read", "write"]; permissions=("write",) raises ValueError, writes nothing
     ...
 
 def test_reissue_rotates_unless_keep_existing_and_revoke_modes(tmp_path) -> None:
@@ -191,11 +195,12 @@ git add mcp_common/auth/local_token.py mcp_common/auth/providers/local_token.py 
 git commit -m "feat(auth): add local token provider, resolver, and MCP result helper"
 ```
 
----
+______________________________________________________________________
 
 ### Task 2: mcp-common config validation + release 0.38.0 (operator-gated publish)
 
 **Files:**
+
 - Modify: `mcp-common/mcp_common/auth/identity.py` (`IdentityProviderSpec.type` Literal adds `"local_token"`)
 - Modify: `mcp-common/mcp_common/auth/config.py` (`IdentityProviderConfig.type` Literal adds `"local_token"`)
 - Modify: `mcp-common/pyproject.toml` (version `0.37.4` → `0.38.0`)
@@ -203,7 +208,9 @@ git commit -m "feat(auth): add local token provider, resolver, and MCP result he
 - Test: `mcp-common/tests/auth/test_identity.py`, `mcp-common/tests/auth/test_config.py`
 
 **Interfaces:**
+
 - Consumes: Task 1 types; existing `AuthConfig` / `IdentityProviderSpec` / `validate_auth_config`.
+
 - Produces: `validate_auth_config` accepts enabled auth with `identity_providers={"local_token": IdentityProviderSpec(type="local_token")}` and no secret; `validate_auth_config` does not require the `tokens_file` to exist.
 
 - [ ] **Step 1: Write the failing tests**
@@ -245,11 +252,12 @@ git commit -m "feat(auth): validate local_token provider type and release 0.38.0
 
 Ask the operator for approval to publish `mcp-common 0.38.0` (`uv publish` / the repo's release flow). Do not publish without approval. If the operator prefers local development instead, they may authorize adding `[tool.uv.sources] mcp-common = { path = "../mcp-common", editable = true }` in the five repos; record that choice before continuing. Tasks 3–13 are blocked until 0.38.0 resolves from the index or a local source.
 
----
+______________________________________________________________________
 
 ### Task 3: Oneiric binds the YAML `auth:` block and pins mcp-common 0.38.0
 
 **Files:**
+
 - Modify: `oneiric/oneiric/mcp/config.py` (`OneiricMCPAuthConfig` becomes Pydantic `BaseModel` with `service_name`; keep `from_env(raw: dict[str, Any])`)
 - Modify: `oneiric/oneiric/core/_sources.py` (YAML sources strip `profile:` only; env/dotenv sources strip both `auth:` and `profile:`)
 - Modify: `oneiric/oneiric/core/config.py` (comments/model_config only)
@@ -259,7 +267,9 @@ Ask the operator for approval to publish `mcp-common 0.38.0` (`uv publish` / the
 - Test: `oneiric/tests/unit/test_auth_yaml_binding.py` (new), modify `oneiric/tests/unit/test_auth_field_exclusion.py`, `tests/unit/test_oneiric_manifest_source.py`, `tests/unit/test_cli_xdg_loader.py`, `tests/unit/test_load_settings_xdg.py`, `tests/unit/test_core_config.py`, `tests/unit/test_core_config_branches.py`
 
 **Interfaces:**
+
 - Consumes: `load_settings(project_name="oneiric", project_root=...)` layer chain; `OneiricMCPAuthConfig.from_env`.
+
 - Produces: `OneiricMCPAuthConfig(BaseModel)` fields `enabled: bool = False`, `service_name: str = "oneiric"`, `default_provider: str | None = None`, `trusted_issuers: list[str] = []`, `providers: dict[str, dict[str, Any]] = {}`, `model_config = ConfigDict(extra="ignore")`. YAML layers bind `auth:`; env/dotenv sources exclude `auth:` (including nested `ONEIRIC_AUTH__*`), so only `from_env()` applies `ONEIRIC_AUTH_*`.
 
 - [ ] **Step 1: Write the failing tests**
@@ -317,18 +327,21 @@ git add oneiric/mcp/config.py oneiric/core/_sources.py oneiric/core/config.py on
 git commit -m "feat(config): bind auth block from YAML layers and pin mcp-common 0.38.0"
 ```
 
----
+______________________________________________________________________
 
 ### Task 4: Oneiric `auth` CLI, auth docs, and live credential migration
 
 **Files:**
+
 - Create: `oneiric/oneiric/cli/auth.py`
 - Modify: `oneiric/oneiric/cli/__init__.py` (register `auth_app` under `"auth"`)
 - Modify: `oneiric/docs/operations/oneiric-auth.md` (local tokens, CLI, rotation/revocation, permissions, single-underscore env contract, auth can no longer be disabled, loopback trust boundary, anonymous other write tools + tamperable declared fields, single-user assumption)
 - Test: `oneiric/tests/cli/test_auth_cli.py`
 
 **Interfaces:**
+
 - Consumes: Task 1 `mcp_common.auth.local_token.{issue_local_token, revoke_local_token, list_local_tokens}`.
+
 - Produces: `oneiric auth issue-token --component <name> [--permission <p> ...] [--ttl-days N] [--keep-old] [--tokens-file PATH] [--out-dir PATH]`; `list-tokens [--tokens-file PATH]`; `revoke-token [--component <name>] [--token-id <id>] [--tokens-file PATH]`. Defaults expand `~`; `--out-dir` defaults to `<tokens-file parent>/tokens.d`.
 
 - [ ] **Step 1: Write the failing tests**
@@ -337,7 +350,7 @@ git commit -m "feat(config): bind auth block from YAML layers and pin mcp-common
 def test_issue_token_defaults_validate_permissions_and_hide_secret(tmp_path) -> None:
     # exit 0; output contains token_id + token file path; no onr_ token or 64-hex hash in stdout
     # default permissions read+write; token file mode 0600, tokens dir 0700
-    # --permission wrtie -> non-zero exit, no token file written
+    # --permission write -> non-zero exit, no token file written
     # --component ../escape -> non-zero exit
 
 def test_issue_token_rotates_unless_keep_old_and_list_omits_hash(tmp_path) -> None:
@@ -376,13 +389,16 @@ git commit -m "feat(cli): add oneiric auth token issue/list/revoke commands"
 - [ ] **Step 6: Live credential migration (do before any restart of the new Oneiric)**
 
 Run from `~/Projects/oneiric` as the same user that runs Oneiric:
+
 ```bash
 for c in mahavishnu akosha session-buddy crackerjack; do
   .venv/bin/oneiric auth issue-token --component "$c"
 done
 .venv/bin/oneiric auth list-tokens
 ```
+
 Expected: four files under `~/.oneiric/auth/tokens.d/` (0600), `tokens.json` (0600). Then replace the `auth:` block in `~/.config/oneiric/local.yaml` with:
+
 ```yaml
 auth:
   enabled: true
@@ -394,13 +410,15 @@ auth:
       type: local_token
       tokens_file: ~/.oneiric/auth/tokens.json
 ```
+
 This is harmless under the currently running old Oneiric (it strips `auth:`) and prevents the fail-fast/launchd restart loop when new code deploys. Check the four launchd plists/environment for any stale `ONEIRIC_MCP_TOKEN*` variables and remove them.
 
----
+______________________________________________________________________
 
 ### Task 5: Oneiric provider wiring, tool classification, and fail-fast startup
 
 **Files:**
+
 - Modify: `oneiric/oneiric/mcp/config.py` (move provider factory builder here from `cli/mcp.py`; `load_auth_config` uses `cfg.service_name`, requires a configured provider `type`, rejects unknown provider config/factory names, constructs `LocalTokenIdentityProvider` without `trusted_issuers`, rejects unknown keys in the provider block, expands `tokens_file`)
 - Modify: `oneiric/oneiric/cli/mcp.py` (`start` uses the factories from `oneiric.mcp.config`; `_load_auth_from_settings` unchanged interface)
 - Modify: `oneiric/scripts/launch_mcp.py` (`build_server` uses the same factories)
@@ -408,7 +426,9 @@ This is harmless under the currently running old Oneiric (it strips `auth:`) and
 - Test: `oneiric/tests/mcp/test_server.py`, `oneiric/tests/mcp/test_auth_integration.py`, `oneiric/tests/cli/test_mcp_cli.py`, create `oneiric/tests/unit/test_auth_wiring.py`, modify `oneiric/tests/integration/test_oneiric_mcp_e2e.py`, `oneiric/tests/integration/test_health_e2e.py`
 
 **Interfaces:**
+
 - Consumes: Tasks 1–4; `LocalTokenIdentityProvider`; existing `build_mcp_server` signature (kept sync).
+
 - Produces: `oneiric.mcp.config.build_provider_factories() -> dict[str, Callable[[dict[str, Any]], IdentityProvider]]`; `load_auth_config(cfg, *, provider_factories) -> tuple[AuthConfig, dict[str, IdentityProvider]]`; `build_mcp_server(...)` raises on disabled auth or empty providers.
 
 - [ ] **Step 1: Write the failing tests**
@@ -468,11 +488,12 @@ git add oneiric/mcp/config.py oneiric/cli/mcp.py scripts/launch_mcp.py oneiric/m
 git commit -m "feat(auth): wire local token provider and classify tool auth explicitly"
 ```
 
----
+______________________________________________________________________
 
 ### Task 6: Adapter record provenance, builtin catalog seeding, runtime auto-register
 
 **Files:**
+
 - Modify: `oneiric/oneiric/mcp/adapter_registry.py`
 - Create: `oneiric/oneiric/mcp/catalog_sync.py`
 - Modify: `oneiric/oneiric/mcp/server.py` (`build_mcp_server(..., seed_builtin_catalog: bool = True)` calls the sync seeder best-effort)
@@ -480,8 +501,11 @@ git commit -m "feat(auth): wire local token provider and classify tool auth expl
 - Test: `oneiric/tests/unit/test_adapter_registry_runtime_facts.py`, create `oneiric/tests/unit/test_catalog_sync.py`, modify existing server-building tests to inject tmp registry or `seed_builtin_catalog=False`
 
 **Interfaces:**
+
 - Consumes: `oneiric.adapters.bootstrap.builtin_adapter_metadata()`; existing `OneiricAdapterRegistry` (`threading.Lock`, atomic_write_text).
+
 - Produces:
+
   - `AdapterRecord.origin: str = "unknown"`, `AdapterRecord.runtime_reported_at: str | None = None` (serialized in `_save`/`to_dict`; `_load` defaults preserve old files). Legacy `to_dict()` keys before this task: `schema_version, domain, key, provider, version, factory_path, config, dependencies, capabilities, metadata, env, adapter_id, created_at, updated_at, health_status, last_health_check, runtime_facts`.
   - `OneiricAdapterRegistry.sync_declared(entries: Sequence[dict[str, Any]]) -> tuple[int, int]` — **synchronous**, does load/modify/save under one `with self._lock:` critical section, returns `(created, updated)` counting only real changes across `version, factory_path, capabilities, metadata, dependencies`; never deletes; preserves `runtime_facts`, `runtime_reported_at`, `health_status`, `last_health_check`, and existing `origin` when non-empty; new entries get `origin="builtin"`; saves only when changed.
   - `async sync_declared_async(...) -> tuple[int, int]` = single `asyncio.to_thread(self.sync_declared, entries)`.
@@ -555,16 +579,19 @@ git add oneiric/mcp/adapter_registry.py oneiric/mcp/catalog_sync.py oneiric/mcp/
 git commit -m "feat(registry): seed builtin adapters synchronously and auto-register reported facts"
 ```
 
----
+______________________________________________________________________
 
 ### Task 7: `oneiric_report_runtime` principal check and feed recording
 
 **Files:**
+
 - Modify: `oneiric/oneiric/mcp/server.py` (`_register_report_runtime_tool` takes `feeds`; uses `record_runtime_facts_async`; checks public `current_principal()` is not None and subject matches; records feed success/error with `.get`; returns `entities_count`, `created`; safe error codes)
 - Test: `oneiric/tests/integration/test_oneiric_report_runtime_e2e.py`, `oneiric/tests/unit/test_adapter_registry_runtime_facts.py`
 
 **Interfaces:**
+
 - Consumes: Task 6 methods; `mcp_common.auth.context.current_principal`; `_record_feed_success(state, entities_count)` / `_record_feed_error(state)`.
+
 - Produces: success `{"success": True, "adapter_id": str, "fact_count": int, "payload_sha256": str, "created": bool, "entities_count": int}`; missing principal raises `AuthenticationRequiredError`; subject mismatch returns `{"success": False, "error": "caller_component_mismatch: principal=<sub> caller_component=<arg>"}` and logs a warning; persist failure returns `{"success": False, "error": "persist_failed"}` and records a feed error.
 
 - [ ] **Step 1: Write the failing tests**
@@ -611,18 +638,21 @@ git add oneiric/mcp/server.py tests/integration/test_oneiric_report_runtime_e2e.
 git commit -m "feat(mcp): bind report identity and record runtime_registry feed health"
 ```
 
----
+______________________________________________________________________
 
 ### Task 8: Truthful `/health` feeds
 
 **Files:**
+
 - Modify: `oneiric/scripts/launch_mcp.py` (`_build_warm_feeds` returns `runtime_registry: HealthFeedState(ingester_running=True)` and `settings`/`context`/`progress`: `HealthFeedState(ingester_running=False)`; no prewarm success)
 - Modify: `oneiric/oneiric/mcp/server.py` (read_settings/read_context/read_progress stop calling `_record_feed_success`/`_record_feed_error`; `_aggregate_health_status` excludes never-written caller-driven feeds from aggregate+metrics, emits metrics first, then splices Oneiric-local idle entries into a copy of checks)
 - Modify: `oneiric/docs/substrate.md` (feed semantics: idle, runtime_registry process-local report state, read failures not recorded, metric behavior)
 - Test: `oneiric/tests/unit/test_launch_mcp_warm_feeds.py`, `oneiric/tests/integration/test_health_e2e.py`, `oneiric/tests/integration/test_oneiric_mcp_e2e.py`
 
 **Interfaces:**
+
 - Consumes: `mcp_common.health.feed.{HealthFeedState, is_healthy, StatusValue}`; existing `aggregate_feed_states` (plain dict snapshot).
+
 - Produces: `CALLER_DRIVEN_FEEDS = frozenset({"settings", "context", "progress"})`; idle entries `{"status":"idle","healthy":False,"reason_codes":["no_producer_caller_driven"],"entities_count":0,"last_updated_timestamp":None,"cycles_total":0,"errors_total":0}` spliced after metrics/HTTP mapping; overall status computed without them while `cycles_total == 0`.
 
 - [ ] **Step 1: Write the failing tests**
@@ -681,15 +711,18 @@ git add scripts/launch_mcp.py oneiric/mcp/server.py docs/substrate.md tests/unit
 git commit -m "fix(health): report caller-driven feeds as idle after metrics and remove fake prewarm"
 ```
 
----
+______________________________________________________________________
 
 ### Task 9: Oneiric hermetic HTTP wire-contract e2e
 
 **Files:**
+
 - Create: `oneiric/tests/integration/test_oneiric_runtime_http_e2e.py`
 
 **Interfaces:**
+
 - Consumes: Tasks 1–8; `CommonMCPClient` + `tool_result_payload`; `LocalTokenIdentityProvider`; `OneiricAdapterRegistry(root=tmp_path)`; `_build_warm_feeds()`; FastMCP app served by uvicorn on `127.0.0.1` ephemeral port in a background thread with isolated tmp registry/feeds.
+
 - Produces: the cross-repo wire contract test (handshake, auth error surface, report round-trip, catalog shape, concurrency, token rotation, CLI-to-client loop).
 
 - [ ] **Step 1: Write the failing tests**
@@ -750,17 +783,20 @@ git add tests/integration/test_oneiric_runtime_http_e2e.py
 git commit -m "test(mcp): add hermetic HTTP wire-contract e2e for runtime reports"
 ```
 
----
+______________________________________________________________________
 
 ### Task 10: Akosha runtime push via CommonMCPClient
 
 **Files:**
+
 - Modify: `akosha/akosha/mcp/oneiric_runtime.py`
 - Modify: `akosha/pyproject.toml` (`mcp-common>=0.38.0`) and `uv.lock`
 - Test: `akosha/tests/test_runtime_facts.py`, `akosha/tests/integration/test_oneiric_transport_roundtrip.py`, `akosha/tests/unit/test_mcp_akosha_tools_runtime.py`, create `akosha/tests/unit/test_oneiric_runtime_client.py`
 
 **Interfaces:**
+
 - Consumes: Task 1 `CommonMCPClient`, `resolve_service_token("akosha")`, `tool_result_payload`; `LocalTokenNotFoundError`, `LocalTokenFilePermissionError`, `MCPError`, `MCPClientError`, `MCPClientTimeoutError`, `MCPClientHTTPError`.
+
 - Produces: `report_runtime_to_oneiric(app: FastMCP) -> None` with one `CommonMCPClient` session for the boot loop; per-call `call_tool(..., timeout=timeout_seconds)`; arguments exactly `{"domain":"agent","key":name,"provider":"akosha","runtime_facts":runtime_facts,"caller_component":"akosha"}`; all failures fail-soft with existing `runtime-push ... status=fail` log.
 
 - [ ] **Step 1: Write the failing tests**
@@ -803,17 +839,20 @@ git add akosha/mcp/oneiric_runtime.py pyproject.toml uv.lock tests/unit/test_one
 git commit -m "feat(mcp): push runtime facts through CommonMCPClient with a service token"
 ```
 
----
+______________________________________________________________________
 
 ### Task 11: Session-Buddy runtime push via CommonMCPClient
 
 **Files:**
+
 - Modify: `session-buddy/session_buddy/mcp/oneiric_runtime.py`
 - Modify: `session-buddy/pyproject.toml` (`mcp-common>=0.38.0`) and `uv.lock`
 - Test: `session-buddy/tests/integration/test_session_buddy_pushes_runtime_to_oneiric.py`, `session-buddy/tests/unit/mcp/test_lifespan_task_sidecar.py`, create `session-buddy/tests/unit/mcp/test_oneiric_runtime_client.py`
 
 **Interfaces:**
+
 - Consumes: Task 1 APIs (`CommonMCPClient` is pre-existing; `resolve_service_token`, `tool_result_payload` are new).
+
 - Produces: `report_runtime_to_oneiric() -> None` (signature unchanged); arguments exactly `{"domain":"component","key":"session-buddy","provider":"session-buddy","runtime_facts":runtime_facts,"caller_component":"session-buddy"}`; token component `"session-buddy"`; per-call timeout; fail-soft on all error channels.
 
 - [ ] **Step 1: Write the failing tests**
@@ -851,17 +890,20 @@ git add session_buddy/mcp/oneiric_runtime.py pyproject.toml uv.lock tests/unit/m
 git commit -m "feat(mcp): report runtime facts via CommonMCPClient with service token"
 ```
 
----
+______________________________________________________________________
 
 ### Task 12: Crackerjack runtime push via CommonMCPClient
 
 **Files:**
+
 - Modify: `crackerjack/crackerjack/mcp/oneiric_runtime.py`
 - Modify: `crackerjack/pyproject.toml` (`mcp-common>=0.38.0`) and `uv.lock`
 - Test: `crackerjack/crackerjack/tests/test_runtime_facts.py`, `crackerjack/tests/integration/test_oneiric_transport_roundtrip.py`, create `crackerjack/tests/unit/test_oneiric_runtime_push.py`
 
 **Interfaces:**
+
 - Consumes: Task 1 APIs; `crackerjack.core.runtime_facts.RuntimeFactsBuilder(app).build_all()`.
+
 - Produces: `report_runtime_to_oneiric(app: FastMCP, *, url: str = ONEIRIC_DEFAULT_URL, tool_name: str = ONEIRIC_DEFAULT_TOOL) -> None` (signature unchanged, daemon-thread sync wrapper kept); arguments exactly `{"domain":"component","key":"crackerjack","provider":"crackerjack","runtime_facts":facts,"caller_component":"crackerjack"}`; per-call timeout; fail-soft on all error channels.
 
 - [ ] **Step 1: Write the failing tests**
@@ -900,17 +942,20 @@ git add crackerjack/mcp/oneiric_runtime.py pyproject.toml uv.lock tests/unit/tes
 git commit -m "feat(mcp): send runtime facts as five arguments through CommonMCPClient"
 ```
 
----
+______________________________________________________________________
 
 ### Task 13: Mahavishnu runtime push via CommonMCPClient
 
 **Files:**
+
 - Modify: `mahavishnu/mahavishnu/core/app.py` (`report_runtime_facts` resolves token / opens one `CommonMCPClient` session for the batch; `_push` takes the client and sends five args; remove envelope)
 - Modify: `mahavishnu/pyproject.toml` (`mcp-common>=0.38.0`) and `uv.lock`
 - Test: `mahavishnu/tests/integration/test_mahavishnu_pushes_runtime_to_oneiric.py`, create `mahavishnu/tests/unit/test_runtime_facts_client.py`
 
 **Interfaces:**
+
 - Consumes: Task 1 APIs (`CommonMCPClient`, `resolve_service_token("mahavishnu")`, `tool_result_payload`); `RuntimeFactsBuilder.build_all()` legacy shape (unchanged); existing circuit breaker/watcher.
+
 - Produces: `report_runtime_facts` opens one client per batch and `_push(client, key, provider, legacy_entry, runtime_meta)` sends exactly `{"domain":"engine","key":key,"provider":provider,"runtime_facts":...,"caller_component":"mahavishnu"}` with per-call timeout; missing token / client errors counted as circuit-breaker failures and logged once per open circuit, not every 5 s.
 
 - [ ] **Step 1: Write the failing tests**
@@ -956,14 +1001,16 @@ git add mahavishnu/core/app.py pyproject.toml uv.lock tests/unit/test_runtime_fa
 git commit -m "feat(runtime): push runtime facts through CommonMCPClient with service token"
 ```
 
----
+______________________________________________________________________
 
 ### Task 14: Live rollout, verification, and rollback
 
 **Files:**
+
 - No source edits. Runtime state: `~/.oneiric/auth/tokens.json`, `~/.oneiric/auth/tokens.d/*.token`, `~/.oneiric/adapter_registry.json` (backed up before rollout).
 
 **Interfaces:**
+
 - Consumes: Tasks 1–13 merged/published; Task 4 minted tokens and updated `~/.config/oneiric/local.yaml`; `tool_result_payload`.
 
 - [ ] **Step 1: Preflight checks**
@@ -985,6 +1032,7 @@ for v in d.values():
 print(len(d), origins)
 EOF
 ```
+
 Expected: registry has builtin count matching `len(builtin_catalog_entries())` (59 on 2026-12-20) and includes both namespaces; `/health` checks include `runtime_registry` healthy with `entities_count > 0` after reports (degraded/503 until first report is expected), `settings`/`context`/`progress` are `idle` with `no_producer_caller_driven`, and `skills_signer` is checked — report the actual overall status rather than assuming healthy.
 
 - [ ] **Step 3: Restart the four components and verify pushes**
@@ -1007,6 +1055,7 @@ async def main():
 asyncio.run(main())
 EOF
 ```
+
 Expected: `ok True`, count includes builtins + reported entries, no `isError`.
 
 - [ ] **Step 5: Rollback procedure (document and be ready)**
