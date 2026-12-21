@@ -211,7 +211,8 @@ A new provider in `mcp_common/auth/providers/local_token.py`:
   `onr_<token_id>_<secrets.token_urlsafe(32)>`; only SHA-256 hashes are
   stored. `issue_local_token` validates the component against
   `^[a-z0-9][a-z0-9-]*$` and permissions against the `Permission` enum
-  (default `("read", "write")`, never empty), creates
+  (default `("read", "write")`, non-empty; any non-empty subset is valid
+  including write-only), creates
   `tokens.d/<component>.token` via `O_EXCL` 0600 + atomic replace,
   revokes prior active entries for the component unless `keep_existing`
   is set, and records `expires_at` (ISO UTC, inclusive expiry;
@@ -226,7 +227,8 @@ A new provider in `mcp_common/auth/providers/local_token.py`:
   `expected_audience` (the middleware always passes
   `service_name="oneiric"`; local tokens carry no audience claim),
   re-stats the file with `os.lstat` and re-validates owner/mode/symlink
-  on every call (cache key includes `st_ino, st_mode, st_uid, st_ctime_ns, st_mtime_ns, st_size`), treats missing/empty/corrupt/unsafe
+  on every call (offloading the synchronous stat/read work via
+  `asyncio.to_thread`; cache key includes `st_ino, st_mode, st_uid, st_ctime_ns, st_mtime_ns, st_size`), treats missing/empty/corrupt/unsafe
   files as auth failures (never `JSONDecodeError`), rejects
   revoked/expired/unknown/unknown-permission entries with
   `TokenInvalidError` (permission faults with
@@ -255,16 +257,32 @@ A new provider in `mcp_common/auth/providers/local_token.py`:
   syntax, rejecting symlinks, and requiring owner + 0600 file / 0700
   directory. It raises an actionable error naming
   `oneiric auth issue-token --component <component>` when missing and
-  never logs the value. `CommonMCPClient` accepts `token=…`, attaches
-  the Bearer header, refuses to attach a token to a non-loopback URL,
-  and has a per-call `call_tool(..., timeout=…)` separate from the
-  constructor timeout; it wraps connection/transport failures as
-  `MCPClientConnectionError(MCPClientError)` (exported with
-  `MCPClientHTTPError`/`MCPClientTimeoutError`) so consumers do not import
-  httpx. `mcp_common.clients.common_mcp_client.tool_result_payload(result)`
+  never logs the value. `resolve_service_token` resolves `Path.home()`
+  lazily and defaults `token_dir` to `~/.oneiric/auth/tokens.d`; async
+  callers resolve it via `asyncio.to_thread`. `CommonMCPClient` accepts
+  `token=…`, attaches the Bearer header, refuses to attach a token to a
+  non-loopback URL, enforces the per-call `call_tool(..., timeout=…)`
+  (separate from the constructor timeout while `timeout=None` disables
+  it), always constructs the HTTP client with its timeout and response
+  hooks (even tokenless), and translates connection/transport failures
+  (including the streamable-HTTP SDK's connect-failure
+  `CancelledError`/cancel-scope path) as
+  `MCPClientConnectionError(MCPClientError)` without swallowing a genuine
+  caller cancellation; it is exported with
+  `MCPClientHTTPError`/`MCPClientTimeoutError` from both the module and
+  `mcp_common.clients` so consumers do not import httpx.
+  `mcp_common.clients.common_mcp_client.tool_result_payload(result)`
   decodes `CallToolResult` into `(ok, payload)` for all consumers and
   tolerates empty content/non-dict JSON (never raises `IndexError`/
   `AttributeError`).
+
+- **Principal resolution:** `mcp_common.auth.context` exposes public
+  `async resolve_principal() -> Principal | None` using the same
+  resolution order as `@require_auth` (contextvar, then FastMCP
+  session-state fallback), and the decorator reuses it. Oneiric's
+  `oneiric_report_runtime` awaits it for its defensive check; a
+  contextvar-only read would miss principals in FastMCP's session-state
+  fallback path.
 
 ### 5.2 Oneiric auth enabling and tool classification
 
@@ -381,30 +399,40 @@ A new provider in `mcp_common/auth/providers/local_token.py`:
   - `reported_by: str | None = None` — the `caller_component` that last
     reported facts (preserved on re-seed and re-report when non-empty).
 - **Corrupt registry:** `OneiricAdapterRegistry._load` raises
-  `AdapterRegistryCorruptError(ValueError)` on invalid JSON or bad shape
-  instead of silently returning `{}`; boot seeding catches/logs without
-  writing, while `record_runtime_facts_async` propagates it so the report
-  tool returns `persist_failed` and records a feed error.
+  `AdapterRegistryCorruptError(ValueError)` on invalid JSON or a non-dict
+  **top-level** document instead of silently returning `{}` (individual
+  malformed entries still skip with a warning); `__init__` catches it
+  and stores the corrupt state so construction/boot still succeeds,
+  seeding catches/logs without writing, while
+  `record_runtime_facts_async` propagates it so the report tool returns
+  `persist_failed` and records a feed error. `build_mcp_server` must
+  start around a corrupt registry file.
 - **Builtin seeding.** A new idempotent sync runs at server boot (from
   `build_mcp_server` after resolving `adapter_registry`, disabled via a
   parameter for isolated tests) over `builtin_adapter_metadata()`:
   - map each `AdapterMetadata` to `domain="adapter"`,
     `key=category`, `provider=provider`,
     `version=version or "unknown"`,
-    `factory_path=` dotted form of `factory` (`module:Class` string
-    normalized to `module.Class`; callable → `module.qualname`),
-    `capabilities=list(capabilities)`, and
-    `metadata={description, owner, requires_secrets, settings_model}`
-    with `settings_model` as a `module:qualname` string and no
-    callable/class objects (JSON primitives only).
-  - upsert only: never delete non-builtin entries, never overwrite an
-    existing `runtime_facts`, `runtime_reported_at`, `reported_by`,
-    `health_status`, or non-empty user fields; new entries get
-    `origin="builtin"`; existing `origin` in `("", "unknown")` for a
-    builtin id is normalized to `"builtin"`. Load-modify-save happens
-    under one lock on `self._adapters` (re-read from disk first) and saves
-    only when changed. Entries whose factory path cannot be derived are
-    skipped with a warning (boot does not fail).
+    `factory_path=` dotted form of `factory` via `split_import_path()`
+    (trimming whitespace; real metadata uses `module: Class` with a space
+    and must normalize to `module.Class`; callable →
+    `module.qualname`), `capabilities=list(capabilities)`, and
+    `metadata={description, owner, requires_secrets, category=category,
+    settings_model=settings_model_path(settings_model)}` with
+    `settings_model` dotted and no callable/class objects (JSON primitives
+    only). `list_adapters_async(category=...)` must find seeded builtins.
+  - upsert only: never delete non-builtin entries; preserves `config`,
+    `env`, `version_history`, `runtime_facts`, `runtime_reported_at`,
+    `reported_by`, `health_status`, `last_health_check`, and `created_at`;
+    merges `metadata` as `{**existing.metadata, **declared_metadata}` so
+    user extras survive; updates only the declared fields
+    (`version, factory_path, capabilities, metadata, dependencies`). New
+    entries get `origin="builtin"`; existing `origin` in `("", "unknown")`
+    for a builtin id is normalized to `"builtin"`, while existing
+    `"stored"`/`"reported"` origins are preserved. Load-modify-save
+    happens under one lock on `self._adapters` (re-read from disk first)
+    and saves only when changed. Entries whose factory path cannot be
+    derived are skipped with a warning (boot does not fail).
   - This fixes `oneiric_list_adapters` returning zero (m#10984) and
     preserves the existing list wire shape.
 - **Auto-register on report.** `oneiric_report_runtime` uses a new
@@ -413,8 +441,9 @@ A new provider in `mcp_common/auth/providers/local_token.py`:
   `AdapterRecord` (all legacy keys at defaults) with `origin="reported"`,
   `reported_by=caller_component`, then stores the sanitized
   `runtime_facts` and stamps `runtime_reported_at`. The tool uses that
-  returned count for `_record_feed_success`. `store_adapter` has no
-  `runtime_facts` parameter and update_version preserves those fields
+  returned count for `_record_feed_success`. `store_adapter_async` sets
+  `origin="stored"` for newly created records and `store_adapter` has no
+  `runtime_facts` parameter; update_version preserves runtime fields
   (regression-tested). Existing `set_runtime_facts_async` strict
   semantics remain available for callers/tests that rely on `KeyError`.
 - **Canonical ids for the four consumers:**
@@ -433,12 +462,16 @@ A new provider in `mcp_common/auth/providers/local_token.py`:
 
 - **Remove the fake prewarm.** `scripts/launch_mcp.py:_build_warm_feeds`
   must stop calling `_record_feed_success(feed, entities_count=0)` for
-  all four feeds. Feeds start as `HealthFeedState(ingester_running=True)`
-  with `cycles_total=0`.
+  all four feeds. Feeds start with `cycles_total=0`;
+  `runtime_registry` has `ingester_running=True`, while caller-driven
+  `settings`/`context`/`progress` have `ingester_running=False` in both
+  `_build_warm_feeds` and `_resolve_feeds(None)`.
 - **`runtime_registry` feed:**
   - Pass `feeds` into `_register_report_runtime_tool`.
-  - On a successful report: compute `entities_count` = number of
-    registry entries with non-empty `runtime_facts`, and call
+  - On a successful report: `record_runtime_facts_async` returns
+    `(adapter_id, created, entities_count)` where `entities_count` is the
+    number of registry entries with non-empty `runtime_facts`, computed
+    in the same lock; call
     `_record_feed_success(feeds["runtime_registry"], entities_count=count)`.
     Return the count in the tool result.
   - On a failure after reaching the tool (`OSError`, registry error,
@@ -456,7 +489,9 @@ A new provider in `mcp_common/auth/providers/local_token.py`:
     never-written bucket look cycled or populated. Only the corresponding
     `oneiric_write_*` tools update feed state.
   - In Oneiric's `/health` aggregation, exclude any of these three feeds
-    with `cycles_total == 0` from the aggregate status calculation and
+    that are never written (`cycles_total == 0 and
+    last_updated_timestamp is None`; `_record_feed_error` bumps
+    `cycles_total`) from the aggregate status calculation and
     report its checks entry with the full `FeedSnapshot` field set and
     local values: `status: "idle"`, `healthy: false`,
     `reason_codes: ["no_producer_caller_driven"]`, `entities_count: 0`.
@@ -482,8 +517,8 @@ All four replace their hand-built JSON-RPC POST with:
 from mcp_common.clients.common_mcp_client import CommonMCPClient
 from mcp_common.auth.local_token import resolve_service_token
 
-token = resolve_service_token("<component>")   # env or 0600 file
-async with CommonMCPClient(url, timeout=…) as client:
+token = await asyncio.to_thread(resolve_service_token, "<component>")   # env or 0600 file
+async with CommonMCPClient(url, timeout=…, token=token) as client:
     result = await client.call_tool("oneiric_report_runtime", {
         "domain": …,
         "key": …,
