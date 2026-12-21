@@ -52,7 +52,7 @@ source of truth for the repo list.
 |---|---|---|---|---|
 | mcp-common | `mcp-common/` | done | bdbdcb4 (2026-09-26) | Phase 1 — `mcp_common.server.launcher.launch()` + `load_secrets` / `warm_settings_feed` / `run_with_uvicorn_config` helpers + `tests/server/test_launcher.py` (TDD) + `docs/mcp/launcher-cookbook.md` + signal-handling smoke (REQ-014) |
 
-## Standalone MCP servers (defer-to-cookbook, 19)
+## Standalone MCP servers (defer-to-cookbook, 18)
 
 Authoritative source: `settings/ecosystem.yaml` (`mcp: 3rd-party` entries that are NOT
 Core or foundation). A repo whose transport is not FastMCP is tracked separately
@@ -62,7 +62,6 @@ recorded in the per-machine catalog, not here.
 | repo | path | status | migrated_at_commit | notes |
 |---|---|---|---|---|
 | archive-org-mcp | `archive-org-mcp/` | planned-cookbook | — | Phase 5b — cookbook-driven; one PR per server |
-| cmux-mcp | `cmux-mcp/` | planned-cookbook | — | Phase 5b — flat-layout migration 2026-09-20 (per registry); cookbook applies cleanly |
 | css-mcp | `css-mcp/` | planned-cookbook | — | Phase 5b |
 | excalidraw-mcp | `excalidraw-mcp/` | planned-cookbook | — | Phase 5b |
 | graphics-mcp | `graphics-mcp/` | planned-cookbook | — | Phase 5b — pulls `httpcore2` / `httpx2` transitively; FastMCP `>=4.0.3` pinned |

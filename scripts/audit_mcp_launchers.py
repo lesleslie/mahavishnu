@@ -69,7 +69,8 @@ FOUNDATION_REPO: str = "mcp-common"
 
 # Per registry "Excluded from scope": docs-only, no pyproject.toml, marked for
 # removal from ecosystem.yaml on 2026-09-09 but still present. Skip from the
-# standalone-MCP count to match the plan's 19-named-server list.
+# standalone-MCP count to match the plan's standalone-MCP list (18 as of
+# 2026-12-21 after cmux-mcp was archived).
 EXCLUDED_FROM_STANDALONE: frozenset[str] = frozenset({"www-mcp-servers"})
 
 # Detection probes per the plan's audit-table heuristics. All patterns are
@@ -250,7 +251,7 @@ def _probe_candidates(repo_path: Path) -> list[ProbeCandidate]:
     # excluded by construction. Each Core repo has a primary package
     # directory matching its name (e.g. akosha/akosha/). Standalone MCP
     # servers also expose their package at the repo root level (e.g.
-    # cmux-mcp/cmux_mcp/), so we also scan the immediate first-level
+    # css-mcp/css_mcp/), so we also scan the immediate first-level
     # subdirectories dynamically.
     candidate_subtrees: list[str] = [
         "scripts",
@@ -263,8 +264,8 @@ def _probe_candidates(repo_path: Path) -> list[ProbeCandidate]:
     ]
 
     # Add any first-level package directories that look like a Python package
-    # (i.e. contain __init__.py). This picks up cmux-mcp/cmux_mcp, css-mcp/
-    # css_mcp, archive-org-mcp/archive_org_mcp, etc., without walking .venv/
+    # (i.e. contain __init__.py). This picks up css-mcp/css_mcp,
+    # archive-org-mcp/archive_org_mcp, etc., without walking .venv/
     # dist/ node_modules/ which also have __init__.py.
     try:
         for child in repo_path.iterdir():
@@ -531,12 +532,12 @@ def _gather_audit_set(
     ecosystem: dict[str, dict[str, Any]],
     registry_paths: dict[str, str],
 ) -> list[tuple[str, str, list[str]]]:
-    """Return ``[(repo_name, repo_path, [notes]), ...]`` for the 26 audited rows.
+    """Return ``[(repo_name, repo_path, [notes]), ...]`` for the audited rows.
 
-    The 26 audited repos are:
+    The audited repos are:
     - 5 Core (vishnu/ak/sb/cj/oneiric)
     - mcp-common (foundation)
-    - 19 standalone MCP servers (mcp:3rd-party in ecosystem.yaml, excluding
+    - 18 standalone MCP servers (mcp:3rd-party in ecosystem.yaml, excluding
       www-mcp-servers per registry's "Excluded from scope")
     - the native-transport repos (mcp:native), read from the per-machine
       catalog
@@ -638,7 +639,7 @@ def _render_footer(
     """Summary footer matching the task's expected shape."""
     return (
         f"\n\nTotal: {len(records)} audited "
-        "(5 Core + mcp-common + 19 standalone MCP + native-transport rows)\n"
+        "(5 Core + mcp-common + 18 standalone MCP + native-transport rows)\n"
         f"Out-of-scope: {', '.join(out_of_scope_repos)}\n"
     )
 

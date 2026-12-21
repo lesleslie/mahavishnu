@@ -23,7 +23,7 @@ Tier model (must match the parent plan):
   ``feedback-no-bodai-mentions-in-mcp-repos`` they MUST NOT link to the
   cross-ecosystem doc.
 - ``"bodai-maintained"`` — Bodai-managed ``*-mcp`` servers
-  (cmux-mcp, chat-bridge-mcp as of 2026-10-13). These may link.
+  (chat-bridge-mcp as of 2026-12-21). These may link.
 - ``"tier-c"`` — repos that exist on disk but have NOT wired
   ``apply_tool_profile``. Listed for completeness; excluded from the
   adopter count.
@@ -77,12 +77,11 @@ REPO_LIST: list[tuple[str, str, str]] = [
     ("mailgun-mcp", str(PROJECTS_ROOT / "mailgun-mcp"), "tier-b"),
     ("opera-cloud-mcp", str(PROJECTS_ROOT / "opera-cloud-mcp"), "tier-b"),
     ("spline-mcp", str(PROJECTS_ROOT / "spline-mcp"), "tier-b"),
-    # Bodai-maintained *-mcp (2 as of 2026-10-13, wired per Plan 9).
+    # Bodai-maintained *-mcp (1 as of 2026-12-21, wired per Plan 9).
     # May link to the cross-ecosystem doc per the same rules as Tier-A.
-    ("cmux-mcp", str(PROJECTS_ROOT / "cmux-mcp"), "bodai-maintained"),
     ("chat-bridge-mcp", str(PROJECTS_ROOT / "chat-bridge-mcp"), "bodai-maintained"),
     # Tier-C MCP servers (3) — profiles.py exists but ``apply_tool_profile``
-    # wiring is not yet verified. Excluded from the 21-adopter count.
+    # wiring is not yet verified. Excluded from the 20-adopter count.
     ("archive-org-mcp", str(PROJECTS_ROOT / "archive-org-mcp"), "tier-c"),
     ("medium-mcp", str(PROJECTS_ROOT / "medium-mcp"), "tier-c"),
     ("scapy-mcp", str(PROJECTS_ROOT / "scapy-mcp"), "tier-c"),
@@ -243,7 +242,7 @@ def render_doc(
     in Tier-A / Tier-B / Bodai-maintained order.
     ``tier_c_rows`` mirrors the same shape but only renders Tier-C repos.
     """
-    today = "2026-10-13"
+    today = "2026-12-21"
     adopter_total = len(rows)
     tier_a = [r for r in rows if r[1] == "tier-a"]
     tier_b = [r for r in rows if r[1] == "tier-b"]
@@ -304,7 +303,10 @@ def render_doc(
     out.append("")
     bodai_count = len(bodai_maint)
     if bodai_count:
-        out.append(f"## Bodai-maintained `*-mcp` ({bodai_count} repos as of {today})")
+        repo_label = "repo" if bodai_count == 1 else "repos"
+        out.append(
+            f"## Bodai-maintained `*-mcp` ({bodai_count} {repo_label} as of {today})"
+        )
         out.append("")
         out.append(
             "Bodai-managed `*-mcp` servers that wire `apply_tool_profile`. "

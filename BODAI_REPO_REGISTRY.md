@@ -71,7 +71,6 @@ or higher.
 | Repo | Path | Current `requires-python` | Notes |
 |---|---|---|---|
 | archive-org-mcp | archive-org-mcp/ | >=3.14 | requires-python >=3.14 |
-| cmux-mcp | cmux-mcp/ | >=3.14 | MCP server for cmux terminal automation; flat-layout migration 2026-09-20 from src-layout |
 | css-mcp | css-mcp/ | >=3.14 | **Phase 0.8**. FastMCP **>=4.0.3** (`2026-09-06`) |
 | excalidraw-mcp | excalidraw-mcp/ | >=3.14 | discovered |
 | graphics-mcp | graphics-mcp/ | >=3.14 | **Phase 0.8**. pulled in httpcore2/httpx2 transitively. FastMCP **>=4.0.3** (`2026-09-06`) |
@@ -100,6 +99,7 @@ or higher.
 
 | Repo | Archive path | `requires-python` | Notes |
 |---|---|---|---|
+| cmux-mcp | ARCHIVED/cmux-mcp/ | n/a (archived) | cmux terminal automation retired; cmux no longer used |
 | fastblocks-htmy | ARCHIVED/fastblocks-htmy/ | n/a (archived) | Self-declared Development Status :: 7 - Inactive; absorbed into fastblocks>=0.31.0 |
 | peanutbutterpub | ARCHIVED/peanutbutterpub/ | n/a (archived) | Authored for personal exploration; not part of the orchestrated ecosystem |
 
@@ -107,13 +107,13 @@ or higher.
 
 - Core 6 (in-scope for streaming tar Phase 3): 6
 - Web / framework libraries: 5
-- Bodai MCP servers (standalone; per `bodai-mcp-servers-not-mycelium-core.md`): 19
+- Bodai MCP servers (standalone; per `bodai-mcp-servers-not-mycelium-core.md`): 18
 - Extensions: 0
 - Desktop / GUI: 0
 - Meta: 1
-- Deprecated/Archived: 2
+- Deprecated/Archived: 3
 
-**Total active Bodai repos: 31**
+**Total active Bodai repos: 30**
 
 ## Per-project MCP server and agent scoping
 

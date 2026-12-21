@@ -95,6 +95,11 @@ manifest: `bodai-plugins`, `chat-bridge-mcp`, `mdinject-pypi-placeholder`.
 > was shut down on 2026-11-27, so no launchd-managed MCP server is served
 > from it.
 
+> **2026-12-21 — `cmux-mcp` was archived and removed from the fleet.** The
+> active manifest no longer lists it; it was one of the 37 repos above, so
+> the current scope is 36. The measurements and counts in this plan are
+> left as recorded on 2026-11-29; Phase 2's task 2 no longer includes it.
+
 The working scope is therefore **37 repos**: 34 manifest-active plus the
 3 disk-only ones. The manifest is the authority; the disk-only three are
 included because they ship MCP servers the fleet operates, and
@@ -454,7 +459,7 @@ cp315 wheel; `uv lock --check` passes in all 37 repos.
 1. `requires-python = ">=3.15"` in all 37 `pyproject.toml` files. This is
    the hard floor: a consumer on 3.14 can no longer install the package.
 2. `.python-version` → `3.15` in the 34 repos that have one; create it in
-   `cmux-mcp`, `bodai-plugins` and `chat-bridge-mcp`.
+   `bodai-plugins` and `chat-bridge-mcp` (`cmux-mcp` was archived 2026-12-21).
 3. Rebuild each venv: `rm -rf .venv && uv sync --all-groups`.
    `--all-groups` is required — the fleet's optional groups hold
    `zstandard`, `nanoarrow`, `tree-sitter`, `pydantic-ai-slim` and the

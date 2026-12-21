@@ -867,8 +867,7 @@ Coordination has no MCP tool surface. It lives in the
 through the `mahavishnu coord` CLI and through `CoordinationManager` in
 `mahavishnu/core/coordination/`.
 
-Desktop automation is served by the `cmux-cua` MCP server (AX-native,
-background-safe), not by a module in this repo.
+Desktop automation is provided by Atlas, not by a module in this repo.
 
 ### Pool Management
 
