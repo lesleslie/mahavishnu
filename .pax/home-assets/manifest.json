@@ -53,6 +53,22 @@
       "target": "~/.config/pydantic-ai-pax/plugins"
     },
     {
+      "exclude": [
+        ".DS_Store",
+        "*.bak*",
+        "__pycache__/**",
+        "venv/**",
+        "helper.sock",
+        "helper.lock",
+        "helper.log*",
+        "peek/**"
+      ],
+      "kind": "tree",
+      "name": "pax-iterm2",
+      "source": "pax/iterm2",
+      "target": "~/.config/pydantic-ai-pax/iterm2"
+    },
+    {
       "kind": "file",
       "name": "pax-penny-launcher",
       "source": "pax/penny-launch.py",

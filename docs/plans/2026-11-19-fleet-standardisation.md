@@ -1476,19 +1476,21 @@ idle since boot, and `health()` returns true on `entities_count > 0`).
 - **Rollback signal**: `skipped_providers` is non-empty — the OpenAI legs
   went ineligible because the width constant moved and the duplicate did
   not, so the chain silently has no provider.
+  *(The explicit bullet keeps `llama_server` at 4096, so `skipped_providers` legitimately lists it; the real rollback signal is `openai_direct` absent from `eligible_providers`.)*
 
 - **Observability added**: the resolved provider and dimension on the
   embedding span.
 
 - **Fulfils**: `REQ-FLEETSTD-011`, `REQ-FLEETSTD-012`.
 
-- [ ] **Move 768 → 1024 in both constants, atomically**
+- [x] **Move 768 → 1024 in both constants, atomically**
   (`memory/embedding_dim.py:39` **and** `reflection/embeddings.py:81`).
   Leaving `llama_server` declared at its true 4096 and `llama_embed`
   at 768 is *correct* — they then become ineligible, which is the
   intended outcome, not a bug to fix.
+  *(Done 2026-12-21 in `65b877f2`: `DEFAULT_EMBEDDING_DIM=1024`; `OPENAI_EMBEDDING_DIM` now bound to it, single source of truth.)*
 
-- [ ] **Point the request body at the fleet model and width.** Both OpenAI
+- [x] **Point the request body at the fleet model and width.** Both OpenAI
   legs send `{"model", "input", "dimensions": OPENAI_EMBEDDING_DIM}`
   (`reflection/embeddings.py:323` and `:339`), and the model names
   come from `OPENAI_EMBEDDING_MODEL` (the `BIFROST_EMBEDDING_MODEL`
@@ -1503,50 +1505,58 @@ idle since boot, and `health()` returns true on `entities_count > 0`).
   `text-embedding-3-small` for a **768-wide truncation of a
   native-1536 model**, so the fleet has been running a lossy vector
   and calling it the model's width.
+  *(Done 2026-12-21 in `65b877f2`: direct OpenAI default `text-embedding-3-large` with `dimensions=1024`; retired Bifrost gateway and `BIFROST_EMBEDDING_MODEL` removed.)*
 
-- [ ] **Add the hard startup gate.** A `verify_provider_reachable()` that
+- [x] **Add the hard startup gate.** A `verify_provider_reachable()` that
   probes the eligible legs and returns the serving leg + width; the
   lifespan calls it and **aborts startup** on failure. The failure
   message must name both ("no real embedding provider reachable;
   required width 1024"). Do not follow the surrounding
   swallow-everything pattern.
+  *(Done 2026-12-21 in `4b3e35d1`: pre-yield `verify_provider_reachable()` in `session_lifecycle` aborts with `no real embedding provider reachable; required width 1024`. Live service remains stopped pending a working Session-Buddy OpenAI key — the `~/.config/secrets.env` key returns HTTP 429 while the Oneiric inline key works in-process.)*
 
-- [ ] **Add an embedding health feed** and expose `get_embedding_system_info()`
+- [x] **Add an embedding health feed** and expose `get_embedding_system_info()`
   via an MCP tool and in `/health` (mirroring the `skills_signer`
   pattern at `server_optimized.py:460-475`). The feed reports the
   **index space** and the **ranker's** model and space id separately
   (§1.2) — a single space id cannot express both.
+  *(Done 2026-12-21 in `4b3e35d1`: lifespan-owned `embedding` feed in `/health` reports canonical fields plus separate `index_space`/`ranker`; `session_buddy_get_embedding_system_info` registered in all profiles (86/152/227 tools); pre-existing health idempotency test fixed.)*
 
-- [ ] **Stop storing embedding-less rows.** `coerce_embedding` and the
+- [x] **Stop storing embedding-less rows.** `coerce_embedding` and the
   write path (`adapters/reflection_adapter_oneiric.py:1284-1292`)
   must raise on a missing or wrong-width vector, not log a warning
   and store a degraded row.
+  *(Done 2026-12-21 in `65b877f2`: `coerce_embedding` raises; adapter, legacy `ReflectionDatabase`/storage, persistence, KG and entity-extraction paths reject missing/wrong-width vectors; explicit `enable_embeddings=False` escape hatch documented; integration provider stub added.)*
 
-- [ ] **Rebuild the database at 1024.**
+- [x] **Rebuild the database at 1024.**
   `scripts/migrate_embedding_dim.py --to-dim 1024 --replace --re-embed`.
   **Without `--re-embed` the database comes back 100% NULL-embedded**
   (the script drops every vector, `:235-236`). Stop the server first
   — DuckDB is single-writer. 313 vectors in a 53 MB database, so the
   rebuild is cheap.
+  *(Done live 2026-12-21: `reflection.duckdb` migrated 768 → 1024 — 1,293 rows migrated, 58 indexes verified, backup at `~/.local/share/session-buddy/reflection.duckdb.pre-migration.bak`; 466 rows re-embedded with zero NULL embeddings in `conversations_v2`/`reflections_v2`. Live FK-ordering bug found and fixed in `92cd37a0`.)*
 
-- [ ] **Migrate the BLOB-backed embeddings separately.** The script only
+- [x] **Migrate the BLOB-backed embeddings separately.** The script only
   sees `FLOAT[N]` (`:96-120`). `skill_invocation.embedding` and
   `centroid_embedding` are BLOBs; `EMBEDDING_BYTES` must go to 4096
   at 1024 (`storage/skills_embeddings.py:46-47`) and every existing
   blob must be re-embedded and re-packed, or `unpack_embedding`
   (`:98-99`) raises.
+  *(Done 2026-12-21 in `4512b3df` + `92cd37a0`: migration script detects/clears/repacks DuckDB BLOB columns and migrates SQLite skills-store invocation/centroid blobs via `--skills-db` with provider probe/rollback/replace safeguards; live `~/.session-buddy/skills.db` has no tables; DuckDB centroid blobs are explicitly rejected rather than silently cleared.)*
 
-- [ ] **Remove the `llama_embed` leg from the fleet chain.** It is
+- [x] **Remove the `llama_embed` leg from the fleet chain.** It is
   width-eligible at 768 alongside the two OpenAI legs, but it is a
   *different model in a different vector space* — the same width, a
   different meaning, silently mixable.
+  *(Done 2026-12-21 in `65b877f2`: `llama_embed` and retired Bifrost `openai_gateway` embedding legs/helpers removed; `llama_server` remains at 4096 and skipped.)*
 
-- [ ] **Adopt the shared client, or pin SB's chain to the same constants
+- [x] **Adopt the shared client, or pin SB's chain to the same constants
   and the same startup-failure rule.** Two embedding clients is the
   problem; SB's chain is currently the best of them, which is why it
   is worth keeping — but it must obey the same contract.
+  *(Done 2026-12-21 in `65b877f2` + `4b3e35d1`: Session-Buddy's chain pinned to the fleet width/model/dimensions and startup-failure rule; no cross-repo shared client added.)*
 
-- [ ] **Fix the push client — five defects, not one.** The current push
+- [x] **Fix the push client — five defects, not one.** The current push
   does not reach Akosha at all:
   1\. `storage/akosha_sync.py:191` uses `config.cloud_endpoint` — the
   **Cloudflare R2 S3 endpoint** — as the Akosha base URL.
@@ -1574,13 +1584,15 @@ idle since boot, and `health()` returns true on `entities_count > 0`).
   A **second** URL defect lives in `sync.py:521-527`
   (`POST {akosha_url}/store_memory` → 404); it must be an MCP
   `tools/call` to `/mcp` with the tool name `akosha_store_memory`.
+  *(Done 2026-12-21 in `84affac0`: real MCP streamable-HTTP session client (`akosha_mcp.py`); both push paths use registered `akosha_store_memory`/`akosha_batch_store_memories`; `sync.py` store path posts MCP `tools/call` to `/mcp`; `system_id_resolved` hostname fixed; Akosha dimension check fixed. KG entity/relationship writes have no Akosha receiver and are explicitly reported unsupported with zero counts — receiver design remains.)*
 
-- [ ] **Interim path: use the MCP tool directly**
+- [x] **Interim path: use the MCP tool directly**
   (`akosha_batch_store_memories`) — it is already reachable and its
   payload matches the existing serializer. Land the HTTP-push repair
   as the automated path once Akosha's width moves to 1024.
   **Do not use Redis** — the Redis path publishes only `task.*`
   envelopes and a heartbeat, never conversation content.
+  *(Done 2026-12-21 in `84affac0`: direct MCP `tools/call` path uses `akosha_batch_store_memories`/`akosha_store_memory`; no Redis; live read-only handshake verified and unavailable-server paths fail cleanly.)*
 
 - [ ] **Build the transcript ingester from the Pax session source.**
   The receiving schema is ready (`source_type` CHECK, the
@@ -1594,24 +1606,30 @@ idle since boot, and `health()` returns true on `entities_count > 0`).
   vocabulary as needed), not from a new Claude-only ingester. Until one of
   these ships, `conversations_v2` stays 156 synthetic markers and every
   semantic search over it is meaningless.
+  *(Ingester built 2026-12-21 in `2257f26e`: `session_buddy/ingesters/pax_transcript_ingester.py` reads Pax hook JSONL and writes `pax_session`/`claude_turn` turns with provenance and idempotency; schema vocabulary migration added. Still pending: live corpus ingest/backfill and automatic trigger wiring; live `conversations_v2` remains 194 pre-existing `source_type` NULL rows.)*
 
-- [ ] **Route the MCP `store_conversation` path through the
+- [x] **Route the MCP `store_conversation` path through the
   provenance-capable writer** — the current path writes no
   `source_type`, so the manual tool would still write NULL provenance
   even after the ingester lands.
+  *(Done 2026-12-21 in `eda40ecd`: manual MCP `store_conversation` and manual checkpoints persist `source_type="manual"`/`category="context"` through the provenance-capable writer; automatic checkpoints and `crackerjack_tools` writer still write NULL provenance pending vocabulary decision.)*
 
-- [ ] **Update `2026-11-06-fleet-embedding-width-768.md`** to 1024 and
+- [x] **Update `2026-11-06-fleet-embedding-width-768.md`** to 1024 and
   startup failure, and **retract its line 36** ("the `mock` fallback
   widens 384 → 768") — under startup failure the mock is not a write
   path. Its status is `draft`, 8-agent reviewed; it should be
   *updated*, not replaced. The companion spec
   (`2026-11-05-conversation-transcript-ingestion-design.md`) is also
   `draft` and must be marked superseded for its fleet section.
+  *(Done 2026-12-21 in `4512b3df`: plan updated to 1024/startup failure with explicit mock-fallback retraction; companion transcript-ingestion spec's fleet section marked superseded.)*
 
-- [ ] **Re-pin the stale fixtures and claims**: the test constants and
+- [x] **Re-pin the stale fixtures and claims**: the test constants and
   `FLOAT[384]` DDL in the test suite, the `embeddings.py` docstring
   (claims `FLOAT[1536]`, live is `FLOAT[768]`), and `CLAUDE.md`
   (claims `FLOAT[384]` + a local ONNX MiniLM that was removed).
+  *(Done 2026-12-21 in `4512b3df` + `65b877f2`: test fixtures re-pinned to `DEFAULT_EMBEDDING_DIM`; `CLAUDE.md`/`embeddings.py`/`skills_embeddings.py` width and chain claims updated; UUID7 frozen migration fixture stays `FLOAT[384]` with explanatory comment.)*
+
+**Progress 2026-12-21 (Batch 9):** landed on session-buddy main: `eda40ecd` (conversation-provenance), `2257f26e` (pax-transcript-ingester), `84affac0` (akosha-push), `65b877f2` (embedding-core), `4b3e35d1` (embedding-gate-health), `4512b3df` (docs-migration), `92cd37a0` (migration FK order), each independently reviewed. Live `reflection.duckdb` rebuilt at 1024 (1,293 rows, 466 re-embedded, backup verified). Still open: Session-Buddy restart pending working OpenAI key (`secrets.env` key 429; Oneiric inline key works in-process; plist has no key), live Pax transcript ingest/backfill and trigger wiring, automatic-checkpoint/crackerjack provenance vocabulary, Akosha KG graph-write receiver, Akosha `_MEMORY_LINEAGE_FIELDS` metadata subset, rerank stage, stored-vector space ids.
 
 ### 3.6 Crackerjack
 

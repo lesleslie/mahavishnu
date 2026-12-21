@@ -15,6 +15,8 @@ published to `$HOME` by `scripts/publish_home_assets.py` (see the
 | `plugins/run_summary.py` | `~/.config/pydantic-ai-pax/plugins/run_summary.py` | Turning `# Purpose:` comments and shell steps into tool-call summaries |
 | `plugins/harness_hooks.py` | `~/.config/pydantic-ai-pax/plugins/harness_hooks.py` | Pax port of the Claude Code hook set (`pax/hooks/`) |
 | `plugins/minimax.py` | `~/.config/pydantic-ai-pax/plugins/minimax.py` | `minimax:` model provider (OpenAI-compatible MiniMax chat models) |
+| `plugins/iterm2.py` | `~/.config/pydantic-ai-pax/plugins/iterm2.py` | iTerm2 tab state chrome, HUD variables, and `/peek` |
+| `iterm2/` | `~/.config/pydantic-ai-pax/iterm2/` | iTerm2 Python-API helper for the status-bar HUD and `/peek` panes |
 | `spinners.json` | `~/.config/pydantic-ai-pax/spinners.json` | Penny working animations (`/spinner` picks one) |
 | `hooks/` | `~/.config/pydantic-ai-pax/hooks/` | Hook scripts and `hooks.json` manifest read by `harness_hooks.py` |
 
@@ -110,8 +112,37 @@ those changes must live here.
   (session/turn lifecycle, `before_tool`/`after_tool` hooks).
 - **minimax.py** — registers `minimax:` models via `MINIMAX_API_KEY` (or the
   `/keys` entry) and `MINIMAX_BASE_URL`.
+- **iterm2.py** — when running inside iTerm2, colours the tab by Pax state
+  (blue working, amber approval, yellow question, green done, red error),
+  updates the badge and `user.pax_*` variables, and bounces the Dock once when
+  approval or input is needed. It also adds `/peek [plan|diff [--stat] [path]|
+  file <path>|image <path>|close]`, which opens a floating pane (falling back
+  to a split) running `less -R` or `imgcat` on a generated temp file.
+  Its settings (`tab_color`, `badge`, `attention`, `hud`) default to true.
 - **spinners.json** — `penny-spin`, `penny-roll`, `coin-toss`, `bar-wave`,
   `typing-pulse`; selected by `display.spinner`.
+
+### iTerm2 HUD and peek helper
+
+`iterm2/helper.py` holds one iTerm2 Python API connection. It registers the
+`Pax` status-bar component (refreshed every second and on `user.pax_*` changes,
+with a click popover for model, branch, directory, conversation title and plan)
+and listens on `iterm2/helper.sock` for `/peek` requests. The plugin spawns it
+on session start if the socket is not answering and closes `/peek` panes before
+opening another. It reconnects if iTerm2 restarts, holds `iterm2/helper.lock`,
+and logs to `iterm2/helper.log`.
+
+Create the helper's isolated environment once per machine/install:
+
+```sh
+sh ~/.config/pydantic-ai-pax/iterm2/setup.sh
+```
+
+The plugin falls back to `uv run --no-project --with iterm2 python helper.py`
+when that venv is absent. To show the HUD, enable the status bar in iTerm2 once:
+Settings → Profiles → Session → turn on **Status bar enabled** → **Configure
+Status Bar** → drag the **Pax** component into Active Components. Tab colour,
+badge, notifications and `/peek` work without that step.
 
 ## Knobs
 
