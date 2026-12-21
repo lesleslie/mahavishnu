@@ -78,7 +78,7 @@ it is quoted in the Notes column.
 | `mahavishnu/_main_cli.py` | 2654 | Keep | cli_top_level | fn=`_close`; handler=log+raise; rationale: no in-tree rationale |
 | `mahavishnu/_main_cli.py` | 2682 | Keep | cli_top_level | fn=`_close_all`; handler=log+raise; rationale: no in-tree rationale |
 | `mahavishnu/_main_cli.py` | 2720 | Keep | cli_top_level | fn=`_health`; handler=log+raise; rationale: no in-tree rationale |
-| `mahavishnu/adapters/pgvector_adapter.py` | 212 | Keep | health_probe | fn=`health`; handler=log+return; rationale: pgvector health probe soft-fails to False on any DB connect/auth error |
+| `mahavishnu/adapters/pgvector_adapter.py` | 187 | Keep | health_probe | fn=`health`; handler=log+return; rationale: pgvector health probe soft-fails to False on any DB connect/auth error |
 | `mahavishnu/cli/approval_cli.py` | 175 | Keep | cli_top_level | fn=`list_approval_history`; handler=log+return; rationale: — CLI entry point, broad catch is the contract |
 | `mahavishnu/cli/approval_cli.py` | 190 | Keep | cli_top_level | fn=`list_approval_history`; handler=log+return; rationale: — CLI entry point, broad catch is the contract |
 | `mahavishnu/cli/auth_cli.py` | 108 | Keep | cli_top_level | fn=`status`; handler=log+raise; rationale: an operator command reports, it does not traceback |

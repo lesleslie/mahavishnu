@@ -11,6 +11,12 @@ import json
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, call, patch
 
+from oneiric.adapters.vector.pgvector import (
+    PgvectorAdapter as OneiricPgvectorAdapter,
+)
+from oneiric.adapters.vector.pgvector import (
+    PgvectorSettings as OneiricPgvectorSettings,
+)
 import pytest
 
 from mahavishnu.adapters.pgvector_adapter import (
@@ -602,3 +608,155 @@ class TestInit:
         # Should NOT have called execute since extension is disabled and pool
         # is mocked
         mock_conn.execute.assert_not_called()
+
+
+# ============================== Oneiric subclass + safety controls ==============================
+
+
+class TestOneiricSubclassContract:
+    """The fork is a true subclass of Oneiric's pgvector adapter."""
+
+    def test_adapter_and_settings_are_oneiric_subclasses(
+        self, settings: PgvectorSettings
+    ):
+        assert issubclass(PgvectorAdapter, OneiricPgvectorAdapter)
+        assert issubclass(PgvectorSettings, OneiricPgvectorSettings)
+        adapter = PgvectorAdapter(settings)
+        assert isinstance(adapter, OneiricPgvectorAdapter)
+        assert isinstance(settings, OneiricPgvectorSettings)
+
+    def test_inherited_safety_controls_present(self, settings: PgvectorSettings):
+        adapter = PgvectorAdapter(settings)
+        assert hasattr(adapter, "assert_caller_namespace_allowed")
+        assert hasattr(adapter, "_decode_metadata")
+        assert adapter._pool_factory is None
+        assert adapter._register_vector is None
+
+    def test_decode_metadata_chokepoint(self):
+        assert PgvectorAdapter._decode_metadata('{"k": "v"}') == {"k": "v"}
+        assert PgvectorAdapter._decode_metadata(None) == {}
+        assert PgvectorAdapter._decode_metadata("[1, 2]") == {}
+        assert PgvectorAdapter._decode_metadata("not json") == {}
+
+    async def test_insert_accepts_vector_document_model(
+        self, adapter_with_mock_conn: PgvectorAdapter, mock_conn: AsyncMock
+    ):
+        from oneiric.adapters.vector.vector_types import VectorDocument
+
+        mock_conn.fetchrow.return_value = {"id": "model-1"}
+        doc = VectorDocument(id="model-1", vector=[0.1], metadata={"a": 1})
+        ids = await adapter_with_mock_conn.insert("traces", [doc])
+        assert ids == ["model-1"]
+        args = mock_conn.fetchrow.call_args[0]
+        assert args[1] == "model-1"
+        assert args[2] == [0.1]
+        assert json.loads(args[3]) == {"a": 1}
+
+
+class TestNamespaceACL:
+    """Namespace ACL inherited from Oneiric is enforced on search."""
+
+    async def test_search_defaults_to_caller_namespace(
+        self, adapter_with_mock_conn: PgvectorAdapter, mock_conn: AsyncMock
+    ):
+        mock_conn.fetch.return_value = []
+        await adapter_with_mock_conn.search("traces", [0.1], limit=2)
+        sql = mock_conn.fetch.call_args[0][0]
+        assert '"public"."vectors_traces"' in sql
+
+    async def test_search_explicit_same_namespace_allowed(
+        self, adapter_with_mock_conn: PgvectorAdapter, mock_conn: AsyncMock
+    ):
+        await adapter_with_mock_conn.search(
+            "traces", [0.1], limit=2, namespace="public"
+        )
+        assert mock_conn.fetch.await_count == 1
+
+    async def test_search_cross_namespace_denied_by_default(
+        self, adapter_with_mock_conn: PgvectorAdapter, mock_conn: AsyncMock
+    ):
+        with pytest.raises(PermissionError, match="pgvector-acl"):
+            await adapter_with_mock_conn.search(
+                "traces", [0.1], limit=2, namespace="akosha"
+            )
+        mock_conn.fetch.assert_not_awaited()
+
+    async def test_search_cross_namespace_grant_uses_namespaced_table(
+        self, mock_conn: AsyncMock
+    ):
+        settings = PgvectorSettings(
+            caller_namespace="mahavishnu",
+            cross_namespace_grant=True,
+        )
+        adapter = PgvectorAdapter(settings)
+
+        @asynccontextmanager
+        async def fake_connection() -> Any:
+            yield mock_conn
+
+        adapter._connection = fake_connection
+        await adapter.search("traces", [0.1], limit=2, namespace="akosha")
+        sql = mock_conn.fetch.call_args[0][0]
+        assert '"public"."vectors_akosha_traces"' in sql
+
+
+class TestInjectablePoolFactory:
+    """Pool factory and vector registration are injectable via Oneiric's init."""
+
+    async def test_init_uses_injected_factory_and_registers_vector(self):
+        created: dict[str, Any] = {}
+        registered: list[Any] = []
+        conn = AsyncMock()
+        conn.execute = AsyncMock(return_value=None)
+
+        class FakePool:
+            def __init__(self) -> None:
+                self.acquired = 0
+                self.released = 0
+                self.closed = False
+
+            async def acquire(self) -> Any:
+                self.acquired += 1
+                return conn
+
+            async def release(self, released_conn: Any) -> None:
+                assert released_conn is conn
+                self.released += 1
+
+            async def close(self) -> None:
+                self.closed = True
+
+        pool = FakePool()
+
+        async def fake_factory(**kwargs: Any) -> Any:
+            created.update(kwargs)
+            await kwargs["init"](conn)
+            return pool
+
+        async def fake_register(registered_conn: Any) -> None:
+            registered.append(registered_conn)
+
+        settings = PgvectorSettings(
+            host="db.internal", port=6543, user="svc", database="mahavishnu"
+        )
+        adapter = PgvectorAdapter(
+            settings, pool_factory=fake_factory, register_vector=fake_register
+        )
+        await adapter.init()
+
+        assert registered == [conn]
+        assert created["host"] == "db.internal"
+        assert created["port"] == 6543
+        assert created["min_size"] == 1
+        assert created["max_size"] == 10
+        executed = [c.args[0] for c in conn.execute.await_args_list]
+        assert any("CREATE EXTENSION" in sql for sql in executed)
+        assert pool.acquired == 1
+        assert pool.released == 1
+        assert adapter._pool is pool
+
+        # A second ensure_pool call reuses the cached pool.
+        assert await adapter._ensure_pool() is pool
+        await adapter.cleanup()
+        assert pool.closed is True
+        assert adapter._pool is None

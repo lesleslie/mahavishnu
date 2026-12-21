@@ -1,35 +1,41 @@
 """Extended pgvector adapter with HNSW support for Mahavishnu.
 
-Extends Oneiric's PgvectorAdapter to support HNSW (Hierarchical Navigable Small World)
-indexing for high-performance approximate nearest neighbor search.
+Subclasses Oneiric's :class:`oneiric.adapters.vector.pgvector.PgvectorAdapter`
+so this module inherits Oneiric's safety controls:
+
+- namespace ACL via ``assert_caller_namespace_allowed`` (REQ-OSUB-B-004)
+- JSONB ``metadata`` decoding chokepoint (``_decode_metadata``)
+- injectable ``pool_factory`` and ``register_vector`` hooks
+
+while keeping the extensions Oneiric's adapter lacks:
+
+- HNSW (Hierarchical Navigable Small World) indexing plus IVFFlat fallback
+- per-query ``hnsw.ef_search`` override
+- metadata GIN index for JSONB containment filters
+- ``created_at`` / ``updated_at`` columns
 
 HNSW vs IVFFlat:
 - HNSW: Better recall, higher memory, slower builds, faster queries (10K+ QPS)
 - IVFFlat: Faster builds, lower memory, good for exact search (< 100K vectors)
-
-This adapter is designed for production workloads requiring:
-- Persistent vector storage
-- High query throughput (1000+ QPS)
-- Sub-20ms query latency
-- Large-scale vector datasets (100K+ vectors)
 """
 
 from __future__ import annotations
 
-from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from enum import StrEnum
 import json
 import logging
 import re
-from typing import TYPE_CHECKING, Any
-from uuid import uuid4
+from typing import Any, cast
+from uuid import UUID, uuid4
 
-import pydantic
-from pydantic import Field, SecretStr
-
-if TYPE_CHECKING:
-    from collections.abc import AsyncGenerator
+from oneiric.adapters.vector.pgvector import (
+    PgvectorAdapter as OneiricPgvectorAdapter,
+)
+from oneiric.adapters.vector.pgvector import (
+    PgvectorSettings as OneiricPgvectorSettings,
+)
+from pydantic import Field
 
 logger = logging.getLogger(__name__)
 
@@ -103,38 +109,19 @@ class IVFFlatConfig:
             raise ValueError(f"IVFFlat lists must be >= 1, got {self.lists}")
 
 
-class PgvectorSettings(pydantic.BaseModel):
+class PgvectorSettings(OneiricPgvectorSettings):
     """Settings for Mahavishnu's pgvector adapter.
 
-    This extends Oneiric's settings with HNSW support.
+    Inherits Oneiric's connection fields, namespace ACL settings
+    (``caller_namespace`` / ``cross_namespace_grant``) and pool sizing, and
+    adds HNSW/IVFFlat index configuration.
     """
 
-    dsn: str | None = Field(
-        default=None, description="PostgreSQL DSN (overrides other fields)"
-    )
-    host: str = Field(default="localhost", description="PostgreSQL host")
-    port: int = Field(default=5432, description="PostgreSQL port")
-    user: str = Field(default="postgres", description="PostgreSQL user")
-    password: SecretStr | None = Field(default=None, description="PostgreSQL password")
     database: str = Field(default="mahavishnu", description="PostgreSQL database name")
-    db_schema: str = Field(default="public", description="Database schema")
-    collection_prefix: str = Field(default="vectors_", description="Table name prefix")
 
     # Connection settings
     min_connections: int = Field(
         default=1, ge=1, description="Minimum pool connections"
-    )
-    max_connections: int = Field(
-        default=10, ge=1, description="Maximum pool connections"
-    )
-    statement_timeout_ms: int | None = Field(
-        default=None, ge=1, description="Statement timeout"
-    )
-    ssl: bool = Field(default=False, description="Enable SSL/TLS")
-
-    # Extension settings
-    ensure_extension: bool = Field(
-        default=True, description="Create vector extension if missing"
     )
 
     # Index configuration
@@ -148,22 +135,16 @@ class PgvectorSettings(pydantic.BaseModel):
         default_factory=IVFFlatConfig, description="IVFFlat settings"
     )
 
-    # Default distance metric
-    default_distance_metric: str = Field(
-        default="cosine",
-        description="Default distance metric (cosine, euclidean, dot_product)",
-    )
 
-
-class PgvectorAdapter:
+class PgvectorAdapter(OneiricPgvectorAdapter):
     """Production pgvector adapter with HNSW support.
 
-    Features:
-    - HNSW indexing for high QPS workloads
-    - IVFFlat indexing for smaller datasets
-    - Async connection pooling via asyncpg
-    - Automatic schema management
-    - Batch operations for efficiency
+    Subclasses Oneiric's ``PgvectorAdapter``, inheriting the namespace ACL
+    (``assert_caller_namespace_allowed``), the JSONB decode chokepoint
+    (hardened here for malformed values) and the injectable pool factory /
+    ``register_vector`` constructor hooks. Overrides the query and DDL paths
+    to add HNSW/IVFFlat selection, per-query ``ef_search``, the metadata GIN
+    index and ``created_at`` / ``updated_at`` columns.
 
     Example:
         >>> settings = PgvectorSettings(
@@ -175,28 +156,22 @@ class PgvectorAdapter:
         >>> adapter = PgvectorAdapter(settings)
         >>> await adapter.init()
         >>> await adapter.create_collection("traces", dimension=384)
-        >>> await adapter.insert("traces", [VectorDocument(...)])
-        >>> results = await adapter.search("traces", query_vector, limit=10)
+        >>> await adapter.insert("traces", [{"id": "1", "vector": [0.1]}])
+        >>> results = await adapter.search("traces", [0.1], limit=10)
     """
 
-    def __init__(self, settings: PgvectorSettings) -> None:
-        """Initialize adapter with settings.
-
-        Args:
-            settings: PgvectorSettings configuration
-        """
-        self._settings = settings
-        self._pool: Any | None = None
-        self._logger = logging.getLogger("mahavishnu.adapters.pgvector")
+    @property
+    def _pg_settings(self) -> PgvectorSettings:
+        return cast("PgvectorSettings", self._settings)
 
     async def init(self) -> None:
         """Initialize connection pool and ensure extension."""
         await self._ensure_pool()
-        if self._settings.ensure_extension:
+        if self._pg_settings.ensure_extension:
             await self._ensure_extension()
         self._logger.info(
             "pgvector-adapter-init",
-            extra={"index_type": self._settings.index_type.value},
+            index_type=self._pg_settings.index_type.value,
         )
 
     async def health(self) -> bool:
@@ -210,15 +185,8 @@ class PgvectorAdapter:
                 await conn.execute("SELECT 1")
             return True
         except Exception as exc:  # pgvector health probe soft-fails to False on any DB connect/auth error  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
-            self._logger.warning("pgvector-health-failed", extra={"error": str(exc)})
+            self._logger.warning("pgvector-health-failed", error=str(exc))
             return False
-
-    async def cleanup(self) -> None:
-        """Close connection pool."""
-        if self._pool:
-            await self._pool.close()
-            self._pool = None
-            self._logger.info("pgvector-cleanup-complete")
 
     async def search(
         self,
@@ -228,7 +196,10 @@ class PgvectorAdapter:
         filter_expr: dict[str, Any] | None = None,
         include_vectors: bool = False,
         ef_search: int | None = None,
-    ) -> list[dict[str, Any]]:
+        *,
+        namespace: str | None = None,
+        **_: Any,
+    ) -> list[Any]:
         """Search for similar vectors.
 
         Args:
@@ -238,11 +209,13 @@ class PgvectorAdapter:
             filter_expr: Optional metadata filter (JSONB containment)
             include_vectors: Include vectors in results
             ef_search: Override HNSW ef_search for this query
+            namespace: Target namespace; enforced by Oneiric's namespace ACL
 
         Returns:
             List of search results with id, score, metadata, and optionally vector
         """
-        table = self._qualified_table(collection)
+        target_namespace = self.assert_caller_namespace_allowed(namespace)
+        table = self._qualified_collection_for_namespace(collection, target_namespace)
         operator = self._distance_operator()
         params: list[Any] = []
 
@@ -267,7 +240,7 @@ class PgvectorAdapter:
 
         sql = "\n".join(sql_parts)
         async with self._connection() as conn:
-            if ef_search is not None and self._settings.index_type == IndexType.HNSW:
+            if ef_search is not None and self._pg_settings.index_type == IndexType.HNSW:
                 # SET is a utility statement and cannot take bind parameters, and
                 # the setting is per-connection: set it transaction-locally on the
                 # same connection that runs the search.
@@ -284,7 +257,7 @@ class PgvectorAdapter:
             {
                 "id": record["id"],
                 "score": float(record["distance"]),
-                "metadata": _decode_metadata(record["metadata"]),
+                "metadata": self._decode_metadata(record["metadata"]),
                 "vector": record["embedding"] if include_vectors else None,
             }
             for record in records
@@ -293,13 +266,15 @@ class PgvectorAdapter:
     async def insert(
         self,
         collection: str,
-        documents: list[dict[str, Any]],
+        documents: list[Any],
+        **_: Any,
     ) -> list[str]:
         """Insert documents into collection.
 
         Args:
             collection: Collection/table name
-            documents: List of documents with id, vector, metadata
+            documents: List of documents (dicts or ``VectorDocument`` models)
+                with id, vector, metadata
 
         Returns:
             List of inserted document IDs
@@ -309,20 +284,27 @@ class PgvectorAdapter:
     async def upsert(
         self,
         collection: str,
-        documents: list[dict[str, Any]],
+        documents: list[Any],
+        **_: Any,
     ) -> list[str]:
         """Upsert documents into collection.
 
         Args:
             collection: Collection/table name
-            documents: List of documents with id, vector, metadata
+            documents: List of documents (dicts or ``VectorDocument`` models)
+                with id, vector, metadata
 
         Returns:
             List of upserted document IDs
         """
         return await self._write_documents(collection, documents, upsert=True)
 
-    async def delete(self, collection: str, ids: list[str]) -> bool:
+    async def delete(
+        self,
+        collection: str,
+        ids: list[str | int | UUID],
+        **_: Any,
+    ) -> bool:
         """Delete documents by ID.
 
         Args:
@@ -346,7 +328,8 @@ class PgvectorAdapter:
         collection: str,
         ids: list[str],
         include_vectors: bool = False,
-    ) -> list[dict[str, Any]]:
+        **_: Any,
+    ) -> list[Any]:
         """Get documents by ID.
 
         Args:
@@ -371,7 +354,7 @@ class PgvectorAdapter:
         return [
             {
                 "id": record["id"],
-                "metadata": _decode_metadata(record["metadata"]),
+                "metadata": self._decode_metadata(record["metadata"]),
                 "vector": record["embedding"] if include_vectors else [],
             }
             for record in records
@@ -381,6 +364,7 @@ class PgvectorAdapter:
         self,
         collection: str,
         filter_expr: dict[str, Any] | None = None,
+        **_: Any,
     ) -> int:
         """Count documents in collection.
 
@@ -409,6 +393,7 @@ class PgvectorAdapter:
         name: str,
         dimension: int,
         distance_metric: str = "cosine",
+        **_: Any,
     ) -> bool:
         """Create a new collection with vector index.
 
@@ -434,8 +419,8 @@ class PgvectorAdapter:
             await conn.execute(self._sql_create_table(qualified, dimension))
 
             # Create appropriate index
-            if self._settings.index_type == IndexType.HNSW:
-                config = self._settings.hnsw_config
+            if self._pg_settings.index_type == IndexType.HNSW:
+                config = self._pg_settings.hnsw_config
                 await conn.execute(
                     self._sql_create_hnsw_index(
                         table_name,
@@ -446,7 +431,7 @@ class PgvectorAdapter:
                     )
                 )
             else:  # IVFFlat
-                config = self._settings.ivfflat_config
+                config = self._pg_settings.ivfflat_config
                 await conn.execute(
                     self._sql_create_ivfflat_index(
                         table_name,
@@ -461,15 +446,13 @@ class PgvectorAdapter:
 
         self._logger.info(
             "pgvector-collection-created",
-            extra={
-                "collection_name": name,
-                "dimension": dimension,
-                "index_type": self._settings.index_type.value,
-            },
+            collection_name=name,
+            dimension=dimension,
+            index_type=self._pg_settings.index_type.value,
         )
         return True
 
-    async def delete_collection(self, name: str) -> bool:
+    async def delete_collection(self, name: str, **_: Any) -> bool:
         """Delete a collection.
 
         Args:
@@ -486,12 +469,10 @@ class PgvectorAdapter:
             # SQL built by helper with validated identifier.
             await conn.execute(self._sql_drop_table(qualified))
 
-        self._logger.info(
-            "pgvector-collection-deleted", extra={"collection_name": name}
-        )
+        self._logger.info("pgvector-collection-deleted", collection_name=name)
         return True
 
-    async def list_collections(self) -> list[str]:
+    async def list_collections(self, **_: Any) -> list[str]:
         """List all collections.
 
         Returns:
@@ -513,41 +494,58 @@ class PgvectorAdapter:
 
     # Private methods
 
-    async def _ensure_pool(self) -> Any:
-        """Ensure connection pool exists."""
-        if self._pool:
-            return self._pool
+    @staticmethod
+    def _decode_metadata(value: Any) -> dict[str, Any]:
+        """Return JSONB ``metadata`` as a dict (hardened decode).
 
-        try:
-            import asyncpg
-            from pgvector.asyncpg import register_vector
-        except ImportError as exc:
-            raise RuntimeError(
-                "asyncpg and pgvector required: pip install asyncpg pgvector"
-            ) from exc
+        Overrides Oneiric's chokepoint so malformed JSON and non-object JSON
+        degrade to ``{}`` instead of raising.
+        """
+        return _decode_metadata(value)
 
-        kwargs = self._connection_kwargs()
+    def _normalize_collection_name(self, name: str) -> str:
+        """Oneiric hook delegating to this adapter's name normalization."""
+        return self._normalize_name(name)
+
+    async def _create_client(self) -> Any:
+        """Create the connection pool via injected factory or asyncpg."""
+        factory = self._pool_factory
+        if factory is None:
+            try:
+                import asyncpg
+            except ImportError as exc:
+                raise RuntimeError(
+                    "asyncpg and pgvector required: pip install asyncpg pgvector"
+                ) from exc
+            factory = asyncpg.create_pool
+
+        register = self._register_vector
+        if register is None:
+            try:
+                from pgvector.asyncpg import register_vector as _register_vector
+            except ImportError as exc:
+                raise RuntimeError(
+                    "asyncpg and pgvector required: pip install asyncpg pgvector"
+                ) from exc
+
+            async def register_vector(conn: Any) -> None:
+                await _register_vector(conn)
+
+            register = register_vector
 
         async def init_conn(conn: Any) -> None:
-            await register_vector(conn)
+            await register(conn)
 
-        self._pool = await asyncpg.create_pool(init=init_conn, **kwargs)
-        return self._pool
+        return await factory(init=init_conn, **self._connection_kwargs())
+
+    async def _ensure_pool(self) -> Any:
+        """Ensure connection pool exists (alias for Oneiric's hook)."""
+        return await self._ensure_client()
 
     async def _ensure_extension(self) -> None:
         """Ensure pgvector extension is installed."""
         async with self._connection() as conn:
             await conn.execute("CREATE EXTENSION IF NOT EXISTS vector")
-
-    @asynccontextmanager
-    async def _connection(self) -> AsyncGenerator[Any]:
-        """Get connection from pool."""
-        pool = await self._ensure_pool()
-        conn = await pool.acquire()
-        try:
-            yield conn
-        finally:
-            await pool.release(conn)
 
     def _connection_kwargs(self) -> dict[str, Any]:
         """Build connection kwargs."""
@@ -559,7 +557,7 @@ class PgvectorAdapter:
             "port": self._settings.port,
             "user": self._settings.user,
             "database": self._settings.database,
-            "min_size": self._settings.min_connections,
+            "min_size": self._pg_settings.min_connections,
             "max_size": self._settings.max_connections,
         }
 
@@ -573,15 +571,6 @@ class PgvectorAdapter:
             kwargs["command_timeout"] = self._settings.statement_timeout_ms / 1000
 
         return kwargs
-
-    def _distance_operator(self) -> str:
-        """Get distance operator for queries."""
-        metric = self._settings.default_distance_metric.lower()
-        if metric in {"euclidean", "l2"}:
-            return "<->"
-        if metric in {"dot_product", "inner_product"}:
-            return "<#>"
-        return "<=>"  # cosine
 
     def _index_operator_class(self, distance_metric: str) -> str:
         """Get index operator class."""
@@ -689,7 +678,7 @@ class PgvectorAdapter:
     async def _write_documents(
         self,
         collection: str,
-        documents: list[dict[str, Any]],
+        documents: list[Any],
         *,
         upsert: bool,
     ) -> list[str]:
@@ -714,12 +703,19 @@ class PgvectorAdapter:
         inserted: list[str] = []
         async with self._connection() as conn:
             for doc in documents:
-                doc_id = doc.get("id") or str(uuid4())
+                if isinstance(doc, dict):
+                    doc_id = doc.get("id") or str(uuid4())
+                    vector = doc.get("vector", doc.get("embedding"))
+                    metadata = doc.get("metadata", {})
+                else:
+                    doc_id = doc.id or str(uuid4())
+                    vector = doc.vector
+                    metadata = doc.metadata
                 record = await conn.fetchrow(
                     statement,
                     doc_id,
-                    doc.get("vector", doc.get("embedding")),
-                    json.dumps(doc.get("metadata", {})),
+                    vector,
+                    json.dumps(metadata),
                 )
                 if record and record.get("id"):
                     inserted.append(record["id"])
