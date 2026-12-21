@@ -24,7 +24,7 @@ role: canonical
   copular assertions (noun + any verb + DT/PRP + NN/JJ) and rescales
   against a stated anchor. Correlation with the human labels went
   0.625 → 0.798. Shipped in `c5d27c1d9`; plan
-  `docs/plans/2026-12-01-relevance-copular-density.md`.
+  `docs/plans/.archive/2026-12-01-relevance-copular-density.md`.
 
 ## State — pick one
 
@@ -88,7 +88,7 @@ a mechanical step. Path: `data/ml/CORPUS_STATE.md`.
 
 ## Related
 
-- Plan: `docs/plans/2026-12-01-relevance-copular-density.md`
+- Plan: `docs/plans/.archive/2026-12-01-relevance-copular-density.md`
 - Integration contract: the phase blocks in that plan
 - Audit evidence: `python scripts/audit_orphans.py` — no orphans in
   `mahavishnu/ingesters/quality_scorer.py`

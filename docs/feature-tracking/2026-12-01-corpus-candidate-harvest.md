@@ -24,7 +24,7 @@ role: canonical
   worksheet and a spreadsheet; `scripts/promote-quality-candidates.py`
   moves the labelled candidates into the corpus and refuses the rest
   loudly. Shipped in `c5fb703ed`; plan
-  `docs/plans/2026-12-01-corpus-candidate-harvest.md`.
+  `docs/plans/.archive/2026-12-01-corpus-candidate-harvest.md`.
 - **2026-12-05:** the promotion half ran, and the tracker above it was
   never updated to say so. The pool of forty-five candidates was labelled
   against the rubric by a machine annotator and promoted into the corpus,
@@ -144,7 +144,7 @@ None for `wired`. What `wired` does **not** claim:
   and no label in the corpus came from a person. The plan's Goal 3 —
   "Nothing enters the corpus without a human label" — was overtaken on
   2026-12-05 by the machine-annotator pass in `9317823a8`, and the plan
-  (`docs/plans/2026-12-01-corpus-candidate-harvest.md`, still
+  (`docs/plans/.archive/2026-12-01-corpus-candidate-harvest.md`, still
   `status: active`) has not been amended to say so. Its requirement
   REQ-HARVEST-003 holds as written — every candidate still carries empty
   label slots, and the labels live in a separate CSV — but its **title**
@@ -189,7 +189,7 @@ the corpus as its source of labelled samples.
 
 ## Related
 
-- Plan: `docs/plans/2026-12-01-corpus-candidate-harvest.md` (still
+- Plan: `docs/plans/.archive/2026-12-01-corpus-candidate-harvest.md` (still
   `status: active`; its goal text is unreconciled — see the Blocker)
 - Integration contract: the phase blocks in that plan, and the block
   above

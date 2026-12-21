@@ -452,7 +452,7 @@ question in the corpus state document.
   measurement figures this plan cites.
 - `docs/plans/2026-11-30-content-quality-relevance-metric.md` — the
   precedent for re-specifying a metric against the rubric.
-- `docs/plans/2026-12-01-technical-precision-metric.md` — the
+- `docs/plans/.archive/2026-12-01-technical-precision-metric.md` — the
   precedent for a metric with no prior calibration.
 - `docs/decisions/wire-up-contract.md` — the policy the Integration
   Contract blocks implement.

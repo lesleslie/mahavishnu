@@ -86,4 +86,4 @@ mode flips.
 `docs/decisions/2026-12-04-verified-identity-channel.md` records the
 rule and the two deviations from its first proposal (no JWT provider,
 and no mcp-common `BearerTokenMiddleware`).
-`docs/plans/2026-12-05-verified-identity-channel.md` is the plan.
+`docs/plans/.archive/2026-12-05-verified-identity-channel.md` is the plan.

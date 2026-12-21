@@ -346,12 +346,6 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 | [`docs/plans/2026-12-11-pax-main-harness-and-review-economics.md`](2026-12-11-pax-main-harness-and-review-economics.md) | 2026-12-11 | `active` | `implementation` |  |  | `pax-adoption` | Pax as the main harness, and the review economics that pay for it |
 | [`docs/plans/2026-12-06-pydantic-ai-component-adoption.md`](2026-12-06-pydantic-ai-component-adoption.md) | 2026-12-06 | `active` | `implementation` |  |  | `pydantic-ai-adoption` | Pydantic AI in the components: typed extraction, the legacy provider deletion, and the Oneiric seams adoption needs |
 | [`docs/plans/2026-12-05-readability-and-depth-metric-respecification.md`](2026-12-05-readability-and-depth-metric-respecification.md) | 2026-12-05 | `active` | `implementation` |  |  | `content-ingestion` | Readability and Technical Depth Metric Re-specification |
-| [`docs/plans/2026-12-05-verified-identity-channel.md`](2026-12-05-verified-identity-channel.md) | 2026-12-05 | `complete` | `implementation` |  |  | `mcp-auth-identity` | The MCP identity channel reads a verified principal, not a claimed name |
-| [`docs/plans/2026-12-01-corpus-candidate-harvest.md`](2026-12-01-corpus-candidate-harvest.md) | 2026-12-01 | `complete` | `implementation` |  |  | `content-quality` | Gather The Documents; Let A Human Label Them |
-| [`docs/plans/2026-12-01-evaluation-harness-real-metrics.md`](2026-12-01-evaluation-harness-real-metrics.md) | 2026-12-01 | `complete` | `implementation` |  |  | `content-quality` | The Evaluation Harness Must Measure The Shipped Scorer |
-| [`docs/plans/2026-12-01-ingestion-quality-scoring-wiring.md`](2026-12-01-ingestion-quality-scoring-wiring.md) | 2026-12-01 | `complete` | `implementation` |  |  | `content-ingestion` | Score Content On Ingestion, And Reject Nothing |
-| [`docs/plans/2026-12-01-relevance-copular-density.md`](2026-12-01-relevance-copular-density.md) | 2026-12-01 | `complete` | `implementation` |  |  | `content-quality` | Relevance Measures Assertions, Not Glossary Phrasing |
-| [`docs/plans/2026-12-01-technical-precision-metric.md`](2026-12-01-technical-precision-metric.md) | 2026-12-01 | `complete` | `implementation` |  |  | `content-quality` | Technical Precision — The Mechanical Half Of Accuracy |
 | [`docs/plans/2026-11-30-content-quality-relevance-metric.md`](2026-11-30-content-quality-relevance-metric.md) | 2026-11-30 | `active` | `implementation` |  |  | `content-ingestion` | Content Quality RELEVANCE Metric |
 | [`docs/plans/2026-11-07-mcp-tool-disambiguation.md`](2026-11-07-mcp-tool-disambiguation.md) | 2026-11-29 | `partial` | `implementation` |  |  | `mcp-tool-disambiguation` | MCP Tool Disambiguation — unique, self-describing tool names across the Bodai core fleet |
 | [`docs/plans/2026-11-28-fleet-python-3.15-rollout.md`](2026-11-28-fleet-python-3.15-rollout.md) | 2026-11-29 | `active` | `implementation` |  |  | `dependency-management` | Fleet-wide Python 3.15 rollout |
@@ -620,7 +614,7 @@ Durable decision records — covers both ADRs in `docs/adr/` and repo-local poli
 | [`docs/decisions/technical-debt-roadmap.md`](../../docs/decisions/technical-debt-roadmap.md) | 2026-07-16 | Technical Debt Roadmap |
 | [`docs/decisions/wire-up-contract.md`](../../docs/decisions/wire-up-contract.md) | 2026-07-16 | Wire-up contract |
 
-### `plan` (150 entries)
+### `plan` (144 entries)
 
 Work items. The bulk of the registry — see the per-store tables above for full detail with status/role/topic.
 
@@ -633,9 +627,9 @@ Counts of entries per (lifecycle, role) cell across all 10 stores. Useful as a s
 | Role \\ Lifecycle | draft | active | partial | shipped | complete | Total |
 |---|---|---|---|---|---|---|
 | `canonical` | 5 | 90 | 5 | 2 | 28 | **130** |
-| `implementation` | 4 | 20 | 4 | 3 | 32 | **63** |
+| `implementation` | 4 | 20 | 4 | 3 | 26 | **57** |
 | `umbrella` | · | · | · | · | · | **0** |
 | `historical` | · | · | · | · | 34 | **34** |
 | `superseded` | · | · | 1 | · | 30 | **31** |
 
-| **Total** | **9** | **110** | **10** | **5** | **124** | **258** |
+| **Total** | **9** | **110** | **10** | **5** | **118** | **252** |

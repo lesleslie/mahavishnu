@@ -26,7 +26,7 @@ role: canonical
   `QualityMetric.ACCURACY` stays unimplemented with the reason recorded
   on the enum, so no consumer can read a lexical score as a truth score.
   Shipped in `12766c531`; plan
-  `docs/plans/2026-12-01-technical-precision-metric.md`.
+  `docs/plans/.archive/2026-12-01-technical-precision-metric.md`.
 - **2026-12-03:** trafilatura 2.4.0 added "language hints on code
   blocks" to its Markdown output, so the live web path can now supply
   the tag this metric reads. Before that release the extractor returned
@@ -101,7 +101,7 @@ labelling, mahavishnu core for the measurement.
 
 ## Related
 
-- Plan: `docs/plans/2026-12-01-technical-precision-metric.md`
+- Plan: `docs/plans/.archive/2026-12-01-technical-precision-metric.md`
 - Integration contract: the phase blocks in that plan
 - Audit evidence: `python scripts/audit_orphans.py` — no orphans in
   `mahavishnu/ingesters/code_precision.py`

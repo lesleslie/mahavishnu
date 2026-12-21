@@ -35,11 +35,11 @@ changing what git stores.
 
 ## What is here
 
-- **448** archived documents across **7** archive
+- **454** archived documents across **7** archive
   directories.
-- **289** of them are archived **plans**, which are the
+- **295** of them are archived **plans**, which are the
   documents the archive policy governs (`docs/plans/.archive/`).
-- **314** carry a closed status (`shipped`, `complete` or
+- **320** carry a closed status (`shipped`, `complete` or
   `superseded`) — their work is finished, and they are the documents
   worth re-assessing when a feature is revived.
 - **64** carry no `date` in their frontmatter.
@@ -68,11 +68,11 @@ not prescribe what to do about any individual document.
 scan scope is the live stores, and `.archive/` is skipped — so the
 numbers below come from this generator's own pass over the archive.
 
-Scope: the 289 archived plans in `docs/plans/.archive/`.
+Scope: the 295 archived plans in `docs/plans/.archive/`.
 
 | Condition | Count |
 |---|---|
-| Archived with `status: shipped` | 258 |
+| Archived with `status: shipped` | 264 |
 | Archived with a different status | 31 |
 | ...of which `draft` | 23 |
 | Archived with no `status` field | 0 |
@@ -375,7 +375,13 @@ where the current truth lives.
 | 2026-11-23 | shipped | implementation | plan | execution-index | Execution Index Implementation Plan — `plans/.archive/2026-11-23-execution-index.md` |
 | 2026-11-30 | shipped | implementation | plan | execution-index | Execution Index — consumable surface, callable surface, and corpus scope — `plans/.archive/2026-11-30-execution-index-consumable-surface.md` |
 | 2026-11-30 | shipped | implementation | plan | pool-routing | Size-Aware Pool Selector — `plans/.archive/2026-11-30-size-aware-pool-selector.md` |
+| 2026-12-01 | shipped | implementation | plan | content-quality | Gather The Documents; Let A Human Label Them — `plans/.archive/2026-12-01-corpus-candidate-harvest.md` |
+| 2026-12-01 | shipped | implementation | plan | content-quality | The Evaluation Harness Must Measure The Shipped Scorer — `plans/.archive/2026-12-01-evaluation-harness-real-metrics.md` |
+| 2026-12-01 | shipped | implementation | plan | content-ingestion | Score Content On Ingestion, And Reject Nothing — `plans/.archive/2026-12-01-ingestion-quality-scoring-wiring.md` |
 | 2026-12-01 | shipped | implementation | plan | pool-routing | Least-Loaded Selects On Load, Not Size — `plans/.archive/2026-12-01-least-loaded-inflight-selector.md` |
+| 2026-12-01 | shipped | implementation | plan | content-quality | Relevance Measures Assertions, Not Glossary Phrasing — `plans/.archive/2026-12-01-relevance-copular-density.md` |
+| 2026-12-01 | shipped | implementation | plan | content-quality | Technical Precision — The Mechanical Half Of Accuracy — `plans/.archive/2026-12-01-technical-precision-metric.md` |
+| 2026-12-05 | shipped | implementation | plan | mcp-auth-identity | The MCP identity channel reads a verified principal, not a claimed name — `plans/.archive/2026-12-05-verified-identity-channel.md` |
 | 2026-12-11 | shipped | implementation | plan | cli-lifecycle | Move The Package-Root CLI Modules Into mahavishnu/cli — `plans/.archive/2026-12-11-cli-module-consolidation.md` |
 | 2026-10-14 | complete | superseded | plan | decision-adapter-category | Decision Adapter Category — Implementation Plan → superseded by `docs/decisions/2026-11-27-native-llm-routing-service.md` — `plans/.archive/2026-10-14-decision-adapter-category.md` |
 

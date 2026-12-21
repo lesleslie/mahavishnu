@@ -24,7 +24,7 @@ role: canonical
   calibrated against ten labelled samples, which is a direction and not
   a calibration, so gating would drop good content on no evidence.
   Shipped in `c5d27c1d9`; plan
-  `docs/plans/2026-12-01-ingestion-quality-scoring-wiring.md`.
+  `docs/plans/.archive/2026-12-01-ingestion-quality-scoring-wiring.md`.
 - **2026-12-01:** the scorer's history and drift API had no consumer.
   The ingester holds one scorer for its whole run, so its history
   covers every document that run ingested — which makes the batch the
@@ -99,7 +99,7 @@ by 2026-12-08.
 
 ## Related
 
-- Plan: `docs/plans/2026-12-01-ingestion-quality-scoring-wiring.md`
+- Plan: `docs/plans/.archive/2026-12-01-ingestion-quality-scoring-wiring.md`
 - Integration contract: the phase blocks in that plan
 - Audit evidence: `python scripts/audit_orphans.py` — no orphans in
   `mahavishnu/ingesters/content_ingester.py` or
