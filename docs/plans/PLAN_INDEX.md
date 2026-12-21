@@ -337,16 +337,16 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 | Path | Date | Status | Role | Kind | Authorization | Topic | Title |
 |---|---|---|---|---|---|---|---|
 | [`docs/plans/EXECUTION_INDEX.md`](EXECUTION_INDEX.md) | 2026-12-21 | `active` | `canonical` | `reference` |  | `execution-index` | Execution Index — Advisory ranking for open plans |
-| [`docs/plans/2026-12-20-oneiric-runtime-registry-and-feeds.md`](2026-12-20-oneiric-runtime-registry-and-feeds.md) | 2026-12-20 | `draft` | `implementation` |  |  | `oneiric-runtime-registry` | Oneiric runtime registry, store writers, and truthful substrate feeds Implementation Plan |
-| [`docs/plans/2026-12-20-pax-constellation-layout.md`](2026-12-20-pax-constellation-layout.md) | 2026-12-20 | `draft` | `implementation` |  |  | `constellation-tui` | Pax Constellation Layout Implementation |
+| [`docs/plans/2026-12-20-oneiric-runtime-registry-and-feeds.md`](2026-12-20-oneiric-runtime-registry-and-feeds.md) | 2026-12-20 | `active` | `implementation` |  |  | `oneiric-runtime-registry` | Oneiric runtime registry, store writers, and truthful substrate feeds Implementation Plan |
+| [`docs/plans/2026-12-20-pax-constellation-layout.md`](2026-12-20-pax-constellation-layout.md) | 2026-12-20 | `active` | `implementation` |  |  | `constellation-tui` | Pax Constellation Layout Implementation |
 | [`docs/plans/2026-12-19-fresh-session-handoff.md`](2026-12-19-fresh-session-handoff.md) | 2026-12-19 | `active` | `canonical` |  | `operator_required` | `fresh-session-handoff` | Fresh-session prompt — two follow-ups from the 2026-12-19 session |
 | [`docs/plans/2026-12-18-worktree-cohort-consolidation.md`](2026-12-18-worktree-cohort-consolidation.md) | 2026-12-18 | `active` | `canonical` |  |  | `worktree-cohort-consolidation` | Consolidate the co-located worktree cohort, and fix the gate's false positives |
 | [`docs/plans/2026-12-14-host-integration-consolidation.md`](2026-12-14-host-integration-consolidation.md) | 2026-12-14 | `draft` | `implementation` |  | held (execution_hold) | `host-integration-consolidation` | One Host Integration Per Surface, Hosted In mcp-common |
-| [`docs/plans/2026-12-14-workflow-stage-on-demand-pilot.md`](2026-12-14-workflow-stage-on-demand-pilot.md) | 2026-12-14 | `draft` | `implementation` |  |  | `control-plane-consolidation` | Run one workflow stage on demand — pilot |
+| [`docs/plans/2026-12-14-workflow-stage-on-demand-pilot.md`](2026-12-14-workflow-stage-on-demand-pilot.md) | 2026-12-14 | `active` | `implementation` |  |  | `control-plane-consolidation` | Run one workflow stage on demand — pilot |
 | [`docs/plans/2026-12-11-cli-module-consolidation.md`](2026-12-11-cli-module-consolidation.md) | 2026-12-11 | `complete` | `implementation` |  |  | `cli-lifecycle` | Move The Package-Root CLI Modules Into mahavishnu/cli |
 | [`docs/plans/2026-12-11-pax-main-harness-and-review-economics.md`](2026-12-11-pax-main-harness-and-review-economics.md) | 2026-12-11 | `active` | `implementation` |  |  | `pax-adoption` | Pax as the main harness, and the review economics that pay for it |
 | [`docs/plans/2026-12-06-pydantic-ai-component-adoption.md`](2026-12-06-pydantic-ai-component-adoption.md) | 2026-12-06 | `active` | `implementation` |  |  | `pydantic-ai-adoption` | Pydantic AI in the components: typed extraction, the legacy provider deletion, and the Oneiric seams adoption needs |
-| [`docs/plans/2026-12-05-readability-and-depth-metric-respecification.md`](2026-12-05-readability-and-depth-metric-respecification.md) | 2026-12-05 | `draft` | `implementation` |  |  | `content-ingestion` | Readability and Technical Depth Metric Re-specification |
+| [`docs/plans/2026-12-05-readability-and-depth-metric-respecification.md`](2026-12-05-readability-and-depth-metric-respecification.md) | 2026-12-05 | `active` | `implementation` |  |  | `content-ingestion` | Readability and Technical Depth Metric Re-specification |
 | [`docs/plans/2026-12-05-verified-identity-channel.md`](2026-12-05-verified-identity-channel.md) | 2026-12-05 | `complete` | `implementation` |  |  | `mcp-auth-identity` | The MCP identity channel reads a verified principal, not a claimed name |
 | [`docs/plans/2026-12-01-corpus-candidate-harvest.md`](2026-12-01-corpus-candidate-harvest.md) | 2026-12-01 | `complete` | `implementation` |  |  | `content-quality` | Gather The Documents; Let A Human Label Them |
 | [`docs/plans/2026-12-01-evaluation-harness-real-metrics.md`](2026-12-01-evaluation-harness-real-metrics.md) | 2026-12-01 | `complete` | `implementation` |  |  | `content-quality` | The Evaluation Harness Must Measure The Shipped Scorer |
@@ -359,7 +359,7 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 | [`docs/plans/2026-11-30-size-aware-pool-selector.md`](2026-11-30-size-aware-pool-selector.md) | 2026-11-30 | `complete` | `implementation` |  |  | `pool-routing` | Size-Aware Pool Selector |
 | [`docs/plans/2026-11-07-mcp-tool-disambiguation.md`](2026-11-07-mcp-tool-disambiguation.md) | 2026-11-29 | `complete` | `implementation` |  |  | `mcp-tool-disambiguation` | MCP Tool Disambiguation — unique, self-describing tool names across the Bodai core fleet |
 | [`docs/plans/2026-11-28-fleet-python-3.15-rollout.md`](2026-11-28-fleet-python-3.15-rollout.md) | 2026-11-29 | `active` | `implementation` |  |  | `dependency-management` | Fleet-wide Python 3.15 rollout |
-| [`docs/plans/2026-11-29-contract-requirement-linkage.md`](2026-11-29-contract-requirement-linkage.md) | 2026-11-29 | `draft` | `implementation` |  |  | `contract-requirement-linkage` | Contract requirement linkage — every phase says what it delivers |
+| [`docs/plans/2026-11-29-contract-requirement-linkage.md`](2026-11-29-contract-requirement-linkage.md) | 2026-11-29 | `active` | `implementation` |  |  | `contract-requirement-linkage` | Contract requirement linkage — every phase says what it delivers |
 | [`docs/plans/2026-11-29-doc-contradiction-remediation.md`](2026-11-29-doc-contradiction-remediation.md) | 2026-11-29 | `complete` | `canonical` |  |  | `doc-contradiction-remediation` | Make the corpus true: remediate the 259 findings of the 2026-11-28 contradiction audit |
 | [`docs/plans/2026-11-28-native-llm-routing-service-implementation.md`](2026-11-28-native-llm-routing-service-implementation.md) | 2026-11-28 | `active` | `implementation` |  |  | `llm-routing` | Native LLM routing service — implementation plan |
 | [`docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md`](2026-11-28-pydantic-ai-adoption-surface-completion.md) | 2026-11-28 | `active` | `implementation` |  |  | `pydantic-ai-adoption` | Pydantic AI adoption across the fleet — the surfaces the first audit did not reach |
@@ -379,7 +379,7 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 | [`docs/plans/2026-11-22-mcp-surface-prefix-consistency.md`](2026-11-22-mcp-surface-prefix-consistency.md) | 2026-11-22 | `complete` | `superseded` |  |  | `mcp-tool-disambiguation` | MCP surface prefix and allowlist consistency |
 | [`docs/plans/2026-11-22-pool-health-aggregate-parity.md`](2026-11-22-pool-health-aggregate-parity.md) | 2026-11-22 | `complete` | `implementation` |  |  | `mcp-design` | Pool health reports the canonical aggregate |
 | [`docs/plans/2026-11-22-private-repo-leak-scrub.md`](2026-11-22-private-repo-leak-scrub.md) | 2026-11-22 | `complete` | `implementation` |  |  | `private-repo-leak-scrub` | Private Repository Leak Scrub |
-| [`docs/plans/2026-11-22-pytest-otel-integration.md`](2026-11-22-pytest-otel-integration.md) | 2026-11-22 | `draft` | `implementation` |  |  | `pytest-observability` | Pytest runs emit OpenTelemetry spans into the Bodai substrate |
+| [`docs/plans/2026-11-22-pytest-otel-integration.md`](2026-11-22-pytest-otel-integration.md) | 2026-11-22 | `active` | `implementation` |  |  | `pytest-observability` | Pytest runs emit OpenTelemetry spans into the Bodai substrate |
 | [`docs/plans/2026-11-22-worker-capability-phase4-closure.md`](2026-11-22-worker-capability-phase4-closure.md) | 2026-11-22 | `active` | `implementation` |  |  | `routing-composition` | Capability Phase 4 closure |
 | [`docs/plans/2026-11-21-fleet-session-start-status-banners.md`](2026-11-21-fleet-session-start-status-banners.md) | 2026-11-21 | `complete` | `implementation` |  |  | `fleet-session-status` | Fleet SessionStart Status Banners — Implementation Plan |
 | [`docs/plans/2026-11-21-merge-review-convergence.md`](2026-11-21-merge-review-convergence.md) | 2026-11-21 | `partial` | `canonical` |  |  | `merge-review` | Merge Review Convergence — stop paying for reviews the code does not need |
@@ -400,7 +400,7 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 | [`docs/plans/2026-11-05-config-that-nobody-reads.md`](2026-11-05-config-that-nobody-reads.md) | 2026-11-05 | `active` | `implementation` |  |  | `config-that-nobody-reads` | Config that nobody reads — a `settings/` sweep for the dead-knob pattern |
 | [`docs/plans/2026-11-05-external-skill-pattern-port.md`](2026-11-05-external-skill-pattern-port.md) | 2026-11-05 | `complete` | `implementation` |  |  | `convergence-control-plane` | Port — External Agent-Skill Patterns into Repo-Native Gates |
 | [`docs/plans/2026-11-05-yaml-backed-model-routing.md`](2026-11-05-yaml-backed-model-routing.md) | 2026-11-05 | `shipped` | `implementation` |  |  | `yaml-backed-model-routing` | Make `settings/models.yaml` the live source of task-to-model routing |
-| [`docs/plans/2026-11-02-worker-tool-output-compaction.md`](2026-11-02-worker-tool-output-compaction.md) | 2026-11-02 | `draft` | `implementation` |  |  | `worker-output-compaction` | Worker tool-output compaction — RTK-style savings without a second gateway |
+| [`docs/plans/2026-11-02-worker-tool-output-compaction.md`](2026-11-02-worker-tool-output-compaction.md) | 2026-11-02 | `complete` | `superseded` |  |  | `worker-output-compaction` | Worker tool-output compaction — RTK-style savings without a second gateway |
 | [`docs/plans/2026-11-01-adapter-composition-executor.md`](2026-11-01-adapter-composition-executor.md) | 2026-11-01 | `complete` | `superseded` |  |  | `adapter-composition` | Adapter composition — making engine and worker substrates compose as one workflow |
 | [`docs/plans/2026-11-01-bifrost-cache-eviction-and-threshold.md`](2026-11-01-bifrost-cache-eviction-and-threshold.md) | 2026-11-01 | `complete` | `superseded` |  |  | `bifrost-cache-eviction-and-threshold` | Plan — Bifrost cache eviction sweep and cache-tuning retune |
 | [`docs/plans/2026-11-01-control-plane-consolidation.md`](2026-11-01-control-plane-consolidation.md) | 2026-11-01 | `partial` | `canonical` |  |  | `control-plane-consolidation` | Control-plane consolidation — one registry, one envelope, one workflow lane |
@@ -437,7 +437,7 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 | Path | Date | Status | Role | Kind | Authorization | Topic | Title |
 |---|---|---|---|---|---|---|---|
 | [`docs/specs/2026-12-20-oneiric-runtime-registry-and-feeds-design.md`](../../docs/specs/2026-12-20-oneiric-runtime-registry-and-feeds-design.md) | 2026-12-20 | `draft` | `canonical` | `spec` |  | `oneiric-runtime-registry` | Oneiric runtime registry, store writers, and truthful substrate feeds |
-| [`docs/specs/2026-12-20-pax-constellation-layout-design.md`](../../docs/specs/2026-12-20-pax-constellation-layout-design.md) | 2026-12-20 | `draft` | `canonical` | `spec` |  | `constellation-tui` | Pax Constellation Layout |
+| [`docs/specs/2026-12-20-pax-constellation-layout-design.md`](../../docs/specs/2026-12-20-pax-constellation-layout-design.md) | 2026-12-20 | `active` | `canonical` | `spec` |  | `constellation-tui` | Pax Constellation Layout |
 | [`docs/specs/2026-11-30-execution-index-consumable-surface-design.md`](../../docs/specs/2026-11-30-execution-index-consumable-surface-design.md) | 2026-11-30 | `complete` | `canonical` | `spec` |  | `execution-index` | Execution Index — consumable surface, callable surface, and corpus scope |
 | [`docs/specs/2026-11-27-native-llm-routing-service-design.md`](../../docs/specs/2026-11-27-native-llm-routing-service-design.md) | 2026-11-27 | `complete` | `superseded` | `spec` |  | `llm-routing` | Native LLM routing service and Pydantic AI migration |
 | [`docs/specs/2026-11-25-gpt-6-luna-model-id-update-design.md`](../../docs/specs/2026-11-25-gpt-6-luna-model-id-update-design.md) | 2026-11-25 | `complete` | `superseded` | `spec` |  | `gpt-6-luna-model-id-update` | Bifrost GPT-6 Luna and fallback alignment |
@@ -658,10 +658,10 @@ Counts of entries per (lifecycle, role) cell across all 10 stores. Useful as a s
 
 | Role \\ Lifecycle | draft | active | partial | shipped | complete | Total |
 |---|---|---|---|---|---|---|
-| `canonical` | 6 | 89 | 5 | 2 | 31 | **133** |
-| `implementation` | 11 | 14 | 3 | 6 | 52 | **86** |
+| `canonical` | 5 | 90 | 5 | 2 | 31 | **133** |
+| `implementation` | 4 | 20 | 3 | 6 | 52 | **85** |
 | `umbrella` | · | · | · | · | 1 | **1** |
 | `historical` | · | · | · | · | 34 | **34** |
-| `superseded` | · | · | 1 | · | 29 | **30** |
+| `superseded` | · | · | 1 | · | 30 | **31** |
 
-| **Total** | **17** | **103** | **9** | **8** | **147** | **284** |
+| **Total** | **9** | **110** | **9** | **8** | **148** | **284** |

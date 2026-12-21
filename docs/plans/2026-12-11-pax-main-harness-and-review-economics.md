@@ -3,7 +3,7 @@ status: active
 role: implementation
 kind: plan
 date: 2026-12-11
-last_reviewed: 2026-12-19
+last_reviewed: 2026-12-21
 superseded_by:
 blocks_on: []
 topic: pax-adoption
@@ -18,7 +18,7 @@ requirements:
   - id: REQ-PAXADOPT-001
     title: An agent file's frontmatter parses under a reader with no YAML library
   - id: REQ-PAXADOPT-003
-    title: A skill's name is its directory's name, so every harness that reads the estate can load it
+    title: A skill's name is its directory's name, so Pax can load it
   - id: REQ-PAXADOPT-002
     title: A Pax run's events reach the Bodai event bus
 ---
@@ -30,6 +30,15 @@ requirements:
 decided that **Phase C's paired pilot is not a precondition**: Pax is to
 become the main harness without it. The decision is recorded in
 `docs/decisions/2026-12-11-pax-main-harness-adoption.md` (Phase A0).
+
+> **2026-12-21 — estate and version refresh.** The workspace now has
+> `.agents/agents/` (58) and `.agents/skills/` (51) alongside legacy
+> `.claude/agents/` (58) and `.claude/skills/` (44); Pax reads `.agents`
+> ahead of `.claude` when both exist. A1/A1b landed against the `.claude`
+> copies, so remaining work must verify or port the estate changes to
+> `.agents` and keep both synchronized. Installed Pax and
+> `pydantic-ai-harness` are `0.83.1.dev19+3bd97c5e34` at refresh; re-check
+> version-sensitive anchors after each Pax upgrade.
 
 ## 1. Outcome
 
@@ -137,7 +146,9 @@ and against the `pydantic-ai-pax` 0.80.0 that was installed that day. The
 harness and pax have since moved to 0.81.0 (installed 2026-12-12), and
 every finding in §4.1 to §4.3 was re-checked against 0.81.0 on
 2026-12-13: the verdicts are unchanged, and the two `config/__init__.py`
-anchors below are re-anchored to 0.81.0's line numbers.
+anchors below are re-anchored to 0.81.0's line numbers. At the
+2026-12-21 refresh the installed Pax and `pydantic-ai-harness` are
+`0.83.1.dev19+3bd97c5e34`; re-verify before relying on line anchors.
 
 **How to read a line anchor in this plan.** An anchor in §4 names `main`
 as it stood on 2026-12-11 — the tree the finding was read against. Where
@@ -432,7 +443,7 @@ each one requires, and the phase that implements it.
 |---|---|---|
 | `REQ-PAXADOPT-001` | An agent file's frontmatter parses under a reader with no YAML library | A1 |
 | `REQ-PAXADOPT-002` | A Pax run's events reach the Bodai event bus | A2 |
-| `REQ-PAXADOPT-003` | A skill's name is its directory's name, so every harness that reads the estate can load it | A1b |
+| `REQ-PAXADOPT-003` | A skill's name is its directory's name, so Pax can load it | A1b |
 | `REQ-REVECON-001` | A review dispatch's record carries its token usage, cost, duration and turn count | B1 |
 | `REQ-REVECON-004` | A hung reviewer costs one concurrency slot and a partial verdict, not the round | B2 |
 | `REQ-REVECON-002` | The generalist reviewer is chosen by a recorded rotation, not by chance | B3 |
@@ -463,13 +474,16 @@ on `feat/review-economics`; B4 completion is not established. Before B5,
 verify a readable persisted record and a real captured review; fixture
 coverage is not spend evidence. B6 already has a candidate on
 `fix/execution-index-honest-ranking`; reconcile it with current `main` and
-follow the operator-only procedure for both generated indexes.
+follow the operator-only procedure for both generated indexes. The A1/A1b
+paths in the table below are historical branch touches; the current
+Pax-preferred estate to verify/sync is `.agents/agents/` and
+`.agents/skills/`.
 
 | Phase | Branch | Touches |
 |---|---|---|
 | A0, A4 | `docs/pax-adoption-and-review-economics` | `docs/decisions/`, this plan |
-| A1 | `fix/agent-frontmatter-yaml-less-reader` | `.claude/agents/`, `scripts/agent_metadata_audit.py` — and, on the A1 branch, the audit's scan is extended to `mahavishnu/mcp/agents/`: A1 adds `AGENT_DIRS` to `scripts/tool_frontmatter_validator.py`, so the audit reads one estate list, not two. Both are now on local `main` |
-| A1b | `fix/skill-names-match-directories` | `.claude/skills/*/SKILL.md`, `tests/unit/test_workflow_skills.py`, and the ~5 documents that name a playbook |
+| A1 | `fix/agent-frontmatter-yaml-less-reader` | `.claude/agents/` (historical branch path; verify/port to Pax-preferred `.agents/agents/`), `scripts/agent_metadata_audit.py` — and, on the A1 branch, the audit's scan is extended to `mahavishnu/mcp/agents/`: A1 adds `AGENT_DIRS` to `scripts/tool_frontmatter_validator.py`, so the audit reads one estate list, not two. Both are now on local `main` |
+| A1b | `fix/skill-names-match-directories` | `.claude/skills/*/SKILL.md` (historical branch path; verify/port to Pax-preferred `.agents/skills/`), `tests/unit/test_workflow_skills.py`, and the ~5 documents that name a playbook |
 | A2 | `feat/hook-bridge-pax` | `mahavishnu/bodai_hook_bridge.py`, its tests |
 | B1, B2, B3, B4 | `feat/review-economics` | `mahavishnu/core/merge_review_dispatcher.py`, `mahavishnu/core/merge_to_main.py`, `mahavishnu/mcp/tools/pool_tools.py` and `mahavishnu/core/concurrency_gate.py` (B2's slot half), their tests, the convergence plan's frontmatter |
 
@@ -654,9 +668,13 @@ wherever that package happens to be importable.
 
 ### Phase A1b: A skill's name is its directory's name
 
-**Goal:** Pax loads all 43 skills in `.claude/skills/`, not 24 of them.
-The 43 are the directories one level down that hold a `SKILL.md`; the
-44th entry, `tools/`, holds scripts and is not a skill.
+**Goal:** At the time A1b ran, Pax loaded the skills under
+`.claude/skills/`; the rename below landed on that copy. At the 2026-12-21
+refresh the Pax-preferred estate is `.agents/skills/` (51 skill
+directories, with `.agents` ahead of `.claude`); verify the same directory/
+name rule there and keep the legacy `.claude/skills/` copy synchronized if
+it is retained. The original 43-skill count and `tools/` note describe the
+historical `.claude/skills/` directory.
 
 Set each of the 19 playbook `name:` values to its parent directory's name
 (`workflows:monitoring:adoption-analytics` becomes `adoption-analytics`).

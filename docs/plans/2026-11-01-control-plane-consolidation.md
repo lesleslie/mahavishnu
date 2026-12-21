@@ -3,7 +3,7 @@ status: partial
 role: canonical
 kind: plan
 date: 2026-11-01
-last_reviewed: 2026-12-16
+last_reviewed: 2026-12-21
 superseded_by:
 topic: control-plane-consolidation
 title: "Control-plane consolidation — one registry, one envelope, one workflow lane"
@@ -86,6 +86,14 @@ requirements:
 > executor on the assumption that no composition exists, when a proven
 > two-stage composition is already in the demo layer. §4 records the
 > corrections with evidence.
+>
+> **2026-12-21 — Pax-only worker refresh.** Per
+> `docs/decisions/2026-12-14-pax-only-worker-surfaces.md` and the 2026-12-15
+> row review, the forward one-shot CLI is `terminal-pax` (opt-in today;
+> default once the merge-review pilot agrees), `terminal-claude` is
+> transitional, and `terminal-qwen`/`terminal-codex` are retired. Active
+> tasks below target `terminal-pax` and Pax's own result/permission contract;
+> dated measurements that name retired rows are kept as history only.
 
 > **ADR 020 integration note:** this plan owns the Mahavishnu control-plane
 > portion of the ecosystem memory contract. Its task/result/workflow envelope
@@ -738,7 +746,7 @@ they hand any `trigger_workflow` caller three selectors at once.
 
 | Control | Unbounded today | Becomes |
 |---|---|---|
-| `worker_type` | `resolve_worker_type` (`workers/registry.py:896`) returns it unchanged; `_create_worker` (`workers/manager.py:483`) rejects *unknown* names, so **every registered type is selectable** — including interactive shells, database clients with credential-shaped command templates (`registry.py:410-425`), and `terminal-qwen`, whose default `permission_mode` is `yolo` (`registry.py:202`) against `terminal-claude`'s `acceptEdits` (`registry.py:238`) | an **allowlist of one-shot agent CLIs only** — `terminal-claude`, `terminal-qwen`, `terminal-codex` |
+| `worker_type` | `resolve_worker_type` (`workers/registry.py:896`) returns it unchanged; `_create_worker` (`workers/manager.py:483`) rejects *unknown* names, so **every registered type is selectable** — including interactive shells, database clients with credential-shaped command templates (`registry.py:410-425`), and historically `terminal-qwen` (retired 2026-12-15) | an **allowlist of current one-shot agent CLIs only** — `terminal-pax` (forward) and transitional `terminal-claude`; `terminal-qwen` and `terminal-codex` are retired and rejected |
 | `count` | `worker.py:217` checks only `count < 1`; the repo's own precedent at `mcp/tools/worker_tools.py:67` bounds it to **1..50** | `Field(ge=1, le=50)` |
 | `timeout` | `_resolve_timeout` (`shell_backend.py:188`) — `float("inf") > 0` passes | `Field(gt=0, le=cap)`, finite `float` |
 | `type` | `TaskType(task.get("type", "ai_task"))` is an **unguarded enum cast** (`workflow_execution.py:644`) that raises a bare `ValueError`; the string also lands in a Prometheus label (`workflow_execution.py:48-52`) and a workflow id (`:42`) | **split into two fields** — see below |
@@ -761,17 +769,18 @@ are **not** members of `TaskParams`, so caller data cannot shadow a
 control field.
 
 **The allowlist is a *substrate* allowlist; the permission mode is a
-separate control on top of it.** `terminal-qwen`'s registry default is
-`permission_mode="yolo"` (`workers/registry.py:202`) against
-`terminal-claude`'s `acceptEdits` (`:238`), and the caller cannot set
-the mode — but the caller *can* select the substrate whose default is
-`yolo`, which is auto-approve. So the envelope's worker dispatch
+separate control on top of it.** `terminal-qwen` and `terminal-codex` are
+retired (2026-12-15 row review); the forward one-shot CLI is `terminal-pax`
+(opt-in today, default after the merge-review pilot agrees) with
+`terminal-claude` transitional. Pax's permission vocabulary is
+`{full, auto, read-only}` and it has no `--permission-mode` flag, while
+transitional `terminal-claude` uses `acceptEdits`; the caller must not
+inherit a permissive registry default. So the envelope's worker dispatch
 carries an **explicit, server-derived** permission mode per allowlisted
 type, drawn from a server-side default table that is **never** `yolo`,
 overridable only by operator settings (`workers.permission_modes`), and
-validated against the per-CLI allowlist
-(`workers/shell_backend.py:105-133`, `PERMISSION_MODES` at
-`workers/registry.py:129-133`). The effective mode is recorded on the
+mapped to the selected worker's own supported launch contract — never via
+a flag that worker does not accept. The effective mode is recorded on the
 Phase 4 envelope. `danger-full-access` and `bypassPermissions` stay out
 of the allowlists — that exclusion is already fail-closed and tested
 (`tests/unit/workers/test_shell_command_safety.py`).
@@ -1084,8 +1093,8 @@ and the exec guard allowlists what a command may be
 so prose dispatched to a shepherd-backed pool is refused by the pool with
 *"Command 'write' is not in the allowed list"* — accurate and actionable,
 but still a refusal. Prose runs on a **SHELL** worker
-(`terminal-claude` / `terminal-qwen` / `terminal-codex`), whose prompt
-channel already works. Which worker type a pool uses is an operator
+(`terminal-pax` forward; `terminal-claude` transitional), whose prompt
+channel already works; `terminal-qwen` and `terminal-codex` are retired. Which worker type a pool uses is an operator
 decision (`MAHAVISHNU__POOLS__WORKER_TYPE`).
 
 **Relationship to this plan.** This is the pool lane's *payload* defect,
@@ -1281,13 +1290,17 @@ the trust boundary it is now (§4.11).
      flow-parameters document. The scope is server-computed, so it
      belongs in `TaskControlParams`, where a caller's list is an
      ordinary extra that the projection's allowlist drops.
-   - `worker_type` is validated against an **allowlist of one-shot agent
-     CLIs only** — `terminal-claude`, `terminal-qwen`, `terminal-codex`.
+   - `worker_type` is validated against an **allowlist of current one-shot
+     agent CLIs only** — `terminal-pax` (forward; opt-in today, default after
+     the merge-review pilot agrees) and `terminal-claude` (transitional);
+     `terminal-qwen` and `terminal-codex` are retired and rejected.
      Everything else is rejected at the boundary, so the registry
      membership check at `workers/manager.py:483` becomes a backstop
-     rather than the only guard. A `None` substitutes the adapter's own
-     default (`"terminal-claude"`, `core/adapters/worker.py:206`) — a
-     bare `None` reaches `resolve_worker_type` and dies with
+     rather than the only guard. A `None` must resolve to `terminal-pax`
+     once the merge-review pilot agrees; update
+     `core/adapters/worker.py:206` (currently `"terminal-claude"`) with the
+     transition rather than hard-coding it forever. A bare `None` reaching
+     `resolve_worker_type` dies with
      `ValueError("Unknown worker type: None")`.
    - `count` is bounded 1..50, matching the existing precedent at
      `mcp/tools/worker_tools.py:67`. **Its default stays `len(repos)`**
@@ -2800,8 +2813,9 @@ has not regressed.
    consulted inside a stage.** The router selects *within* a stage
    (a stage may have its own fallback chain); it never selects *across*
    stages (§4.13). Without this rule, "prefect by default" and
-   "terminal-claude" are two different selection mechanisms and the
-   composition is not the thing the plan describes.
+   "terminal-pax" (or transitional `terminal-claude`) are two different
+   selection mechanisms and the composition is not the thing the plan
+   describes.
 
 3. **Failure policy:** a failed stage **aborts** the sequence, and the
    workflow reports **which** stage broke. `stage_index` and
@@ -2842,14 +2856,16 @@ saying so. The composition must:
   `ShellWorker(..., permission_mode=...)` while **ignoring
   `kwargs`**. `submit_workers`' `runtime_kwargs` (`:320-326`,
   `:349`) is forwarded only into the **Shepherd** branch (`:507`) —
-  so `submit_workers(..., runtime_kwargs={"permission_mode": "plan"})` is **silently dropped** for `terminal-claude`.
+  so `submit_workers(..., runtime_kwargs={"permission_mode": "plan"})` is **silently dropped** for a RuntimeKind.SHELL worker (`terminal-pax` / transitional `terminal-claude`).
   The leaf is ready (`ShellWorker.__init__(permission_mode=…)`,
   `resolve_permission_mode(config, override)`); the plumbing is not.
   The task must therefore add: (a) the SHELL branch of
   `_create_worker` forwards `permission_mode`; (b) the envelope
-  carries a per-task `permission_mode`; and (c) the "record the
-  opt-in" has a named destination (the Phase 4 envelope and the
-  Phase 4 span/metric labels). **Without this, the exit criterion
+  carries a per-task `permission_mode`; (c) the value is mapped to the
+  selected worker's own contract — for Pax, its `{full, auto, read-only}`
+  permission vocabulary, not Claude's `acceptEdits`/`--permission-mode`;
+  and (d) the "record the opt-in" has a named destination (the Phase 4
+  envelope and the Phase 4 span/metric labels). **Without this, the exit criterion
   below is unmeetable** — and a "reduced permission mode" that
   silently does nothing is worse than no such control, because the
   plan would be claiming it.
@@ -2865,8 +2881,9 @@ saying so. The composition must:
    flow, not a reason to avoid the conductor.
 
 6. Add `demo workflow-engine-and-worker`: an engine leg (prefect by
-   default) produces a task, a `terminal-claude` pool executes it, both
-   legs narrated as stages under one workflow id.
+   default) produces a task, a `terminal-pax` pool (or configured
+   transitional `terminal-claude` until the pilot) executes it, both legs
+   narrated as stages under one workflow id.
 
 **Exit criteria:** one execution id, one span tree, one envelope
 across both legs; the worker leg's prompt contains the engine leg's
@@ -2924,11 +2941,14 @@ inferred from a process exit.
    `:683` `CANCELLED`). Moving that ownership is exactly what §4.13's
    state-ownership rule requires, and it is what (1a) does.
 
-2. **Parse the CLI's own result envelope rather than trusting the exit
-   code alone.** Claude's `stream-json` ends with
-   `{"type":"result","subtype":"success","is_error":false}`; a non-zero
-   `is_error` or a non-`success` subtype is a failure even when the
-   process exited 0. §4.8's rule: *a success subtype with a missing
+2. **Parse the selected worker CLI's own result contract rather than
+   trusting the exit code alone.** The forward worker is `terminal-pax`;
+   Claude's `stream-json` result frame belongs to the transitional worker
+   only and is not the forward contract. For Pax, consume the result
+   contract exposed by the Pax worker/plugin (final text, usage and exit
+   reason; the 2026-12-15 decision records the result-file approach) and
+   treat a missing structured result or non-success status as a failure even
+   when the process exited 0. §4.8's rule: *a success subtype with a missing
    structured payload is a failure.*
 
 3. **The readiness handshake.** Move the launch protocol out of the
@@ -3212,11 +3232,12 @@ system rather than bypass it.
 
 **Tasks — add the new demos:**
 
-7. `demo terminal-claude`, `demo terminal-qwen`, `demo terminal-codex` —
-   each drives a real one-shot pool dispatch of a prompt and asserts the
-   CLI's answer. Each **skips cleanly** when the CLI is missing,
-   unauthenticated, or usage-limited; a demo that fails because the
-   operator's codex account is exhausted is noise, not signal.
+7. `demo terminal-pax` — drives a real one-shot pool dispatch of a prompt
+   and asserts Pax's answer through its result contract. It **skips cleanly**
+   when Pax is missing, unauthenticated, or usage-limited. Remove the
+   retired `terminal-qwen` and `terminal-codex` demos rather than maintaining
+   dead rows; keep `demo terminal-claude` only as an explicit transitional
+   alias until that row leaves the registry.
 8. `demo workflow-engine-and-worker` — the Phase 6 composition.
 
 **Tasks — the inventory that must move with them (REQ-C12):**
@@ -3292,10 +3313,10 @@ dark adapters, one layer down, so this phase closes it.
     Prerequisites, The command, What you'll see, Troubleshooting, Notes)
     and adding a row to the recipe index with its flavor:
 
-    - **`terminal-claude`** — the one-shot CLI harness: what
+    - **`terminal-pax`** — the forward one-shot CLI harness: what
       "the prompt rides the launch, not the TUI" looks like from the
-      outside; the skip path when the CLI is absent or
-      usage-limited; and how to read the completion marker.
+      outside; the skip path when Pax is absent or usage-limited; and how
+      to read the completion marker/result contract.
     - **`workflow-engine-and-worker`** — the composition: one
       `workflow_id`, two legs, one span tree, and the stage narration.
 
@@ -3438,7 +3459,7 @@ skill or agent body contradicts the tool's actual surface.**
 - [ ] `mahavishnu/engines/__init__.py` — `_ENGINE_LOCATIONS` vs `app.adapters`
 - [ ] `mahavishnu/mcp/tool_versions.py` — `trigger_workflow` bump; register `pool_route_execute`
 - [ ] `mahavishnu/mcp/tools/capability_tools.py` — the duplicate worker registration; flip `execute_capability` from `status="planned"` to a real dispatch (Phase 6)
-- [ ] `mahavishnu/workers/manager.py` — `worker_type` allowlist enforcement; forward `permission_mode` in the SHELL branch of `_create_worker` (Phase 6 task 4a)
+- [ ] `mahavishnu/workers/manager.py` — `worker_type` allowlist enforcement for `terminal-pax`/transitional `terminal-claude` (retired qwen/codex rejected); forward `permission_mode` in the SHELL branch of `_create_worker`, mapped to each worker's own contract (Phase 6 task 4a)
 - [ ] `mahavishnu/workers/shell_backend.py` — the launcher, readiness, prompt integrity; `resolve_permission_mode`; **drain and unlink the stderr file on the `stop()` path** (`:670-683` calls `_cleanup_prompt_file()` but not `_drain_stderr()`, so every stopped or timed-out dispatch leaks a `/tmp/mahavishnu-worker-stderr-*.log`)
 - [ ] `docs/mcp/MCP_TOOLS_SPECIFICATION.md` — the three missing pool tools
 - [ ] `settings/mahavishnu.yaml` — `adapter_registry` / `feature_flags` removal
@@ -3521,8 +3542,7 @@ skill or agent body contradicts the tool's actual surface.**
 | `mahavishnu demo --help` | every demo listed exactly once | terminal output |
 | `pytest tests/unit/cli/test_cookbook_parity.py` | every recipe names a real command; every workflow demo has a recipe | test output |
 | `grep -c "DEMO SUB-COMMANDS" mahavishnu/_main_cli.py` | 1 — the marker the cookbook tells implementers to update | command output |
-| `mahavishnu demo terminal-claude` | `workflow_id`, `status: completed`, answer echoed | terminal output |
-| `mahavishnu demo terminal-codex` | `status: skipped` with a reason, not a failure | terminal output |
+| `mahavishnu demo terminal-pax` | `workflow_id`, `status: completed`, answer echoed | terminal output |
 | `mahavishnu demo workflow-engine-and-worker` | one `workflow_id`, one span tree, both legs settle | terminal output |
 | `mahavishnu workflow sweep --tag <tag>` | the workflow id carries the **bounded** `routing_type` — `wf_<hex>_ai_task` — **not** the operation (`_ai-sweep` is the failure) | terminal output |
 | `grep -rn "class TaskRouter" mahavishnu/` **after** Phase 3 | exactly one production class; `core/routing.py` is gone | command output |

@@ -3,7 +3,7 @@ status: active
 role: implementation
 kind: plan
 date: 2026-11-28
-last_reviewed: 2026-12-19
+last_reviewed: 2026-12-21
 superseded_by:
 blocks_on: []
 topic: llm-routing
@@ -112,6 +112,13 @@ already transitive through `mcp-common` → `fastmcp`), Python 3.14.
 **Spec:** `docs/specs/2026-11-27-native-llm-routing-service-design.md` — this
 plan implements it and argues from it; executors read both.
 
+> **2026-12-21 — Pax scope refresh.** The forward harness is Pax:
+> `terminal-pax` receives the resolved model (Task 17) and Pax's gateway/model
+> configuration is written by the descriptor (Task 16/23). Claude Code
+> settings and other-harness references in dated findings are historical or
+> transitional protocol-regression coverage only; no new Qwen/Codex/other
+> harness configuration writer is added.
+
 ## Global Constraints
 
 - **Pydantic AI has no server mode.** It is a library. Every HTTP surface in
@@ -210,8 +217,9 @@ Success is measurable on four surfaces:
 ## 2. Goals
 
 1. Delete the retired gateway and every module that exists only to manage it.
-2. Route every harness — internal services and external CLIs alike — through
-   one configuration authority.
+2. Route internal services and Pax worker launches through one configuration
+   authority; transitional Claude Code remains protocol-regression coverage
+   only until `terminal-claude` leaves the registry.
 3. Classify request complexity with Jev and route on the classification, with
    no mechanism that can silently outrank the policy.
 4. Fail over between providers automatically when credits run out.
@@ -233,8 +241,10 @@ Success is measurable on four surfaces:
 - **Not an embeddings decision.** The fleet embedding width belongs to
   `docs/plans/2026-11-19-fleet-standardisation.md`; this plan owns the
   *declaration* seam only, and never the number.
-- **Not the wider Pydantic AI adoption surface.** Code mode, compaction, the
-  Pax harness decision and the engine-adapter question are carried by
+- **Not the wider Pydantic AI adoption surface.** Pax is adopted as the main
+  harness and forward work targets Pydantic AI and Pax only
+  (`docs/decisions/2026-12-19-pydantic-ai-pax-only-focus.md`); code mode,
+  compaction and the engine-adapter question are carried by
   `docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md`.
 
 ## 4. Current Findings
@@ -1694,8 +1704,9 @@ ______________________________________________________________________
 
 ### Phase 4: The library path and the harness workers
 
-**Goal:** The fleet gets the benefit with no new process, and the harnesses
-get one configuration authority.
+**Goal:** The fleet gets the benefit with no new process, and Pax (with
+Claude Code only as transitional protocol coverage) gets one configuration
+authority.
 
 **Tasks:** Task 16, Task 17, Task 18, Task 19.
 
@@ -1703,15 +1714,18 @@ get one configuration authority.
 
 - **Triggered from**: `mahavishnu/harness/descriptors.py` (the harness
   descriptor) and the internal services' call sites.
-- **Returns to / updates**: the harness's `ANTHROPIC_BASE_URL`,
-  `ANTHROPIC_CUSTOM_HEADERS` and the three `ANTHROPIC_DEFAULT_*_MODEL`
-  slots, written into `~/.claude/settings.json` and
-  `~/.qwen/settings.json`; the routing decision, returned to the caller.
+- **Returns to / updates**: Pax's gateway/model configuration for the native
+  gateway (resolve the exact file/keys against installed Pax and document
+  them in Task 16; Task 17 passes `-m <model>` to `terminal-pax`), plus
+  transitional `~/.claude/settings.json` only as protocol-regression support
+  while `terminal-claude` remains; the routing decision, returned to the
+  caller. No Qwen or other-harness settings writer is added.
 - **Demonstrable by**: `pytest tests/unit/test_harness_descriptor.py -v`
-  passes, and `mahavishnu bifrost`-free CLI writes a settings file whose
-  base URL points at the native gateway and whose slots are the catalogue's.
-- **Rollback signal**: a harness settings file whose base URL points at a
-  port with no listener.
+  passes, and the `mahavishnu bifrost`-free CLI writes the Pax (or
+  transitional Claude) config whose base URL points at the native gateway
+  and whose model slots come from the catalogue.
+- **Rollback signal**: a target config whose base URL points at a port with
+  no listener.
 - **Observability added**: a log line `routing.harness.configured` carrying
   the harness, the base URL and the three slot values.
 - **Fulfils**: `REQ-ROUTING-016`, `REQ-ROUTING-017`, `REQ-ROUTING-018`, `REQ-ROUTING-025`, `REQ-ROUTING-026`.
@@ -1746,10 +1760,15 @@ def write_harness(descriptor: HarnessDescriptor, base_url: str, token: str) -> N
     """Write the base URL, the auth token and the model slots."""
 ```
 
-**Move, don't redesign:** the slot map is already right —
-`ANTHROPIC_DEFAULT_OPUS_MODEL` and `..._SONNET_MODEL` → `MiniMax-M3`,
-`..._HAIKU_MODEL` → `MiniMax-M3.1-Flash`. The base URL becomes the native
-gateway's.
+**Forward scope is Pax only.** Before finalising the descriptor, verify how
+installed Pax reads its gateway base URL, auth token and model setting.
+Task 17 passes `-m <model>` to `terminal-pax`; add the explicit Pax
+base-URL/token configuration path here rather than assuming Claude's
+`ANTHROPIC_BASE_URL` + three slot model is sufficient. The CLI
+`ANTHROPIC_DEFAULT_OPUS_MODEL` / `..._SONNET_MODEL` (`MiniMax-M3`) and
+`..._HAIKU_MODEL` (`MiniMax-M3.1-Flash`) map remains only as transitional
+Claude protocol-regression support while `terminal-claude` exists; do not
+add a Qwen/Codex/other-harness descriptor.
 
 - [ ] **Step 1: Write the failing test**
 
@@ -1821,9 +1840,9 @@ ______________________________________________________________________
   `requires_tool="pydantic-ai-pax"`.
 
 - **Pax has no `--permission-mode` flag.** Its vocabulary is
-  `{full, auto, read-only}` and Pax 0.81.0 defaults to `auto`. Verify the
-  effective mode in the worker's launch context before dispatch; use
-  `read-only` for the canary. Pax approval modes do not provide process
+  `{full, auto, read-only}` and Pax 0.x (0.83.1 installed at refresh)
+  defaults to `auto`. Verify the effective mode in the worker's launch
+  context before dispatch; use `read-only` for the canary. Pax approval modes do not provide process
   isolation or restrict MCP writes; preserve the worker isolation and tool
   access boundaries. An unattended run must not depend on approval prompts.
 
@@ -2403,8 +2422,9 @@ ______________________________________________________________________
 **Pax acceptance:** From a fresh external worktree, use the configured
 Pax gateway model to get a real response and correlate it with the native
 service's routing record for the selected provider/model. Then restore the
-known direct-provider profile and verify it answers. Claude Code remains
-protocol regression coverage; it is not evidence of Pax cutover. A3 owns
+known direct-provider profile and verify it answers. Transitional Claude
+Code remains protocol regression coverage only while `terminal-claude`
+exists; it is not a forward target or evidence of Pax cutover. A3 owns
 operator setup and Kit recall; Task 17 owns the worker launch contract.
 
 **Files:**
@@ -2418,8 +2438,9 @@ operator setup and Kit recall; Task 17 owns the worker launch contract.
 
 - Consumes: the native gateway's URL and token.
 
-- Produces: the harness pointing at the native gateway; the retired
-  gateway's process and launch agent gone for good.
+- Produces: Pax's configuration (and transitional Claude settings if
+  retained) pointing at the native gateway; the retired gateway's process
+  and launch agent gone for good.
 
 - [ ] **Step 1: Write the failing test**
 

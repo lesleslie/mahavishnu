@@ -3,7 +3,7 @@ status: active
 role: implementation
 kind: plan
 date: 2026-11-07
-last_reviewed: 2026-12-19
+last_reviewed: 2026-12-21
 superseded_by:
 blocks_on: []
 related:
@@ -25,7 +25,7 @@ requirements:
   - id: REQ-MCP-004
     title: "Profile activation writes one config entry per server, preserving tool names"
   - id: REQ-MCP-005
-    title: "Multi-harness config writing across Claude Code, Codex, Qwen, Gemini, Goose, OpenCode"
+    title: "Pax MCP config writing that preserves server entries and tool names"
   - id: REQ-MCP-006
     title: "Per-server tool-profile gating bounds each profile's tool surface"
   - id: REQ-MCP-007
@@ -60,14 +60,15 @@ related_plans:
 > and exit criteria are conditioned to match. Phases 1-4 and 6 are unaffected
 > and stay live.
 >
-> **2026-12-19 — Pax-only focus.** `docs/decisions/2026-12-19-pydantic-ai-pax-only-focus.md`
-> narrows forward work to Pydantic AI and Pax and forbids new compatibility
-> shims for other harnesses. **REQ-MCP-005** (multi-harness config writing
-> across Claude Code, Codex, Qwen, Gemini, Goose, OpenCode) is therefore
-> **paused / not authorised as written** until the operator re-scopes it;
+> **2026-12-19 — Pax-only focus; re-scoped 2026-12-21.**
+> `docs/decisions/2026-12-19-pydantic-ai-pax-only-focus.md` narrows forward
+> work to Pydantic AI and Pax and forbids new compatibility shims for other
+> harnesses. **REQ-MCP-005** is re-scoped to Pax config writing only (project
+> `.mcp.json` or `.pax/mcp_servers.json`, plus Pax's user-scope MCP config);
 > the MCP profile-groups requirements (REQ-MCP-001 through REQ-MCP-004,
 > REQ-MCP-006, REQ-MCP-007, REQ-MCP-009) are unaffected. Do not implement
-> other-harness writers from this plan.
+> config writers or client detection for Claude Code, Codex, Qwen, Gemini,
+> Goose, OpenCode or Cursor from this plan; those are legacy surfaces.
 
 > **Plan scope**: replace the superseded plan's *MCP aggregation* phase with
 > **configuration-time profile groups** — named sets of MCP servers (`web-dev`,
@@ -90,9 +91,10 @@ When this plan ships:
 - **One operator surface**: `mahavishnu mcp list | profile | use | sync | status`.
   MCPM is a *library dependency* behind it, not a runtime process and not a CLI
   the operator invokes.
-- **Profile activation writes one config entry per member server**, using each
-  server's original transport. The `mcp__<server>__<tool>` namespace is
-  preserved exactly — no aggregation, no rename, no new proxy hop.
+- **Profile activation writes one config entry per member server into Pax's
+  MCP configuration**, using each server's original transport. The
+  `mcp__<server>__<tool>` namespace is preserved exactly — no aggregation, no
+  rename, no new proxy hop.
 - **The tool surface is bounded by the profile, not by the fleet.** Today the
   five Bodai servers expose **496** tools (331 KB of schema) because every
   server runs at `TOOL_PROFILE=full`. A profile cuts that to the subset the
@@ -106,9 +108,10 @@ When this plan ships:
 **Proof it worked**:
 
 - `mahavishnu mcp profile show web-dev` lists its members with URLs.
-- After `mahavishnu mcp use web-dev` in a consumer repo, that repo's MCP
-  config contains exactly the profile's members — one entry each, `url`
-  preserved — and the session exposes `mcp__<server>__<tool>` names unchanged.
+- After `mahavishnu mcp use web-dev` in a consumer repo, Pax's project MCP
+  config (`.mcp.json` or `.pax/mcp_servers.json`) contains exactly the
+  profile's members — one entry each, `url` preserved — and the Pax session
+  exposes `mcp__<server>__<tool>` names unchanged.
 - `mahavishnu mcp status` reports per-server reachability for every registry
   entry.
 
@@ -126,10 +129,10 @@ REQ-MCP-008: there is no shared-egress route to report.)
    268 executable/config references, 525 doc mentions, and
    `mahavishnu/core/skill_mcp_validator.py`'s exact-match `KNOWN_TOOLS`
    frozenset (105 entries) which fails agent/skill validation on any rename.
-3. **One operator surface** for MCP server configuration across every harness
-   this Mac runs (Claude Code, Codex CLI, Qwen CLI, Gemini CLI, Goose,
-   OpenCode, …), matching the existing `mahavishnu <subsystem> <cmd>`
-   convention (e.g. `mahavishnu pool`, `mahavishnu terminal`).
+3. **One operator surface** for MCP server configuration in Pax — project
+   and user MCP config only — matching the existing
+   `mahavishnu <subsystem> <cmd>` convention (e.g. `mahavishnu pool`,
+   `mahavishnu terminal`). Other harness config writers are out of scope.
 4. ~~**Share Bifrost's semantic cache across the fleet's internal LLM
    egress** — the real, already-partially-built caching win.~~ —
    **withdrawn 2026-11-29** with REQ-MCP-008; the gateway is retired.
@@ -148,6 +151,10 @@ REQ-MCP-008: there is no shared-egress route to report.)
   `<prefix>_<tool>` in MCPM/FastMCP), which breaks the contract above; the
   `__` server segment is Claude Code's *config-entry* namespace and no
   protocol mechanism can inject it per-tool.
+- **Other-harness MCP config writers or detection.** Under the 2026-12-19
+  Pax-only focus decision, this plan writes and inspects Pax's MCP config only.
+  Existing configs for Claude Code, Codex, Qwen, Gemini, Goose, OpenCode and
+  Cursor are legacy surfaces and are not managed here.
 - **Bifrost as the MCP ingress gateway.** Its MCP gateway is retired from this
   path. `config_mcp_clients` holds 0 rows and `mcp_tool_logs` holds 0 rows —
   the capability was never configured or exercised here.
@@ -374,7 +381,7 @@ Declared in the plan frontmatter (`requirements:`). Tracked by
 | REQ-MCP-002 | Named MCP profiles group servers for task-shaped work | Phase 1 |
 | REQ-MCP-003 | `mahavishnu mcp` CLI exposes list/profile/use/sync/status | Phase 2 |
 | REQ-MCP-004 | Profile activation writes one config entry per server, preserving tool names | Phase 3 |
-| REQ-MCP-005 | Multi-harness config writing across Claude Code, Codex, Qwen, Gemini, Goose, OpenCode | Phase 3 |
+| REQ-MCP-005 | Pax MCP config writing that preserves server entries and tool names | Phase 3 |
 | REQ-MCP-006 | Per-server tool-profile gating bounds each profile's tool surface | Phase 4 |
 | REQ-MCP-007 | Per-upstream health status replaces aggregator telemetry | Phase 2 |
 | REQ-MCP-008 | ~~MCP servers share Bifrost semantic cache for internal LLM egress~~ — **withdrawn 2026-11-29** with the gateway's retirement | Phase 5 — **closed 2026-11-29** |
@@ -390,7 +397,8 @@ Declared in the plan frontmatter (`requirements:`). Tracked by
 
 - [ ] Create `config/mcp/servers.yaml` — one entry per server: `name`, `url`,
   `transport`, `enabled_by_default`, `health` (url + expectation), `env`
-  (per-server `*_TOOL_PROFILE`), `harnesses` (which harnesses may use it).
+  (per-server `*_TOOL_PROFILE`), `pax_enabled` (whether Pax may expose it; no
+  other-harness flags).
 - [ ] Create `config/mcp/profiles.yaml` — named groups referencing server
   names. Seed with `bodai-full` (the 5 Bodai servers) and `web-dev`
   (chrome-devtools, playwright, a fetch server).
@@ -415,25 +423,27 @@ Declared in the plan frontmatter (`requirements:`). Tracked by
 - **Demonstrable by**: `python -c "from mahavishnu.mcp.registry import load_registry; r=load_registry(); print(len(r.servers), len(r.profiles))"`
   prints the server and profile counts with no unresolved profile member.
 - **Rollback signal**: registry load raises on unresolved profile member →
-  the CLI exits non-zero and writes nothing to any harness config.
+  the CLI exits non-zero and writes nothing to any MCP config.
 - **Observability added**: registry parse emits one structured log line
   (`registry.loaded`, `servers`, `profiles`) at INFO.
 
 ### Phase 2: `mahavishnu mcp` CLI — read-only surface
 
 **Goal**: `mahavishnu mcp list|profile|status` work against the registry
-without writing to any harness config.
+without writing to any MCP config.
 
 **Tasks**:
 
 - [ ] Add `mahavishnu/cli/mcp_cli.py` and register the `mcp` subcommand group
   in `mahavishnu/cli.py`.
 - [ ] `mahavishnu mcp list` — servers with URL, transport, profile membership,
-  and whether the server is enabled in each detected harness.
+  and whether the server appears in Pax's project MCP config (`.mcp.json` or
+  `.pax/mcp_servers.json`).
 - [ ] `mahavishnu mcp profile list|show <name>` — profiles and members.
 - [ ] `mahavishnu mcp status` — health-probe every registry entry, report
-  per-server reachability and the harness config each appears in.
-- [ ] Detect installed clients via MCPM's client registry.
+  per-server reachability and whether it appears in Pax's MCP config.
+- [ ] Inspect Pax's project MCP files and user-scope MCP config; do not
+  enumerate other harness clients through MCPM's client registry.
 
 **Exit criteria**:
 
@@ -454,43 +464,45 @@ without writing to any harness config.
 - **Observability added**: one structured log line per status probe
   (`mcp.status.probe`, `server`, `reachable`, `latency_ms`).
 
-### Phase 3: Profile activation across harnesses
+### Phase 3: Profile activation for Pax
 
-**Goal**: `mahavishnu mcp use <profile>` writes the profile's members into the
-target harness's config, one entry per server, each keeping its original
-transport — and nothing else changes.
+**Goal**: `mahavishnu mcp use <profile>` writes the profile's members into
+Pax's MCP config, one entry per server, each keeping its original transport —
+and nothing else changes.
 
 **Tasks**:
 
 - [ ] Resolve a profile to its member servers; for each member, obtain the
-  client-format entry via MCPM's manager `to_client_format` (remote
-  servers keep `url`).
-- [ ] Write via MCPM's managers, with `config_path_override` pointing at the
-  target repo's `.mcp.json` (project scope) or the harness's own file
-  (user scope), per an explicit `--scope` flag.
+  Pax-compatible `.mcp.json` entry via MCPM's `to_client_format`/serializer
+  where it matches Pax's schema (remote servers keep `url`).
+- [ ] Write to Pax's project MCP file — the target repo's `.mcp.json`, or
+  `.pax/mcp_servers.json` if chosen in Phase 1 — with `config_path_override`
+  and explicit `--scope project`; for `--scope user`, resolve the active Pax
+  user MCP config path and verify it against installed Pax before writing.
 - [ ] Remove members of previously-active profiles that are not in the new
-  profile; never touch entries MCPM does not own.
-- [ ] Support `--client claude-code|codex-cli|qwen-cli|gemini-cli|goose|opencode|…`
-  and `--dry-run` (print the diff, write nothing).
+  profile; never touch entries this plan does not own.
+- [ ] Target Pax only. Accept `--client pax` (or omit the flag and default to
+  Pax) and reject other harness names; support `--dry-run` (print the diff,
+  write nothing).
 - [ ] Add `mahavishnu mcp sync` — re-apply the active profile idempotently.
-- [ ] Unit-test the round trip: profile → written config → `to_client_format`
-  → profile membership, asserting `url` survives for remote servers.
+- [ ] Unit-test the round trip: profile → written Pax config → profile
+  membership, asserting `url` survives for remote servers.
 
 **Exit criteria**:
 
-- After `mahavishnu mcp use web-dev --client claude-code --scope project`, the
-  target `.mcp.json` contains exactly the profile's members, each with its
+- After `mahavishnu mcp use web-dev --scope project` (or `--client pax`), the
+  Pax project MCP file contains exactly the profile's members, each with its
   original `url`, and no other entry changed.
-- The resulting session exposes `mcp__<server>__<tool>` names unchanged —
+- The resulting Pax session exposes `mcp__<server>__<tool>` names unchanged —
   verified by `mahavishnu mcp status` reporting the same names as before.
 
 #### Integration Contract — Phase 3
 
 - **Triggered from**: `mahavishnu mcp use <profile>` /
   `mahavishnu mcp sync`, entry point `mahavishnu/cli/mcp_cli.py`.
-- **Returns to / updates**: the target harness's MCP config — project scope
-  `<repo>/.mcp.json`, or the user-scope file MCPM's manager resolves
-  (`~/.claude.json` for Claude Code, `~/.codex/config.toml` for Codex CLI).
+- **Returns to / updates**: Pax's MCP config — project scope
+  `<repo>/.mcp.json` or `.pax/mcp_servers.json`, or Pax's user-scope MCP
+  config (path verified in Phase 1); no other harness config is written.
 - **Demonstrable by**: `mahavishnu mcp use web-dev --dry-run` prints the exact
   entry-level diff; applying it and re-running `mahavishnu mcp status` shows
   the profile's members active and the rest inactive.
@@ -505,6 +517,10 @@ transport — and nothing else changes.
 
 **Goal**: a profile's tool surface is bounded, and one registry feeds every
 registration table.
+
+The existing `~/.claude/scripts/mcp-launchd/` scripts are server-launcher
+infrastructure, not a harness config written by this plan; their historical
+path name does not make them a Pax target.
 
 **Tasks**:
 
@@ -666,14 +682,14 @@ rejected, so nobody re-litigates it from the plan index.
   gateway can inject it per-tool) is a durable architectural constraint, not
   a plan detail.
 - [ ] Confirm `config_mcp_clients` and `mcp_tool_logs` remain at 0 rows and
-  that no harness references `http://127.0.0.1:8471/mcp`.
+  that Pax's MCP config does not reference `http://127.0.0.1:8471/mcp`.
 - [ ] Re-run `python scripts/regenerate_plan_index.py` so the index reflects
   the supersession.
 
 **Exit criteria**:
 
-- `grep -rn "8471/mcp" ~/.claude.json .mcp.json ~/.codex/config.toml` returns
-  nothing.
+- `grep -rn "8471/mcp" .mcp.json .pax/mcp_servers.json` returns nothing (and
+  a legacy-config sweep is optional cleanup, not this plan's target).
 - The plan index shows the old plan as superseded with a pointer to this one.
 
 #### Integration Contract — Phase 6
@@ -745,7 +761,7 @@ rejected, so nobody re-litigates it from the plan index.
 | Validator green | `python scripts/audit_requirements.py` | 0 orphans, 0 phantoms | terminal output |
 | Validator green | `python -m pytest tests/integration/test_audit_requirements.py` | pass | terminal output |
 | Tool surface bounded | `mahavishnu mcp list --tools` | mahavishnu ≈102 tools at `standard` | terminal output |
-| No stray MCP gateway | `grep -rn "8471/mcp" ~/.claude.json .mcp.json` | no matches | terminal output |
+| No stray MCP gateway | `grep -rn "8471/mcp" .mcp.json .pax/mcp_servers.json` | no matches | terminal output |
 | No orphans | `python scripts/audit_orphans.py` | no new orphan symbols | terminal output |
 
 ## 8. Risks
@@ -771,7 +787,7 @@ The plan is "done enough" when:
 - **Phase 2**: `mahavishnu mcp list|profile|status` work read-only against the
   registry and report per-server reachability.
 - **Phase 3**: `mahavishnu mcp use web-dev` writes exactly the profile's
-  members into a target harness's config as `url` entries, and the resulting
+  members into Pax's MCP config as `url` entries, and the resulting Pax
   session's tool names are unchanged.
 - **Phase 4**: every Bodai server runs at `standard` (or a documented
   alternative), `oneiric` is registered in both supervisor arrays, and the
@@ -788,8 +804,8 @@ Cut rules:
   Phases 1-4 and diagnose the bucket separately — do not gate the profile work
   on the cache work.~~ — **closed 2026-11-29**: Phase 5 is withdrawn outright,
   so the profile work is not gated on cache work by any measure.
-- If Phase 3 cannot preserve `url` entries for a given harness, ship that
-  harness as "config not managed" rather than degrading it to stdio shims.
+- If Phase 3 cannot preserve `url` entries for Pax's MCP config format, ship
+  that scope as "config not managed" rather than degrading it to stdio shims.
 - If the registry's ownership rule (this repo vs. each consumer repo) cannot be
   settled, ship Phase 1 with the registry in this repo and treat per-repo
   `.mcp.json` generation as Phase 3's follow-up.

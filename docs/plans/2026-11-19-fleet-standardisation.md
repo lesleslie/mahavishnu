@@ -1561,14 +1561,17 @@ idle since boot, and `health()` returns true on `entities_count > 0`).
   **Do not use Redis** — the Redis path publishes only `task.*`
   envelopes and a heartbeat, never conversation content.
 
-- [ ] **Build the transcript ingester, or decode the Redis hook events.**
+- [ ] **Build the transcript ingester from the Pax session source.**
   The receiving schema is ready (`source_type` CHECK, the
   `claude_turn` category, `turn_parent_id`, and an adapter writer that
-  takes `source_type`); the *producer* is missing. **The corpus is
-  already on the stream** — the `bodai.hooks.*` topics carry
-  `transcript_path` and `session_id` — so decoding them needs no new
-  transport and restores the original intent. Until one of these
-  ships, `conversations_v2` stays 156 synthetic markers and every
+  takes `source_type`); the *producer* is missing. The legacy
+  `bodai.hooks.*` Claude Code hook stream carried `transcript_path` and
+  `session_id`, but under the Pax-only direction
+  (`docs/decisions/2026-12-14-pax-only-worker-surfaces.md`) session capture
+  needs Pax-side triggers before the Claude hooks are removed. Produce the
+  corpus from Pax sessions/Pax hooks (and update the source-type/category
+  vocabulary as needed), not from a new Claude-only ingester. Until one of
+  these ships, `conversations_v2` stays 156 synthetic markers and every
   semantic search over it is meaningless.
 
 - [ ] **Route the MCP `store_conversation` path through the

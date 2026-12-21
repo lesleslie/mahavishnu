@@ -1,10 +1,11 @@
 ---
-status: draft
-role: implementation
+status: complete
+role: superseded
 kind: plan
 date: 2026-11-02
-last_reviewed: 2026-11-28
-superseded_by:
+last_reviewed: 2026-12-21
+superseded_by: docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md
+blocks_on: []
 topic: worker-output-compaction
 title: "Worker tool-output compaction — RTK-style savings without a second gateway"
 related:
@@ -43,10 +44,19 @@ requirements:
 
 # Worker tool-output compaction — RTK-style savings without a second gateway
 
-> **Status: draft.** This plan is measurement-first. Nothing ships until
-> Phase 1 establishes how much of a worker's billed context is tool
-> output, because the fleet has no worker traffic data yet and a
-> compaction layer that saves 3% is worse than no compaction layer.
+> **Superseded 2026-12-21 — D4 option (a).** Superseded by
+> `docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md`
+> Phase T task 4, which adopts upstream `ToolOutputLimits`
+> (`Spill(then=Truncate())`) as the fleet's tool-output reduction mechanism.
+> Under the Pax-only focus the fleet worker is `terminal-pax`; the
+> Claude-specific mechanics below (`--settings`, `PostToolUse`, stream-json)
+> are retired and are not to be built. This plan is retained for its
+> measurement-first history; the two plans do not run in parallel.
+>
+> **Measurement-first.** Nothing ships until Phase 1 establishes how much
+> of a worker's billed context is tool output, because the fleet has no
+> worker traffic data yet and a compaction layer that saves 3% is worse
+> than no compaction layer.
 >
 > **Origin:** the OmniRoute survey (2026-11-02). OmniRoute's one
 > capability Bifrost lacks is tool-output compression — but it vendors

@@ -3,7 +3,7 @@ status: active
 role: implementation
 kind: plan
 date: 2026-11-28
-last_reviewed: 2026-12-11
+last_reviewed: 2026-12-21
 superseded_by:
 blocks_on: []
 requirements:
@@ -38,6 +38,12 @@ replaces Phase C's gates is
 authorisation of the remaining phases does **not** settle is the individual
 decisions §6.3 lists — a phase whose decision is unmade is `ready` but not
 yet executable — and those decisions are consolidated in §6.3.
+> **2026-12-21 — Pax-only refresh.** Phase C remains superseded; Agno Phase N
+> is not run (D3 = b); Phase R and Phase U target the Pax-preferred
+> `.agents/` estate and the `.pax/hooks/` materializer; Phase O targets
+> `terminal-pax`/Pax rather than adding a parallel Claude worker; Phase Q
+> also evaluates Pax's ACP entry point.
+
 **Companion:** the first audit (`docs/plans/2026-11-27-pydantic-ai-fleet-adoption.md`)
 was **folded into this document** on 2026-11-29. It covered memory,
 compaction, code mode, Pax, ACP, durable execution, the engine adapters,
@@ -143,7 +149,10 @@ split along the same seam:
 - **Not a memory decision.** §4.4 of the first audit settles it: reject.
 - **Not an embeddings decision.** Settled in
   `docs/plans/2026-11-19-fleet-standardisation.md` §1.
-- **Not a harness decision.** Phase C of the first audit owns it.
+- **Not a harness decision.** Pax was adopted as the main harness on
+  2026-12-11, Phase C is superseded, and forward work is Pydantic AI and Pax
+  only (`docs/decisions/2026-12-19-pydantic-ai-pax-only-focus.md`). No other
+  harness parity is a goal here.
 - **Not a spec.** The work below is planned and sequenced here; a design
   specification is not a prerequisite for a phase to run.
 
@@ -2624,11 +2633,12 @@ Three of the gaps are not cosmetic.
 #### 4.20.1 The sharpest miss: the fleet already has a plan for this, and upstream solves it better
 
 `docs/plans/2026-11-02-worker-tool-output-compaction.md` — *"Worker
-tool-output compaction — RTK-style savings without a second gateway"* — is
-an **active fleet plan**: `status: draft`, `role: implementation`,
-`last_reviewed: 2026-11-28`. It has six requirements, and **neither plan
-mentions it** (grep: 0 hits for the plan's filename, for `ToolOutputLimits`,
-for `OverflowingToolOutput`, for `Spill`).
+tool-output compaction — RTK-style savings without a second gateway"* — was
+the fleet plan for this problem: `status: draft`, `role: implementation`,
+`last_reviewed: 2026-11-28` when this audit was written. It has six
+requirements, and at the time **neither plan mentioned it** (grep: 0 hits
+for the plan's filename, for `ToolOutputLimits`, for `OverflowingToolOutput`,
+for `Spill`). D4 below now resolves it as superseded.
 
 Upstream ships precisely that mechanism as `ToolOutputLimits`
 (`pydantic_ai_harness/tool_output_limits/_capability.py:138`), with three
@@ -2652,12 +2662,13 @@ trimmer would have to special-case tool-call/tool-result pairs. Upstream's
 gateway, no second failure-management stack, and no second envelope"* also
 fits: `ToolOutputLimits` is a local capability, not a hop.
 
-**Verdict: ADOPT, and reconcile the two plans.** Upstream's `Spill` answers
-the fleet plan's hardest constraint better than a fleet-authored filter
-could. The fleet plan's own Phase 1 is measurement-first ("nothing ships
-until Phase 1 establishes how much of a worker's billed context is tool
-output"), which is exactly what upstream's zero-LLM tier should be measured
-against. **Phase T gains this as its tool-output half.**
+**Verdict: ADOPT — D4 option (a), resolved 2026-12-21.** Upstream's `Spill`
+answers the fleet plan's hardest constraint better than a fleet-authored
+filter could. The fleet plan's own Phase 1 is measurement-first ("nothing
+ships until Phase 1 establishes how much of a worker's billed context is
+tool output"), which is exactly what upstream's zero-LLM tier should be
+measured against. **Phase T gains this as its tool-output half; the fleet
+plan is superseded and not run in parallel.**
 
 #### 4.20.2 The Decisions protocol — a better answer to the verdict-parsing problem than `ToolOutput`
 
@@ -2763,7 +2774,7 @@ fix the vocabulary.
 
 | Group | Verdict | Note |
 |---|---|---|
-| `ToolOutputLimits` | **ADOPT** — reconcile the fleet's own plan | §4.20.1. The sharpest miss |
+| `ToolOutputLimits` | **ADOPT** — replaces the fleet's own plan (D4 option (a), 2026-12-21) | §4.20.1. The sharpest miss |
 | `models/decision.py` (Decisions protocol) | **ADOPT** — prefer it over `ToolOutput` for verdicts | §4.20.2. The only verdict mechanism that works on MiniMax's structured-output path |
 | `ResolveModelId`, `ReinjectSystemPrompt`, `NativeOrLocalTool`, `UseThreadExecutor` | **EVALUATE** | §4.20.3 |
 | `ToolBudgets`, `DetectLoops`, `RefineOutput`, `Advisor`, `PGTaskDurability` | **EVALUATE** | §4.20.4 |
@@ -3097,16 +3108,19 @@ audit looks for the marker there.
 renumbers: `REQ-PYAI-001` is Phase C, `REQ-PYAI-020` is Phase V, and a
 phase that starts takes the number it was reserved.
 
-**Why the other eighteen are not declared.** Two reasons, and they are
-different. Eleven phases wait on an open decision in §6.3 — Phases C, D and
-E on D13, J on D1 and D5, N on D3, O on D9, P and Q on D2, R on D5, D6 and
-D7, S on D10, T on D4 — and an id whose title states a deliverable the
-decision has not chosen describes a phase that does not exist yet. One
-phase, K, is sequenced behind J, so it inherits J's gate. The remaining six
-— F, G, H, I, M and U — land in this repository, and the audit files an id
-implemented here as an orphan the moment any id in this plan carries a
-marker, so those ids are minted with the marker that implements them, in
-the same change, when their phase starts.
+**Why the other phases are not declared.** Two reasons, and they are
+different. Several phases wait on an open decision in §6.3 — Phases D and E
+on D13, J on D1 and D5, O on D9, P and Q on D2, R on D5, D6 and D7, S on
+D10 — and an id whose title states a deliverable the decision has not chosen
+describes a phase that does not exist yet. Phase C is superseded and Phase N
+is not run (D3 = b), so neither needs an id. Phase T was freed by D4's
+closure on 2026-12-21 (option (a)) but is sequenced behind J's
+`message_history=` work, like Phase K, which is sequenced behind J and
+inherits J's gate. The remaining six — F, G, H, I, M and U — land in this
+repository, and the audit files an id implemented here as an orphan the
+moment any id in this plan carries a marker, so those ids are minted with
+the marker that implements them, in the same change, when their phase
+starts.
 
 **Minting is the operator's call, and it is not bookkeeping.**
 `scripts/audit_requirements.py` reads the frontmatter `requirements:` key and
@@ -3118,9 +3132,10 @@ repositories that own them; until those markers land they are reported
 `unstamped`, which is the fleet's existing state for twenty-six other
 declared requirements rather than a new gap. The only `REQ-` ids this
 document *cites* belong to another plan — `REQ-COMP-02` and `REQ-COMP-06`,
-from `docs/plans/2026-11-02-worker-tool-output-compaction.md` — and D4
-records that the two plans must be reconciled rather than run in parallel,
-so adopting them here would be a decision, not a lookup.
+from the now-superseded `docs/plans/2026-11-02-worker-tool-output-compaction.md`
+— and D4 (resolved to option (a) on 2026-12-21) retires that plan in favour
+of Phase T's `ToolOutputLimits`; adopting those ids here would be a
+decision, not a lookup.
 
 ## 6. Phases
 
@@ -3184,8 +3199,8 @@ ordering to the reader. Three rules govern the sequence:
 | K | sequenced | J task 3 (a runnable model) |
 | L | sequenced | J task 5 (the `Instrumentation` capability) |
 | M | ready | -- |
-| N | ready | -- |
-| O | ready | -- |
+| N | **not run** | D3 closed (b), 2026-12-21 — Agno is a legacy surface under the Pax-only focus; no pilot |
+| O | ready | D9 — targets `terminal-pax`/Pax, not a parallel Claude worker |
 | P | conditional | likely discarded if Q's outcome adopts pydantic-ai's wire |
 | Q | ready | nothing external — but its outcome authorises the `acp` extra, which is why it gates P's successor |
 | R | ready | **no upstream dependency** -- the fleet's to own |
@@ -3316,7 +3331,7 @@ control* is.
   worktree.
 - **Observability added**: the existing Logfire spans for the agent, plus a
   `harness` dimension on the run records.
-- **Fulfils**: n/a — this phase's id is minted with the marker that implements it (§5), and the phase waits on D13
+- **Fulfils**: n/a — this phase is superseded by the 2026-12-11 decision; its replacement gates are in `docs/plans/2026-12-11-pax-main-harness-and-review-economics.md`.
 
 ### Phase D: Code mode for the tool surface
 
@@ -3847,7 +3862,11 @@ analogue of `hatchet_adapter_impl.py:329-332`'s `client.event.push(...)`.
   `resolve_external_event` call recorded against the paused run id.
 - **Fulfils**: n/a — this phase's id is minted with the marker that implements it (§5)
 
-### Phase N: Pilot one Agno single-agent slice on pydantic-ai
+### Phase N: Pilot one Agno single-agent slice on pydantic-ai — NOT RUN
+
+> **Not run (D3 = b, decided 2026-12-21).** Agno is a legacy surface under
+> `docs/decisions/2026-12-19-pydantic-ai-pax-only-focus.md`; no Agno pilot is
+> authorised. The body below is kept as the record of the deferred pilot.
 
 **Goal:** find out empirically whether the six-way LLM-routing duplication
 shrinks, and whether pydantic-ai's typed-output path works against the
@@ -3881,46 +3900,48 @@ Build the cutover ledger from upstream's
   fixture.
 - **Observability added**: the same `gen_ai.*` spans Phase L turns on, so the
   two engines' token use and latency are directly comparable.
-- **Fulfils**: n/a — this phase's id is minted with the marker that implements it (§5), and the phase waits on D3
+- **Fulfils**: n/a — this phase's id is minted with the marker that implements it (§5); the phase is not run because D3 = (b) closed on 2026-12-21.
 
 ### Phase O: Add a harness-backed worker type without retiring the jail
 
 **Goal:** make the CLI body replaceable without losing the isolation, the
 contract, or the audit envelope.
 
-**Tasks:** package a pydantic-ai `Coder` agent as a module entry point that
-can be exec'd under the existing Seatbelt profile — the shape
-`shepherd/_claude_agent_runner.py` already uses for the Claude Agent SDK;
-register it as a new `WorkerConfig` beside `terminal-claude`; keep
-`workers/contract/`, `_exec_guard.py`, and the changeset settle untouched;
-**do not** use the harness `Shell` allowlist as the command guard — it is
-first-token only, where `_exec_guard.py:14-60` is not.
+**Tasks:** make the coding-agent body replaceable inside the existing
+isolation contract, targeting Pax rather than adding a parallel Claude
+worker. Evaluate the pydantic-ai `Coder` module entry point and the existing
+`terminal-pax` row (`mahavishnu/workers/registry.py:299`) as the forward
+harness-backed path; `shepherd/_claude_agent_runner.py` is a historical
+example of exec-under-Seatbelt only, not a template for a new worker beside
+`terminal-claude`. Keep `workers/contract/`, `_exec_guard.py`, and the
+changeset settle untouched; **do not** use the harness `Shell` allowlist as
+the command guard — it is first-token only, where `_exec_guard.py:14-60` is
+not.
 
 **Pin the runtime kind and the gate, or the phase's own exit criterion is
 unreachable.** `WorkerManager._create_worker` (`mahavishnu/workers/manager.py:137` for the class, `:460` for the method)
 dispatches on `WorkerConfig.runtime_kind` (`workers/registry.py:47-53`:
-`NONE` / `SHELL` / `APPLE_CONTAINER` / `E2B`), and the manager's own class
-docstring (`manager.py:138`) says it manages isolated-execution workers
-(`worker_type == "shepherd"` only), with
-`WORKER_SUPPORTED_TYPES = frozenset({"shepherd"})` (`manager.py:134`).
-`terminal-claude` — the type this phase sits beside — is
-`runtime_kind=RuntimeKind.SHELL` (`registry.py:276-280`). So the new type
-must declare: its `runtime_kind`; whether it is jail-backed, and if so that
-`WORKER_SUPPORTED_TYPES` is extended to include it; and which
-`worker_type` string it registers under. **Without those three, the phase
-has no reachable spawn path.**
+`NONE` / `SHELL` / `APPLE_CONTAINER` / `E2B`). The manager's
+`WORKER_SUPPORTED_TYPES` contains the Shepherd worker type (currently
+`terminal-shepherd`; verify the constant before editing). Both `terminal-pax`
+(the forward Pax row added by routing Task 17) and transitional
+`terminal-claude` are `runtime_kind=RuntimeKind.SHELL`. So any new worker
+type must declare: its `runtime_kind`; whether it is jail-backed, and if so
+that `WORKER_SUPPORTED_TYPES` is extended to include it; and which
+`worker_type` string it registers under. **Without those three, the phase has
+no reachable spawn path.** Prefer extending `terminal-pax` or a Pax-capable
+jail wrapper over adding a second forward worker beside the transitional
+`terminal-claude`.
 
 **And the phase cannot exit without a dependency it does not have.**
-`pydantic_ai_harness` is **not installed** in `mahavishnu/.venv`
-(`ModuleNotFoundError`), is **not declared** in `pyproject.toml` at all, and
-has **0 matches** in `uv.lock`; what the optional `ai` group carries is
-`pydantic-ai-slim`, not the harness. Adding it is not a one-line entry: the
-current release (`pydantic-ai-harness` 0.77.0) pins `pydantic-ai-slim==2.77.0`
-**exactly**, so installing it drags the core from this machine's 2.71.0 — a
-six-release jump, in a plan whose own §4.1.1 already records that the audit
-was one release ahead of the installed core. The dependency, the core version
-it forces, and the group it goes in are one decision, and the phase's exit
-criterion is unreachable until it is made.
+As of 2026-12-21, `pydantic_ai_harness` is still **not installed** in
+`mahavishnu/.venv` (`ModuleNotFoundError`) and is **not declared** in
+`pyproject.toml` (`uv.lock` has no match); the optional `ai` group carries
+`pydantic-ai-slim`, not the harness. Installed Pax ships
+`pydantic-ai-harness` 0.83.1.dev19, so re-check the current release's
+`pydantic-ai-slim` pin rather than the earlier 0.77.0/2.77.0 snapshot. The
+dependency, the core version it forces, and the group it goes in are one
+decision, and the phase's exit criterion is unreachable until it is made.
 
 **Exit criteria:** a pool task runs under the new worker type inside the same Seatbelt profile and the jail refuses a write outside the granted root; `WORKER_SUPPORTED_TYPES` contains the new type.
 
@@ -4014,6 +4035,11 @@ whether it should exist, and against which implementation.
 **Tasks:**
 
 1. **Run the decisive pilot (≈30 minutes, no fleet code changes).**
+   - First evaluate Pax's own ACP entry point (`pydantic-ai-pax acp`, as
+     documented by installed Pax) as the forward candidate under the
+     Pax-only focus; if it already provides a suitable editor-facing shell,
+     prefer testing/reusing it over building a new bespoke shell. Record why
+     it is or is not suitable for the fleet's MCP/orchestration path.
    - Install the ACP SDK into a scratch environment:
      `uv pip install "agent-client-protocol>=0.11,<0.12"`, then verify
      `python -c "import acp; print(acp.PROTOCOL_VERSION)"`. (The fleet's
@@ -4086,12 +4112,13 @@ included (§4.4.2).
 **Tasks:**
 
 1. **Fix the spelling split.** Adopt **`allowed-tools`** (hyphen) in Markdown
-   frontmatter — it matches Claude Code's convention and upstream's
+   frontmatter — it matches the legacy Claude Code convention and upstream's
    `_BEHAVIORAL_FRONTMATTER_FIELDS` — and keep **`allowed_tools`**
    (underscore) in Python, which is what the canonical schema already uses
-   (`mcp-common/mcp_common/canonical_schemas/skill.py:114`). Convert the
-   four bare-`tools:` agent files
-   (`.claude/agents/mahavishnu-orchestrator.md:11-16`,
+   (`mcp-common/mcp_common/canonical_schemas/skill.py:114`). Target the
+   Pax-preferred `.agents/agents/` estate (`.claude/agents/` is the legacy
+   copy; keep it in sync only if retained). Convert the four bare-`tools:`
+   agent files (`.agents/agents/mahavishnu-orchestrator.md:11-16`,
    `mahavishnu/mcp/agents/{mahavishnu-specialist,workflow-monitor,pool-router-agent}.md:5`)
    to the hyphen form, and make bare `tools:` a **validation error** rather
    than a third accepted spelling.
@@ -4110,16 +4137,14 @@ included (§4.4.2).
      fleet on a decision nobody has made; making it invisible loses the
      signal.
      Add the same check to `scripts/agent_metadata_audit.py`.
-3. **Decide the folded-block question — it is smaller than it looks.** 56 of
-   58 `.claude/agents/` descriptions use `description: >-`. That form is
-   **valid YAML**; it only trips a reader that does not use a YAML library,
-   which today means Pax's disk-Markdown parser (§4.4.2, §4.18.2 item 3).
-   Two acceptable outcomes, and the decision is which one the fleet wants:
-   (a) **normalise to a single-line scalar** — a mechanical diff that removes
-   the dependency on the reader using a YAML parser at all, at the cost of
-   46 long lines; or (b) **leave the folded form and require every reader to
-   use a YAML parser** — zero diff, and it makes the parser requirement
-   explicit. Do not fold them "because folded YAML is broken"; it is not.
+3. **Confirm the folded-block question.** As of 2026-12-21 there are
+   **0** `description: >-` entries in both `.agents/agents/` (the
+   Pax-preferred estate) and `.claude/agents/` (legacy copy); the earlier
+   56-file folded state was already normalized. Keep D5's options on record,
+   but verify the estate and treat task 3 as satisfied unless folded entries
+   reappear; do not re-run a 56-file diff. If one does reappear, either
+   normalize it to a single-line scalar or require every reader to use a
+   YAML parser — do not fold "because folded YAML is broken"; it is not.
    `Agent.from_file` is unaffected either way (it reads YAML/JSON, not
    Markdown frontmatter).
 4. **Decide the three-copy question.** The tool-restriction list exists as
@@ -4150,7 +4175,8 @@ Phase R only makes answerable, by removing the folded-YAML blocker.
 - **Returns to / updates**: the canonical schema's `allowed_tools` field
   (`mcp-common/mcp_common/canonical_schemas/skill.py:114`) becomes the
   single source; the per-repo static catalogs and every Markdown frontmatter
-  list are validated against it.
+  list in the Pax-preferred `.agents/` estate (and legacy `.claude/` if kept)
+  are validated against it.
 - **Demonstrable by**: the validator fails on a file carrying a stale
   `mcp__<server>__<tool>` name and on a file using the bare `tools:` key,
   and passes on the fleet's own estate; a folded-block agent description is
@@ -4275,8 +4301,8 @@ adds the cheap tier.
    adopting either**"* (§4.19.5). This phase supplies the tier that
    evaluation was waiting on, and puts it *in front of* the summariser.
 
-4. **Adopt `ToolOutputLimits` as the tool-output half, and reconcile the
-   fleet's own plan** (§4.20.1). `ToolOutputLimits`
+4. **Adopt `ToolOutputLimits` as the tool-output half; the fleet's own plan is
+   superseded** (§4.20.1). `ToolOutputLimits`
    (`pydantic_ai_harness/tool_output_limits/_capability.py:138`) reduces a
    tool return *once* and lets the reduced form persist, in three modes:
    `Truncate` (zero-LLM, lossy), `Spill` (zero-LLM, **lossless** — the full
@@ -4287,14 +4313,14 @@ adds the cheap tier.
 
    Tasks 1-3 are **message-history** trimming; task 4 is **tool-output**
    reduction, and it is the mechanism the fleet's own
-   `docs/plans/2026-11-02-worker-tool-output-compaction.md` (an active plan,
-   `last_reviewed: 2026-11-28`) is trying to build. Upstream's `Spill`
-   answers that plan's REQ-COMP-02 — *"compaction changes only what the
-   model reads, never what the worker does"* — in a way a fleet-authored
-   filter could not, because the fleet's message model cannot represent tool
-   results at all (§4.17.4). **The two plans must be reconciled, not run in
-   parallel**: this task's outcome decides whether upstream's capability
-   replaces the fleet plan's mechanism or sits under it.
+   `docs/plans/2026-11-02-worker-tool-output-compaction.md` was trying to
+   build. **D4 was resolved on 2026-12-21 to option (a):** upstream's
+   capability replaces the fleet plan's mechanism. `Spill` answers that
+   plan's REQ-COMP-02 — *"compaction changes only what the model reads,
+   never what the worker does"* — in a way a fleet-authored filter could
+   not, because the fleet's message model cannot represent tool results at
+   all (§4.17.4). The fleet plan is marked superseded by this phase and is
+   not to be run in parallel.
 
 **Dependency:** Phase T needs Phase J task 7 — `message_history=` — because
 the adapter is stateless today and has no history to trim
@@ -4324,7 +4350,7 @@ message list to feed them.
 - **Observability added**: trim events become countable (messages dropped,
   tokens saved), so "how much is compaction actually saving" is answerable
   from the fleet's own telemetry.
-- **Fulfils**: n/a — this phase's id is minted with the marker that implements it (§5), and the phase waits on D4
+- **Fulfils**: n/a — this phase's id is minted with the marker that implements it (§5).
 
 ### Phase U: Scan skill bodies before install, and enforce the signature the signer already produces
 
@@ -4347,41 +4373,44 @@ skill can still carry a malicious body.**
 2. **Make `verify_signature()` actually called.**
    `mahavishnu/skills_signer/verify.py:35` exists and its module
    docstring (`:1-17`) states that it *"is the trust boundary"* and that
-   every client MUST call it before writing to `~/.claude/skills/` or
-   `~/.claude/agents/`, and "must NEVER silently fall back to 'unsigned but
-   trust me'". It has **zero non-test callers** fleet-wide — the signature,
-   `server_pubkey_id` and `content_hash` fields on `SkillCanonicalSchema`
-   are decorative on the consumer side. Build the missing install path that
-   verifies against the published pubkey manifest
-   (`skills_signer/manifest.py:85-121`, surfaced at `/health` →
-   `checks.skills_signer.pubkeys`).
-3. **Build the skills half of the only materializer.**
-   `.claude/hooks/bodai-agent-mirror.py` (14 KB, 7 Nov) handles **agents
-   only** (`_stub_for_agent :158`, `_materialize :201`) and installs no
-   skills. The Phase 2/6 installer does not exist in any of the seven repos.
-   **Task: add skill installation to this materializer** — writing to
-   `~/.claude/skills/` — so that tasks 1 and 2 have a path to run in. As
-   written without this task, the phase cannot meet its own demonstrable-by,
-   which is about what is (not) written to `~/.claude/skills/`.
+   every client MUST call it before writing to the install targets, and "must
+   NEVER silently fall back to 'unsigned but trust me'". It has **zero
+   non-test callers** fleet-wide — the signature, `server_pubkey_id` and
+   `content_hash` fields on `SkillCanonicalSchema` are decorative on the
+   consumer side. Build the missing install path that verifies against the
+   published pubkey manifest (`skills_signer/manifest.py:85-121`, surfaced
+   at `/health` → `checks.skills_signer.pubkeys`), and retarget the docstring's
+   legacy `~/.claude/skills/` / `~/.claude/agents/` paths to Pax's
+   `~/.agents/skills/` and `~/.agents/agents/`.
+3. **Build the skills half of the Pax materializer.**
+   `.pax/hooks/bodai-agent-mirror.py` handles **agents only** (mirroring to
+   `~/.agents/agents/`) and installs no skills; the legacy
+   `.claude/hooks/bodai-agent-mirror.py` copy is not the forward target. The
+   Phase 2/6 installer does not exist in any of the seven repos. **Task: add
+   skill installation to `.pax/hooks/bodai-agent-mirror.py` — writing to
+   `~/.agents/skills/` (the Pax-read user skill folder) — so that tasks 1 and
+   2 have a path to run in.** As written without this task, the phase cannot
+   meet its own demonstrable-by, which is about what is (not) written to the
+   Pax skill folders.
 
 **Non-goal for this phase:** replacing the fleet's distribution plane with
 upstream's `Skills` capability. Upstream has no signing and does not
 implement `allowed-tools` — adopting it wholesale would be a strict downgrade
 on the fleet's two strongest skill properties (§4.17.8).
 
-**Exit criteria:** a skill whose signature does not verify is not written to `~/.claude/skills/`, and a scanner-flagged skill is refused with the scanner's reason recorded.
+**Exit criteria:** a skill whose signature does not verify is not written to `~/.agents/skills/`, and a scanner-flagged skill is refused with the scanner's reason recorded.
 
 **Integration Contract (proposed)**
 
 - **Triggered from**: the skill install path that task 3 builds into
-  `.claude/hooks/bodai-agent-mirror.py` (today: the hook that mirrors fleet
-  *agents* into `~/.claude/agents/`, and installs no skills).
+  `.pax/hooks/bodai-agent-mirror.py` (today: the hook that mirrors fleet
+  *agents* into `~/.agents/agents/`, and installs no skills).
 - **Returns to / updates**: the same `SkillCanonicalSchema` contract
   (`mcp-common/mcp_common/canonical_schemas/skill.py:27`), now with its
   `signature`, `server_pubkey_id` and `content_hash` fields actually
   enforced at the point of installation.
 - **Demonstrable by**: a skill whose signature does not verify against the
-  published manifest is **not** written to `~/.claude/skills/`; and a skill
+  published manifest is **not** written to `~/.agents/skills/`; and a skill
   body carrying an injection pattern is refused with the scanner's reason
   recorded — both asserted by cases in
   `tests/unit/test_skill_install.py` (new) that fail against the current
@@ -4489,7 +4518,7 @@ do not, with the reason each is not carried:
 
 ### 6.3 Decisions the operator still owns
 
-**Status: 13 open, 1 closed (D8).** The plan is authorised and its phases
+**Status: 11 open, 3 closed (D8, D4, D3).** The plan is authorised and its phases
 are ready, but each phase still waits on the decision it depends on, and
 that decision is the operator's. Each of these currently lives inside a task
 list or a footnote, so an operator reading only §6.1's status table would
@@ -4499,17 +4528,17 @@ not know the plan is waiting on them. This section consolidates them.
 |---|---|---|---|---|---|
 | **D1** | Does the fleet run *its own* pydantic-ai agents, or does pydantic-ai only ever sit behind the fleet's existing runners? | §4.4.2 (J3), §4.21 (the consumption inventory), §6.2's scratch-notebook row | (a) the fleet **runs** agents — it hosts them, gives each an identity, keeps per-agent state, and exposes them over MCP; (b) the fleet **authors** agents in a pydantic-ai-native format (`AgentSpec`) while someone else's runtime executes them; (c) pydantic-ai is only ever a library the fleet's runners call; (d) undecided, so nothing depending on it starts | (a) is greenfield — a catalogue, a runtime, a per-agent lifecycle — and competes with the fleet's MCP-first posture; (b) is a 48-file format conversion plus a registry, and the target runtimes do not read `AgentSpec` today; (c) keeps J3 permanently EVALUATE and makes the notebook allowance moot | **No phase.** It gates two *unphased* items: J3 and the prior audit's per-agent scratch notebook |
 | **D2** | ACP: adopt upstream's module, narrow to a shell, or defer? | Phase Q | (a) adopt upstream's module as the editor-facing shell and retire the bespoke dispatcher; (b) narrow to "ACP shell yes, fleet orchestration behind it no"; (c) defer ACP and archive the bespoke server with a re-open trigger | (a) and (b) both add the `acp` extra to `pyproject.toml:159`; (c) keeps the fleet's own server, which is **not** ACP v1 (§4.15.1) | Phase P's successor; the `acp` extra |
-| **D3** | Is an Agno single-agent slice worth a pilot? | Phase N | (a) pilot one slice; (b) skip the pilot and treat the six-way routing duplication on its own merits; (c) scope a full Agno → pydantic-ai migration | (a) answers only the pydantic-ai half of the duplication question — §4.3.4 already rules that pydantic-graph is the wrong tool for the rest; (c) is the open question the prior audit left | Phase N |
-| **D4** | Does upstream's `ToolOutputLimits` replace the fleet's own worker-tool-output plan, or sit under it? | Phase T task 4; `docs/plans/2026-11-02-worker-tool-output-compaction.md` | (a) upstream's capability replaces the fleet plan's mechanism; (b) the fleet plan's filter stands; (c) compose — upstream's tier for tool output, the fleet's for everything else | only (a) satisfies REQ-COMP-02 losslessly: upstream's `Spill` is zero-LLM and persists the full payload, which a fleet-authored filter could not do against a message model that cannot pair a tool result to its call (§4.17.4) | the two plans, which must be reconciled rather than run in parallel |
-| **D5** | Folded YAML in agent descriptions: normalise, or require a YAML-aware reader? | Phase R task 3 | (a) normalise 56 agent descriptions to single-line scalars; (b) keep the folded form and require every reader to use a YAML parser | (a) is a mechanical 56-file diff producing long lines; (b) is zero diff, and the fleet's own auditors already use `yaml` — only Pax's disk-Markdown parser does not | Phase R; J3; any Markdown frontmatter reader |
+| **D3** | Is an Agno single-agent slice worth a pilot? **→ DECIDED: (b), skip the pilot** (2026-12-21) | Phase N | (a) pilot one slice; (b) skip the pilot and treat the six-way routing duplication on its own merits; (c) scope a full Agno → pydantic-ai migration | (a) answers only the pydantic-ai half of the duplication question — §4.3.4 already rules that pydantic-graph is the wrong tool for the rest; (c) is the open question the prior audit left | **Closed.** Agno is a legacy surface under `docs/decisions/2026-12-19-pydantic-ai-pax-only-focus.md`; Phase N is not run |
+| **D4** | Does upstream's `ToolOutputLimits` replace the fleet's own worker-tool-output plan, or sit under it? **→ DECIDED: (a), upstream replaces the fleet plan's mechanism** (2026-12-21) | Phase T task 4; `docs/plans/2026-11-02-worker-tool-output-compaction.md` | (a) upstream's capability replaces the fleet plan's mechanism; (b) the fleet plan's filter stands; (c) compose — upstream's tier for tool output, the fleet's for everything else | only (a) satisfies REQ-COMP-02 losslessly: upstream's `Spill` is zero-LLM and persists the full payload, which a fleet-authored filter could not do against a message model that cannot pair a tool result to its call (§4.17.4) | **Closed.** `docs/plans/2026-11-02-worker-tool-output-compaction.md` is marked `role: superseded`; Phase T task 4 adopts `ToolOutputLimits` and the two plans do not run in parallel |
+| **D5** | Folded YAML in agent descriptions: normalise, or require a YAML-aware reader? | Phase R task 3 | (a) normalise any remaining folded descriptions to single-line scalars; (b) keep the folded form and require every reader to use a YAML parser | Current state (2026-12-21): 0 folded descriptions in both `.agents/agents/` and legacy `.claude/agents/`; treat this as a verification rather than a 56-file diff. The fleet's own auditors already use `yaml` — only Pax's disk-Markdown parser does not | Phase R; J3; any Markdown frontmatter reader |
 | **D6** | Which copy of the tool-restriction list is the single source? | Phase R task 4 | (a) the canonical schema in mcp-common; (b) keep the per-repo Python tables and enforce agreement with the validator | (a) makes the per-repo tables thin wrappers; (b) keeps the duplication and relies on the validator forever | Phase R |
 | **D7** | Must every agent declare a tool restriction? | Phase R task 2 and the decision record | (a) yes — an agent with no restriction is a validator error; (b) no — report the count, do not fail | 47 of 58 agents declare none today. (a) blocks the fleet on an unmade decision; (b) loses nothing and keeps the count visible | Phase R's exit criteria; the "how many agents can touch the fleet" signal |
 | **D8** | Are the pydantic-ai skills committed or provisioned? **→ DECIDED: (a), committed** (`1d747abde`, 2026-11-28) | §4.6 | (a) commit `.agents/skills/`; (b) provision them with a script; (c) leave them machine-local | (c) is the status quo, and it is why "a pilot on another machine lacks them" is the one §9 risk that is already true | **Closed.** The prior audit's Phase C (Pax) and any harness pilot now find the estate on any machine |
-| **D9** | Which sandbox provider backs Phase O? | §4.13; Phase O | (a) keep the Seatbelt/Landlock jail and swap the agent inside it; (b) Pax; (c) an Apple container | the stale harness reference must be refreshed first (§4.13) — it has no owner today | Phase O; OpenHands' `Macroscope` replacement (§6.2) |
+| **D9** | Which sandbox/body backs Phase O? | §4.13; Phase O | (a) keep the Seatbelt/Landlock jail and run Pax/pydantic-ai Coder inside it; (b) use `terminal-pax` with Shepherd isolation (Pax as the harness worker); (c) an Apple container | The stale harness reference must be refreshed first (§4.13); `terminal-claude` is transitional and not a forward target | Phase O; OpenHands' `Macroscope` replacement (§6.2) |
 | **D10** | Must the fleet's native message model learn to pair a tool result to its call? | §4.17.4; §4.19.2 | (a) accept the constraint and record a trigger; (b) extend the model now; (c) separately, wire or stop advertising oneiric's declared tool support | see the note below — (b) adds a field nothing reads, in a repo that deliberately has no pydantic-ai dependency | Session-Buddy's compaction (Phase S); **nothing** in the pydantic-ai path |
 | **D11** | Does the fleet want its own human-in-the-loop approval system? | §4.4.6 | (a) yes — design one; (b) no — upstream's deferred-tool approval covers it | Phase M uses `HandleDeferredToolCalls` only as the pilot mechanism | nothing today; it is a separate design |
 | **D12** | Should the two divergent fleet message models be unified? | §4.17.4 | (a) one shared dataclass; (b) leave them separate | (a) couples session-buddy to oneiric's API, and the two differ in more than tool fields (`role` typing, `timestamp`, `metadata`) | nothing today — §6.2 records why it has no carrier |
-| **D13** | Phases C, D and E stay open: Pax, code mode, durable-execution scope | §6 | — | this document does not close them | — |
+| **D13** | Phases D and E stay open: code mode and durable-execution scope | §6 | — | Phase C (Pax) was closed by the 2026-12-11 decision; this document does not close D or E | — |
 | **D14** | session-buddy's dead legacy provider layer: delete it or keep it? | §4.19.2; §6.2 | (a) delete the three modules; (b) keep them as a fallback | (a) is behaviour-neutral — nothing instantiates them — and removes three modules that invite the belief the fleet has a tool-capable provider path; (b) preserves a re-entry point if oneiric's transport ever stops sufficing | nothing today — a session-buddy-internal cleanup |
 
 #### D10 in detail — the fleet's message model and tool results
@@ -4741,16 +4770,16 @@ the non-sibling repos against their own trees.
 | `pytest tests/unit/adapters/ai/test_pydantic_ai_adapter.py` | A 401 from the provider is not retried; a tool failure lands a `FailedTask` in the DLQ | Phase K exit criteria | K |
 | `SELECT has_gen_ai_attrs, count(*) FROM spans_substrate GROUP BY 1` | Non-zero true count after Phase L | Phase L exit criteria | L |
 | `python -c "from pydantic_ai.durable_exec.temporal import resolve_external_event"` | Succeeds (requires ≥ 2.75.0) | Phase M prerequisite | M |
-| the pilot's agent envelope carries the MiniMax structured-output mode | The Agno slice runs on pydantic-ai with the same output mode | Phase N exit criteria | N |
+| — (not run) | Phase N is not run: D3 = (b), closed 2026-12-21; Agno is legacy under the Pax-only focus | D3 closed | N |
 | a pool task runs under the new worker type inside the same Seatbelt profile | The jail refuses a write outside the granted root — asserted by a test that fails against a non-jailed run | Phase O exit criteria | O |
 | `pytest tests/unit/acp/` | Passes with a cancel test and a synthesizer-wiring test covered | Phase P exit criteria | P |
 | `python -c "from mahavishnu.acp.protocol import InitializeRequest; InitializeRequest.model_validate({'protocolVersion': 1, 'clientCapabilities': {}})"` | Fails with `extra_forbidden` — the fleet server is not ACP v1 | §4.15.1 evidence; Phase Q gate | Q |
 | `python -c "import acp"` | Fails today (extra not declared at `pyproject.toml:159`); succeeds after the Phase Q verdict authorises it | Phase Q prerequisite | Q |
 | `python scripts/tool_frontmatter_validator.py` | Passes on the fleet's estate; fails on a file with a stale `mcp__<server>__<tool>` name and on a bare `tools:` key | Phase R exit criteria | R |
-| `grep -rn "^description: >-" .claude/agents/` | Zero hits — **or** unchanged, if the Phase R decision was to require a YAML-parsing reader (§4.18.2 item 3) | Phase R exit criteria | R |
+| `grep -rn "^description: >-" .agents/agents/ .claude/agents/` | Zero hits (current estate is already clean) — or unchanged if the Phase R decision was to require a YAML-parsing reader | Phase R exit criteria | R |
 | `session_buddy_auto_compact` on a long conversation | Returns a summary that differs from the input and writes a shorter row; the suggestion heuristic fires on token pressure, not on `file_count > 50` | Phase S exit criteria | S |
 | `grep -rn "max_messages\|max_turns\|token_budget\|max_context_tokens" mahavishnu/adapters/` | Non-zero after Phase T — the adapter has a trimming tier | Phase T exit criteria | T |
-| an unverified skill and a scanner-flagged skill | Neither is written to `~/.claude/skills/`; the refusal reason is recorded | Phase U exit criteria | U |
+| an unverified skill and a scanner-flagged skill | Neither is written to `~/.agents/skills/`; the refusal reason is recorded | Phase U exit criteria | U |
 | `grep -rn "conversation_id" session_buddy/core/ akosha/ingestion/ oneiric/adapters/vector/` | The trace-id usage no longer shares the session-id name | Phase V exit criteria | V |
 | `python scripts/regenerate_plan_index.py` | This plan indexed | Repo hygiene | — |
 | `python scripts/audit_doc_frontmatter.py` | Passes, except for peer files another session has in flight | Repo hygiene | — |
@@ -4861,9 +4890,9 @@ argument.
   contract this document must not reopen.
 - `docs/decisions/mcp-backend-wiring-discipline.md` — why the eval health feed
   and SQLite history are fleet contracts rather than library features.
-- `docs/plans/2026-11-02-worker-tool-output-compaction.md` — the fleet's own
-  active plan for the same problem upstream's `ToolOutputLimits` solves
-  (§4.20.1); the two must be reconciled rather than run in parallel.
+- `docs/plans/2026-11-02-worker-tool-output-compaction.md` — superseded by
+  Phase T task 4 under D4 option (a) (2026-12-21); retained for the
+  measurement-first history it records.
 - `docs/followups/2026-07-27-acp-v15-followups.md` — the fleet's ACP roadmap;
   §4.15 reads against it, and v1.5.7's Toad smoke is the re-open trigger for
   Phase Q.

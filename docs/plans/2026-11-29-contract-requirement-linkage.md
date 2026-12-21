@@ -1,9 +1,9 @@
 ---
-status: draft
+status: active
 role: implementation
 kind: plan
 date: 2026-11-29
-last_reviewed: 2026-11-29
+last_reviewed: 2026-12-21
 superseded_by:
 blocks_on: []
 topic: contract-requirement-linkage

@@ -1,24 +1,21 @@
 ---
-status: draft
+status: active
 role: implementation
 date: 2026-11-22
-last_reviewed: 2026-11-22
+last_reviewed: 2026-12-21
 topic: pytest-observability
 title: "Pytest runs emit OpenTelemetry spans into the Bodai substrate"
 ---
 
 # Pytest runs emit OpenTelemetry spans into the Bodai substrate
 
-> **DRAFT — research capture, not an approved plan.** This document records
-> what a design session established (2026-11-22). It has not been through
-> the design-doc approval gate, and it deliberately declares no
-> `requirements:` in its frontmatter: `scripts/audit_requirements.py`
-> exits 1 on declared-but-unimplemented requirements
-> (`audit_requirements.py:573`), and nothing is implemented yet. Requirement
-> IDs get declared in the frontmatter when this plan is promoted from
-> `draft` to `active` and the implementation markers exist alongside them.
->
-> **Resume point:** §9 lists the open decisions. §8 has the phase sketch.
+> **Active — 2026-12-21.** This plan was promoted from `draft` after its
+> five open decisions (§9) were resolved and the design in §6 was approved.
+> It declares no `requirements:` in its frontmatter yet: requirement IDs are
+> added when the implementation markers exist alongside them, so
+> `scripts/audit_requirements.py` does not report declared-but-unimplemented
+> requirements in the meantime. Each phase's Integration Contract says
+> `n/a` with that rationale.
 
 ## 1. Outcome
 
@@ -267,7 +264,7 @@ the fork hazard is structurally impossible.
 goal 2. Subsumed by B, which is a superset. Kept as the fallback if B's
 scope proves too large for one sitting.
 
-## 6. Proposed design (draft — not yet approved)
+## 6. Design (approved 2026-12-21)
 
 ### 6.1 Transport and processor
 
@@ -288,6 +285,9 @@ scope proves too large for one sitting.
 - `pytest_addoption`: `--otel-test-spans` (default off — inert by default,
   so a `pytest11` entry point never changes behaviour unasked) and
   `--otel-test-spans-endpoint`.
+- The `pytest11` entry point is a complete no-op unless `--otel-test-spans`
+  is passed; `crackerjack run` leaves it off by default and enables it only
+  through the explicit flag (§9 #4, #5).
 - Per-test spans: one span per test, `SimpleSpanProcessor` export,
   attributes carry the test nodeid, outcome, and duration.
 - `service.namespace="bodai"` (allowlist), `service.name="<repo>-tests"`,
@@ -307,13 +307,14 @@ scope proves too large for one sitting.
    installs a provider with no exporter. The plugin must detect an existing
    provider and defer to it, or akosha's tests need adjusting.
 2. **xdist session duplication** — N workers produce N session-scoped
-   objects. Each test should be its own trace root (no shared session
-   span), so traces do not collide.
+   objects. Each test is its own trace root (no shared session span), so
+   traces do not collide (§9 #2).
 3. **Substrate pollution** — test spans land in `spans_substrate` beside
-   production spans, distinguished only by `service.name`. Needs an
-   explicit decision (§9).
-4. **Akosha's own span search** must be able to filter them out. Whether
-   `service.name` is enough is an open question.
+   production spans, distinguished by `service.name`. Accept them there and
+   filter on `service.name="<repo>-tests"` (§9 #1).
+4. **Akosha's own span search** must be able to filter them out.
+   `akosha_search_spans` takes an exact-match `service_name` filter
+   (`akosha/mcp/tools/otel_span_tools.py`), so `service.name` is enough.
 
 ## 7. Risks
 
@@ -322,13 +323,13 @@ scope proves too large for one sitting.
 | SIGILL crash class returns | HTTP transport only; no gRPC import path at all |
 | Spans dropped on exit | `SimpleSpanProcessor`; synchronous export |
 | Order-dependent tests under xdist | Session-scoped install before import; `clear()` between tests |
-| Substrate pollution | `service.name` suffix; pending §9 decision |
+| Substrate pollution | `service.name` suffix; resolved — filter on `service.name` through `akosha_search_spans(service_name=...)` |
 | Fleet-wide pin churn | No new dependencies; no version pins |
 
 ## 8. Phase sketch
 
-> Integration Contract blocks are drafted at the phase level. Each phase
-> block gets its own contract when this plan is promoted to `active`.
+> Integration Contract blocks are at the phase level; the plan is active
+> as of 2026-12-21.
 
 ### Phase 1 — fixtures only (no export)
 
@@ -347,6 +348,7 @@ repoint the six duplicated call sites.
   an empty exporter — the failure mode is a loud empty result, not a silent
   pass.
 - **Observability added**: none to the substrate (in-memory only).
+- **Fulfils**: n/a — this plan declares no requirements in its frontmatter.
 
 ### Phase 2 — test-run span export
 
@@ -364,25 +366,47 @@ handling.
 - **Rollback signal**: `akosha_otlp_spans_rejected_total` climbing, or
   `_dlq_rows` growing — a namespace or required-field mismatch.
 - **Observability added**: per-test spans in the substrate.
+- **Fulfils**: n/a — this plan declares no requirements in its frontmatter.
 
 ### Phase 3 — span contract tests
 
 Pin the attribute vocabulary (§4.6) with assertions so telemetry cannot
 drift silently.
 
-## 9. Open decisions (resume here)
+#### Integration Contract
 
-1. **Substrate pollution.** Test spans in `spans_substrate` beside
-   production spans — accept and filter on `service.name`, or give tests a
-   separate destination? There is no Grafana trace datasource, so the
-   current payoff is MCP queries only.
-2. **xdist trace shape.** One trace per test (no session span) is the
-   recommendation, because a session span is duplicated per worker.
-3. **Scope of phase 1.** Six call sites in mahavishnu alone; session-buddy
-   and oneiric have their own patterns. Fleet-wide or mahavishnu-first?
-4. **Plugin inertness.** Confirm the `pytest11` entry point must be a
-   complete no-op unless `--otel-test-spans` is passed.
-5. **Whether `crackerjack run` should default it on** in CI.
+- **Triggered from**: `pytest` collection and test execution with the span
+  contract tests enabled.
+- **Returns to / updates**: the test suite's assertions and the shared
+  in-memory exporter; no substrate write unless `--otel-test-spans` is
+  passed.
+- **Demonstrable by**: `pytest` fails when a required span attribute is
+  missing or renamed in the vocabulary defined in §4.6.
+- **Rollback signal**: the contract tests fail against instrumentation
+  that emits a different attribute vocabulary — revert the vocabulary
+  change or update the emitters and the contract together.
+- **Observability added**: none beyond the test result; the assertions pin
+  the telemetry vocabulary.
+- **Fulfils**: n/a — this plan declares no requirements in its frontmatter.
+
+## 9. Resolved decisions (2026-12-21)
+
+1. **Substrate pollution — accept and filter on `service.name`.** Test spans
+   stay in `spans_substrate` beside production spans, distinguished by
+   `service.name="<repo>-tests"`. `akosha_search_spans` takes an exact-match
+   `service_name` filter, so there is no separate destination and no new
+   retention path; `service.namespace` stays `bodai`.
+2. **xdist trace shape — one trace per test, no session span.** A session
+   span is duplicated per worker; each test is its own root so traces do
+   not collide and no merge is needed.
+3. **Scope of Phase 1 — mahavishnu-first.** Phase 1 replaces the six
+   duplicated fixtures in mahavishnu; session-buddy and oneiric patterns
+   follow after the shared fixture lands, not in this phase.
+4. **Plugin inertness — complete no-op unless `--otel-test-spans` is
+   passed.** The `pytest11` entry point installs nothing and exports
+   nothing without the flag.
+5. **CI default — off by default in `crackerjack run`.** The flag is opt-in
+   only; no CI run enables it unless the caller passes the flag.
 
 ## 10. Follow-ups
 

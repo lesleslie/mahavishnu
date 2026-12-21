@@ -2,7 +2,7 @@
 status: draft
 role: implementation
 date: 2026-12-14
-last_reviewed: 2026-12-15
+last_reviewed: 2026-12-21
 superseded_by:
 blocks_on: []
 execution_hold: true
@@ -14,7 +14,7 @@ topic: host-integration-consolidation
 
 **Goal:** Each of the three host integrations — the session-end merge trigger, the skill and agent catalogue, and the instruction files — has exactly one implementation that every Bodai repository shares, with a path that works from Pax.
 
-**Status (2026-12-15):** the operator has held every phase. Nothing starts until the row-by-row registry review and the durable-substrate evidence are in.
+**Status (2026-12-21):** the operator has held every phase. The row-by-row worker-registry review is complete (`docs/decisions/2026-12-14-pax-only-worker-surfaces.md`); the remaining gate is durable-substrate evidence — Herdr's blocked-state, Homebrew-build and Pax session-store checks are still outstanding, and the durable substrate is not yet chosen. The 2026-12-19 Pax-only focus (`docs/decisions/2026-12-19-pydantic-ai-pax-only-focus.md`) sets the forward direction: Pax is the only harness the fleet supports going forward, and Claude Code is a host only until retired. Nothing starts until the operator lifts the hold.
 
 ## 1. Outcome
 
@@ -151,6 +151,6 @@ From the installed `pydantic-ai-pax` 0.81.0:
 ## 10. Open Questions
 
 - Does `on_session_end` run under every way a Pax session can end, including a kill and a closed terminal? Phase 2 decides whether the watcher fallback is needed.
-- Is the Qwen harness retired with the other non-Pax harnesses, and when? Removing `QWEN.md` depends on it.
+- When do the remaining non-Pax harnesses (Qwen, Claude Code) retire? `docs/decisions/2026-12-19-pydantic-ai-pax-only-focus.md` sets the forward target to Pydantic AI and Pax; retirement timing remains a separate decision. Removing `QWEN.md` and the `CLAUDE.md` pointers depends on it.
 - Who owns moving the operator's content from `~/.claude/skills` and `~/.claude/agents` to `~/.agents`, and does the mirror stay indefinitely or for a fixed period?
 - Does the catalogue consolidation absorb Akosha's `ecosystem_skills` (listing across the ecosystem), or does that stay in Akosha as a separate surface?

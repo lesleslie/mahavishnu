@@ -3,7 +3,7 @@ status: partial
 role: canonical
 kind: plan
 date: 2026-11-21
-last_reviewed: 2026-12-19
+last_reviewed: 2026-12-21
 superseded_by:
 blocks_on: []
 topic: merge-review
@@ -27,6 +27,13 @@ requirements:
 > tasks 1-4 but has no `# req:` marker in the tree, so the frontmatter
 > declares only `REQ-MERGEREV-006`; add the marker and declaration together
 > when covering that work.
+>
+> **2026-12-21 — Pax-only refresh.** The Claude `stream-json` launch and
+> steering shape in §4.4 and Phase 4 is the transitional `terminal-claude`
+> path; forward work targets the Pax reviewer worker (`terminal-pax`).
+> Phase 4 must use the selected worker's supported steering contract rather
+> than adding Claude-only `--input-format stream-json` FIFO plumbing as a
+> permanent surface.
 
 ## 1. Outcome
 
@@ -179,11 +186,16 @@ dominated by which agent the dice land on, not by the size of the diff.
 
 ### 4.4 There is no way to steer a running reviewer
 
-The worker command (`workers/registry.py:223`) is:
+The transitional `terminal-claude` worker command (`workers/registry.py:223`)
+is:
 
 ```sh
 claude -p --verbose --output-format stream-json --permission-mode acceptEdits "$MAHAVISHNU_PROMPT"
 ```
+
+`terminal-pax` is the forward Pax worker and has its own launch/output
+contract; this paragraph records the legacy Claude behavior that the pilot
+must replace, not a forward target.
 
 `-p` is **print mode**: the CLI reads the prompt from argv, runs one
 turn, and exits. It does not consume stdin as a conversational turn, so
@@ -705,20 +717,22 @@ before the dispatch ceiling, instead of being cut off by it.
 
 **Tasks:**
 
-1. Launch the review worker with `--input-format stream-json` and a
-   **FIFO** as stdin, so the dispatch can write a user turn into the
-   reviewer's input stream while it runs. The reviewer's stdin is
-   currently the tmux pane's tty; a FIFO is what makes it writable
-   from outside the pane.
+1. Determine the reviewer worker's launch path under the current roster:
+   `terminal-pax` is the forward worker; the transitional `terminal-claude`
+   command above is legacy. Use the selected worker's supported steering or
+   input mechanism — do **not** add Claude-only `--input-format stream-json`
+   FIFO plumbing as forward work unless an explicit transitional fallback is
+   approved. The reviewer's stdin is currently the tmux pane's tty; verify
+   how Pax accepts an in-flight follow-up before choosing the channel.
 2. At `REVIEW_DISPATCH_TIMEOUT` minus a margin (recommended: 18
    minutes, so the reviewer has time to finish inside the ceiling),
-   write a steering message — a `{"type": "user", ...}` turn whose
-   content asks the reviewer to stop reading and produce its verdict
-   with what it has.
-3. Write the steering turn into the FIFO **once**, and make the
-   reviewer aware of the deadline in the ORIGINAL prompt too. The
-   steering message is a backstop; the prompt is the primary channel,
-   because a prompt the reviewer reads at the start costs nothing.
+   send a steering request through that supported channel whose content asks
+   the reviewer to stop reading and produce its verdict with what it has.
+   Do not assume a Claude `{"type": "user", ...}` wire frame.
+3. Send the steering request **once**, and make the reviewer aware of the
+   deadline in the ORIGINAL prompt too. The steering message is a backstop;
+   the prompt is the primary channel, because a prompt the reviewer reads at
+   the start costs nothing.
 4. Extend `build_review_prompt` to say: *"run `date +%s` now and keep
    the result; if more than 40 minutes have passed by the time you
    finish reading, stop reading and write your verdict with what you
@@ -739,13 +753,13 @@ finishes early is unaffected.
   (`merge_to_main.py`) → the pool dispatch, with the steering
   timer owned by `merge_review_dispatcher.py`
   (`timeout: float = REVIEW_DISPATCH_TIMEOUT`).
-- **Returns to / updates**: the reviewer's stdin (the FIFO), and the
-  captured pane the verdict is parsed from
+- **Returns to / updates**: the selected worker's supported steering input,
+  and the captured pane the verdict is parsed from
   (`workers/contract/tmux_adapter.py:capture_pane`).
 - **Demonstrable by**:
   `pytest tests/unit/test_merge_review_dispatcher.py -k steer` — a
-  case asserting a steering turn is written to the FIFO before the
-  deadline.
+  case asserting a steering request is written through the selected worker's
+  supported channel before the deadline.
 - **Rollback signal**: the steering write fails or the reviewer's reply
   arrives with no verdict where it previously had one — the steering
   is interfering with a reply that would have completed.
@@ -787,10 +801,10 @@ mahavishnu/core/merge_to_main.py
   [ ]     run_pipeline: dispatch only the reviewers whose findings are open
 
 mahavishnu/workers/registry.py
-  [ ]     worker command: add --input-format stream-json, stdin a FIFO
+  [ ]     target-worker launch contract: expose/support the forward Pax reviewer's steering input (transitional terminal-claude only while kept)
 
 mahavishnu/workers/contract/tmux_adapter.py
-  [ ] new   write a steering turn into the worker's input FIFO
+  [ ] new   deliver a steering request through the selected worker's supported channel (Claude FIFO only if retained transitional)
 
 tests/unit/core/test_merge_to_main.py
   [ ] retry-on-dispatch-failure, review-state round trip, focused re-review
@@ -804,7 +818,7 @@ tests/unit/core/test_merge_to_main_gaps.py
 
 tests/unit/test_merge_review_dispatcher.py
   [x] new   a transport error is retried; a refused task shape is not
-  [ ]       steering turn written before the deadline
+  [ ]       steering request written through the selected worker's supported channel before the deadline
 ```
 
 ## 7. Validation Matrix
@@ -849,7 +863,7 @@ tests/unit/test_merge_review_dispatcher.py
 | A focused re-review misses a problem introduced by the fix | **medium** | The prompt keeps the full diff available and says plainly that a new problem must still be reported; Phase 3's exit criteria require catching one |
 | The steering turn corrupts a reply that would have completed | low | The steering is written once, early; a reply that arrives with no verdict where one previously existed is the rollback signal, and the steering is the only new input |
 | The retry doubles the cost of a genuinely broken review | low | The retry budget stays at one extra attempt; a second failure still blocks |
-| The FIFO stdin changes worker behaviour for non-review dispatches | medium | Scope the change to the review dispatch's worker options; the shared registry command is only touched if the flag is proven safe there |
+| The selected steering channel changes worker behaviour for non-review dispatches | medium | Scope the steering change to the review dispatch's worker options; the shared worker launch contract is only touched if its safe scope is proven there |
 | The audit fails on the reserved requirement IDs | low | The frontmatter `requirements:` block is added **per phase** — each phase declares only the IDs whose `# req:` markers it adds in the same commit. Declaring all five up front orphans four of them and the audit exits 1 from Phase 1 |
 
 ## 9. Decision Rule

@@ -3,7 +3,7 @@ status: draft
 role: implementation
 kind: plan
 date: 2026-11-20
-last_reviewed: 2026-12-19
+last_reviewed: 2026-12-21
 topic: fleet-memory-retrieval
 plan_kind: implementation
 blocks_on:
@@ -27,7 +27,7 @@ requirements:
   - id: REQ-FLEETMEM-004
     title: "MCP tool behaviour annotations across the fleet"
   - id: REQ-FLEETMEM-005
-    title: "Multi-harness capture coverage for Codex and Cursor"
+    title: "Pax harness capture coverage"
   - id: REQ-FLEETMEM-006
     title: "Reversible preview on memory projection writes"
 ---
@@ -36,11 +36,11 @@ requirements:
 
 **Date:** 2026-11-20 · **Status:** draft · **Role:** implementation · **Owner:** unassigned
 
-> **2026-12-19 — Pax-only focus.** `docs/decisions/2026-12-19-pydantic-ai-pax-only-focus.md`
-> narrows forward work to Pydantic AI and Pax. **REQ-FLEETMEM-005**
-> (multi-harness capture coverage for Codex and Cursor) conflicts with that
-> direction and is paused / not authorised until the operator re-scopes it;
-> the other requirements are unaffected.
+> **2026-12-21 — REQ-FLEETMEM-005 re-scoped to Pax.** `docs/decisions/2026-12-19-pydantic-ai-pax-only-focus.md`
+> narrows forward work to Pydantic AI and Pax. Phase 5 and
+> **REQ-FLEETMEM-005** are re-scoped from Codex CLI and Cursor capture to
+> **Pax harness capture coverage**; the plan stays `draft` while its two
+> `blocks_on` plans are pending.
 
 **Purpose:** the fleet spine (`2026-11-19-fleet-standardisation.md`) fixes
 what the fleet *stores* — one embedding model at one width, a corpus that
@@ -98,14 +98,16 @@ Two corrections to a naive reading of the gap:
 | Rank fusion (RRF) in code | **1** (`core/vector_search.py`) | 0 | **0** | 0 | 0 | 0 |
 | Per-category half-life | 0 | 0 (causal-only) | 0 | 0 | 0 | 0 |
 | MCP behaviour annotations | **0** | 0 | 0 | 0 | 0 | 0 |
-| Codex / Cursor capture hooks | 0 | 0 | 0 | 0 | 0 | 0 |
+| Pax capture hooks | 0 | 0 | 0 | 0 | 0 | 0 |
 | `dry_run` on the memory projection path | 0 | 0 | 0 | 0 | 0 | 0 |
 
-The `codex` string does appear in mahavishnu and akosha — as the
-`terminal-codex` **worker type**, the Codex subscription **token** command,
-and OTEL `service.name` resource comments. None of it is capture. Session-Buddy's
+The fleet's harness is Pax (`docs/decisions/2026-12-11-pax-main-harness-adoption.md`,
+`docs/decisions/2026-12-19-pydantic-ai-pax-only-focus.md`). Session-Buddy's
 hook set covers `SessionStart`, `SessionEnd`, `PreCompact`, `Stop` and
-`PostToolUse` for **Claude Code only**.
+`PostToolUse` for **Claude Code only**; Pax exposes its own hooks
+(`.pax/hooks/hooks.json`: `session_start`, `session_end`, `user_prompt_submit`,
+`after_tool`, plus plugin lifecycle hooks), and none of them publishes to the
+`bodai.hooks.*` capture path.
 
 ______________________________________________________________________
 
@@ -134,8 +136,8 @@ conversation surface, and the harness runs in CI against a floor.
    two-year-old decision does not outrank today's context.
 4. **Make tool schemas self-describing** so an agent can pick a read-only
    tool without probing.
-5. **Capture every harness we actually run.** A session we do not capture is
-   a session we cannot remember.
+5. **Capture the harness we actually run.** A Pax session we do not capture
+   is a session we cannot remember.
 6. **Make memory writes previewable** so a destructive projection is
    reversible rather than merely logged.
 
@@ -193,10 +195,10 @@ of which are safe to call speculatively and which mutate. The fleet's
 `discover_tools` meta-tool compensates with an extra round trip.
 
 **F-6 — Capture covers one harness.** Session-Buddy's hook set is
-`SessionStart`/`SessionEnd`/`PreCompact`/`Stop`/`PostToolUse`. `codex` and
-`cursor` appear in the fleet only as a worker type, a token command and
-OTEL resource attributes. MemPalace ships Claude Code + Codex CLI + Cursor
-hooks; the fleet ships Claude Code only.
+`SessionStart`/`SessionEnd`/`PreCompact`/`Stop`/`PostToolUse`, wired for
+**Claude Code only**. The fleet's harness is Pax, and no Pax hook publishes
+to `bodai.hooks.*`. (Originally this finding named Codex CLI and Cursor; the
+2026-12-19 Pax-only focus re-scopes Phase 5 to Pax.)
 
 **F-7 — Memory projection writes have no preview.** `dry_run` appears 35
 times in mahavishnu and 33 in crackerjack, all in CLI and migration scripts.
@@ -232,7 +234,7 @@ ______________________________________________________________________
 | `REQ-FLEETMEM-002` | Rank fusion over lexical and vector channels in the semantic owner | Phase 2 | akosha |
 | `REQ-FLEETMEM-003` | Per-category relevance half-life in ranking, not retention | Phase 3 | akosha, kit |
 | `REQ-FLEETMEM-004` | MCP tool behaviour annotations across the fleet | Phase 4 | mcp-common |
-| `REQ-FLEETMEM-005` | Multi-harness capture coverage for Codex and Cursor | Phase 5 | session-buddy |
+| `REQ-FLEETMEM-005` | Pax harness capture coverage | Phase 5 | session-buddy |
 | `REQ-FLEETMEM-006` | Reversible preview on memory projection writes | Phase 2 | akosha, session-buddy |
 
 Declared in the frontmatter `requirements:` block, which is what
@@ -492,48 +494,49 @@ annotation.
 
 ______________________________________________________________________
 
-### Phase 5: Multi-harness capture — Codex CLI and Cursor
+### Phase 5: Pax harness capture
 
 **Goal:** capture the sessions the fleet is actually run in.
 
 **Depends on:** the spine's corpus repair. The transport already exists
 (`bodai.hooks.*` on Redis carrying `transcript_path` and `session_id`);
-this phase adds the **producers** for the two harnesses we lack.
+this phase adds the **producer** for Pax, the harness the fleet runs.
 
 **Tasks:**
 
-- [ ] Add a Codex CLI hook set mirroring Session-Buddy's existing events
-  (`SessionStart`, `SessionEnd`, `PreCompact`) into
-  `session_buddy/hooks/`. Codex's transcript location differs from
-  Claude Code's — resolve it from the hook payload, not a hardcoded
-  path.
-- [ ] Add a Cursor IDE hook set, including a transcript snapshot before
-  compaction. Cursor's session files are not Claude Code JSONL; the
-  reader must handle its format explicitly rather than assuming.
+- [ ] Add a Pax hook set mirroring Session-Buddy's existing capture events
+  (`session_start`, `session_end`, compaction/turn hooks) into
+  `session_buddy/hooks/pax/` and register it in the repository's Pax hook
+  configuration. Resolve Pax's transcript or session-store location from the
+  hook payload or Pax's configured session store, not a hardcoded path.
+- [ ] If Pax keeps the transcript in its session database rather than a
+  JSONL file, capture the session id and the store reference needed to read
+  it; do not assume Claude Code JSONL.
 - [ ] Publish to the same `bodai.hooks.*` channels the spine's decoder
   already consumes, so **no new transport is created**.
-- [ ] Keep the capture contract narrow: the hook writes `transcript_path`,
-  `session_id` and the harness identity. It does **not** parse or
-  store content — that is the spine's corpus path, and Session-Buddy
-  remains the capture owner under ADR 020 §1.
+- [ ] Keep the capture contract narrow: the hook writes the transcript or
+  store reference, `session_id` and the harness identity (`pax`). It does
+  **not** parse or store content — that is the spine's corpus path, and
+  Session-Buddy remains the capture owner under ADR 020 §1.
 - [ ] Record harness identity in the projection payload so a recall can be
-  filtered by origin. A session from Cursor and a session from Claude
-  Code are different evidence.
+  filtered by origin. A Pax session and a Claude Code session are different
+  evidence.
 
-**Exit criteria:** a Codex CLI session and a Cursor session each appear in
-the corpus with a non-null `source_type` and a harness tag; the Phase 1
-harness can answer a query whose answer exists only in a Codex session.
+**Exit criteria:** a Pax session appears in the corpus with a non-null
+`source_type` and a `pax` harness tag; the Phase 1 harness can answer a
+query whose answer exists only in a Pax session.
 
 #### Integration Contract
 
-- **Triggered from:** the Codex CLI and Cursor hook entry points, invoked by
-  the host harness. Entry points `session_buddy/hooks/<harness>/` and the
-  publisher that writes to `bodai.hooks.*`.
+- **Triggered from:** the Pax hook entry points, invoked by the host harness.
+  Entry points `session_buddy/hooks/pax/` and the publisher that writes to
+  `bodai.hooks.*`.
 - **Returns to / updates:** the `bodai:events` Redis stream (the channel the
   spine's decoder reads) and, downstream, `conversations_v2` via the
   spine's corpus path. This phase writes to the stream only.
-- **Demonstrable by:** run one Codex CLI session and one Cursor session,
-  then `pytest session-buddy/tests/integration/test_capture_harness.py -k "codex or cursor"` asserting the event arrives with `transcript_path`,
+- **Demonstrable by:** run one Pax session, then
+  `pytest session-buddy/tests/integration/test_capture_harness.py -k "pax"`
+  asserting the event arrives with the transcript or store reference,
   `session_id` and `harness` set.
 - **Rollback signal:** `session_buddy.capture.events_published{channel}`
   flat across a session window — the hook registered but never fired. A
@@ -571,8 +574,8 @@ ______________________________________________________________________
 
 **session-buddy**
 
-- `session_buddy/hooks/codex/` *(new)* — Codex CLI hook set
-- `session_buddy/hooks/cursor/` *(new)* — Cursor IDE hook set
+- `session_buddy/hooks/pax/` *(new)* — Pax capture hook set
+- `.pax/hooks/hooks.json` — register the capture hooks
 - `session_buddy/storage/akosha_sync.py` — `dry_run` on the push path
 - `session-buddy/tests/integration/test_capture_harness.py` *(new)*
 
@@ -597,7 +600,7 @@ ______________________________________________________________________
 | `pytest akosha/tests/test_store_memory_dry_run.py` | Preview non-empty; row count unchanged | test output |
 | `python scripts/check_mcp_tool_surface.py` | Zero unannotated tools across the fleet | script output |
 | `pytest mcp-common/tests/test_tool_annotations.py` | Unannotated default is `destructive=True` | test output |
-| `pytest session-buddy/tests/integration/test_capture_harness.py` | Codex and Cursor sessions reach `bodai.hooks.*` with `harness` set | test output |
+| `pytest session-buddy/tests/integration/test_capture_harness.py` | A Pax session reaches `bodai.hooks.*` with `harness: pax` set | test output |
 | `akosha_search_all_systems(mode="hybrid")` | Returns rows neither single channel returns | Phase 1 harness delta |
 | Recall floor after the spine lands | Delta vs the pre-spine control published | `RESULTS.md` revision history |
 
@@ -614,7 +617,7 @@ ______________________________________________________________________
 | Decay penalises a still-relevant old decision | Medium | The decisions half-life is 90 days, not 5; the Phase 1 harness gates the floor so a regression is visible. |
 | Annotations drift into a hand-maintained table and rot | Medium | Annotations are derived at registration from existing metadata, and the checker fails on any unannotated tool. |
 | Unannotated tools are assumed safe by a client that defaults `readOnlyHint=false` correctly but `destructiveHint` optimistically | Low | Defaults fail toward caution: unannotated ⇒ mutating. |
-| Codex/Cursor hook registers but never fires | Medium | `capture.events_published{harness}` flat over a window is the detector. A registered-but-dead hook is otherwise invisible. |
+| Pax hook registers but never fires | Medium | `capture.events_published{harness}` flat over a window is the detector. A registered-but-dead hook is otherwise invisible. |
 | The harness measures the wrong thing — fast, irrelevant results | Medium | The harness measures R@k against a labelled dataset, not latency. Latency is a separate metric. |
 | This plan competes with the spine for the same engineers | Medium | Phase 1 is deliberately parallel to the spine and needs no embeddings. Phase 2+ is downstream. |
 
@@ -630,13 +633,12 @@ a reason.** Concretely:
    the Phase 1 harness shows a non-negative delta against the baseline.
 3. Every tool the fleet serves carries the four behaviour annotations, and
    the surface checker fails on an unannotated one.
-4. A Codex session and a Cursor session both reach the corpus with harness
-   identity set.
+4. A Pax session reaches the corpus with harness identity set.
 5. The pre-spine control and the post-spine result are both published, so
    the spine's corpus repair has a measured effect on recall.
 
 **Scope pressure — what to cut, in order:** the MemBench slice (Phase 1) →
-the Cursor hook set (Phase 5, Codex first) → the edge-promotion threshold
+the Pax hook set (Phase 5) → the edge-promotion threshold
 (cosine 0.55) → the `openWorldHint` annotation (the other three carry the
 safety value). **What must never be cut:** the benchmark and its committed
 baseline (Phase 1), and the caution-first annotation defaults (Phase 4).
