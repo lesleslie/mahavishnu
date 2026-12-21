@@ -371,7 +371,6 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 | [`docs/plans/2026-11-19-fleet-standardisation.md`](2026-11-19-fleet-standardisation.md) | 2026-11-19 | `active` | `implementation` |  |  | `fleet-standardisation` | Fleet Standardisation — getting Akosha, Mahavishnu, Session-Buddy, Oneiric, Crackerjack and mcp-common working as intended |
 | [`docs/plans/2026-11-16-narrow-the-affinity-policy.md`](2026-11-16-narrow-the-affinity-policy.md) | 2026-11-16 | `complete` | `implementation` |  |  | `pool-routing-affinity` | Narrow the shipped affinity policy to the deployment's pinnable pools |
 | [`docs/plans/2026-11-16-pool-affinity-and-worker-type-allowlist.md`](2026-11-16-pool-affinity-and-worker-type-allowlist.md) | 2026-11-16 | `complete` | `implementation` |  |  | `pool-routing-affinity` | Make pool affinity reachable and the worker-type allowlist agree with the registry |
-| [`docs/plans/2026-11-14-ty-only-migration.md`](2026-11-14-ty-only-migration.md) | 2026-11-14 | `complete` | `implementation` |  |  | `ty-only-migration` | Ty-Only Migration Implementation Plan |
 | [`docs/plans/2026-11-07-archived-requirements-registry.md`](2026-11-07-archived-requirements-registry.md) | 2026-11-07 | `active` | `canonical` | `reference` |  | `archived-requirements-registry` | Archived requirements registry — declarations carried forward from retired plans |
 | [`docs/plans/2026-11-07-mcp-profile-groups-and-shared-llm-egress.md`](2026-11-07-mcp-profile-groups-and-shared-llm-egress.md) | 2026-11-07 | `active` | `implementation` |  |  | `mcp-profile-groups` | MCP profile groups + shared LLM egress — replacing MCP aggregation |
 | [`docs/plans/2026-11-06-bifrost-readiness-budget-cold-start.md`](2026-11-06-bifrost-readiness-budget-cold-start.md) | 2026-11-06 | `complete` | `implementation` |  |  | `bifrost-readiness-budget` | Make the Bifrost readiness budget clear the observed cold start |
@@ -382,7 +381,6 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 | [`docs/plans/2026-11-01-bifrost-cache-eviction-and-threshold.md`](2026-11-01-bifrost-cache-eviction-and-threshold.md) | 2026-11-01 | `complete` | `superseded` |  |  | `bifrost-cache-eviction-and-threshold` | Plan — Bifrost cache eviction sweep and cache-tuning retune |
 | [`docs/plans/2026-11-01-control-plane-consolidation.md`](2026-11-01-control-plane-consolidation.md) | 2026-11-01 | `partial` | `canonical` |  |  | `control-plane-consolidation` | Control-plane consolidation — one registry, one envelope, one workflow lane |
 | [`docs/plans/2026-11-01-terminal-cli-harness-demos-and-dispatch-trust.md`](2026-11-01-terminal-cli-harness-demos-and-dispatch-trust.md) | 2026-11-01 | `partial` | `superseded` |  |  | `worker-dispatch-trustworthiness` | Terminal CLI harness demos and a trustworthy one-shot dispatch protocol |
-| [`docs/plans/2026-10-29-agno-llm-provider-chain.md`](2026-10-29-agno-llm-provider-chain.md) | 2026-10-29 | `complete` | `implementation` |  |  | `agno-llm-routing` | Agno LLM provider chain — MiniMax primary, llama-server as fallback |
 | [`docs/plans/2026-10-29-bifrost-bodai-cache-wiring.md`](2026-10-29-bifrost-bodai-cache-wiring.md) | 2026-10-29 | `complete` | `superseded` |  |  | `bifrost-cache-wiring` | Bifrost — Bodai Routing, Virtual-Key Auth, and `cache_mode` Wiring |
 | [`docs/plans/2026-10-21-bifrost-cli-consolidation.md`](2026-10-21-bifrost-cli-consolidation.md) | 2026-10-21 | `complete` | `superseded` |  |  | `bifrost-cli-consolidation` | 2026 10 21 bifrost cli consolidation |
 | [`docs/plans/2026-10-19-bifrost-mcp-skills-aggregation.md`](2026-10-19-bifrost-mcp-skills-aggregation.md) | 2026-10-19 | `complete` | `superseded` |  |  | `bifrost-mcp-skills-aggregation` | Bifrost MCP aggregation + Skills distribution — local single-VK plan |
@@ -608,7 +606,7 @@ Durable decision records — covers both ADRs in `docs/adr/` and repo-local poli
 | [`docs/decisions/technical-debt-roadmap.md`](../../docs/decisions/technical-debt-roadmap.md) | 2026-07-16 | Technical Debt Roadmap |
 | [`docs/decisions/wire-up-contract.md`](../../docs/decisions/wire-up-contract.md) | 2026-07-16 | Wire-up contract |
 
-### `plan` (138 entries)
+### `plan` (136 entries)
 
 Work items. The bulk of the registry — see the per-store tables above for full detail with status/role/topic.
 
@@ -621,9 +619,9 @@ Counts of entries per (lifecycle, role) cell across all 10 stores. Useful as a s
 | Role \\ Lifecycle | draft | active | partial | shipped | complete | Total |
 |---|---|---|---|---|---|---|
 | `canonical` | 5 | 90 | 5 | 2 | 27 | **129** |
-| `implementation` | 4 | 20 | 4 | 3 | 21 | **52** |
+| `implementation` | 4 | 20 | 4 | 3 | 19 | **50** |
 | `umbrella` | · | · | · | · | · | **0** |
 | `historical` | · | · | · | · | 34 | **34** |
 | `superseded` | · | · | 1 | · | 30 | **31** |
 
-| **Total** | **9** | **110** | **10** | **5** | **112** | **246** |
+| **Total** | **9** | **110** | **10** | **5** | **110** | **244** |

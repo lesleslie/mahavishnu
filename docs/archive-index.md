@@ -35,11 +35,11 @@ changing what git stores.
 
 ## What is here
 
-- **460** archived documents across **7** archive
+- **462** archived documents across **7** archive
   directories.
-- **301** of them are archived **plans**, which are the
+- **303** of them are archived **plans**, which are the
   documents the archive policy governs (`docs/plans/.archive/`).
-- **326** carry a closed status (`shipped`, `complete` or
+- **328** carry a closed status (`shipped`, `complete` or
   `superseded`) — their work is finished, and they are the documents
   worth re-assessing when a feature is revived.
 - **64** carry no `date` in their frontmatter.
@@ -68,11 +68,11 @@ not prescribe what to do about any individual document.
 scan scope is the live stores, and `.archive/` is skipped — so the
 numbers below come from this generator's own pass over the archive.
 
-Scope: the 301 archived plans in `docs/plans/.archive/`.
+Scope: the 303 archived plans in `docs/plans/.archive/`.
 
 | Condition | Count |
 |---|---|
-| Archived with `status: shipped` | 270 |
+| Archived with `status: shipped` | 272 |
 | Archived with a different status | 31 |
 | ...of which `draft` | 23 |
 | Archived with no `status` field | 0 |
@@ -360,6 +360,7 @@ where the current truth lives.
 | 2026-10-27 | shipped | implementation | plan | substrate-otel | OTLP MetricsService in the Bodai Substrate — Implementation Plan — `plans/.archive/2026-10-27-otel-metrics-service.md` |
 | 2026-10-28 | shipped | implementation | plan | registry-paths | Registry path disclosure — root-relative paths in BODAI_REPO_REGISTRY.md — `plans/.archive/2026-10-28-registry-root-relative-paths.md` |
 | 2026-10-29 | shipped | implementation | plan | agno-failover-gateway | Agno failover, gateway credential resolution, and the Pi pool's missing Bifrost key — `plans/.archive/2026-10-29-agno-failover-and-gateway-repairs.md` |
+| 2026-10-29 | shipped | implementation | plan | agno-llm-routing | Agno LLM provider chain — MiniMax primary, llama-server as fallback — `plans/.archive/2026-10-29-agno-llm-provider-chain.md` |
 | 2026-10-29 | shipped | implementation | plan | bifrost-minimax-routing | Route Claude Code through Bifrost to MiniMax with genuine Anthropic responses — `plans/.archive/2026-10-29-bifrost-minimax-anthropic-route.md` |
 | 2026-10-29 | shipped | implementation | plan | demo-surface | Demo Surface Sweep — `plans/.archive/2026-10-29-demo-surface-sweep.md` |
 | 2026-10-29 | shipped | implementation | plan | resolver | Oneiric Resolver — Precedence Contract and Scope Deferrals (pointer to oneiric plans) — `plans/.archive/2026-10-29-oneiric-resolver-plans.md` |
@@ -369,6 +370,7 @@ where the current truth lives.
 | 2026-11-05 | shipped | implementation | plan | yaml-backed-model-routing | Make settings/models.yaml the live source of task-to-model routing — `plans/.archive/2026-11-05-yaml-backed-model-routing.md` |
 | 2026-11-07 | shipped | implementation | plan | bifrost-complexity-accounting | Complexity-router accounting — price the classifier, watch the session binding — `plans/.archive/2026-11-07-bifrost-complexity-accounting.md` |
 | 2026-11-07 | shipped | implementation | plan | quality-gate-complexity | Reduce pyscn complexity in four MCP/CLI hotspots and clear the redundant-cast ty warning — `plans/.archive/2026-11-07-pyscn-complexity-refactor.md` |
+| 2026-11-14 | shipped | implementation | plan | ty-only-migration | Migrate the fleet from mypy-syntax suppressions to ty — `plans/.archive/2026-11-14-ty-only-migration.md` |
 | 2026-11-15 | shipped | implementation | plan | mcp-dispatch-liveness | Report pool dispatch liveness so long calls survive the client idle timeout — `plans/.archive/2026-11-15-pool-dispatch-progress-heartbeat.md` |
 | 2026-11-15 | shipped | implementation | plan | quality-gate-complexity | Bring 27 functions under the pyscn cyclomatic ceiling of 15 — `plans/.archive/2026-11-15-pyscn-complexity-ceiling-15.md` |
 | 2026-11-21 | shipped | implementation | plan | fleet-session-status | Fleet SessionStart Status Banners — Implementation Plan — `plans/.archive/2026-11-21-fleet-session-start-status-banners.md` |

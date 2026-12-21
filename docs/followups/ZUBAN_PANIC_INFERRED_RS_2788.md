@@ -24,7 +24,7 @@ The panic was reached through crackerjack's comprehensive hooks
 ("`zuban check session_buddy/...` invoked via crackerjack"). Crackerjack now
 pins `ty>=0.0.99` (`crackerjack/pyproject.toml:194,264`), and mahavishnu
 follows suit with `ty>=0.0.86` (`pyproject.toml:148`). The migration is
-recorded as complete in `docs/plans/2026-11-14-ty-only-migration.md`
+recorded as complete in `docs/plans/.archive/2026-11-14-ty-only-migration.md`
 (`status: complete`, 2026-11-14).
 
 This followup's `last_reviewed` was 2026-11-05, nine days before the

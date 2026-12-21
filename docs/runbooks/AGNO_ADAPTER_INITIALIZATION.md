@@ -2,7 +2,7 @@
 
 **Status:** Active. Use when `get_health` reports the Agno adapter as healthy (`adapter: "agno"` present) but with `agents_cached=0, mcp_tools_initialized=false`.
 
-**Plan:** `docs/plans/2026-10-29-agno-llm-provider-chain.md` (provider chain, defaults and fallback) and `docs/plans/.archive/2026-10-29-agno-failover-and-gateway-repairs.md` (failover and gateway credential resolution)
+**Plan:** `docs/plans/.archive/2026-10-29-agno-llm-provider-chain.md` (provider chain, defaults and fallback) and `docs/plans/.archive/2026-10-29-agno-failover-and-gateway-repairs.md` (failover and gateway credential resolution)
 
 ## 1. Severity
 
@@ -190,4 +190,4 @@ If the routed worker reports `engine: agno` and returns a result, the adapter is
 - `mahavishnu/engines/agno_adapter_impl.py:1527-1568` — adapter status block (`agents_cached`, `mcp_tools_initialized`, `healthy`)
 - `mahavishnu/core/config.py:2023` — `AgnoAdapterConfig` Pydantic model (`llm`, `memory`, `tools`, `teams_config_path`, `default_timeout_seconds`, `max_concurrent_agents`, `telemetry_enabled`)
 - `settings/mahavishnu.yaml:34` — `adapters.agno_enabled` master switch (defaults `true`)
-- `docs/plans/2026-10-29-agno-llm-provider-chain.md` — provider chain and configuration surface
+- `docs/plans/.archive/2026-10-29-agno-llm-provider-chain.md` — provider chain and configuration surface
