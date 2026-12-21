@@ -639,7 +639,7 @@ spans.
   resolved `selector` and `outcome`.
 
 - [ ] **Mahavishnu's `tool_enrichment_enabled` must NOT be turned on
-  yet** (`mahavishnu/core/config.py:1627`) — this item's direction was
+  yet** (`mahavishnu/core/config.py:1583`) — this item's direction was
   wrong, and the reason is the enrichment layer itself.
   `ToolCallEnrichmentMiddleware` is a **second producer of the same
   three attributes**, and it runs *inside* the upstream middleware's
@@ -1060,7 +1060,7 @@ sometimes engages — it is what the running server uses.
   so the leg is unreachable, not merely unused.
   \- `mahavishnu/ingestion_cli.py` carries four CLI help strings
   advertising `"fastembed|openai"` as a provider choice.
-  \- `settings/embeddings.yaml:35` sets `provider: fastembed` in a
+  \- `settings/embeddings.yaml` sets `provider: fastembed` in a
   file nothing reads, and `settings/mahavishnu.yaml:414` comments
   `# auto, fastembed, openai` on a key that is accepted and
   ignored. A reader who finds either will believe FastEmbed is a

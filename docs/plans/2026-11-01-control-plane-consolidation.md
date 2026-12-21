@@ -366,7 +366,7 @@ Each row names a **winner** — the single place that owns the concept.
 | 6 | **Workflow state store** | **two backing stores, five key namespaces** — not four trails. *Store A:* file JSON `data/workflow_state/workflows.json` (`app.workflow_state_manager`, which **is** a `task_router.StateManager` instance, `core/bootstrap.py:620,633`). *Store B:* the **process-local** KV (`core/kv_store.py:87`), holding `workflow-results/{workflow_id}/` (`core/workflow/outcome_writer.py:77`), `workflow/v1/{execution_id}/` (`core/repository_surface.py:72`), `routing/v1/{task_class}/{ts}/` (`core/state_backends/mcp.py:141-145`, written by `core/pools/manager.py:284`), and the approval/webhook/ecosystem namespaces | one store protocol per concern: a `WorkflowStore` for the file store, a per-key `KVBackend` for the substrate; `StateManager` relocates out of `task_router.py` first | **rewritten by round 2.** The first draft called this "four persistence trails" and called one of them "the durable MCP KV". **Both were wrong.** Trails 2 and 4 are the *same* key namespace in the *same* store; trail 3 is the *same process-local dict* — `core/state_backends/mcp.py`'s own docstring says so (*"backed by a process-local thread-safe dict"*; *"All writes are fire-and-forget"*), so it is an HTTP self-call, not a durable store. The trail the inventory **omitted** is the pool lane's own — `routing/v1/`, which Phase 5 touches most. |
 | 7 | **Worker wrapper** | `WorkerOrchestratorAdapter` (wraps `WorkerManager`) vs `MahavishnuPool` (wraps the same `WorkerManager`) | the adapter keeps the orchestrator-facing port; the pool keeps its leaf-wrapper rule | `pools/mahavishnu_pool.py:5-12` explicitly warns against inverting the layering ("Do NOT rewrite `execute_task` to call `pool_manager.route_task`"). The fix is a narrow `PoolRouter` port, not the adapter wrapping the pool |
 | 8 | **Lifecycle vocabulary** | **14** enum names across **11** modules encode "where is this execution" | one **execution** lifecycle in `core/status.py` — **not** a 14-way superset | `core/status.py` is already the declared home ("Consolidated status enums for Mahavishnu… Issue: MHV-008 - Status Enum Consolidation"). `PoolStatus` (a resource), `PlanStatus` (a document), `WorkerCapabilityState` (a probe), and `SettleState` (a merge run) are **not** execution lifecycles and must stay separate — merging them yields a union where most members are invalid for most subjects |
-| 9 | **Adapter/task enums** | `AdapterType` in `core/adapters/base.py:10` (**6** members) vs `AdapterType` in `core/metrics_schema.py:34` (**3**); `TaskType` in `core/metrics_schema.py:42` (**6**) vs `TaskType` in `core/task_router.py:82` (**5**, no `CRITICAL_TASK`) | `core/adapters/base.py:AdapterType` (6 members) for the adapter enum, and `core/metrics_schema.py:TaskType` (6 members) for the task enum — **two different homes, stated separately** | **the most consequential duplication, and the first draft missed it.** `core/routing.py:25`, `core/workflow_execution.py:24` and `core/cost_optimizer.py:31` all import the **3-member** `metrics_schema` enum — so the router literally cannot name `worker`, and the plan's Phase 2 and Phase 4 instructions were `AttributeError`s as written |
+| 9 | **Adapter/task enums** | `AdapterType` in `core/adapters/base.py:10` (**6** members) vs `AdapterType` in `core/metrics_schema.py:34` (**3**); `TaskType` in `core/metrics_schema.py:42` (**6**) vs `TaskType` in `core/task_router.py:123` (**5**, no `CRITICAL_TASK`) | `core/adapters/base.py:AdapterType` (6 members) for the adapter enum, and `core/metrics_schema.py:TaskType` (6 members) for the task enum — **two different homes, stated separately** | **the most consequential duplication, and the first draft missed it.** `core/routing.py:25`, `core/workflow_execution.py:24` and `core/cost_optimizer.py:31` all import the **3-member** `metrics_schema` enum — so the router literally cannot name `worker`, and the plan's Phase 2 and Phase 4 instructions were `AttributeError`s as written |
 | 10 | **`AdapterRegistryConfig`** | `core/config.py:2000-2051` + the `adapter_registry:` YAML block + an untyped `feature_flags:` YAML block | **remove** | a config-only ghost. `HybridAdapterRegistry` was deleted in commit `db06fc87`; the config model outlived its implementation. `settings.adapter_registry` is read by no runtime code, and there is no `core/adapter_registry.py` |
 | 11 | **Repository allowlist** | **four** implementations of one concept with **three** different fallbacks, two of them hardcoding a personal path: `core/repository_surface.py:26` `validate_path` (fallback `[cwd, home]`), `core/bootstrap.py:197` `_validate_path` (fallback `[cwd, tmpdir]` — a line-for-line near-duplicate), `core/config.py:3044` `allowed_repo_paths` (default **`["~/Projects"]`**), and `engines/agno_tools/file_tools.py:120` `DEFAULT_ALLOWED_BASE_DIRS` (**`Path("~/Projects")`** + tmp + cwd) | `config.allowed_repo_paths`, with a **non-personal default**; `bootstrap._validate_path` deleted in favour of `repository_surface.validate_path`; agno's list derived from the same field | **new in round 2, and it is security-relevant.** `allowed_repo_paths` is set in **no** settings YAML — not `settings/mahavishnu.yaml`, not the gitignored `settings/local.yaml`. So the engine lane's repository boundary is the hardcoded `["~/Projects"]`: on any other host `validate_path` rejects **every** repository and `execute_workflow_parallel` fails before an adapter runs. Phase 5 task 5 wants to bring the pool lane *inside* this boundary — the boundary must be fixed first, or the pool lane is joined to a placeholder. |
 | 12 | **The caller-controlled `task_type`** | one string plays **four** roles: adapter-behaviour selector (`task["type"]`), routing classification (`TaskType`), workflow-id suffix (`core/workflow_execution.py:42`), and Prometheus label (`core/workflow_execution.py:51`) | **split it**: a bounded `routing_type` for routing/labels/ids, and a free-form `operation` for the adapters | **new in round 2.** `trigger_workflow`'s `task_type` is a required, **unvalidated** `str` (`mcp/server_core.py:412`) that reaches a **Prometheus label** and is spliced into the **workflow id** — unbounded metric cardinality from an untrusted input, and an id that can be minted invalid (§4.11). The `TaskType` enum is a *routing* classification (`workflow`/`ai_task`/`rag_query`/…); the adapters branch on `code_sweep`/`quality_check`/`focused_review`/`ingest`/`query` — **zero overlap**. |
@@ -571,7 +571,7 @@ Both independent of any architectural decision, both worth fixing early:
 
 1. **`mahavishnu/workers/openhands.py` targets the deleted OpenHands V0
    API.** It POSTs `{"task": task}` to `/api/conversations`, reads
-   `resp.json()["conversation_id"]` (`workers/openhands.py:45`), connects
+   `resp.json()["conversation_id"]` (the removed historical workers/openhands.py:45), connects
    to `/ws?conversation_id={conv_id}` (`:61`), and checks
    `event.get("type") in ("FINISHED", "ERROR")` (`:68`, `:127`). The
    current SDK wants `StartConversationRequest` with an
@@ -746,7 +746,7 @@ they hand any `trigger_workflow` caller three selectors at once.
 
 | Control | Unbounded today | Becomes |
 |---|---|---|
-| `worker_type` | `resolve_worker_type` (`workers/registry.py:896`) returns it unchanged; `_create_worker` (`workers/manager.py:483`) rejects *unknown* names, so **every registered type is selectable** — including interactive shells, database clients with credential-shaped command templates (`registry.py:410-425`), and historically `terminal-qwen` (retired 2026-12-15) | an **allowlist of current one-shot agent CLIs only** — `terminal-pax` (forward) and transitional `terminal-claude`; `terminal-qwen` and `terminal-codex` are retired and rejected |
+| `worker_type` | `resolve_worker_type` (`workers/registry.py:399`) returns it unchanged; `_create_worker` (`workers/manager.py:483`) rejects *unknown* names, so **every registered type is selectable** — including interactive shells, database clients with credential-shaped command templates (`registry.py:410-425`), and historically `terminal-qwen` (retired 2026-12-15) | an **allowlist of current one-shot agent CLIs only** — `terminal-pax` (forward) and transitional `terminal-claude`; `terminal-qwen` and `terminal-codex` are retired and rejected |
 | `count` | `worker.py:217` checks only `count < 1`; the repo's own precedent at `mcp/tools/worker_tools.py:67` bounds it to **1..50** | `Field(ge=1, le=50)` |
 | `timeout` | `_resolve_timeout` (`shell_backend.py:188`) — `float("inf") > 0` passes | `Field(gt=0, le=cap)`, finite `float` |
 | `type` | `TaskType(task.get("type", "ai_task"))` is an **unguarded enum cast** (`workflow_execution.py:644`) that raises a bare `ValueError`; the string also lands in a Prometheus label (`workflow_execution.py:48-52`) and a workflow id (`:42`) | **split into two fields** — see below |
@@ -1535,7 +1535,7 @@ as an exemplar); an id-bearing metric belongs on a log channel.
    same envelope.** **Which `TaskType` the envelope imports is stated
    here, because Phase 1 and Phase 2 are not independent.** There are
    **two** `TaskType` enums: `core/metrics_schema.py:42` (six members —
-   the winner per §4.2 row 9) and `core/task_router.py:82` (five
+   the winner per §4.2 row 9) and `core/task_router.py:123` (five
    members, no `CRITICAL_TASK`), and §4.2 row 9's unification is
    **Phase 2 task 0** — *after* this task edits `core/task_router.py`.
    So: **Phase 1 imports `TaskType` from `mahavishnu.core.metrics_schema`**
@@ -1660,7 +1660,7 @@ real conversation against the current SDK.
    re-point the three importers at it; `metrics_schema` imports rather
    than redefines. The same for `TaskType`:
    `core/metrics_schema.py:42` (6 members) wins over
-   `core/task_router.py:82` (5 members, no `CRITICAL_TASK`).
+   `core/task_router.py:123` (5 members, no `CRITICAL_TASK`).
    `metrics_schema`'s Pydantic models (`ExecutionRecord:64`,
    `AdapterStats:102`, `TaskTypeStats:150`, `CostTracking:172`,
    `RoutingDecision:202`, `ABTest:245`) are typed against the old enum
@@ -1800,7 +1800,7 @@ real conversation against the current SDK.
      ⇒ On a fleet that has not enabled Hatchet, every WORKFLOW-type
      routing attempt tries Hatchet, `prepare_execution` raises
      `ValidationError("Adapter not found: hatchet")`
-     (`core/workflow_execution.py:170-176`), the fallback loop swallows it
+     (`core/workflow_execution.py:206-176`), the fallback loop swallows it
      (`:654-672`), and the workflow's `errors` list gains a **permanent
      phantom entry** that `trigger_workflow` returns verbatim. On **this**
      host — where `settings/local.yaml:71` already sets
@@ -1834,7 +1834,7 @@ unregistering it and without losing MCP tools.**
 - **Triggered from:** `TaskRouter.generate_fallback_chain`
   (`core/task_router.py:729`) and `mcp__mahavishnu__mahavishnu_trigger_workflow`.
 - **Returns to / updates:** `app.adapters` selection in
-  `prepare_execution` (`core/workflow_execution.py:170`) and the
+  `prepare_execution` (`core/workflow_execution.py:206`) and the
   `adapter_used` field of the fallback result.
 - **Demonstrable by:** `pytest tests/unit/core/test_adapter_reachability.py`
   — every registered `AdapterType` appears in ≥1 chain and is in

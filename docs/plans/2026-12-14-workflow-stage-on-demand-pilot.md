@@ -29,7 +29,7 @@ An operator can run one named stage of a defined workflow with explicit input, a
 ## Why this is a gap
 
 A worker on demand already exists: `mahavishnu_pool_route_execute`
-(`mahavishnu/mcp/tools/pool_tools.py:1745`) sends one prompt to a one-shot
+(`mahavishnu/mcp/tools/pool_tools.py:1900`) sends one prompt to a one-shot
 worker through the pool manager and tears it down. A *stage* on demand does
 not.
 
@@ -51,7 +51,7 @@ not.
 | Read-back | `mahavishnu_workflow_get_outcome_tool` (`mahavishnu/mcp/tools/workflow_tools.py:73`) | the id must pass `validate_workflow_id` (`_workflow_id_guard.py`) |
 | Store | `ProcessLocalKV` (`mahavishnu/core/kv_store.py:36`) | in-process: the record lives as long as the server does |
 | One-shot workers | `terminal-pax` (`mahavishnu/workers/registry.py:299`) and `terminal-shepherd`; `mahavishnu_pool_spawn(worker_type=...)` accepts both (`pool_capable_worker_types()`) | a `pax` stage needs a pool spawned with `worker_type="terminal-pax"`; the local stage uses `terminal-shepherd` |
-| Pool dispatch | `mahavishnu_pool_route_execute` (`mahavishnu/mcp/tools/pool_tools.py:1745`) | one dispatch through `PoolManager.route_task` |
+| Pool dispatch | `mahavishnu_pool_route_execute` (`mahavishnu/mcp/tools/pool_tools.py:1900`) | one dispatch through `PoolManager.route_task` |
 | Single-node emission | `emit_node` (`mahavishnu/core/conductor.py:165`) | already takes an explicit `prompt` and may be given no parent envelopes — the shape Phase 6 will use |
 | Tool registration | `REGISTRATION_MAP` (`mahavishnu/mcp/tools/profiles.py:221`), `mahavishnu/mcp/tool_versions.py`, `scripts/check_mcp_tool_surface.py` | every registered tool needs a working data feed and an end-to-end test |
 

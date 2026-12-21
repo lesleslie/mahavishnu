@@ -201,7 +201,7 @@ must replace, not a forward target.
 turn, and exits. It does not consume stdin as a conversational turn, so
 `tmux send-keys` (`workers/contract/tmux_adapter.py:301`) — exposed to
 operators as `mahavishnu_send_input`
-(`mcp/tools/worker_contract_tools.py:268`) — types bytes into a pane
+(`mcp/tools/worker_contract_tools.py:347`) — types bytes into a pane
 nobody reads. The registry comment says this outright: *"`-p` removes
 the TUI from the contract entirely."*
 

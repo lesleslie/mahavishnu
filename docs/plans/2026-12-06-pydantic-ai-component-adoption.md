@@ -117,7 +117,7 @@ The five conditions most likely to bite, each pinned by a task:
    Phase 2 task 1.
 2. **The cascade does not route, and its label is false.**
    `LLMManager.generate` ignores `provider` and `use_fallback`
-   (`session_buddy/llm_providers.py:612`, `:616`); the chain is
+   (`session_buddy/llm_providers.py:616`, `:616`); the chain is
    `["minimax", "llama_server"]` (`:567`) with `task_routing` pinning
    `MiniMax-M2.7` (`:547-550`). So `providers = ["openai", "anthropic", "gemini"]` makes three identical calls and `llm_provider` records a name
    that did not serve. Pinned by Phase 2 tasks 2 and 5.
@@ -211,7 +211,7 @@ than a catch-all. Each leg's failure, including a schema failure in
 by the outer `except Exception: logger.exception(...); continue`
 (`:400-402`). After three legs it returns `PatternBasedExtractor`'s output
 with `llm_provider="pattern"` (`:404-413`).
-`tests/unit/test_entity_extractor_fallback.py:22` asserts that value.
+`session-buddy/tests/unit/test_entity_extractor_fallback.py:22` asserts that value.
 
 Facts that bound the change:
 
@@ -317,7 +317,7 @@ Akosha imports no LLM client: no `openai`, `anthropic`, `pydantic_ai`,
 module is a 163-line shim over Oneiric
 (`akosha/processing/embeddings.py:45`). Its six `gen_ai.*` span columns are
 write-only: `akosha/storage/span_query.py` contains no `gen_ai` reference,
-while `akosha/observability/otlp_receiver.py:1942-1955` parses them. The read
+while `akosha/observability/otlp_receiver.py:2002-2015` parses them. The read
 path belongs to the umbrella plan's Phase L, not here.
 
 ### 4.6 Oneiric's seams
@@ -382,19 +382,19 @@ Verified against the tree on 6 December 2026:
 ### 4.8 What is not adoptable
 
 - `resolve_context_window` is a **harness** symbol
-  (`pydantic_ai_harness/compaction/_context_window.py:45`), not a pydantic-ai
+  (`pydantic_ai_harness.compaction._context_window:45`), not a pydantic-ai
   core one. The umbrella plan cites it correctly; the fleet has no harness
   installed, so the row is not actionable until a repository takes the
   harness.
 - `ConversationSearch` is an `AbstractCapability` over `ModelMessage` lists
-  (`pydantic_ai_harness/conversation_search/_capability.py:50`, with
+  (`pydantic_ai_harness.conversation_search._capability:50`, with
   `HistorySource.run_history -> list[ModelMessage]`). It is not a library that
   can be pointed at Session-Buddy's flat-text rows, so a BM25 leg beside the
   cosine search is not an adoption item. The umbrella already records this at
   `:1631` and `:2873`.
 - `Embedder` has no fallback chain and no width gate. It accepts
   `EmbeddingSettings`, which carries `dimensions`
-  (`pydantic_ai/embeddings/settings.py:17`), so it is compatible with the
+  (`pydantic_ai.embeddings.settings:17`), so it is compatible with the
   fleet's width contract, but the leg must declare its width rather than
   infer it.
 

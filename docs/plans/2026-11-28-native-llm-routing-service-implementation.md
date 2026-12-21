@@ -2040,7 +2040,7 @@ The **code-level** sites confirmed by reading:
 | `mahavishnu/engines/llamaindex_adapter_impl.py:514`, `:532`, `:1728` | `llm_model="qwen3-8b-q4_k_m"` | fallback model |
 | `mahavishnu/engines/agno_adapter_impl.py:351` | `base_url or "http://localhost:8081"` | provider URL |
 | `mahavishnu/workers/cloud_worker.py:42` | `MINIMAX_OPENAI_BASE_URL = "https://api.minimax.io/v1"` | module constant |
-| `mahavishnu/workers/capabilities/_probes.py:257` | `"minimax": ("MINIMAX_API_KEY", "https://api.minimax.io/v1/models")` | provider table |
+| `mahavishnu/workers/capabilities/_probes.py:235` | `"minimax": ("MINIMAX_API_KEY", "https://api.minimax.io/v1/models")` | provider table |
 | `mahavishnu/cli/demo_cli.py:1491`, `:1495` | `https://api.minimax.io/v1` | demo literal |
 | `mahavishnu/bifrost/complexity_report.py:90` | `CHEAP_MODEL = "MiniMax-M3.1-Flash"` | **deleted in Phase 2** |
 | `mahavishnu/bifrost/verify.py:87` | `QWEN_ROUTE_MODEL = "MiniMax-M3"` | **deleted in Phase 2** |

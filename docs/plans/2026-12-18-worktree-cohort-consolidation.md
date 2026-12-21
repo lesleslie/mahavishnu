@@ -206,7 +206,7 @@ last — may not be broken without the operator saying so.
 - `docs/decisions/2026-10-14-bypass-gate-parallel-sessions.md` — the
   escape hatch and its limits
 - `docs/decisions/2026-10-13-worktree-policy.md` — where worktrees live
-- `mahavishnu/core/merge_to_main.py::_check_sibling_worktree_state` —
-  the rule this plan measures
+- `mahavishnu/core/merge_to_main.py:3620` —
+  `_check_sibling_worktree_state`, the rule this plan measures
 - `mahavishnu/cli/worktree_cli.py` — `prune-merged`, `prune-abandoned`,
   `prune-stale-metadata`, `safety-status`, `scan`

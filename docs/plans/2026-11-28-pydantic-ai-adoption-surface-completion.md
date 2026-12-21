@@ -391,7 +391,7 @@ Representative rejections, each verified by reading the file:
 | skill promotion policy | `mahavishnu/core/skill_governance.py:153`, `:178` | **REJECT** — a predicate that raises `ValueError` |
 | migration phase machine | `mahavishnu/core/migrator.py:59` | **REJECT** — best-shaped "workflow" in the fleet, but a dual-write migration must resume across restarts with the phase persisted, and V2 removed persistence |
 | migration marker ledger | `session-buddy/session_buddy/migrations/runner/marker.py:51` | **REJECT** — the most explicit state machine in the fleet, and the wrong fit: it is a durable checkpoint ledger (idempotent claim, skip-if-done, stuck-reset) doing exactly what V2's persistence removal forbids |
-| `StateManager` | `mahavishnu/core/task_router.py:185` | **REJECT** — neither graph nor state machine: a persisted CRUD store over workflow records (in-memory dict + `data/workflow_state/workflows.json`). `WorkflowStatus` (`core/status.py:118`) is a flat enum with no legality rules |
+| `StateManager` | `mahavishnu/core/task_router.py:219` | **REJECT** — neither graph nor state machine: a persisted CRUD store over workflow records (in-memory dict + `data/workflow_state/workflows.json`). `WorkflowStatus` (`core/status.py:118`) is a flat enum with no legality rules |
 | `ExecutionDAG` model | `mahavishnu/core/capabilities.py:196`/`:205`/`:212` | **REJECT** — a data model, not an executor |
 | `DependencyGraph` | `mahavishnu/core/dependency_graph.py:118` (689 lines) | **REJECT** — a queryable structure (`get_ready_tasks`, `topological_sort`, `detect_cycles`), never executed |
 
@@ -1220,7 +1220,7 @@ is a natural `task_ref`.
    MCP servers — which the first audit showed Pax does *not* faithfully load.
 
 **Not the model.** Claude Code's model slots were mapped onto MiniMax by
-`CC_MODEL_SLOTS` (`mahavishnu/bifrost/models.py:73-77` — opus and sonnet →
+`CC_MODEL_SLOTS` (`mahavishnu/bifrost/models.py:77` — opus and sonnet →
 `MiniMax-M3`, haiku → `MiniMax-M3.1-Flash`; updated 2026-12-06 to opus →
 `MiniMax-M4`, sonnet → `MiniMax-M3`, haiku → `MiniMax-M3.1-Flash`); that
 module is deleted with the
@@ -1339,12 +1339,12 @@ and `health_check`. `mcp/tools/openhands_tools.py` (143 lines) exposes four
 MCP tools (`openhands_run`, `openhands_status`, `openhands_cancel`,
 `openhands_health`), STANDARD profile tier. It is a GATEWAY worker —
 `runtime_kind=RuntimeKind.NONE`, `command=""` — and **not pool-capable**
-(`workers/registry.py:908-921`, `:1005`).
+(the registry; the historical OpenHands row is no longer present).
 
 Three findings:
 
 1. **`run_quality_check` is not a quality check.**
-   `openhands_tools.py:59-68` → `mahavishnu/quality_cli.py:22-38`, whose
+   `openhands_tools.py:59-68` → `mahavishnu/cli/quality_cli.py:22-38`, whose
    docstring states Crackerjack exposes no module-level `evaluate` callable,
    so it returns `int(len(output.strip()))` — **the byte length of the
    output** as a *"coarse structural signal."* The harness's `Macroscope`
@@ -2014,7 +2014,7 @@ design for the fix: a typed `TRANSIENT_MODEL_ERRORS` set (`:46-51` =
 #### 4.17.4 The fleet has two divergent message models, and neither can pair a tool result to its call
 
 Exactly one fleet class is named `Message`:
-`mahavishnu/mcp/protocols/message_bus.py:43` — a pool-to-pool pub/sub
+`mahavishnu/mcp/protocols/message_bus.py:60` — a pool-to-pool pub/sub
 envelope, not a conversation message. The two actual LLM message types:
 
 | | oneiric | session-buddy |
@@ -2054,7 +2054,7 @@ API.
 
 Three near-misses exist in the fleet, and none of them is a chat turn:
 `CanonicalEnvelope` carries `tool_name`, `tool_input`, `tool_use_id` and
-`tool_call_id` (`mahavishnu/bodai_hook_bridge.py:142`) but models a
+`tool_call_id` (`mahavishnu/bodai_hook_bridge.py:161`) but models a
 **hook event**, not a conversation; `LearningEvidence.tool_calls: list[str]` (`mahavishnu/core/skill_governance.py:58`) records tool *names*
 as run evidence; and Agno carries `role="tool"` turns in **its own**
 message type (`mahavishnu/engines/agno_fallback_model.py:15-19`).
@@ -3368,7 +3368,7 @@ current `discover_tools` path.
 underneath them stops being hand-rolled.
 
 **Tasks:** inventory the homegrown state layer — `StateManager`
-(`mahavishnu/core/task_router.py:185`, an in-memory dict plus a JSON file at
+(`mahavishnu/core/task_router.py:219`, an in-memory dict plus a JSON file at
 `data/workflow_state/workflows.json`), `SettleState` / `SettleAction` /
 `_TRANSITIONS` (`mahavishnu/settle/state_machine.py:72`), `BudgetStateMachine`
 (`mahavishnu/core/budget.py:292`), `WorkflowExecutionStore`
@@ -3920,7 +3920,7 @@ the command guard — it is first-token only, where `_exec_guard.py:14-60` is
 not.
 
 **Pin the runtime kind and the gate, or the phase's own exit criterion is
-unreachable.** `WorkerManager._create_worker` (`mahavishnu/workers/manager.py:137` for the class, `:460` for the method)
+unreachable.** `WorkerManager._create_worker` (`mahavishnu/workers/manager.py:150` for the class, `:460` for the method)
 dispatches on `WorkerConfig.runtime_kind` (`workers/registry.py:47-53`:
 `NONE` / `SHELL` / `APPLE_CONTAINER` / `E2B`). The manager's
 `WORKER_SUPPORTED_TYPES` contains the Shepherd worker type (currently
@@ -3949,7 +3949,7 @@ decision, and the phase's exit criterion is unreachable until it is made.
 **Integration Contract (proposed)**
 
 - **Triggered from**: `WorkerManager` spawning the new worker type
-  (`mahavishnu/workers/manager.py:137` for the class, `:460-538` for `_create_worker`) and pool dispatch
+  (`mahavishnu/workers/manager.py:150` for the class, `:460-538` for `_create_worker`) and pool dispatch
   (`pools/manager.py:356-364`).
 - **Returns to / updates**: the same `WorkerResult` envelope, the same
   `workers/contract/` records, the same changeset metadata

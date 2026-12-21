@@ -105,7 +105,7 @@ Score or Confidence column.
    `draft`) and Phases S and T of the adoption plan. They are the next
    token lever after this plan's measurement lands.
 7. **The concurrency-slot leak in `_enforce_concurrency_limit`.**
-   `mahavishnu/mcp/tools/pool_tools.py:564` acquires a concurrency slot
+   `mahavishnu/mcp/tools/pool_tools.py:591` acquires a concurrency slot
    with `gate.try_acquire` (`:577`) and never calls the matching
    `gate.release`, so every slot it takes is leaked. A reviewer verified
    two things about it: it is dead in production — its only caller is
@@ -157,7 +157,7 @@ named as that branch's deliverable and carries no line number at all.
 
 ### 4.1 Pax's frontmatter reader has no YAML library, and folded blocks become the literal `>-`
 
-`pydantic_ai_harness/sub_agents/_disk.py:14-17` states it: *"The
+`pydantic_ai_harness.sub_agents._disk:14-17` states it: *"The
 frontmatter is parsed by a small, dependency-free reader limited to the
 keys coding assistants write (`name`, `description`, `model`, `color`,
 and `tools` or `allowed-tools`); `pyyaml` is not a runtime dependency of
@@ -225,9 +225,9 @@ from scratch.
 
 | Setting | Default (unchanged from 0.80.0 to 0.81.0) | Source | Verdict |
 |---|---|---|---|
-| `run.permissions` | `auto` | `config/__init__.py:262-269` (0.81.0) | **Acceptable.** `auto` asks before commands that delete, push, install or reach the network. The adoption plan recorded `full` at 0.77.0; that is no longer what the default is. |
-| `repo_context.walk_up` | `True` | `builtin_plugins/repo_context.py:35-42` | **Too wide with the next row.** |
-| `repo_context.walk_up_roots` | `['~']` | `config/__init__.py:277-283` (0.81.0) | **Must be narrowed.** With `walk_up` on, Pax loads instruction files from every directory above the workspace up to the operator's home. |
+| `run.permissions` | `auto` | `pydantic_ai_pax.config:262-269` (0.81.0) | **Acceptable.** `auto` asks before commands that delete, push, install or reach the network. The adoption plan recorded `full` at 0.77.0; that is no longer what the default is. |
+| `repo_context.walk_up` | `True` | `pydantic_ai_pax.builtin_plugins.repo_context:35-42` | **Too wide with the next row.** |
+| `repo_context.walk_up_roots` | `['~']` | `pydantic_ai_pax.config:277-283` (0.81.0) | **Must be narrowed.** With `walk_up` on, Pax loads instruction files from every directory above the workspace up to the operator's home. |
 | workspace trust | none granted | `workspace_trust` table | Each repo needs an operator accept. At the 2026-12-11 reading no workspace was trusted; the 2026-12-13 re-read finds this repository trusted. |
 | models | none | `models` table | Pax has no model to run. At the 2026-12-11 reading the table was empty; the 2026-12-13 re-read finds two models, neither of them the fleet's MiniMax route. |
 
@@ -245,7 +245,7 @@ The reviewer runs `claude -p --verbose --output-format stream-json`
 (`mahavishnu/workers/registry.py:295`). The pane capture keeps the
 newest 64 KB (`mahavishnu/workers/contract/tmux_adapter.py:369-378`), so
 the stream's final `{"type": "result"}` event is in hand.
-`_last_result_event_text` (`mahavishnu/core/merge_review_dispatcher.py:467-495`)
+`_last_result_event_text` (`mahavishnu/core/merge_review_dispatcher.py:557`)
 reads that event and returns **only** its `result` field. The event's
 usage, cost, duration and turn count are parsed past and discarded. A
 grep for `input_tokens`, `output_tokens`, `total_tokens` or `usage`
@@ -270,7 +270,7 @@ the record, so the spread can be read off it rather than re-measured.
 
 Stage 2 runs whenever `review_mode != "none"`; nothing on `main` writes
 `.review-state.json` in production today — `write_review_state`
-(`mahavishnu/core/merge_to_main.py:455`) and `make_review_state`
+(`mahavishnu/core/merge_to_main.py:626`) and `make_review_state`
 (`:492`) have no production caller, only tests write the file, and
 `_write_sticky_failure_marker` (`:3225`) only updates a file that
 already exists — so nothing is read to decide where to start either,
@@ -300,7 +300,7 @@ Observed on 2026-12-11, starting Pax in this repo: **19 skills are
 skipped**, every one of them a workflow playbook, with
 `Invalid skill name 'workflows:monitoring:adoption-analytics' ... expected at most 64 lowercase Unicode letters or numbers and single hyphens`.
 
-`pydantic_ai_harness/skills/_loader.py:423-438` (`_validate_name`) rejects
+`pydantic_ai_harness.skills._loader:423-438` (`_validate_name`) rejects
 any name that is not lowercase alphanumerics and single hyphens, at most
 64 characters, without a leading or trailing hyphen or a `--`. Then
 `parse_skill` (`:441-450`) adds a second rule: **when `name:` is present,
@@ -352,7 +352,7 @@ printing a verdict, so one hung reviewer makes the round silent rather
 than partial. The slot the review dispatch holds does **not** live in the
 dispatcher — `mahavishnu/core/merge_review_dispatcher.py` has no slot
 acquire or release of its own. The slot is the server's:
-`_acquire_concurrency_slot` (`mahavishnu/mcp/tools/pool_tools.py:780`,
+`_acquire_concurrency_slot` (`mahavishnu/mcp/tools/pool_tools.py:847`,
 `gate.try_acquire` at `:793`) takes it and the dispatch tool's
 `finally:` (`:1925-1928`) releases it through `_release_concurrency_slot`
 (`:813`). That `finally:` is not reached when a dispatch hangs, so the
@@ -606,7 +606,7 @@ Tasks:
    `scripts/tool_frontmatter_validator.py` carries a mirror of the
    harness's own reader — `read_frontmatter_without_yaml`, a
    line-for-line port of `_parse_frontmatter`
-   (`pydantic_ai_harness/sub_agents/_disk.py:77-108`): partition each
+   (`pydantic_ai_harness.sub_agents._disk:77-108`): partition each
    line on its first `:`, strip one layer of matching quotes, and read a
    block list of `- item` lines under a key whose value is empty. The
    mirror is what the estate's readers report the harness *would* read,
@@ -693,7 +693,7 @@ Tasks:
    `.claude/skills/WORKFLOW-CATALOG` becomes
    `.claude/skills/workflow-catalog`. The rename is not cosmetic: the
    loader rejects an upper-case name in either position.
-   `_validate_name` (`pydantic_ai_harness/skills/_loader.py:423-438`)
+   `_validate_name` (`pydantic_ai_harness.skills._loader:423-438`)
    refuses any name that is not lowercase alphanumerics and single
    hyphens, and `parse_skill` (`:441-450`) then requires `name:` to
    equal the parent directory's name. A directory called
@@ -751,7 +751,7 @@ in the repo names a playbook by a name that no longer exists; the
 catalog lives in `.claude/skills/workflow-catalog/` and **every**
 playbook directory is a name the loader accepts — lowercase
 alphanumerics and single hyphens, at most 64 characters
-(`_validate_name`, `pydantic_ai_harness/skills/_loader.py:423-438`) —
+(`_validate_name`, `pydantic_ai_harness.skills._loader:423-438`) —
 so a Pax start skips no skill; and, after the merge-preparation commit,
 `python scripts/audit_requirements.py` exits 0 — that commit adds
 `REQ-PAXADOPT-003`'s marker and its declaration together, so the audit

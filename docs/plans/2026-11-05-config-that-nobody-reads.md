@@ -126,7 +126,7 @@ finding against a local copy — `settings/*.example` is the tracked stand-in.
    The knob that should point at them, `agno.teams_config_path`
    (`config.py:460`, default `settings/agno_teams`), has **zero production
    readers** — only two test assertions. The loader
-   `create_team_from_yaml` (`mahavishnu/engines/agno_teams/manager.py:204`)
+   `create_team_from_yaml` (`mahavishnu/engines/agno_teams/manager.py:226`)
    requires an explicit path and is exposed neither as an MCP tool nor
    through `mahavishnu team create` (`mahavishnu/cli/team_cli.py:217-290`
    has no YAML option). Production teams are built in code at
@@ -175,7 +175,7 @@ finding against a local copy — `settings/*.example` is the tracked stand-in.
    `adapter_registry.*` (:415-421), `otel_storage.*` (:204-215),
    `embeddings.*` (:473-486), `runpod_pool.*` (:488-494). Only
    `persistence.postgres_url` has a reader
-   (`mahavishnu/metrics_cli.py:53-64`, a direct `yaml.safe_load` of
+   (`mahavishnu/cli/metrics_cli.py:53-64`, a direct `yaml.safe_load` of
    `settings/mahavishnu.yaml` that bypasses the settings model entirely).
    The doc hedges at `:456` ("compatibility blocks … permits extra YAML
    keys") but still describes each as a functioning knob with a behavioural

@@ -56,7 +56,7 @@ produced by code under test without a hand-rolled exporter fixture.
 
 | Stage | Detail |
 |---|---|
-| Producer wiring | `mcp_common/server/producer_telemetry.py::configure_producer_tracing` (line 150), installed by `mcp_common/server/launcher.py:272` **before** the server is built |
+| Producer wiring | `mcp-common/mcp_common/server/producer_telemetry.py:150` (line 150), installed by `mcp_common/server/launcher.py:272` **before** the server is built |
 | Default transport | `http/protobuf` (`mcp_common/server/producer_telemetry.py:110`; `mahavishnu/core/observability.py:49`) |
 | Destination | `observability.otlp_endpoint`, default `http://localhost:4318` (`mahavishnu/core/config.py:1590`) → `mahavishnu/core/observability.py:301` |
 | Receiver | Akosha's in-process OTLP receiver, `akosha/akosha/observability/otlp_receiver.py:99`, gRPC `:4317` / HTTP `:4318` |
@@ -81,7 +81,7 @@ counted in `akosha_otlp_spans_rejected_total`.
 
 ### 4.2 Constraint 1 — the global TracerProvider is write-once per process
 
-`opentelemetry/trace/__init__.py:515` gates the global provider with
+`opentelemetry.trace:515` gates the global provider with
 `Once()`. A second `trace.set_tracer_provider()` logs *"Overriding of
 current TracerProvider is not allowed"* and does nothing.
 
@@ -173,11 +173,11 @@ registry but is **not on PyPI** — no such package to install.
 `mahavishnu.workflow` and `session_buddy.memory` are **not** tracer names.
 The real surface:
 
-- Tool-call enrichment (`mahavishnu/mahavishnu/mcp/tool_call_enricher.py:50`)
+- Tool-call enrichment (`mahavishnu/mcp/tool_call_enricher.py:50`)
   sets exactly five attributes: `task.class` **and** `task_class` (both
   spellings, dual-written), `selector`, `outcome`, `duration_ms`.
   Akosha reads both spellings
-  (`akosha/akosha/ingestion/otel_ingester.py:375`).
+  (`akosha/akosha/ingestion/otel_ingester.py`).
 - Span names worth pinning: `workflow.{workflow_id}`,
   `repo.process.{basename}`, `mahavishnu.acp.session`,
   `mahavishnu.observability.drift_detected`,
@@ -416,7 +416,7 @@ drift silently.
 2. **Record the Python 3.15 measurement** in that decision doc, so the
    question is not re-researched: §4.4 has the commands and the output.
 3. **Note the `monitoring/otel.py` module-scope gRPC import.**
-   `mahavishnu/monitoring/otel.py:15` imports the gRPC exporter at module
+   `monitoring/otel.py:15` imports the gRPC exporter at module
    scope, against the decision's lazy-import rule. It is *not* a live
    violation — `pyproject.toml:6` sets `packages = ["mahavishnu"]`, so the
    module never ships and its only importer is the demo

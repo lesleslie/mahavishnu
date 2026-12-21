@@ -1306,7 +1306,7 @@ the plan and the spec together, as that row requires, and it sits in the
   instead of a literal `384`, `get_model_info` reports the configured
   width, the index-size estimate is sized from it, and the CLI's
   hard-coded display row reads it.
-  `tests/unit/services/ai/test_ai_embeddings.py::TestConfiguredDimension`
+  `crackerjack/tests/unit/services/ai/test_ai_embeddings.py::TestConfiguredDimension`
   fails if the width stops shaping anything — verified by restoring the
   literals in `embeddings.py`, which fails six of that class's cases: the
   four widths 128, 512, 768 and 1024, the batch, and the model-info
@@ -1322,10 +1322,10 @@ the plan and the spec together, as that row requires, and it sits in the
   width differs from the literal it guards.
   **What this row did not own.** The width is still 384, and five
   literal 384s remain beyond the field's own default —
-  `mcp/tools/semantic_tools.py:566` and
+  `crackerjack/mcp/tools/semantic_tools.py:566` and
   `cli/semantic_handlers.py:39,100,189,257`, each paired with
   `sentence-transformers/all-MiniLM-L6-v2`, whose native width is 384 —
-  plus `models/semantic_models.py:169` (the default itself). Raising
+  plus `crackerjack/models/semantic_models.py:169` (the default itself). Raising
   them to the fleet width, raising the bound, and the leaf dimension
   constant that would carry it, are owned by
   `docs/plans/2026-11-19-fleet-standardisation.md` §3.6
@@ -1340,14 +1340,14 @@ the plan and the spec together, as that row requires, and it sits in the
   derived its vector from a SHA-256 digest, padded with
   `while len(embedding) < 384`, and returned `embedding[:384]`.
   `SemanticConfig`
-  (`crackerjack/models/semantic_models.py:168`) does define
+  (`crackerjack/models/semantic_models.py:135`) does define
   `embedding_dimension: int = Field(default=384, ge=128, le=1024)`, and
   `config.embedding_dimension` *was* read — but only to be reported, at
   `crackerjack/mcp/tools/semantic_tools.py:82` and `:245`. Beyond the field's
   own default there were **ten** literal 384s in production: the fallback's
   own `embeddings.py:108,111`, plus `embeddings.py:290`,
-  `services/vector_store.py:488` (the index-size estimate),
-  `mcp/tools/semantic_tools.py:566` and
+  `crackerjack/services/vector_store.py:488` (the index-size estimate),
+  `crackerjack/mcp/tools/semantic_tools.py:566` and
   `cli/semantic_handlers.py:39,100,189,211,257` (`:211` is a hard-coded
   display value). The fixture's `dimension=1536`
   (`tests/unit/services/test_vector_store.py:37`) named a field

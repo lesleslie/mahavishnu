@@ -160,6 +160,8 @@ house pattern for an optional integration.
 | **Rollback signal** | Removing `score_relevance` and its `MetricScore` restores the previous report shape exactly. The dependency stays declared but unused, so rollback can drop the lockfile entry too. No stored state, no migration. |
 | **Observability added** | The report carries `relevance` alongside the other three metrics, and a low score adds a suggestion naming the likely cause (navigation chrome rather than the article). The metric is not yet weighted into `overall`, so it informs without changing any existing score. |
 
+- **Fulfils**: `REQ-RELEVANCE-001`, `REQ-RELEVANCE-002`.
+
 ## 7. Verification
 
 - The new tests fail before the implementation and pass after.

@@ -512,6 +512,7 @@ and nothing else changes.
 - **Observability added**: structured log line per write
   (`mcp.config.written`, `client`, `profile`, `servers_added`,
   `servers_removed`) and a `mcp_config_writes_total` counter.
+- **Fulfils**: `REQ-MCP-004`, `REQ-MCP-005`.
 
 ### Phase 4: Tool-profile gating + registration-drift consolidation
 
