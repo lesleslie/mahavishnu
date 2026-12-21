@@ -154,7 +154,6 @@ From the installed `pydantic-ai-pax` 0.83.1.dev19+3bd97c5e34 (line anchors below
 | 5 | Delete the four Claude merge adapters, their wiring and the duplicate Pax hook copy | four plus mahavishnu | Phase 2 has run with no missed and no duplicate trigger for an agreed period (at least 20 real sessions or 7 days) |
 | 6 | Delete the `CLAUDE.md` pointers | six | A recorded retirement decision says Claude Code is no longer a host for these repositories |
 
-
 ### 6.1 Requirement map
 
 | Phase | Fulfils |

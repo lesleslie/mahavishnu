@@ -1285,8 +1285,9 @@ the detail. The fleet-relevant additions:
   rebuild `conversations` at 1024 (it holds 0 rows, so this is close to
   free; `hot.db` is 894 MB and needs `hot.db` **and** `hot.db.wal`
   backed up together).
+  *(Code path done in `027f19d`/`c9b6b84`; live `warm.db` is a 0-row `BIGINT[384]` held by the running Akosha server and rebuilds to 1024 on its next startup — restart/rebuild pending.)*
 
-- [ ] **Parameterize the one hard-coded width left in Akosha's executable
+- [x] **Parameterize the one hard-coded width left in Akosha's executable
   path: `embedding INT8[384]`** at `storage/warm_store.py:77`.
   `WarmStore.__init__` (`:49`) takes **no dimension parameter at
   all**, so the DDL cannot be parameterized today — and DuckDB
@@ -1299,18 +1300,21 @@ the detail. The fleet-relevant additions:
   resolved dimension through, mirroring `PgvectorWarmStore`.
   **This single line breaks the fleet** — it is the first thing to
   fix.
+  *(Done 2026-12-21 in `027f19d`: `WarmStore` DDL parameterized, `create_warm_store` threads resolved dim, `initialize()` reconciles existing schema width — empty rebuild, non-empty loud error.)*
 
-- [ ] **Fix the ingestion worker's zero-vector fallback.**
+- [x] **Fix the ingestion worker's zero-vector fallback.**
   `ingestion/worker.py:564` writes `embedding=conv.get("embedding",     [0.0] * 384)` — a 384-wide fallback regardless of the schema. At the
   fleet width a payload with no `embedding` key produces a
   wrong-width zero vector → `ValueError` from `HotStore.insert` →
   caught at `:580` → **the conversation is silently dropped**.
+  *(Done 2026-12-21 in `027f19d`: worker derives missing-embedding width from hot-store schema/fleet resolver instead of `[0.0] * 384`.)*
 
-- [ ] **Fix the byte-accounting constants.** `storage/aging.py:144` and
+- [x] **Fix the byte-accounting constants.** `storage/aging.py:144` and
   `:246` add a flat `2500` bytes per record ("int8 embedding (384B)").
   At the fleet width that under-reports. Derive it from the width.
+  *(Done 2026-12-21 in `c9b6b84`: derived `1548 + 3*width` per record — 4620 bytes at 1024.)*
 
-- [ ] **Widen `akosha_store_memory`'s dimension check.**
+- [x] **Widen `akosha_store_memory`'s dimension check.**
   `mcp/tools/session_buddy_tools.py:138-145` compares the incoming
   width against a hardcoded 384 and, on a mismatch, **logs a warning
   and proceeds** — it does not reject. Only a `None` embedding is
@@ -1323,6 +1327,7 @@ the detail. The fleet-relevant additions:
   It also discards ten lineage fields (`:26-42`), so the
   pushed rows carry no provenance — the same vocabulary problem the
   aging filter has.
+  *(Done 2026-12-21 in `c9b6b84`: validates contract + live schema width and rejects mismatches; preserves ten lineage fields; stamps `task_class=session_memory`.)*
 
 - [ ] **Carry the space id on every stored vector.** The warm tier's
   `public.vectors_otel_traces` has no width column and no model
@@ -1345,40 +1350,47 @@ the detail. The fleet-relevant additions:
   carries `rerank: {model, applied, reordered}` so the stage is
   observable rather than invisible.
 
-- [ ] **The Redis subscriber.** Per-process consumer name → XAUTOCLAIM the
+- [x] **The Redis subscriber.** Per-process consumer name → XAUTOCLAIM the
   660 pending entries → delete the 405,790 stale consumers in pages →
   decode `{channel, headers, payload}` → drop the
   `payload["version"] == "1.0.0"` check → **widen the topic filter to
   the `bodai.hooks.*` channels** → read the PEL, not `>`. Log decode
   failures; a silent drop is how a retired producer survived unnoticed.
+  *(Done 2026-12-21 in `d07ccb0`: `bodai.hooks.*` widening, version gate dropped, per-process consumer names, startup `XAUTOCLAIM` PEL drain + periodic sweep with 600s maintenance client and paged stale-consumer cleanup; `>` kept for new-message delivery.)*
 
-- [ ] **The false-negative health flag.** `subscriber_wiring.py:128` reads
+- [x] **The false-negative health flag.** `subscriber_wiring.py:128` reads
   `.running` off the *orchestrator*, which has no such property — it
   exists only on the inner subscriber. So `_event_subscriber_running`
   is always False while the consumer is demonstrably alive.
+  *(Done 2026-12-21 in `d07ccb0`: wiring reads the inner subscriber's running state.)*
 
-- [ ] **The analytics instance that is never initialised.**
+- [x] **The analytics instance that is never initialised.**
   `group_registers.py:73` creates a **second** `TimeSeriesAnalytics()`
   that never gets `initialize()`d, while the real one
   (`server.py:931-934`) is only used at shutdown. **47,386 rows sit in
   `~/.akosha/state/metrics.db` and are never loaded**, so four
   advertised analytics tools return "Insufficient data". A one-line
   wiring fix turns four dead tools into working ones.
+  *(Done 2026-12-21 in `4f8a793`: group registers reuse the lifespan-initialized `TimeSeriesAnalytics`; analytics tools see the loaded store.)*
 
-- [ ] **The metadata conventions.** `AgingService` filters
+- [x] **The metadata conventions.** `AgingService` filters
   `metadata->>'task_class' = 'mcp_tool_call'` — a *span* vocabulary —
   over a table holding both spans and memories. The Session-Buddy
   push path sets no `task_class` and discards ten lineage fields
   (`session_buddy_tools.py:26-42`). Settle the vocabulary **before**
   building the writer, or the writer produces rows no consumer can see.
+  *(Done 2026-12-21 in `c9b6b84`: shared `mcp_tool_call`/`session_memory` constants, aging filter matches top-level or nested task_class over spans and memories, pushed rows carry lineage.)*
 
 - [ ] `suppress(Exception)` around the feed count (a raised query reads as
   zero); `local_traces_feed` counts `query_traces` only while claiming
   `spans_substrate` too; `metrics_substrate` has 1,000 rows and **no MCP
   tool reads it**; `fitness_analyzer` has no `declared_pairs`;
   `discover_tools` is mcp-common's, not Akosha's.
+  *(Partly done 2026-12-21 in `4f8a793`: suppress blocks replaced with logged error state, `local_traces_feed` counts both conversations and spans, `metrics_feed` rollup added, duplicate legacy `discover_tools` removed. Remaining: dedicated `metrics_substrate` MCP read tool, `declared_pairs` inventory in `settings/akosha.yaml`, discover_tools schema contract.)*
 
 - [ ] **Phase 2** — the unified pgvector warm tier.
+
+**Progress 2026-12-21 (Batch 8):** landed on akosha main: `c9b6b84` (store-memory), `4f8a793` (analytics-feeds), `d07ccb0` (redis-subscriber), `027f19d` (warm-width), each independently reviewed. Still open: Phase 0 live warm.db rebuild/server restart, stored-vector space ids, rerank stage, metrics_substrate tool/declared_pairs decisions, Phase 2.
 
 ### 3.5 Session-Buddy
 
