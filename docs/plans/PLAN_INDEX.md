@@ -335,8 +335,9 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 
 | Path | Date | Status | Role | Kind | Authorization | Topic | Title |
 |---|---|---|---|---|---|---|---|
+| [`docs/plans/EXECUTION_INDEX.md`](EXECUTION_INDEX.md) | 2026-12-21 | `active` | `canonical` | `reference` |  | `execution-index` | Execution Index — Advisory ranking for open plans |
+| [`docs/plans/2026-12-20-oneiric-runtime-registry-and-feeds.md`](2026-12-20-oneiric-runtime-registry-and-feeds.md) | 2026-12-20 | `draft` | `implementation` |  |  | `oneiric-runtime-registry` | Oneiric runtime registry, store writers, and truthful substrate feeds Implementation Plan |
 | [`docs/plans/2026-12-20-pax-constellation-layout.md`](2026-12-20-pax-constellation-layout.md) | 2026-12-20 | `draft` | `implementation` |  |  | `constellation-tui` | Pax Constellation Layout Implementation |
-| [`docs/plans/EXECUTION_INDEX.md`](EXECUTION_INDEX.md) | 2026-12-20 | `active` | `canonical` | `reference` |  | `execution-index` | Execution Index — Advisory ranking for open plans |
 | [`docs/plans/2026-12-19-fresh-session-handoff.md`](2026-12-19-fresh-session-handoff.md) | 2026-12-19 | `active` | `canonical` |  | `operator_required` | `fresh-session-handoff` | Fresh-session prompt — two follow-ups from the 2026-12-19 session |
 | [`docs/plans/2026-12-18-worktree-cohort-consolidation.md`](2026-12-18-worktree-cohort-consolidation.md) | 2026-12-18 | `active` | `canonical` |  |  | `worktree-cohort-consolidation` | Consolidate the co-located worktree cohort, and fix the gate's false positives |
 | [`docs/plans/2026-12-14-host-integration-consolidation.md`](2026-12-14-host-integration-consolidation.md) | 2026-12-14 | `draft` | `implementation` |  | held (execution_hold) | `host-integration-consolidation` | One Host Integration Per Surface, Hosted In mcp-common |
@@ -434,6 +435,7 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 
 | Path | Date | Status | Role | Kind | Authorization | Topic | Title |
 |---|---|---|---|---|---|---|---|
+| [`docs/specs/2026-12-20-oneiric-runtime-registry-and-feeds-design.md`](../../docs/specs/2026-12-20-oneiric-runtime-registry-and-feeds-design.md) | 2026-12-20 | `draft` | `canonical` | `spec` |  | `oneiric-runtime-registry` | Oneiric runtime registry, store writers, and truthful substrate feeds |
 | [`docs/specs/2026-12-20-pax-constellation-layout-design.md`](../../docs/specs/2026-12-20-pax-constellation-layout-design.md) | 2026-12-20 | `draft` | `canonical` | `spec` |  | `constellation-tui` | Pax Constellation Layout |
 | [`docs/specs/2026-11-30-execution-index-consumable-surface-design.md`](../../docs/specs/2026-11-30-execution-index-consumable-surface-design.md) | 2026-11-30 | `complete` | `canonical` | `spec` |  | `execution-index` | Execution Index — consumable surface, callable surface, and corpus scope |
 | [`docs/specs/2026-11-27-native-llm-routing-service-design.md`](../../docs/specs/2026-11-27-native-llm-routing-service-design.md) | 2026-11-27 | `complete` | `superseded` | `spec` |  | `llm-routing` | Native LLM routing service and Pydantic AI migration |
@@ -461,12 +463,13 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 
 Documents grouped by their `kind:` value. Templates, references, and audits appear here even if their `status:` is `active` — they are scaffolding or analysis documents, not work items. Use this section when answering 'is this an active plan to be done?'
 
-### `spec` (17 entries)
+### `spec` (18 entries)
 
 
 
 | Path | Date | Title |
 |---|---|---|
+| [`docs/specs/2026-12-20-oneiric-runtime-registry-and-feeds-design.md`](../../docs/specs/2026-12-20-oneiric-runtime-registry-and-feeds-design.md) | 2026-12-20 | Oneiric runtime registry, store writers, and truthful substrate feeds |
 | [`docs/specs/2026-12-20-pax-constellation-layout-design.md`](../../docs/specs/2026-12-20-pax-constellation-layout-design.md) | 2026-12-20 | Pax Constellation Layout |
 | [`docs/specs/2026-11-30-execution-index-consumable-surface-design.md`](../../docs/specs/2026-11-30-execution-index-consumable-surface-design.md) | 2026-11-30 | Execution Index — consumable surface, callable surface, and corpus scope |
 | [`docs/specs/2026-11-27-native-llm-routing-service-design.md`](../../docs/specs/2026-11-27-native-llm-routing-service-design.md) | 2026-11-27 | Native LLM routing service and Pydantic AI migration |
@@ -516,7 +519,7 @@ Index pages or reference docs (README files). Permanent fixtures; never a work i
 
 | Path | Date | Title |
 |---|---|---|
-| [`docs/plans/EXECUTION_INDEX.md`](EXECUTION_INDEX.md) | 2026-12-20 | Execution Index — Advisory ranking for open plans |
+| [`docs/plans/EXECUTION_INDEX.md`](EXECUTION_INDEX.md) | 2026-12-21 | Execution Index — Advisory ranking for open plans |
 | [`docs/feature-tracking/2026-12-05-verified-identity-channel.md`](../../docs/feature-tracking/2026-12-05-verified-identity-channel.md) | 2026-12-05 | Feature: verified-identity-channel |
 | [`docs/plans/2026-11-07-archived-requirements-registry.md`](2026-11-07-archived-requirements-registry.md) | 2026-11-07 | Archived requirements registry — declarations carried forward from retired plans |
 | [`docs/decisions/workflows/README.md`](../../docs/decisions/workflows/README.md) | 2026-10-11 | Workflow decisions |
@@ -641,7 +644,7 @@ Durable decision records — covers both ADRs in `docs/adr/` and repo-local poli
 | [`docs/decisions/technical-debt-roadmap.md`](../../docs/decisions/technical-debt-roadmap.md) | 2026-07-16 | Technical Debt Roadmap |
 | [`docs/decisions/wire-up-contract.md`](../../docs/decisions/wire-up-contract.md) | 2026-07-16 | Wire-up contract |
 
-### `plan` (175 entries)
+### `plan` (176 entries)
 
 Work items. The bulk of the registry — see the per-store tables above for full detail with status/role/topic.
 
@@ -653,10 +656,10 @@ Counts of entries per (lifecycle, role) cell across all 10 stores. Useful as a s
 
 | Role \\ Lifecycle | draft | active | partial | shipped | complete | Total |
 |---|---|---|---|---|---|---|
-| `canonical` | 5 | 88 | 5 | 2 | 31 | **131** |
-| `implementation` | 10 | 14 | 3 | 6 | 52 | **85** |
+| `canonical` | 6 | 88 | 5 | 2 | 31 | **132** |
+| `implementation` | 11 | 14 | 3 | 6 | 52 | **86** |
 | `umbrella` | · | · | · | · | 1 | **1** |
 | `historical` | · | · | · | · | 34 | **34** |
 | `superseded` | · | · | 1 | · | 29 | **30** |
 
-| **Total** | **15** | **102** | **9** | **8** | **147** | **281** |
+| **Total** | **17** | **102** | **9** | **8** | **147** | **283** |
