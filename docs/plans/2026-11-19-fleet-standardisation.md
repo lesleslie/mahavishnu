@@ -3,7 +3,7 @@ status: active
 role: implementation
 kind: plan
 date: 2026-11-19
-last_reviewed: 2026-12-20
+last_reviewed: 2026-12-21
 topic: fleet-standardisation
 plan_kind: implementation
 blocks_on: []
@@ -1200,6 +1200,8 @@ sometimes engages — it is what the running server uses.
   `CODE_GENERATION`/`REASONING`/`SEARCH` — **never** `mcp_tool_call` —
   and are from a manual run, not a live feed. A 1024 move needs a new
   column or table plus a re-embed; the rows cannot be reused.
+  *(Blocked 2026-12-21 on a 1024-dim embedding provider — see
+  the Progress note below.)*
 
 - [x] **Promote `transcript_path` and `prompt_id` to the top level of the
   hook payload.** *(Done 2026-12-20, mahavishnu `86da55807`:)*
@@ -1233,10 +1235,16 @@ sometimes engages — it is what the running server uses.
   `5d89c9c60` (embedding-space cache key, EmbeddingCreate bounds + new
   `vector(1024)` migration, hybrid_search width validation), `1aaafd7cb`
   (pgvector adapter is a true Oneiric subclass + real-Postgres ef_search
-  test). Still open: re-embed the live pgvector table (the widening
-  migration clears the 384-dim rows). Follow-ups: `document_embeddings`
-  metadata column drift, CACHE_POLICY.md cache-key wording, benchmark
-  scripts needing the new error contract, stale 384-width cache TTL.
+  test). Follow-ups landed 2026-12-21: `41d0d6eb3` (document_embeddings
+  metadata column migration), `837310446` (FastEmbed stale docs),
+  `991659881` (benchmark scripts on the no-mock 1024 contract),
+  `3e18a4198` (observability docs/alerting rules/CACHE_POLICY space-id
+  key), `3eacd69a2` (hook-bridge feed cross-process persistence). Still open:
+  re-embed the live pgvector table (blocked 2026-12-21 — no 1024-dim
+  provider reachable: Akosha MCP returns 384-dim vectors, no OpenAI
+  credential is configured, and the resilient client calls Akosha's tool
+  as `generate_embedding` while the server registers
+  `akosha_generate_embedding`).
 
 ### 3.4 Akosha
 
