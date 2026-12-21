@@ -2,8 +2,8 @@
 status: active
 role: canonical
 kind: reference
-date: 2026-12-19
-last_reviewed: 2026-12-19
+date: 2026-12-21
+last_reviewed: 2026-12-21
 superseded_by:
 topic: archive-index
 title: "Archive Index — every archived document in this repo"
@@ -35,11 +35,11 @@ changing what git stores.
 
 ## What is here
 
-- **422** archived documents across **7** archive
+- **443** archived documents across **7** archive
   directories.
-- **263** of them are archived **plans**, which are the
+- **284** of them are archived **plans**, which are the
   documents the archive policy governs (`docs/plans/.archive/`).
-- **288** carry a closed status (`shipped`, `complete` or
+- **309** carry a closed status (`shipped`, `complete` or
   `superseded`) — their work is finished, and they are the documents
   worth re-assessing when a feature is revived.
 - **64** carry no `date` in their frontmatter.
@@ -68,11 +68,11 @@ not prescribe what to do about any individual document.
 scan scope is the live stores, and `.archive/` is skipped — so the
 numbers below come from this generator's own pass over the archive.
 
-Scope: the 263 archived plans in `docs/plans/.archive/`.
+Scope: the 284 archived plans in `docs/plans/.archive/`.
 
 | Condition | Count |
 |---|---|
-| Archived with `status: shipped` | 232 |
+| Archived with `status: shipped` | 253 |
 | Archived with a different status | 31 |
 | ...of which `draft` | 23 |
 | Archived with no `status` field | 0 |
@@ -198,6 +198,7 @@ where the current truth lives.
 | 2026-07-16 | shipped | historical | plan | fastmcp-3-upgrade | FastMCP 3.x Ecosystem Inventory (2026-06-26) — `plans/.archive/2026-06-26-fastmcp-3-upgrade-inventory.md` |
 | 2026-07-16 | shipped | implementation | plan | mcpserver-settings-convention | MCP Server Settings Convention — `OneiricMCPConfig` + `mcp-common` — `plans/.archive/2026-06-26-mcpserver-settings-convention.md` |
 | 2026-07-16 | shipped | implementation | plan | session-buddy-schema-alignment | Session-Buddy v2/Legacy Schema Alignment Plan — `plans/.archive/2026-06-26-session-buddy-schema-alignment.md` |
+| 2026-07-16 | shipped | implementation | plan | observability | Phase 6 — Bodai-Wide Observability Surfacing — `plans/.archive/2026-07-11-phase-6-bodai-observability.md` |
 | 2026-07-16 | shipped | implementation | plan | confidence-ceiling-gate | Ultracode Integration Wiring — Implementation Plan — `plans/.archive/2026-07-11-ultracode-integration-wiring.md` |
 | 2026-07-16 | shipped | implementation | plan | mcpbase-migration | MCP Server Family: MCPBaseSettings → OneiricMCPConfig Migration — `plans/.archive/2026-07-13-mcp-server-family-mcpbase-migration.md` |
 | 2026-07-16 | shipped | historical | plan | multi-backend-pty | Multi-Backend PTY Implementation Plan — `plans/.archive/2026-07-14-multi-backend-pty.md` |
@@ -293,6 +294,7 @@ where the current truth lives.
 | 2026-09-16 | shipped | implementation | plan | dhara-substrate-extension | Dhara MCP Retirement — Cross-Dep Removal Plan (Phase 8 First Pass) — `plans/.archive/2026-09-16-mcp-server-retirement-plan.md` |
 | 2026-09-19 | shipped | implementation | plan | crackerjack-private-index-publishing | crackerjack: configurable private-index publishing — `plans/.archive/2026-09-19-crackerjack-private-index-publishing.md` |
 | 2026-09-20 | shipped | implementation | plan | bodai-layout-migration | Bodai layout migration + registry onboarding (cmux-mcp, flowscape) — `plans/.archive/2026-09-20-bodai-layout-migration-and-registry-onboarding.md` |
+| 2026-09-20 | shipped | implementation | plan | delete-all-legacy-named-code | Verified complete 2026-10-17 (crackerjack repo): — `plans/.archive/2026-09-20-delete-all-legacy-named-code.md` |
 | 2026-09-21 | shipped | implementation | plan | jinja2-custom-delimiters-update | jinja2-custom-delimiters 1.0.4 Update Implementation Plan — `plans/.archive/2026-09-21-jinja2-custom-delimiters-1.0.4-update.md` |
 | 2026-09-25 | shipped | implementation | plan | clone-refactor-wireup | Clone-Refactor Wire-Up Implementation Plan (v4) — `plans/.archive/2026-09-25-clone-refactor-wireup.md` |
 | 2026-09-25 | shipped | implementation | plan | session-buddy-pool-mcp-contract-v2 | Fix `SessionBuddyPool` MCP Contract — v2 (Pivot: session-buddy wrappers) — `plans/.archive/2026-09-25-fix-session-buddy-pool-mcp-contract-v2.md` |
@@ -351,6 +353,25 @@ where the current truth lives.
 | 2026-10-19 | shipped | implementation | plan | substrate-otel | Bodai OTel Substrate v7 — Implementation Plan (PR-0a → PR-A8) — `plans/.archive/implementation-reports/2026-10-19-bodai-substrate-otel-v7-implementation__002.md` |
 | 2026-10-20 | shipped | implementation | plan | substrate-otel | Bodai OTel Substrate Read Path — Implementation Plan — `plans/.archive/implementation-reports/2026-10-20-bodai-otel-substrate-read-path-implementation__001.md` |
 | 2026-10-20 | shipped | implementation | plan | substrate-otel | Bodai OTel Substrate Read Path — Implementation Plan — `plans/.archive/implementation-reports/2026-10-20-bodai-otel-substrate-read-path-implementation__002.md` |
+| 2026-10-27 | shipped | canonical | plan | otel-producer-reporting | Producer Span Reporting — make the heartbeat roster mean something — `plans/.archive/2026-10-27-bodai-producer-span-reporting.md` |
+| 2026-10-27 | shipped | implementation | plan | substrate-otel | OTLP MetricsService in the Bodai Substrate — Implementation Plan — `plans/.archive/2026-10-27-otel-metrics-service.md` |
+| 2026-10-28 | shipped | implementation | plan | registry-paths | Registry path disclosure — root-relative paths in BODAI_REPO_REGISTRY.md — `plans/.archive/2026-10-28-registry-root-relative-paths.md` |
+| 2026-10-29 | shipped | implementation | plan | agno-failover-gateway | Agno failover, gateway credential resolution, and the Pi pool's missing Bifrost key — `plans/.archive/2026-10-29-agno-failover-and-gateway-repairs.md` |
+| 2026-10-29 | shipped | implementation | plan | bifrost-minimax-routing | Route Claude Code through Bifrost to MiniMax with genuine Anthropic responses — `plans/.archive/2026-10-29-bifrost-minimax-anthropic-route.md` |
+| 2026-10-29 | shipped | implementation | plan | resolver | Oneiric Resolver — Precedence Contract and Scope Deferrals (pointer to oneiric plans) — `plans/.archive/2026-10-29-oneiric-resolver-plans.md` |
+| 2026-10-30 | shipped | implementation | plan | task-workflow-backlink | Task → Workflow Back-Link — typed channel, durable dispatch, and wiring — `plans/.archive/2026-10-30-task-workflow-backlink.md` |
+| 2026-10-31 | shipped | canonical | plan | mcp-substrate-rewire | Rewire the MCP substrate from the decommissioned service to the live owners — `plans/.archive/2026-10-31-mcp-substrate-rewire.md` |
+| 2026-10-31 | shipped | canonical | plan | substrate-calltime-rewire | Bind the substrate call sites to the live store instead of a dead module lookup — `plans/.archive/2026-10-31-substrate-calltime-rewire.md` |
+| 2026-11-07 | shipped | implementation | plan | bifrost-complexity-accounting | Complexity-router accounting — price the classifier, watch the session binding — `plans/.archive/2026-11-07-bifrost-complexity-accounting.md` |
+| 2026-11-21 | shipped | implementation | plan | fleet-session-status | Fleet SessionStart Status Banners — Implementation Plan — `plans/.archive/2026-11-21-fleet-session-start-status-banners.md` |
+| 2026-11-21 | shipped | implementation | plan | worktree-prune | Prune sweep recognises squash-merged branches and every worktree git knows about — `plans/.archive/2026-11-21-prune-squash-merged-detection.md` |
+| 2026-11-22 | shipped | implementation | plan | mcp-design | Pool health reports the canonical aggregate — pool_health and /health must agree — `plans/.archive/2026-11-22-pool-health-aggregate-parity.md` |
+| 2026-11-22 | shipped | implementation | plan | private-repo-leak-scrub | Private Repository Leak Scrub — keep proprietary names out of published artifacts — `plans/.archive/2026-11-22-private-repo-leak-scrub.md` |
+| 2026-11-23 | shipped | implementation | plan | execution-index | Execution Index Implementation Plan — `plans/.archive/2026-11-23-execution-index.md` |
+| 2026-11-30 | shipped | implementation | plan | execution-index | Execution Index — consumable surface, callable surface, and corpus scope — `plans/.archive/2026-11-30-execution-index-consumable-surface.md` |
+| 2026-11-30 | shipped | implementation | plan | pool-routing | Size-Aware Pool Selector — `plans/.archive/2026-11-30-size-aware-pool-selector.md` |
+| 2026-12-01 | shipped | implementation | plan | pool-routing | Least-Loaded Selects On Load, Not Size — `plans/.archive/2026-12-01-least-loaded-inflight-selector.md` |
+| 2026-12-11 | shipped | implementation | plan | cli-lifecycle | Move The Package-Root CLI Modules Into mahavishnu/cli — `plans/.archive/2026-12-11-cli-module-consolidation.md` |
 | 2026-10-14 | complete | superseded | plan | decision-adapter-category | Decision Adapter Category — Implementation Plan → superseded by `docs/decisions/2026-11-27-native-llm-routing-service.md` — `plans/.archive/2026-10-14-decision-adapter-category.md` |
 
 ## Specs (`docs/specs/.archive/`)

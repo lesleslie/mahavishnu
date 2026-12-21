@@ -302,7 +302,7 @@ signal.
 
 This section originally read "tri-state" and listed four states, with no
 state for a target that exists and is still open. The plan
-(`docs/plans/2026-11-23-execution-index.md`) implements the
+(`docs/plans/.archive/2026-11-23-execution-index.md`) implements the
 five states above, and the two documents travel together.
 
 **Amended 2026-12-07.** The `external` row used to read "`ext:<id>`" alone,

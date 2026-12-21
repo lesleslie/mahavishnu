@@ -455,7 +455,7 @@ offer it.
 - **Policy**: `docs/decisions/2026-10-13-worktree-policy.md` (the consolidated
   record; it carries the explicit-CLI amendment to the "never auto-remove"
   rule and its 2026-11-21 amendments)
-- **Plan**: `docs/plans/2026-11-21-prune-squash-merged-detection.md`
+- **Plan**: `docs/plans/.archive/2026-11-21-prune-squash-merged-detection.md`
 - **Core module**: `mahavishnu/core/worktree_prune_merged.py`
 - **CLI**: `mahavishnu/cli/worktree_cli.py` (`prune-merged_worktrees`)
 - **General worktree docs**: `./WORKTREE_MANAGEMENT.md`

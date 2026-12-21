@@ -150,7 +150,7 @@ MCP tool or the tracked document, and adopt it.
 
 ## Related
 
-- Plan: `docs/plans/2026-11-30-execution-index-consumable-surface.md`
+- Plan: `docs/plans/.archive/2026-11-30-execution-index-consumable-surface.md`
 - Design spec: `docs/specs/2026-11-30-execution-index-consumable-surface-design.md`
 - Audit evidence: `scripts/audit_orphans.py` (exit 0 against
   `docs/audit-inventory/orphan-baseline.json`);

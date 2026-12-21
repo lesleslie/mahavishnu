@@ -1,9 +1,9 @@
 ---
-status: partial
+status: complete
 role: implementation
 kind: plan
 date: 2026-10-12
-last_reviewed: 2026-11-10
+last_reviewed: 2026-12-21
 superseded_by:
 blocks_on: []
 topic: mcpserver-settings-convention
@@ -14,12 +14,15 @@ title: "mcp-common CommonMCPClient + HealthFeedState Test Backfill"
 
 # mcp-common CommonMCPClient + HealthFeedState Test Backfill
 
-> **Status: partial** (verified 2026-11-08). §9 conditions 1, 2 and 5
-> hold — 45 tests pass, both smoke scripts exit 0, and the umbrella plan
-> is closed. Condition 4 is not met: there is no CHANGELOG `[Unreleased]`
-> entry naming the backfill. The plan's explicit "not done" clause also
-> fires: `git grep Implements.REQ-00. mcp_common/health/` returns 0 hits,
-> and `tests/unit/health/test_feed.py` carries no `req` markers.
+> **Status: complete** (verified 2026-12-21). All §9 conditions hold:
+> `pytest mcp-common/tests/unit/clients/ mcp-common/tests/unit/health/`
+> passes (46 tests); both smoke scripts exit 0; the coverage gate holds
+> (`2060 passed, 20 skipped`, `--cov-fail-under=80`); the CHANGELOG
+> `[Unreleased]` entry names the backfill; `pyproject.toml` is unchanged;
+> and `mcp_common/health/{feed,aggregator}.py` carry greppable
+> `Implements REQ-...` markers. The backfill landed in `mcp-common` `main`
+> via `97bc18a`, with the greppable REQ-007 marker in `1c7bd7b`. The
+> earlier 2026-11-08 partial note described the pre-merge state.
 
 **Goal:** close the Phase 1b test gap from the completed umbrella plan `docs/plans/2026-09-14-common-mcp-client-transport-unification.md`. Phase 1a shipped code without Phase 1b tests; this plan backfills the 20 planned tests + 2 standalone smoke scripts and **does not re-do work the umbrella already shipped**. Out of scope for this plan: URL default normalization, call-site migration, and the per-repo health aggregator migration, which are tracked by their own current plans or completed successors.
 
@@ -126,31 +129,31 @@ If `mcp-common/scripts/audit_requirements.py` (or equivalent) does not exist, no
 
 **Tasks (TDD, one step per action — 5-10 minutes each):**
 
-- [ ] **Task 1.1: TDD `CommonMCPClient` wire-shape contract tests (3 tests, REQ-001)**
+- [x] **Task 1.1: TDD `CommonMCPClient` wire-shape contract tests (3 tests, REQ-001)**
 
   - Tests: `test_call_tool_sends_jsonrpc_envelope`, `test_call_tool_sends_mcp_session_id_header_on_second_request`, `test_call_tool_parses_response_from_result_payload`.
   - Use `respx` to mock the streamable-HTTP endpoint; assert the outbound JSON-RPC envelope shape (`{"jsonrpc": "2.0", "id": <int>, "method": "tools/call", "params": {"name": ..., "arguments": ...}}`) and the inbound `result.structuredContent` payload.
   - Mark each: `@pytest.mark.req(["REQ-001"])`.
 
-- [ ] **Task 1.2: TDD `CommonMCPClient` negative tests (4 tests, REQ-001)**
+- [x] **Task 1.2: TDD `CommonMCPClient` negative tests (4 tests, REQ-001)**
 
   - Tests: `test_call_tool_raises_on_error_envelope`, `test_call_tool_raises_mcp_http_error_on_5xx`, `test_call_tool_raises_mcp_timeout_on_read_timeout`, `test_call_tool_raises_on_malformed_json`.
   - Assert the new `MCPClientHTTPError` and `MCPClientTimeoutError` exception types from `mcp_common/clients/exceptions.py` (created if absent — umbrella §6 said NEW but didn't enumerate). If absent, create the module with the two exception classes and empty `__init__.py` re-export.
   - Mark each: `@pytest.mark.req(["REQ-001"])`.
 
-- [ ] **Task 1.3: TDD `CommonMCPClient` lifecycle tests (4 tests, REQ-001)**
+- [x] **Task 1.3: TDD `CommonMCPClient` lifecycle tests (4 tests, REQ-001)**
 
   - Tests: `test_session_id_handshake_after_first_response`, `test_reconnect_on_410_with_new_session_id`, `test_multiple_calls_reuse_session`, `test_ssrf_guard_rejects_file_scheme`.
   - The SSRF-guard test exercises the existing `_ALLOWED_SCHREFS = frozenset({"http", "https"})` block the umbrella §4.4 cited.
   - Mark each: `@pytest.mark.req(["REQ-001"])`.
 
-- [ ] **Task 1.4: TDD `HealthFeedState` helper tests (5 tests, REQ-002)**
+- [x] **Task 1.4: TDD `HealthFeedState` helper tests (5 tests, REQ-002)**
 
   - Tests: `test_record_success_resets_errors_within_window`, `test_record_success_clears_first_unhealthy_at_on_recovery`, `test_record_error_sets_first_unhealthy_at_on_healthy_to_unhealthy_transition`, `test_record_error_idempotent_on_subsequent_errors` (no double-set), `test_is_healthy_returns_healthy_when_no_errors_and_entities_populated`.
   - These cover the umbrella Phase 1 task 4 helper description; the actual API may need adjustment if `record_success` / `record_error` differ from the description (verify against `mcp_common/health/feed.py` first; if signatures differ, update the tests to match what's there — the goal is to backfill coverage, not enforce a different API).
   - Mark each: `@pytest.mark.req(["REQ-002"])`.
 
-- [ ] **Task 1.5: TDD `aggregate_feed_states` tests (4 tests, REQ-002, REQ-003, REQ-007, REQ-008)**
+- [x] **Task 1.5: TDD `aggregate_feed_states` tests (4 tests, REQ-002, REQ-003, REQ-007, REQ-008)**
 
   - Tests per umbrella Phase 1 task 8:
     - `test_is_healthy_true_when_no_errors` → `@pytest.mark.req(["REQ-002"])`
@@ -160,24 +163,24 @@ If `mcp-common/scripts/audit_requirements.py` (or equivalent) does not exist, no
     - `test_aggregate_picks_worst_status` (failed > degraded > warming_up > healthy) → `@pytest.mark.req(["REQ-003"])`
   - The umbrella listed 4 tests but `aggregate_picks_worst_status` is load-bearing — ship 5 to maintain the canary.
 
-- [ ] **Task 1.6: Write `mcp-common/scripts/smoke_health_feed.py` (offline; REQ-002/007/008)**
+- [x] **Task 1.6: Write `mcp-common/scripts/smoke_health_feed.py` (offline; REQ-002/007/008)**
 
   - Per umbrella Phase 1 task 7 (smoke scripts). Construct a `HealthFeedState` with `last_error_at = now - halflife_seconds - 1`; assert `aggregate_feed_states({...})` returns `healthy`. Construct one with `last_error_at = now`; assert `degraded`. Construct one with `entities_count == 0`, `cycles_total >= 1`, `ingester_running = True`; assert `warming_up` with `reason_codes == ["warming_up_empty_feed"]`.
   - CLI: `python scripts/smoke_health_feed.py [--halflife-seconds=300]`. Exit 0 on success; exit 1 on assertion failure with the failing state printed.
 
-- [ ] **Task 1.7: Write `mcp-common/scripts/smoke_common_mcp_client.py` (online; REQ-001)**
+- [x] **Task 1.7: Write `mcp-common/scripts/smoke_common_mcp_client.py` (online; REQ-001)**
 
   - Per umbrella Phase 1 task 7. CLI shape mirrors `smoke_health_feed.py`:
     `python scripts/smoke_common_mcp_client.py --target URL --tool NAME [--args JSON_STRING] [--timeout-seconds=10]`.
   - Behavior: instantiate `CommonMCPClient(target=URL, timeout=10)`; call `await client.call(name=NAME, arguments=json.loads(ARGS))`; print the result; exit 0 if no exception, exit 1 with the exception class + message on failure.
   - Mark operators: this script requires a running server at `--target URL`; it is **not** offline. The `smoke_health_feed.py` script (Task 1.6) is offline; this one is not. Document the difference in `--help`.
 
-- [ ] **Task 1.8: Add the markers audit (if `audit_requirements.py` missing, just add the markers anyway)**
+- [x] **Task 1.8: Add the markers audit (if `audit_requirements.py` missing, just add the markers anyway)**
 
   - If `mcp-common/scripts/audit_requirements.py` exists, run it locally and confirm the 5 new files have `@pytest.mark.req(["REQ-NNN"])` markers and produce a non-empty REQ-coverage report.
   - If `audit_requirements.py` does NOT exist, this task is a no-op. Mark with a comment in the commit message: "test markers per umbrella §Phase 1 task 7 enumeration; no `audit_requirements.py` exists at time of this commit."
 
-- [ ] **Task 1.9: Update `mcp-common/CHANGELOG.md` `[Unreleased]`**
+- [x] **Task 1.9: Update `mcp-common/CHANGELOG.md` `[Unreleased]`**
 
   - Add an entry naming the test backfill:
     ```
@@ -190,7 +193,7 @@ If `mcp-common/scripts/audit_requirements.py` (or equivalent) does not exist, no
     ```
   - **DO NOT modify `pyproject.toml` version.** Per `feedback-mcp-common-version-bump-is-user.md`, user bumps via `crackerjack run -p minor`.
 
-- [ ] **Task 1.10: Commit**
+- [x] **Task 1.10: Commit**
 
   ```bash
   cd ~/Projects/mcp-common

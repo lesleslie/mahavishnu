@@ -49,14 +49,14 @@ The hard-cut migration was the correct **end state** but the wrong **migration s
 
 - **Hard-delete of legacy systems** — `event_bus.py` was deleted, but `task_notifications.py`, `mcp/protocols/message_bus.py`, and a few `AlertChannel` references remain
 - **`WebSocketEventHandler` class** — replaced with direct integration in `mahavishnu/websocket/integration.py`; both approaches yield the same WebSocket fan-out behavior
-- **`mahavishnu-activity-stream.py` deletion** — pending under `2026-07-11-phase-6-bodai-observability.md` Phase 6.4 (separate plan)
+- **`mahavishnu-activity-stream.py` deletion** — delivered by Phase 6.4 of `docs/plans/.archive/2026-07-11-phase-6-bodai-observability.md` (shipped and archived 2026-12-21)
 - **FailedTask.event_envelope field** — partially applied; some paths use envelope, others use legacy dict shapes (gap being closed incrementally)
 
 ## Migration Path Forward
 
 The wrapper is a stable intermediate state. The eventual end state remains "legacy systems deleted, WebSocket consumes EventBridge directly via the `WebSocketEventHandler` interface." Future work to close the gap:
 
-1. Phase 6.4: delete `mahavishnu-activity-stream.py` (tracked by `2026-07-11-phase-6-bodai-observability.md`)
+1. ~~Phase 6.4: delete `mahavishnu-activity-stream.py`~~ — delivered and archived 2026-12-21
 2. Delete `mahavishnu/core/task_notifications.py` once the only caller (`tasks_handoff.py`) is migrated to use `publish_task_event_raw` exclusively
 3. Migrate `mcp/protocols/message_bus.py` to wrap on `EventBridge.subscribe()` rather than the legacy in-process queue
 4. Add a `WebSocketEventHandler` class to make the swap rule explicit per spec §"WebSocket handler integration"
@@ -70,5 +70,5 @@ The wrapper is a stable intermediate state. The eventual end state remains "lega
 ## Related
 
 - [`docs/specs/2026-09-27-shared-bodai-substrate-design.md`](../specs/2026-09-27-shared-bodai-substrate-design.md) — supersedes the 2026-05-09 unified-event-bus-spec; broader substrate context
-- [`docs/plans/2026-07-11-phase-6-bodai-observability.md`](../plans/2026-07-11-phase-6-bodai-observability.md) — Phase 6.4 cleanup work still pending
+- [`docs/plans/.archive/2026-07-11-phase-6-bodai-observability.md`](../plans/.archive/2026-07-11-phase-6-bodai-observability.md) — shipped and archived 2026-12-21; Phase 6.4 delivered
 - [`docs/specs/2026-09-27-shared-bodai-substrate-design.md`](../specs/2026-09-27-shared-bodai-substrate-design.md) — broader substrate context

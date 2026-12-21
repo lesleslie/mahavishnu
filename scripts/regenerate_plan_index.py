@@ -863,7 +863,6 @@ ECOSYSTEM_ACCEPTANCE_TRACKS: tuple[AcceptanceTrack, ...] = (
         "name": "Golden workflow provenance",
         "owner": "docs/plans/2026-11-01-control-plane-consolidation.md",
         "supporting": (
-            "docs/plans/2026-10-30-task-workflow-backlink.md",
             "docs/plans/2026-11-07-mcp-profile-groups-and-shared-llm-egress.md",
             "docs/plans/2026-11-05-config-that-nobody-reads.md",
             "docs/specs/2026-10-20-bodai-otel-substrate-read-path.md",

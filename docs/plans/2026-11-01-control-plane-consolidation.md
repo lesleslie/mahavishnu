@@ -703,7 +703,7 @@ Requirement ids are **global** across the repository. `REQ-001` through
 `REQ-008` are already claimed by production code for other plans
 (queueing, health, pool routing), and `REQ-201`–`REQ-210` are taken.
 This plan therefore uses a **plan-scoped `REQ-C0n` namespace**, following
-the precedent of `REQ-M01` in `docs/plans/2026-10-27-otel-metrics-service.md`.
+the precedent of `REQ-M01` in `docs/plans/.archive/2026-10-27-otel-metrics-service.md`.
 
 Marker placement — every path listed is a **`.py` file that survives the
 plan**, because a marker in a deleted file is an orphan by construction:

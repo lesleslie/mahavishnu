@@ -13,7 +13,7 @@ resolved_by:
   - "Phases 3, 4, 6, 7, 9, 10 and Phase 1 task 16 verified shipped per drift note 2026-10-17"
 partially_superseded_by:
   - docs/plans/.archive/2026-10-15-mcp-server-fleet-modernization.md  # shipped umbrella; ships Phases 1, 4, 8
-  - docs/plans/2026-09-20-delete-all-legacy-named-code.md  # complete; Phase 4 crackerjack rename/delete
+  - docs/plans/.archive/2026-09-20-delete-all-legacy-named-code.md  # complete; Phase 4 crackerjack rename/delete
   - docs/plans/.archive/2026-09-20-bodai-layout-migration-and-registry-onboarding.md  # shipped; Phase 1.5 wrapper consolidation
   - docs/adr/018-gateway-pattern-evaluation.md  # active; Phase 11 gateway evaluation
 blocks_on:

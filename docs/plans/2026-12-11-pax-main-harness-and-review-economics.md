@@ -12,8 +12,6 @@ related:
   - docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md
   - docs/plans/2026-11-21-merge-review-convergence.md
   - docs/decisions/2026-11-28-pax-and-bodai-memory.md
-  - docs/plans/2026-11-23-execution-index.md
-  - docs/plans/2026-11-30-execution-index-consumable-surface.md
 requirements:
   - id: REQ-PAXADOPT-001
     title: An agent file's frontmatter parses under a reader with no YAML library

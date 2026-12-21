@@ -48,7 +48,7 @@ derived from the checkout instead.
 
 1. **Not** sweeping `mahavishnu`'s own 214 tracked files that carry the same
    prefix. That is the deferred remainder of
-   `docs/plans/2026-10-28-registry-root-relative-paths.md` §11 ("Still
+   `docs/plans/.archive/2026-10-28-registry-root-relative-paths.md` §11 ("Still
    deferred: the other 205 tracked files that carry an operator's home
    path"), tracked separately. This plan is the framework repository's
    half.
@@ -98,7 +98,7 @@ disk — measured, not assumed. It should be deleted rather than relocated.
 **The rest are prose.** A path in a plan's command transcript is incidental
 to what the plan decided; rewriting it costs the record nothing.
 
-**The precedent already scoped this out.** `docs/plans/2026-10-28-registry-root-relative-paths.md`
+**The precedent already scoped this out.** `docs/plans/.archive/2026-10-28-registry-root-relative-paths.md`
 fixed the registry and named its own remainder: "the other 205 tracked files
 that carry an operator's home path ... a separate plan." The registry's
 own fix was root-relative paths plus a declared resolution rule; its
@@ -400,7 +400,7 @@ been silently skipping.
 
 ## References
 
-- `docs/plans/2026-10-28-registry-root-relative-paths.md` — the
+- `docs/plans/.archive/2026-10-28-registry-root-relative-paths.md` — the
   precedent, and the remainder this plan defers.
 - `docs/decisions/wire-up-contract.md` — the policy this plan implements.
 - `docs/plans/TEMPLATE.md` — the plan shape.

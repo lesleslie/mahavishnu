@@ -254,7 +254,7 @@ the rule's intent carried out, the tier's instruction overruled, or the
 classification paid for and not acted on. Reads `~/.config/bifrost/logs.db`
 read-only. `--fail-on-hazard` exits 1 when the session binding overruled a
 tier, so it can be used as a monitor. See
-`docs/plans/2026-11-07-bifrost-complexity-accounting.md`.
+`docs/plans/.archive/2026-11-07-bifrost-complexity-accounting.md`.
 
 Exit codes: `0` pass, `1` fail, `2` precondition unmet, `3` log store missing.
 

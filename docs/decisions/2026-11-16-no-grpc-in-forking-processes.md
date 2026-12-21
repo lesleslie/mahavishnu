@@ -91,7 +91,7 @@ Concretely:
    - metrics → Alloy on `:14318` → prometheus `:12345` → Grafana
 
    This restores the `observability.otlp_metrics_endpoint` field that
-   `docs/plans/2026-10-27-otel-metrics-service.md` removed. That removal
+   `docs/plans/.archive/2026-10-27-otel-metrics-service.md` removed. That removal
    was correct **for the gRPC transport**, where the substrate served
    MetricsService and TraceService on one port. Over HTTP the split is
    forced by the receivers, not by a choice.

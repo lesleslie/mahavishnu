@@ -1,6 +1,6 @@
 # MCP Tools Reference
 
-> **Note**: This document references the legacy standalone MCP server component, which was **decommissioned 2026-09-20** per [the legacy-naming retirement plan](../plans/2026-09-20-delete-all-legacy-named-code.md). Its responsibilities are now handled by Oneiric and by Mahavishnu's own MCP tools. Legacy mentions in this doc are kept for historical context; the runtime references (ports, CLI flags, config blocks) are no longer applicable.
+> **Note**: This document references the legacy standalone MCP server component, which was **decommissioned 2026-09-20** per [the legacy-naming retirement plan](../plans/.archive/2026-09-20-delete-all-legacy-named-code.md). Its responsibilities are now handled by Oneiric and by Mahavishnu's own MCP tools. Legacy mentions in this doc are kept for historical context; the runtime references (ports, CLI flags, config blocks) are no longer applicable.
 
 Quick lookup for all **176 Mahavishnu MCP tools** organized by category. Each entry shows the tool name, one-line description, and source location. For full signatures, parameters, return values, and usage examples, see [`MCP_TOOLS_SPECIFICATION.md`](MCP_TOOLS_SPECIFICATION.md).
 

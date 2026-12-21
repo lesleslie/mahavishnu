@@ -1,9 +1,9 @@
 ---
-status: complete
+status: partial
 role: implementation
 kind: plan
 date: 2026-11-05
-last_reviewed: 2026-12-18
+last_reviewed: 2026-12-21
 superseded_by:
 blocks_on: []
 topic: convergence-control-plane

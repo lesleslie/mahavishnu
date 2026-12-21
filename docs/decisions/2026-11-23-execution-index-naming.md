@@ -39,7 +39,7 @@ from one silently corrupted it.
 
 The initiative is `execution-index`, and its documents are named for it:
 
-- `docs/plans/2026-11-23-execution-index.md`
+- `docs/plans/.archive/2026-11-23-execution-index.md`
 - `docs/specs/2026-11-23-execution-index-design.md`
 - the topic slug `execution-index`, on both
 
@@ -79,7 +79,7 @@ can keep.
 ## Status
 
 Active — decided 2026-11-23, applied 2026-11-28. The rule is carried by
-the plan `docs/plans/2026-11-23-execution-index.md` and its design spec
+the plan `docs/plans/.archive/2026-11-23-execution-index.md` and its design spec
 `docs/specs/2026-11-23-execution-index-design.md`. The repository-name
 half is enforced by the generator
 (`scripts/regenerate_execution_index.py::_canonical_repo_name`) and

@@ -5,7 +5,7 @@ date: 2026-07-26
 last_reviewed: 2026-11-28
 owner: mahavishnu
 role: canonical
-plan: docs/plans/2026-11-21-prune-squash-merged-detection.md
+plan: docs/plans/.archive/2026-11-21-prune-squash-merged-detection.md
 policy: docs/decisions/2026-10-13-worktree-policy.md
 user_docs: docs/worktree/WORKTREE_AUTOREMOVE.md
 ---
@@ -23,8 +23,8 @@ branches are detected as merged by the multi-signal classifier.
 *and* has a live production caller: the merge pipeline's stage 6 invokes it
 (`mahavishnu/core/merge_to_main.py:1524`, inside `_run_cleanup`, which shells
 out to `mahavishnu worktree prune-merged --path <worktree_root> --json`).
-The owning plan (`docs/plans/2026-11-21-prune-squash-merged-detection.md`)
-is `status: complete`. An entry-point that is registered and exercised
+The owning plan (`docs/plans/.archive/2026-11-21-prune-squash-merged-detection.md`)
+is `status: shipped` (archived 2026-12-21). An entry-point that is registered and exercised
 end-to-end by the merge cycle is `wired`, not `built`.
 
 ## Built

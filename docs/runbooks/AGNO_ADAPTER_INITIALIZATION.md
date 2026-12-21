@@ -2,7 +2,7 @@
 
 **Status:** Active. Use when `get_health` reports the Agno adapter as healthy (`adapter: "agno"` present) but with `agents_cached=0, mcp_tools_initialized=false`.
 
-**Plan:** `docs/plans/2026-10-29-agno-llm-provider-chain.md` (provider chain, defaults and fallback) and `docs/plans/2026-10-29-agno-failover-and-gateway-repairs.md` (failover and gateway credential resolution)
+**Plan:** `docs/plans/2026-10-29-agno-llm-provider-chain.md` (provider chain, defaults and fallback) and `docs/plans/.archive/2026-10-29-agno-failover-and-gateway-repairs.md` (failover and gateway credential resolution)
 
 ## 1. Severity
 

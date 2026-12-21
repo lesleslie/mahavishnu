@@ -178,6 +178,14 @@ the same date. The deferred cases:
 - `2026-09-20-delete-all-legacy-named-code.md` (`complete, implementation`,
   9 cross-references) — held pending cross-reference review.
 
+**2026-12-21 triage pass.** Fourteen verified completed plans were marked
+`shipped` and archived, including the deferred `2026-07-11` and `2026-09-20`
+cases. The `2026-07-11` plan was cleared because the Authority Matrix now
+names `docs/specs/2026-10-19-bodai-substrate-otel-v7.md`; the `2026-09-20`
+plan was cleared after its cross-references were updated. The `2026-09-14`
+umbrella remains held because the active child
+`2026-10-12-mcp-common-test-backfill.md` is still `partial`.
+
 ## Cross-references
 
 - **Sibling decisions:**

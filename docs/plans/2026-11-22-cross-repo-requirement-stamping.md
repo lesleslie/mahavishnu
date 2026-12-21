@@ -8,9 +8,7 @@ superseded_by:
 blocks_on: []
 topic: convergence-control-plane
 related_plans:
-  - docs/plans/2026-10-30-task-workflow-backlink.md
   - docs/plans/2026-11-07-mcp-tool-disambiguation.md
-  - docs/plans/2026-11-21-fleet-session-start-status-banners.md
 requirements:
   # REQ-XSTAMP-001 is deliberately NOT declared yet, and this frontmatter is a
   # deliberate SUBSET of §4.5, which lists four requirement ids.

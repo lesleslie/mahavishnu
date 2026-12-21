@@ -243,7 +243,7 @@ preserving a machine-specific path solely to keep dead tooling runnable.
 
 ## References
 
-- `docs/plans/2026-10-28-registry-root-relative-paths.md` — the
+- `docs/plans/.archive/2026-10-28-registry-root-relative-paths.md` — the
   precedent, its resolution chain, and the deferred remainder.
 - `docs/plans/2026-11-23-absolute-path-scrub.md` — the same class in
   fastblocks (public) and splashstand (private).

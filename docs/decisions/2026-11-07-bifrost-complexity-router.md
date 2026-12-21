@@ -245,7 +245,7 @@ transport. It is not a provider setting, not a plugin, and not a
 Because the per-request outcome cannot be read from the tier alone, it is
 measured per request by
 `mahavishnu bifrost complexity-report` (see
-`docs/plans/2026-11-07-bifrost-complexity-accounting.md`). The command
+`docs/plans/.archive/2026-11-07-bifrost-complexity-accounting.md`). The command
 reads the gateway's own request log and separates the three outcomes — the
 rule's intent carried out, the tier's instruction overruled, and the
 classification paid for and not acted on — using the affinity line the

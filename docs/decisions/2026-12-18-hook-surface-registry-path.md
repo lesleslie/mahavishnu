@@ -34,7 +34,7 @@ Both defects were invisible for the same reason: nothing compared what
 the tree claimed against what the tree did.
 
 The plan that owns the repair
-(`docs/plans/2026-11-21-fleet-session-start-status-banners.md`, Phase 4)
+(`docs/plans/.archive/2026-11-21-fleet-session-start-status-banners.md`, Phase 4)
 named `bodai/config/ecosystem.yaml` as the registry's path. **That path
 cannot be used**, and the reason is worth recording rather than
 discovering again.

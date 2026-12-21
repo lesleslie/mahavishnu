@@ -156,7 +156,7 @@ the code lands without changing any tool's behaviour; the flip to
 
 Related:
 
-- `docs/plans/2026-11-30-execution-index-consumable-surface.md` —
+- `docs/plans/.archive/2026-11-30-execution-index-consumable-surface.md` —
   REQ-EXECIDX-014, the credential-verified plan-index gate.
 - `docs/plans/2026-12-05-verified-identity-channel.md` — the bearer-auth
   wiring: REQ-IDENT-001 … REQ-IDENT-005.

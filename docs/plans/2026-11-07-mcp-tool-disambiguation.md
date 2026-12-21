@@ -1,9 +1,9 @@
 ---
-status: complete
+status: partial
 role: implementation
 kind: plan
 date: 2026-11-29
-last_reviewed: 2026-12-18
+last_reviewed: 2026-12-21
 superseded_by:
 topic: mcp-tool-disambiguation
 title: "MCP Tool Disambiguation — unique, self-describing, component-prefixed tool names across the Bodai core fleet"

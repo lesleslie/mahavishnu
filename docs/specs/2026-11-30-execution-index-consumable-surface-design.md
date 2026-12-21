@@ -9,7 +9,7 @@ blocks_on: []
 topic: execution-index
 title: "Execution Index — consumable surface, callable surface, and corpus scope"
 related:
-  - docs/plans/2026-11-23-execution-index.md
+  - docs/plans/.archive/2026-11-23-execution-index.md
   - docs/specs/2026-11-23-execution-index-design.md
   - docs/audit-inventory/2026-11-29-execution-index-audit.md
   - docs/decisions/2026-11-29-execution-index-gate-enforcement.md

@@ -5,7 +5,7 @@ date: 2026-07-11
 last_reviewed: 2026-11-29
 owner: mahavishnu core
 role: superseded
-superseded_by: docs/plans/2026-10-30-task-workflow-backlink.md
+superseded_by: docs/plans/.archive/2026-10-30-task-workflow-backlink.md
 scope: "Superseded — the dispatch_to_pool surface no longer exists. The task-to-workflow dispatch edge replaced it."
 ---
 
@@ -37,7 +37,7 @@ scope: "Superseded — the dispatch_to_pool surface no longer exists. The task-t
   dispatch_to_pool reference"), and only `CHANGELOG.md` history remains.
   The capability was not deferred for a quarter and then built: it was
   **replaced**. The task→workflow dispatch edge is its successor —
-  `docs/plans/2026-10-30-task-workflow-backlink.md` — which reaches the pool
+  `docs/plans/.archive/2026-10-30-task-workflow-backlink.md` — which reaches the pool
   through `dispatch_workflow_async` (`mahavishnu/core/workflow_execution.py:625`)
   and `mcp__mahavishnu__mahavishnu_tasks_handoff_to_workflow`, rather than
   through a direct pool call from a task.
@@ -108,7 +108,7 @@ proposal, retained as history; none of them describes live code.
 
 None — this entry is closed. The `dispatch_to_pool` surface was removed
 rather than deferred, and its successor (the task→workflow dispatch edge,
-`docs/plans/2026-10-30-task-workflow-backlink.md`) is tracked there.
+`docs/plans/.archive/2026-10-30-task-workflow-backlink.md`) is tracked there.
 Reopening this entry would mean re-adding the MCP tool, which the
 2026-11-22 decision explicitly declined.
 

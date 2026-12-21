@@ -831,7 +831,7 @@ plan's:
 |---|---|
 | `test_discover_records_populates_all_14_fields` | the registry consolidation: `plan_id` is now a content hash, not `plan-docs/plans/alpha` |
 | `test_scaffolding_engine.py::test_composite_patterns` | the modified `patterns/composite/pwa-app.yaml` |
-| `test_plan_citations.py::test_no_new_citation_drift` | drift in `docs/plans/2026-11-01-control-plane-consolidation.md` and `docs/plans/2026-11-23-execution-index.md` against a modified `mahavishnu/workers/registry.py` |
+| `test_plan_citations.py::test_no_new_citation_drift` | drift in `docs/plans/2026-11-01-control-plane-consolidation.md` and `docs/plans/.archive/2026-11-23-execution-index.md` against a modified `mahavishnu/workers/registry.py` |
 
 The citation drift was checked against this plan's own file: it is not
 in the violations list. Every one of the three sits in a file that

@@ -494,7 +494,7 @@ long enough to survive.
 ## 10. What is left for the builder
 
 Nothing. Every item this section listed as open is answered by the
-implementation plan, `docs/plans/2026-11-21-fleet-session-start-status-banners.md`,
+implementation plan, `docs/plans/.archive/2026-11-21-fleet-session-start-status-banners.md`,
 which carries an Integration Contract per phase:
 
 - **The `services:` block shape and the call-site wiring** — the plan's §6

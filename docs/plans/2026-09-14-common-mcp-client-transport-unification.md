@@ -3,7 +3,7 @@ status: complete
 role: umbrella
 kind: plan
 date: 2026-09-14
-last_reviewed: 2026-10-17
+last_reviewed: 2026-12-21
 # `superseded_by` is document-level only (see the schema). This umbrella is
 # complete, not superseded — it was Phase 4 alone that was superseded, by
 # docs/plans/.archive/2026-10-09-mcp-health-check-enrichment.md.
@@ -15,7 +15,8 @@ title: "CommonMCPClient Transport Unification Across Bodai (v2)"
 # Verified complete 2026-10-17 (cross-repo audit):
 # - Phase 1a SDK shipped (mcp_common.clients.CommonMCPClient +
 #   HealthFeedState + aggregate_feed_states)
-# - Phase 1b tests split out to docs/plans/2026-10-12-mcp-common-test-backfill.md
+# - Phase 1b tests completed by docs/plans/2026-10-12-mcp-common-test-backfill.md
+#   (verified 2026-12-21; mcp-common main 97bc18a)
 # - Phase 2 deferred (overlaps with 2026-09-26-mcp-launcher-standardization.md)
 # - Phase 3 production migration: only docstring/comment references to
 #   /tools/call remain (3 sites in akosha + session-buddy all describe
@@ -55,19 +56,19 @@ requirements:
 
 # CommonMCPClient Transport Unification Across Bodai (v2)
 
-> **Status Note (2026-10-12)** — Partially split into focused plans:
+> **Status Note (2026-12-21)** — Complete; Phase 1b backfill closed:
 >
 > | Phase | Status | Tracking |
 > |---|---|---|
 > | **Phase 1a** (SDK code: `mcp_common/clients/common_mcp_client.py`, `mcp_common/health/{feed,aggregator}.py`) | ✅ SHIPPED | inline `# Implements: REQ-001…003` markers present (verified in `common_mcp_client.py:15`) |
-> | **Phase 1b** (Phase 1 tests: `mcp-common/tests/unit/clients/test_common_mcp_client.py`, `mcp-common/tests/unit/health/{test_feed,test_aggregator}.py`) | ❌ NOT STARTED | **Split out**: `docs/plans/2026-10-12-mcp-common-test-backfill.md` |
+> | **Phase 1b** (Phase 1 tests: `mcp-common/tests/unit/clients/test_common_mcp_client.py`, `mcp-common/tests/unit/health/{test_feed,test_aggregator}.py`) | ✅ COMPLETE | Completed by `docs/plans/2026-10-12-mcp-common-test-backfill.md` (verified 2026-12-21; 46 tests, smoke scripts, coverage gate, markers and CHANGELOG entry) |
 > | **Phase 2** (per-repo `<COMPONENT>_MCP_URL` default normalization) | ⏸ DEFERRED | Overlaps with `docs/plans/.archive/2026-09-26-mcp-launcher-standardization.md` REQ-007 (`run_with_uvicorn_config` pipeline). Will not be re-tracked here. |
-> | **Phase 3** (84 `/tools/call` production call-site migration + the legacy MCP server's `/mcp/tools/call` mount removal in same commit) | ❓ UNVERIFIED | Needs a fresh `grep -rn '/tools/call' {session-buddy,mahavishnu,legacy-mcp,akosha,crackerjack} --include='*.py'` audit. The legacy MCP server's `mcp/server_core.py` `_register_tools_call_route` deletion needs the same audit. Not split out — Phase 3 either still belongs to this umbrella or graduates into a new migration plan after the audit. |
-> | **Phase 4** (per-repo `/health` aggregator migration to `aggregate_feed_states`) | ↗ SUPERSEDED | Now under `docs/plans/2026-10-09-mcp-health-check-enrichment.md` (shipped 2026-10-09). |
+> | **Phase 3** (84 `/tools/call` production call-site migration + the legacy MCP server's `/mcp/tools/call` mount removal in same commit) | ✅ VERIFIED 2026-10-17 | Only docstring/comment references to `/tools/call` remain (akosha + session-buddy describe what was replaced); the sole test reference is the intentional skipif'd `LiveMcpToolClient` C5 fixture. The legacy mount removal was verified in the 2026-10-17 audit. |
+> | **Phase 4** (per-repo `/health` aggregator migration to `aggregate_feed_states`) | ↗ SUPERSEDED | Now under `docs/plans/.archive/2026-10-09-mcp-health-check-enrichment.md` (shipped 2026-10-09). |
 >
-> The frontmatter's `superseded_by` field carries a single value per the v1.1 schema — the table here is the multi-target record. Phase 1b supersession → `docs/plans/2026-10-12-mcp-common-test-backfill.md`; Phase 4 supersession → `docs/plans/2026-10-09-mcp-health-check-enrichment.md`.
+> The frontmatter's `superseded_by` field carries a single value per the v1.1 schema — the table here is the multi-target record. Phase 1b completion → `docs/plans/2026-10-12-mcp-common-test-backfill.md`; Phase 4 supersession → `docs/plans/.archive/2026-10-09-mcp-health-check-enrichment.md`.
 >
-> Revised verdict: ~50% of mcp-common surface work landed (code without tests, canary in the inline REQ markers); Phases 3 + 4 decoupled from this umbrella.
+> Revised verdict: all in-scope phases are complete or accounted for — Phase 1a/1b shipped, Phase 3 verified, Phase 2 deferred to its overlapping plan, and Phase 4 superseded. This umbrella is complete.
 
 # CommonMCPClient Transport Unification Across Bodai (v2)
 

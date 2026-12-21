@@ -12,7 +12,7 @@ title: Task → Workflow Back-Link Contract (design)
 # Task → Workflow Back-Link Contract (design)
 
 **Date:** 2026-10-30
-**Status:** Implemented — `docs/plans/2026-10-30-task-workflow-backlink.md` is `complete` (verified 2026-12-18)
+**Status:** Implemented — `docs/plans/.archive/2026-10-30-task-workflow-backlink.md` is `shipped` (verified 2026-12-18; archived 2026-12-21)
 **Repos:** `session-buddy` (field owner), `mahavishnu` (dispatch edge)
 **Supersedes:** the never-implemented `UpdateTaskRequest(metadata__workflow_id=...)` channel in
 `docs/specs/.archive/2026-09-29-task-system-design.md` (line 164) and the

@@ -23,8 +23,9 @@ def test_acceptance_section_derives_owner_and_supporting_statuses() -> None:
         "docs/plans/2026-11-01-control-plane-consolidation.md": _entry(
             "docs/plans/2026-11-01-control-plane-consolidation.md", "partial"
         ),
-        "docs/plans/2026-10-30-task-workflow-backlink.md": _entry(
-            "docs/plans/2026-10-30-task-workflow-backlink.md", "partial"
+        "docs/plans/2026-11-07-mcp-profile-groups-and-shared-llm-egress.md": _entry(
+            "docs/plans/2026-11-07-mcp-profile-groups-and-shared-llm-egress.md",
+            "active",
         ),
         "docs/plans/2026-11-07-mcp-tool-disambiguation.md": _entry(
             "docs/plans/2026-11-07-mcp-tool-disambiguation.md", "partial"
@@ -43,7 +44,7 @@ def test_acceptance_section_derives_owner_and_supporting_statuses() -> None:
     assert "## Ecosystem Acceptance Status" in rendered
     assert "Golden workflow provenance" in rendered
     assert "`partial`" in rendered
-    assert "2026-10-30-task-workflow-backlink.md" in rendered
+    assert "2026-11-07-mcp-profile-groups-and-shared-llm-egress.md" in rendered
     assert "../../docs/specs/2026-10-20-bodai-otel-substrate-read-path.md" in rendered
     assert "(missing)" in rendered
     assert "Required evidence" in rendered

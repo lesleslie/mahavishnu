@@ -45,7 +45,7 @@ found nothing" from "the detector was never wired".
 It now has a queryable source. The change-point tick loop records
 `mahavishnu.observability.changepoint_evaluations_total` on every
 tick, and the OTLP metrics service (Phase 1–3 of
-`docs/plans/2026-10-27-otel-metrics-service.md`) carries it to the
+`docs/plans/.archive/2026-10-27-otel-metrics-service.md`) carries it to the
 substrate, where it is re-exposed as
 `mahavishnu_observability_changepoint_evaluations_total` on
 `:8682/metrics` and scraped by Prometheus.

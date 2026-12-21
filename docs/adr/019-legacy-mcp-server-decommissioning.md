@@ -158,7 +158,7 @@ across the two scopes.
 - `docs/plans/.archive/2026-10-15-mcp-server-fleet-modernization.md` —
   active umbrella plan that ships Phases 1, 4, 8 of the original
   decomposition.
-- `docs/plans/2026-09-20-delete-all-legacy-named-code.md` —
+- `docs/plans/.archive/2026-09-20-delete-all-legacy-named-code.md` —
   partially shipped plan for the crackerjack rename/delete work.
 - `docs/plans/.archive/2026-09-20-bodai-layout-migration-and-registry-onboarding.md`
   — partially shipped plan for the Phase 1.5 wrapper consolidation.
