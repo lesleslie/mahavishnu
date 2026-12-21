@@ -108,7 +108,8 @@ What the lift does **not** change:
   green baseline first so the breaking embedding work is not confounded
   by unrelated failures. The operator has accepted that confounding.
 - `docs/plans/2026-11-20-fleet-memory-retrieval-quality.md` still
-  `blocks_on` the spine and starts when the spine does.
+  `blocks_on` the spine and starts when the spine does. *(Pre-activation
+  state; see the 2026-12-21 update below.)*
 
 ## Consequences
 
@@ -125,6 +126,12 @@ What the lift does **not** change:
   itself as running in parallel with the spine. That internal tension is
   recorded in the spine's sibling and is worth resolving separately; it
   does not lift this deferral.
+
+**2026-12-21 update.** The operator activated
+`docs/plans/2026-11-20-fleet-memory-retrieval-quality.md` on 2026-12-21 and
+approved Phase 1 parallel sequencing. Its frontmatter `blocks_on` is now
+empty; the historical deferral record above still explains the 2026-11-29
+lift that preceded this activation.
 
 ## References
 

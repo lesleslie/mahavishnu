@@ -341,7 +341,7 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 | [`docs/plans/2026-12-20-pax-constellation-layout.md`](2026-12-20-pax-constellation-layout.md) | 2026-12-20 | `active` | `implementation` |  |  | `constellation-tui` | Pax Constellation Layout Implementation |
 | [`docs/plans/2026-12-19-fresh-session-handoff.md`](2026-12-19-fresh-session-handoff.md) | 2026-12-19 | `active` | `canonical` |  | `operator_required` | `fresh-session-handoff` | Fresh-session prompt — two follow-ups from the 2026-12-19 session |
 | [`docs/plans/2026-12-18-worktree-cohort-consolidation.md`](2026-12-18-worktree-cohort-consolidation.md) | 2026-12-18 | `active` | `canonical` |  |  | `worktree-cohort-consolidation` | Consolidate the co-located worktree cohort, and fix the gate's false positives |
-| [`docs/plans/2026-12-14-host-integration-consolidation.md`](2026-12-14-host-integration-consolidation.md) | 2026-12-14 | `draft` | `implementation` |  | held (execution_hold) | `host-integration-consolidation` | One Host Integration Per Surface, Hosted In mcp-common |
+| [`docs/plans/2026-12-14-host-integration-consolidation.md`](2026-12-14-host-integration-consolidation.md) | 2026-12-14 | `active` | `implementation` |  | `authorized` | `host-integration-consolidation` | One Host Integration Per Surface, Hosted In mcp-common |
 | [`docs/plans/2026-12-14-workflow-stage-on-demand-pilot.md`](2026-12-14-workflow-stage-on-demand-pilot.md) | 2026-12-14 | `active` | `implementation` |  |  | `control-plane-consolidation` | Run one workflow stage on demand — pilot |
 | [`docs/plans/2026-12-11-pax-main-harness-and-review-economics.md`](2026-12-11-pax-main-harness-and-review-economics.md) | 2026-12-11 | `active` | `implementation` |  |  | `pax-adoption` | Pax as the main harness, and the review economics that pay for it |
 | [`docs/plans/2026-12-06-pydantic-ai-component-adoption.md`](2026-12-06-pydantic-ai-component-adoption.md) | 2026-12-06 | `active` | `implementation` |  |  | `pydantic-ai-adoption` | Pydantic AI in the components: typed extraction, the legacy provider deletion, and the Oneiric seams adoption needs |
@@ -363,7 +363,7 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 | [`docs/plans/2026-11-22-pytest-otel-integration.md`](2026-11-22-pytest-otel-integration.md) | 2026-11-22 | `active` | `implementation` |  |  | `pytest-observability` | Pytest runs emit OpenTelemetry spans into the Bodai substrate |
 | [`docs/plans/2026-11-22-worker-capability-phase4-closure.md`](2026-11-22-worker-capability-phase4-closure.md) | 2026-11-22 | `active` | `implementation` |  |  | `routing-composition` | Capability Phase 4 closure |
 | [`docs/plans/2026-11-21-merge-review-convergence.md`](2026-11-21-merge-review-convergence.md) | 2026-11-21 | `partial` | `canonical` |  |  | `merge-review` | Merge Review Convergence — stop paying for reviews the code does not need |
-| [`docs/plans/2026-11-20-fleet-memory-retrieval-quality.md`](2026-11-20-fleet-memory-retrieval-quality.md) | 2026-11-20 | `draft` | `implementation` |  |  | `fleet-memory-retrieval` | Fleet Memory Retrieval Quality — make the memory layer measurable, then make it good |
+| [`docs/plans/2026-11-20-fleet-memory-retrieval-quality.md`](2026-11-20-fleet-memory-retrieval-quality.md) | 2026-11-20 | `active` | `implementation` |  | `authorized` | `fleet-memory-retrieval` | Fleet Memory Retrieval Quality — make the memory layer measurable, then make it good |
 | [`docs/plans/2026-11-19-fleet-standardisation.md`](2026-11-19-fleet-standardisation.md) | 2026-11-19 | `active` | `implementation` |  |  | `fleet-standardisation` | Fleet Standardisation — getting Akosha, Mahavishnu, Session-Buddy, Oneiric, Crackerjack and mcp-common working as intended |
 | [`docs/plans/2026-11-07-archived-requirements-registry.md`](2026-11-07-archived-requirements-registry.md) | 2026-11-07 | `active` | `canonical` | `reference` |  | `archived-requirements-registry` | Archived requirements registry — declarations carried forward from retired plans |
 | [`docs/plans/2026-11-07-mcp-profile-groups-and-shared-llm-egress.md`](2026-11-07-mcp-profile-groups-and-shared-llm-egress.md) | 2026-11-07 | `active` | `implementation` |  |  | `mcp-profile-groups` | MCP profile groups + shared LLM egress — replacing MCP aggregation |
@@ -611,9 +611,9 @@ Counts of entries per (lifecycle, role) cell across all 10 stores. Useful as a s
 | Role \\ Lifecycle | draft | active | partial | shipped | complete | Total |
 |---|---|---|---|---|---|---|
 | `canonical` | 5 | 90 | 5 | 2 | 26 | **128** |
-| `implementation` | 4 | 20 | 4 | 3 | 11 | **42** |
+| `implementation` | 2 | 22 | 4 | 3 | 11 | **42** |
 | `umbrella` | · | · | · | · | · | **0** |
 | `historical` | · | · | · | · | 34 | **34** |
 | `superseded` | · | · | 1 | · | 32 | **33** |
 
-| **Total** | **9** | **110** | **10** | **5** | **103** | **237** |
+| **Total** | **7** | **112** | **10** | **5** | **103** | **237** |

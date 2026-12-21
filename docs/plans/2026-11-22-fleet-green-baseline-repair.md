@@ -2098,7 +2098,8 @@ Both environments used CPython 3.14.11 and pytest 9.2.0. Raw evidence is in
 `mahavishnu-unit.log`,
 `session-buddy.log` (collection attempt), and `session-buddy-full.log`. The
 Fleet Green Baseline Repair plan remains active; Fleet Memory Retrieval
-Quality remains blocked by it and Fleet Standardisation.
+Quality was activated on 2026-12-21 with Phase 1 allowed to run in parallel
+with Fleet Standardisation (Plan M remains the explicit Phase 2 gate).
 
 ### All-group development setup and focused Mahavishnu recheck
 

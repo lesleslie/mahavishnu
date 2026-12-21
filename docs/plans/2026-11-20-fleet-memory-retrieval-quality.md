@@ -1,46 +1,58 @@
 ---
-status: draft
+status: active
 role: implementation
 kind: plan
 date: 2026-11-20
 last_reviewed: 2026-12-21
 topic: fleet-memory-retrieval
 plan_kind: implementation
-blocks_on:
+blocks_on: []
+authorization: authorized
+related_plans:
+  - docs/adr/020-bodai-ecosystem-memory-architecture.md
   - docs/plans/2026-11-19-fleet-standardisation.md
   - docs/plans/2026-11-22-fleet-green-baseline-repair.md
-related_plans:
-  - mahavishnu/docs/adr/020-bodai-ecosystem-memory-architecture.md
-  - mahavishnu/docs/plans/2026-11-19-fleet-standardisation.md
+  - docs/plans/2026-11-07-mcp-tool-disambiguation.md
+  - docs/plans/2026-11-29-contract-requirement-linkage.md
   - docs/decisions/2026-11-22-fleet-plan-execution-deferral.md
-cross_repo_plans:
+  - docs/decisions/2026-12-11-pax-main-harness-adoption.md
+  - docs/decisions/2026-11-28-pax-and-bodai-memory.md
+  - docs/decisions/2026-12-19-pydantic-ai-pax-only-focus.md
   - akosha/docs/plans/2026-11-17-unified-pgvector-warm-tier.md
   - session-buddy/docs/plans/2026-11-06-conversation-transcript-ingestion.md
   - session-buddy/docs/plans/2026-11-06-fleet-embedding-width-768.md
 requirements:
   - id: REQ-FLEETMEM-001
     title: "Fleet recall benchmark harness with a committed baseline"
+    implementation_repo: mahavishnu
   - id: REQ-FLEETMEM-002
     title: "Rank fusion over lexical and vector channels in the semantic owner"
+    implementation_repo: akosha
   - id: REQ-FLEETMEM-003
     title: "Per-category relevance half-life in ranking, not retention"
+    implementation_repo: akosha, oneiric, mcp-common
   - id: REQ-FLEETMEM-004
     title: "MCP tool behaviour annotations across the fleet"
+    implementation_repo: mcp-common
   - id: REQ-FLEETMEM-005
     title: "Pax harness capture coverage"
+    implementation_repo: session-buddy
   - id: REQ-FLEETMEM-006
     title: "Reversible preview on memory projection writes"
+    implementation_repo: akosha, session-buddy
 ---
 
 # Fleet Memory Retrieval Quality — make the memory layer measurable, then make it good
 
-**Date:** 2026-11-20 · **Status:** draft · **Role:** implementation · **Owner:** unassigned
+**Date:** 2026-11-20 · **Status:** active · **Role:** implementation · **Owner:** mahavishnu core
 
-> **2026-12-21 — REQ-FLEETMEM-005 re-scoped to Pax.** `docs/decisions/2026-12-19-pydantic-ai-pax-only-focus.md`
-> narrows forward work to Pydantic AI and Pax. Phase 5 and
-> **REQ-FLEETMEM-005** are re-scoped from Codex CLI and Cursor capture to
-> **Pax harness capture coverage**; the plan stays `draft` while its two
-> `blocks_on` plans are pending.
+> **2026-12-21 — activated; Phase 1 sequencing approved.** The operator
+> activated this plan on 2026-12-21 and lifted the two plan-level gates for
+> Phase 1 (the recall benchmark harness). Phase 1 may run in parallel with
+> the fleet spine; Phase 2 remains gated on Plan M's unified pgvector warm
+> tier, and Phases 3–5 retain their stated dependencies. The 2026-12-19
+> Pax-only focus re-scopes Phase 5 and REQ-FLEETMEM-005 to Pax harness
+> capture.
 
 **Purpose:** the fleet spine (`2026-11-19-fleet-standardisation.md`) fixes
 what the fleet *stores* — one embedding model at one width, a corpus that
@@ -65,24 +77,21 @@ repositories on 2026-11-20, not inferred.
 
 | Existing artefact | Status | What it owns | How this plan differs |
 |---|---|---|---|
-| `mahavishnu/docs/plans/2026-11-19-fleet-standardisation.md` | draft | Embedding model/width/chain, corpus path repair, Session-Buddy → Akosha push repair, unified warm tier, health-feed truthfulness | **This plan starts after it** (`blocks_on`) and touches none of it. No embedding, no transport, no corpus-parser work appears here. The spine makes the vectors real; this plan makes them retrievable and proves it. |
+| `docs/plans/2026-11-19-fleet-standardisation.md` | active | Embedding model/width/chain, corpus path repair, Session-Buddy → Akosha push repair, unified warm tier, health-feed truthfulness, Akosha retrieval fusion/rerank | **This plan runs in parallel with the spine's Phase 1** (the spine also sequences Akosha retrieval fusion/rerank, so Phase 2 must reconcile with that work). No embedding, no transport, no corpus-parser work appears here. The spine makes the vectors real; this plan makes them retrievable and proves it. |
 | `akosha/docs/plans/2026-11-17-unified-pgvector-warm-tier.md` (Plan M) | draft | Akosha's share of the spine: unified pgvector warm tier, HNSW, tier migration | Plan M builds the **substrate** (one pgvector table, indexed, searchable). This plan builds the **consumers** on top of it — fusion, decay, and the benchmark that scores it. Phase 2 lands *inside* the tier Plan M creates. |
 | `session-buddy/docs/plans/2026-11-06-conversation-transcript-ingestion.md` | draft | Conversation corpus ingestion; **already specifies Reciprocal Rank Fusion** for `search_conversations` (DuckDB FTS + vector → RRF), `embedding_status='pending'` + background filler, four delete scopes, retention sweeper, health surface | **Real overlap, deliberately not duplicated.** This plan does **not** re-specify Session-Buddy's RRF — that plan owns it. This plan supplies the *fleet benchmark* that scores it, and the Akosha-side fusion that the transcript plan does not cover. Phase 1's harness treats the Session-Buddy plan's RRF as an existing candidate implementation to be measured. |
-| `session-buddy/docs/plans/2026-11-06-fleet-embedding-width-768.md` | draft (width superseded → 1536) | Embedding migration mechanics | Not touched. |
-| `mahavishnu/docs/adr/020-bodai-ecosystem-memory-architecture.md` | active, canonical | The ownership model: who owns which kind of truth, the promotion path, federated retrieval, correction/deletion | **This plan is subordinate to it.** It implements ADR 020 §6/§7 for retrieval. It changes no ownership assignment and introduces no cross-component write path that ADR 020 §2 (typed overlap) does not already permit. |
+| `session-buddy/docs/plans/2026-11-06-fleet-embedding-width-768.md` | draft (fleet width settled at 1024) | Embedding migration mechanics | Not touched. |
+| `docs/adr/020-bodai-ecosystem-memory-architecture.md` | active, canonical | The ownership model: who owns which kind of truth, the promotion path, federated retrieval, correction/deletion | **This plan is subordinate to it.** It implements ADR 020 §6/§7 for retrieval. It changes no ownership assignment and introduces no cross-component write path that ADR 020 §2 (typed overlap) does not already permit. |
 
-### 0.1 Already-built capability this plan reuses rather than reinvents
+### 0.1 Existing capability and what is not yet built
 
-Two corrections to a naive reading of the gap:
-
-- **Mahavishnu already implements rank fusion.**
-  `mahavishnu/core/vector_search.py:_hybrid_search` computes vector
-  similarity (`1 - (e.embedding <=> $1::vector)`) and FTS rank
-  (`ts_rank(...)`) and merges them with reciprocal rank fusion — and it is
-  **wired**, exposed as `mahavishnu_hybrid_search`
-  (`mahavishnu/mcp/tools/search_tools.py:284`). Phase 2 is therefore a
-  **port**, not an invention, and it should carry the same function shape
-  rather than a new one.
+- **Mahavishnu has a wired weighted two-channel search, not RRF.**
+  `mahavishnu/core/search/hybrid_search.py` combines semantic and lexical
+  scores with a weighted sum and is exposed as `mahavishnu_hybrid_search`
+  (`mahavishnu/mcp/tools/search_tools.py:403`). It is a useful two-channel
+  reference, but Akosha should implement RRF (`ts_rank_cd` + cosine, `k=60`)
+  from Kit's published formula in Phase 2 rather than porting a weighted
+  score.
 - **Session-Buddy already has an exponential-decay primitive.**
   `session_buddy/memory/causal.py` decays causal-chain strength with a
   half-life of `3600·ln2 ≈ 5197 s` (≈ 86.6 min). What does not exist
@@ -95,43 +104,45 @@ Two corrections to a naive reading of the gap:
 
 | Capability | mahavishnu | session-buddy | akosha | crackerjack | oneiric | mcp-common |
 |---|---|---|---|---|---|---|
-| Rank fusion (RRF) in code | **1** (`core/vector_search.py`) | 0 | **0** | 0 | 0 | 0 |
+| Rank fusion (RRF) in code | weighted two-channel only (`core/search/hybrid_search.py`) | 0 | **0** | 0 | 0 | 0 |
 | Per-category half-life | 0 | 0 (causal-only) | 0 | 0 | 0 | 0 |
 | MCP behaviour annotations | **0** | 0 | 0 | 0 | 0 | 0 |
-| Pax capture hooks | 0 | 0 | 0 | 0 | 0 | 0 |
+| Pax capture hooks | present (`.pax/hooks` → `bodai_hook_bridge`) | 0 | 0 | 0 | 0 | 0 |
 | `dry_run` on the memory projection path | 0 | 0 | 0 | 0 | 0 | 0 |
 
 The fleet's harness is Pax (`docs/decisions/2026-12-11-pax-main-harness-adoption.md`,
 `docs/decisions/2026-12-19-pydantic-ai-pax-only-focus.md`). Session-Buddy's
 hook set covers `SessionStart`, `SessionEnd`, `PreCompact`, `Stop` and
-`PostToolUse` for **Claude Code only**; Pax exposes its own hooks
-(`.pax/hooks/hooks.json`: `session_start`, `session_end`, `user_prompt_submit`,
-`after_tool`, plus plugin lifecycle hooks), and none of them publishes to the
-`bodai.hooks.*` capture path.
+`PostToolUse` for **Claude Code only**. Pax's `.pax/hooks/hooks.json` wires
+`session_start`, `session_end`, `user_prompt_submit` and `after_tool`, and
+the hook scripts call `mahavishnu.bodai_hook_bridge.handle(..., harness="pax")`,
+which publishes to `bodai.hooks.*`. The remaining gap is Session-Buddy's
+transcript/store-reference capture and harness tagging for projection
+payloads.
 
 ______________________________________________________________________
 
 ## 1. Outcome
 
-**A published, reproducible recall number exists for every memory surface in
-the fleet, and it moves.** A harness runs a fixed public dataset against the
+**A published, reproducible recall number exists for the priority memory
+surfaces in the fleet (Akosha cross-system and Session-Buddy conversations),
+and it moves.** A harness runs a fixed public dataset against the
 live MCP surfaces, commits per-question results, and reports R@5 and R@10 for
 each. The baseline is committed on day one. A change that improves recall is
-visible as a diff against that baseline; a change that regresses it fails CI.
+visible as a diff against that baseline; a change that regresses it fails the repo-local recall gate.
 
 The user-observable change: "is our memory actually working?" acquires an
 answer that anyone can reproduce with one command, instead of an assertion.
 
-**Success signal:** `benchmarks/recall/RESULTS.md` exists with a committed
+**Success signal:** `mahavishnu/benchmarks/recall/RESULTS.md` exists with a committed
 baseline for at least the Akosha cross-system surface and the Session-Buddy
-conversation surface, and the harness runs in CI against a floor.
+conversation surface, and the harness runs as a repo-local gate against a floor.
 
 ## 2. Goals
 
-1. **Measure recall.** A harness, a dataset, a committed baseline, a CI floor.
+1. **Measure recall.** A harness, a dataset, a committed baseline, a repo-local floor.
 2. **Fuse the retrieval channels** in the component that owns semantic
-   intelligence (Akosha), porting mahavishnu's existing RRF rather than
-   writing a second one.
+   intelligence (Akosha), implementing RRF from Kit's published formula.
 3. **Rank with time.** A per-category relevance half-life so that a
    two-year-old decision does not outrank today's context.
 4. **Make tool schemas self-describing** so an agent can pick a read-only
@@ -148,8 +159,8 @@ conversation surface, and the harness runs in CI against a floor.
 - **No change to ownership assignments.** ADR 020's table is authoritative
   and untouched.
 - **No embedding, transport, or corpus-parser work.** That is the spine's.
-- **No per-component vector search rewrite.** Mahavishnu's fusion works and
-  is wired; this plan ports its shape, not its code, into Akosha.
+- **No per-component vector search rewrite.** Mahavishnu's weighted two-channel
+  search stays as-is; this plan specifies Akosha's RRF over its warm-tier table.
 - **No relevance decay that deletes.** Half-life affects *ranking only*.
   Retention and deletion remain the owner's decision under ADR 020 §8.
 - **No adoption of MemPalace, Basic Memory, or MemoryPlugin.** A comparison
@@ -177,11 +188,13 @@ pipeline can be fully green and return the wrong rows.
 `akosha/storage/pgvector_warm_store.py:67`) and filter on it — a pure
 vector channel. The lexical channel exists only in mahavishnu.
 
-**F-3 — Mahavishnu's fusion is the reference implementation, and it works.**
-`mahavishnu/core/vector_search.py:463` documents "Hybrid search combining
-vector + FTS with reciprocal rank fusion"; it is reachable as
-`mahavishnu_hybrid_search` (`mahavishnu/mcp/tools/search_tools.py:284`).
-It is the shape to port, and the proof that this fleet can build it once.
+**F-3 — Mahavishnu has a wired weighted two-channel search, not RRF.**
+`mahavishnu/core/search/hybrid_search.py` combines semantic and lexical
+scores as a weighted sum, exposed as `mahavishnu_hybrid_search`
+(`mahavishnu/mcp/tools/search_tools.py:403`). Akosha still needs RRF
+(`ts_rank_cd` + cosine, `k=60`) in Phase 2; the spine also sequences Akosha
+retrieval fusion/rerank, so the two plans must coordinate rather than
+duplicate.
 
 **F-4 — Decay exists, but only for causal chains, and at one hour.**
 `session_buddy/memory/causal.py:25` documents `time_decay = exp(-Δseconds / 3600)`, half-life ≈ 5197 s. There is no category-scoped
@@ -191,14 +204,18 @@ decay anywhere in the fleet — no `half_life` symbol outside that one module.
 `rg -i "readOnlyHint|destructiveHint|idempotentHint|openWorldHint|ToolAnnotations"`
 → **0 hits in all six repositories.** The fleet exposes 178 (mahavishnu),
 227 (session-buddy) and 39 (akosha) tools with no machine-readable statement
-of which are safe to call speculatively and which mutate. The fleet's
-`discover_tools` meta-tool compensates with an extra round trip.
+of which are safe to call speculatively and which mutate. The exact live
+count varies with the active profile; the fleet exposes tools across its
+MCP roots with no machine-readable statement of which are safe to call
+speculatively and which mutate, and its `discover_tools` meta-tool
+compensates with an extra round trip.
 
-**F-6 — Capture covers one harness.** Session-Buddy's hook set is
+**F-6 — Capture coverage is uneven.** Session-Buddy's hook set is
 `SessionStart`/`SessionEnd`/`PreCompact`/`Stop`/`PostToolUse`, wired for
-**Claude Code only**. The fleet's harness is Pax, and no Pax hook publishes
-to `bodai.hooks.*`. (Originally this finding named Codex CLI and Cursor; the
-2026-12-19 Pax-only focus re-scopes Phase 5 to Pax.)
+**Claude Code only**. Pax already has `.pax/hooks/hooks.json` and
+`mahavishnu.bodai_hook_bridge` publishing `bodai.hooks.*`; the remaining gap
+is Session-Buddy's transcript/store-reference capture and harness identity
+in projection payloads (re-scoped to Pax by the 2026-12-19 focus decision).
 
 **F-7 — Memory projection writes have no preview.** `dry_run` appears 35
 times in mahavishnu and 33 in crackerjack, all in CLI and migration scripts.
@@ -232,7 +249,7 @@ ______________________________________________________________________
 |---|---|---|---|
 | `REQ-FLEETMEM-001` | Fleet recall benchmark harness with a committed baseline | Phase 1 | mahavishnu |
 | `REQ-FLEETMEM-002` | Rank fusion over lexical and vector channels in the semantic owner | Phase 2 | akosha |
-| `REQ-FLEETMEM-003` | Per-category relevance half-life in ranking, not retention | Phase 3 | akosha, kit |
+| `REQ-FLEETMEM-003` | Per-category relevance half-life in ranking, not retention | Phase 3 | akosha, oneiric, mcp-common |
 | `REQ-FLEETMEM-004` | MCP tool behaviour annotations across the fleet | Phase 4 | mcp-common |
 | `REQ-FLEETMEM-005` | Pax harness capture coverage | Phase 5 | session-buddy |
 | `REQ-FLEETMEM-006` | Reversible preview on memory projection writes | Phase 2 | akosha, session-buddy |
@@ -252,11 +269,9 @@ ______________________________________________________________________
 
 **Why first:** retrofitting a benchmark after changing the retriever is how a
 team ends up claiming a win it cannot prove. This phase needs no embeddings
-and no corpus repair, so its harness can be prepared in parallel with the
-spine. That is not authorization to begin the blocked plan's live work:
-retain both declared plan-level gates until the operator confirms whether
-the Green Baseline gate is independent and approves phase-specific
-sequencing. Phase 2 still needs the unified pgvector tier.
+and no corpus repair, so it may run in parallel with the spine; the operator
+approved that sequencing on 2026-12-21. Phase 2 remains gated on Plan M's
+unified pgvector warm tier.
 
 **Tasks:**
 
@@ -272,30 +287,27 @@ sequencing. Phase 2 still needs the unified pgvector tier.
 - [ ] Record, per question: the query, the returned ids, the rank of the
   expected id (or a not-found marker), and the surface that answered.
   Commit the per-question files, not only the aggregates.
-- [ ] Write `benchmarks/recall/RESULTS.md` with the baseline table
+- [ ] Write `mahavishnu/benchmarks/recall/RESULTS.md` with the baseline table
   (surface × dataset × R@k) and the exact reproduction command.
-- [ ] Add a CI job with a **floor** per surface. The floor is set at the
-  measured baseline; it is not aspirational.
-- [ ] Capture the **pre-spine** baseline first if the corpus is still
-  severed — that number is the control. After the spine lands, re-run and
-  publish the delta.
+- [ ] Add a repo-local recall gate with a **floor** per surface (for example a pytest check wired into Crackerjack; this repo has no GitHub Actions). The floor is set at the measured baseline; it is not aspirational.
+- [ ] Capture the **pre-spine** baseline first if the corpus is still severed — that number is the control. If the spine has already landed, record that the pre-spine control is unavailable. After the spine lands, re-run and publish the delta.
 
 **Exit criteria:** `RESULTS.md` exists with a committed baseline; the
 harness runs end to end; a deliberately broken surface **fails** the floor.
 
 #### Integration Contract
 
-- **Triggered from:** `python -m benchmarks.recall.run --dataset all --publish`
-  (CI job `.github/workflows/recall-benchmark.yml`, and manually). Entry
+- **Triggered from:** `python -m mahavishnu.benchmarks.recall.run --dataset all --publish`
+  (the repo-local recall gate, and manually). Entry
   point `mahavishnu/benchmarks/recall/run.py:main`.
 - **Returns to / updates:** `mahavishnu/benchmarks/recall/results/<dataset>/<surface>/<run_id>.jsonl`
   and `mahavishnu/benchmarks/recall/RESULTS.md`. The baseline file is the
   only artefact that changes a gate; the per-question files are evidence.
-- **Demonstrable by:** `python -m benchmarks.recall.run --dataset longmemeval --surface akosha_search_all_systems --limit 50`
+- **Demonstrable by:** `python -m mahavishnu.benchmarks.recall.run --dataset longmemeval --surface akosha_search_all_systems --limit 50`
   prints a per-question table and a recall figure; and
-  `pytest mahavishnu/tests/benchmarks/test_recall_floor.py` fails when a
+  `pytest tests/benchmarks/test_recall_floor.py` fails when a
   surface's result set is emptied.
-- **Rollback signal:** the CI job fails on `recall_floor_violated`, or the
+- **Rollback signal:** the repo-local recall gate fails on `recall_floor_violated`, or the
   runner exits non-zero on `dataset_fetch_failed` — a harness that cannot
   fetch its dataset must fail loudly, never skip.
 - **Observability added:** structured log lines `recall.run.started`,
@@ -303,6 +315,7 @@ harness runs end to end; a deliberately broken surface **fails** the floor.
   `mahavishnu.recall.at_k{surface,dataset,k}`; a `recall_benchmark` health
   feed entry on mahavishnu's `/health` reporting the last run's timestamp
   and floor.
+- **Fulfils**: `REQ-FLEETMEM-001`.
 
 ______________________________________________________________________
 
@@ -331,7 +344,7 @@ FTS on the same table is a prerequisite for the lexical channel.
   return. Encode it as a test, not a comment.
 - [ ] Expose the fusion mode on `akosha_search_all_systems` and
   `akosha_query_knowledge_graph` — as an explicit `mode` parameter
-  (`vector` / `lexical` / `hybrid`), not a default flip. A silent
+  (`vector` default / `lexical` / `hybrid`), not a default flip. A silent
   default change alters every caller's results.
 
 **Tasks — previewable writes:**
@@ -352,7 +365,8 @@ FTS on the same table is a prerequisite for the lexical channel.
 **Exit criteria:** `akosha_search_all_systems` with `mode="hybrid"` returns
 rows neither channel returns alone, verified by the Phase 1 harness; a
 `dry_run=true` write returns a non-empty preview and the store's row count
-is unchanged.
+is unchanged on both Akosha and Session-Buddy; a near-duplicate produces a
+reversible draft; and a regression test pins the default `mode="vector"`.
 
 #### Integration Contract
 
@@ -360,16 +374,17 @@ is unchanged.
   `mode="hybrid"`, and on `akosha_store_memory` with `dry_run=true`.
   Entry points `akosha/akosha/mcp/tools/akosha_tools.py` and
   `akosha/akosha/mcp/tools/session_buddy_tools.py`.
-- **Returns to / updates:** the unified pgvector warm table's
-  `search_vector` column (populated for the lexical channel) and the
-  `memories` rows the vector channel reads. A `dry_run` write updates
-  **nothing**.
+- **Returns to / updates:** the unified warm-tier table created by Plan M
+  (its `search_vector` column and the vector rows the vector channel reads;
+  confirm the exact table/column names at Phase 2 start). A `dry_run` write
+  updates **nothing**.
 - **Demonstrable by:** `pytest akosha/tests/test_hybrid_fusion.py -k "rrf_merge or no_channel_gates"` — the second test asserts that a query
   matching only the lexical channel still returns rows, and vice versa;
-  and `pytest akosha/tests/test_store_memory_dry_run.py` asserting the
-  preview is non-empty and the row count is unchanged.
-- **Rollback signal:** `akosha.fusion.fallback_to_single_channel` is
-  logged when one channel errors and the tool degrades to the other —
+  `pytest akosha/tests/test_store_memory_dry_run.py` asserting the preview
+  is non-empty and the row count is unchanged; and Session-Buddy's
+  `dry_run`/reversible-draft tests pass against the push path.
+- **Rollback signal:** `akosha.fusion.channel_errors{channel}` is
+  incremented when one channel errors and the tool degrades to the other —
   the same silent-degradation class the spine calls out. If that counter
   is non-zero over a run window, fusion is broken and the mode should
   revert to `vector`.
@@ -378,6 +393,7 @@ is unchanged.
   `akosha.fusion.channel_errors{channel}`; a
   `memory_projection_preview` metric on `dry_run` calls; a `dry_run` result
   carrying `preview_rows` and `would_write_rows`.
+- **Fulfils**: `REQ-FLEETMEM-002`, `REQ-FLEETMEM-006`.
 
 ______________________________________________________________________
 
@@ -394,7 +410,9 @@ tweak silently destroy operator history.
 **Tasks:**
 
 - [ ] Define the category → half-life table in one place, per ADR 020 §1
-  (Oneiric owns shared configuration; Akosha and Kit consume it):
+  (Oneiric owns shared configuration; Akosha and Kit consume it). Name and
+  land the shared configuration path in Oneiric in this phase and record
+  the path in the Phase 3 design commit:
   | Category | Half-life | Rationale |
   |---|---|---|
   | sessions | 5 days | a transcript's value decays within a week |
@@ -411,31 +429,36 @@ tweak silently destroy operator history.
   is indistinguishable from a bug.
 - [ ] Add a `decay_policy` field to the memory-projection payload profile
   (`mcp_common/contracts.py`, `memory-projection/1.0.0`) so the policy
-  travels with the record rather than being re-derived per consumer.
+  travels with the record rather than being re-derived per consumer. If that
+  profile is still unbuilt at Phase 3 start (see `2026-11-01-control-plane-consolidation`),
+  carry this field into its first creation rather than editing an absent contract.
 
 **Exit criteria:** the Phase 1 harness shows no regression on queries whose
 answers are recent, and a measurable improvement on queries whose answers
-are aged; every returned row carries its half-life id and factor.
+are aged; every returned row carries its half-life id and factor; Akosha
+and Kit each pass a decay test (or record the Kit-side dependency in its
+own repo).
 
 #### Integration Contract
 
 - **Triggered from:** every retrieval path that returns scored rows —
-  `akosha_search_all_systems`, `akosha_query_knowledge_graph`,
-  `session_buddy_quick_search` — and Kit's `recall`. Entry points are the
-  retrieval functions themselves, so the factor is applied in one place.
+  `akosha_search_all_systems`, `akosha_query_knowledge_graph`, and Kit's
+  `recall`. Entry points are the retrieval functions themselves, so the
+  factor is applied in one place.
 - **Returns to / updates:** the scored result rows (`decay_factor`,
   `decay_policy_id`) and the shared half-life configuration consumed by
   Akosha and Kit.
 - **Demonstrable by:** `pytest akosha/tests/test_relevance_decay.py -k "half_life_halves_score and order_is_decay_after_fusion"`, asserting that
   an item exactly one half-life old scores `0.5×` its fresh equivalent, and
   that the fusion-then-decay ordering is asserted rather than incidental.
-- **Rollback signal:** `akosha.decay.factor_applied` counter diverges from
+- **Rollback signal:** `akosha.decay.applied{category}` counter diverges from
   the query count — the factor was skipped on some path. Divergence means
   ranking is inconsistent across paths, which is worse than no decay.
 - **Observability added:** per-category counters
   `akosha.decay.applied{category}`; the `decay_factor` and
   `decay_policy_id` fields on every result row; a `recall_decay` health
   feed entry reporting the active policy table version.
+- **Fulfils**: `REQ-FLEETMEM-003`.
 
 ______________________________________________________________________
 
@@ -443,9 +466,9 @@ ______________________________________________________________________
 
 **Goal:** let an agent pick a tool correctly without probing it.
 
-**Why mcp-common owns this:** the fleet registers 178 + 227 + 39 tools
-through a shared FastMCP base. One change in the registration helper
-annotates every tool in every component. Six changes would drift.
+**Why mcp-common owns this:** the fleet registers its MCP tools through a
+shared FastMCP base. One change in the registration helper annotates every
+tool in every component; six changes would drift.
 
 **Tasks:**
 
@@ -462,8 +485,9 @@ annotates every tool in every component. Six changes would drift.
   unannotated tool must be assumed to mutate.
 - [ ] Add a checker that fails when a tool is served without annotations,
   so a new tool cannot ship unannotated. Wire it into
-  `scripts/check_mcp_tool_surface.py`, which already audits the served
-  surface against a snapshot.
+  `scripts/check_mcp_tool_surface.py` (extend `ToolRecord`, fixture capture
+  and the fixture schema to carry `annotations`), which already audits the
+  served surface against a snapshot.
 - [ ] Cross-check against the fleet's own dead-config record
   (`mahavishnu/docs/plans/2026-11-05-config-that-nobody-reads.md`,
   REQ-DEAD-001/002/003): an annotation nobody reads is worse than none.
@@ -481,7 +505,7 @@ annotation.
   mcp-common's FastMCP registration wrapper used by all servers.
 - **Returns to / updates:** the served `tools/list` schema for every MCP
   server in the fleet. Nothing else mutates.
-- **Demonstrable by:** `python scripts/check_mcp_tool_surface.py` reports
+- **Demonstrable by:** `python scripts/check_mcp_tool_surface.py --fixture tests/fixtures/mcp_surface/tools_list.json` reports
   zero unannotated tools across the fleet's servers, and
   `pytest mcp-common/tests/test_tool_annotations.py -k "defaults_fail_toward_caution"`
   asserts an unannotated default is `destructive=True`.
@@ -491,34 +515,35 @@ annotation.
 - **Observability added:** a `tool_annotations` health feed entry per server
   reporting annotated-count / total-count; a `mcp_common.tool.annotation_missing`
   counter.
+- **Fulfils**: `REQ-FLEETMEM-004`.
 
 ______________________________________________________________________
 
 ### Phase 5: Pax harness capture
 
-**Goal:** capture the sessions the fleet is actually run in.
+**Goal:** finish capture coverage for the harness the fleet actually runs.
 
-**Depends on:** the spine's corpus repair. The transport already exists
-(`bodai.hooks.*` on Redis carrying `transcript_path` and `session_id`);
-this phase adds the **producer** for Pax, the harness the fleet runs.
+**Depends on:** the spine's corpus repair. Pax hooks already publish through
+`mahavishnu.bodai_hook_bridge` (`harness="pax"`) to `bodai.hooks.*` via
+`.pax/hooks/hooks.json`; the remaining gap is Session-Buddy's capture-side
+transcript/store reference and harness tagging for projection payloads.
 
 **Tasks:**
 
-- [ ] Add a Pax hook set mirroring Session-Buddy's existing capture events
-  (`session_start`, `session_end`, compaction/turn hooks) into
-  `session_buddy/hooks/pax/` and register it in the repository's Pax hook
-  configuration. Resolve Pax's transcript or session-store location from the
-  hook payload or Pax's configured session store, not a hardcoded path.
+- [ ] Reuse the existing `.pax/hooks/hooks.json` and `.pax/hooks/*.py` event
+  path and `mahavishnu.bodai_hook_bridge.handle(..., harness="pax")`; do not
+  add a second publisher.
+- [ ] Add Session-Buddy's Pax capture hook set under `session_buddy/hooks/pax/`
+  for `session_start`, `session_end`, compaction/turn events, resolving Pax's
+  transcript or session-store location from the hook payload or configured
+  store rather than a hardcoded path.
 - [ ] If Pax keeps the transcript in its session database rather than a
   JSONL file, capture the session id and the store reference needed to read
   it; do not assume Claude Code JSONL.
-- [ ] Publish to the same `bodai.hooks.*` channels the spine's decoder
-  already consumes, so **no new transport is created**.
-- [ ] Keep the capture contract narrow: the hook writes the transcript or
-  store reference, `session_id` and the harness identity (`pax`). It does
-  **not** parse or store content — that is the spine's corpus path, and
-  Session-Buddy remains the capture owner under ADR 020 §1.
-- [ ] Record harness identity in the projection payload so a recall can be
+- [ ] Publish through the same `bodai.hooks.*` channels the spine's decoder
+  consumes, keeping the contract narrow: transcript/store reference,
+  `session_id` and harness identity (`pax`); no parsing or content storage.
+- [ ] Record harness identity in the projection payload so recall can be
   filtered by origin. A Pax session and a Claude Code session are different
   evidence.
 
@@ -528,12 +553,12 @@ query whose answer exists only in a Pax session.
 
 #### Integration Contract
 
-- **Triggered from:** the Pax hook entry points, invoked by the host harness.
-  Entry points `session_buddy/hooks/pax/` and the publisher that writes to
-  `bodai.hooks.*`.
-- **Returns to / updates:** the `bodai:events` Redis stream (the channel the
-  spine's decoder reads) and, downstream, `conversations_v2` via the
-  spine's corpus path. This phase writes to the stream only.
+- **Triggered from:** `.pax/hooks/hooks.json` events through
+  `mahavishnu.bodai_hook_bridge.handle(..., harness="pax")`, plus the
+  Session-Buddy capture hooks under `session_buddy/hooks/pax/`.
+- **Returns to / updates:** the `bodai:events` Redis stream through
+  `bodai.hooks.*`, and downstream `conversations_v2` via the spine's corpus
+  path. This phase writes to the stream only.
 - **Demonstrable by:** run one Pax session, then
   `pytest session-buddy/tests/integration/test_capture_harness.py -k "pax"`
   asserting the event arrives with the transcript or store reference,
@@ -546,6 +571,7 @@ query whose answer exists only in a Pax session.
   `session_buddy.capture.publish_failures{harness}`; a `capture_coverage`
   health feed entry listing the harnesses with hooks wired and the last
   event time per harness.
+- **Fulfils**: `REQ-FLEETMEM-005`.
 
 ______________________________________________________________________
 
@@ -558,12 +584,12 @@ ______________________________________________________________________
 - `mahavishnu/benchmarks/recall/surfaces.py` *(new)* — MCP surface adapters
 - `mahavishnu/benchmarks/recall/run.py` *(new)* — runner, per-question records, aggregates
 - `mahavishnu/benchmarks/recall/RESULTS.md` *(new)* — committed baseline
-- `mahavishnu/tests/benchmarks/test_recall_floor.py` *(new)*
-- `mahavishnu/scripts/check_mcp_tool_surface.py` — extend to assert annotations
+- `tests/benchmarks/test_recall_floor.py` *(new)*
+- `scripts/check_mcp_tool_surface.py` — extend to assert annotations
 
 **akosha**
 
-- `akosha/akosha/processing/fusion.py` *(new)* — RRF merge, ported in shape from `mahavishnu/core/vector_search.py`
+- `akosha/akosha/processing/fusion.py` *(new)* — RRF merge implementing the published RRF formula
 - `akosha/akosha/processing/decay.py` *(new)* — half-life policy application
 - `akosha/akosha/storage/pgvector_warm_store.py` — populate and query `search_vector` (lexical channel)
 - `akosha/akosha/mcp/tools/akosha_tools.py` — `mode` parameter on the search tools
@@ -579,6 +605,10 @@ ______________________________________________________________________
 - `session_buddy/storage/akosha_sync.py` — `dry_run` on the push path
 - `session-buddy/tests/integration/test_capture_harness.py` *(new)*
 
+**oneiric**
+
+- shared half-life configuration module (owner; exact path named in the Phase 3 design commit)
+
 **mcp-common**
 
 - `mcp_common/` registration helper — apply the four `ToolAnnotations` with caution-first defaults
@@ -593,14 +623,15 @@ ______________________________________________________________________
 
 | Check | Expected | Evidence |
 |---|---|---|
-| `python -m benchmarks.recall.run --dataset all --publish` | Baseline table for every surface, per-question files committed | `benchmarks/recall/RESULTS.md` |
-| `pytest mahavishnu/tests/benchmarks/test_recall_floor.py` | Pass at baseline; **fail** when a surface's results are emptied | test output |
+| `python -m mahavishnu.benchmarks.recall.run --dataset all --publish` | Baseline table for every surface, per-question files committed | `mahavishnu/benchmarks/recall/RESULTS.md` |
+| `pytest tests/benchmarks/test_recall_floor.py` | Pass at baseline; **fail** when a surface's results are emptied | test output |
 | `pytest akosha/tests/test_hybrid_fusion.py` | Fusion merges both channels; neither gates the other | test output |
 | `pytest akosha/tests/test_relevance_decay.py` | One half-life old ⇒ `0.5×`; ordering fusion→decay asserted | test output |
 | `pytest akosha/tests/test_store_memory_dry_run.py` | Preview non-empty; row count unchanged | test output |
-| `python scripts/check_mcp_tool_surface.py` | Zero unannotated tools across the fleet | script output |
+| `python scripts/check_mcp_tool_surface.py --fixture tests/fixtures/mcp_surface/tools_list.json` | Zero unannotated tools across the fixture fleet | script output |
 | `pytest mcp-common/tests/test_tool_annotations.py` | Unannotated default is `destructive=True` | test output |
 | `pytest session-buddy/tests/integration/test_capture_harness.py` | A Pax session reaches `bodai.hooks.*` with `harness: pax` set | test output |
+| `pytest session-buddy/tests/unit/test_akosha_sync_dry_run.py` | Session-Buddy `dry_run` previews without mutating | test output |
 | `akosha_search_all_systems(mode="hybrid")` | Returns rows neither single channel returns | Phase 1 harness delta |
 | Recall floor after the spine lands | Delta vs the pre-spine control published | `RESULTS.md` revision history |
 
@@ -609,8 +640,8 @@ ______________________________________________________________________
 | Risk | Likelihood | Mitigation |
 |---|---|---|
 | The benchmark's dataset fetch fails and the job silently skips | Medium | The runner exits non-zero on `dataset_fetch_failed`. A harness that cannot fetch must fail, never skip. |
-| The floor is set above the measured baseline, making CI permanently red | Medium | The floor is set *from* the measured baseline, in the same commit that publishes it. No aspirational floors. |
-| Phase 2 lands before Plan M's unified pgvector tier exists | Medium | Phase 2 is `blocks_on` Plan M. Fusion needs one indexed table with both channels; a split table cannot fuse. |
+| The floor is set above the measured baseline, making the repo-local gate permanently red | Medium | The floor is set *from* the measured baseline, in the same commit that publishes it. No aspirational floors. |
+| Phase 2 lands before Plan M's unified pgvector tier exists | Medium | Phase 2 is gated in prose on Plan M; fusion needs one indexed table with both channels, so a split table cannot fuse. |
 | Fusion silently degrades to one channel and nobody notices | Medium | `akosha.fusion.channel_errors` counter plus a Phase 1 harness check that hybrid results differ from single-channel results. |
 | The `mode` parameter's default changes and alters every caller's results | Low | The default stays `vector`; the change is explicit and opt-in. The Phase 1 harness catches unintended shifts. |
 | Half-life decay is read as a retention policy and something deletes records | Medium | The requirement is titled "in ranking, not retention"; decay writes no deletion. A test asserts no record is removed by a decay pass. |
@@ -626,9 +657,9 @@ ______________________________________________________________________
 **This plan is done when a recall number exists, is committed, and moves for
 a reason.** Concretely:
 
-1. `benchmarks/recall/RESULTS.md` exists with a committed baseline for the
+1. `mahavishnu/benchmarks/recall/RESULTS.md` exists with a committed baseline for the
    Akosha cross-system surface and the Session-Buddy conversation surface,
-   and `pytest mahavishnu/tests/benchmarks/test_recall_floor.py` runs in CI.
+   and `pytest tests/benchmarks/test_recall_floor.py` runs as a repo-local gate.
 2. Akosha's `mode="hybrid"` returns rows neither channel returns alone, and
    the Phase 1 harness shows a non-negative delta against the baseline.
 3. Every tool the fleet serves carries the four behaviour annotations, and
@@ -638,10 +669,9 @@ a reason.** Concretely:
    the spine's corpus repair has a measured effect on recall.
 
 **Scope pressure — what to cut, in order:** the MemBench slice (Phase 1) →
-the Pax hook set (Phase 5) → the edge-promotion threshold
-(cosine 0.55) → the `openWorldHint` annotation (the other three carry the
-safety value). **What must never be cut:** the benchmark and its committed
-baseline (Phase 1), and the caution-first annotation defaults (Phase 4).
+the Session-Buddy capture hooks (Phase 5). **What must never be cut:** the
+benchmark and its committed baseline (Phase 1), the four annotation fields
+(Phase 4), and the caution-first annotation defaults (Phase 4).
 A retriever whose quality cannot be measured is a retriever that cannot be
 improved, and an annotation scheme that defaults to optimistic is a
 correctness bug with extra steps.
@@ -650,13 +680,13 @@ ______________________________________________________________________
 
 ## References
 
-- `mahavishnu/docs/adr/020-bodai-ecosystem-memory-architecture.md` — ownership model, promotion path, federated retrieval (§6), system observability (§7), correction and deletion (§8). **Authoritative.**
-- `mahavishnu/docs/plans/2026-11-19-fleet-standardisation.md` — the fleet spine this plan follows.
+- `docs/adr/020-bodai-ecosystem-memory-architecture.md` — ownership model, promotion path, federated retrieval (§6), system observability (§7), correction and deletion (§8). **Authoritative.**
+- `docs/plans/2026-11-19-fleet-standardisation.md` — the fleet spine this plan follows and coordinates with.
 - `akosha/docs/plans/2026-11-17-unified-pgvector-warm-tier.md` — the substrate Phase 2 lands on.
 - `session-buddy/docs/plans/2026-11-06-conversation-transcript-ingestion.md` — owns Session-Buddy's RRF; Phase 1 scores it.
 - `session-buddy/docs/plans/2026-11-06-fleet-embedding-width-768.md` — embedding mechanics (width superseded).
-- `mahavishnu/docs/plans/2026-11-05-config-that-nobody-reads.md` — REQ-DEAD-001/002/003; the reason Phase 4 asserts reachability, not just presence.
-- `mahavishnu/core/vector_search.py` — the reference fusion implementation Phase 2 ports.
+- `docs/plans/2026-11-05-config-that-nobody-reads.md` — REQ-DEAD-001/002/003; the reason Phase 4 asserts reachability, not just presence.
+- `mahavishnu/core/search/hybrid_search.py` — the weighted two-channel search reference.
 - `session_buddy/memory/causal.py` — the existing decay primitive Phase 3 builds on.
 - `docs/decisions/wire-up-contract.md` — the policy the Integration Contract blocks implement.
 - `docs/plans/TEMPLATE.md` — the template this plan follows.
