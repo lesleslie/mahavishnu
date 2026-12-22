@@ -1,9 +1,10 @@
-"""iTerm2 integration: state-reactive tab chrome, HUD variables, and /peek panes.
+"""iTerm2 integration: action-reactive tab dot, HUD variables, and /peek panes.
 
-Tab colour, badge and user variables are written with iTerm2 escape sequences,
-so they need no helper process. The helper (``iterm2/helper.py``) registers the
-optional Pax status-bar component and serves ``/peek`` pane requests over a
-Unix socket.
+Tab status dot, badge and user variables are written with iTerm2 escape
+sequences, so they need no helper process. The native animated tab outline
+comes from Pax's built-in ``terminal_status`` plugin (OSC 9;4). The helper
+(``iterm2/helper.py``) registers the optional Pax status-bar component and
+serves ``/peek`` pane requests over a Unix socket.
 """
 
 from __future__ import annotations
@@ -56,14 +57,46 @@ if TYPE_CHECKING:
 
     from pydantic_ai import RunContext
 
-STATE_COLORS = {
-    "working": "4C8DFF",
-    "approval": "FFB020",
-    "question": "FFC857",
-    "done": "38D39F",
-    "error": "FF4D4D",
-    "idle": "default",
+STATE_DOT_COLORS = {
+    "working": "FF9500",
+    "approval": "5F87FF",
+    "question": "5F87FF",
+    "done": "00D75F",
+    "error": "FF3B30",
+    "idle": "00D75F",
 }
+"""Dot colours matching iTerm2's built-in program-status palette."""
+TOOL_COLORS = {
+    "run_code": "2A55FF",
+    "shell": "A06BFF",
+    "read_file": "6B93FF",
+    "list_files": "6B93FF",
+    "grep": "6B93FF",
+    "search_conversation_history": "6B93FF",
+    "read_pax_docs": "6B93FF",
+    "search_pax_docs": "6B93FF",
+    "load_capability": "6B93FF",
+    "write_file": "38D39F",
+    "edit_file": "38D39F",
+    "write_plan": "FFC857",
+    "update_task_status": "FFC857",
+    "update_task_statuses": "FFC857",
+    "delegate_task": "FF9500",
+    "schedule_timer": "4CC9F0",
+}
+TOOL_COLOR_FAMILIES = (
+    (("shell", "bash", "command", "run_code"), "A06BFF"),
+    (
+        ("read", "list", "grep", "search", "find", "glob", "docs", "capability"),
+        "6B93FF",
+    ),
+    (("write", "edit", "create", "delete", "rename", "replace"), "38D39F"),
+    (("plan", "task", "todo"), "FFC857"),
+    (("delegate", "agent", "subagent", "fork"), "FF9500"),
+    (("web", "fetch", "http", "browser"), "4CC9F0"),
+    (("schedule", "timer"), "4CC9F0"),
+)
+DEFAULT_TOOL_COLOR = "6B93FF"
 STATE_BADGES = {
     "working": "pax working",
     "approval": "pax approval",
@@ -90,7 +123,7 @@ class Iterm2Settings(BaseModel):
     """Settings for the iTerm2 integration plugin."""
 
     model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
-    tab_color: bool = True
+    dot_color: bool = True
     badge: bool = True
     attention: bool = True
     hud: bool = True
@@ -138,6 +171,23 @@ def _set_badge(text: str) -> str:
 
 def _request_attention() -> str:
     return _iterm_sequence("RequestAttention=once")
+
+
+def _set_tab_indicator(color: str) -> str:
+    """Set iTerm2's OSC 21337 tab-status dot; an empty string clears it."""
+    value = f"#{color}" if color else ""
+    return f"\x1b]21337;indicator={value}\x1b\\"
+
+
+def _tool_color(tool_name: str) -> str:
+    """Colour for a tool's tab-status dot, matching Penny's tool palette."""
+    if tool_name in TOOL_COLORS:
+        return TOOL_COLORS[tool_name]
+    lowered = tool_name.lower()
+    for keywords, color in TOOL_COLOR_FAMILIES:
+        if any(keyword in lowered for keyword in keywords):
+            return color
+    return DEFAULT_TOOL_COLOR
 
 
 def _git_branch(directory: Path) -> str:
@@ -224,6 +274,36 @@ class _PlanTracker(AbstractCapability[None]):
             self.plugin._set_plan_items(items)
 
 
+@dataclass
+class _ToolTracker(AbstractCapability[None]):
+    """Track the active tool so the tab-status dot follows the action."""
+
+    plugin: Iterm2
+
+    async def before_tool_execute(
+        self,
+        ctx: RunContext[None],
+        *,
+        call: Any,
+        tool_def: Any,
+        args: Any,
+    ) -> Any:
+        self.plugin._set_active_tool(getattr(call, "tool_name", "") or "")
+        return args
+
+    async def after_tool_execute(
+        self,
+        ctx: RunContext[None],
+        *,
+        call: Any,
+        tool_def: Any,
+        args: Any,
+        result: Any,
+    ) -> Any:
+        self.plugin._clear_active_tool(getattr(call, "tool_name", "") or "")
+        return result
+
+
 class Iterm2(Plugin[Iterm2Settings]):
     """Tab chrome and status-bar state for iTerm2, plus a `/peek` pane."""
 
@@ -240,12 +320,18 @@ class Iterm2(Plugin[Iterm2Settings]):
         self._dir = host.directory.name or "/"
         self._model = ""
         self._last_state: str | None = None
+        self._last_dot_color: str | None = None
+        self._active_tools: list[str] = []
         self._last_vars: dict[str, str] = {}
         self._helper_task: asyncio.Task[None] | None = None
         self._iterm = _terminal_is_iterm2() and terminal_writable(host.console)
 
     def get_capabilities(self) -> Sequence[AgentCapability[None]]:
-        return (RunWaitsCapability(self._waits), _PlanTracker(self))
+        return (
+            RunWaitsCapability(self._waits),
+            _PlanTracker(self),
+            _ToolTracker(self),
+        )
 
     def get_commands(self) -> Sequence[Command]:
         return (
@@ -277,7 +363,11 @@ class Iterm2(Plugin[Iterm2Settings]):
         if self._turns and self._turn_started is None:
             self._turn_started = time.time()
         self._last_state = None
+        self._last_dot_color = None
+        self._active_tools.clear()
         self._last_vars.clear()
+        if self._iterm:
+            self._send([_set_colors("tab", "default")])
         self._report()
         if self._iterm:
             self._helper_task = asyncio.create_task(self._ensure_helper())
@@ -316,6 +406,7 @@ class Iterm2(Plugin[Iterm2Settings]):
         if not self._turns:
             self._last_outcome = event.outcome
             self._turn_started = None
+            self._active_tools.clear()
         self._report()
 
     async def on_command_end(self, event: CommandEnd) -> None:
@@ -342,6 +433,30 @@ class Iterm2(Plugin[Iterm2Settings]):
         if self._last_outcome == "completed":
             return "done"
         return "idle"
+
+    def _current_tool(self) -> str | None:
+        return self._active_tools[-1] if self._active_tools else None
+
+    def _dot_color(self, state: str) -> str:
+        tool = self._current_tool()
+        if state == "working" and tool is not None:
+            return _tool_color(tool)
+        return STATE_DOT_COLORS.get(state, STATE_DOT_COLORS["idle"])
+
+    def _set_active_tool(self, tool_name: str) -> None:
+        if not tool_name:
+            return
+        self._active_tools.append(tool_name)
+        self._report()
+
+    def _clear_active_tool(self, tool_name: str) -> None:
+        if self._active_tools:
+            if self._active_tools[-1] == tool_name:
+                self._active_tools.pop()
+            else:
+                with suppress(ValueError):
+                    self._active_tools.remove(tool_name)
+        self._report()
 
     def _plan_text(self) -> str:
         active = [
@@ -384,12 +499,15 @@ class Iterm2(Plugin[Iterm2Settings]):
         sequences: list[str] = []
         changed = state != self._last_state
         if changed:
-            if self.settings.tab_color:
-                sequences.append(_set_colors("tab", STATE_COLORS.get(state, "default")))
             if self.settings.badge:
                 sequences.append(_set_badge(STATE_BADGES.get(state, "")))
             if self.settings.attention and state in {"approval", "question"}:
                 sequences.append(_request_attention())
+        if self.settings.dot_color:
+            dot_color = self._dot_color(state)
+            if changed or dot_color != self._last_dot_color:
+                sequences.append(_set_tab_indicator(dot_color))
+                self._last_dot_color = dot_color
         desired = self._desired_vars(state)
         if self.settings.hud:
             for key, value in desired.items():
@@ -404,9 +522,9 @@ class Iterm2(Plugin[Iterm2Settings]):
     def _clear(self) -> None:
         if not self._iterm:
             return
-        sequences: list[str] = []
-        if self.settings.tab_color:
-            sequences.append(_set_colors("tab", "default"))
+        sequences: list[str] = [_set_colors("tab", "default")]
+        if self.settings.dot_color:
+            sequences.append(_set_tab_indicator(""))
         if self.settings.badge:
             sequences.append(_set_badge(""))
         if self.settings.hud:
@@ -414,6 +532,8 @@ class Iterm2(Plugin[Iterm2Settings]):
                 sequences.append(_set_user_var(key, ""))
         self._send(sequences)
         self._last_state = None
+        self._last_dot_color = None
+        self._active_tools.clear()
         self._last_vars.clear()
 
     def _set_plan_items(self, items: Sequence[PlanItem]) -> None:

@@ -151,12 +151,14 @@ the dog, and `PENNY_CAT_SEED` repeats the walks.
   (session/turn lifecycle, `before_tool`/`after_tool` hooks).
 - **minimax.py** — registers `minimax:` models via `MINIMAX_API_KEY` (or the
   `/keys` entry) and `MINIMAX_BASE_URL`.
-- **iterm2.py** — when running inside iTerm2, colours the tab by Pax state
-  (blue working, amber approval, yellow question, green done, red error),
-  updates the badge and `user.pax_*` variables, and bounces the Dock once when
-  approval or input is needed. It also adds `/peek [plan|diff [--stat] [path]| file <path>|image <path>|close]`, which opens a floating pane (falling back
-  to a split) running `less -R` or `imgcat` on a generated temp file.
-  Its settings (`tab_color`, `badge`, `attention`, `hud`) default to true.
+- **iterm2.py** — when running inside iTerm2, uses the native animated tab
+  outline from `terminal_status` (OSC 9;4), colours the tab-status dot by the
+  active tool/action, updates the badge and `user.pax_*` variables, and
+  bounces the Dock once when approval or input is needed. It also adds
+  `/peek [plan|diff [--stat] [path]| file <path>|image <path>|close]`, which
+  opens a floating pane (falling back to a split) running `less -R` or
+  `imgcat` on a generated temp file.
+  Its settings (`dot_color`, `badge`, `attention`, `hud`) default to true.
 - **kit_inbox.py** — while the session is idle, asks Kit
   (`/federation/state?deliver_carry=1&self_session=<kit session>&scope=all`) for
   this session's queued direct messages, consumes them, and calls `host.wake()`
@@ -185,7 +187,7 @@ sh ~/.config/pydantic-ai-pax/iterm2/setup.sh
 The plugin falls back to `uv run --no-project --with iterm2 python helper.py`
 when that venv is absent. To show the HUD, enable the status bar in iTerm2 once:
 Settings → Profiles → Session → turn on **Status bar enabled** → **Configure
-Status Bar** → drag the **Pax** component into Active Components. Tab colour,
+Status Bar** → drag the **Pax** component into Active Components. Tab dot,
 badge, notifications and `/peek` work without that step.
 
 ## Knobs
