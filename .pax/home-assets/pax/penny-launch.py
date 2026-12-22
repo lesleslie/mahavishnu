@@ -973,10 +973,13 @@ def _pets_questions(prompt: Any) -> bool:
 
 
 def _pets_idle(prompt: Any) -> bool:
-    """Whether the editor waits for input: no turn running, no draft, no menu holding the keys."""
+    """Whether the prompt waits for keyboard input: no draft, no editing, no menu holding the keys.
+
+    A running turn does not end idle: the pets play while the working spinner spins as long as
+    nobody is typing.
+    """
     return (
-        not prompt.interrupts.active
-        and not prompt.buffer.text
+        not prompt.buffer.text
         and getattr(prompt, "_editing", None) is None
         and getattr(prompt, "_suspended", 0) == 0
         and not _pets_questions(prompt)
@@ -984,10 +987,9 @@ def _pets_idle(prompt: Any) -> bool:
 
 
 def _pets_typing(prompt: Any) -> bool:
-    """Whether the user is entering text into an otherwise available prompt."""
+    """Whether the user is entering text into an otherwise available prompt (a running turn included)."""
     return (
         bool(prompt.buffer.text)
-        and not prompt.interrupts.active
         and getattr(prompt, "_editing", None) is None
         and getattr(prompt, "_suspended", 0) == 0
     )
@@ -1536,8 +1538,7 @@ def _pets_overlay(
     if state is None or not _pets_on_screen(state):
         return row
     if (
-        prompt.interrupts.active
-        or getattr(prompt, "_suspended", 0)
+        getattr(prompt, "_suspended", 0)
         or getattr(prompt, "_editing", None) is not None
     ):
         return row

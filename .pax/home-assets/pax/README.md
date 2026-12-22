@@ -63,8 +63,9 @@ those changes must live here.
 
 ### Prompt pets
 
-While no turn runs and the draft is empty, one idle scene plays on the prompt
-row every 20–75 s on the editor's own tick:
+While the draft is empty and nobody is typing — even while a turn runs and the
+working spinner is going — one idle scene plays on the prompt row every 20–75 s
+on the editor's own tick:
 
 - **Cat (55%)** — a cat (`🐈`) enters from either end, wanders a cell at a time
   with occasional pauses and turns, and leaves at either edge. A dog (`🐕`)
@@ -88,9 +89,9 @@ out, while a dog left of the cat keeps chasing its fleeing cat; the yarn cat bat
 its ball ahead and chases it out (a lone yarn ball rolls off by itself); the cow
 bolts; and the thief grabs the mushroom and runs (a mushroom whose thief has not
 arrived yet pops back down). All stay a blank cell or more ahead of the
-incoming text and exit right. Scenes stay hidden while a question owns the keys,
-the editor is suspended, or a turn is running. Emoji keep their font-drawn facing
-(all face left); direction is shown by movement.
+incoming text and exit right. Scenes stay hidden only while a question owns
+the keys or the editor is suspended. Emoji keep their font-drawn facing (all face
+left); direction is shown by movement.
 
 `PENNY_CAT=0` disables the pets, `PENNY_DOG=0` keeps the cat and never spawns
 the dog, and `PENNY_CAT_SEED` repeats the walks.
