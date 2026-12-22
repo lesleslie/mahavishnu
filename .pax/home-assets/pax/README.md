@@ -51,7 +51,7 @@ those changes must live here.
 | `ui.rendering.tool_output` | `_patch_tool_output` | Tool-name accents (`TOOL_ACCENTS`); live markdown-block headers with a pulsing dot that settles green/red; violet shell headers; green `exit 0` result rows |
 | `ui.rendering.explored_group` | `_patch_explored_group` | Green `● Explored …` line with a pulsing dot that settles on the group's outcome |
 | `ui.rendering.rendering` | `_patch_markdown_style` | Orange markdown borders/bullets/numbers, green prompt marker; wraps `StreamRenderer._render_result` to settle tool-call dots by outcome, and `StreamRenderer._render_with_plugins` so plugin-drawn tool headers (from `run_summary.py`) render as live dot blocks |
-| `ui.prompt.live_prompt` | `_patch_live_prompt` | Working spinner coloured by activity, white prompt rules; wraps `tick()` to invalidate running dot blocks each frame (the pulse driver); prompt pets: idle scenes with a cat (chasing dog or yarn ball), a mooing cow, or a mushroom; typing sends them running off the right end ahead of typed text (`PENNY_CAT=0` disables, `PENNY_DOG=0` disables the dog) |
+| `ui.prompt.live_prompt` | `_patch_live_prompt` | Working spinner coloured by activity, white prompt rules; wraps `tick()` to invalidate running dot blocks each frame (the pulse driver); prompt pets: idle scenes with a cat (chasing dog or yarn ball), a mooing cow, or a mushroom thief (wizard, bear or fairy); typing sends them running off the right end ahead of typed text (`PENNY_CAT=0` disables, `PENNY_DOG=0` disables the dog) |
 | `ui.prompt.prompt_surface` | `_patch_prompt_surface` | "more below" hint in the rule colour |
 | `runtime.tasks` | `_patch_tasks` | Task rows, background-tool rows and the `/tasks` panel coloured by task type / activity, with a spacer row below the task panel |
 | `ui.menus.task_view` | `_patch_task_view` | `/tasks` inspector rows coloured by task type and tool |
@@ -79,13 +79,15 @@ row every 20–75 s on the editor's own tick:
 - **Cow (15%)** — a cow (`🐄`) ambles in slowly from one edge, stops to stand in
   one spot for 6–12 s, moos (`moo` beside it every 2–4 s for about 1.6 s), then
   wanders off.
-- **Mushroom (15%)** — a mushroom (`🍄`) pops up mid-row and disappears 4–9 s
-  later; typing makes it pop back down at once.
+- **Mushroom thief (15%)** — a mushroom (`🍄`) pops up mid-row; after a beat a
+  random wizard, bear or fairy (`🧙` `🐻` `🧚`) arrives from the nearer end,
+  walks to it, pauses, picks it up and carries it off the far side.
 
 Typing sends everything running right: a cat left of the dog turns and chases it
 out, while a dog left of the cat keeps chasing its fleeing cat; the yarn cat bats
 its ball ahead and chases it out (a lone yarn ball rolls off by itself); the cow
-bolts; the mushroom pops down. All stay a blank cell or more ahead of the
+bolts; and the thief grabs the mushroom and runs (a mushroom whose thief has not
+arrived yet pops back down). All stay a blank cell or more ahead of the
 incoming text and exit right. Scenes stay hidden while a question owns the keys,
 the editor is suspended, or a turn is running. Emoji keep their font-drawn facing
 (all face left); direction is shown by movement.

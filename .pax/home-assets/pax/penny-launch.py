@@ -830,9 +830,10 @@ DOG_GLYPH = "🐕"
 COW_GLYPH = "🐄"
 MUSHROOM_GLYPH = "🍄"
 YARN_GLYPH = "🧶"
+CRITTER_GLYPHS = ("🧙", "🐻", "🧚")
 MOO_TEXT = "moo"
 PET_WIDTH = 2
-"""Prompt pets: idle scenes on the empty prompt row — a cat (with a chasing dog or a yarn ball), a mooing cow, or a mushroom."""
+"""Prompt pets: idle scenes on the empty prompt row — a cat (with a chasing dog or a yarn ball), a mooing cow, or a mushroom thief."""
 CAT_APPEAR_SECONDS = (20.0, 75.0)
 CAT_SCENE_CHANCE = 0.55
 YARN_SCENE_CHANCE = 0.15
@@ -853,7 +854,9 @@ COW_STEP_SECONDS = 0.4
 COW_STAND_SECONDS = (6.0, 12.0)
 COW_MOO_SECONDS = 1.6
 COW_MOO_GAP = (2.2, 4.0)
-MUSHROOM_SECONDS = (4.0, 9.0)
+CRITTER_ARRIVE_SECONDS = (0.7, 1.8)
+CRITTER_STEP_SECONDS = (0.12, 0.2)
+CRITTER_GRAB_SECONDS = 0.45
 PET_GAP = 1
 PET_LEAVE_SECONDS = 0.05
 PET_LEAVE_STEP = 3
@@ -893,7 +896,14 @@ class _PetsState:
         "cow_moo_until",
         "cow_leaving",
         "mushroom_x",
-        "mushroom_until",
+        "critter_x",
+        "critter_glyph",
+        "critter_direction",
+        "critter_next_step",
+        "critter_carrying",
+        "critter_leaving",
+        "critter_pause_until",
+        "critter_arrive_at",
     )
 
     def __init__(self) -> None:
@@ -937,9 +947,16 @@ class _PetsState:
         self.cow_next_moo = 0.0
         self.cow_moo_until = 0.0
         self.cow_leaving = False
-        # Mushroom scene.
+        # Mushroom-and-thief scene.
         self.mushroom_x: int | None = None
-        self.mushroom_until = 0.0
+        self.critter_x: int | None = None
+        self.critter_glyph = CRITTER_GLYPHS[0]
+        self.critter_direction = 1
+        self.critter_next_step = 0.0
+        self.critter_carrying = False
+        self.critter_leaving = False
+        self.critter_pause_until = 0.0
+        self.critter_arrive_at: float | None = None
 
 
 def _pets_state(prompt: Any) -> _PetsState:
@@ -984,6 +1001,7 @@ def _pets_on_screen(state: _PetsState) -> bool:
         or state.yarn_x is not None
         or state.cow_x is not None
         or state.mushroom_x is not None
+        or state.critter_x is not None
     )
 
 
@@ -1002,7 +1020,10 @@ def _pets_clear(state: _PetsState) -> None:
     state.cow_x = None
     state.cow_leaving = False
     state.mushroom_x = None
-    state.mushroom_until = 0.0
+    state.critter_x = None
+    state.critter_carrying = False
+    state.critter_leaving = False
+    state.critter_arrive_at = None
     state.next_appear = None
 
 
@@ -1037,8 +1058,12 @@ def _pets_due(state: _PetsState, now: float) -> float | None:
             times.append(state.cow_next_moo)
             if state.cow_moo_until > 0.0:
                 times.append(state.cow_moo_until)
-    if state.mushroom_x is not None:
-        times.append(state.mushroom_until)
+    if state.mushroom_x is not None and state.critter_x is None and state.critter_arrive_at is not None:
+        times.append(state.critter_arrive_at)
+    if state.critter_x is not None:
+        times.append(
+            state.critter_pause_until if state.critter_pause_until > 0.0 else state.critter_next_step
+        )
     if state.next_appear is not None:
         times.append(state.next_appear)
     future = [time for time in times if time > now]
@@ -1087,7 +1112,14 @@ def _spawn_mushroom(state: _PetsState, now: float, width: int) -> None:
     state.scene = "mushroom"
     state.next_appear = None
     state.mushroom_x = state.rng.randint(margin, max(margin, rightmost - margin))
-    state.mushroom_until = now + state.rng.uniform(*MUSHROOM_SECONDS)
+    state.critter_x = None
+    state.critter_glyph = state.rng.choice(CRITTER_GLYPHS)
+    state.critter_direction = 1
+    state.critter_carrying = False
+    state.critter_leaving = False
+    state.critter_pause_until = 0.0
+    state.critter_next_step = 0.0
+    state.critter_arrive_at = now + state.rng.uniform(*CRITTER_ARRIVE_SECONDS)
 
 
 def _spawn_yarn(state: _PetsState, now: float, width: int) -> None:
@@ -1107,7 +1139,7 @@ def _spawn_yarn(state: _PetsState, now: float, width: int) -> None:
 
 
 def _start_scene(state: _PetsState, now: float, width: int) -> None:
-    """Pick the next idle prompt scene; cats are the most frequent, then yarn, cows and mushrooms."""
+    """Pick the next idle prompt scene; cats are the most frequent, then yarn, cows and mushroom thieves."""
     if width < 16:
         _spawn_cat(state, now, width)
         return
@@ -1149,11 +1181,20 @@ def _pets_flee_right(state: _PetsState, now: float) -> None:
         state.yarn_arrive_at = None
         if state.visible:
             state.yarn_x = max(state.yarn_x, state.x + PET_WIDTH + PET_GAP)
-    if state.mushroom_x is not None:
-        # Typing spooks the mushroom back underground.
-        state.mushroom_x = None
-        state.mushroom_until = 0.0
-        if state.scene == "mushroom":
+    if state.scene == "mushroom" or state.critter_x is not None or state.mushroom_x is not None:
+        if state.critter_x is not None:
+            if state.mushroom_x is not None:
+                state.critter_carrying = True
+                state.mushroom_x = None
+            if not state.critter_leaving:
+                state.critter_leaving = True
+                state.critter_direction = 1
+                state.critter_pause_until = 0.0
+                state.critter_next_step = min(state.critter_next_step, now)
+        elif state.mushroom_x is not None:
+            # Typing spooks a lone mushroom back underground before anyone arrives for it.
+            state.mushroom_x = None
+            state.critter_arrive_at = None
             state.scene = None
             state.next_appear = None
 
@@ -1290,10 +1331,58 @@ def _advance_cow(state: _PetsState, now: float, width: int) -> bool:
 
 
 def _advance_mushroom(state: _PetsState, now: float, width: int) -> bool:
-    if state.mushroom_x is None:
+    if state.mushroom_x is not None and state.critter_x is None:
+        if state.critter_arrive_at is not None and now >= state.critter_arrive_at:
+            state.critter_arrive_at = None
+            rightmost = width - 2 - PET_WIDTH
+            if state.mushroom_x < rightmost / 2:
+                state.critter_x = 0
+                state.critter_direction = 1
+            else:
+                state.critter_x = rightmost
+                state.critter_direction = -1
+            state.critter_next_step = now + 0.05
+        return True
+    if state.critter_x is None:
         _pets_clear(state)
         return False
-    if now >= state.mushroom_until:
+    if state.critter_leaving:
+        if now >= state.critter_next_step:
+            state.critter_next_step = now + PET_LEAVE_SECONDS
+            state.critter_x += PET_LEAVE_STEP
+            if 2 + state.critter_x >= width:
+                _pets_clear(state)
+                return False
+        return True
+    if state.critter_pause_until > 0.0:
+        if now >= state.critter_pause_until:
+            state.critter_pause_until = 0.0
+            state.critter_carrying = True
+            state.mushroom_x = None
+            state.critter_next_step = now + 0.08
+        return True
+    if now < state.critter_next_step:
+        return True
+    if not state.critter_carrying:
+        if state.mushroom_x is None:
+            _pets_clear(state)
+            return False
+        target = (
+            state.mushroom_x - PET_WIDTH - PET_GAP
+            if state.critter_direction > 0
+            else state.mushroom_x + PET_WIDTH + PET_GAP
+        )
+        if state.critter_x != target:
+            state.critter_x += state.critter_direction
+            state.critter_next_step = now + state.rng.uniform(*CRITTER_STEP_SECONDS)
+        if state.critter_x == target:
+            state.critter_pause_until = now + CRITTER_GRAB_SECONDS
+        return True
+    state.critter_x += state.critter_direction
+    state.critter_next_step = now + state.rng.uniform(*CRITTER_STEP_SECONDS)
+    if (state.critter_direction < 0 and state.critter_x <= 0) or (
+        state.critter_direction > 0 and 2 + state.critter_x >= width
+    ):
         _pets_clear(state)
         return False
     return True
@@ -1469,8 +1558,17 @@ def _pets_overlay(
                 state.cow_next_step = min(state.cow_next_step, now)
             state.cow_x = max(state.cow_x, ahead)
     elif state.scene == "mushroom":
-        if typing:
+        if typing and state.critter_x is None:
             return row
+        if state.critter_x is not None and (state.critter_leaving or typing):
+            state.critter_leaving = True
+            state.critter_direction = 1
+            if state.mushroom_x is not None:
+                state.critter_carrying = True
+                state.mushroom_x = None
+            if typing:
+                state.critter_next_step = min(state.critter_next_step, now)
+            state.critter_x = max(state.critter_x, ahead)
     elif state.scene == "yarn":
         if typing:
             if state.visible:
@@ -1535,8 +1633,19 @@ def _pets_overlay(
                 loose.append((state.cow_x - 4, glyph(MOO_TEXT)))
             else:
                 loose.append((state.cow_x + PET_WIDTH + 1, glyph(MOO_TEXT)))
-    if state.mushroom_x is not None:
-        items.append((state.mushroom_x, glyph(MUSHROOM_GLYPH)))
+    if state.scene == "mushroom":
+        if state.critter_x is not None:
+            critter = glyph(state.critter_glyph)
+            if state.critter_carrying:
+                mushroom = glyph(MUSHROOM_GLYPH)
+                if state.critter_direction < 0:
+                    items.append((state.critter_x - PET_WIDTH, mushroom + critter))
+                else:
+                    items.append((state.critter_x, critter + mushroom))
+            else:
+                items.append((state.critter_x, critter))
+        if state.mushroom_x is not None:
+            items.append((state.mushroom_x, glyph(MUSHROOM_GLYPH)))
     items.sort()
     if not items:
         return row
