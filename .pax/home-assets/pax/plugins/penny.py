@@ -939,7 +939,7 @@ class Penny(Plugin):
         return self._branch
 
     def _kit_segment(self) -> str:
-        return f"kit {self._callsign}" if self._callsign else ""
+        return self._callsign
 
     async def on_conversation_changed(self, event: ConversationChanged) -> None:
         if event.conversation_id != self._conversation_id:
