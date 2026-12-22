@@ -8,14 +8,22 @@ import math
 import os
 from pathlib import Path
 import random
+import re
 import sys
 from textwrap import indent
 import time
 from typing import TYPE_CHECKING
 
 import httpx
+from pydantic_ai.messages import ToolReturnPart
 from pydantic_ai_pax.commands import Command
-from pydantic_ai_pax.plugins import Plugin, SessionStart
+from pydantic_ai_pax.plugins import (
+    ConversationChanged,
+    Plugin,
+    SessionEnd,
+    SessionStart,
+    StatusSegment,
+)
 from rich import box
 from rich.console import Group
 from rich.live import Live
@@ -800,8 +808,132 @@ async def _fleet_status() -> dict[str, str]:
     }
 
 
+# The footer's `branch` and `kit` segments: small, self-contained helpers beside
+# (not mixed into) the splash and fleet panel code.
+BRANCH_REFRESH_SECONDS = 1.0
+KIT_REFRESH_SECONDS = 10.0
+KIT_SESSION_RE = re.compile(r"""['"]session_id['"]\s*:\s*['"](conv:[A-Za-z0-9_-]+)['"]""")
+KIT_CALLSIGN_RE = re.compile(r"""['"]callsign['"]\s*:\s*['"]([^'"]+)['"]""")
+
+
+def _git_branch(directory: Path) -> str:
+    """Current branch for `directory` (worktrees too), or '' outside a repository."""
+    try:
+        for folder in (directory, *directory.parents):
+            marker = folder / ".git"
+            if marker.is_dir():
+                git_dir = marker
+            elif marker.is_file():
+                text = marker.read_text(encoding="utf-8").strip()
+                if not text.startswith("gitdir:"):
+                    return ""
+                target = Path(text.split(":", 1)[1].strip())
+                git_dir = target if target.is_absolute() else (folder / target).resolve()
+            else:
+                continue
+            head = (git_dir / "HEAD").read_text(encoding="utf-8").strip()
+            if head.startswith("ref:"):
+                return head.split(":", 1)[1].strip().removeprefix("refs/heads/")
+            return head[:7]
+    except OSError:
+        return ""
+    return ""
+
+
+def _wake_identity(messages: object) -> tuple[str, str] | None:
+    """Latest `(kit session id, callsign)` from a wake tool result in the conversation."""
+    for message in reversed(tuple(messages or ())):
+        for part in getattr(message, "parts", ()) or ():
+            if not isinstance(part, ToolReturnPart):
+                continue
+            if "wake" not in str(getattr(part, "tool_name", "")).lower():
+                continue
+            text = str(getattr(part, "content", ""))
+            session = KIT_SESSION_RE.search(text)
+            callsign = KIT_CALLSIGN_RE.search(text)
+            if session and callsign:
+                return session.group(1), callsign.group(1)
+    return None
+
+
 class Penny(Plugin):
     """One quiet welcome panel, with the canonical fleet snapshot on demand."""
+
+    def __init__(self, host, settings) -> None:
+        super().__init__(host, settings)
+        self._branch = ""
+        self._callsign = ""
+        self._kit_session_id: str | None = None
+        self._conversation_id: str | None = None
+        self._footer_task: asyncio.Task[None] | None = None
+        self._footer_stop: asyncio.Event | None = None
+
+    def get_status_segments(self) -> Sequence[StatusSegment]:
+        return (self._branch_segment, self._kit_segment)
+
+    def _branch_segment(self) -> str:
+        return self._branch
+
+    def _kit_segment(self) -> str:
+        return f"kit {self._callsign}" if self._callsign else ""
+
+    async def on_conversation_changed(self, event: ConversationChanged) -> None:
+        if event.conversation_id != self._conversation_id:
+            self._conversation_id = None
+            self._kit_session_id = None
+            self._callsign = ""
+
+    async def on_session_end(self, event: SessionEnd) -> None:
+        stop, self._footer_stop = self._footer_stop, None
+        task, self._footer_task = self._footer_task, None
+        if stop is not None:
+            stop.set()
+        if task is not None and not task.done():
+            task.cancel()
+            try:
+                await task
+            except asyncio.CancelledError:
+                pass
+
+    def _start_footer(self) -> None:
+        if self._footer_task is not None:
+            return
+        stop = asyncio.Event()
+        self._footer_stop = stop
+        self._footer_task = asyncio.create_task(
+            self._watch_footer(stop), name="penny-footer"
+        )
+
+    async def _watch_footer(self, stop: asyncio.Event) -> None:
+        next_kit = 0.0
+        while not stop.is_set():
+            try:
+                await asyncio.wait_for(stop.wait(), timeout=BRANCH_REFRESH_SECONDS)
+                return
+            except TimeoutError:
+                pass
+            try:
+                self._branch = await asyncio.to_thread(_git_branch, self.host.directory)
+                now = time.monotonic()
+                if now >= next_kit:
+                    next_kit = now + KIT_REFRESH_SECONDS
+                    self._refresh_kit()
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                pass
+
+    def _refresh_kit(self) -> None:
+        conversation_id = self.host.conversation.conversation_id
+        if conversation_id != self._conversation_id:
+            self._conversation_id = conversation_id
+            self._kit_session_id = None
+            self._callsign = ""
+        if self._kit_session_id is not None:
+            return
+        identity = _wake_identity(getattr(self.host.conversation, "messages", ()) or ())
+        if identity is not None:
+            self._kit_session_id, self._callsign = identity
 
     def get_commands(self) -> list[Command]:
         if os.environ.get("PENNY_LAUNCH") != "1":
@@ -816,6 +948,7 @@ class Penny(Plugin):
         ]
 
     async def on_session_start(self, event: SessionStart) -> None:
+        self._start_footer()
         console = self.host.console
         if os.environ.get("PENNY_LAUNCH") != "1" or not (
             sys.stdin.isatty() and console.is_terminal
