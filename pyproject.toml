@@ -837,6 +837,12 @@ ignore-vuln = [
     # exposed in our dev/test deployment surface. Revisit when a
     # patched diskcache ships.
     "PYSEC-2026-2447",
+    # pillow 13.0.0 — ImageMath integer division/modulo can trigger a hardware
+    # exception (GHSA-rr9w-vmjp-9cg9, CVE-2026-137940). No patch released yet
+    # (OSV last_affected 13.0.0, latest PyPI 13.0.0). Transitive via the
+    # optional llama-index-core (LlamaIndex adapter) stack, not a runtime MCP
+    # dependency; revisit when a patched pillow ships.
+    "GHSA-rr9w-vmjp-9cg9",
 ]
 
 [tool.creosote]

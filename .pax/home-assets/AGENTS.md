@@ -77,7 +77,7 @@ See `~/Projects/mahavishnu/docs/decisions/2026-10-03-plans-specs-canonical-paths
 
 Managed by Kit (Bodai). To turn this off, use Kit Settings, Connected tools. If you delete it here, Kit adds it back.
 
-Bodai is my memory, on the `bodai` MCP server. Its session hook and the server's own instructions say how to use it; follow those.
+Bodai is my memory, on the `bodai-kit` MCP server. Its session hook and the server's own instructions say how to use it; follow those.
 
 <!-- KIT PERSONAL MANAGED END kit-personal-id-f4d85e5e-7794-4cb9-91ff-3a65ac793b56 -->
 

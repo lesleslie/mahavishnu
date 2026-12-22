@@ -10,8 +10,9 @@ published to `$HOME` by `scripts/publish_home_assets.py` (see the
 
 | Tracked source | Home destination | What it is |
 |---|---|---|
-| `penny-launch.py` | `~/.local/bin/penny-launch.py` | Launcher shim: monkeypatches installed Pax modules as they are imported |
-| `plugins/penny.py` | `~/.config/pydantic-ai-pax/plugins/penny.py` | Welcome panel (wordmark, sweep, stars) and `/fleet` ecosystem health |
+| `penny-pax-launch.py` | `~/.local/bin/penny-pax-launch.py` | Launcher shim: monkeypatches installed Pax modules as they are imported |
+| `plugins/penny.py` | `~/.config/pydantic-ai-pax/plugins/penny.py` | Welcome panel (wordmark, sweep, stars), `/fleet` ecosystem health, and `branch`/`kit` footer segments |
+| `plugins/kit_inbox.py` | `~/.config/pydantic-ai-pax/plugins/kit_inbox.py` | Idle-time Bodai-Kit direct-message watcher: wakes the session with queued messages |
 | `plugins/run_summary.py` | `~/.config/pydantic-ai-pax/plugins/run_summary.py` | Turning `# Purpose:` comments and shell steps into tool-call summaries |
 | `plugins/harness_hooks.py` | `~/.config/pydantic-ai-pax/plugins/harness_hooks.py` | Pax port of the Claude Code hook set (`pax/hooks/`) |
 | `plugins/minimax.py` | `~/.config/pydantic-ai-pax/plugins/minimax.py` | `minimax:` model provider (OpenAI-compatible MiniMax chat models) |
@@ -20,16 +21,17 @@ published to `$HOME` by `scripts/publish_home_assets.py` (see the
 | `spinners.json` | `~/.config/pydantic-ai-pax/spinners.json` | Penny working animations (`/spinner` picks one) |
 | `hooks/` | `~/.config/pydantic-ai-pax/hooks/` | Hook scripts and `hooks.json` manifest read by `harness_hooks.py` |
 
-`~/.local/bin/penny` is an untracked, 18-line shell shim that runs the installed
-Pax entry point's interpreter on `penny-launch.py` with `PENNY_LAUNCH=1`. Launch
-Pax as `penny`; the `pax` console script runs unmodified Pax.
+`~/.local/bin/penny-pax` is an untracked, 18-line shell shim that runs the installed
+Pax entry point's interpreter on `penny-pax-launch.py` with `PENNY_LAUNCH=1`. Launch
+Pax as `penny-pax`; the `pax` console script runs unmodified Pax. The launcher
+brands Pax as Penny Pax and names the command `penny-pax` in hints and messages.
 
 Runtime state (not tracked): `~/.config/pydantic-ai-pax/penny-splash/frames.json`
 is the pre-rendered splash video the launcher and welcome panel replay.
 
 ## How the launcher patches Pax
 
-`penny-launch.py` installs a `MetaPathFinder` (`_PennyFinder`) before importing
+`penny-pax-launch.py` installs a `MetaPathFinder` (`_PennyFinder`) before importing
 `pydantic_ai_pax.__main__`. When Pax imports (or reloads) one of the module names
 in `PATCHES`, `_PennyLoader.exec_module` runs the original module and then its
 patch function. `PATCHES` is built by `_patches()`; setting `PENNY_COLOURS=0`
@@ -50,16 +52,18 @@ those changes must live here.
 | `ui.rendering.theme` | `_recolour_theme` | Penny's role colours (`PENNY_ROLES`), light-terminal shades, 16-colour slots, diff colours; installs the plain diff renderer |
 | `ui.rendering.tool_output` | `_patch_tool_output` | Tool-name accents (`TOOL_ACCENTS`); live markdown-block headers with a pulsing dot that settles green/red; violet shell headers; green `exit 0` result rows |
 | `ui.rendering.explored_group` | `_patch_explored_group` | Green `● Explored …` line with a pulsing dot that settles on the group's outcome |
-| `ui.rendering.rendering` | `_patch_markdown_style` | Orange markdown borders/bullets/numbers, green prompt marker; wraps `StreamRenderer._render_result` to settle tool-call dots by outcome, and `StreamRenderer._render_with_plugins` so plugin-drawn tool headers (from `run_summary.py`) render as live dot blocks |
+| `ui.rendering.rendering` | `_patch_markdown_style` | Orange markdown borders/bullets/numbers, cyan inline code, green prompt marker; wraps `StreamRenderer._render_result` to settle tool-call dots by outcome, and `StreamRenderer._render_with_plugins` so plugin-drawn tool headers (from `run_summary.py`) render as live dot blocks |
 | `ui.prompt.live_prompt` | `_patch_live_prompt` | Working spinner coloured by activity, white prompt rules; wraps `tick()` to invalidate running dot blocks each frame (the pulse driver); prompt pets: idle scenes with a cat (chasing dog or yarn ball), a mooing cow, or a mushroom thief (wizard, bear or fairy); typing sends them running off the right end ahead of typed text (`PENNY_CAT=0` disables, `PENNY_DOG=0` disables the dog) |
 | `ui.prompt.prompt_surface` | `_patch_prompt_surface` | "more below" hint in the rule colour |
-| `runtime.tasks` | `_patch_tasks` | Task rows, background-tool rows and the `/tasks` panel coloured by task type / activity, with a spacer row below the task panel |
+| `runtime.tasks` | `_patch_tasks` | Task rows, background-tool rows and the `/tasks` panel coloured by task type / activity, with a spacer row below the task panel and short task/question briefs |
 | `ui.menus.task_view` | `_patch_task_view` | `/tasks` inspector rows coloured by task type and tool |
 | `runtime.session_runtime` | `_patch_session_runtime` | Gives the editor the shown session's status so the spinner follows it |
 | `ui.rendering.splash` | `_patch_splash` | Replays the pre-rendered ASCII splash frames instead of Pax's animation |
 | `pydantic_ai_harness.file_system._events` / `_changes` / `_toolset` | `_patch_diff_*` | Raises diff limits (event chars, source chars, line pairs) |
 | `pydantic_ai_pax.cli.self_update` | `_pin_update_command` | Pins `/update` to Python 3.15 and runs `uv` against `~` |
-| `pydantic_ai_pax.cli.install` | `_brand_command` | Names the command `penny` in resume hints and similar messages |
+| `pydantic_ai_pax.cli.install` | `_brand_command` | Names the command `penny-pax` (agent name `Penny Pax`) in resume hints and similar messages |
+| `pydantic_ai_pax.app` | `_patch_plugin_report` | Leaves a blank line after the startup plugin lines |
+| `pydantic_ai_pax` (every module) | `_rebrand_source`, `_PennyLoader` | Shows `Pax` as `Penny Pax` in Pax's own output, caching compiled bytecode under `~/.cache/pydantic-ai-pax/penny-pyc`; keeps the managed-settings paths intact |
 
 ### Prompt pets
 
@@ -150,10 +154,15 @@ the dog, and `PENNY_CAT_SEED` repeats the walks.
 - **iterm2.py** — when running inside iTerm2, colours the tab by Pax state
   (blue working, amber approval, yellow question, green done, red error),
   updates the badge and `user.pax_*` variables, and bounces the Dock once when
-  approval or input is needed. It also adds `/peek [plan|diff [--stat] [path]|
-  file <path>|image <path>|close]`, which opens a floating pane (falling back
+  approval or input is needed. It also adds `/peek [plan|diff [--stat] [path]| file <path>|image <path>|close]`, which opens a floating pane (falling back
   to a split) running `less -R` or `imgcat` on a generated temp file.
   Its settings (`tab_color`, `badge`, `attention`, `hud`) default to true.
+- **kit_inbox.py** — while the session is idle, asks Kit
+  (`/federation/state?deliver_carry=1&self_session=<kit session>&scope=all`) for
+  this session's queued direct messages, consumes them, and calls `host.wake()`
+  so the model runs a turn with no user prompt. Message bodies are framed as
+  quoted data; the Kit session id comes from the latest wake result in the
+  conversation (including a `bodai_kit_wake` call inside `run_code`).
 - **spinners.json** — `penny-spin`, `penny-roll`, `coin-toss`, `bar-wave`,
   `typing-pulse`; selected by `display.spinner`.
 
@@ -184,6 +193,9 @@ badge, notifications and `/peek` work without that step.
 | Variable | Effect |
 |---|---|
 | `PENNY_COLOURS=0` | Skip the colour/UX patches (keep splash, diff and branding patches) |
+| `PENNY_CAT=0` | Disable the idle prompt pets |
+| `PENNY_DOG=0` | Keep the prompt cat but never spawn the dog |
+| `PENNY_CAT_SEED` | Repeatable pet walks; unset means fresh each start |
 | `PENNY_SPLASH_VIDEO=0` | Do not replay splash frames |
 | `PENNY_SPLASH_FRAMES` | Path to startup splash frames JSON; falls back to `PENNY_WELCOME_FRAMES`, then `~/.config/pydantic-ai-pax/penny-splash/frames.json` |
 | `PENNY_WELCOME_FRAMES` | Path to welcome-panel video frames JSON; falls back to `PENNY_SPLASH_FRAMES`, then `~/.config/pydantic-ai-pax/penny-splash/frames.json` |
@@ -208,7 +220,7 @@ Also relevant: `display.tool_calls` (`detailed` / `grouped`), `display.spinner`,
 1. Edit the tracked copy under `.pax/home-assets/pax/`.
 2. Publish: `uv run python scripts/publish_home_assets.py --publish` (then commit
    the tracked change).
-3. Restart `penny` — the launcher's patches and plugins load at process start.
+3. Restart `penny-pax` — the launcher's patches and plugins load at process start.
 
 Checks that work without the live TUI:
 
@@ -219,7 +231,7 @@ python=$(head -1 ~/.local/bin/pydantic-ai-pax | sed 's/^#!//')
 "$python" - <<'PY'
 import importlib.util, pathlib, py_compile, sys
 
-launcher = pathlib.Path.home() / ".local/bin/penny-launch.py"
+launcher = pathlib.Path.home() / ".local/bin/penny-pax-launch.py"
 plugin = pathlib.Path.home() / ".config/pydantic-ai-pax/plugins/penny.py"
 py_compile.compile(str(launcher), doraise=True)
 py_compile.compile(str(plugin), doraise=True)

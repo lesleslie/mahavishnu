@@ -662,7 +662,7 @@ ecosystem events is explicitly deferred.
   authority): `docs/specs/.archive/2026-07-15-constellation-tui-design.md`,
   `docs/plans/.archive/2026-07-15-constellation-tui.md`.
 - Current Penny plugin and launcher: `.pax/home-assets/pax/plugins/penny.py`,
-  `.pax/home-assets/pax/penny-launch.py`, `.pax/home-assets/pax/README.md`.
+  `.pax/home-assets/pax/penny-pax-launch.py`, `.pax/home-assets/pax/README.md`.
 - Current fleet order and health: `settings/mahavishnu.yaml`,
   `mahavishnu/core/config.py`, `mahavishnu/core/ecosystem_status.py`,
   `mahavishnu/core/fleet_banner.py`.

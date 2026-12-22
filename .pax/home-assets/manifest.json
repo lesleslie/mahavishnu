@@ -70,9 +70,9 @@
     },
     {
       "kind": "file",
-      "name": "pax-penny-launcher",
-      "source": "pax/penny-launch.py",
-      "target": "~/.local/bin/penny-launch.py"
+      "name": "pax-launcher",
+      "source": "pax/penny-pax-launch.py",
+      "target": "~/.local/bin/penny-pax-launch.py"
     },
     {
       "kind": "file",

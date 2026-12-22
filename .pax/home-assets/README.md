@@ -11,7 +11,7 @@ scope by `scripts/publish_home_assets.py`; nothing here is symlinked.
 | `skills/` | `~/.agents/skills/` |
 | `pax/hooks/` | `~/.config/pydantic-ai-pax/hooks/` |
 | `pax/plugins/` | `~/.config/pydantic-ai-pax/plugins/` |
-| `pax/penny-launch.py` | `~/.local/bin/penny-launch.py` |
+| `pax/penny-pax-launch.py` | `~/.local/bin/penny-pax-launch.py` |
 | `pax/spinners.json` | `~/.config/pydantic-ai-pax/spinners.json` |
 
 `manifest.json` carries the machine-readable mapping, including exclude

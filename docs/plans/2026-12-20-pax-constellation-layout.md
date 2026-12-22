@@ -120,7 +120,7 @@ script, or OSC 777 emitter is restored.
   denied call can raise FastMCP's structured-output `RuntimeError` as well as
   yielding `data=None`, and callers must normalize both shapes.
 - The tracked home assets currently drift from the installed copies
-  (`run_summary.py` and `penny-launch.py`), with home-only launcher features
+  (`run_summary.py` and `penny-pax-launch.py`), with home-only launcher features
   not in git; publishing before reconciling would overwrite them.
 
 ## 5. Implementation Phases
@@ -186,7 +186,7 @@ layout, and reconcile tracked home assets before any edit or publish.
    reports a configuration error when the prerequisite is absent.
 8. Reconcile the home-asset drift before Phase 3/4: run
    `uv run python scripts/publish_home_assets.py --check`, review the diffs
-   (`pax-plugins: run_summary.py`, `pax/penny-launch.py`), port the home-only
+   (`pax-plugins: run_summary.py`, `pax/penny-pax-launch.py`), port the home-only
    launcher/run_summary behavior into tracked `.pax/home-assets/pax/` (or
    record an explicit disposal), and require zero drift before editing the
    launcher or publishing. Record the reconciled files in the rollback note.
@@ -414,7 +414,7 @@ information without inventing fields or overflowing its 34-column sidebar.
    (`self.info(record).usage` or `self._usage(record)`), and clear/update it
    with the task generation.
 3. Extend `_patch_tasks`'s `_panel_row` in
-   `.pax/home-assets/pax/penny-launch.py` to read the cached/task-catalog
+   `.pax/home-assets/pax/penny-pax-launch.py` to read the cached/task-catalog
    usage and append the compact token count after the mode and before the
    state, preserving the existing glyph, name, id, elapsed, mode, and
    activity order.
@@ -491,7 +491,7 @@ the new footer fragments and command panels in a fresh Penny process.
 - **Triggered from**: operator publishing home assets and starting a fresh
   Penny process.
 - **Returns to / updates**: `~/.config/pydantic-ai-pax/plugins/penny.py`,
-  `~/.local/bin/penny-launch.py`, and the operator-visible surfaces.
+  `~/.local/bin/penny-pax-launch.py`, and the operator-visible surfaces.
 - **Demonstrable by**: `uv run python scripts/publish_home_assets.py --check`
   and the Pax-interpreter compile/import smoke command.
 - **Rollback signal**: tracked asset revert plus `--publish` restores the
@@ -506,13 +506,13 @@ the new footer fragments and command panels in a fresh Penny process.
 
 - Modify `.pax/home-assets/pax/plugins/penny.py` — snapshot refresh, footer
   fragments, aligned `/fleet`, `/activity` command and panels.
-- Modify `.pax/home-assets/pax/penny-launch.py` — token count, cached usage,
+- Modify `.pax/home-assets/pax/penny-pax-launch.py` — token count, cached usage,
   and row refinements for `/tasks` and task panel; reconcile the installed
   drift first.
 - Modify `.pax/home-assets/pax/README.md` — new commands, footer fragments,
   corrected smoke check, and operational notes.
 - Reconcile `.pax/home-assets/pax/` with installed `run_summary.py` and
-  `penny-launch.py` home-only changes before editing/publishing.
+  `penny-pax-launch.py` home-only changes before editing/publishing.
 - Modify `mahavishnu/core/ecosystem_status.py`,
   `mahavishnu/mcp/tools/ecosystem_tools.py` (or the focused service path) —
   canonical services order, `configured_services`, and section-scoped
@@ -570,7 +570,7 @@ the new footer fragments and command panels in a fresh Penny process.
 | Partial services map reads as healthy | Medium | Request `errors`, use `configured_services`, define `services_complete` from errors + expected names + parseable entries/reachability, render `fleet ?` and missing `/fleet` rows. |
 | Status aliases such as `warming_up` are mishandled | Medium | Normalize `healthy`/`warming_up`/`failed`; explicit mapping and reachability precedence in both footer and `/fleet`; tests. |
 | Footer segment causes session overhead or hides at common widths | Medium | One in-process task, 30s interval, concurrent bounded reads, cancelled at session end; reduced 22+24-cell budgets with cell width and +N preservation, verified at 120 cols; every segment catches errors. |
-| Home-asset publish overwrites home-only features | High if drift unresolved | Phase 0 reconcile `publish_home_assets.py --check` drift (`run_summary.py`, `penny-launch.py`) into tracked assets before Phase 3/4; require clean check before publish; record rollback. |
+| Home-asset publish overwrites home-only features | High if drift unresolved | Phase 0 reconcile `publish_home_assets.py --check` drift (`run_summary.py`, `penny-pax-launch.py`) into tracked assets before Phase 3/4; require clean check before publish; record rollback. |
 | Pax upgrade moves `/tasks` internals | Medium | Extend existing guarded patches where present; use `getattr` for new reads; smoke check after upgrade; 34-column sidebar model verified against installed Pax. |
 | Token suffix overflows `/tasks` sidebar | High if gap not adjusted | Put tokens on the second line, measure with `cell_len`, omit suffix before overflow, cache usage per generation; test widths below 72/72/100/120. |
 | Web/non-terminal command returns no output | Medium | Gate footer/refresh on interactive predicate; return plain-text renderings from command handlers when `host.console.is_terminal` is false; test non-terminal result. |

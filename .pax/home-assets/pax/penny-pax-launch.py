@@ -1,14 +1,18 @@
-"""Run installed Pax with Penny's wordmark, colours, and ASCII startup splash."""
+"""Run installed Pax as Penny Pax, with its wordmark, colours, and ASCII startup splash."""
 
 from __future__ import annotations
 
+from dataclasses import replace
+import hashlib
 from importlib.abc import MetaPathFinder
 from importlib.machinery import PathFinder, SourceFileLoader
 import json
+import marshal
 import math
 import os
-import random
 from pathlib import Path
+import random
+import re
 import sys
 from textwrap import indent
 import time
@@ -21,6 +25,7 @@ if TYPE_CHECKING:
     from typing import Any
 
 WELCOME_MODULE = "pydantic_ai_pax.ui.rendering.welcome"
+APP_MODULE = "pydantic_ai_pax.app"
 THEME_MODULE = "pydantic_ai_pax.ui.rendering.theme"
 TOOL_OUTPUT_MODULE = "pydantic_ai_pax.ui.rendering.tool_output"
 EXPLORED_GROUP_MODULE = "pydantic_ai_pax.ui.rendering.explored_group"
@@ -162,6 +167,46 @@ def _patch_welcome(module: ModuleType) -> None:
     namespace["print_welcome"] = print_welcome
 
 
+def _patch_plugin_report(module: ModuleType) -> None:
+    """Leave a blank line after the startup plugin lines, setting the first prompt off from them."""
+    own = getattr(module, "_report_own_plugins", None)
+    project = getattr(module, "_report_project_plugins", None)
+    if not callable(own):
+        return
+    after_project = [False]
+
+    def report(function: Callable[[Any, Any], None], loader: Any, console: Any) -> bool:
+        printed = False
+        original = console.print
+
+        def print(*args: Any, **kwargs: Any) -> Any:
+            nonlocal printed
+            printed = True
+            return original(*args, **kwargs)
+
+        console.print = print
+        try:
+            function(loader, console)
+        finally:
+            console.print = original
+        return printed
+
+    def report_own(loader: Any, console: Any) -> None:
+        spacer = after_project[0]
+        after_project[0] = False
+        if report(own, loader, console) or spacer:
+            console.print()
+
+    if callable(project):
+
+        def report_project(loader: Any, console: Any) -> None:
+            after_project[0] = report(project, loader, console)
+
+        module._report_project_plugins = report_project
+
+    module._report_own_plugins = report_own
+
+
 def _recolour_theme(module: ModuleType) -> None:
     """Give Pax's roles Penny's colours, keeping the slots and light shades consistent."""
     namespace = vars(module)
@@ -273,6 +318,7 @@ def _blend(start: str, end: str, weight: float) -> str:
     channels = zip(
         (int(start[index : index + 2], 16) for index in (1, 3, 5)),
         (int(end[index : index + 2], 16) for index in (1, 3, 5)),
+        strict=True,
     )
     return "#" + "".join(f"{round(a + (b - a) * weight):02X}" for a, b in channels)
 
@@ -338,9 +384,7 @@ def _patch_tool_output(module: ModuleType) -> None:
     theme = module.theme
     terminal_text = module.terminal_text
 
-    def header_group(
-        *, name: str, argument: str | Text = "", dot_style: str
-    ) -> Group:
+    def header_group(*, name: str, argument: str | Text = "", dot_style: str) -> Group:
         text = Text("● ", style=dot_style, overflow="ellipsis", no_wrap=True)
         text.append(terminal_text(name, keep=""), style=_tool_colour(theme, name))
         if isinstance(argument, Text):
@@ -349,7 +393,7 @@ def _patch_tool_output(module: ModuleType) -> None:
                 text.append_text(argument)
         elif argument:
             text.append(
-                f' {terminal_text(argument, keep="")}',
+                f" {terminal_text(argument, keep='')}",
                 style=theme.color(theme.MUTED),
             )
         return Group(text)
@@ -389,9 +433,7 @@ def _patch_tool_output(module: ModuleType) -> None:
         if total > module.SHELL_COMMAND_ROWS:
             console.print(
                 padding
-                + Text(
-                    f"… +{total - module.SHELL_COMMAND_ROWS} lines", style=muted
-                ),
+                + Text(f"… +{total - module.SHELL_COMMAND_ROWS} lines", style=muted),
                 no_wrap=True,
             )
 
@@ -441,9 +483,7 @@ def _patch_tool_output(module: ModuleType) -> None:
             if tool_call_id is not None:
                 _DOT_STATES[tool_call_id] = state
         surface = self.console.file
-        if not (
-            self.console.is_terminal and isinstance(surface, module.PromptSurface)
-        ):
+        if not (self.console.is_terminal and isinstance(surface, module.PromptSurface)):
             original_header(self, tool_call_id, name=name, argument=argument)
             return
         self.separate()
@@ -616,7 +656,7 @@ def _patch_explored_group(module: ModuleType) -> None:
 
 
 def _patch_markdown_style(module: ModuleType) -> None:
-    """Paint Markdown borders, bullets, numbers and inline code orange; prompt marker green."""
+    """Paint Markdown borders, bullets and numbers orange, inline code cyan; prompt marker green."""
     from dataclasses import replace
 
     from rich.text import Text
@@ -637,7 +677,7 @@ def _patch_markdown_style(module: ModuleType) -> None:
 
         def _format_inline(self: Any, text: str) -> str:
             formatted = inline(self, text)
-            colour = theme.sgr(EDIT_ORANGE)
+            colour = theme.sgr(theme.THINKING)
             enclosing = getattr(self, "_enclosing", "")
             formatted = module._CODE_SPAN_SGR_RE.sub(
                 lambda code: f"{colour}{code[1]}\x1b[39m{enclosing}",
@@ -710,7 +750,9 @@ def _patch_markdown_style(module: ModuleType) -> None:
                     render = partial(
                         header_render, colors=colors, renderable=renderable, state=state
                     )
-                    block = surface.markdown(render=render, width=width, expanded=render)
+                    block = surface.markdown(
+                        render=render, width=width, expanded=render
+                    )
                     block.write(render(source="", width=width))
                     state.block = block
                     self.console.print()
@@ -766,7 +808,7 @@ def _rule_style(theme: ModuleType) -> str:
 
 
 def _task_name_colour(theme: ModuleType, name: str) -> str:
-    """General-purpose tasks are white; other agents keep the info blue."""
+    """General-purpose tasks are white; other agents use the accent, matching tool calls."""
     if name in ("self", "general-purpose"):
         palette = theme.current()
         if palette is not None:
@@ -774,7 +816,7 @@ def _task_name_colour(theme: ModuleType, name: str) -> str:
         if theme.light_background() is not None:
             return "bold #3A3A3A"
         return "bold #FFFFFF"
-    return theme.color(theme.INFO)
+    return theme.color(theme.ACCENT)
 
 
 def _activity_colour(theme: ModuleType, activity: str) -> str:
@@ -866,44 +908,44 @@ class _PetsState:
     """Where the current idle prompt scene's actors are, and when they next move or a scene starts."""
 
     __slots__ = (
-        "scene",
-        "next_appear",
-        "rng",
-        "dog_enabled",
-        "visible",
-        "leaving",
-        "x",
-        "direction",
-        "next_step",
-        "dog_x",
-        "dog_direction",
-        "dog_next_step",
-        "dog_appear_at",
-        "yarn_x",
-        "yarn_direction",
-        "yarn_roll_left",
-        "yarn_bat_until",
-        "yarn_leaving",
-        "yarn_next_step",
-        "yarn_arrive_at",
-        "cow_x",
-        "cow_mode",
         "cow_direction",
-        "cow_target",
+        "cow_leaving",
+        "cow_mode",
+        "cow_moo_until",
+        "cow_next_moo",
         "cow_next_step",
         "cow_stand_until",
-        "cow_next_moo",
-        "cow_moo_until",
-        "cow_leaving",
-        "mushroom_x",
-        "critter_x",
-        "critter_glyph",
-        "critter_direction",
-        "critter_next_step",
-        "critter_carrying",
-        "critter_leaving",
-        "critter_pause_until",
+        "cow_target",
+        "cow_x",
         "critter_arrive_at",
+        "critter_carrying",
+        "critter_direction",
+        "critter_glyph",
+        "critter_leaving",
+        "critter_next_step",
+        "critter_pause_until",
+        "critter_x",
+        "direction",
+        "dog_appear_at",
+        "dog_direction",
+        "dog_enabled",
+        "dog_next_step",
+        "dog_x",
+        "leaving",
+        "mushroom_x",
+        "next_appear",
+        "next_step",
+        "rng",
+        "scene",
+        "visible",
+        "x",
+        "yarn_arrive_at",
+        "yarn_bat_until",
+        "yarn_direction",
+        "yarn_leaving",
+        "yarn_next_step",
+        "yarn_roll_left",
+        "yarn_x",
     )
 
     def __init__(self) -> None:
@@ -1060,11 +1102,17 @@ def _pets_due(state: _PetsState, now: float) -> float | None:
             times.append(state.cow_next_moo)
             if state.cow_moo_until > 0.0:
                 times.append(state.cow_moo_until)
-    if state.mushroom_x is not None and state.critter_x is None and state.critter_arrive_at is not None:
+    if (
+        state.mushroom_x is not None
+        and state.critter_x is None
+        and state.critter_arrive_at is not None
+    ):
         times.append(state.critter_arrive_at)
     if state.critter_x is not None:
         times.append(
-            state.critter_pause_until if state.critter_pause_until > 0.0 else state.critter_next_step
+            state.critter_pause_until
+            if state.critter_pause_until > 0.0
+            else state.critter_next_step
         )
     if state.next_appear is not None:
         times.append(state.next_appear)
@@ -1183,7 +1231,11 @@ def _pets_flee_right(state: _PetsState, now: float) -> None:
         state.yarn_arrive_at = None
         if state.visible:
             state.yarn_x = max(state.yarn_x, state.x + PET_WIDTH + PET_GAP)
-    if state.scene == "mushroom" or state.critter_x is not None or state.mushroom_x is not None:
+    if (
+        state.scene == "mushroom"
+        or state.critter_x is not None
+        or state.mushroom_x is not None
+    ):
         if state.critter_x is not None:
             if state.mushroom_x is not None:
                 state.critter_carrying = True
@@ -1237,13 +1289,19 @@ def _advance_cat(state: _PetsState, now: float, width: int) -> bool:
             direction = -1 if state.dog_x > state.x else 1
             state.dog_direction = direction
             state.x += direction
-            if (direction < 0 and state.x <= 0) or (direction > 0 and 2 + state.x >= width):
+            if (direction < 0 and state.x <= 0) or (
+                direction > 0 and 2 + state.x >= width
+            ):
                 state.visible = False
             if state.visible:
                 if direction < 0:
-                    state.dog_x = max(state.dog_x - DOG_STEP, state.x + PET_WIDTH + PET_GAP)
+                    state.dog_x = max(
+                        state.dog_x - DOG_STEP, state.x + PET_WIDTH + PET_GAP
+                    )
                 else:
-                    state.dog_x = min(state.dog_x + DOG_STEP, state.x - PET_WIDTH - PET_GAP)
+                    state.dog_x = min(
+                        state.dog_x + DOG_STEP, state.x - PET_WIDTH - PET_GAP
+                    )
             else:
                 state.dog_x += direction * DOG_STEP
             state.next_step = now + CHASE_SECONDS
@@ -1706,8 +1764,7 @@ def _patch_live_prompt(module: ModuleType) -> None:
             rule = _rule_style(theme)
             tail = title[len(head) :]
             accent = theme.sgr(theme.ACCENT)
-            if tail.startswith(accent):
-                tail = tail[len(accent) :]
+            tail = tail.removeprefix(accent)
             split = "\x1b[0m" + muted
             if split in tail:
                 glyph_part, rest = tail.split(split, 1)
@@ -1731,9 +1788,7 @@ def _patch_live_prompt(module: ModuleType) -> None:
             bottom = f"{muted}{status}{dashes}{reset}"
             if status:
                 spaced = (
-                    f"{status} "
-                    if module.visible_length(status) < width
-                    else status
+                    f"{status} " if module.visible_length(status) < width else status
                 )
                 rest = "─" * max(0, width - module.visible_length(spaced))
                 white_bottom = f"{rule}{spaced}{rule}{rest}{reset}"
@@ -1748,7 +1803,9 @@ def _patch_live_prompt(module: ModuleType) -> None:
             for index, row in enumerate(rows):
                 if row == bottom:
                     rows[index] = white_bottom
-                elif not self.interrupts.active and row == f"{muted}{'─' * width}{reset}":
+                elif (
+                    not self.interrupts.active and row == f"{muted}{'─' * width}{reset}"
+                ):
                     rows[index] = f"{rule}{'─' * width}{reset}"
                 elif row.startswith(marker_prefix):
                     rows[index] = prompt_marker + row[len(marker_prefix) :]
@@ -1814,10 +1871,39 @@ def _patch_prompt_surface(module: ModuleType) -> None:
     module._show_scrolled_hint = _show_scrolled_hint
 
 
+TASK_SUMMARY_CHARS = 160
+_TASK_PURPOSE_RE = re.compile(
+    r"^[ \t]*(?:#[ \t]*)?(?:purpose|goal|summary|title|task|question)[ \t]*[:\-–—][ \t]*(.+?)[ \t]*$",
+    re.IGNORECASE | re.MULTILINE,
+)
+
+
+def _task_summary(task: str, *, limit: int = TASK_SUMMARY_CHARS) -> str:
+    """A task's first `Purpose:` line, or else its first sentence, cleaned and clipped."""
+    match = _TASK_PURPOSE_RE.search(task)
+    if match is not None:
+        summary = " ".join(match.group(1).split())
+    else:
+        flat = " ".join(task.split())
+        summary = re.split(r"(?<=[.!?])\s", flat, maxsplit=1)[0]
+    if len(summary) > limit:
+        summary = f"{summary[: limit - 1].rstrip()}…"
+    return summary
+
+
 def _patch_tasks(module: ModuleType) -> None:
-    """Colour task rows and background-tool rows by what they run."""
+    """Colour task rows, summarise task briefs, add a spacer below the panel, and colour background tools."""
     theme = module.theme
     tasks = getattr(module, "Tasks", None)
+
+    original_rows = getattr(tasks, "rows", None)
+    if callable(original_rows):
+
+        def rows(self: Any, glyph: str) -> tuple[str, ...]:
+            panel_rows = original_rows(self, glyph)
+            return (*panel_rows, "") if panel_rows else panel_rows
+
+        tasks.rows = rows
 
     if callable(getattr(tasks, "_panel_row", None)):
 
@@ -1850,9 +1936,9 @@ def _patch_tasks(module: ModuleType) -> None:
             muted = theme.sgr(theme.MUTED)
             name_style = _style_sgr(theme, _task_name_colour(theme, name))
             return (
-                f'{"  " * depth}{state_style}{marker} {name_style}{name} '
-                f'{muted}[{record.id[:8]}] {elapsed} · {mode} · '
-                f'{state_style}{module.terminal_text(state or "")}{muted}{suffix}\x1b[0m'
+                f"{'  ' * depth}{state_style}{marker} {name_style}{name} "
+                f"{muted}[{record.id[:8]}] {elapsed} · {mode} · "
+                f"{state_style}{module.terminal_text(state or '')}{muted}{suffix}\x1b[0m"
             )
 
         tasks._panel_row = _panel_row
@@ -1905,13 +1991,18 @@ def _patch_tasks(module: ModuleType) -> None:
             show_model: bool = True,
             started_at: float | None = None,
         ) -> Any:
+            started = getattr(module, "DelegationStartedEvent", None)
+            shown = event
+            if started is not None and isinstance(event, started):
+                summary = _task_summary(event.task)
+                if summary:
+                    shown = replace(event, task=f"· {summary}")
             row = original_task_row(
-                event,
+                shown,
                 model_name=model_name,
                 show_model=show_model,
                 started_at=started_at,
             )
-            started = getattr(module, "DelegationStartedEvent", None)
             if row is not None and started is not None and isinstance(event, started):
                 name = module._display_name(event.agent_name)
                 if name == "general-purpose":
@@ -1919,6 +2010,20 @@ def _patch_tasks(module: ModuleType) -> None:
             return row
 
         module.task_row = task_row
+
+    original_question_row = getattr(module, "question_row", None)
+    asked = getattr(module, "TaskQuestionAskedEvent", None)
+    if callable(original_question_row) and asked is not None:
+
+        def question_row(event: Any) -> Any:
+            if not isinstance(event, asked):
+                return original_question_row(event)
+            summary = _task_summary(event.question)
+            if not summary:
+                return original_question_row(event)
+            return original_question_row(replace(event, question=summary))
+
+        module.question_row = question_row
 
 
 def _patch_task_view(module: ModuleType) -> None:
@@ -1940,9 +2045,7 @@ def _patch_task_view(module: ModuleType) -> None:
             glyph_style = colour_style
             state_style = colour_style
         else:
-            glyph, role = module._SETTLED.get(
-                info.outcome or "", ("✗", theme.ERROR)
-            )
+            glyph, role = module._SETTLED.get(info.outcome or "", ("✗", theme.ERROR))
             glyph_style = _style_sgr(theme, role)
             state_style = glyph_style
         indent = "  " * row.depth
@@ -1951,8 +2054,7 @@ def _patch_task_view(module: ModuleType) -> None:
         )
         age = module.format_duration(
             (
-                (info.finished_at or module.datetime.now(module.UTC))
-                - info.started_at
+                (info.finished_at or module.datetime.now(module.UTC)) - info.started_at
             ).total_seconds(),
             started_at=info.started_at.timestamp(),
         )
@@ -1965,7 +2067,10 @@ def _patch_task_view(module: ModuleType) -> None:
         )
         state = info.activity if running else info.outcome or info.status
         mode = " · bg" if running and info.background else ""
-        return head, f"{indent}    {state_style}{module.terminal_text(state, keep='')}{mode}{module._RESET}"
+        return (
+            head,
+            f"{indent}    {state_style}{module.terminal_text(state, keep='')}{mode}{module._RESET}",
+        )
 
     def _tool_row_lines(
         tool: Any, *, selected: bool, frame: str, width: int
@@ -1977,9 +2082,7 @@ def _patch_task_view(module: ModuleType) -> None:
             glyph_style = family_style
             state_style = family_style
         else:
-            glyph, role = module._SETTLED.get(
-                tool.outcome or "", ("✗", theme.ERROR)
-            )
+            glyph, role = module._SETTLED.get(tool.outcome or "", ("✗", theme.ERROR))
             glyph_style = _style_sgr(theme, role)
             state_style = glyph_style
         marker = (
@@ -1996,7 +2099,10 @@ def _patch_task_view(module: ModuleType) -> None:
             f"{theme.sgr(theme.MUTED)}{gap}{age}{module._RESET}"
         )
         state = "tool · bg" if running else f"tool · {tool.outcome or tool.status}"
-        return head, f"    {state_style}{module.terminal_text(state, keep='')}{module._RESET}"
+        return (
+            head,
+            f"    {state_style}{module.terminal_text(state, keep='')}{module._RESET}",
+        )
 
     module._row_lines = _row_lines
     module._tool_row_lines = _tool_row_lines
@@ -2021,7 +2127,7 @@ def _patch_plain_diff(module: ModuleType) -> None:
                 )
                 if 0.299 * red + 0.587 * green + 0.114 * blue > 128:
                     return light_delete, light_add
-            except (AttributeError, TypeError, ValueError):
+            except AttributeError, TypeError, ValueError:
                 pass
             return dark_delete, dark_add
         if theme.light_background() is not None:
@@ -2035,9 +2141,7 @@ def _patch_plain_diff(module: ModuleType) -> None:
 
         def _paint(self, ansi_text: str, background: str) -> str:
             bg = bg_color(background)
-            reasserted = ANSI_SGR_RE.sub(
-                lambda match: match.group(0) + bg, ansi_text
-            )
+            reasserted = ANSI_SGR_RE.sub(lambda match: match.group(0) + bg, ansi_text)
             painted = f"{bg}{reasserted}{RESET}"
             if self.width:
                 cells = visible_length(visible(painted).expandtabs())
@@ -2080,10 +2184,13 @@ def _load_splash() -> tuple[list[str], int, int, float] | None:
     """Read pre-rendered ASCII splash frames, or None to keep Pax's own splash."""
     if os.environ.get("PENNY_SPLASH_VIDEO") == "0":
         return None
-    path = Path(os.environ.get("PENNY_SPLASH_FRAMES", SPLASH_FRAMES)).expanduser()
+    source = os.environ.get("PENNY_SPLASH_FRAMES") or os.environ.get(
+        "PENNY_WELCOME_FRAMES"
+    )
+    path = Path(source or SPLASH_FRAMES).expanduser()
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    except OSError, ValueError:
         return None
     if not isinstance(data, dict):
         return None
@@ -2229,20 +2336,109 @@ def _pin_update_command(module: ModuleType) -> None:
 
 
 def _brand_command(module: ModuleType) -> None:
-    'Name penny in resume hints and other messages that say how to start Pax.'
-    module.command_name = lambda: "penny"
+    "Name penny-pax in resume hints and other messages that say how to start Pax."
+    module.command_name = lambda: "penny-pax"
+    if callable(getattr(module, "agent_name", None)):
+        module.agent_name = lambda: "Penny Pax"
+
+
+REBRAND_MODULE = "pydantic_ai_pax"
+"""Pax's package: every module's output names Pax, which Penny Pax shows as its own name."""
+
+_REBRAND_RE = re.compile(rb"\bPax\b")
+_REBRAND_REPLACEMENT = b"Penny Pax"
+_REBRAND_KEEP = (
+    b"Application Support/Pax",
+    b"_program_data() / 'Pax'",
+)
+"""Text kept as written: the managed-settings folder Pax tools read and write on macOS and Windows."""
+
+REBRAND_CACHE = (
+    Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache")
+    / "pydantic-ai-pax"
+    / "penny-pyc"
+    / sys.implementation.cache_tag
+)
+"""Compiled Penny Pax-worded modules, so each start reads bytecode instead of recompiling them."""
+
+
+def _rebrand_stamp() -> str:
+    """Names the rewrite, so a change to it invalidates the cached bytecode."""
+    payload = b"\x00".join((_REBRAND_RE.pattern, _REBRAND_REPLACEMENT, *_REBRAND_KEEP))
+    return hashlib.sha256(payload).hexdigest()[:16]
+
+
+def _rebrand_source(data: bytes) -> bytes:
+    """`data`, one of Pax's module sources, with the word Pax shown as Penny Pax, keeping data paths intact."""
+    kept: dict[bytes, bytes] = {}
+    for index, phrase in enumerate(_REBRAND_KEEP):
+        if phrase in data:
+            marker = f"\x00KEEP{index}\x00".encode()
+            kept[marker] = phrase
+            data = data.replace(phrase, marker)
+    data = _REBRAND_RE.sub(_REBRAND_REPLACEMENT, data)
+    for marker, phrase in kept.items():
+        data = data.replace(marker, phrase)
+    return data
 
 
 class _PennyLoader(SourceFileLoader):
     def __init__(
-        self, fullname: str, path: str, patch: Callable[[ModuleType], None]
+        self,
+        fullname: str,
+        path: str,
+        patch: Callable[[ModuleType], None] | None,
+        *,
+        rebrand: bool = False,
     ) -> None:
         super().__init__(fullname, path)
         self._patch = patch
+        self._rebrand = rebrand
+
+    def source_to_code(
+        self,
+        data: bytes | str,
+        path: Any,
+        fullname: str | None = None,
+        *,
+        _optimize: int = -1,
+    ) -> Any:
+        if self._rebrand and isinstance(data, bytes):
+            data = _rebrand_source(data)
+        if sys.version_info >= (3, 15):
+            return super().source_to_code(data, path, fullname, _optimize=_optimize)
+        return super().source_to_code(data, path, _optimize=_optimize)
+
+    def get_code(self, fullname: str) -> Any:
+        if not self._rebrand:
+            return super().get_code(fullname)
+        path = self.get_filename(fullname)
+        stats = os.stat(path)
+        header = f"{_rebrand_stamp()} {stats.st_mtime_ns} {stats.st_size}\n".encode()
+        cache = REBRAND_CACHE / f"{fullname}.pyc"
+        try:
+            data = cache.read_bytes()
+        except OSError:
+            data = None
+        if data is not None and data.startswith(header):
+            try:
+                return marshal.loads(data[len(header) :])
+            except ValueError, EOFError, TypeError:
+                pass
+        code = self.source_to_code(self.get_data(path), path)
+        try:
+            cache.parent.mkdir(parents=True, exist_ok=True)
+            temporary = cache.with_suffix(f".{os.getpid()}.tmp")
+            temporary.write_bytes(header + marshal.dumps(code))
+            os.replace(temporary, cache)
+        except OSError:
+            pass
+        return code
 
     def exec_module(self, module: ModuleType) -> None:
         super().exec_module(module)
-        self._patch(module)
+        if self._patch is not None:
+            self._patch(module)
 
 
 class _PennyFinder(MetaPathFinder):
@@ -2255,11 +2451,14 @@ class _PennyFinder(MetaPathFinder):
         target: ModuleType | None = None,
     ) -> ModuleSpec | None:
         patch = PATCHES.get(fullname)
-        if patch is None:
+        rebrand = fullname == REBRAND_MODULE or fullname.startswith(
+            f"{REBRAND_MODULE}."
+        )
+        if patch is None and not rebrand:
             return None
         spec = PathFinder.find_spec(fullname, path, target)
         if spec and isinstance(spec.loader, SourceFileLoader) and spec.origin:
-            spec.loader = _PennyLoader(fullname, spec.origin, patch)
+            spec.loader = _PennyLoader(fullname, spec.origin, patch, rebrand=rebrand)
             return spec
         return None
 
@@ -2267,6 +2466,7 @@ class _PennyFinder(MetaPathFinder):
 def _patches() -> dict[str, Callable[[ModuleType], None]]:
     patches: dict[str, Callable[[ModuleType], None]] = {
         WELCOME_MODULE: _patch_welcome,
+        APP_MODULE: _patch_plugin_report,
         SPLASH_MODULE: _patch_splash,
         DIFF_EVENTS_MODULE: _patch_diff_events,
         DIFF_CHANGES_MODULE: _patch_diff_changes,

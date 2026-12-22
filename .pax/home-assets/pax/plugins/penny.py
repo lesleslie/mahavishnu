@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import math
 import os
 from pathlib import Path
@@ -36,6 +37,7 @@ if TYPE_CHECKING:
 
     from rich.console import Console
 
+logger = logging.getLogger(__name__)
 
 # Generated with Pyfiglet's soft, slant, and smslant fonts, widest first.
 WORDMARKS = (
@@ -528,7 +530,7 @@ def _star_cells(
         if not progressed:
             break
     cells: dict[int, dict[int, tuple[float, float, str]]] = {}
-    for side, quota in zip(sides, quotas):
+    for side, quota in zip(sides, quotas, strict=True):
         for row, col in rng.sample(side, quota):
             phase = rng.uniform(0.0, math.tau)
             speed = rng.uniform(1.4, 3.2)
@@ -812,8 +814,11 @@ async def _fleet_status() -> dict[str, str]:
 # (not mixed into) the splash and fleet panel code.
 BRANCH_REFRESH_SECONDS = 1.0
 KIT_REFRESH_SECONDS = 10.0
-KIT_SESSION_RE = re.compile(r"""['"]session_id['"]\s*:\s*['"](conv:[A-Za-z0-9_-]+)['"]""")
+KIT_SESSION_RE = re.compile(
+    r"""['"]session_id['"]\s*:\s*['"](conv:[A-Za-z0-9_-]+)['"]"""
+)
 KIT_CALLSIGN_RE = re.compile(r"""['"]callsign['"]\s*:\s*['"]([^'"]+)['"]""")
+_WAKE_PAYLOAD_RE = re.compile(r"""['"]wake['"]\s*:\s*\{""")
 
 
 def _git_branch(directory: Path) -> str:
@@ -828,7 +833,9 @@ def _git_branch(directory: Path) -> str:
                 if not text.startswith("gitdir:"):
                     return ""
                 target = Path(text.split(":", 1)[1].strip())
-                git_dir = target if target.is_absolute() else (folder / target).resolve()
+                git_dir = (
+                    target if target.is_absolute() else (folder / target).resolve()
+                )
             else:
                 continue
             head = (git_dir / "HEAD").read_text(encoding="utf-8").strip()
@@ -840,19 +847,74 @@ def _git_branch(directory: Path) -> str:
     return ""
 
 
+def _content_texts(content: object) -> list[str]:
+    """Raw strings nested in a tool result (dicts such as `{"output": ...}` or lists)."""
+    if isinstance(content, str):
+        return [content]
+    if isinstance(content, dict):
+        texts: list[str] = []
+        for value in content.values():
+            texts.extend(_content_texts(value))
+        texts.append(json.dumps(content, default=str))
+        return texts
+    if isinstance(content, (list, tuple)):
+        texts = []
+        for item in content:
+            texts.extend(_content_texts(item))
+        return texts
+    return [str(content)]
+
+
+def _call_args_text(part: object) -> str:
+    """A tool call's arguments as text, for spotting a wake call inside run_code."""
+    args = getattr(part, "args", None)
+    if isinstance(args, str):
+        return args
+    if args is None:
+        return ""
+    try:
+        return json.dumps(args, default=str)
+    except TypeError, ValueError:
+        return str(args)
+
+
+def _wake_call_ids(messages: object) -> set[str]:
+    """Tool-call ids of calls that invoke a Kit wake (directly or inside run_code)."""
+    ids: set[str] = set()
+    for message in messages or ():
+        for part in getattr(message, "parts", ()) or ():
+            if isinstance(part, ToolReturnPart):
+                continue
+            call_id = getattr(part, "tool_call_id", None)
+            if not call_id:
+                continue
+            tool = str(getattr(part, "tool_name", "")).lower()
+            if "wake" in tool or "bodai_kit_wake" in _call_args_text(part).lower():
+                ids.add(str(call_id))
+    return ids
+
+
 def _wake_identity(messages: object) -> tuple[str, str] | None:
-    """Latest `(kit session id, callsign)` from a wake tool result in the conversation."""
+    """Latest `(kit session id, callsign)` from a wake result in the conversation."""
+    call_ids = _wake_call_ids(messages)
     for message in reversed(tuple(messages or ())):
         for part in getattr(message, "parts", ()) or ():
             if not isinstance(part, ToolReturnPart):
                 continue
-            if "wake" not in str(getattr(part, "tool_name", "")).lower():
+            tool = str(getattr(part, "tool_name", "")).lower()
+            call_id = str(getattr(part, "tool_call_id", ""))
+            direct = "wake" in tool
+            if not direct and call_id not in call_ids:
                 continue
-            text = str(getattr(part, "content", ""))
-            session = KIT_SESSION_RE.search(text)
-            callsign = KIT_CALLSIGN_RE.search(text)
-            if session and callsign:
-                return session.group(1), callsign.group(1)
+            for text in _content_texts(getattr(part, "content", "")):
+                if not direct and not _WAKE_PAYLOAD_RE.search(text):
+                    continue
+                session = KIT_SESSION_RE.search(text)
+                if not session:
+                    continue
+                callsign = KIT_CALLSIGN_RE.search(text)
+                if callsign:
+                    return session.group(1), callsign.group(1)
     return None
 
 
@@ -869,6 +931,8 @@ class Penny(Plugin):
         self._footer_stop: asyncio.Event | None = None
 
     def get_status_segments(self) -> Sequence[StatusSegment]:
+        if os.environ.get("PENNY_LAUNCH") != "1":
+            return ()
         return (self._branch_segment, self._kit_segment)
 
     def _branch_segment(self) -> str:
@@ -879,7 +943,7 @@ class Penny(Plugin):
 
     async def on_conversation_changed(self, event: ConversationChanged) -> None:
         if event.conversation_id != self._conversation_id:
-            self._conversation_id = None
+            self._conversation_id = event.conversation_id
             self._kit_session_id = None
             self._callsign = ""
 
@@ -921,7 +985,7 @@ class Penny(Plugin):
             except asyncio.CancelledError:
                 raise
             except Exception:
-                pass
+                logger.debug("penny footer refresh failed", exc_info=True)
 
     def _refresh_kit(self) -> None:
         conversation_id = self.host.conversation.conversation_id
@@ -948,7 +1012,8 @@ class Penny(Plugin):
         ]
 
     async def on_session_start(self, event: SessionStart) -> None:
-        self._start_footer()
+        if os.environ.get("PENNY_LAUNCH") == "1":
+            self._start_footer()
         console = self.host.console
         if os.environ.get("PENNY_LAUNCH") != "1" or not (
             sys.stdin.isatty() and console.is_terminal
