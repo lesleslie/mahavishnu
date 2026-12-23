@@ -3,12 +3,14 @@ status: partial
 role: canonical
 kind: plan
 date: 2026-11-21
-last_reviewed: 2026-12-21
+last_reviewed: 2026-12-23
 superseded_by:
 blocks_on: []
 topic: merge-review
 title: "Merge Review Convergence — stop paying for reviews the code does not need"
 requirements:
+  - id: REQ-MERGEREV-001
+    title: A dispatch that reaches a worker but does not finish is retried, not converted into a block verdict
   - id: REQ-MERGEREV-006
     title: A quoted verdict template in the reply is not read as the reviewer's verdict
   - id: REQ-MERGEREV-002
@@ -21,18 +23,18 @@ requirements:
 
 # Merge Review Convergence — stop paying for reviews the code does not need
 
-> **Status: partial (reviewed 2026-12-19).** Phase 1 tasks 01, 02 and
-> 05-11 are marked LANDED in §4.6 (03-04 are confirmation/decision steps).
-> Phases 2 and 3 are sequenced as
-> Phase B4 of
-> `docs/plans/2026-12-11-pax-main-harness-and-review-economics.md`, which
-> adds `REQ-MERGEREV-002`, `REQ-MERGEREV-003` and `REQ-MERGEREV-004` to this
-> plan's frontmatter when it lands; do not start them from this plan.
-> Phase 4 remains its own work.
-> **Note (2026-12-19):** `REQ-MERGEREV-001` is listed in §4.8 for Phase 1
-> tasks 1-4 but has no `# req:` marker in the tree, so the frontmatter
-> declares only `REQ-MERGEREV-006`; add the marker and declaration together
-> when covering that work.
+> **Status: partial (reviewed 2026-12-23).** Phase 1 tasks 01-11 are
+> marked LANDED in §5, including tasks 1-4: `REQ-MERGEREV-001` is
+> declared in the frontmatter and its `# req:` marker sits on
+> `_is_retryable` (`merge_to_main.py`), the single decision point that
+> retries a transient dispatch failure rather than converting it into a
+> block verdict. Phases 2 and 3 landed via Phase B4 of
+> `docs/plans/2026-12-11-pax-main-harness-and-review-economics.md`
+> (`9be988931`), which added `REQ-MERGEREV-002`, `REQ-MERGEREV-003` and
+> `REQ-MERGEREV-004` to this plan's frontmatter. Phase 4 remains its own
+> work and is blocked: there is no supported in-flight steering channel
+> for the one-shot worker, so §6's steering items and the
+> `REQ-MERGEREV-005` declaration stay open.
 >
 > **2026-12-21 — Pax-only refresh.** The Claude `stream-json` launch and
 > steering shape in §4.4 and Phase 4 is the transitional `terminal-claude`
@@ -47,10 +49,7 @@ requirements:
 > hash and base SHA still match and the last verdict was a pass. Phase 3
 > makes a re-review findings-primary (the diff stays as secondary
 > context), focuses the dispatch on the reviewers whose findings are open,
-> and scales the aggregate threshold to the dispatched reviewers. Phase 4
-> remains blocked: there is no supported in-flight steering channel for
-> the one-shot worker, so §6's steering items and the `REQ-MERGEREV-005`
-> declaration stay open.
+> and scales the aggregate threshold to the dispatched reviewers.
 
 ## 1. Outcome
 
@@ -411,7 +410,7 @@ drift apart.
 > | Commit | Declares | Marker added in the same commit |
 > |---|---|---|
 > | Phase 1, tasks 5-6 — **landed** | `REQ-MERGEREV-006` | `# req: REQ-MERGEREV-006` |
-> | Phase 1, tasks 1-4 | `REQ-MERGEREV-001` | `# req: REQ-MERGEREV-001` |
+> | Phase 1, tasks 1-4 — **landed** | `REQ-MERGEREV-001` | `# req: REQ-MERGEREV-001` |
 > | Phase 2 | `REQ-MERGEREV-002`, `REQ-MERGEREV-003` | one marker per ID |
 > | Phase 3 | `REQ-MERGEREV-004` | `# req: REQ-MERGEREV-004` |
 > | Phase 4 | `REQ-MERGEREV-005` | `# req: REQ-MERGEREV-005` |
@@ -557,6 +556,7 @@ guessed at, so no quoted `pass` can open the ensemble gate.
 - **Observability added**: the existing stderr line gains the failure
   reason, so the dev-log entry distinguishes "the reviewer disagreed"
   from "the reviewer never arrived".
+- **Fulfils**: `REQ-MERGEREV-001`, `REQ-MERGEREV-006`.
 
 ### Phase 2: The review is bound to the tree it judged
 
@@ -786,6 +786,7 @@ finishes early is unaffected.
   is interfering with a reply that would have completed.
 - **Observability added**: a stderr line naming the reviewer and the
   time the steering turn was written.
+- **Fulfils**: n/a — Phase 4 is blocked on no supported steering channel for the one-shot worker; its reserved requirement is deliberately withheld from frontmatter until its marker lands (§4.8)
 
 ## 6. Required Code Changes
 
@@ -816,7 +817,7 @@ mahavishnu/core/merge_to_main.py
   [x]     make_review_state: record the reviewed tree hash and base SHA
   [x]     make_review_state: also record the open findings and their reviewers
   [x]     write_review_state: CALL IT — run_pipeline writes the state after stage 2
-  [ ]     retry loop: keep the same agent across attempts
+  [x]     retry loop: keep the same agent across attempts — tests/unit/core/test_merge_to_main_gaps.py:423 (same agent retried)
   [x]     aggregate_verdicts: the threshold scales with the dispatch count
   [x]     run_pipeline: skip stage 2 when the tree and base are unchanged
   [x]     run_pipeline: dispatch only the reviewers whose findings are open

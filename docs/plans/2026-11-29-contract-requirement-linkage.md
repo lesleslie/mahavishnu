@@ -242,8 +242,10 @@ it is better than a silence.
 still exempt — `2026-08-31-zsh-modernization.md` (14 blocks) and
 `2026-10-12-ruff-cleanup-post-regrowth.md` (9 blocks); the other two
 plans named below were already compliant. Deleting the baseline waits on
-the four reserved unlinked blocks (§11). The counts below are the
-2026-11-29 scope; by 2026-12-23, 23 blocks across two plans remained.
+the four reserved unlinked blocks (§11), which were closed out later on
+2026-12-23; the baseline file remains for a separate retirement. The
+counts below are the 2026-11-29 scope; by 2026-12-23, 23 blocks across
+two plans remained.
 
 **Scope decision — Phase 3 covers all 45 exempt blocks.** The plan's
 goal #2 already says what an exempt block should do: say `n/a` with a
@@ -286,7 +288,7 @@ belongs for now.
 
 | Command | Expected | Evidence |
 |---|---|---|
-| `python scripts/audit_contract_requirements.py` | 4 findings as of 2026-12-23 (4 unlinked — the reserved `2026-11-21-merge-review-convergence.md` blocks; 0 exempt, 0 label-drift, 0 missing-field), down from 128 on 2026-11-29; 0 of any kind when the work lands | stdout |
+| `python scripts/audit_contract_requirements.py` | 0 findings as of 2026-12-23 (the reserved `2026-11-21-merge-review-convergence.md` blocks are now linked or `n/a` with a rationale; 0 exempt, 0 label-drift, 0 missing-field), down from 128 on 2026-11-29 and 4 earlier the same day; 0 of any kind when the work lands | stdout |
 | `python scripts/audit_contract_requirements.py --baseline <file>` | exit 0 while every finding is recorded; exit 1 on a new gap | exit code |
 | `pytest tests/unit/test_audit_contract_requirements.py -q` | passes | test output |
 
@@ -342,15 +344,31 @@ across 4 plans, exempt 23 across 2 plans, missing-field 0. The counts in
   `2026-10-12-ruff-cleanup-post-regrowth.md` (9).
 
 **After** (`python scripts/audit_contract_requirements.py`): 4 findings
-— 4 unlinked, 0 exempt, 0 label-drift, 0 missing-field, all in
-`2026-11-21-merge-review-convergence.md` (Phases 1-4). Those four blocks
-belong to a parallel slice (Phase B4 / Phase 4 of that plan) and are
-left untouched. `--baseline docs/audit-inventory/contract-requirements-baseline.json`
-exits 0 with 4 baselined and 0 new.
+at that point — 4 unlinked, 0 exempt, 0 label-drift, 0 missing-field,
+all in `2026-11-21-merge-review-convergence.md` (Phases 1-4). Phases 2
+and 3 were linked when Phase B4 landed (`9be988931`), leaving two
+reserved blocks; the same-day close-out below resolved those.
+`--baseline docs/audit-inventory/contract-requirements-baseline.json`
+exited 0 with 4 baselined and 0 new.
 
-**Remaining:** the four reserved unlinked blocks in
-`2026-11-21-merge-review-convergence.md`; then shrink and delete
+### 2026-12-23 — reserved blocks closed out (2 → 0 findings)
+
+**Done this pass:** the two remaining reserved blocks in
+`2026-11-21-merge-review-convergence.md` are linked. Phase 1 cites
+`REQ-MERGEREV-001` and `REQ-MERGEREV-006` — `REQ-MERGEREV-001` is now
+declared in the plan's frontmatter with its `# req:` marker on
+`_is_retryable` in `mahavishnu/core/merge_to_main.py`. Phase 4 says
+`n/a`: it is blocked on no supported steering channel for the one-shot
+worker, so its reserved requirement is deliberately kept out of the
+frontmatter until its marker lands.
+
+**After** (`python scripts/audit_contract_requirements.py`): 0 findings
+— 0 unlinked, 0 exempt, 0 label-drift, 0 missing-field — and exit 0.
+`--baseline docs/audit-inventory/contract-requirements-baseline.json`
+exits 0 with 0 new.
+
+**Remaining:** shrink and delete
 `docs/audit-inventory/contract-requirements-baseline.json` (Phase 3 task
-2). The baseline is retained for now — it still carries stale entries,
-and deleting it while the four findings remain would leave a red bare
-form. Status stays `active`; the plan is not done.
+2). The baseline file remains for that separate retirement — it still
+carries its now-stale entries, and deleting it is deliberately left out
+of this close-out. Status stays `active`; the plan is not done.

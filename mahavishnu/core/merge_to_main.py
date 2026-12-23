@@ -1245,6 +1245,7 @@ def parse_verdict(agent_text: str) -> dict[str, str]:
 _RETRYABLE_NOTE_PREFIXES: tuple[str, ...] = ("malformed",)
 
 
+# req: REQ-MERGEREV-001
 def _is_retryable(note: str) -> bool:
     """Whether a reply that produced this note should be retried.
 
