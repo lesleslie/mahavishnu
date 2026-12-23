@@ -226,6 +226,7 @@ that owns the code.
 - **Rollback signal**: the `unstamped` count climbs back above 1 — the
   report names the id and the repo, so the failing entry is the signal.
 - **Observability added**: none new. The audit report is the signal.
+- **Fulfils**: n/a — the phase stamps markers for requirements owned by other plans and for a requirement the frontmatter deliberately withholds until its own markers land (see the frontmatter comment); it delivers no declared requirement of this plan.
 
 ### Phase 2: Give the process-shaped requirement a real anchor
 
@@ -280,6 +281,7 @@ asserts nothing.
 - **Observability added**: for Option B, the number of repos under test
   at once — visible in the runner's own log line, which is the thing
   that failed before.
+- **Fulfils**: `REQ-XSTAMP-002`.
 
 ### Phase 3: Make the gap a gate
 
@@ -314,6 +316,7 @@ a marker in the named repo fails the gate.
   run, naming the `unstamped` count.
 - **Observability added**: none. A test-only deliverable — its failure
   message is the signal.
+- **Fulfils**: `REQ-XSTAMP-003`.
 
 ### Phase 4: Write the convention down
 
@@ -354,6 +357,7 @@ I write so this requirement is verifiable?" without opening the script.
   absence of the section is the signal, and the audit's `unstamped`
   bucket is what it prevents.
 - **Observability added**: none new.
+- **Fulfils**: `REQ-XSTAMP-004`.
 
 ## 6. Required Code Changes
 

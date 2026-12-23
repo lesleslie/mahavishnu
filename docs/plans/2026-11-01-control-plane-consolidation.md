@@ -1642,7 +1642,7 @@ real conversation against the current SDK.
   document. The plan previously named only `:381-391`, which left the
   `started` counter, the `failed` counter and the analytics path
   unbounded.
-- **Fulfills:** REQ-C02, REQ-C14.
+- **Fulfils**: `REQ-C02`, `REQ-C14`.
 
 ### Phase 2: Reachability — every adapter selectable
 
@@ -1861,7 +1861,7 @@ unregistering it and without losing MCP tools.**
   `mahavishnu.workflows.total` and `mahavishnu.workflow.duration_seconds`
   (`core/workflow_execution.py:382-391`) gains `worker` and `hatchet`
   series, which is how a dark adapter becomes visible in production.
-- **Fulfills:** REQ-C01.
+- **Fulfils**: `REQ-C01`.
 
 ### Phase 3: Collapse the duplications
 
@@ -2316,7 +2316,7 @@ absorbing terminals; workflow outcomes survive a process restart.
 - **Observability added:** workflow outcomes become queryable after a
   restart via the workflow state store — the first durable
   observability signal in the workflow lane.
-- **Fulfills:** REQ-C03.
+- **Fulfils**: `REQ-C03`.
 
 ### Phase 4: One execution envelope, owned spans
 
@@ -2499,7 +2499,7 @@ agree for one workflow id; `partial` is no longer persisted as
 - **Observability added:** one child span per leg under the workflow
   span, carrying `(adapter, terminal_state, exit_code)`; the workflow
   span now actually covers the fan-out it was opened for.
-- **Fulfills:** REQ-C04, REQ-C05.
+- **Fulfils**: `REQ-C04`, `REQ-C05`.
 
 ### Phase 5: The pool lane joins the workflow lane
 
@@ -2772,7 +2772,7 @@ has not regressed.
   the workflow id is being created on a hot path it should not be.
 - **Observability added:** pool dispatches become countable by
   `mahavishnu.workflows.total{adapter="worker"}`.
-- **Fulfills:** REQ-C06.
+- **Fulfils**: `REQ-C06`.
 
 ### Phase 6: Composition — engine leg and worker leg
 
@@ -2908,7 +2908,7 @@ reduced permission mode.
 - **Observability added:** one span per stage under the workflow span,
   with the stage's adapter, index, and input/output byte counts, and a
   `derived_input` marker on stages whose input came from a prior stage.
-- **Fulfills:** REQ-C07.
+- **Fulfils**: `REQ-C07`.
 
 ### Phase 7: Dispatch trustworthiness
 
@@ -3155,7 +3155,7 @@ reported as `delivery_fidelity: "mismatch"`.
   `pool.dispatch.settled` (carrying `state`, `exit_code`,
   `duration_seconds`), and `pool.dispatch.fidelity` (carrying
   `prompt_sha256`, `delivery_fidelity`).
-- **Fulfills:** REQ-C08, REQ-C09, REQ-C10.
+- **Fulfils**: `REQ-C08`, `REQ-C09`, `REQ-C10`.
 
 ### Phase 8: Demos and documentation
 
@@ -3429,7 +3429,7 @@ skill or agent body contradicts the tool's actual surface.**
 - **Observability added:** demo runs appear in the workflow state store
   and the span tree, so a demo run is observable like any other
   workflow.
-- **Fulfills:** REQ-C11, REQ-C12, REQ-C15.
+- **Fulfils**: `REQ-C11`, `REQ-C12`, `REQ-C15`.
 
 ## 6. Required Code Changes
 

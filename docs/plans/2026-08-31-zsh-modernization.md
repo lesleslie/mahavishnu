@@ -132,6 +132,7 @@ The result is a starting checklist of what *might* be useful — pick only those
 - *Demonstrable by:* `ls ~/dotfiles-backup-<date>/` shows OMZ dir, zshrc, iTerm plist, Ghostty config. `tail -3 zsh-migration.log` shows baseline ms.
 - *Rollback signal:* Restore from `~/dotfiles-backup-<date>/` with `cp -a ~/dotfiles-backup-<date>/.zshrc ~/`. OMZ still functions.
 - *Observability added:* baseline timing logged at `~/.config/mahavishnu/zsh-migration.log`.
+- **Fulfils**: n/a — the plan declares no requirements in its frontmatter; this phase snapshots the current shell setup as pre-flight for a personal zsh-tooling migration.
 
 ______________________________________________________________________
 
@@ -176,6 +177,7 @@ Expected: a fontconfig line for the new font. If empty, run `brew reinstall font
 - *Demonstrable by:* `fc-list` shows JetBrains Mono Nerd Font Mono.
 - *Rollback signal:* `brew uninstall --cask font-jetbrains-mono-nerd-font`.
 - *Observability added:* None yet.
+- **Fulfils**: n/a — the plan declares no requirements; this phase installs a Nerd Font for the local terminal.
 
 ______________________________________________________________________
 
@@ -250,6 +252,7 @@ Manual: open Ghostty, run `echo "  ⚡ ★  "`. The icons should render as actua
 - *Demonstrable by:* `ghostty +validate-config` exits clean. Visual: glyph icons render correctly.
 - *Rollback signal:* Restore `~/dotfiles-backup-<date>/ghostty/config`.
 - *Observability added:* Ghostty debug logs at `~/Library/Logs/com.mitchellh.ghostty/`.
+- **Fulfils**: n/a — the plan declares no requirements; this phase installs and configures the local Ghostty terminal.
 
 ______________________________________________________________________
 
@@ -280,6 +283,7 @@ Manual: in a new iTerm2 window using the `NerdFont` profile, run `echo "  ⚡ �
 - *Demonstrable by:* Visual glyph check passes; old profiles unchanged.
 - *Rollback signal:* Re-select "Default" profile; delete `NerdFont` profile.
 - *Observability added:* None.
+- **Fulfils**: n/a — the plan declares no requirements; this phase configures the secondary iTerm2 profile locally.
 
 ______________________________________________________________________
 
@@ -370,6 +374,7 @@ Expected: each prints a version. Save the versions for the dotfiles Brewfile loc
 - *Demonstrable by:* `command -v` returns paths for all 11. Each `<tool> --version` succeeds.
 - *Rollback signal:* `brew uninstall` per formula. Or restore PATH to pre-Brewfile state (no env changes were made — pure installs).
 - *Observability added:* `~/Brewfile.zsh-migration` documents the install for replay.
+- **Fulfils**: n/a — the plan declares no requirements; this phase installs the local shell toolchain via Homebrew.
 
 ______________________________________________________________________
 
@@ -467,6 +472,7 @@ Expected: `sheldon OK: loaded N plugins` with N matching the plugin count.
 - *Demonstrable by:* `sheldon source` prints valid zsh script; subshell can source it.
 - *Rollback signal:* `rm -rf ~/.config/sheldon`; copy `$BACKUP/sheldon` back.
 - *Observability added:* `sheldon --log-level=debug source` writes to stderr.
+- **Fulfils**: n/a — the plan declares no requirements; this phase configures the local Sheldon plugin manager.
 
 ______________________________________________________________________
 
@@ -561,6 +567,7 @@ Expected: under 30 ms in a fresh empty repo. Compare against the same in a real 
 - *Demonstrable by:* `starship prompt` runs; `starship print-config` parses.
 - *Rollback signal:* `rm ~/.config/starship.toml` (falls back to defaults).
 - *Observability added:* `STARSHIP_LOG=trace starship prompt` shows per-module ms.
+- **Fulfils**: n/a — the plan declares no requirements; this phase configures the local Starship prompt.
 
 ______________________________________________________________________
 
@@ -671,6 +678,7 @@ Expected: prints the path (or empty if it's the first run). zoxide learns on fir
 - *Demonstrable by:* `git diff` uses delta; `atuin search test` returns results from history.
 - *Rollback signal:* Restore `~/.gitconfig` from backup; `rm ~/.config/atuin/config.toml`.
 - *Observability added:* Atuin DB at `~/.local/share/atuin/history.db` (gitignored from dotfiles).
+- **Fulfils**: n/a — the plan declares no requirements; this phase configures local shell history and terminal integration.
 
 ______________________________________________________________________
 
@@ -884,6 +892,7 @@ Expected: `PROMPT4` is set (Starship overrode it), and the commands resolve.
 - *Demonstrable by:* `time zsh -i -c exit` < 200 ms; all key commands resolve; prompt is Starship-rendered.
 - *Rollback signal:* `cp -a ~/dotfiles-backup-<date>/.zshrc ~/.zshrc` restores the OMZ version. A non-empty "dropped by the rewrite" list from Step 8.5 is the earlier signal — it fires before the shell is trusted.
 - *Observability added:* Timing comparison logged at `~/.config/mahavishnu/zsh-migration.log`; the environment inventory at `~/.config/mahavishnu/zsh-env-inventory.txt`.
+- **Fulfils**: n/a — the plan declares no requirements; this phase writes the local `.zshrc`.
 
 ______________________________________________________________________
 
@@ -929,6 +938,7 @@ Gate: if more than two real issues remain after a week, debug those issues and r
 - *Demonstrable by:* After 5+ days of daily use, no unresolved issues remain.
 - *Rollback signal:* `cp -a ~/dotfiles-backup-<date>/.zshrc ~/.zshrc`.
 - *Observability added:* Issues log under `~/.config/mahavishnu/`.
+- **Fulfils**: n/a — the plan declares no requirements; this phase validates the local shell interactively.
 
 ______________________________________________________________________
 
@@ -985,6 +995,7 @@ Expected: under 200 ms; `no`. If `yes`, repeat Step 10.2.
 - *Demonstrable by:* `[ -d ~/.oh-my-zsh ]` returns false; shell still loads cleanly.
 - *Rollback signal:* `mv ~/dotfiles-backup-<date>/.oh-my-zsh.archived-<date> ~/.oh-my-zsh; cp -a ~/dotfiles-backup-<date>/.zshrc ~/.zshrc` restores the original setup.
 - *Observability added:* `~/dotfiles-backup-<date>/.oh-my-zsh.archived-<date>/` retained for 30 days, then `rm -rf`.
+- **Fulfils**: n/a — the plan declares no requirements; this phase uninstalls the old local oh-my-zsh framework.
 
 ______________________________________________________________________
 
@@ -1130,6 +1141,7 @@ Expected: shell ready in under 5 minutes with identical prompt and behavior.
 - *Demonstrable by:* Running `bash bootstrap.sh` on a fresh machine produces a working shell with the same plugin set, prompt, and aliases.
 - *Rollback signal:* Not strictly reversible — the dotfiles repo is the new source of truth. To undo, delete `~/dotfiles/` and restore `~/dotfiles-backup-<date>/` files manually.
 - *Observability added:* Single source of truth for cross-machine parity.
+- **Fulfils**: n/a — the plan declares no requirements; this phase syncs the local dotfiles repository.
 
 ______________________________________________________________________
 
@@ -1150,6 +1162,8 @@ ______________________________________________________________________
 - *Rollback signal:* The `~/dotfiles-backup-<date>/` directory still exists until 2026-09-30 (manual `rm -rf` if needed sooner). The dotfiles repo at `~/dotfiles/` is the new source of truth — restore from there if Phase 12 itself goes wrong.
 
 - *Observability added:* Final completion entry in the migration log; `atq` job ID for the cleanup.
+
+- **Fulfils**: n/a — the plan declares no requirements; this phase runs the migration's final smoke tests and cleanup.
 
 - [ ] **Step 12.1: Run the success-criteria smoke tests from the spec**
 
@@ -1235,6 +1249,7 @@ Append to `~/.config/mahavishnu/zsh-migration.log`:
 - *Demonstrable by:* Fresh shell has Starship prompt, all 11 commands resolve, plugins load, OMZ absent.
 - *Rollback signal:* `~/dotfiles-backup-<date>/` retained for 30 days.
 - *Observability added:* `~/.config/mahavishnu/zsh-migration.log` records baseline + completion.
+- **Fulfils**: n/a — the plan declares no requirements in its frontmatter; it records a completed personal shell-tooling migration (see the override note) and traces to no mahavishnu requirement.
 
 ______________________________________________________________________
 

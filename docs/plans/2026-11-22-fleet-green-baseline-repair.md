@@ -1609,6 +1609,7 @@ and a proposed minimal repair.
 - **Rollback signal:** n/a — read-only measurement phase; no code changes.
 - **Observability added:** none. This phase produces the evidence that
   later phases are judged against.
+- **Fulfils**: `REQ-GREENBASE-002`.
 
 ### Phase 2: Failure repair
 
@@ -1639,6 +1640,7 @@ isolation.
 - **Rollback signal:** a targeted test that passed before the change now
   fails — `git diff` shows the change and the test name identifies it.
 - **Observability added:** none — test-harness behaviour only.
+- **Fulfils**: `REQ-GREENBASE-001`.
 
 ### Phase 3: Warning-class elimination
 
@@ -1677,6 +1679,7 @@ new warning class is introduced.
 - **Rollback signal:** a suite whose pass count drops after a warning fix —
   the warning was load-bearing.
 - **Observability added:** none.
+- **Fulfils**: `REQ-GREENBASE-003`, `REQ-GREENBASE-004`, `REQ-GREENBASE-005`.
 
 ### Phase 4: Sequential green-baseline verification
 
@@ -1709,6 +1712,7 @@ new warning class is introduced.
   repo's Phase 2 or Phase 3 changes are incomplete.
 - **Observability added:** the recorded baseline itself — a downstream
   session can compare its own run against it.
+- **Fulfils**: `REQ-GREENBASE-002`.
 
 ## 6. Required Code Changes
 

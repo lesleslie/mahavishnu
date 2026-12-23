@@ -282,6 +282,7 @@ or the loader.
 - **Observability added**: the capability's state is visible per
   capability in the capability tools' payload, so an unreachable
   capability is named rather than counted.
+- **Fulfils**: n/a — the phase would deliver the capability-state vocabulary requirement mapped in §4.5, which is deliberately kept out of the frontmatter `requirements:` list until its marker lands; no declared requirement is claimed.
 
 ### Phase 3: Withdrawn — capability tools already authenticate (2026-12-22)
 
@@ -342,6 +343,7 @@ reported.
 - **Observability added**: the capability's remaining TTL and its
   deprecation date, in the capability model, so an expiring capability is
   visible before it expires.
+- **Fulfils**: n/a — the phase would deliver the capability TTL requirement mapped in §4.5, which is deliberately kept out of the frontmatter `requirements:` list until its marker lands; no declared requirement is claimed.
 
 ### Phase 5: Explain the fallback
 
@@ -382,6 +384,7 @@ used is reported on the returned candidate.
   diff.
 - **Observability added**: the strategy actually used, reported per
   routing decision.
+- **Fulfils**: n/a — the phase would deliver the fallback-selection requirement mapped in §4.5, which is deliberately kept out of the frontmatter `requirements:` list until its marker lands; no declared requirement is claimed.
 
 ## 6. Required Code Changes
 

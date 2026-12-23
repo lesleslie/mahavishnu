@@ -428,6 +428,7 @@ demo shows both legs settling.
   `worker_type`, `status`, `duration_seconds`, `skip_reason`; and for
   the composition demo, `demo.composition.stage_settled` carrying
   `stage`, `engine`, `worker_type`, `status`, `duration_seconds`.
+- **Fulfils**: `REQ-TERMCLI-001`, `REQ-TERMCLI-002`, `REQ-TERMCLI-003`, `REQ-TERMCLI-004`, `REQ-TERMCLI-009`, `REQ-TERMCLI-010`.
 
 ### Phase 2: The pool owns the dispatch state machine
 
@@ -481,6 +482,7 @@ never reverts; the state is visible in the MCP responses.
   (labelled by `state` and `worker_type`) and log line
   `pool.dispatch.settled` carrying `pool_id`, `worker_id`, `state`,
   `exit_code`, `duration_seconds`.
+- **Fulfils**: `REQ-TERMCLI-005`, `REQ-TERMCLI-006`.
 
 ### Phase 3: The generated launcher and the readiness handshake
 
@@ -531,6 +533,7 @@ fails the dispatch instead of starting a CLI with an empty prompt.
   without ever becoming ready means the handshake was bypassed.
 - **Observability added:** log line `pool.dispatch.ready` carrying
   `pool_id`, `worker_id`, `prompt_bytes`, `ready_latency_seconds`.
+- **Fulfils**: `REQ-TERMCLI-007`.
 
 ### Phase 4: Prompt integrity
 
@@ -570,6 +573,7 @@ visibly marked unverified.
   silently stopped running.
 - **Observability added:** log line `pool.dispatch.integrity` carrying
   `pool_id`, `worker_id`, `prompt_sha256`, `integrity`.
+- **Fulfils**: `REQ-TERMCLI-008`.
 
 ## 6. Required Code Changes
 

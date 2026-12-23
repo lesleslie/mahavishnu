@@ -426,6 +426,7 @@ Declared in the plan frontmatter (`requirements:`). Tracked by
   the CLI exits non-zero and writes nothing to any MCP config.
 - **Observability added**: registry parse emits one structured log line
   (`registry.loaded`, `servers`, `profiles`) at INFO.
+- **Fulfils**: `REQ-MCP-001`, `REQ-MCP-002`.
 
 ### Phase 2: `mahavishnu mcp` CLI — read-only surface
 
@@ -463,6 +464,7 @@ without writing to any MCP config.
   `mcp` subcommand — the subcommand is removed; no state to unwind.
 - **Observability added**: one structured log line per status probe
   (`mcp.status.probe`, `server`, `reachable`, `latency_ms`).
+- **Fulfils**: `REQ-MCP-003`, `REQ-MCP-007`.
 
 ### Phase 3: Profile activation for Pax
 
@@ -561,6 +563,7 @@ path name does not make them a Pax target.
 - **Observability added**: supervisor state gains a per-server `tool_profile`
   field; a `mcp_tool_profile` label is added to the existing per-server
   health probe.
+- **Fulfils**: `REQ-MCP-006`, `REQ-MCP-009`.
 
 ### Phase 5: Shared LLM egress — the fleet shares Bifrost's semantic cache
 
@@ -667,6 +670,7 @@ across servers is served from cache.
 - **Observability added**: per-bucket hit-rate and request-count series in the
   Bifrost dashboard, plus a `mahavishnu.bifrost.cache.hit` counter exported
   through the existing Prometheus registry.
+- **Fulfils**: n/a — the phase is closed (2026-11-29): its requirement was withdrawn with the Bifrost gateway's retirement, so it delivers no declared requirement.
 
 ### Phase 6: Retire the aggregation path
 
@@ -705,6 +709,7 @@ rejected, so nobody re-litigates it from the plan index.
   commit.
 - **Observability added**: none (documentation-only phase; stated explicitly
   per the template's convention).
+- **Fulfils**: n/a — the phase retires the superseded aggregation plan in documentation only; no declared requirement names the retirement.
 
 ## 6. Required Code Changes
 

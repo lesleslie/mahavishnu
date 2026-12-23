@@ -473,18 +473,22 @@ counts; the unit tests pass; the decision record exists.
 
 - **Triggered from:** `python scripts/audit_adapter_naming.py --report-only`,
   run manually or from a shell.
+
 - **Returns to / updates:** stdout (table) or stdout (JSON with
   `--json`). Nothing is written.
+
 - **Demonstrable by:** `python scripts/audit_adapter_naming.py --report-only`
   prints `repos audited: 8`, `adapter-shaped modules: 693`,
   `registered in oneiric.adapters: 69`, and a per-rule count.
+
 - **Rollback signal:** the script exits non-zero on an internal error
   (traceback) rather than on violations — violations alone exit 0 in
   `--report-only` mode, so a failure is loud and a finding is quiet.
+
 - **Observability added:** none in this phase; the checker is
   report-only by design and does not gate.
 
-**REQ:** REQ-ADAPTERNAME-001, REQ-ADAPTERNAME-002, REQ-ADAPTERNAME-007
+- **Fulfils**: `REQ-ADAPTERNAME-001`, `REQ-ADAPTERNAME-002`, `REQ-ADAPTERNAME-007`.
 
 ### Phase 2: Move the three registered fleet adapters
 
@@ -517,19 +521,23 @@ group still has three members.
 
 - **Triggered from:** `mcp__mahavishnu__mahavishnu_list_adapters`, which
   reads the `oneiric.adapters` entry-point group.
+
 - **Returns to / updates:** `mahavishnu/pyproject.toml`
   `[project.entry-points."oneiric.adapters"]` — the three module paths.
+
 - **Demonstrable by:**
   `mcp__mahavishnu__mahavishnu_list_adapters` lists `prefect`, `agno`
   and `worker`; `python scripts/audit_adapter_naming.py --report-only`
   reports `R1: 0`.
+
 - **Rollback signal:** `mahavishnu_list_adapters` returns fewer than three
   adapters, or `scripts/audit_adapter_naming.py` reports `R5` — a
   dangling entry point.
+
 - **Observability added:** none; the entry-point group is the existing
   registration surface.
 
-**REQ:** REQ-ADAPTERNAME-002
+- **Fulfils**: `REQ-ADAPTERNAME-002`.
 
 ### Phase 3: The terminal family becomes backends
 
@@ -583,22 +591,26 @@ naming it.
   `mahavishnu_terminal_list_adapters` and
   `mahavishnu_terminal_switch_adapter` instead;
   `settings/mahavishnu.yaml` `terminal.backend_preference`.
+
 - **Returns to / updates:** the `TerminalManager`'s resolved backend
   class; `settings/mahavishnu.yaml` `terminal.backend_preference`.
+
 - **Demonstrable by:** `mahavishnu_terminal_list_backends` — the
   rename target — returns `tmux`, `crow`, `mock`;
   `tests/unit/terminal/test_backend_registry.py` passes;
   `python scripts/audit_adapter_naming.py --report-only` shows no
   `mahavishnu/terminal/adapters` rows.
+
 - **Rollback signal:** `mahavishnu_terminal_list_backends` — the
   rename target — returns an empty list, or a log line
   `terminal.backend_preference is unknown` appears where the operator
   set a preference.
+
 - **Observability added:** the settings loader emits
   `logger.warning("terminal.adapter_preference is deprecated; use terminal.backend_preference")`
   when the old key is present.
 
-**REQ:** REQ-ADAPTERNAME-004, REQ-ADAPTERNAME-005
+- **Fulfils**: `REQ-ADAPTERNAME-004`, `REQ-ADAPTERNAME-005`.
 
 ### Phase 4: The component shells become components
 
@@ -632,17 +644,21 @@ repo's shell still starts and its banner still renders.
   `MahavishnuShell` in `mahavishnu/shell/component.py`, oneiric's
   `OneiricShell` in `oneiric/shell/component.py`, and the equivalent
   classes in crackerjack, session-buddy and akosha.
+
 - **Returns to / updates:** the REPL session state — the banner, the
   component namespace, the magics registered on start.
+
 - **Demonstrable by:** `python -c "from mahavishnu.shell.component import MahavishnuShell"`,
   and the same import in each of the other four repos; the shell test
   module in each repo passes.
+
 - **Rollback signal:** the shell fails to start, or the magics registry
   comes back empty — the shell starts but serves no commands.
+
 - **Observability added:** none; the rename does not change the shell's
   runtime behaviour.
 
-**REQ:** REQ-ADAPTERNAME-004, REQ-ADAPTERNAME-006
+- **Fulfils**: `REQ-ADAPTERNAME-004`, `REQ-ADAPTERNAME-006`.
 
 ### Phase 5: The residue renames
 
@@ -734,16 +750,20 @@ correctly named.
 - **Triggered from:** each renamed module's own importers — the MCP
   server registration, the CLI, and the importing modules in the same
   repo.
+
 - **Returns to / updates:** module import paths; `docs/mcp/MCP_TOOLS_SPECIFICATION.md`
   where a tool description names the module.
+
 - **Demonstrable by:** `python scripts/audit_adapter_naming.py --report-only`
   reports `R4: 0`; each repo's own test suite passes with the renamed
   modules.
+
 - **Rollback signal:** an `ImportError` or `ModuleNotFoundError` naming
   the old module path in a server log at startup.
+
 - **Observability added:** none; renames do not change behaviour.
 
-**REQ:** REQ-ADAPTERNAME-004
+- **Fulfils**: `REQ-ADAPTERNAME-004`.
 
 ### Phase 6: The unclaimed adapter directories
 
@@ -791,14 +811,18 @@ adapter.
 - **Triggered from:** the importing modules in each repo — fastblocks'
   template generators, crackerjack's language runners, splashstand's
   schema loader.
+
 - **Returns to / updates:** module import paths in each repo.
+
 - **Demonstrable by:** `python scripts/audit_adapter_naming.py --report-only`
   reports `R2: 0` and `R7: 0`; each affected repo's test suite passes.
+
 - **Rollback signal:** an import failure at server start in any of the
   four repos, naming the old path.
+
 - **Observability added:** none.
 
-**REQ:** REQ-ADAPTERNAME-002, REQ-ADAPTERNAME-004
+- **Fulfils**: `REQ-ADAPTERNAME-002`, `REQ-ADAPTERNAME-004`.
 
 ### Phase 7: The four Oneiric class names
 
@@ -830,17 +854,21 @@ conformance suite passes.
 - **Triggered from:** `mcp__oneiric__oneiric_list_adapters` and
   `mcp__oneiric__oneiric_get_adapter`, which read
   `builtin_adapter_metadata()`.
+
 - **Returns to / updates:** `oneiric/adapters/bootstrap.py`'s
   `builtin_adapter_metadata()` list — three `factory` strings (four before
   the `bifrost` router was deleted with the gateway).
+
 - **Demonstrable by:** `mcp__oneiric__oneiric_list_adapters` still lists
   `openai-compatible`, `anthropic` and `fallback`;
   `python scripts/audit_adapter_naming.py --report-only` reports `R3: 0`.
+
 - **Rollback signal:** `oneiric_get_adapter` raises for any of the
   providers — a bad `factory` string resolves to a missing attribute.
+
 - **Observability added:** none.
 
-**REQ:** REQ-ADAPTERNAME-003
+- **Fulfils**: `REQ-ADAPTERNAME-003`.
 
 ### Phase 8: The gate
 
@@ -866,16 +894,20 @@ introduced and 0 on a clean fleet; the fleet job is green.
 
 - **Triggered from:** the CI fleet job, and the per-repo
   `--report-only` check on every pull request.
+
 - **Returns to / updates:** the CI job's exit status.
+
 - **Demonstrable by:** introducing a file named `foo_adapter.py` in any
   in-scope repo makes the fleet job fail with `R4` naming the file.
+
 - **Rollback signal:** the job fails on a *false positive* — a module
   that is genuinely exempt. The remedy is an exemption recorded in the
   module's docstring (Rule 5), not a checker change.
+
 - **Observability added:** the job's log names each violating module and
   its rule.
 
-**REQ:** REQ-ADAPTERNAME-008
+- **Fulfils**: `REQ-ADAPTERNAME-008`.
 
 ______________________________________________________________________
 

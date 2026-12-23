@@ -276,6 +276,7 @@ through L1 or the package is gone.
   count.
 - **Observability added**: attempts per heal, and rules extracted, in the
   heal implementation's counters.
+- **Fulfils**: n/a — the phase would deliver the self-heal protocol requirement, which §4.5 deliberately keeps out of the frontmatter `requirements:` list until the phase lands; no declared requirement is delivered yet.
 
 ### Phase 3: Make the record durable
 
@@ -307,6 +308,7 @@ different process afterwards.
   heals still happen — visible in the store's own counters.
 - **Observability added**: the heal record count and last-heal timestamp,
   exposed on the heal surface.
+- **Fulfils**: n/a — the phase would deliver the durable-heal-record requirement, which §4.5 deliberately keeps out of the frontmatter `requirements:` list until the phase lands; no declared requirement is delivered yet.
 
 ### Phase 4: Settle the cross-repo duplicate
 
@@ -340,6 +342,7 @@ defers to it or holds a documented distinct contract.
   change — visible in that repo's suite.
 - **Observability added**: none new. The contract is an interface, not a
   signal.
+- **Fulfils**: n/a — the phase settles the cross-repo duplicate with crackerjack; the plan's two declared requirements are delivered by Phase 1 and no declared requirement covers this reconciliation.
 
 ## 6. Required Code Changes
 

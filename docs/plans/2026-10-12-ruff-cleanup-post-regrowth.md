@@ -246,6 +246,7 @@ returns 0 findings because the rule isn't enabled).
 - **Demonstrable by**: `ruff check --select "BLE001"` returns non-zero findings; the "Current Findings" table is updated to match.
 - **Rollback signal**: `pytest -m "not slow"` fails after the rule enablement (a previously-suppressed rule now flags a true violation). Roll back via `git revert <phase-0-commit>` and re-plan the offending violations.
 - **Observability added**: `ruff_8_rules_enabled` (info) at config-change time (via the commit message; the project doesn't log config changes at runtime).
+- **Fulfils**: n/a — the plan declares no requirements in its frontmatter; this phase's rule-enablement settings change is shared setup for the cleanup.
 
 ### Phase 1 — BLE001 (11): narrow bare `except Exception`
 
@@ -306,6 +307,7 @@ justification per project convention
 - **Rollback signal**: `git revert <phase-1-commit>` — single commit,
   no schema changes, no observability surface touched.
 - **Observability added**: none — this is a static-analysis cleanup.
+- **Fulfils**: n/a — the plan declares no requirements; BLE001 cleanup is owned by `docs/plans/2026-10-15-ble001-triage-and-refactor.md` instead.
 
 ______________________________________________________________________
 
@@ -342,6 +344,7 @@ or annotate with `ClassVar[...]` if the value is genuinely class-level.
 - **Demonstrable by**: the ruff command above + `pytest tests/unit/test_*models*.py -q`.
 - **Rollback signal**: `git revert <phase-2-commit>`.
 - **Observability added**: none.
+- **Fulfils**: n/a — the plan declares no requirements in its frontmatter; this phase clears the RUF012 mutable-class-attribute rule.
 
 ______________________________________________________________________
 
@@ -381,6 +384,7 @@ patterns to either:
 - **Observability added**: new `logger.debug(...)` lines are
   OTel-correlated via Oneiric's logging handler; visible in
   `~/.mahavishnu/logs/mcp.log` for swallowed exceptions.
+- **Fulfils**: n/a — the plan declares no requirements in its frontmatter; this phase clears the S110 silent-exception-swallow rule.
 
 ______________________________________________________________________
 
@@ -418,6 +422,7 @@ in production code with `datetime(..., tzinfo=UTC)` (using
 - **Observability added**: timestamp fields in OTel spans now carry
   `tz=UTC` suffixes in the structured log lines
   (`mahavishnu.log`, `~/.mahavishnu/logs/ingester.log`).
+- **Fulfils**: n/a — the plan declares no requirements in its frontmatter; this phase clears the DTZ001 naive-datetime-in-production rule.
 
 ______________________________________________________________________
 
@@ -459,6 +464,7 @@ either pass `check=True` explicitly, or use `subprocess.check_call(...)`
 - **Observability added**: callers now emit `subprocess.CalledProcessError`
   with explicit command + returncode in the log; previously these
   silently dropped into `.returncode` checks and never surfaced.
+- **Fulfils**: n/a — the plan declares no requirements in its frontmatter; this phase clears the PLW1510 subprocess `check=False` rule.
 
 ______________________________________________________________________
 
@@ -507,6 +513,7 @@ their async equivalents — `asyncio.sleep`, `aiofiles`, etc.).
 - **Observability added**: wrapper call sites now show up as
   `asyncio.to_thread` OTel spans rather than blurring the event loop
   in the parent span — visible in `mahavishnu.otel.traces` dashboard.
+- **Fulfils**: n/a — the plan declares no requirements in its frontmatter; this phase clears the ASYNC221 sync-call-in-async rule.
 
 ______________________________________________________________________
 
@@ -534,6 +541,7 @@ star-args in `__aexit__` annotated as `Any` instead of `object`.
 - **Demonstrable by**: ruff exit 0.
 - **Rollback signal**: `git revert <phase-7-commit>`.
 - **Observability added**: none.
+- **Fulfils**: n/a — the plan declares no requirements in its frontmatter; this phase clears the ASYNC230 and PYI036 rules.
 
 ______________________________________________________________________
 
@@ -554,6 +562,7 @@ the missing-timestamp default `datetime.now()` should be
 - **Demonstrable by**: ruff exit 0 + `pytest -q tests/unit/test_ingestion_worker.py`.
 - **Rollback signal**: `git revert <phase-8-commit>`.
 - **Observability added**: one tz flag in a logging line — negligible.
+- **Fulfils**: n/a — the plan declares no requirements in its frontmatter; this phase clears the DTZ005 `datetime.now(tz=...)` rule.
 
 ______________________________________________________________________
 

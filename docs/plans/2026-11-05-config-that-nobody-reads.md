@@ -253,6 +253,7 @@ warning fires for an unknown key and does not fire for a known one.
 - **Rollback signal:** the warning volume — a config with many stale keys
   would emit a warning storm; suppress per-section after the first.
 - **Observability added:** one WARNING per dropped key, naming key + section.
+- **Fulfils**: `REQ-DEAD-001`.
 
 ### Phase 2: Delete or wire the two unread files (REQ-DEAD-003)
 
@@ -277,6 +278,7 @@ also affects the `embeddings:` block in `mahavishnu.yaml`).
 - **Rollback signal:** `audit_orphans.py` flags a newly-orphaned loader.
 - **Observability added:** the loader's existing log line names the file it
   loaded.
+- **Fulfils**: `REQ-DEAD-003`.
 
 ### Phase 3: Reconcile the inert `mahavishnu.yaml` keys (REQ-DEAD-001)
 
@@ -314,6 +316,7 @@ deployment script reads them.
   its last reader.
 - **Observability added:** Phase 1's warnings, which become the regression
   detector for this phase.
+- **Fulfils**: `REQ-DEAD-001`, `REQ-DEAD-002`.
 
 ### Phase 4: Correct `docs/CONFIGURATION.md` (REQ-DEAD-001)
 
@@ -334,6 +337,7 @@ reason. Fix the fields documented but non-existent —
   in `mahavishnu/`.
 - **Rollback signal:** n/a — documentation-only phase.
 - **Observability added:** none.
+- **Fulfils**: `REQ-DEAD-001`.
 
 ### Phase 5: Sweep the sibling repos
 
@@ -349,6 +353,7 @@ reason. Fix the fields documented but non-existent —
 - **Demonstrable by:** a per-repo verdict table like §4.1.
 - **Rollback signal:** n/a.
 - **Observability added:** none.
+- **Fulfils**: n/a — the phase is a read-only sweep of sibling repos' `settings/`; it files no change in this repo and no declared requirement names the sweep.
 
 ## 6. Required Code Changes
 

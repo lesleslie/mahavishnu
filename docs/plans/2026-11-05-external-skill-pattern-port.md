@@ -182,6 +182,7 @@ and reports the ones that no longer exist.
 - **Demonstrable by**: `python scripts/audit_doc_drift.py --json` exits 0 on the live tree and exits 1 with `missing_path` entries on the seeded fixture in `tests/unit/test_audit_doc_drift.py`.
 - **Rollback signal**: non-zero exit from `test_audit_doc_drift_gate` in the pytest run.
 - **Observability added**: structured JSON report with `documents_scanned`, `references_checked`, `errors`, `warnings`, `semantic_review` counters — emitted on every run.
+- **Fulfils**: `REQ-DRIFT-001`, `REQ-DRIFT-002`, `REQ-DRIFT-003`, `REQ-DRIFT-004`, `REQ-DRIFT-005`, `REQ-DRIFT-006`.
 
 ### Phase 2: Security finding gate
 
@@ -206,6 +207,7 @@ references resolve, and the test passes.
 - **Demonstrable by**: `pytest tests/unit/test_security_finding_gate.py` asserts the skill file, its frontmatter, and both inbound references exist.
 - **Rollback signal**: the security-phase reviewer omitting TP/FP counts — detected by the same test asserting the skill body contains the count requirement.
 - **Observability added**: none (read-only review guidance); the count requirement makes the reviewer's output self-reporting.
+- **Fulfils**: `REQ-FIND-001`, `REQ-FIND-002`, `REQ-FIND-003`.
 
 ### Phase 3: Two-axis code review
 
@@ -227,6 +229,7 @@ sections.
 - **Demonstrable by:** a test asserting the review surface names both axes.
 - **Rollback signal:** reviewer output missing an axis.
 - **Observability added:** none.
+- **Fulfils**: n/a — the plan declares only the doc-drift and security-finding-gate requirements, both delivered by Phases 1-2; this phase's two-axis review pattern maps to no declared requirement, and the phase is unimplemented in this repo.
 
 ### Phase 4: Fresh-reader bar and design rules
 
@@ -247,6 +250,7 @@ the rule.
 - **Demonstrable by:** a test asserting both strings are present.
 - **Rollback signal:** template regression test failure.
 - **Observability added:** none.
+- **Fulfils**: n/a — the plan declares only the doc-drift and security-finding-gate requirements, both delivered by Phases 1-2; this phase's fresh-reader bar and design rules map to no declared requirement, and the phase is unimplemented in this repo.
 
 ### Phase 5: Remaining absorbed patterns
 
@@ -269,6 +273,7 @@ one-line test.
 - **Demonstrable by:** one test per pattern asserting its presence.
 - **Rollback signal:** test failure.
 - **Observability added:** none.
+- **Fulfils**: n/a — the plan declares only the doc-drift and security-finding-gate requirements, both delivered by Phases 1-2; this phase's absorbed heuristics map to no declared requirement, and the phase is unimplemented in this repo.
 
 ## 6. Required Code Changes
 

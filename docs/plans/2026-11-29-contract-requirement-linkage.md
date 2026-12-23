@@ -3,7 +3,7 @@ status: active
 role: implementation
 kind: plan
 date: 2026-11-29
-last_reviewed: 2026-12-21
+last_reviewed: 2026-12-23
 superseded_by:
 blocks_on: []
 topic: contract-requirement-linkage
@@ -131,6 +131,9 @@ out in the plan's own body and its §6 requirement table.
 `REQ-CONTRACT-001` — every Integration Contract block in a live plan
 names the requirement IDs it delivers.
 
+The block counts quoted in §6 and §8 are the 2026-11-29 scope
+measurement; §11 records the 2026-12-23 live census and what is left.
+
 ## 6. Implementation Phases
 
 ### Phase 1: Make the gap visible
@@ -181,6 +184,12 @@ gap.
 **Goal:** every block in a plan that declares requirements names the
 requirements it delivers, on the canonical line.
 
+**Status (2026-12-23):** the bulk of this phase landed — 31 unlinked
+blocks across nine plans and all 19 label-drifted blocks resolved; see
+§11. The scope counts below are historical (2026-11-29); the live census
+on 2026-12-23 before the pass was 35 unlinked, 19 label-drift, 23 exempt
+and 0 missing-field.
+
 **Scope decision — Phase 2 covers `label-drift` as well as
 `unlinked`.** The two are the same defect in different clothes: a
 block that has no linkage line, and a block whose linkage line is
@@ -203,11 +212,12 @@ across 16 plans, plus 20 label-drifted across 5, with
 `2026-11-23-oneiric-adapter-naming-convention.md` and
 `2026-10-12-mcp-common-test-backfill.md` joining the 16.
 
-*These counts are as of 2026-11-29, the day the phase was scoped. The
-corpus has grown since — the live census is 109 findings — so the
-numbers here describe the work this phase was planned against, not the
-work that is left. A plan whose scope was measured on one day has to say
-which day.*
+*These counts are as of 2026-11-29, the day the phase was scoped. A
+later measurement on the same day reported 109 findings, and the live
+census on 2026-12-23 was 77 before this pass, so the numbers here
+describe the work this phase was planned against, not the work that is
+left. A plan whose scope was measured on one day has to say which day;
+see §11 for the 2026-12-23 result and what remains.*
 
 **Tasks:** work plan by plan, starting with the largest concentrations:
 `2026-11-07-mcp-profile-groups-and-shared-llm-egress.md` (6),
@@ -227,6 +237,13 @@ it is better than a silence.
 ### Phase 3: Retire the baseline
 
 **Goal:** the gate has nothing to baseline.
+
+**Status (2026-12-23):** the exemption half landed for the two plans
+still exempt — `2026-08-31-zsh-modernization.md` (14 blocks) and
+`2026-10-12-ruff-cleanup-post-regrowth.md` (9 blocks); the other two
+plans named below were already compliant. Deleting the baseline waits on
+the four reserved unlinked blocks (§11). The counts below are the
+2026-11-29 scope; by 2026-12-23, 23 blocks across two plans remained.
 
 **Scope decision — Phase 3 covers all 45 exempt blocks.** The plan's
 goal #2 already says what an exempt block should do: say `n/a` with a
@@ -269,7 +286,7 @@ belongs for now.
 
 | Command | Expected | Evidence |
 |---|---|---|
-| `python scripts/audit_contract_requirements.py` | 128 findings today (63 unlinked, 45 exempt, 20 label-drift, 0 missing-field); 0 of any kind when the work lands | stdout |
+| `python scripts/audit_contract_requirements.py` | 4 findings as of 2026-12-23 (4 unlinked — the reserved `2026-11-21-merge-review-convergence.md` blocks; 0 exempt, 0 label-drift, 0 missing-field), down from 128 on 2026-11-29; 0 of any kind when the work lands | stdout |
 | `python scripts/audit_contract_requirements.py --baseline <file>` | exit 0 while every finding is recorded; exit 1 on a new gap | exit code |
 | `pytest tests/unit/test_audit_contract_requirements.py -q` | passes | test output |
 
@@ -292,3 +309,48 @@ baseline file is gone.
 blocks in the plans with the fewest phases are the least load-bearing.
 The audit and the baseline are the load-bearing half — without them the
 remaining gaps go back to being invisible.
+
+## 11. Progress Notes
+
+### 2026-12-23 — Phase 2 and the exemption half of Phase 3 landed (77 → 4 findings)
+
+**Live census before** (`python scripts/audit_contract_requirements.py`,
+2026-12-23): 77 findings — unlinked 35 across 10 plans, label-drift 19
+across 4 plans, exempt 23 across 2 plans, missing-field 0. The counts in
+§4.2, §6 and §8 are the historical 2026-11-29 scope measurement.
+
+**Done this pass:**
+
+- **label-drift 19 → 0.** Renamed `**Fulfills:**` ×8 in
+  `2026-11-01-control-plane-consolidation.md` and `**REQ:**` ×8 in
+  `2026-11-23-oneiric-adapter-naming-convention.md` to canonical
+  `- **Fulfils**:` bullets, keeping their IDs. The two prose mentions in
+  `2026-11-22-cross-repo-requirement-stamping.md` became a canonical
+  bullet (Phase 2) and an `n/a` rationale (Phase 1, whose requirement is
+  deliberately withheld from the frontmatter); the prose mention in
+  `2026-11-22-fleet-green-baseline-repair.md` (Phase 2) became a
+  canonical bullet.
+- **unlinked 35 → 4 (the reserved blocks).** Resolved 31 blocks across
+  nine plans: 19 name declared requirement IDs; 12 say `n/a` with a
+  rationale because the phase delivers no declared requirement (or its
+  requirement is deliberately kept out of the frontmatter until its
+  phase lands — heal-loop Phases 2-3 and worker-capability Phases
+  2/4/5).
+- **exempt 23 → 0.** Added a `- **Fulfils**: n/a — <rationale>` bullet
+  to each contract block in the two plans that still declared no
+  requirements: `2026-08-31-zsh-modernization.md` (14) and
+  `2026-10-12-ruff-cleanup-post-regrowth.md` (9).
+
+**After** (`python scripts/audit_contract_requirements.py`): 4 findings
+— 4 unlinked, 0 exempt, 0 label-drift, 0 missing-field, all in
+`2026-11-21-merge-review-convergence.md` (Phases 1-4). Those four blocks
+belong to a parallel slice (Phase B4 / Phase 4 of that plan) and are
+left untouched. `--baseline docs/audit-inventory/contract-requirements-baseline.json`
+exits 0 with 4 baselined and 0 new.
+
+**Remaining:** the four reserved unlinked blocks in
+`2026-11-21-merge-review-convergence.md`; then shrink and delete
+`docs/audit-inventory/contract-requirements-baseline.json` (Phase 3 task
+2). The baseline is retained for now — it still carries stale entries,
+and deleting it while the four findings remain would leave a red bare
+form. Status stays `active`; the plan is not done.

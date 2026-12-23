@@ -312,6 +312,8 @@ history, which is why the enumeration in §6 survives it. Two changes:
 | E1 indexes rebuilt | `scripts/regenerate_plan_index.py`, `scripts/regenerate_archive_index.py` | both generated files | both generators report in sync | a generator reports the file stale | none — generated |
 | E2 guard tightened | `pytest tests/unit/test_private_repo_leaks.py` | the guard's exit status | the guard fails when a private name is introduced anywhere tracked | a non-zero pytest exit naming the file and line | the failing assertion names the file and line |
 
+- **Fulfils**: `REQ-DOCRELOC-001`, `REQ-DOCRELOC-002`, `REQ-DOCRELOC-003`, `REQ-DOCRELOC-004`, `REQ-DOCRELOC-005`.
+
 ## 9. Verification
 
 1. The §6 inventory is re-measured after the move, and every row is
