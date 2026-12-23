@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import importlib.util
+import io
 from pathlib import Path
 import sys
 import types
@@ -16,6 +17,7 @@ pytestmark = pytest.mark.unit
 _PAX_DIR = Path(__file__).resolve().parents[3] / ".pax" / "home-assets" / "pax"
 _LAUNCHER = _PAX_DIR / "penny-pax-launch.py"
 _KIT_INBOX = _PAX_DIR / "plugins" / "kit_inbox.py"
+_ITERM2 = _PAX_DIR / "plugins" / "iterm2.py"
 _PENNY = _PAX_DIR / "plugins" / "penny.py"
 
 _WAKE_RUN_CODE = (
@@ -45,6 +47,12 @@ def _install_pax_stubs(monkeypatch: pytest.MonkeyPatch) -> type:
         def __class_getitem__(cls, item: object) -> type:
             return cls
 
+    def _on_event(*events: object) -> object:
+        def decorate(fn: object) -> object:
+            return fn
+
+        return decorate
+
     class ToolReturnPart:
         def __init__(
             self,
@@ -61,12 +69,17 @@ def _install_pax_stubs(monkeypatch: pytest.MonkeyPatch) -> type:
             self.host = host
             self.settings = settings
 
+        def __class_getitem__(cls, item: object) -> type:
+            return cls
+
     class Placeholder:
         pass
 
     capabilities = types.ModuleType("pydantic_ai.capabilities")
     capabilities.AbstractCapability = AbstractCapability  # type: ignore[attr-defined]
+    capabilities.AgentCapability = Capability  # type: ignore[attr-defined]
     capabilities.Capability = Capability  # type: ignore[attr-defined]
+    capabilities.on_event = _on_event  # type: ignore[attr-defined]
     messages = types.ModuleType("pydantic_ai.messages")
     messages.ToolReturnPart = ToolReturnPart  # type: ignore[attr-defined]
     pydantic_ai = types.ModuleType("pydantic_ai")
@@ -78,25 +91,64 @@ def _install_pax_stubs(monkeypatch: pytest.MonkeyPatch) -> type:
     plugins = types.ModuleType("pydantic_ai_pax.plugins")
     for name in (
         "ConversationChanged",
+        "CommandEnd",
         "NoSettings",
         "PluginHost",
         "SessionEnd",
         "SessionStart",
         "StatusSegment",
+        "TurnEnd",
+        "TurnStart",
     ):
         setattr(plugins, name, Placeholder)
     plugins.Plugin = Plugin  # type: ignore[attr-defined]
+    process_plugins = types.ModuleType("pydantic_ai_pax.plugins.process_plugins")
+    process_plugins.handled_session = Placeholder  # type: ignore[attr-defined]
+    planning = types.ModuleType("pydantic_ai_harness.planning")
+    for name in (
+        "PlanCreatedEvent",
+        "PlanDeletedEvent",
+        "PlanItem",
+        "PlanUpdatedEvent",
+        "TaskStatus",
+    ):
+        setattr(planning, name, Placeholder)
+    pydantic_ai_harness = types.ModuleType("pydantic_ai_harness")
+    pydantic_ai_harness.planning = planning  # type: ignore[attr-defined]
+    builtin_plugins = types.ModuleType("pydantic_ai_pax.builtin_plugins")
+    plugin_planning = types.ModuleType("pydantic_ai_pax.builtin_plugins.planning")
+    plugin_planning.run_planning = Placeholder  # type: ignore[attr-defined]
+    run_waits = types.ModuleType("pydantic_ai_pax.builtin_plugins.run_waits")
+    run_waits.RunWaits = Placeholder  # type: ignore[attr-defined]
+    run_waits.RunWaitsCapability = Placeholder  # type: ignore[attr-defined]
+    builtin_plugins.planning = plugin_planning  # type: ignore[attr-defined]
+    builtin_plugins.run_waits = run_waits  # type: ignore[attr-defined]
+    ui = types.ModuleType("pydantic_ai_pax.ui")
+    terminal_osc = types.ModuleType("pydantic_ai_pax.ui.terminal_osc")
+    for name in ("terminal_writable", "tmux_passthrough", "write_terminal_osc"):
+        setattr(terminal_osc, name, Placeholder)
+    ui.terminal_osc = terminal_osc  # type: ignore[attr-defined]
     pydantic_ai_pax = types.ModuleType("pydantic_ai_pax")
+    pydantic_ai_pax.builtin_plugins = builtin_plugins  # type: ignore[attr-defined]
     pydantic_ai_pax.commands = commands  # type: ignore[attr-defined]
     pydantic_ai_pax.plugins = plugins  # type: ignore[attr-defined]
+    pydantic_ai_pax.ui = ui  # type: ignore[attr-defined]
 
     for name, module in {
         "pydantic_ai": pydantic_ai,
         "pydantic_ai.capabilities": capabilities,
         "pydantic_ai.messages": messages,
+        "pydantic_ai_harness": pydantic_ai_harness,
+        "pydantic_ai_harness.planning": planning,
         "pydantic_ai_pax": pydantic_ai_pax,
+        "pydantic_ai_pax.builtin_plugins": builtin_plugins,
+        "pydantic_ai_pax.builtin_plugins.planning": plugin_planning,
+        "pydantic_ai_pax.builtin_plugins.run_waits": run_waits,
         "pydantic_ai_pax.commands": commands,
         "pydantic_ai_pax.plugins": plugins,
+        "pydantic_ai_pax.plugins.process_plugins": process_plugins,
+        "pydantic_ai_pax.ui": ui,
+        "pydantic_ai_pax.ui.terminal_osc": terminal_osc,
     }.items():
         monkeypatch.setitem(sys.modules, name, module)
     return ToolReturnPart
@@ -163,6 +215,72 @@ def test_launcher_blend_uses_strict_channels() -> None:
     launcher = _load_module(_LAUNCHER, "pax_penny_pax_launcher_test")
 
     assert launcher._blend("#000000", "#FFFFFF", 0.5) == "#808080"
+
+
+def test_mushroom_picker_pool_includes_an_alien() -> None:
+    launcher = _load_module(_LAUNCHER, "pax_penny_pax_launcher_test")
+
+    assert "👽" in launcher.CRITTER_GLYPHS
+    assert {"🧙", "🐻", "🧚"} <= set(launcher.CRITTER_GLYPHS)
+
+
+def test_iterm2_plugin_does_not_set_a_badge(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _install_pax_stubs(monkeypatch)
+    iterm2 = _load_module(_ITERM2, "pax_iterm2_plugin_test")
+
+    assert not hasattr(iterm2, "STATE_BADGES")
+    assert not hasattr(iterm2, "_set_badge")
+    assert "badge" not in iterm2.Iterm2Settings.model_fields
+
+
+def test_prompt_echo_rows_stretch_the_tint_to_full_width() -> None:
+    from rich.console import Console
+    from rich.style import Style
+
+    launcher = _load_module(_LAUNCHER, "pax_penny_pax_launcher_test")
+
+    def patched(background: str | None) -> types.SimpleNamespace:
+        theme = types.SimpleNamespace(
+            SUCCESS="green",
+            color=lambda style: style,
+            prompt_background=lambda: background,
+            current=lambda: None,
+            light_background=lambda: None,
+        )
+        module = types.SimpleNamespace(
+            markdown_style=lambda: object(),
+            theme=theme,
+            PROMPT_MARKER="> ",
+            terminal_text=lambda text: text,
+            _print_prompt_rows=lambda *args: None,
+        )
+        launcher._patch_markdown_style(module)
+        return module
+
+    class CaptureConsole(Console):
+        def __init__(self, width: int) -> None:
+            super().__init__(file=io.StringIO(), width=width, force_terminal=True)
+            self.printed: list[object] = []
+
+        def print(self, *objects: object, **kwargs: object) -> None:
+            self.printed.extend(objects)
+
+    module = patched("#202020")
+    console = CaptureConsole(30)
+    module._print_prompt_rows(console, "word " * 20)
+
+    assert len(console.printed) > 1
+    for row in console.printed:
+        assert row.cell_len == 30
+        assert row.spans[-1].end == 30
+        assert isinstance(row.spans[-1].style, Style)
+        assert row.spans[-1].style.bgcolor is not None
+
+    plain = CaptureConsole(30)
+    patched(None)._print_prompt_rows(plain, "hello")
+    assert plain.printed[0].plain == "> hello"
 
 
 def test_kit_inbox_discovers_wake_session_inside_run_code(

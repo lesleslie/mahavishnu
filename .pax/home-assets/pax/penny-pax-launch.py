@@ -659,6 +659,7 @@ def _patch_markdown_style(module: ModuleType) -> None:
     """Paint Markdown borders, bullets and numbers orange, inline code cyan; prompt marker green."""
     from dataclasses import replace
 
+    from rich.style import Style
     from rich.text import Text
 
     original = module.markdown_style
@@ -699,6 +700,26 @@ def _patch_markdown_style(module: ModuleType) -> None:
         )
 
     module.prompt_line = prompt_line
+
+    def print_prompt_rows(console: Any, text: str) -> None:
+        """Echo the prompt on tinted rows padded to the full width, as diff rows are drawn."""
+        marker, body = prompt_line(text).divide([len(module.PROMPT_MARKER)])
+        background = theme.prompt_background()
+        indent = Text(" " * marker.cell_len, style=Style(bgcolor=background))
+        width = console.width
+        for index, row in enumerate(
+            body.wrap(console, max(width - marker.cell_len, 1))
+        ):
+            row.rstrip()
+            line = (marker if index == 0 else indent) + row
+            if background is not None and line.cell_len < width:
+                line.append_text(
+                    Text(" " * (width - line.cell_len), style=Style(bgcolor=background))
+                )
+            console.print(line, highlight=False, no_wrap=True)
+
+    if callable(getattr(module, "_print_prompt_rows", None)):
+        module._print_prompt_rows = print_prompt_rows
 
     renderer = getattr(module, "StreamRenderer", None)
     original_result = getattr(renderer, "_render_result", None)
@@ -872,7 +893,7 @@ DOG_GLYPH = "🐕"
 COW_GLYPH = "🐄"
 MUSHROOM_GLYPH = "🍄"
 YARN_GLYPH = "🧶"
-CRITTER_GLYPHS = ("🧙", "🐻", "🧚")
+CRITTER_GLYPHS = ("🧙", "🐻", "🧚", "👽")
 MOO_TEXT = "moo"
 PET_WIDTH = 2
 """Prompt pets: idle scenes on the empty prompt row — a cat (with a chasing dog or a yarn ball), a mooing cow, or a mushroom thief."""

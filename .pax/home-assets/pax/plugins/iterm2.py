@@ -1,6 +1,6 @@
 """iTerm2 integration: action-reactive tab dot, HUD variables, and /peek panes.
 
-Tab status dot, badge and user variables are written with iTerm2 escape
+Tab status dot and user variables are written with iTerm2 escape
 sequences, so they need no helper process. The native animated tab outline
 comes from Pax's built-in ``terminal_status`` plugin (OSC 9;4). The helper
 (``iterm2/helper.py``) registers the optional Pax status-bar component and
@@ -97,14 +97,6 @@ TOOL_COLOR_FAMILIES = (
     (("schedule", "timer"), "4CC9F0"),
 )
 DEFAULT_TOOL_COLOR = "6B93FF"
-STATE_BADGES = {
-    "working": "pax working",
-    "approval": "pax approval",
-    "question": "pax question",
-    "done": "pax done",
-    "error": "pax error",
-    "idle": "",
-}
 STATE_VARS = (
     "pax_state",
     "pax_model",
@@ -124,7 +116,6 @@ class Iterm2Settings(BaseModel):
 
     model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
     dot_color: bool = True
-    badge: bool = True
     attention: bool = True
     hud: bool = True
 
@@ -162,11 +153,6 @@ def _set_user_var(key: str, value: str) -> str:
 
 def _set_colors(key: str, value: str) -> str:
     return _iterm_sequence(f"SetColors={key}={value}")
-
-
-def _set_badge(text: str) -> str:
-    encoded = base64.b64encode(text.encode("utf-8")).decode("ascii")
-    return _iterm_sequence(f"SetBadgeFormat={encoded}")
 
 
 def _request_attention() -> str:
@@ -499,8 +485,6 @@ class Iterm2(Plugin[Iterm2Settings]):
         sequences: list[str] = []
         changed = state != self._last_state
         if changed:
-            if self.settings.badge:
-                sequences.append(_set_badge(STATE_BADGES.get(state, "")))
             if self.settings.attention and state in {"approval", "question"}:
                 sequences.append(_request_attention())
         if self.settings.dot_color:
@@ -525,8 +509,6 @@ class Iterm2(Plugin[Iterm2Settings]):
         sequences: list[str] = [_set_colors("tab", "default")]
         if self.settings.dot_color:
             sequences.append(_set_tab_indicator(""))
-        if self.settings.badge:
-            sequences.append(_set_badge(""))
         if self.settings.hud:
             for key in STATE_VARS:
                 sequences.append(_set_user_var(key, ""))

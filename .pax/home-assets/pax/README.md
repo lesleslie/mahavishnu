@@ -52,8 +52,8 @@ those changes must live here.
 | `ui.rendering.theme` | `_recolour_theme` | Penny's role colours (`PENNY_ROLES`), light-terminal shades, 16-colour slots, diff colours; installs the plain diff renderer |
 | `ui.rendering.tool_output` | `_patch_tool_output` | Tool-name accents (`TOOL_ACCENTS`); live markdown-block headers with a pulsing dot that settles green/red; violet shell headers; green `exit 0` result rows |
 | `ui.rendering.explored_group` | `_patch_explored_group` | Green `● Explored …` line with a pulsing dot that settles on the group's outcome |
-| `ui.rendering.rendering` | `_patch_markdown_style` | Orange markdown borders/bullets/numbers, cyan inline code, green prompt marker; wraps `StreamRenderer._render_result` to settle tool-call dots by outcome, and `StreamRenderer._render_with_plugins` so plugin-drawn tool headers (from `run_summary.py`) render as live dot blocks |
-| `ui.prompt.live_prompt` | `_patch_live_prompt` | Working spinner coloured by activity, white prompt rules; wraps `tick()` to invalidate running dot blocks each frame (the pulse driver); prompt pets: idle scenes with a cat (chasing dog or yarn ball), a mooing cow, or a mushroom thief (wizard, bear or fairy); typing sends them running off the right end ahead of typed text (`PENNY_CAT=0` disables, `PENNY_DOG=0` disables the dog) |
+| `ui.rendering.rendering` | `_patch_markdown_style` | Orange markdown borders/bullets/numbers, cyan inline code, green prompt marker; prompt echoes pad their tinted rows to the full terminal width, like diff rows; wraps `StreamRenderer._render_result` to settle tool-call dots by outcome, and `StreamRenderer._render_with_plugins` so plugin-drawn tool headers (from `run_summary.py`) render as live dot blocks |
+| `ui.prompt.live_prompt` | `_patch_live_prompt` | Working spinner coloured by activity, white prompt rules; wraps `tick()` to invalidate running dot blocks each frame (the pulse driver); prompt pets: idle scenes with a cat (chasing dog or yarn ball), a mooing cow, or a mushroom thief (wizard, bear, fairy or alien); typing sends them running off the right end ahead of typed text (`PENNY_CAT=0` disables, `PENNY_DOG=0` disables the dog) |
 | `ui.prompt.prompt_surface` | `_patch_prompt_surface` | "more below" hint in the rule colour |
 | `runtime.tasks` | `_patch_tasks` | Task rows, background-tool rows and the `/tasks` panel coloured by task type / activity, with a spacer row below the task panel and short task/question briefs |
 | `ui.menus.task_view` | `_patch_task_view` | `/tasks` inspector rows coloured by task type and tool |
@@ -85,7 +85,7 @@ on the editor's own tick:
   one spot for 6–12 s, moos (`moo` beside it every 2–4 s for about 1.6 s), then
   wanders off.
 - **Mushroom thief (15%)** — a mushroom (`🍄`) pops up mid-row; after a beat a
-  random wizard, bear or fairy (`🧙` `🐻` `🧚`) arrives from the nearer end,
+  random wizard, bear, fairy or alien (`🧙` `🐻` `🧚` `👽`) arrives from the nearer end,
   walks to it, pauses, picks it up and carries it off the far side.
 
 Typing sends everything running right: a cat left of the dog turns and chases it
@@ -153,12 +153,12 @@ the dog, and `PENNY_CAT_SEED` repeats the walks.
   `/keys` entry) and `MINIMAX_BASE_URL`.
 - **iterm2.py** — when running inside iTerm2, uses the native animated tab
   outline from `terminal_status` (OSC 9;4), colours the tab-status dot by the
-  active tool/action, updates the badge and `user.pax_*` variables, and
+  active tool/action, updates the `user.pax_*` variables, and
   bounces the Dock once when approval or input is needed. It also adds
   `/peek [plan|diff [--stat] [path]| file <path>|image <path>|close]`, which
   opens a floating pane (falling back to a split) running `less -R` or
   `imgcat` on a generated temp file.
-  Its settings (`dot_color`, `badge`, `attention`, `hud`) default to true.
+  Its settings (`dot_color`, `attention`, `hud`) default to true.
 - **kit_inbox.py** — while the session is idle, asks Kit
   (`/federation/state?deliver_carry=1&self_session=<kit session>&scope=all`) for
   this session's queued direct messages, consumes them, and calls `host.wake()`
@@ -188,7 +188,7 @@ The plugin falls back to `uv run --no-project --with iterm2 python helper.py`
 when that venv is absent. To show the HUD, enable the status bar in iTerm2 once:
 Settings → Profiles → Session → turn on **Status bar enabled** → **Configure
 Status Bar** → drag the **Pax** component into Active Components. Tab dot,
-badge, notifications and `/peek` work without that step.
+notifications and `/peek` work without that step.
 
 ## Knobs
 
