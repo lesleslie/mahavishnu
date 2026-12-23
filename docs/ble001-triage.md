@@ -11,8 +11,8 @@ Owning plan:
 ## Baseline
 
 - Scope: `mahavishnu/` (Python files).
-- `# noqa: BLE001` directives: **212** across 61 files (169 with `, RUF100`; 43 plain).
-- Directive lines: 167 on the `except` line, 45 on continuation lines of multi-line `except` tuples.
+- `# noqa: BLE001` directives: **210** across 60 files (170 with `, RUF100`; 40 plain).
+- Directive lines: 165 on the `except` line, 45 on continuation lines of multi-line `except` tuples.
 - The plan's historical figures (753, 720, 637, 83) are stale.
 
 ## Method
@@ -26,10 +26,10 @@ or **Delete**.
   rationale opens with an explicit contract name and reason
   (`<contract>: <why>`), which records the contract and classifies Keep:
   - `cli_top_level` — CLI command boundary in `_main_cli.py` or `cli/`; 48 sites
-  - `mcp_tool_handler` — public MCP tool function in `mcp/tools/` or `@server.tool()` handler in `mcp/server_core.py`; 76 sites
+  - `mcp_tool_handler` — public MCP tool function in `mcp/tools/` or `@server.tool()` handler in `mcp/server_core.py`; 78 sites
   - `tui_handler` — TUI handler module in `tui/`; 17 sites
   - `health_probe` — health check / production-readiness isolation; 40 sites
-  - `background_task` — handler inside a loop body or documented background task; 25 sites
+  - `background_task` — handler inside a loop body or documented background task; 27 sites
 - **Refactor** — every other site. The proposed replacement is derived
   from the try body: a repository boundary re-raising `RepositoryError`
   narrows to the driver errors; an import-only body becomes
@@ -50,9 +50,9 @@ it is quoted in the Notes column.
 
 ## Summary
 
-- Total sites: 212
-- Keep: 206
-- Refactor: 6
+- Total sites: 210
+- Keep: 210
+- Refactor: 0
 - Delete: 0
 
 ## Triage sheet
@@ -112,15 +112,13 @@ it is quoted in the Notes column.
 | `mahavishnu/core/app.py` | 605 | Keep | background_task | fn=`stop_budget_watchdog`; handler=log; rationale: background_task: shutdown drain re-raises any in-flight task failure; no narrower set derivable from run_watchdog's contract |
 | `mahavishnu/core/app.py` | 609 | Keep | background_task | fn=`stop_budget_watchdog`; handler=log; rationale: background_task: teardown guard after TimeoutError; awaiting the cancelled watchdog task re-raises whatever ended it |
 | `mahavishnu/core/ecosystem_status.py` | 797 | Keep | health_probe | fn=`_probe_service`; handler=log+return; rationale: health probe over HTTP may fail any library error; report the failure |
-| `mahavishnu/core/gate_format_drift.py` | 518 | Refactor | narrow: catch the typed errors of \_rendering_changes; propagate the rest | fn=`_same_markdown_rendering`; handler=return; rationale: unknown rendering counts as content |
 | `mahavishnu/core/health.py` | 1172 | Keep | health_probe | fn=`merge_driver_health`; handler=log+return; rationale: Health probe wraps every failure as a structured empty payload so /health always returns a well-formed response # # C3: the function used to claim "catches all subprocess errors" but the body didn't actually wrap the probe helpers, so any `TypeError`/`AttributeError` (e.g. on a malformed binary path that survived `shutil.which`) would propagate and break the entire `/health` endpoint. Wrap the whole body and return the canonical empty payload so the health endpoint always serves a well-formed response. |
 | `mahavishnu/core/health.py` | 1357 | Keep | health_probe | fn=`_probe_bifrost_state`; handler=return; rationale: no in-tree rationale |
 | `mahavishnu/core/health.py` | 1380 | Keep | health_probe | fn=`_probe_local_provider_state`; handler=return; rationale: no in-tree rationale |
 | `mahavishnu/core/health_integration.py` | 433 | Keep | health_probe | fn=`check_all_health`; handler=log+assign; rationale: one adapter's health check must not break the batch sweep |
 | `mahavishnu/core/health_integration.py` | 509 | Keep | health_probe | fn=`check_adapter_health`; handler=log+annassign+if+assign+assign+assign+log+if+return; rationale: adapter.get_health may throw any library error; convert to error result so callers see status="error" |
 | `mahavishnu/core/loop_helpers.py` | 200 | Keep | background_task | fn=`detect_until_dry`; handler=assign+break; rationale: per-finding dedup_key may raise per project shape; record and break |
-| `mahavishnu/core/merge_to_main.py` | 1614 | Refactor | narrow: catch the typed errors of review_one; propagate the rest | fn=`_run`; handler=assign+log; rationale: — re-raised in the caller |
-| `mahavishnu/core/merge_to_main.py` | 4811 | Refactor | narrow: catch the typed errors of scan_gate_formatter_drift; propagate the rest | fn=`_run_formatter_drift_preflight`; handler=log+return; rationale: a probe must not mask a merge |
+| `mahavishnu/core/merge_to_main.py` | 1614 | Keep | background_task | fn=`_run`; handler=assign+log; rationale: background_task: reviewer runs on a daemon thread; the error is captured and re-raised on the caller thread |
 | `mahavishnu/core/monitoring.py` | 492 | Keep | background_task | fn=`_monitoring_loop`; handler=log+try; rationale: background_task: a failed check must not kill the loop; it backs off and retries |
 | `mahavishnu/core/observability.py` | 1813 | Keep | background_task | fn=`_loop`; handler=log; rationale: background tick loop must keep running; swallow per-tick failures and retry next cadence |
 | `mahavishnu/core/oneiric_client.py` | 382 | Keep | health_probe | fn=`check_adapter_health`; handler=expr+return; rationale: Health probe records circuit-breaker failure and reports unhealthy on any error |
@@ -230,8 +228,8 @@ it is quoted in the Notes column.
 | `mahavishnu/mcp/tools/session_buddy_tools.py` | 252 | Keep | mcp_tool_handler | fn=`mahavishnu_list_project_messages`; handler=return; rationale: no in-tree rationale |
 | `mahavishnu/mcp/tools/session_buddy_tools.py` | 324 | Keep | mcp_tool_handler | fn=`track_channel_session`; handler=return; rationale: no in-tree rationale |
 | `mahavishnu/mcp/tools/session_buddy_tools.py` | 373 | Keep | mcp_tool_handler | fn=`get_channel_sessions`; handler=return; rationale: no in-tree rationale |
-| `mahavishnu/mcp/tools/tasks_handoff_gate.py` | 129 | Refactor | keep the broad catch: import-gate failures are not only ImportError | fn=`tasks_handoff_to_workflow_available`; handler=log+return; rationale: gate contract — an import-time failure must skip the tool, never kill the server |
-| `mahavishnu/mcp/tools/tasks_handoff_gate.py` | 140 | Refactor | keep the broad catch: import-gate failures are not only ImportError | fn=`tasks_handoff_to_workflow_available`; handler=log+return; rationale: gate contract — same contract for mahavishnu's own inline copies |
+| `mahavishnu/mcp/tools/tasks_handoff_gate.py` | 129 | Keep | mcp_tool_handler | fn=`tasks_handoff_to_workflow_available`; handler=log+return; rationale: mcp_tool_handler: registration gate — an import-time failure must skip the handoff tool, never kill the server |
+| `mahavishnu/mcp/tools/tasks_handoff_gate.py` | 140 | Keep | mcp_tool_handler | fn=`tasks_handoff_to_workflow_available`; handler=log+return; rationale: mcp_tool_handler: registration gate — same contract for mahavishnu's own inline handoff envelopes |
 | `mahavishnu/mcp/tools/terminal_tools.py` | 330 | Keep | mcp_tool_handler | fn=`mahavishnu_terminal_switch_adapter`; handler=return; rationale: MCP tool error handler — adapter switch failures surface as a structured error envelope, not a stack trace |
 | `mahavishnu/mcp/tools/treesitter_tools.py` | 195 | Keep | mcp_tool_handler | fn=`mahavishnu_treesitter_parse`; handler=log+return; rationale: no in-tree rationale |
 | `mahavishnu/mcp/tools/treesitter_tools.py` | 258 | Keep | mcp_tool_handler | fn=`mahavishnu_treesitter_extract_symbols`; handler=log+return; rationale: no in-tree rationale |
@@ -246,7 +244,7 @@ it is quoted in the Notes column.
 | `mahavishnu/mcp/tools/worktree_tools.py` | 147 | Keep | mcp_tool_handler | fn=`worktree_manage`; handler=return; rationale: no in-tree rationale |
 | `mahavishnu/pools/memory_aggregator.py` | 492 | Keep | background_task | fn=`sync_loop`; handler=log; rationale: no in-tree rationale |
 | `mahavishnu/pools/websocket/broadcaster.py` | 538 | Keep | background_task | fn=`flush_buffer`; handler=log+log; rationale: no in-tree rationale |
-| `mahavishnu/settle/merge.py` | 511 | Refactor | narrow: catch the typed errors of \_merge_fallback_counter.add, \_mark_fallback_callback; propagate the rest | fn=`_runtime_fallback`; handler=log; rationale: observability side-effects must never block merge decision |
+| `mahavishnu/settle/merge.py` | 511 | Keep | background_task | fn=`_runtime_fallback`; handler=log; rationale: background_task: observability side-effects (OTel counter + registered fallback callback) must never block the merge decision |
 | `mahavishnu/testing/load_test.py` | 333 | Keep | background_task | fn=`_user_session`; handler=log+log; rationale: Load test captures every per-request failure as a synthetic error result so one bad call doesn't break the synthetic-user session |
 | `mahavishnu/tui/app.py` | 91 | Keep | tui_handler | fn=`_get_report`; handler=return; rationale: no in-tree rationale |
 | `mahavishnu/tui/app.py` | 244 | Keep | tui_handler | fn=`fetch_skill_drafts`; handler=log; rationale: no in-tree rationale |

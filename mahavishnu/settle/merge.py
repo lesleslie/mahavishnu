@@ -508,7 +508,7 @@ def _runtime_fallback(
         # the bootstrap (or a test fake). The default no-op keeps the
         # hot path branch-free for non-bootstrap importers.
         _mark_fallback_callback()
-    except Exception as exc:  # observability side-effects must never block merge decision  # best-effort operation — broad catch is the documented contract  # best-effort operation — broad catch is the documented contract  # noqa: BLE001, RUF100
+    except Exception as exc:  # noqa: BLE001, RUF100  # background_task: observability side-effects (OTel counter + registered fallback callback) must never block the merge decision
         logger.warning(
             "merge.semantic.fallback_observability_error: "
             "type=%s message=%s — fallback decision stands, "

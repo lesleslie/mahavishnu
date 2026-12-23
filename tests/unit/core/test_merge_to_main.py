@@ -1688,6 +1688,27 @@ def test_the_formatter_preflight_does_not_mask_a_scan_exception(
     assert "could not run: boom" in capsys.readouterr().err
 
 
+def test_the_formatter_preflight_propagates_an_unexpected_scan_error(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """An unexpected scan error is a bug in the probe, not a merge veto.
+
+    Only the exception surface the scanner documents (``OSError`` for
+    mirror I/O, ``RuntimeError`` for an unavailable scan) is absorbed;
+    anything else propagates so the bug is not hidden.
+    """
+
+    def explode(_root: Path) -> DriftScanResult:
+        raise ValueError("bug in the scan")
+
+    monkeypatch.setattr(
+        "mahavishnu.core.merge_to_main.scan_gate_formatter_drift", explode
+    )
+    with pytest.raises(ValueError, match="bug in the scan"):
+        _run_formatter_drift_preflight(tmp_path)
+
+
 def test_run_pipeline_crackerjack_failure_blocks_merge(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:

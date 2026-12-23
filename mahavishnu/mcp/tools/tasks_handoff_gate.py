@@ -126,7 +126,7 @@ def tasks_handoff_to_workflow_available() -> bool:
             HandoffParams,
             HandoffResult,
         )
-    except Exception as exc:  # gate contract — an import-time failure must skip the tool, never kill the server  # best-effort operation — broad catch is the documented contract  # noqa: BLE001, RUF100
+    except Exception as exc:  # noqa: BLE001, RUF100  # mcp_tool_handler: registration gate — an import-time failure must skip the handoff tool, never kill the server
         _log_skip("session-buddy's task-system models", exc)
         return False
 
@@ -137,7 +137,7 @@ def tasks_handoff_to_workflow_available() -> bool:
         from mahavishnu.mcp.tools.tasks_handoff import (
             HandoffResult as LocalHandoffResult,
         )
-    except Exception as exc:  # gate contract — same contract for mahavishnu's own inline copies  # best-effort operation — broad catch is the documented contract  # noqa: BLE001, RUF100
+    except Exception as exc:  # noqa: BLE001, RUF100  # mcp_tool_handler: registration gate — same contract for mahavishnu's own inline handoff envelopes
         _log_skip("mahavishnu's inline handoff envelopes", exc)
         return False
 

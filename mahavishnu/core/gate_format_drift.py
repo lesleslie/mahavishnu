@@ -515,7 +515,10 @@ def _same_markdown_rendering(before: bytes, after: bytes) -> bool:
         from crackerjack.tools.mdformat_wrapper import _rendering_changes
 
         return not _rendering_changes(before.decode("utf-8"), after.decode("utf-8"))
-    except Exception:  # noqa: BLE001 - unknown rendering counts as content
+    except ImportError, ValueError, TypeError, KeyError, AttributeError, RuntimeError:
+        # Unknown rendering counts as content: crackerjack/markdown_it may
+        # be missing, the bytes may not decode, or markdown-it may reject
+        # the document or a rule name.
         return False
 
 

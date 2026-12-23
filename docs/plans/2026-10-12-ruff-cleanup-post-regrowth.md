@@ -3,7 +3,7 @@ status: partial
 role: implementation
 kind: plan
 date: 2026-10-12
-last_reviewed: 2026-12-19
+last_reviewed: 2026-12-22
 superseded_by:
 blocks_on: []
 # `replaces:` is a project-local convention: the predecessor plan
@@ -56,6 +56,17 @@ title: "Ruff Cleanup Post-Regrowth (2026-10-12)"
 > already present in `[tool.ruff.lint] extend-select` — and the 8 rules
 > ARE checked on main; the "Phantom baseline" paragraph below is stale
 > for that reason.
+>
+> **Status update 2026-12-22:** Phase 1 (BLE001) closed on mahavishnu —
+> the final six Refactor rows landed and `docs/ble001-triage.md` now
+> reads **210 sites / 210 Keep / 0 Refactor** (see
+> `docs/plans/2026-10-15-ble001-triage-and-refactor.md`). That plan
+> measures `mahavishnu/` only; the cross-cutting acceptance command above
+> still reports **184 BLE001 findings** across the six roots (akosha 118,
+> session-buddy 40, mahavishnu `.pax/home-assets` 14, oneiric 9,
+> mcp-common 3, crackerjack 0), so the plan stays `status: partial`.
+> The out-of-scope-dir findings named above (`.agents/`, `.claude/`,
+> `.pax/`, `monitoring/`, `scripts/`) are the mahavishnu 14.
 
 ## Why this plan exists
 

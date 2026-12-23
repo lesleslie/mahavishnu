@@ -1611,7 +1611,7 @@ class _ReviewAttempt:
     ) -> None:
         try:
             self.record = review_one(self.agent)
-        except BaseException as exc:  # noqa: BLE001 — re-raised in the caller
+        except BaseException as exc:  # noqa: BLE001, RUF100  # background_task: reviewer runs on a daemon thread; the error is captured and re-raised on the caller thread
             self.error = exc
             failed.set()
         finally:
@@ -4802,13 +4802,19 @@ def _run_formatter_drift_preflight(worktree_root: Path) -> str | None:
     The scan rewrites only a temporary mirror and reads the worktree.
 
     Returns the failure reason when at least one tracked file would be
-    rewritten, otherwise ``None``. A scan that could not run is reported
-    on stderr and does not block: a probe that cannot tell is not a
-    reason to stop the merge, and stage 3 re-runs every hook anyway.
+    rewritten, otherwise ``None``. A scan that fails with a documented
+    scanner error (``OSError`` for mirror I/O, ``RuntimeError`` for an
+    unavailable scan) is reported on stderr and does not block: a probe
+    that cannot tell is not a reason to stop the merge, and stage 3
+    re-runs every hook anyway. Any other error is a bug in the scan and
+    propagates.
     """
     try:
         result = scan_gate_formatter_drift(worktree_root)
-    except Exception as exc:  # noqa: BLE001 - a probe must not mask a merge
+    except (OSError, RuntimeError) as exc:
+        # OSError: mirror/temp-file I/O; RuntimeError: the scan's
+        # _ScanUnavailableError or a recursion limit. Other errors are
+        # bugs in the scan and propagate rather than mask the merge.
         print(
             f"[merge_to_main] formatter pre-flight could not run: {exc}",
             file=sys.stderr,

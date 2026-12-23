@@ -75,6 +75,33 @@ def test_classify_change(path: str, before: bytes, after: bytes, expected: str) 
     assert _classify_change(path, before, after) == expected
 
 
+def test_markdown_rendering_failure_counts_as_content(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A renderer that cannot answer must not claim the file is formatting.
+
+    The markdown check is a convenience, not the contract: an
+    un-decodable document or a renderer that rejects the input is a
+    content change, so the scan still reports the file.
+    """
+    from crackerjack.tools import mdformat_wrapper
+
+    assert _classify_change("a.md", b"\xff\xfe", b"\xfe") == "content"
+
+    def explode(_before: str, _after: str) -> bool:
+        raise TypeError("renderer rejected the document")
+
+    monkeypatch.setattr(mdformat_wrapper, "_rendering_changes", explode)
+    assert _classify_change("a.md", b"# A\n", b"# B\n") == "content"
+
+
+def test_markdown_rendering_missing_crackerjack_counts_as_content(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setitem(sys.modules, "crackerjack.tools.mdformat_wrapper", None)
+    assert _classify_change("a.md", b"# A\n", b"# B\n") == "content"
+
+
 # --- report / JSON / CLI entry point --------------------------------------
 
 
