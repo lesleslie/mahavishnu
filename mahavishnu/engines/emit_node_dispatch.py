@@ -1,8 +1,8 @@
 """Per-engine ``emit_node`` dispatch tables.
 
-Five engines — Prefect, LlamaIndex, Agno, Hatchet, pydantic_ai — each with a
-thin dispatcher function ``emit_<engine>_node(spec, mcp) -> NodeHandle``. The
-dispatchers share ``_dispatch_with_envelope`` so the body that persists the
+Six engines — Prefect, LlamaIndex, Agno, Hatchet, pydantic_ai, worker — each
+with a thin dispatcher function ``emit_<engine>_node(spec, mcp) -> NodeHandle``.
+The dispatchers share ``_dispatch_with_envelope`` so the body that persists the
 ``CapabilityEnvelope`` is written once (the only per-engine difference is the
 ``task`` dict shape and the ``flow_run_id`` field name).
 
@@ -31,6 +31,7 @@ from mahavishnu.core.conductor import _EMIT_NODE_DISPATCH
 from mahavishnu.core.conductor_types import NodeHandle, NodeSpec
 from mahavishnu.core.envelopes import write_envelope
 from mahavishnu.core.errors import MahavishnuError
+from mahavishnu.core.task_envelope import worker_task_projection
 
 if TYPE_CHECKING:
     from mahavishnu.core.adapters.base import OrchestratorAdapter
@@ -43,6 +44,15 @@ logger = logging.getLogger(__name__)
 #: ``AdapterInitializationError`` and the LlamaIndex adapter errors are all
 #: ``MahavishnuError`` subclasses.
 _ADAPTER_EXECUTE_ERRORS: tuple[type[Exception], ...] = (MahavishnuError,)
+
+#: The worker adapter validates its task with ``ValueError``
+#: (``core/adapters/worker.py`` -- missing prompt, count < 1), so a contract
+#: failure from that adapter is persisted as a failed envelope. Scoped to the
+#: worker emitter so an unrelated engine's ``ValueError`` still propagates.
+_WORKER_ADAPTER_EXECUTE_ERRORS: tuple[type[Exception], ...] = (
+    MahavishnuError,
+    ValueError,
+)
 
 
 # Registry of live OrchestratorAdapter instances — populated by ``register()``.
@@ -70,7 +80,6 @@ def _new_envelope_id() -> EnvelopeId:
 def _build_envelope(
     spec: NodeSpec,
     *,
-    status: str,
     io_out: dict[str, str],
     parent_envelope_ids: tuple[EnvelopeId, ...],
 ) -> CapabilityEnvelope:
@@ -87,20 +96,27 @@ def _build_envelope(
     )
 
 
-def _redact_response_io(results: list[Any]) -> dict[str, str]:
-    """Flatten a per-repo result list into a single stringified ``io_out`` dict.
+def _redact_response_io(results: list[Any] | dict[str, Any]) -> dict[str, str]:
+    """Flatten a per-repo result list or per-worker mapping into ``io_out``.
 
     The ``CapabilityEnvelope.io_out`` field is ``dict[str, str]`` (string-only
-    after redaction; see :mod:`mahavishnu.core.capabilities`); one entry per
-    repo result, keyed ``result_{i}``.
+    after redaction; see :mod:`mahavishnu.core.capabilities`). A list gets one
+    entry per result keyed ``result_{i}``; a mapping (the worker adapter keys
+    results by worker id) gets one entry per key keyed ``result_{worker_id}``.
     """
+    if isinstance(results, dict):
+        entries: list[tuple[str, Any]] = [
+            (f"result_{key}", item) for key, item in results.items()
+        ]
+    else:
+        entries = [(f"result_{i}", item) for i, item in enumerate(results)]
     io_out: dict[str, str] = {}
-    for i, item in enumerate(results):
+    for key, item in entries:
         if isinstance(item, dict):
             value = ", ".join(f"{k}={v!r}" for k, v in item.items())
         else:
             value = str(item)
-        io_out[f"result_{i}"] = value
+        io_out[key] = value
     return io_out
 
 
@@ -111,16 +127,21 @@ async def _dispatch_with_envelope(
     adapter: OrchestratorAdapter,
     task: dict[str, Any],
     flow_run_id_field: str | None = None,
+    execute_errors: tuple[type[Exception], ...] = _ADAPTER_EXECUTE_ERRORS,
 ) -> NodeHandle:
     """Persist a ``CapabilityEnvelope`` after ``adapter.execute(task, repos)``.
 
-    On exception we still write a ``status="failed"`` envelope so the
-    failure is observable via :func:`mahavishnu.core.envelopes.list_envelopes`.
+    On exception the envelope is still persisted, carrying the error in
+    ``io_out["error"]`` (the returned ``NodeHandle`` has ``status="failed"``),
+    so the failure is observable via
+    :func:`mahavishnu.core.envelopes.list_envelopes`.
+    ``execute_errors`` defaults to the shared typed contract errors; the worker
+    emitter extends it with ``ValueError``.
     """
     repos_list = list(spec.repos)
     try:
         response = await adapter.execute(task=task, repos=repos_list)
-    except _ADAPTER_EXECUTE_ERRORS as exc:
+    except execute_errors as exc:
         envelope_id = _new_envelope_id()
         envelope = CapabilityEnvelope(
             envelope_id=envelope_id,
@@ -145,14 +166,14 @@ async def _dispatch_with_envelope(
         response.get("status", "failed") if isinstance(response, dict) else "failed"
     )
     raw_results = response.get("results", []) if isinstance(response, dict) else []
-    if not isinstance(raw_results, list):
-        raw_results = []
-    io_out = _redact_response_io(raw_results)
+    if isinstance(raw_results, (list, dict)):
+        io_out = _redact_response_io(raw_results)
+    else:
+        io_out = {}
     error = response.get("error") if isinstance(response, dict) else None
 
     envelope = _build_envelope(
         spec,
-        status=status,
         io_out=io_out,
         parent_envelope_ids=spec.parent_envelope_ids,
     )
@@ -280,8 +301,8 @@ async def emit_pydanticai_node(spec: NodeSpec, mcp: MCPClient) -> NodeHandle:
     The pydantic_ai adapter lives behind the optional ``ai`` PEP 735 dependency
     group (see CLAUDE.md "Optional Dependency Groups"). We lazy-import the
     class on dispatch to preserve that property — if the group isn't installed
-    we still return a ``failed`` ``NodeHandle`` AFTER writing a
-    ``status="failed"`` envelope so the failure is observable via the
+    we still return a ``failed`` ``NodeHandle`` AFTER persisting an envelope
+    whose ``io_out`` carries the error, so the failure is observable via the
     event list.
     """
     try:
@@ -291,7 +312,6 @@ async def emit_pydanticai_node(spec: NodeSpec, mcp: MCPClient) -> NodeHandle:
     except ImportError as exc:
         envelope = _build_envelope(
             spec,
-            status="failed",
             io_out={"error": "pydantic-ai dependency group not installed"},
             parent_envelope_ids=spec.parent_envelope_ids,
         )
@@ -328,6 +348,39 @@ async def emit_pydanticai_node(spec: NodeSpec, mcp: MCPClient) -> NodeHandle:
     return await _dispatch_with_envelope(spec, mcp=mcp, adapter=adapter, task=task)
 
 
+async def emit_worker_node(spec: NodeSpec, mcp: MCPClient) -> NodeHandle:
+    """Dispatch a worker node.
+
+    The task comes from
+    :func:`mahavishnu.core.task_envelope.worker_task_projection`, the same
+    projection :meth:`TaskEnvelope.for_adapter` uses for the ``worker``
+    adapter: it supplies every top-level key
+    :func:`mahavishnu.core.adapters.worker.WorkerOrchestratorAdapter.execute`
+    reads (``prompt``, ``count``, ``timeout``, ``worker_type``, ``task_type``
+    and the server-derived ``permission_mode``). ``count`` resolves to 1 when
+    ``repos`` is empty, because the adapter's own fallback (``len(repos)``)
+    would be 0 and raise ``ValueError``.
+    """
+    # Implements: REQ-CAPSTATE-002
+    adapter = _lookup(spec.engine_id)
+    if adapter is None:
+        raise NotImplementedError(
+            f"per-engine emit_node dispatch registered but no adapter instance wired for engine_id={spec.engine_id!r}"
+        )
+    task = worker_task_projection(
+        spec.prompt,
+        repos=spec.repos,
+        timeout=spec.timeout_seconds,
+    )
+    return await _dispatch_with_envelope(
+        spec,
+        mcp=mcp,
+        adapter=adapter,
+        task=task,
+        execute_errors=_WORKER_ADAPTER_EXECUTE_ERRORS,
+    )
+
+
 # ---------------------------------------------------------------------------
 # Dispatch table + registration
 # ---------------------------------------------------------------------------
@@ -339,6 +392,7 @@ _EMIT_TABLE: dict[str, Any] = {
     "agno": emit_agno_node,
     "hatchet": emit_hatchet_node,
     "pydantic_ai": emit_pydanticai_node,
+    "worker": emit_worker_node,
 }
 
 
@@ -370,5 +424,6 @@ __all__ = [
     "emit_llamaindex_node",
     "emit_prefect_node",
     "emit_pydanticai_node",
+    "emit_worker_node",
     "register",
 ]

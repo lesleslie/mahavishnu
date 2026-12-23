@@ -840,15 +840,6 @@
     {
       "detail": "",
       "document": "2026-11-22-worker-capability-phase4-closure.md",
-      "key": "2026-11-22-worker-capability-phase4-closure.md::Phase 1: Every adapter type can run a node#1::unlinked",
-      "kind": "unlinked",
-      "missing": [],
-      "ordinal": 1,
-      "phase": "Phase 1: Every adapter type can run a node"
-    },
-    {
-      "detail": "",
-      "document": "2026-11-22-worker-capability-phase4-closure.md",
       "key": "2026-11-22-worker-capability-phase4-closure.md::Phase 2: The capability state vocabulary matches reality#2::unlinked",
       "kind": "unlinked",
       "missing": [],
@@ -858,28 +849,19 @@
     {
       "detail": "",
       "document": "2026-11-22-worker-capability-phase4-closure.md",
-      "key": "2026-11-22-worker-capability-phase4-closure.md::Phase 3: Authenticate the capability surface#3::unlinked",
+      "key": "2026-11-22-worker-capability-phase4-closure.md::Phase 4: Capabilities expire#3::unlinked",
       "kind": "unlinked",
       "missing": [],
       "ordinal": 3,
-      "phase": "Phase 3: Authenticate the capability surface"
-    },
-    {
-      "detail": "",
-      "document": "2026-11-22-worker-capability-phase4-closure.md",
-      "key": "2026-11-22-worker-capability-phase4-closure.md::Phase 4: Capabilities expire#4::unlinked",
-      "kind": "unlinked",
-      "missing": [],
-      "ordinal": 4,
       "phase": "Phase 4: Capabilities expire"
     },
     {
       "detail": "",
       "document": "2026-11-22-worker-capability-phase4-closure.md",
-      "key": "2026-11-22-worker-capability-phase4-closure.md::Phase 5: Explain the fallback#5::unlinked",
+      "key": "2026-11-22-worker-capability-phase4-closure.md::Phase 5: Explain the fallback#4::unlinked",
       "kind": "unlinked",
       "missing": [],
-      "ordinal": 5,
+      "ordinal": 4,
       "phase": "Phase 5: Explain the fallback"
     },
     {

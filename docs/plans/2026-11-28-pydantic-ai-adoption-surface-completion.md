@@ -707,7 +707,7 @@ Four consequences worth naming:
    automatically, and the one path that does reach it constructs it with no
    model.** `PydanticAIAdapter` **is** registered as an engine
    (`mahavishnu/engines/__init__.py:114-119`), and `emit_pydanticai_node`
-   (`mahavishnu/engines/emit_node_dispatch.py:270`) **is** registered and
+   (`mahavishnu/engines/emit_node_dispatch.py:298`) **is** registered and
    reachable from the conductor's `emit_node` (`mahavishnu/core/conductor.py:165`,
    `:243`). So the fleet's own routing plan is right that the adapter is
    "registered as an engine and dispatchable in the DAG runner". Three
@@ -3628,7 +3628,7 @@ identity.**
     fourth consequence: the adapter **is** registered as an engine
     (`mahavishnu/engines/__init__.py:114-119`) and **is** dispatchable
     through the DAG path (`emit_pydanticai_node`,
-    `mahavishnu/engines/emit_node_dispatch.py:270`, reached from
+    `mahavishnu/engines/emit_node_dispatch.py:298`, reached from
     `mahavishnu/core/conductor.py:243`) — but **nothing selects it
     automatically**: `AdapterType.PYDANTIC_AI` is in no
     `DEFAULT_FALLBACK_CHAINS` entry
@@ -3652,7 +3652,7 @@ identity.**
 
 - **Triggered from**: `execute_agent()` (`pydantic_ai_adapter.py:708`) and
   `chain_agents()` (`:791`), reached through `emit_pydanticai_node`
-  (`mahavishnu/engines/emit_node_dispatch.py:270`) and the demo path
+  (`mahavishnu/engines/emit_node_dispatch.py:298`) and the demo path
   (`mahavishnu/cli/demo_cli.py:1491-1503`).
 - **Returns to / updates**: the same `CapabilityEnvelope` and the same
   `NodeHandle`; the node envelope stops reporting `status="failed"` for the
@@ -3889,7 +3889,7 @@ Build the cutover ledger from upstream's
 **Integration Contract (proposed)**
 
 - **Triggered from**: the existing `emit_agno_node`
-  (`mahavishnu/engines/emit_node_dispatch.py:221`) for the one ported task
+  (`mahavishnu/engines/emit_node_dispatch.py:249`) for the one ported task
   type, dispatched to the pydantic-ai engine instead.
 - **Returns to / updates**: the same `CapabilityEnvelope` and `NodeHandle`;
   the fleet's tool semantics and path validation unchanged.

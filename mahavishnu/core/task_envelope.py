@@ -37,11 +37,14 @@ from __future__ import annotations
 
 from pathlib import Path
 import re
-from typing import Any, Final
+from typing import TYPE_CHECKING, Any, Final
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from mahavishnu.core.metrics_schema import TaskType
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
 
 # req: REQ-C02
 # The envelope is this requirement's implementation. The entry points that
@@ -179,6 +182,61 @@ def _permission_modes_for(worker_type: str) -> frozenset[str]:
     config = get_worker_config(worker_type)
     tool = config.requires_tool if config is not None else ""
     return PERMISSION_MODES.get(tool, frozenset())
+
+
+def worker_task_projection(
+    prompt: str,
+    *,
+    repos: Sequence[str] = (),
+    count: int | None = None,
+    worker_type: str | None = None,
+    timeout: float = LEG_TIMEOUT_SECONDS,
+    task_type: str = "general",
+    permission_mode: str | None = None,
+) -> dict[str, Any]:
+    """The top-level keys the worker adapter reads, from typed inputs.
+
+    Shared by :meth:`TaskEnvelope.for_adapter` and the per-engine worker
+    emitter so the adapter keeps one task shape, not two. The adapter reads
+    six top-level keys: ``worker_type``, ``count``, ``prompt``, ``timeout``,
+    ``task_type`` and ``permission_mode``.
+
+    ``count`` is omitted only when ``repos`` is non-empty and no count was
+    supplied, so the adapter's own default (``len(repos)``) applies. The
+    projection cannot supply that default itself, because the adapter is
+    called with a different repo list than the scope: the workflow lane
+    dispatches once per repo (``core/workflow_execution.py:212`` passes
+    ``[repo_path]``), while the router lane passes the whole scope
+    (``core/task_router.py:924``). A count derived from the scope would mint
+    one fleet per repo in the first lane. The adapter caps what it mints
+    (``core/adapters/worker.py`` clamps to :data:`MAX_COUNT`).
+
+    With no repos there is no ``len()`` to fall back on -- the adapter's
+    default would be ``len([]) == 0`` and it rejects ``count < 1`` -- so an
+    absent count becomes one worker, while an explicit count is kept
+    (capped at :data:`MAX_COUNT`).
+    """
+    resolved_worker_type = worker_type or DEFAULT_WORKER_TYPE
+    repo_count = len(repos)
+    if count is None:
+        effective_count: int | None = 1 if repo_count == 0 else None
+    elif repo_count == 0:
+        effective_count = min(count, MAX_COUNT)
+    else:
+        effective_count = min(count, repo_count, MAX_COUNT)
+    projected: dict[str, Any] = {
+        "prompt": prompt,
+        "worker_type": resolved_worker_type,
+        "timeout": timeout,
+        "task_type": task_type,
+        "permission_mode": permission_mode
+        or DEFAULT_PERMISSION_MODES.get(
+            resolved_worker_type, DEFAULT_PERMISSION_MODES[DEFAULT_WORKER_TYPE]
+        ),
+    }
+    if effective_count is not None:
+        projected["count"] = effective_count
+    return projected
 
 
 class TaskControlParams(BaseModel):
@@ -370,55 +428,21 @@ class TaskEnvelope(BaseModel):
             projected["prompt"] = self.params.prompt
         return projected
 
-    def _effective_count(self) -> int | None:
-        """The worker count to project, or ``None`` to omit the key.
-
-        ``None`` means the adapter's own default applies: the adapter reads
-        ``task.get("count", len(repos))``, and a projected ``count: None``
-        would reach ``if count < 1`` and raise ``TypeError``.
-
-        The projection cannot supply that default itself, because the
-        adapter is called with a different repo list than the scope: the
-        workflow lane dispatches once per repo
-        (``core/workflow_execution.py:212`` passes ``[repo_path]``), while
-        the router lane passes the whole scope
-        (``core/task_router.py:924``). A count derived from the scope
-        would mint one fleet per repo in the first lane. The adapter's own
-        repo list is the right unit, and the adapter caps what it mints
-        (``core/adapters/worker.py`` clamps to :data:`MAX_COUNT`).
-        """
-        repos = len(self.control.repos)
-        if repos == 0:
-            # One prompt -> one worker. The adapter's own default would be
-            # ``len([]) == 0``, which it rejects.
-            return 1
-        if self.control.count is None:
-            # Unset: the adapter's own default applies. See the docstring.
-            return None
-        return min(self.control.count, repos, MAX_COUNT)
-
     def _worker_projection(self) -> dict[str, Any]:
         """The controls the worker adapter reads from the top level.
 
-        The worker adapter reads five top-level keys: ``worker_type``,
-        ``count``, ``prompt``, ``timeout`` and ``task_type``. The
-        projection supplies all five, so the adapter keeps no second
-        source of truth.
+        Delegates to :func:`worker_task_projection`, the same projection the
+        per-engine worker emitter uses, so there is one shape.
         """
-        worker_type = self.control.worker_type or DEFAULT_WORKER_TYPE
-        projected: dict[str, Any] = {
-            "worker_type": worker_type,
-            "timeout": self.control.leg_timeout_seconds,
-            "task_type": self.params.operation,
-            "permission_mode": self.control.permission_mode
-            or DEFAULT_PERMISSION_MODES.get(
-                worker_type, DEFAULT_PERMISSION_MODES[DEFAULT_WORKER_TYPE]
-            ),
-        }
-        count = self._effective_count()
-        if count is not None:
-            projected["count"] = count
-        return projected
+        return worker_task_projection(
+            self.params.prompt,
+            repos=self.control.repos,
+            count=self.control.count,
+            worker_type=self.control.worker_type,
+            timeout=self.control.leg_timeout_seconds,
+            task_type=self.params.operation,
+            permission_mode=self.control.permission_mode,
+        )
 
     def _adapter_task_type(self, adapter_type: str) -> str:
         """The dispatch selector this adapter reads.

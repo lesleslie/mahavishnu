@@ -1,38 +1,48 @@
 """Unit tests for per-engine ``emit_node`` dispatch and level-by-level DAG dispatch.
 
-Covers the five supported engines (Prefect, LlamaIndex, Agno, Hatchet,
-pydantic_ai) plus the unsupported-engine fallback, the pydantic_ai
+Covers the six supported engines (Prefect, LlamaIndex, Agno, Hatchet,
+pydantic_ai, worker) plus the unsupported-engine fallback, the pydantic_ai
 missing-dependency-group branch, and the level-by-level wave algorithm
 in ``mahavishnu.core.conductor._dispatch_dag_waves``.
 
-Every test mocks the underlying ``OrchestratorAdapter.execute()`` so we
-don't need a live Prefect/LlamaIndex/Agno/Hatchet/pydantic_ai backend —
-the only real I/O is the MCP-backed envelope persistence, which a
-``_FakeMCPClient`` stub absorbs in memory.
+Most tests mock the underlying ``OrchestratorAdapter.execute()`` so we
+don't need a live Prefect/LlamaIndex/Agno/Hatchet/pydantic_ai backend. The
+worker tests also exercise the real ``WorkerOrchestratorAdapter``
+validation against a stub worker manager, so the shared projection is
+proven to pass the adapter's own count and prompt checks. The only real I/O
+is the MCP-backed envelope persistence, which a ``_FakeMCPClient`` stub
+absorbs in memory.
 """
 
 from __future__ import annotations
 
 import asyncio
 import json
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from mahavishnu.core.adapters.base import OrchestratorAdapter
+from mahavishnu.core.adapters.base import AdapterType, OrchestratorAdapter
+from mahavishnu.core.adapters.worker import WorkerOrchestratorAdapter
 from mahavishnu.core.capabilities import (
     DAGNode,
     TraceId,
     TypeSchema,
 )
 from mahavishnu.core.conductor import (
+    _EMIT_NODE_DISPATCH,
     _dispatch_dag_waves,
     emit_node,
 )
 from mahavishnu.core.conductor_types import NodeSpec
 from mahavishnu.core.errors import AgnoError
+from mahavishnu.core.status import WorkerStatus
 from mahavishnu.engines import emit_node_dispatch
+from mahavishnu.workers.base import WorkerResult
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
 
 pytestmark = pytest.mark.unit
 
@@ -74,6 +84,18 @@ def fake_mcp() -> _FakeMCPClient:
     return _FakeMCPClient()
 
 
+@pytest.fixture(autouse=True)
+def _restore_dispatch_registry() -> Iterator[None]:
+    """Restore the module-global adapter registry after each test."""
+    saved_registry = dict(emit_node_dispatch._REGISTRY)
+    saved_dispatch = dict(_EMIT_NODE_DISPATCH)
+    yield
+    emit_node_dispatch._REGISTRY.clear()
+    emit_node_dispatch._REGISTRY.update(saved_registry)
+    _EMIT_NODE_DISPATCH.clear()
+    _EMIT_NODE_DISPATCH.update(saved_dispatch)
+
+
 def _make_adapter_mock() -> MagicMock:
     """Return a fresh AsyncMock-spec'd OrchestratorAdapter per test."""
     adapter = MagicMock(spec=OrchestratorAdapter)
@@ -103,6 +125,7 @@ def adapters() -> dict[str, MagicMock]:
         "agno": _make_adapter_mock(),
         "hatchet": _make_adapter_mock(),
         "pydantic_ai": _make_adapter_mock(),
+        "worker": _make_adapter_mock(),
     }
 
 
@@ -140,6 +163,7 @@ def _make_node(engine_id: str) -> DAGNode:
         ("agno", "emit_agno_node"),
         ("hatchet", "emit_hatchet_node"),
         ("pydantic_ai", "emit_pydanticai_node"),
+        ("worker", "emit_worker_node"),
     ],
 )
 async def test_emit_node_returns_handle_for_each_engine(
@@ -165,12 +189,146 @@ async def test_emit_node_returns_handle_for_each_engine(
     assert len(matching_keys) == 1
     persisted = json.loads(fake_mcp.store[matching_keys[0]].decode())
     assert persisted["engine_id"] == engine_id
-    assert persisted[
-        "status" if "status" in persisted else "io_out"
-    ]  # envelope persisted
+    assert persisted["io_out"]  # results persisted as stringified io_out
 
-    # Mock was awaited once with the engine-specific task shape
+    # Mock was awaited once
     adapters[engine_id].execute.assert_awaited_once()
+
+
+def test_every_adapter_type_has_an_emit_dispatcher() -> None:
+    """Every ``AdapterType`` member is registered in the dispatch table.
+
+    Looping over the enum makes a seventh adapter type fail here instead of
+    reaching ``emit_node`` in production.
+    """
+    for adapter_type in AdapterType:
+        assert adapter_type.value in emit_node_dispatch._EMIT_TABLE
+
+
+@pytest.mark.req(["REQ-CAPSTATE-002"])
+async def test_emit_worker_node_uses_shared_worker_projection(
+    adapters: dict[str, MagicMock],
+    fake_mcp: _FakeMCPClient,
+) -> None:
+    """Worker dispatcher sends the shared projection: count=1 and a permission mode."""
+    _register(adapters)
+    spec = NodeSpec(
+        node_id="n-worker",
+        engine_id="worker",
+        capability_id="engine:terminal-execution",
+        trace_id=TraceId("0" * 32),
+        prompt="fix the tests",
+        timeout_seconds=42.0,
+    )
+    handle = await emit_node_dispatch.emit_worker_node(spec, fake_mcp)
+    assert handle.engine_id == "worker"
+    assert handle.status == "completed"
+    adapters["worker"].execute.assert_awaited_once_with(
+        task={
+            "prompt": "fix the tests",
+            "count": 1,
+            "timeout": 42.0,
+            "worker_type": "terminal-claude",
+            "task_type": "general",
+            "permission_mode": "acceptEdits",
+        },
+        repos=[],
+    )
+
+
+@pytest.mark.req(["REQ-CAPSTATE-002"])
+async def test_emit_worker_node_with_repos_forwards_repos_and_omits_count(
+    adapters: dict[str, MagicMock],
+    fake_mcp: _FakeMCPClient,
+) -> None:
+    """With repos, count is omitted so the adapter's len(repos) default applies."""
+    _register(adapters)
+    spec = NodeSpec(
+        node_id="n-worker",
+        engine_id="worker",
+        capability_id="engine:terminal-execution",
+        trace_id=TraceId("0" * 32),
+        prompt="fix the tests",
+        repos=("/repos/a", "/repos/b"),
+    )
+    await emit_node_dispatch.emit_worker_node(spec, fake_mcp)
+    call = adapters["worker"].execute.await_args
+    assert call is not None
+    assert call.kwargs["repos"] == ["/repos/a", "/repos/b"]
+    assert "count" not in call.kwargs["task"]
+    assert call.kwargs["task"]["prompt"] == "fix the tests"
+
+
+def _worker_manager_with_result() -> MagicMock:
+    """A stub worker manager whose one completed worker returns a result."""
+    manager = MagicMock()
+    manager.submit_workers = AsyncMock(return_value=["w0"])
+    manager.execute_batch = AsyncMock(
+        return_value={
+            "w0": WorkerResult(
+                worker_id="w0",
+                status=WorkerStatus.COMPLETED,
+                output="fixed",
+                duration_seconds=1.5,
+            )
+        }
+    )
+    return manager
+
+
+@pytest.mark.req(["REQ-CAPSTATE-002"])
+async def test_emit_worker_node_real_adapter_accepts_empty_repos(
+    fake_mcp: _FakeMCPClient,
+) -> None:
+    """Real worker validation accepts empty repos and maps dict results to io_out."""
+    manager = _worker_manager_with_result()
+    adapter = WorkerOrchestratorAdapter(worker_manager=manager)
+    adapters: dict[str, OrchestratorAdapter] = {"worker": adapter}
+    emit_node_dispatch.register(adapters)
+    spec = NodeSpec(
+        node_id="n-worker",
+        engine_id="worker",
+        capability_id="engine:terminal-execution",
+        trace_id=TraceId("0" * 32),
+        prompt="fix the tests",
+    )
+    handle = await emit_node_dispatch.emit_worker_node(spec, fake_mcp)
+    assert handle.status == "completed"
+    assert handle.error is None
+    submit_args = manager.submit_workers.await_args
+    assert submit_args is not None
+    assert submit_args.args[1] == ["fix the tests"]
+    assert submit_args.kwargs["permission_mode"] == "acceptEdits"
+    persisted = json.loads(
+        fake_mcp.store[f"envelopes/{'0' * 32}/{handle.envelope_id}"].decode()
+    )
+    assert persisted["io_out"]["result_w0"].startswith("status='completed'")
+
+
+@pytest.mark.req(["REQ-CAPSTATE-002"])
+async def test_emit_worker_node_validation_error_persists_failed_envelope(
+    fake_mcp: _FakeMCPClient,
+) -> None:
+    """The adapter's ValueError contract failure becomes a failed envelope."""
+    manager = _worker_manager_with_result()
+    adapter = WorkerOrchestratorAdapter(worker_manager=manager)
+    adapters: dict[str, OrchestratorAdapter] = {"worker": adapter}
+    emit_node_dispatch.register(adapters)
+    spec = NodeSpec(
+        node_id="n-worker",
+        engine_id="worker",
+        capability_id="engine:terminal-execution",
+        trace_id=TraceId("0" * 32),
+        prompt="",
+    )
+    handle = await emit_node_dispatch.emit_worker_node(spec, fake_mcp)
+    assert handle.status == "failed"
+    assert handle.error is not None
+    assert "prompt" in handle.error
+    persisted = json.loads(
+        fake_mcp.store[f"envelopes/{'0' * 32}/{handle.envelope_id}"].decode()
+    )
+    assert "prompt" in persisted["io_out"]["error"]
 
 
 async def test_emit_prefect_node_surfaces_flow_run_id(
@@ -226,7 +384,7 @@ async def test_emit_pydantic_ai_node_handles_missing_dep_group(
     fake_mcp: _FakeMCPClient,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """When the ``ai`` PEP 735 group is not installed the dispatcher returns a ``failed`` handle and persists a ``status='failed'`` envelope."""
+    """When the ``ai`` PEP 735 group is not installed the dispatcher returns a ``failed`` handle and persists the error in ``io_out``."""
     # Force the lazy import to fail by hiding the module.
     monkeypatch.setitem(
         __import__("sys").modules, "mahavishnu.adapters.ai.pydantic_ai_adapter", None
@@ -247,6 +405,8 @@ async def test_emit_pydantic_ai_node_handles_missing_dep_group(
     # Failure envelope was still persisted (so observability is preserved).
     keys = [k for k in fake_mcp.store if k.startswith(f"envelopes/{'0' * 32}/")]
     assert len(keys) == 1
+    persisted = json.loads(fake_mcp.store[keys[0]].decode())
+    assert "dependency group not installed" in persisted["io_out"]["error"]
 
 
 async def test_dispatch_persists_envelope_io_out(
@@ -292,7 +452,7 @@ async def test_emit_node_persists_failed_envelope_on_adapter_exception(
     adapters: dict[str, MagicMock],
     fake_mcp: _FakeMCPClient,
 ) -> None:
-    """An adapter ``execute()`` exception still persists a ``status='failed'`` envelope."""
+    """An adapter ``execute()`` exception still persists the error in ``io_out``."""
     adapters["prefect"].execute.side_effect = AgnoError("kaboom")
     _register(adapters)
     eid = await emit_node(
@@ -314,6 +474,24 @@ async def test_emit_node_propagates_unexpected_adapter_exception(
     _register(adapters)
 
     with pytest.raises(RuntimeError, match="bug"):
+        await emit_node(
+            node=_make_node("prefect"),
+            trace_id=TraceId("0" * 32),
+            mcp=fake_mcp,
+            prompt="x",
+        )
+    assert fake_mcp.store == {}
+
+
+async def test_emit_node_propagates_valueerror_from_non_worker_engine(
+    adapters: dict[str, MagicMock],
+    fake_mcp: _FakeMCPClient,
+) -> None:
+    """``ValueError`` tolerance is worker-only; other engines let it propagate."""
+    adapters["prefect"].execute.side_effect = ValueError("bad prefect task")
+    _register(adapters)
+
+    with pytest.raises(ValueError, match="bad prefect task"):
         await emit_node(
             node=_make_node("prefect"),
             trace_id=TraceId("0" * 32),

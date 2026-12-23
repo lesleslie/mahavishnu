@@ -307,6 +307,11 @@ class TestProjection:
         projected = _envelope().for_adapter("worker")
         assert projected["count"] == 1
 
+    def test_projection_keeps_an_explicit_count_without_repos(self) -> None:
+        # An explicit bound is honoured even when no repo supplies a len().
+        projected = _envelope(control={"count": 3}).for_adapter("worker")
+        assert projected["count"] == 3
+
     def test_projection_drops_the_control_deny_list(self) -> None:
         # workflow_name/tools/system_prompt/output_type select adapter behaviour.
         hostile = {
