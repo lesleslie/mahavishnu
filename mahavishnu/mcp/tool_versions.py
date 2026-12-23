@@ -44,7 +44,7 @@ TOOL_VERSIONS: dict[str, str] = {
     "mahavishnu_list_backups": "1.0.0",
     "mahavishnu_restore_backup": "1.0.0",
     "mahavishnu_run_disaster_recovery_check": "1.0.0",
-    "mahavishnu_heal_workflows": "1.0.0",
+    "mahavishnu_heal_workflows": "3.0.0",
     # Monitoring
     "mahavishnu_get_monitoring_dashboard": "2.0.0",
     "mahavishnu_get_active_alerts": "1.0.0",

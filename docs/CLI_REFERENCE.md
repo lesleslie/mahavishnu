@@ -283,7 +283,8 @@ no shell command, so it is driven over the Agent Client Protocol.
 mahavishnu sweep --tag python --adapter prefect
 mahavishnu workflow sweep --tag <tag> --adapter <adapter>            # Canonical
 mahavishnu workflow quality-check --tag <tag> [--repo <nickname>...]
-mahavishnu workflow heal                                             # Dead-letter queue
+mahavishnu workflow heal [--max-workflows N] [--max-dlq-tasks N] [--max-seconds S]  # Heal failed workflows + drain pending DLQ tasks
+mahavishnu workflow dlq-requeue <task-id> [--reset-retries|--keep-retries] [--force]  # Requeue an exhausted or stuck DLQ task
 mahavishnu workflow fix --pool <id> --issue <id> [--desc <text>] [--file <path>...]
 mahavishnu workflow review [--scope critical|security|performance|quality|all]
                             [--fix] [--dry-run]
@@ -294,6 +295,17 @@ mahavishnu workflow prefect-cancel-flow-run <flow_run_id>
 mahavishnu workflow prefect-list-work-pools
 mahavishnu workflow prefect-clear-schedule <deployment_id>
 ```
+
+`mahavishnu workflow heal` prints its structured result as JSON on stdout and
+the human summary on stderr, so stdout can be parsed by other tools.
+`--max-seconds` is a start deadline: once it passes no new task is started,
+but an attempt already in flight is allowed to finish.
+`mahavishnu workflow dlq-requeue <task-id>` is the operator escape for an
+`EXHAUSTED` dead-letter task (or a `RETRYING` claim whose healer died): it
+moves the task back to `PENDING` with `next_retry_at` set to now, clears the
+retry counter by default, and refuses a live in-flight claim unless `--force`
+(or the claim's stale lease) frees it. It prints JSON and exits non-zero when
+the task cannot be requeued.
 
 ## Routing System
 

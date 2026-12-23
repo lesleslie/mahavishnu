@@ -26,6 +26,11 @@ from mahavishnu.core.errors import ExternalServiceError
 pytestmark = [pytest.mark.asyncio, pytest.mark.integration]
 
 
+class _FakeOpenSearchClient:
+    def __init__(self) -> None:
+        self.index = AsyncMock()
+
+
 async def test_legacy_silent_fallback_increments_in_memory_metric(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -80,7 +85,7 @@ async def test_fail_closed_runtime_write_failure_increments_rejected_metric(
 
     monkeypatch.setattr(dlq_module, "OPENSEARCH_AVAILABLE", True, raising=False)
 
-    mock_client = AsyncMock()
+    mock_client = _FakeOpenSearchClient()
     mock_client.index.side_effect = RuntimeError("connection reset by peer")
 
     dlq = DeadLetterQueue(

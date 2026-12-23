@@ -8,11 +8,12 @@ The Dead Letter Queue (DLQ) is a production-grade system for handling failed wor
 
 - **Intelligent Retry Policies**: Never, Linear, Exponential, or Immediate retry strategies
 - **Automatic Reprocessing**: Background processor automatically retries failed workflows
-- **Persistent Storage**: OpenSearch integration with in-memory fallback
+- **Persistent Storage**: Shared locked JSON state at `${STATE_DIR}/dlq/tasks.json`, with optional OpenSearch integration
 - **Error Classification**: Automatic categorization (transient, permanent, network, resource, etc.)
 - **Manual Intervention**: Inspect, retry manually, or archive tasks
 - **Full Observability**: Metrics, logging, and statistics
 - **Circuit Breaker Integration**: Respects circuit breaker state for retries
+- **Exhausted-task Alerting**: `DlqTasksExhausted` Prometheus rule on `mahavishnu_dlq_tasks{status="exhausted"}`
 
 ## Architecture
 
@@ -140,6 +141,75 @@ There is no separate `dlq_enabled` master switch and no
 retry-policy / retry-processor / retry-interval setting. The retry
 policy is chosen per task by the error classifier (see the retry-policy
 table above), not by a global configuration key.
+
+## Durable State, Leases, and Healing
+
+### Shared state file
+
+Unhealed tasks are persisted to `${STATE_DIR}/dlq/tasks.json` (computed via
+`mahavishnu.core.paths.get_state_path`), with sidecar lock
+`${STATE_DIR}/dlq/tasks.json.lock`. `create_dlq_integration` wires this path
+into `app.dlq`, so the MCP server, the background sweeper and the
+`mahavishnu workflow heal` CLI process operate on one queue.
+
+Both the DLQ state file and `${STATE_DIR}/workflow_state/workflows.json`
+are written through `mahavishnu.core.locked_state_store`: each writer takes
+`fcntl.flock(LOCK_EX)` on its sidecar lock, reads the on-disk document,
+merges only its own unpersisted upserts/removals, and replaces the file
+atomically. A failed write keeps the pending mutations dirty for a retry,
+and a corrupt state file is quarantined as `<file>.corrupt-<ns>-<pid>`
+before rewriting. `mahavishnu backup create` archives `dlq/tasks.json`
+under `dlq/` in the backup, and restore copies it back atomically under the
+same lock.
+
+### RETRYING claims are leases
+
+`DeadLetterQueue.retry_task` claims a task durably by writing it as
+`RETRYING` with `claimed_at` under the state lock before running the retry
+callback. Another healer that finds a live claim skips it
+(`reason="in_flight"`). A claim older than `claim_stale_after_seconds`
+(default 3600 seconds) is stale and is taken over by the next manual retry,
+retry-processor cycle, or heal pass; a legacy `RETRYING` record with no
+`claimed_at` is treated as stale. An interrupted or unexpected callback
+failure releases the claim back to `PENDING`. A failed callback increments
+`retry_count` and applies the task's backoff policy (or moves it to
+`EXHAUSTED` at `max_retries`).
+
+### Healing entry points
+
+All three entry points call
+`ErrorRecoveryManager.monitor_and_heal_workflows()`:
+
+- `mahavishnu workflow heal [--max-workflows N] [--max-dlq-tasks N] [--max-seconds S]` — operator CLI; reads and writes the shared state files, prints structured JSON on stdout and the human summary on stderr. `--max-seconds` defaults to no deadline for the CLI and is a start deadline: once it passes no new item starts, but an attempt in flight finishes.
+- `mahavishnu_heal_workflows` MCP tool — starts the pass in the background and returns immediately (`status: "started"`, or `"already_running"` when a pass is in flight); the pass logs its summary when it finishes.
+- The 5-minute sweeper and the workflow-failure alert handler (background, targeted at the alerted workflow id) run the same bounded pass.
+
+A pass heals eligible `FAILED` workflows and drains due `PENDING` tasks
+(plus stale `RETRYING` claims). A failed workflow whose task is still
+queued in the DLQ (pending, retrying or exhausted) defers to that task, so
+the DLQ `max_retries` cap is not bypassed. On a successful DLQ retry the
+workflow record is written `COMPLETED` (with `healed_from_failure`,
+`retry_count`, cleared `heal_claimed_at`, and `healed_from_dlq_task_id`)
+before the DLQ removal is persisted. If that workflow write fails (for
+example a disk or lock error), the DLQ task is restored to `PENDING` with
+its attempt counted and backoff recomputed, and the failure is reported in
+`errors`; a persistently unwritable workflow-state store therefore
+exhausts the task at `max_retries` instead of re-executing it forever. If
+the DLQ state write itself fails, the task is not counted as healed.
+
+### Operator escapes
+
+- `mahavishnu workflow dlq-requeue <task-id> [--reset-retries|--keep-retries] [--force]` — moves an `EXHAUSTED` task back to `PENDING` (resetting the retry counter by default, or raising the cap just enough for one more attempt with `--keep-retries`), sets `next_retry_at` to now, and refuses a live `RETRYING` claim unless `--force` is passed (or the claim's lease is stale).
+- `DeadLetterQueue.release_claim(task_id)` — narrower escape that returns a stuck `RETRYING` claim to `PENDING` without resetting retries.
+
+### Alerting on exhausted tasks
+
+The Prometheus rule `DlqTasksExhausted`
+(`config/prometheus/alerting_rules.yml`) fires when
+`mahavishnu_dlq_tasks{status="exhausted"} > 0`. `/metrics` refreshes that
+gauge from the shared DLQ state file on every scrape, so the rule sees
+cross-process changes. The alert description directs operators to
+`mahavishnu workflow heal` and `mahavishnu workflow dlq-requeue`.
 
 ## Usage Examples
 
@@ -630,9 +700,10 @@ async def archive_old_tasks():
 
 ### Persistence
 
-- **OpenSearch**: Enables durability and searchability
+- **Shared state file**: `${STATE_DIR}/dlq/tasks.json`, written under a sidecar `flock` by the server, CLI and sweeper; survives restarts and is archived as `dlq/tasks.json` in backups
+- **OpenSearch**: Optional durability and searchability
 - **In-Memory**: Faster, but lost on restart
-- **Recommendation**: Use OpenSearch in production
+- **Recommendation**: Rely on the state file for single-host durability and keep OpenSearch for search across nodes
 
 ## Security Considerations
 
@@ -658,7 +729,6 @@ async def check_dlq_access(user_id: str, operation: str) -> bool:
 
 - [ ] Priority queues (high/medium/low priority tasks)
 - [ ] Dead letter queue web UI for visualization
-- [ ] Automatic alerting on exhausted tasks
 - [ ] Task dependencies (retry B after A succeeds)
 - [ ] Custom backoff functions
 - [ ] DLQ task templates for common failure patterns

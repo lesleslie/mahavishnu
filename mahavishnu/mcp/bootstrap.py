@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
 from dataclasses import field
 import datetime as dt
+import json
 import shutil
 from typing import TYPE_CHECKING, Any, cast
 
@@ -379,7 +381,71 @@ _COMPONENT_FEED_SOURCES: dict[str, str] = {
     "task_orphan_sweeper": (
         "mahavishnu.mcp.sweepers.task_orphan_sweeper.TaskOrphanSweeper"
     ),
+    "dlq": "mahavishnu.core.dead_letter_queue.DeadLetterQueue.persist_state",
 }
+
+
+def _emit_dlq_depth(counts: dict[str, int]) -> None:
+    """Publish DLQ depth gauges for the Prometheus health surface."""
+    try:
+        from mahavishnu.core.dlq_metrics import get_dlq_metrics
+
+        get_dlq_metrics().record_depth(counts)
+    except Exception:  # health metric emit is best effort
+        logger.exception("Failed to emit DLQ depth metric")
+
+
+async def _read_dlq_counts() -> tuple[dict[str, int], bool]:
+    """Read dead-letter queue pending/retrying/exhausted counts from state.
+
+    Returns the counts and whether the state file was readable and parsable.
+    A missing state file counts as an empty, healthy queue.
+    """
+    from mahavishnu.core.dlq_integration import DLQ_STATE_PATH
+
+    counts = {"pending": 0, "retrying": 0, "exhausted": 0, "total": 0}
+    try:
+        text = await asyncio.to_thread(DLQ_STATE_PATH.read_text, encoding="utf-8")
+    except FileNotFoundError:
+        return counts, True
+    except OSError:
+        logger.exception("Failed to read dead letter queue state %s", DLQ_STATE_PATH)
+        return counts, False
+    try:
+        payload = json.loads(text)
+    except ValueError, TypeError:
+        logger.exception("Failed to parse dead letter queue state %s", DLQ_STATE_PATH)
+        return counts, False
+    items = payload.get("tasks", []) if isinstance(payload, dict) else []
+    if isinstance(items, list):
+        for item in items:
+            if not isinstance(item, dict):
+                continue
+            counts["total"] += 1
+            status = item.get("status")
+            if status in counts and status != "total":
+                counts[status] += 1
+    return counts, True
+
+
+async def _refresh_dlq_depth_metric() -> None:
+    """Publish current DLQ depth gauges for a Prometheus ``/metrics`` scrape."""
+    counts, _readable = await _read_dlq_counts()
+    _emit_dlq_depth(counts)
+
+
+async def _dlq_depth_check() -> dict[str, Any]:
+    """Report dead-letter queue pending/exhausted depth from the state file."""
+    counts, readable = await _read_dlq_counts()
+    _emit_dlq_depth(counts)
+    base: dict[str, Any] = {
+        "feed": "dlq",
+        "source": _COMPONENT_FEED_SOURCES["dlq"],
+        **counts,
+    }
+    if not readable:
+        return {**base, "ok": False, "status": "degraded"}
+    return {**base, "ok": True, "status": "healthy"}
 
 
 async def collect_component_checks(server: FastMCPServer) -> dict[str, dict[str, Any]]:
@@ -508,6 +574,8 @@ async def collect_component_checks(server: FastMCPServer) -> dict[str, dict[str,
             **sweeper.feed_state(),
         }
 
+    checks["dlq"] = await _dlq_depth_check()
+
     return checks
 
 
@@ -549,6 +617,7 @@ def register_health_endpoint(server: FastMCPServer, version: str) -> None:
     async def metrics_endpoint(request=None):
         from monitoring.metrics import metrics_endpoint as prometheus_metrics_endpoint
 
+        await _refresh_dlq_depth_metric()
         return await prometheus_metrics_endpoint()
 
 

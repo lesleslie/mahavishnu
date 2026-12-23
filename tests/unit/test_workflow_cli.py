@@ -56,6 +56,7 @@ def main() -> None:
         "workflow_sweep",
         "workflow_quality_check",
         "workflow_heal",
+        "workflow_dlq_requeue",
         "workflow_fix",
         "workflow_review",
     ]:
@@ -77,6 +78,7 @@ def main() -> None:
     for name in [
         "_async_trigger_workflow",
         "_async_heal_workflows",
+        "_async_requeue_dlq_task",
         "_async_fix_orchestrate",
         "_async_review_and_fix",
         "_async_adapter_list",
@@ -96,7 +98,7 @@ def main() -> None:
     check('name="adapter"' in source, "adapter sub-app registered")
 
     print("\n=== Correct imports ===")
-    check("from .core.dead_letter_queue import DeadLetterQueue" in source, "DLQ import")
+    check("from .core.app import MahavishnuApp" in source, "MahavishnuApp import")
     check(
         "from .core.fix_orchestrator import FixOrchestrator, FixTask" in source,
         "FixOrchestrator import",
@@ -113,7 +115,14 @@ def main() -> None:
     )
 
     print("\n=== Correct API usage ===")
-    check("dlq.retry_task" in source, "Heal uses DLQ retry_task")
+    check(
+        "monitor_and_heal_workflows(" in source,
+        "Heal delegates to ErrorRecoveryManager",
+    )
+    check(
+        '"--max-workflows"' in source,
+        "Heal exposes bounded-pass flags",
+    )
     check(
         "execute_fix(pool_id=pool_id, task=task)" in source,
         "FixOrchestrator call without timeout",

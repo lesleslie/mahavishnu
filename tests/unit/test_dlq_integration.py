@@ -1,5 +1,8 @@
 """Tests for core/dlq_integration.py — DLQ integration with workflow execution."""
 
+from __future__ import annotations
+
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -9,6 +12,7 @@ from mahavishnu.core.dlq_integration import (
     DLQIntegration,
     DLQIntegrationStrategy,
     create_dlq_integration,
+    enqueue_workflow_failure,
 )
 from mahavishnu.core.errors import AdapterError
 from mahavishnu.core.resilience import ErrorCategory
@@ -219,7 +223,7 @@ class TestDetermineRetryPolicy:
 @pytest.mark.asyncio
 class TestEnqueueFailedWorkflow:
     async def test_enqueue_success(self):
-        integration, mock_app, mock_dlq = _make_integration()
+        integration, _, mock_dlq = _make_integration()
 
         mock_task = MagicMock(spec=FailedTask)
         mock_task.task_id = "task-1"
@@ -239,7 +243,7 @@ class TestEnqueueFailedWorkflow:
         assert integration._stats["auto_enqueued"] == 1
 
     async def test_enqueue_skipped_by_policy(self):
-        integration, _, mock_dlq = _make_integration(DLQIntegrationStrategy.DISABLED)
+        integration, _, _mock_dlq = _make_integration(DLQIntegrationStrategy.DISABLED)
 
         result = await integration.enqueue_failed_workflow(
             task_id="task-1",
@@ -309,6 +313,49 @@ class TestEnqueueFailedWorkflow:
         assert call_kwargs["metadata"]["custom_key"] == "custom_val"
         assert "enqueued_at" in call_kwargs["metadata"]
 
+    async def test_enqueue_preserves_adapter_name(self):
+        integration, _, mock_dlq = _make_integration()
+        mock_task = MagicMock(spec=FailedTask)
+        mock_task.task_id = "task-1"
+        mock_task.retry_policy = RetryPolicy.EXPONENTIAL
+        mock_task.max_retries = 3
+        mock_dlq.enqueue = AsyncMock(return_value=mock_task)
+
+        await integration.enqueue_failed_workflow(
+            task_id="task-1",
+            task={"type": "sweep"},
+            repos=["/repo"],
+            error=RuntimeError("boom"),
+            adapter_name="prefect",
+        )
+
+        call_kwargs = mock_dlq.enqueue.call_args[1]
+        assert call_kwargs["adapter"] == "prefect"
+        assert call_kwargs["metadata"]["adapter"] == "prefect"
+
+    async def test_enqueue_reports_failed_state_persist(self, caplog):
+        integration, _, mock_dlq = _make_integration()
+        mock_task = MagicMock(spec=FailedTask)
+        mock_task.task_id = "task-1"
+        mock_task.retry_policy = RetryPolicy.EXPONENTIAL
+        mock_task.max_retries = 3
+        mock_task.state_persisted = False
+        mock_dlq.enqueue = AsyncMock(return_value=mock_task)
+
+        with caplog.at_level("ERROR", logger="mahavishnu.core.dlq_integration"):
+            result = await integration.enqueue_failed_workflow(
+                task_id="task-1",
+                task={"type": "sweep"},
+                repos=["/repo"],
+                error=RuntimeError("boom"),
+            )
+
+        assert result is mock_task
+        assert integration._stats["state_persist_failed"] == 1
+        assert "state write failed" in caplog.text
+        stats = await integration.get_statistics()
+        assert stats["state_persist_failed"] == 1
+
 
 # ---------------------------------------------------------------------------
 # execute_with_dlq
@@ -345,6 +392,25 @@ class TestExecuteWithDlq:
         assert result["status"] == "failed"
         assert result["dlq_enqueued"] is True
         assert integration._stats["workflows_failed"] == 1
+        assert mock_dlq.enqueue.call_args[1]["adapter"] == "prefect"
+
+    async def test_failure_with_failed_state_write_reports_not_enqueued(self):
+        integration, mock_app, mock_dlq = _make_integration()
+        mock_app.execute_workflow_parallel = AsyncMock(side_effect=RuntimeError("boom"))
+        mock_task = MagicMock(spec=FailedTask)
+        mock_task.task_id = "task-1"
+        mock_task.retry_policy = RetryPolicy.EXPONENTIAL
+        mock_task.max_retries = 3
+        mock_task.state_persisted = False
+        mock_dlq.enqueue = AsyncMock(return_value=mock_task)
+
+        result = await integration.execute_with_dlq(
+            task={"type": "sweep"}, adapter_name="prefect"
+        )
+
+        assert result["status"] == "failed"
+        assert result["dlq_enqueued"] is False
+        assert "dlq_state_error" in result
 
     async def test_failure_not_enqueued_raises(self):
         integration, mock_app, _ = _make_integration(DLQIntegrationStrategy.DISABLED)
@@ -419,23 +485,71 @@ class TestStatistics:
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.asyncio
 class TestCreateDlqIntegration:
-    async def test_creates_with_existing_dlq(self):
+    def test_creates_with_existing_dlq(self):
         mock_app = MagicMock()
         mock_app.dlq = AsyncMock(spec=DeadLetterQueue)
         mock_app.config = MagicMock()
         mock_app.config.dlq_integration_strategy = "automatic"
 
-        integration = await create_dlq_integration(mock_app)
+        integration = create_dlq_integration(mock_app)
         assert isinstance(integration, DLQIntegration)
         assert integration.get_strategy() == DLQIntegrationStrategy.AUTOMATIC
 
-    async def test_invalid_strategy_uses_automatic(self):
+    def test_invalid_strategy_uses_automatic(self):
         mock_app = MagicMock()
         mock_app.dlq = AsyncMock(spec=DeadLetterQueue)
         mock_app.config = MagicMock()
         mock_app.config.dlq_integration_strategy = "invalid_value"
 
-        integration = await create_dlq_integration(mock_app)
+        integration = create_dlq_integration(mock_app)
         assert integration.get_strategy() == DLQIntegrationStrategy.AUTOMATIC
+
+
+class TestEnqueueWorkflowFailure:
+    @pytest.mark.asyncio
+    async def test_no_integration_returns_none(self):
+        result = await enqueue_workflow_failure(
+            SimpleNamespace(),
+            workflow_id="wf_1",
+            task={"type": "test"},
+            repos=["/repo"],
+            error=RuntimeError("workflow failed"),
+            adapter_name="prefect",
+        )
+
+        assert result is None
+
+    @pytest.mark.asyncio
+    async def test_non_integration_value_returns_none(self):
+        result = await enqueue_workflow_failure(
+            SimpleNamespace(dlq_integration=object()),
+            workflow_id="wf_1",
+            task={"type": "test"},
+            repos=["/repo"],
+            error=RuntimeError("workflow failed"),
+            adapter_name="prefect",
+        )
+
+        assert result is None
+
+    @pytest.mark.asyncio
+    async def test_integration_error_is_swallowed(self, caplog):
+        integration, mock_app, _ = _make_integration()
+        mock_app.dlq_integration = integration
+        integration.enqueue_failed_workflow = AsyncMock(
+            side_effect=RuntimeError("dlq down")
+        )
+
+        with caplog.at_level("ERROR", logger="mahavishnu.core.dlq_integration"):
+            result = await enqueue_workflow_failure(
+                mock_app,
+                workflow_id="wf_1",
+                task={"type": "test"},
+                repos=["/repo"],
+                error=RuntimeError("workflow failed"),
+                adapter_name="prefect",
+            )
+
+        assert result is None
+        assert "Failed to enqueue workflow wf_1 in DLQ" in caplog.text

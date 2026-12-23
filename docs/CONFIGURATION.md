@@ -237,6 +237,13 @@ pools:
 - `fail_on_opensearch_unavailable` — `bool`, default `False`; fail closed when OpenSearch is unavailable instead of using the in-memory fallback.
 - `max_size` — `int`, default `10000`; maximum in-memory failed-task count.
 
+When built by `create_dlq_integration`, the queue also persists to
+`${STATE_DIR}/dlq/tasks.json` with a sidecar `${STATE_DIR}/dlq/tasks.json.lock`
+that serializes read-modify-write merges and in-flight retry claims across
+the MCP server, sweeper and CLI. Workflow state lives at
+`${STATE_DIR}/workflow_state/workflows.json` (sidecar `.lock`); a legacy
+`data/workflow_state/workflows.json` is copied to that path on first load.
+
 ### `auth.*` and `subscription_auth.*`
 
 Both JWT-style blocks use these fields:

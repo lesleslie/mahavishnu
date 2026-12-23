@@ -21,6 +21,13 @@ from mahavishnu.core.errors import ExternalServiceError
 pytestmark = pytest.mark.asyncio
 
 
+class _FakeOpenSearchClient:
+    """Non-mock OpenSearch client double for persistence tests."""
+
+    def __init__(self) -> None:
+        self.index = AsyncMock()
+
+
 def _stub_opensearch_availability(
     monkeypatch: pytest.MonkeyPatch, available: bool
 ) -> None:
@@ -79,7 +86,7 @@ async def test_dlq_works_normally_when_opensearch_available(
 ) -> None:
     """Fail-closed flag on, but OpenSearch is available: enqueue proceeds normally."""
     _stub_opensearch_availability(monkeypatch, True)
-    mock_client = AsyncMock()
+    mock_client = _FakeOpenSearchClient()
     mock_obs = Mock()
 
     dlq = DeadLetterQueue(
@@ -148,7 +155,7 @@ async def test_runtime_write_failure_raises_when_fail_closed(
     client silently kept tasks only in memory.
     """
     _stub_opensearch_availability(monkeypatch, True)
-    mock_client = AsyncMock()
+    mock_client = _FakeOpenSearchClient()
     mock_client.index.side_effect = RuntimeError("connection reset by peer")
 
     dlq = DeadLetterQueue(
@@ -189,7 +196,7 @@ async def test_flag_off_swallows_runtime_write_failure(
     silent-fallback behavior, including for runtime write failures.
     """
     _stub_opensearch_availability(monkeypatch, True)
-    mock_client = AsyncMock()
+    mock_client = _FakeOpenSearchClient()
     mock_client.index.side_effect = RuntimeError("connection reset by peer")
 
     dlq = DeadLetterQueue(

@@ -728,7 +728,7 @@
           "signature": "user_id:null|workflow_id:\"string\"*"
         },
         {
-          "description": "Manually trigger healing of failed workflows.",
+          "description": "Start a background heal pass over failed workflows and DLQ tasks.\n\nReturns immediately instead of waiting for the pass. The pass runs\nin the background with the recovery manager's default bounds\n(10 workflows, 10 DLQ tasks, 300-second start deadline), heals\neligible FAILED workflows and pending dead-letter tasks, and logs\nits summary (`found`, `healed`, `truncated`, `remaining`, DLQ\npending/exhausted counts, errors) when it finishes. Only one pass\nstarted by this tool is in flight at a time; a failed pass is\nlogged and does not affect the returned result.\n\nReturns a dict with `status`: `started` (a pass was started),\n`already_running` (a previous pass has not finished), or `error`\n(the recovery manager is unavailable). `started` and\n`already_running` carry a `message`; `error` carries `error`.\n\nSide effect: the background pass may re-execute workflows and\nmutate workflow/DLQ state; inspect `mahavishnu_list_workflows` and\nthe DLQ health check for its results.",
           "name": "mahavishnu_heal_workflows",
           "signature": ""
         },

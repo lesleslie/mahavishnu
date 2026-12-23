@@ -186,3 +186,16 @@ groups:
         annotations:
           summary: "Batch embedding throughput below 50/s"
           description: "Current throughput is {{ $value | printf \"%.0f\" }} embeddings/s. Target is 80/s."
+
+  - name: mahavishnu-dlq
+    interval: 60s
+    rules:
+      - alert: DlqTasksExhausted
+        expr: mahavishnu_dlq_tasks{status="exhausted"} > 0
+        for: 5m
+        labels:
+          severity: warning
+          component: dlq
+        annotations:
+          summary: "Dead-letter queue has exhausted tasks"
+          description: "{{ $value }} dead-letter task(s) exhausted their retries and are blocking their workflows. Inspect with `mahavishnu workflow heal`, then requeue with `mahavishnu workflow dlq-requeue <task-id>`."

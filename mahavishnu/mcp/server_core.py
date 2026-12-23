@@ -136,6 +136,7 @@ class FastMCPServer:
         # so MCP and HTTP surfaces agree by construction.
         self._startup_time = datetime.now(UTC)
         self._registered_tool_count = 0
+        self._heal_task: asyncio.Task[None] | None = None
         self._instrument_server_tool_registration()
         # 2026-09-28 trace-pipeline Phase 1.5 fix: register the enrichment
         # middleware FIRST (so it's INNER) and the upstream telemetry
@@ -1327,13 +1328,63 @@ class FastMCPServer:
 
         @server.tool()
         async def mahavishnu_heal_workflows() -> dict[str, Any]:
-            """Manually trigger healing of failed workflows."""
-            try:
-                await self.app.error_recovery_manager.monitor_and_heal_workflows()
+            """Start a background heal pass over failed workflows and DLQ tasks.
 
-                return {"status": "success", "message": "Healing process initiated"}
-            except Exception as e:  # noqa: BLE001, RUF100  # mcp_tool_handler: healing trigger failures are returned as an error payload
-                return {"status": "error", "error": f"Failed to initiate healing: {e}"}
+            Returns immediately instead of waiting for the pass. The pass runs
+            in the background with the recovery manager's default bounds
+            (10 workflows, 10 DLQ tasks, 300-second start deadline), heals
+            eligible FAILED workflows and pending dead-letter tasks, and logs
+            its summary (`found`, `healed`, `truncated`, `remaining`, DLQ
+            pending/exhausted counts, errors) when it finishes. Only one pass
+            started by this tool is in flight at a time; a failed pass is
+            logged and does not affect the returned result.
+
+            Returns a dict with `status`: `started` (a pass was started),
+            `already_running` (a previous pass has not finished), or `error`
+            (the recovery manager is unavailable). `started` and
+            `already_running` carry a `message`; `error` carries `error`.
+
+            Side effect: the background pass may re-execute workflows and
+            mutate workflow/DLQ state; inspect `mahavishnu_list_workflows` and
+            the DLQ health check for its results.
+            """
+            task = self._heal_task
+            if task is not None and not task.done():
+                return {
+                    "status": "already_running",
+                    "message": "A heal pass is already running in the background",
+                }
+            manager = getattr(self.app, "error_recovery_manager", None)
+            if manager is None:
+                return {"status": "error", "error": "Recovery manager not initialized"}
+
+            async def _run_heal_pass() -> None:
+                try:
+                    summary = await manager.monitor_and_heal_workflows()
+                except (
+                    Exception
+                ):  # background heal — the fire-and-forget task drops errors
+                    logger.exception("Background heal pass failed")
+                    return
+                from ..core.resilience import log_heal_summary
+
+                log_heal_summary(logger, "MCP heal pass", summary)
+
+            task = asyncio.create_task(_run_heal_pass())
+            self._heal_task = task
+
+            def _clear_heal_task(finished: asyncio.Task[None]) -> None:
+                if self._heal_task is finished:
+                    self._heal_task = None
+
+            task.add_done_callback(_clear_heal_task)
+            return {
+                "status": "started",
+                "message": (
+                    "Heal pass started in the background; it logs its summary "
+                    "when it finishes"
+                ),
+            }
 
         @server.tool()
         async def mahavishnu_get_monitoring_dashboard() -> dict[str, Any]:

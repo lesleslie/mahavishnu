@@ -253,6 +253,8 @@ class AlertManager:
         self.rules: dict[str, AlertRule] = {}
         self.active_alerts: dict[str, Alert] = {}
         self._shutdown_event = asyncio.Event()
+        self._background_heal_tasks: set[asyncio.Task[None]] = set()
+        self._background_heal_workflows: set[str] = set()
 
         # Initialize default alert handlers
         self._init_default_handlers()
@@ -426,19 +428,65 @@ class AlertManager:
         # Log the failure
         self.logger.error(f"Workflow failure: {alert.description}")
 
-        # Potentially trigger recovery
+        # Potentially trigger recovery off the alert-processing path so a slow
+        # adapter execution cannot stall alert handling.
         if alert.details.get("auto_recovery", True):
             workflow_id = alert.details.get("workflow_id")
             if workflow_id:
-                try:
-                    # Attempt to heal the workflow
-                    app = self.app
-                    if app is None:
-                        msg = "Cannot heal workflows: app not initialized"
-                        raise RuntimeError(msg)
-                    await app.error_recovery_manager.monitor_and_heal_workflows()
-                except (RuntimeError, AttributeError) as e:  # app unset or no manager
-                    self.logger.error(f"Failed to auto-heal workflow: {e}")
+                app = self.app
+                if app is None:
+                    self.logger.error(
+                        "Failed to auto-heal workflow: app not initialized"
+                    )
+                    return
+                target = str(workflow_id)
+                if target in self._background_heal_workflows:
+                    self.logger.debug(
+                        "Background heal pass already in flight for workflow %s; "
+                        "skipping alert",
+                        target,
+                    )
+                    return
+                task = asyncio.create_task(
+                    self._run_background_heal(app, workflow_id=target)
+                )
+                self._background_heal_tasks.add(task)
+                self._background_heal_workflows.add(target)
+
+                def _done(
+                    finished: asyncio.Task[None], *, _target: str = target
+                ) -> None:
+                    self._background_heal_tasks.discard(finished)
+                    self._background_heal_workflows.discard(_target)
+
+                task.add_done_callback(_done)
+
+    async def _run_background_heal(
+        self, app: Any, *, workflow_id: str | None = None
+    ) -> None:
+        """Run a bounded heal pass, logging failures and the returned summary.
+
+        When ``workflow_id`` is given (the workflow-failure alert path), the
+        pass is targeted at that workflow so an alert for a failure beyond
+        the ``max_workflows`` cap is still healed. The pass uses the
+        manager's default time budget (300s) rather than a short cap: a
+        5-second cap cancelled real adapter runs mid-flight. Unexpected
+        errors are logged here instead of vanishing inside the
+        fire-and-forget task.
+        """
+        options: dict[str, Any] = {"max_workflows": 5, "max_dlq_tasks": 5}
+        if workflow_id is not None:
+            options["workflow_ids"] = (workflow_id,)
+        try:
+            summary = await app.error_recovery_manager.monitor_and_heal_workflows(
+                **options
+            )
+        except Exception:  # background heal — the fire-and-forget task drops errors
+            self.logger.exception("Failed to auto-heal workflow")
+            return
+        from .resilience import log_heal_summary
+
+        log_heal_summary(self.logger, "Background heal pass", summary)
 
     async def _handle_system_health(self, alert: Alert):
         """Handle system health alerts."""
@@ -499,8 +547,20 @@ class AlertManager:
                     pass  # Normal timeout, continue loop
 
     async def stop(self):
-        """Stop the monitoring service gracefully."""
+        """Stop the monitoring service gracefully and drain background heals."""
         self._shutdown_event.set()
+        pending = list(self._background_heal_tasks)
+        for task in pending:
+            task.cancel()
+        if pending:
+            results = await asyncio.gather(*pending, return_exceptions=True)
+            for result in results:
+                if isinstance(result, Exception):
+                    self.logger.error(
+                        "Background heal task failed during shutdown: %s", result
+                    )
+        self._background_heal_tasks.clear()
+        self._background_heal_workflows.clear()
         self.logger.info("Monitoring service stopped")
 
     async def _check_system_health(self):
@@ -1163,3 +1223,8 @@ class MonitoringService:
             return True
         except AttributeError, TypeError, ValueError, RuntimeError:
             return False
+
+    async def stop(self) -> None:
+        """Stop the monitoring service and its alert manager."""
+        self._shutdown_event.set()
+        await self.alert_manager.stop()

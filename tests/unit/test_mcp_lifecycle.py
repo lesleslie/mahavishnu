@@ -296,6 +296,16 @@ async def test_stop_server_handles_client_stop_failure() -> None:
 
 
 @pytest.mark.asyncio
+async def test_stop_server_stops_monitoring_service() -> None:
+    monitoring = SimpleNamespace(stop=AsyncMock())
+    server = SimpleNamespace(app=SimpleNamespace(monitoring_service=monitoring))
+
+    await stop_server(server)
+
+    monitoring.stop.assert_awaited_once()
+
+
+@pytest.mark.asyncio
 async def test_register_worktree_tools_skips_without_coordinator() -> None:
     server = SimpleNamespace(app=SimpleNamespace(worktree_coordinator=None))
 

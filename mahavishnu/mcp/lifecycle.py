@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from contextlib import asynccontextmanager
+import inspect
 from typing import TYPE_CHECKING, Any
 
 from oneiric.core.logging import get_logger
@@ -50,6 +51,21 @@ _TEARDOWN_ERRORS: tuple[type[Exception], ...] = (
 )
 
 logger = get_logger(__name__)
+
+
+async def _stop_monitoring_service(server: Any) -> None:
+    """Stop the app's monitoring service, draining background heal tasks."""
+    app = getattr(server, "app", None)
+    monitoring = getattr(app, "monitoring_service", None)
+    stopper = getattr(monitoring, "stop", None)
+    if not callable(stopper):
+        return
+    try:
+        result = stopper()
+        if inspect.isawaitable(result):
+            await result
+    except _TEARDOWN_ERRORS as exc:  # monitoring teardown failed
+        logger.warning(f"Error stopping monitoring service: {exc}")
 
 
 def get_session_buddy_client() -> Any:
@@ -327,6 +343,8 @@ def build_post_start_lifespan(server: Any) -> Any:
         # the event loop.
         await stop_change_point_tick_loop(server)
 
+        await _stop_monitoring_service(server)
+
         from .signer_feed import reset_signer_feed_state
 
         try:
@@ -465,6 +483,15 @@ async def stop_server(server: Any) -> None:
             pass
         except Exception as exc:  # noqa: BLE001, RUF100  # background_task: teardown awaits an arbitrary sweeper task; any failure is logged so shutdown continues
             logger.warning(f"Error awaiting task_orphan_sweeper task: {exc}")
+    heal_task = getattr(server, "_heal_task", None)
+    if heal_task is not None and not heal_task.done():
+        heal_task.cancel()
+        try:
+            await heal_task
+        except asyncio.CancelledError:
+            pass
+        except Exception as exc:  # noqa: BLE001, RUF100  # background_task: teardown awaits an arbitrary heal task; any failure is logged so shutdown continues
+            logger.warning(f"Error awaiting background heal task: {exc}")
     sweeper = getattr(server, "_task_orphan_sweeper", None)
     if sweeper is not None:
         try:
@@ -497,6 +524,8 @@ async def stop_server(server: Any) -> None:
             logger.info("Stopped embedded MCP client")
         except _TEARDOWN_ERRORS as exc:  # embedded client teardown failed
             logger.warning(f"Error stopping embedded MCP client: {exc}")
+
+    await _stop_monitoring_service(server)
 
 
 async def register_worktree_tools(server: Any) -> None:

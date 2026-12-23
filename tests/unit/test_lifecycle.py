@@ -7,6 +7,7 @@ import pytest
 
 from mahavishnu.core.lifecycle import (
     initialize_worktree_coordinator,
+    shutdown,
     start_learning_pipeline,
     start_poller,
     stop_learning_pipeline,
@@ -156,3 +157,38 @@ async def test_initialize_worktree_coordinator_creates_instance(
     assert isinstance(app.worktree_coordinator, DummyCoordinator)
     assert app.worktree_coordinator.repo_manager is repo_manager
     assert app.worktree_coordinator.coordination_manager is coordination_manager
+
+
+@pytest.mark.asyncio
+async def test_shutdown_stops_monitoring_service_before_dlq() -> None:
+    order: list[str] = []
+
+    async def _stop_monitoring() -> None:
+        order.append("monitoring_service")
+
+    async def _close_dlq() -> None:
+        order.append("dlq")
+
+    app = SimpleNamespace(
+        monitoring_service=SimpleNamespace(stop=_stop_monitoring),
+        dlq=SimpleNamespace(close=_close_dlq),
+    )
+
+    await shutdown(app)
+
+    assert order == ["monitoring_service", "dlq"]
+
+
+@pytest.mark.asyncio
+async def test_shutdown_logs_teardown_error(caplog) -> None:
+    async def _failing_stop() -> None:
+        raise RuntimeError("stop failed")
+
+    app = SimpleNamespace(
+        monitoring_service=SimpleNamespace(stop=_failing_stop),
+    )
+
+    with caplog.at_level("ERROR", logger="mahavishnu.core.lifecycle"):
+        await shutdown(app)
+
+    assert "Shutdown step monitoring_service failed" in caplog.text

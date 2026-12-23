@@ -780,31 +780,88 @@ class TestObservabilityTools:
         assert result["status"] == "error"
         assert result["metrics"] == {}
 
-    async def test_heal_workflows_success(
+    async def test_heal_workflows_starts_background_pass(
         self, server: FastMCPServer, tool: Callable[[str], Any], mock_app: MagicMock
     ) -> None:
-        """Healing kicks off the monitor loop and reports success."""
-        mock_app.error_recovery_manager.monitor_and_heal_workflows = AsyncMock()
-
-        fn = await tool("mahavishnu_heal_workflows")
-        result = await fn()
-
-        assert result["status"] == "success"
-        mock_app.error_recovery_manager.monitor_and_heal_workflows.assert_awaited_once()
-
-    async def test_heal_workflows_wraps_failure(
-        self, server: FastMCPServer, tool: Callable[[str], Any], mock_app: MagicMock
-    ) -> None:
-        """A healing failure is reported rather than propagated."""
-        mock_app.error_recovery_manager.monitor_and_heal_workflows = _Boom(
-            "heal failed"
+        """The tool returns immediately and heals in the background."""
+        counts = {"status": "completed", "found": 2, "healed": 1}
+        mock_app.error_recovery_manager.monitor_and_heal_workflows = AsyncMock(
+            return_value=counts
         )
 
         fn = await tool("mahavishnu_heal_workflows")
         result = await fn()
 
+        assert result["status"] == "started"
+        task = server._heal_task
+        assert task is not None
+        await task
+        mock_app.error_recovery_manager.monitor_and_heal_workflows.assert_awaited_once()
+        await asyncio.sleep(0)
+        assert server._heal_task is None
+
+    async def test_heal_workflows_dedups_running_pass(
+        self, server: FastMCPServer, tool: Callable[[str], Any], mock_app: MagicMock
+    ) -> None:
+        """A second call while a pass is in flight reports already_running."""
+        started = asyncio.Event()
+        release = asyncio.Event()
+
+        async def _slow_heal():
+            started.set()
+            await release.wait()
+            return {"status": "completed"}
+
+        mock_app.error_recovery_manager.monitor_and_heal_workflows = AsyncMock(
+            side_effect=_slow_heal
+        )
+        fn = await tool("mahavishnu_heal_workflows")
+
+        first = await fn()
+        await asyncio.wait_for(started.wait(), timeout=1.0)
+        second = await fn()
+
+        assert first["status"] == "started"
+        assert second["status"] == "already_running"
+        mock_app.error_recovery_manager.monitor_and_heal_workflows.assert_awaited_once()
+        release.set()
+        task = server._heal_task
+        assert task is not None
+        await task
+
+    async def test_heal_workflows_background_failure_is_logged(
+        self,
+        server: FastMCPServer,
+        tool: Callable[[str], Any],
+        mock_app: MagicMock,
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        """A background failure is logged, not propagated to the caller."""
+        mock_app.error_recovery_manager.monitor_and_heal_workflows = _Boom(
+            "heal failed"
+        )
+        fn = await tool("mahavishnu_heal_workflows")
+
+        with caplog.at_level("ERROR", logger="mahavishnu.mcp.server_core"):
+            result = await fn()
+            task = server._heal_task
+            assert task is not None
+            await task
+
+        assert result["status"] == "started"
+        assert "Background heal pass failed" in caplog.text
+
+    async def test_heal_workflows_reports_missing_manager(
+        self, server: FastMCPServer, tool: Callable[[str], Any], mock_app: MagicMock
+    ) -> None:
+        """A missing recovery manager is reported rather than raising."""
+        mock_app.error_recovery_manager = None
+
+        fn = await tool("mahavishnu_heal_workflows")
+        result = await fn()
+
         assert result["status"] == "error"
-        assert "heal failed" in result["error"]
+        assert "Recovery manager not initialized" in result["error"]
 
     async def test_flush_metrics_warns_when_observability_missing(
         self, server: FastMCPServer, tool: Callable[[str], Any], mock_app: MagicMock

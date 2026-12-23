@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from datetime import UTC, datetime, timedelta
+import time
 from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
@@ -438,7 +439,7 @@ class TestRetryAsync:
             if count < 4:
                 raise ConnectionError("temp")
 
-        result, attempts = await retry_async(flaky, policy=policy)
+        _result, attempts = await retry_async(flaky, policy=policy)
         assert attempts == 4
 
     @pytest.mark.asyncio
@@ -561,10 +562,409 @@ class TestErrorRecoveryManagerHeal:
         app.workflow_state_manager.update = AsyncMock()
 
         mgr = ErrorRecoveryManager(app)
-        await mgr.monitor_and_heal_workflows()
+        result = await mgr.monitor_and_heal_workflows()
 
+        assert result["found"] == 1
+        assert result["healed"] == 1
         app.execute_workflow.assert_awaited_once()
         app.workflow_state_manager.update.assert_awaited_once()
+        update_kwargs = app.workflow_state_manager.update.await_args.kwargs
+        assert update_kwargs["status"] == "completed"
+        assert update_kwargs["healed_from_failure"] is True
+
+    @pytest.mark.asyncio
+    async def test_monitor_heals_dlq_tasks_and_returns_counts(self):
+        from mahavishnu.core.dead_letter_queue import (
+            DeadLetterQueue,
+            DeadLetterStatus,
+        )
+        from mahavishnu.core.dead_letter_queue import (
+            RetryPolicy as DLQRetryPolicy,
+        )
+
+        app = _mock_app()
+        app.workflow_state_manager.list_workflows = AsyncMock(return_value=[])
+        app.execute_workflow = AsyncMock(return_value={"status": "ok"})
+        dlq = DeadLetterQueue()
+        await dlq.enqueue(
+            task_id="dlq_1",
+            task={"type": "test"},
+            repos=["/repo1"],
+            error="boom",
+            retry_policy=DLQRetryPolicy.IMMEDIATE,
+            adapter="prefect",
+        )
+        app.dlq = dlq
+
+        mgr = ErrorRecoveryManager(app)
+        result = await mgr.monitor_and_heal_workflows()
+
+        assert result["found"] == 1
+        assert result["healed"] == 1
+        assert result["truncated"] is False
+        assert result["remaining"] == 0
+        assert result["dlq_tasks"] == {
+            "found": 1,
+            "healed": 1,
+            "pending": 1,
+            "skipped": {},
+            "remaining": 0,
+            "found_ids": ["dlq_1"],
+            "healed_ids": ["dlq_1"],
+        }
+        assert await dlq.list_tasks(status=DeadLetterStatus.PENDING) == []
+        app.execute_workflow.assert_awaited_once()
+        assert app.execute_workflow.await_args.args[1] == "prefect"
+        assert app.execute_workflow.await_args.kwargs["enqueue_on_failure"] is False
+        app.workflow_state_manager.update.assert_awaited_once()
+        actions = [
+            call.kwargs["attributes"]["action"]
+            for call in app.opensearch_integration.log_workflow_update.await_args_list
+            if call.kwargs.get("status") == "recovery_action"
+        ]
+        assert "dlq_task_healed" in actions
+
+    @staticmethod
+    async def _claim_crashed_task(state_path, task_id: str):
+        from mahavishnu.core.dead_letter_queue import DeadLetterQueue
+
+        crashed = DeadLetterQueue(state_path=state_path)
+        async with crashed._lock:
+            await crashed._refresh_state_locked()
+            index = crashed._find_task_index_locked(task_id)
+            assert index is not None
+            claimed, _reason = await crashed._claim_for_retry_locked(
+                crashed._queue[index]
+            )
+            assert claimed is not None
+
+    @pytest.mark.asyncio
+    async def test_monitor_reclaims_stale_retrying_claim(self, tmp_path):
+        from mahavishnu.core.dead_letter_queue import (
+            DeadLetterQueue,
+            DeadLetterStatus,
+        )
+        from mahavishnu.core.dead_letter_queue import (
+            RetryPolicy as DLQRetryPolicy,
+        )
+
+        state_path = tmp_path / "tasks.json"
+        producer = DeadLetterQueue(state_path=state_path)
+        await producer.enqueue(
+            task_id="dlq_crashed",
+            task={"type": "test"},
+            repos=["/repo1"],
+            error="boom",
+            retry_policy=DLQRetryPolicy.IMMEDIATE,
+            adapter="prefect",
+        )
+        await self._claim_crashed_task(state_path, "dlq_crashed")
+
+        app = _mock_app()
+        app.workflow_state_manager.list_workflows = AsyncMock(return_value=[])
+        app.execute_workflow = AsyncMock(return_value={"status": "ok"})
+        app.dlq = DeadLetterQueue(state_path=state_path, claim_stale_after_seconds=0.0)
+
+        result = await ErrorRecoveryManager(app).monitor_and_heal_workflows()
+
+        assert result["dlq_tasks"]["found"] == 1
+        assert result["dlq_tasks"]["healed"] == 1
+        assert result["dlq_tasks"]["found_ids"] == ["dlq_crashed"]
+        app.execute_workflow.assert_awaited_once()
+        reader = DeadLetterQueue(state_path=state_path)
+        assert await reader.list_tasks(status=DeadLetterStatus.RETRYING) == []
+        assert await reader.list_tasks() == []
+
+    @pytest.mark.asyncio
+    async def test_monitor_leaves_fresh_retrying_claim_in_flight(self, tmp_path):
+        from mahavishnu.core.dead_letter_queue import (
+            DeadLetterQueue,
+            DeadLetterStatus,
+        )
+        from mahavishnu.core.dead_letter_queue import (
+            RetryPolicy as DLQRetryPolicy,
+        )
+
+        state_path = tmp_path / "tasks.json"
+        producer = DeadLetterQueue(state_path=state_path)
+        await producer.enqueue(
+            task_id="dlq_in_flight",
+            task={"type": "test"},
+            repos=["/repo1"],
+            error="boom",
+            retry_policy=DLQRetryPolicy.IMMEDIATE,
+            adapter="prefect",
+        )
+        await self._claim_crashed_task(state_path, "dlq_in_flight")
+
+        app = _mock_app()
+        app.workflow_state_manager.list_workflows = AsyncMock(return_value=[])
+        app.execute_workflow = AsyncMock(return_value={"status": "ok"})
+        app.dlq = DeadLetterQueue(state_path=state_path)
+
+        result = await ErrorRecoveryManager(app).monitor_and_heal_workflows()
+
+        assert result["dlq_tasks"]["found"] == 0
+        assert result["dlq_tasks"]["healed"] == 0
+        app.execute_workflow.assert_not_awaited()
+        reader = DeadLetterQueue(state_path=state_path)
+        still_claimed = await reader.list_tasks(status=DeadLetterStatus.RETRYING)
+        assert [task.task_id for task in still_claimed] == ["dlq_in_flight"]
+
+    @pytest.mark.asyncio
+    async def test_monitor_skips_dlq_task_in_backoff(self):
+        from mahavishnu.core.dead_letter_queue import (
+            DeadLetterQueue,
+            DeadLetterStatus,
+        )
+
+        app = _mock_app()
+        app.workflow_state_manager.list_workflows = AsyncMock(return_value=[])
+        app.execute_workflow = AsyncMock(return_value={"status": "ok"})
+        dlq = DeadLetterQueue()
+        await dlq.enqueue(
+            task_id="dlq_backoff",
+            task={"type": "test"},
+            repos=["/repo1"],
+            error="boom",
+            adapter="prefect",
+        )
+        app.dlq = dlq
+
+        mgr = ErrorRecoveryManager(app)
+        result = await mgr.monitor_and_heal_workflows()
+
+        assert result["dlq_tasks"] == {
+            "found": 0,
+            "healed": 0,
+            "pending": 1,
+            "skipped": {"backoff": 1},
+            "remaining": 0,
+            "found_ids": [],
+            "healed_ids": [],
+        }
+        assert result["found"] == 0
+        assert result["truncated"] is False
+        app.execute_workflow.assert_not_awaited()
+        pending = await dlq.list_tasks(status=DeadLetterStatus.PENDING)
+        assert [task.task_id for task in pending] == ["dlq_backoff"]
+
+    @pytest.mark.asyncio
+    async def test_monitor_caps_exhausted_dlq_task(self):
+        from mahavishnu.core.dead_letter_queue import (
+            DeadLetterQueue,
+            DeadLetterStatus,
+        )
+        from mahavishnu.core.dead_letter_queue import (
+            RetryPolicy as DLQRetryPolicy,
+        )
+
+        app = _mock_app()
+        app.workflow_state_manager.list_workflows = AsyncMock(return_value=[])
+        app.execute_workflow = AsyncMock(side_effect=RuntimeError("poison"))
+        dlq = DeadLetterQueue()
+        await dlq.enqueue(
+            task_id="dlq_poison",
+            task={"type": "test"},
+            repos=["/repo1"],
+            error="boom",
+            retry_policy=DLQRetryPolicy.IMMEDIATE,
+            max_retries=1,
+            adapter="prefect",
+        )
+        app.dlq = dlq
+
+        mgr = ErrorRecoveryManager(app)
+        first = await mgr.monitor_and_heal_workflows()
+        second = await mgr.monitor_and_heal_workflows()
+
+        assert first["healed"] == 0
+        assert second["dlq_tasks"]["found"] == 0
+        assert app.execute_workflow.await_count == 1
+        exhausted = await dlq.list_tasks(status=DeadLetterStatus.EXHAUSTED)
+        assert [task.task_id for task in exhausted] == ["dlq_poison"]
+
+    @pytest.mark.asyncio
+    async def test_monitor_does_not_guess_missing_dlq_adapter(self):
+        from mahavishnu.core.dead_letter_queue import (
+            DeadLetterQueue,
+        )
+        from mahavishnu.core.dead_letter_queue import (
+            RetryPolicy as DLQRetryPolicy,
+        )
+
+        app = _mock_app()
+        app.workflow_state_manager.list_workflows = AsyncMock(return_value=[])
+        app.execute_workflow = AsyncMock(return_value={"status": "ok"})
+        dlq = DeadLetterQueue()
+        await dlq.enqueue(
+            task_id="dlq_no_adapter",
+            task={"type": "test"},
+            repos=["/repo1"],
+            error="boom",
+            retry_policy=DLQRetryPolicy.IMMEDIATE,
+        )
+        app.dlq = dlq
+
+        mgr = ErrorRecoveryManager(app)
+        result = await mgr.monitor_and_heal_workflows()
+
+        assert result["healed"] == 0
+        assert "adapter" in result["errors"][0]["error"]
+        app.execute_workflow.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_monitor_bounds_dlq_drain(self):
+        from mahavishnu.core.dead_letter_queue import (
+            DeadLetterQueue,
+        )
+        from mahavishnu.core.dead_letter_queue import (
+            RetryPolicy as DLQRetryPolicy,
+        )
+
+        app = _mock_app()
+        app.workflow_state_manager.list_workflows = AsyncMock(return_value=[])
+        app.execute_workflow = AsyncMock(return_value={"status": "ok"})
+        dlq = DeadLetterQueue()
+        for index in range(3):
+            await dlq.enqueue(
+                task_id=f"dlq_{index}",
+                task={"type": "test"},
+                repos=["/repo1"],
+                error="boom",
+                retry_policy=DLQRetryPolicy.IMMEDIATE,
+                adapter="prefect",
+            )
+        app.dlq = dlq
+
+        mgr = ErrorRecoveryManager(app)
+        result = await mgr.monitor_and_heal_workflows(max_dlq_tasks=2)
+
+        assert result["dlq_tasks"] == {
+            "found": 3,
+            "healed": 2,
+            "pending": 3,
+            "skipped": {},
+            "remaining": 1,
+            "found_ids": ["dlq_0", "dlq_1", "dlq_2"],
+            "healed_ids": ["dlq_0", "dlq_1"],
+        }
+        assert result["remaining"] == 1
+        assert result["truncated"] is True
+        assert app.execute_workflow.await_count == 2
+        assert len(await dlq.list_tasks()) == 1
+
+        result = await mgr.monitor_and_heal_workflows(max_seconds=0.0)
+        assert result["healed"] == 0
+        assert result["dlq_tasks"]["remaining"] == 1
+        assert result["truncated"] is True
+        assert app.execute_workflow.await_count == 2
+
+    @pytest.mark.asyncio
+    async def test_monitor_caps_failed_workflows(self):
+        app = _mock_app()
+        app.workflow_state_manager.list_workflows = AsyncMock(
+            return_value=[
+                {
+                    "id": f"wf{index}",
+                    "task": {"adapter": "prefect", "id": f"t{index}"},
+                    "repos": ["/repo1"],
+                    "errors": [],
+                }
+                for index in range(3)
+            ]
+        )
+        app.execute_workflow = AsyncMock(return_value={"status": "ok"})
+        app.workflow_state_manager.update = AsyncMock()
+
+        mgr = ErrorRecoveryManager(app)
+        result = await mgr.monitor_and_heal_workflows(max_workflows=2)
+
+        assert result["workflows"] == {
+            "found": 3,
+            "healed": 2,
+            "pending": 3,
+            "deferred_to_dlq": 0,
+            "remaining": 1,
+            "found_ids": ["wf0", "wf1", "wf2"],
+            "healed_ids": ["wf0", "wf1"],
+        }
+        assert result["found"] == 3
+        assert result["healed"] == 2
+        assert result["remaining"] == 1
+        assert result["truncated"] is True
+        assert app.execute_workflow.await_count == 2
+        assert app.workflow_state_manager.update.await_count == 2
+
+    @pytest.mark.asyncio
+    async def test_monitor_heals_failed_workflows_past_fifty(self, tmp_path):
+        """Every FAILED workflow is seen; leftover work is reported honestly."""
+        import json
+
+        from mahavishnu.core.status import WorkflowStatus
+        from mahavishnu.core.task_router import StateManager
+
+        state_dir = tmp_path / "workflow_state"
+        state_dir.mkdir(parents=True)
+        records = {
+            f"wf_{index:02d}": {
+                "workflow_id": f"wf_{index:02d}",
+                "id": f"wf_{index:02d}",
+                "status": WorkflowStatus.FAILED.value,
+                "task": {"adapter": "prefect", "id": f"t{index}"},
+                "repos": ["/repo1"],
+                "errors": [],
+            }
+            for index in range(55)
+        }
+        (state_dir / "workflows.json").write_text(json.dumps(records), encoding="utf-8")
+        app = _mock_app()
+        app.workflow_state_manager = StateManager(state_dir=state_dir)
+        app.execute_workflow = AsyncMock(return_value={"status": "ok"})
+
+        mgr = ErrorRecoveryManager(app)
+        result = await mgr.monitor_and_heal_workflows(max_workflows=1)
+
+        assert result["workflows"]["pending"] == 55
+        assert result["workflows"]["found"] == 55
+        assert len(result["workflows"]["found_ids"]) == 55
+        assert result["workflows"]["healed"] == 1
+        assert result["workflows"]["remaining"] == 54
+        assert result["remaining"] == 54
+        assert result["truncated"] is True
+
+    @pytest.mark.asyncio
+    async def test_monitor_workflow_loop_stops_at_deadline(self):
+        app = _mock_app()
+        app.workflow_state_manager.list_workflows = AsyncMock(
+            return_value=[
+                {
+                    "id": "wf1",
+                    "task": {"adapter": "prefect", "id": "t1"},
+                    "repos": ["/repo1"],
+                    "errors": [],
+                }
+            ]
+        )
+        app.execute_workflow = AsyncMock(return_value={"status": "ok"})
+        app.workflow_state_manager.update = AsyncMock()
+
+        mgr = ErrorRecoveryManager(app)
+        result = await mgr.monitor_and_heal_workflows(max_seconds=0.0)
+
+        assert result["workflows"] == {
+            "found": 1,
+            "healed": 0,
+            "pending": 1,
+            "deferred_to_dlq": 0,
+            "remaining": 1,
+            "found_ids": ["wf1"],
+            "healed_ids": [],
+        }
+        assert result["healed"] == 0
+        assert result["remaining"] == 1
+        assert result["truncated"] is True
+        app.execute_workflow.assert_not_awaited()
 
     @pytest.mark.asyncio
     async def test_heal_workflow_too_many_errors(self):
@@ -606,6 +1006,704 @@ class TestErrorRecoveryManagerHeal:
 
         mgr = ErrorRecoveryManager(app)
         await mgr.monitor_and_heal_workflows()  # no exception
+
+    @pytest.mark.asyncio
+    async def test_heal_workflow_does_not_reenqueue_on_failure(self):
+        app = _mock_app()
+        app.workflow_state_manager.list_workflows = AsyncMock(
+            return_value=[
+                {
+                    "id": "wf1",
+                    "task": {"adapter": "prefect", "id": "t1"},
+                    "repos": ["/repo1"],
+                    "errors": [],
+                }
+            ]
+        )
+        app.execute_workflow = AsyncMock(side_effect=RuntimeError("boom"))
+        app.workflow_state_manager.update = AsyncMock()
+
+        mgr = ErrorRecoveryManager(app)
+        await mgr.monitor_and_heal_workflows()
+
+        assert app.execute_workflow.await_count >= 1
+        assert all(
+            call.kwargs["enqueue_on_failure"] is False
+            for call in app.execute_workflow.await_args_list
+        )
+
+    @pytest.mark.asyncio
+    async def test_failed_workflow_with_pending_dlq_task_healed_once(self):
+        from mahavishnu.core.dead_letter_queue import DeadLetterQueue
+        from mahavishnu.core.dead_letter_queue import (
+            RetryPolicy as DLQRetryPolicy,
+        )
+
+        app = _mock_app()
+        app.workflow_state_manager = AsyncMock()
+        app.workflow_state_manager.list_workflows = AsyncMock(
+            return_value=[
+                {
+                    "id": "wf_shared",
+                    "task": {"adapter": "prefect", "id": "t1"},
+                    "repos": ["/repo1"],
+                    "errors": [],
+                }
+            ]
+        )
+        app.workflow_state_manager.get = AsyncMock(return_value={"retry_count": 2})
+        app.workflow_state_manager.update = AsyncMock()
+        app.execute_workflow = AsyncMock(return_value={"status": "ok"})
+        dlq = DeadLetterQueue()
+        await dlq.enqueue(
+            task_id="wf_shared",
+            task={"type": "test"},
+            repos=["/repo1"],
+            error="boom",
+            retry_policy=DLQRetryPolicy.IMMEDIATE,
+            adapter="prefect",
+        )
+        app.dlq = dlq
+
+        mgr = ErrorRecoveryManager(app)
+        result = await mgr.monitor_and_heal_workflows()
+
+        assert app.execute_workflow.await_count == 1
+        assert result["workflows"]["pending"] == 1
+        assert result["workflows"]["found"] == 0
+        assert result["workflows"]["healed"] == 0
+        assert result["workflows"]["deferred_to_dlq"] == 1
+        assert result["dlq_tasks"]["healed"] == 1
+        app.workflow_state_manager.update.assert_awaited_once()
+        update_kwargs = app.workflow_state_manager.update.await_args.kwargs
+        assert update_kwargs["workflow_id"] == "wf_shared"
+        assert update_kwargs["status"] == "completed"
+        assert update_kwargs["retry_count"] == 3
+
+    @pytest.mark.asyncio
+    async def test_dlq_skip_reason_policy_never_reported(self):
+        from mahavishnu.core.dead_letter_queue import DeadLetterQueue
+        from mahavishnu.core.dead_letter_queue import (
+            RetryPolicy as DLQRetryPolicy,
+        )
+
+        app = _mock_app()
+        app.workflow_state_manager.list_workflows = AsyncMock(return_value=[])
+        app.execute_workflow = AsyncMock(return_value={"status": "ok"})
+        dlq = DeadLetterQueue()
+        await dlq.enqueue(
+            task_id="dlq_never",
+            task={"type": "test"},
+            repos=["/repo1"],
+            error="boom",
+            retry_policy=DLQRetryPolicy.NEVER,
+            adapter="prefect",
+        )
+        app.dlq = dlq
+
+        mgr = ErrorRecoveryManager(app)
+        result = await mgr.monitor_and_heal_workflows()
+
+        assert result["dlq_tasks"] == {
+            "found": 0,
+            "healed": 0,
+            "pending": 1,
+            "skipped": {"policy_never": 1},
+            "remaining": 0,
+            "found_ids": [],
+            "healed_ids": [],
+        }
+        app.execute_workflow.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_deadline_stops_new_workflow_starts_not_in_flight(
+        self,
+    ):
+        app = _mock_app()
+        app.workflow_state_manager.list_workflows = AsyncMock(
+            return_value=[
+                {
+                    "id": f"wf{index}",
+                    "task": {"adapter": "prefect", "id": f"t{index}"},
+                    "repos": ["/repo1"],
+                    "errors": [],
+                }
+                for index in range(2)
+            ]
+        )
+        app.workflow_state_manager.update = AsyncMock()
+        app.execute_workflow = AsyncMock(return_value={"status": "ok"})
+
+        async def _slow_success(*args, **kwargs):
+            await asyncio.sleep(0.3)
+            return {"success": True}
+
+        mgr = ErrorRecoveryManager(app)
+        started = time.monotonic()
+        with patch.object(
+            ErrorRecoveryManager,
+            "execute_with_resilience",
+            new=AsyncMock(side_effect=_slow_success),
+        ) as execute:
+            result = await mgr.monitor_and_heal_workflows(max_seconds=0.1)
+        elapsed = time.monotonic() - started
+
+        # The in-flight heal finishes rather than being cancelled, and the
+        # deadline stops the second workflow from starting.
+        assert elapsed >= 0.3
+        assert execute.await_count == 1
+        assert result["healed"] == 1
+        assert result["workflows"]["healed_ids"] == ["wf0"]
+        assert result["workflows"]["remaining"] == 1
+        assert result["truncated"] is True
+        assert result["errors"] == []
+
+    @pytest.mark.asyncio
+    async def test_deadline_stops_new_dlq_starts_not_in_flight(self, tmp_path):
+        from mahavishnu.core.dead_letter_queue import (
+            DeadLetterQueue,
+            DeadLetterStatus,
+        )
+        from mahavishnu.core.dead_letter_queue import (
+            RetryPolicy as DLQRetryPolicy,
+        )
+
+        app = _mock_app()
+        app.workflow_state_manager.list_workflows = AsyncMock(return_value=[])
+        started = asyncio.Event()
+
+        async def _slow_success(*args, **kwargs):
+            started.set()
+            await asyncio.sleep(0.3)
+            return {"status": "ok"}
+
+        app.execute_workflow = AsyncMock(side_effect=_slow_success)
+        dlq = DeadLetterQueue(state_path=tmp_path / "tasks.json")
+        for index in range(2):
+            await dlq.enqueue(
+                task_id=f"dlq_slow_{index}",
+                task={"type": "test"},
+                repos=["/repo1"],
+                error="boom",
+                retry_policy=DLQRetryPolicy.IMMEDIATE,
+                adapter="prefect",
+            )
+        app.dlq = dlq
+
+        mgr = ErrorRecoveryManager(app)
+        begin = time.monotonic()
+        result = await mgr.monitor_and_heal_workflows(max_seconds=0.1)
+        elapsed = time.monotonic() - begin
+
+        assert elapsed >= 0.3
+        assert started.is_set()
+        assert app.execute_workflow.await_count == 1
+        assert result["healed"] == 1
+        assert result["dlq_tasks"]["healed_ids"] == ["dlq_slow_0"]
+        assert result["dlq_tasks"]["remaining"] == 1
+        assert result["truncated"] is True
+        assert result["errors"] == []
+        pending = await dlq.list_tasks(status=DeadLetterStatus.PENDING)
+        assert [task.task_id for task in pending] == ["dlq_slow_1"]
+
+    @pytest.mark.asyncio
+    async def test_monitor_second_healer_skips_claimed_dlq_task(self, tmp_path):
+        from mahavishnu.core.dead_letter_queue import DeadLetterQueue
+        from mahavishnu.core.dead_letter_queue import (
+            RetryPolicy as DLQRetryPolicy,
+        )
+
+        state_path = tmp_path / "tasks.json"
+        app = _mock_app()
+        app.workflow_state_manager.list_workflows = AsyncMock(return_value=[])
+        started = asyncio.Event()
+        release = asyncio.Event()
+
+        async def _held(*args, **kwargs):
+            started.set()
+            await release.wait()
+            return {"status": "ok"}
+
+        app.execute_workflow = AsyncMock(side_effect=_held)
+        dlq = DeadLetterQueue(state_path=state_path)
+        await dlq.enqueue(
+            task_id="dlq_shared",
+            task={"type": "test"},
+            repos=["/repo1"],
+            error="boom",
+            retry_policy=DLQRetryPolicy.IMMEDIATE,
+            adapter="prefect",
+        )
+        app.dlq = dlq
+
+        first = asyncio.create_task(
+            ErrorRecoveryManager(app).monitor_and_heal_workflows()
+        )
+        await asyncio.wait_for(started.wait(), timeout=2.0)
+
+        second_dlq = DeadLetterQueue(state_path=state_path)
+        second_callback = AsyncMock(return_value={"status": "ok"})
+        skipped = await second_dlq.retry_task("dlq_shared", callback=second_callback)
+        assert skipped["skipped"] is True
+        assert skipped["reason"] == "in_flight"
+        second_callback.assert_not_awaited()
+
+        app2 = _mock_app()
+        app2.workflow_state_manager.list_workflows = AsyncMock(return_value=[])
+        app2.execute_workflow = AsyncMock(return_value={"status": "ok"})
+        app2.dlq = second_dlq
+        second_result = await ErrorRecoveryManager(app2).monitor_and_heal_workflows()
+        assert second_result["dlq_tasks"]["pending"] == 0
+        assert second_result["dlq_tasks"]["found"] == 0
+        app2.execute_workflow.assert_not_awaited()
+
+        release.set()
+        first_result = await asyncio.wait_for(first, timeout=2.0)
+        assert first_result["dlq_tasks"]["healed"] == 1
+        assert app.execute_workflow.await_count == 1
+
+    @pytest.mark.asyncio
+    async def test_monitor_defers_workflow_with_exhausted_dlq_task(self):
+        from mahavishnu.core.dead_letter_queue import (
+            DeadLetterQueue,
+            DeadLetterStatus,
+        )
+        from mahavishnu.core.dead_letter_queue import (
+            RetryPolicy as DLQRetryPolicy,
+        )
+
+        app = _mock_app()
+        app.workflow_state_manager = AsyncMock()
+        app.workflow_state_manager.list_workflows = AsyncMock(
+            return_value=[
+                {
+                    "id": "wf_exhausted",
+                    "task": {"adapter": "prefect", "id": "t1"},
+                    "repos": ["/repo1"],
+                    "errors": [],
+                }
+            ]
+        )
+        app.workflow_state_manager.update = AsyncMock()
+        app.execute_workflow = AsyncMock(return_value={"status": "ok"})
+        dlq = DeadLetterQueue()
+        await dlq.enqueue(
+            task_id="wf_exhausted",
+            task={"type": "test"},
+            repos=["/repo1"],
+            error="boom",
+            retry_policy=DLQRetryPolicy.IMMEDIATE,
+            max_retries=0,
+            adapter="prefect",
+        )
+        app.dlq = dlq
+        capped = await dlq.retry_task("wf_exhausted", callback=AsyncMock())
+        assert capped["reason"] == "exhausted"
+        assert [
+            task.task_id
+            for task in await dlq.list_tasks(status=DeadLetterStatus.EXHAUSTED)
+        ] == ["wf_exhausted"]
+
+        mgr = ErrorRecoveryManager(app)
+        result = await mgr.monitor_and_heal_workflows()
+
+        assert result["workflows"]["pending"] == 1
+        assert result["workflows"]["found"] == 0
+        assert result["workflows"]["deferred_to_dlq"] == 1
+        assert result["healed"] == 0
+        app.execute_workflow.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_heal_failure_is_recorded_on_workflow(self):
+        app = _mock_app()
+        app.workflow_state_manager = AsyncMock()
+        app.workflow_state_manager.list_workflows = AsyncMock(
+            return_value=[
+                {
+                    "id": "wf_fail",
+                    "task": {"adapter": "prefect", "id": "t1"},
+                    "repos": ["/repo1"],
+                    "errors": [],
+                }
+            ]
+        )
+        app.workflow_state_manager.update = AsyncMock()
+        app.workflow_state_manager.add_error = AsyncMock()
+        app.execute_workflow = AsyncMock(return_value={"status": "ok"})
+
+        mgr = ErrorRecoveryManager(app)
+        with patch.object(
+            ErrorRecoveryManager,
+            "execute_with_resilience",
+            new=AsyncMock(return_value={"success": False, "error": "adapter boom"}),
+        ):
+            result = await mgr.monitor_and_heal_workflows()
+
+        assert result["healed"] == 0
+        app.workflow_state_manager.add_error.assert_awaited_once()
+        workflow_id, entry = app.workflow_state_manager.add_error.await_args.args
+        assert workflow_id == "wf_fail"
+        assert entry["type"] == "heal"
+        assert "adapter boom" in entry["error"]
+
+    @pytest.mark.asyncio
+    async def test_monitor_second_healer_skips_claimed_workflow(self, tmp_path):
+        from mahavishnu.core.task_router import StateManager
+
+        state_dir = tmp_path / "workflow_state"
+        manager = StateManager(state_dir=state_dir)
+        await manager.create("wf_race", {"adapter": "prefect", "id": "t1"}, ["/r"])
+        await manager.update("wf_race", status="failed", errors=[])
+        started = asyncio.Event()
+        release = asyncio.Event()
+
+        async def _held(*args, **kwargs):
+            started.set()
+            await release.wait()
+            return {"success": True}
+
+        app = _mock_app()
+        app.workflow_state_manager = manager
+        app.observability = None
+        app.opensearch_integration = None
+        app.execute_workflow = AsyncMock(return_value={"status": "ok"})
+        mgr = ErrorRecoveryManager(app)
+        with patch.object(
+            ErrorRecoveryManager,
+            "execute_with_resilience",
+            new=AsyncMock(side_effect=_held),
+        ) as execute:
+            first = asyncio.create_task(mgr.monitor_and_heal_workflows())
+            await asyncio.wait_for(started.wait(), timeout=2.0)
+
+            app2 = _mock_app()
+            app2.workflow_state_manager = StateManager(state_dir=state_dir)
+            app2.observability = None
+            app2.opensearch_integration = None
+            app2.execute_workflow = AsyncMock(return_value={"status": "ok"})
+            second_result = await ErrorRecoveryManager(
+                app2
+            ).monitor_and_heal_workflows()
+
+            assert second_result["healed"] == 0
+            assert execute.await_count == 1
+            app2.execute_workflow.assert_not_awaited()
+
+            release.set()
+            first_result = await asyncio.wait_for(first, timeout=2.0)
+
+        assert first_result["healed"] == 1
+        updated = await manager.get("wf_race")
+        assert updated is not None
+        assert updated["status"] == "completed"
+
+    @pytest.mark.asyncio
+    async def test_dlq_heal_persist_failure_not_counted_as_healed(self, tmp_path):
+        from mahavishnu.core.dead_letter_queue import (
+            DeadLetterQueue,
+            DeadLetterStatus,
+        )
+        from mahavishnu.core.dead_letter_queue import (
+            RetryPolicy as DLQRetryPolicy,
+        )
+
+        app = _mock_app()
+        app.workflow_state_manager.list_workflows = AsyncMock(return_value=[])
+        app.execute_workflow = AsyncMock(return_value={"status": "ok"})
+        dlq = DeadLetterQueue(state_path=tmp_path / "tasks.json")
+        await dlq.enqueue(
+            task_id="dlq_unwritten",
+            task={"type": "test"},
+            repos=["/repo1"],
+            error="boom",
+            retry_policy=DLQRetryPolicy.IMMEDIATE,
+            adapter="prefect",
+        )
+        app.dlq = dlq
+        dlq.persist_state = AsyncMock(return_value=False)
+
+        mgr = ErrorRecoveryManager(app)
+        result = await mgr.monitor_and_heal_workflows()
+
+        assert result["healed"] == 0
+        assert result["dlq_tasks"]["healed"] == 0
+        assert result["dlq_tasks"]["healed_ids"] == []
+        assert any(
+            error.get("source") == "dlq"
+            and error.get("error") == "failed to persist dead letter state"
+            for error in result["errors"]
+        )
+        update_kwargs = app.workflow_state_manager.update.await_args.kwargs
+        assert update_kwargs["status"] == "completed"
+        assert update_kwargs["healed_from_dlq_task_id"] == "dlq_unwritten"
+        # The workflow completion is written before the DLQ removal, so a
+        # failed persist leaves the claimed task on disk as the blocking
+        # record the next pass can complete using the marker.
+        reader = DeadLetterQueue(state_path=tmp_path / "tasks.json")
+        retrying = await reader.list_tasks(status=DeadLetterStatus.RETRYING)
+        assert [task.task_id for task in retrying] == ["dlq_unwritten"]
+
+    @pytest.mark.asyncio
+    async def test_heal_mutations_log_recovery_actions(self):
+        app = _mock_app()
+        app.workflow_state_manager.list_workflows = AsyncMock(
+            return_value=[
+                {
+                    "id": "wf_audit",
+                    "task": {"adapter": "prefect", "id": "t1"},
+                    "repos": ["/repo1"],
+                    "errors": [],
+                }
+            ]
+        )
+        app.workflow_state_manager.update = AsyncMock()
+        app.execute_workflow = AsyncMock(return_value={"status": "ok"})
+
+        mgr = ErrorRecoveryManager(app)
+        result = await mgr.monitor_and_heal_workflows()
+
+        assert result["healed"] == 1
+        actions = [
+            call.kwargs["attributes"]["action"]
+            for call in app.opensearch_integration.log_workflow_update.await_args_list
+            if call.kwargs.get("status") == "recovery_action"
+        ]
+        assert "heal_workflow_completed" in actions
+
+    def test_log_heal_summary_logs_returned_fields(self, caplog):
+        import logging
+
+        from mahavishnu.core.resilience import log_heal_summary
+
+        summary = {
+            "found": 2,
+            "healed": 1,
+            "truncated": True,
+            "remaining": 1,
+            "errors": [{"source": "dlq", "error": "boom"}],
+            "dlq_tasks": {"pending": 3, "skipped": {"exhausted": 2}},
+        }
+        with caplog.at_level("INFO", logger="mahavishnu.core.resilience"):
+            log_heal_summary(
+                logging.getLogger("mahavishnu.core.resilience"),
+                "Heal sweeper pass",
+                summary,
+            )
+
+        assert "found=2" in caplog.text
+        assert "healed=1" in caplog.text
+        assert "dlq_pending=3" in caplog.text
+        assert "dlq_exhausted_skipped=2" in caplog.text
+        assert "reported errors" in caplog.text
+
+    @pytest.mark.asyncio
+    async def test_recorded_heal_failures_stop_retrying(self, tmp_path):
+        from mahavishnu.core.task_router import StateManager
+
+        manager = StateManager(state_dir=tmp_path / "state")
+        await manager.create("wf_cap", {"adapter": "prefect", "id": "t1"}, ["/repo1"])
+        await manager.update(
+            "wf_cap",
+            status="failed",
+            errors=[{"error": f"e{index}"} for index in range(5)],
+        )
+        app = _mock_app()
+        app.workflow_state_manager = manager
+        app.observability = None
+        app.opensearch_integration = None
+        app.execute_workflow = AsyncMock(return_value={"status": "ok"})
+        failing = AsyncMock(return_value={"success": False, "error": "boom"})
+        mgr = ErrorRecoveryManager(app)
+
+        with patch.object(ErrorRecoveryManager, "execute_with_resilience", new=failing):
+            first = await mgr.monitor_and_heal_workflows()
+            second = await mgr.monitor_and_heal_workflows()
+
+        assert first["healed"] == 0
+        assert second["healed"] == 0
+        state = await manager.get("wf_cap")
+        assert state is not None
+        assert len(state["errors"]) == 6
+        assert failing.await_count == 1
+
+    @pytest.mark.asyncio
+    async def test_default_budget_does_not_cancel_realistic_workflow_heal(self):
+        from mahavishnu.core.resilience import DEFAULT_HEAL_TIME_BUDGET_SECONDS
+
+        assert DEFAULT_HEAL_TIME_BUDGET_SECONDS >= 60.0
+        app = _mock_app()
+        app.workflow_state_manager.list_workflows = AsyncMock(
+            return_value=[
+                {
+                    "id": "wf_real",
+                    "task": {"adapter": "prefect", "id": "t1"},
+                    "repos": ["/repo1"],
+                    "errors": [],
+                }
+            ]
+        )
+        app.workflow_state_manager.update = AsyncMock()
+        app.execute_workflow = AsyncMock(return_value={"status": "ok"})
+        started = asyncio.Event()
+
+        async def _realistic(*args, **kwargs):
+            started.set()
+            await asyncio.sleep(0.3)
+            return {"success": True}
+
+        mgr = ErrorRecoveryManager(app)
+        with patch.object(
+            ErrorRecoveryManager,
+            "execute_with_resilience",
+            new=AsyncMock(side_effect=_realistic),
+        ):
+            result = await mgr.monitor_and_heal_workflows()
+
+        assert started.is_set()
+        assert result["healed"] == 1
+        assert result["errors"] == []
+
+    @pytest.mark.asyncio
+    async def test_default_budget_does_not_cancel_realistic_dlq_task(self):
+        from mahavishnu.core.dead_letter_queue import (
+            DeadLetterQueue,
+            DeadLetterStatus,
+        )
+        from mahavishnu.core.dead_letter_queue import (
+            RetryPolicy as DLQRetryPolicy,
+        )
+
+        app = _mock_app()
+        app.workflow_state_manager.list_workflows = AsyncMock(return_value=[])
+        started = asyncio.Event()
+
+        async def _realistic(*args, **kwargs):
+            started.set()
+            await asyncio.sleep(0.3)
+            return {"status": "ok"}
+
+        app.execute_workflow = AsyncMock(side_effect=_realistic)
+        dlq = DeadLetterQueue()
+        await dlq.enqueue(
+            task_id="dlq_real",
+            task={"type": "test"},
+            repos=["/repo1"],
+            error="boom",
+            retry_policy=DLQRetryPolicy.IMMEDIATE,
+            adapter="prefect",
+        )
+        app.dlq = dlq
+
+        mgr = ErrorRecoveryManager(app)
+        result = await mgr.monitor_and_heal_workflows()
+
+        assert started.is_set()
+        assert result["healed"] == 1
+        assert result["errors"] == []
+        assert await dlq.list_tasks(status=DeadLetterStatus.PENDING) == []
+
+    @pytest.mark.asyncio
+    async def test_monitor_transitions_pending_exhausted_dlq_task(self, tmp_path):
+        from mahavishnu.core.dead_letter_queue import (
+            DeadLetterQueue,
+            DeadLetterStatus,
+        )
+        from mahavishnu.core.dead_letter_queue import (
+            RetryPolicy as DLQRetryPolicy,
+        )
+
+        app = _mock_app()
+        app.workflow_state_manager.list_workflows = AsyncMock(return_value=[])
+        app.execute_workflow = AsyncMock(return_value={"status": "ok"})
+        state_path = tmp_path / "tasks.json"
+        dlq = DeadLetterQueue(state_path=state_path)
+        await dlq.enqueue(
+            task_id="dlq_capped",
+            task={"type": "test"},
+            repos=["/repo1"],
+            error="boom",
+            retry_policy=DLQRetryPolicy.IMMEDIATE,
+            max_retries=0,
+            adapter="prefect",
+        )
+        app.dlq = dlq
+
+        mgr = ErrorRecoveryManager(app)
+        result = await mgr.monitor_and_heal_workflows()
+
+        assert result["found"] == 0
+        assert result["healed"] == 0
+        assert result["dlq_tasks"] == {
+            "found": 0,
+            "healed": 0,
+            "pending": 1,
+            "skipped": {"exhausted": 1},
+            "remaining": 0,
+            "found_ids": [],
+            "healed_ids": [],
+        }
+        app.execute_workflow.assert_not_awaited()
+        assert await dlq.list_tasks(status=DeadLetterStatus.PENDING) == []
+        exhausted = await dlq.list_tasks(status=DeadLetterStatus.EXHAUSTED)
+        assert [task.task_id for task in exhausted] == ["dlq_capped"]
+        reader = DeadLetterQueue(state_path=state_path)
+        persisted = await reader.list_tasks(status=DeadLetterStatus.EXHAUSTED)
+        assert [task.task_id for task in persisted] == ["dlq_capped"]
+
+    @pytest.mark.asyncio
+    async def test_exhausted_transitions_persist_on_cancellation(
+        self, tmp_path, monkeypatch
+    ):
+        from mahavishnu.core.dead_letter_queue import (
+            DeadLetterQueue,
+            DeadLetterStatus,
+        )
+        from mahavishnu.core.dead_letter_queue import (
+            RetryPolicy as DLQRetryPolicy,
+        )
+
+        state_path = tmp_path / "tasks.json"
+        dlq = DeadLetterQueue(state_path=state_path)
+        for task_id in ("dlq_first", "dlq_second"):
+            await dlq.enqueue(
+                task_id=task_id,
+                task={"type": "test"},
+                repos=["/repo1"],
+                error="boom",
+                retry_policy=DLQRetryPolicy.IMMEDIATE,
+                max_retries=0,
+                adapter="prefect",
+            )
+        app = _mock_app()
+        app.workflow_state_manager.list_workflows = AsyncMock(return_value=[])
+        app.dlq = dlq
+
+        original_retry = dlq.retry_task
+        second_call = asyncio.Event()
+        calls = 0
+
+        async def _blocking_retry(task_id, **kwargs):
+            nonlocal calls
+            calls += 1
+            if calls == 2:
+                second_call.set()
+                await asyncio.Event().wait()
+            return await original_retry(task_id, **kwargs)
+
+        monkeypatch.setattr(dlq, "retry_task", _blocking_retry)
+        heal_task = asyncio.create_task(
+            ErrorRecoveryManager(app).monitor_and_heal_workflows()
+        )
+        await asyncio.wait_for(second_call.wait(), timeout=2.0)
+        heal_task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await heal_task
+
+        reader = DeadLetterQueue(state_path=state_path)
+        exhausted = await reader.list_tasks(status=DeadLetterStatus.EXHAUSTED)
+        assert [task.task_id for task in exhausted] == ["dlq_first"]
+        pending = await reader.list_tasks(status=DeadLetterStatus.PENDING)
+        assert [task.task_id for task in pending] == ["dlq_second"]
 
 
 class TestErrorRecoveryManagerStuckWorkflows:
@@ -1116,3 +2214,232 @@ class TestStartMonitoringService:
             await asyncio.sleep(0.2)
             assert patterns._shutdown_event.is_set()
             assert call_count >= 2
+
+
+class TestDlqHealCrossStoreCommit:
+    """The DLQ and workflow stores commit in an order that cannot strand a task."""
+
+    @pytest.mark.asyncio
+    async def test_workflow_mark_failure_restores_blocking_dlq_task(self, tmp_path):
+        from mahavishnu.core.dead_letter_queue import (
+            DeadLetterQueue,
+            DeadLetterStatus,
+        )
+        from mahavishnu.core.dead_letter_queue import (
+            RetryPolicy as DLQRetryPolicy,
+        )
+
+        state_path = tmp_path / "tasks.json"
+        app = _mock_app()
+        app.workflow_state_manager = AsyncMock()
+        app.workflow_state_manager.list_workflows = AsyncMock(return_value=[])
+        app.workflow_state_manager.get = AsyncMock(
+            return_value={"status": "failed", "retry_count": 0}
+        )
+        app.workflow_state_manager.update = AsyncMock(
+            side_effect=RuntimeError("workflow state write failed")
+        )
+        app.execute_workflow = AsyncMock(return_value={"status": "ok"})
+        dlq = DeadLetterQueue(state_path=state_path)
+        await dlq.enqueue(
+            task_id="dlq_retain",
+            task={"type": "test"},
+            repos=["/repo1"],
+            error="boom",
+            retry_policy=DLQRetryPolicy.IMMEDIATE,
+            adapter="prefect",
+        )
+        app.dlq = dlq
+
+        mgr = ErrorRecoveryManager(app)
+        result = await mgr.monitor_and_heal_workflows()
+
+        assert result["dlq_tasks"]["healed"] == 0
+        assert any(
+            "failed to record healed workflow state" in error.get("error", "")
+            for error in result["errors"]
+        )
+        reader = DeadLetterQueue(state_path=state_path)
+        pending = await reader.list_tasks(status=DeadLetterStatus.PENDING)
+        assert [task.task_id for task in pending] == ["dlq_retain"]
+
+        app.workflow_state_manager.list_workflows = AsyncMock(
+            return_value=[
+                {
+                    "id": "dlq_retain",
+                    "task": {"adapter": "prefect", "id": "t1"},
+                    "repos": ["/repo1"],
+                    "errors": [],
+                }
+            ]
+        )
+        second = await mgr.monitor_and_heal_workflows()
+        assert second["workflows"]["deferred_to_dlq"] == 1
+
+    @pytest.mark.asyncio
+    async def test_completion_marker_skips_rerun_and_second_mark(self, tmp_path):
+        from mahavishnu.core.dead_letter_queue import DeadLetterQueue
+        from mahavishnu.core.dead_letter_queue import (
+            RetryPolicy as DLQRetryPolicy,
+        )
+
+        state_path = tmp_path / "tasks.json"
+        app = _mock_app()
+        app.workflow_state_manager = AsyncMock()
+        app.workflow_state_manager.list_workflows = AsyncMock(return_value=[])
+        app.workflow_state_manager.get = AsyncMock(
+            return_value={
+                "status": "completed",
+                "retry_count": 2,
+                "healed_from_dlq_task_id": "dlq_done",
+            }
+        )
+        app.workflow_state_manager.update = AsyncMock()
+        app.execute_workflow = AsyncMock(return_value={"status": "ok"})
+        dlq = DeadLetterQueue(state_path=state_path)
+        await dlq.enqueue(
+            task_id="dlq_done",
+            task={"type": "test"},
+            repos=["/repo1"],
+            error="boom",
+            retry_policy=DLQRetryPolicy.IMMEDIATE,
+            adapter="prefect",
+        )
+        app.dlq = dlq
+
+        result = await ErrorRecoveryManager(app).monitor_and_heal_workflows()
+
+        app.execute_workflow.assert_not_awaited()
+        app.workflow_state_manager.update.assert_not_awaited()
+        assert result["dlq_tasks"]["healed"] == 1
+        reader = DeadLetterQueue(state_path=state_path)
+        assert await reader.list_tasks() == []
+
+    @pytest.mark.asyncio
+    async def test_workflow_completion_precedes_dlq_removal_persist(
+        self, tmp_path, monkeypatch
+    ):
+        from mahavishnu.core.dead_letter_queue import DeadLetterQueue
+        from mahavishnu.core.dead_letter_queue import (
+            RetryPolicy as DLQRetryPolicy,
+        )
+
+        state_path = tmp_path / "tasks.json"
+        app = _mock_app()
+        app.workflow_state_manager = AsyncMock()
+        app.workflow_state_manager.list_workflows = AsyncMock(return_value=[])
+        app.workflow_state_manager.get = AsyncMock(return_value={"retry_count": 0})
+        app.workflow_state_manager.update = AsyncMock()
+        app.execute_workflow = AsyncMock(return_value={"status": "ok"})
+        dlq = DeadLetterQueue(state_path=state_path)
+        await dlq.enqueue(
+            task_id="dlq_order",
+            task={"type": "test"},
+            repos=["/repo1"],
+            error="boom",
+            retry_policy=DLQRetryPolicy.IMMEDIATE,
+            adapter="prefect",
+        )
+        app.dlq = dlq
+        observed_update_counts: list[int] = []
+        original_persist = dlq.persist_state
+
+        async def _spy_persist() -> bool:
+            observed_update_counts.append(app.workflow_state_manager.update.await_count)
+            return await original_persist()
+
+        monkeypatch.setattr(dlq, "persist_state", _spy_persist)
+
+        result = await ErrorRecoveryManager(app).monitor_and_heal_workflows()
+
+        assert result["dlq_tasks"]["healed"] == 1
+        assert observed_update_counts
+        assert observed_update_counts[0] == 1
+
+    @pytest.mark.asyncio
+    async def test_targeted_pass_heals_alerted_workflow_beyond_cap(self):
+        app = _mock_app()
+        failed = [
+            {
+                "id": f"wf_{index}",
+                "task": {"adapter": "prefect", "id": f"t{index}"},
+                "repos": ["/repo1"],
+                "errors": [],
+            }
+            for index in range(6)
+        ]
+        app.workflow_state_manager.list_workflows = AsyncMock(return_value=failed)
+        app.workflow_state_manager.update = AsyncMock()
+        app.execute_workflow = AsyncMock(return_value={"status": "ok"})
+
+        result = await ErrorRecoveryManager(app).monitor_and_heal_workflows(
+            max_workflows=5, workflow_ids=["wf_5"]
+        )
+
+        assert result["workflows"]["found_ids"] == ["wf_5"]
+        assert result["workflows"]["healed_ids"] == ["wf_5"]
+        assert result["healed"] == 1
+
+    @pytest.mark.asyncio
+    async def test_workflow_state_write_failure_blocks_dlq_removal_and_bounds_retries(
+        self, tmp_path, monkeypatch
+    ):
+        from mahavishnu.core.dead_letter_queue import (
+            DeadLetterQueue,
+            DeadLetterStatus,
+        )
+        from mahavishnu.core.dead_letter_queue import (
+            RetryPolicy as DLQRetryPolicy,
+        )
+        from mahavishnu.core.task_router import StateManager
+
+        state_dir = tmp_path / "state"
+        manager = StateManager(state_dir=state_dir)
+        await manager.create(
+            "dlq_unwritable", {"adapter": "prefect", "id": "t1"}, ["/repo1"]
+        )
+        await manager.update("dlq_unwritable", status="failed")
+        app = _mock_app()
+        app.workflow_state_manager = manager
+        app.observability = None
+        app.opensearch_integration = None
+        app.execute_workflow = AsyncMock(return_value={"status": "ok"})
+        dlq = DeadLetterQueue(state_path=tmp_path / "tasks.json")
+        await dlq.enqueue(
+            task_id="dlq_unwritable",
+            task={"adapter": "prefect", "id": "t1"},
+            repos=["/repo1"],
+            error="boom",
+            retry_policy=DLQRetryPolicy.IMMEDIATE,
+            max_retries=1,
+            adapter="prefect",
+        )
+        app.dlq = dlq
+
+        def _fail_persist(*args, **kwargs):
+            raise OSError("disk full")
+
+        monkeypatch.setattr(manager, "_persist_merged_sync", _fail_persist)
+        mgr = ErrorRecoveryManager(app)
+
+        first = await mgr.monitor_and_heal_workflows()
+        assert first["dlq_tasks"]["healed"] == 0
+        assert any(
+            "failed to record healed workflow state" in error.get("error", "")
+            for error in first["errors"]
+        )
+        pending = await dlq.list_tasks(status=DeadLetterStatus.PENDING)
+        assert [task.task_id for task in pending] == ["dlq_unwritable"]
+        assert pending[0].retry_count == 1
+
+        second = await mgr.monitor_and_heal_workflows()
+
+        assert second["dlq_tasks"]["healed"] == 0
+        assert app.execute_workflow.await_count == 1
+        reader = DeadLetterQueue(state_path=tmp_path / "tasks.json")
+        exhausted = await reader.list_tasks(status=DeadLetterStatus.EXHAUSTED)
+        assert [task.task_id for task in exhausted] == ["dlq_unwritable"]
+        disk = StateManager(state_dir=state_dir)
+        state = await disk.get("dlq_unwritable")
+        assert state is not None
+        assert state["status"] == "failed"

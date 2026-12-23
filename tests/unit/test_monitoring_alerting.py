@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from datetime import UTC, datetime
 import smtplib
 from unittest.mock import ANY, AsyncMock, MagicMock, Mock, patch
@@ -1053,7 +1054,189 @@ class TestAlertManagerChecks:
         mgr.logger = MagicMock()
         alert = _make_alert(details={"workflow_id": "wf-1"})
         await mgr._handle_workflow_failure(alert)
-        mgr.logger.error.assert_called_with("Failed to auto-heal workflow: heal failed")
+        await asyncio.gather(*mgr._background_heal_tasks, return_exceptions=True)
+        mgr.logger.exception.assert_called_with("Failed to auto-heal workflow")
+
+    @pytest.mark.asyncio
+    async def test_background_heal_logs_unexpected_error(self):
+        app = Mock()
+        app.error_recovery_manager.monitor_and_heal_workflows = AsyncMock(
+            side_effect=ZeroDivisionError("bug")
+        )
+        mgr = AlertManager(app)
+        mgr.logger = MagicMock()
+
+        await mgr._run_background_heal(app)
+
+        mgr.logger.exception.assert_called_with("Failed to auto-heal workflow")
+
+    @pytest.mark.asyncio
+    async def test_workflow_failure_heal_runs_in_background(self):
+        started = asyncio.Event()
+        release = asyncio.Event()
+
+        async def _slow_heal(**_kwargs):
+            started.set()
+            await release.wait()
+
+        app = Mock()
+        app.error_recovery_manager.monitor_and_heal_workflows = AsyncMock(
+            side_effect=_slow_heal
+        )
+        mgr = AlertManager(app)
+        alert = _make_alert(details={"workflow_id": "wf-1"})
+
+        await asyncio.wait_for(mgr._handle_workflow_failure(alert), timeout=0.1)
+        await started.wait()
+        release.set()
+        await asyncio.gather(*mgr._background_heal_tasks)
+
+    @pytest.mark.asyncio
+    async def test_workflow_failure_skips_pass_already_in_flight(self):
+        started = asyncio.Event()
+        release = asyncio.Event()
+        calls = 0
+
+        async def _slow_heal(**_kwargs):
+            nonlocal calls
+            calls += 1
+            started.set()
+            await release.wait()
+
+        app = Mock()
+        app.error_recovery_manager.monitor_and_heal_workflows = AsyncMock(
+            side_effect=_slow_heal
+        )
+        mgr = AlertManager(app)
+        alert = _make_alert(details={"workflow_id": "wf-1"})
+
+        await mgr._handle_workflow_failure(alert)
+        await asyncio.wait_for(started.wait(), timeout=1.0)
+        await mgr._handle_workflow_failure(alert)
+
+        assert calls == 1
+        assert len(mgr._background_heal_tasks) == 1
+
+        release.set()
+        await asyncio.gather(*list(mgr._background_heal_tasks))
+        await asyncio.sleep(0)
+
+        # A later alert starts a fresh pass once the first one finishes.
+        await mgr._handle_workflow_failure(alert)
+        await asyncio.gather(*list(mgr._background_heal_tasks))
+        assert calls == 2
+
+    @pytest.mark.asyncio
+    async def test_background_heal_uses_manager_default_budget(self):
+        app = Mock()
+        app.error_recovery_manager.monitor_and_heal_workflows = AsyncMock()
+        mgr = AlertManager(app)
+
+        await mgr._run_background_heal(app)
+
+        app.error_recovery_manager.monitor_and_heal_workflows.assert_awaited_once_with(
+            max_workflows=5,
+            max_dlq_tasks=5,
+        )
+
+    @pytest.mark.asyncio
+    async def test_workflow_failure_targets_alerted_workflow(self):
+        app = Mock()
+        app.error_recovery_manager.monitor_and_heal_workflows = AsyncMock()
+        mgr = AlertManager(app)
+        alert = _make_alert(details={"workflow_id": "wf-6"})
+
+        await mgr._handle_workflow_failure(alert)
+        await asyncio.gather(*list(mgr._background_heal_tasks))
+
+        app.error_recovery_manager.monitor_and_heal_workflows.assert_awaited_once_with(
+            max_workflows=5,
+            max_dlq_tasks=5,
+            workflow_ids=("wf-6",),
+        )
+
+    @pytest.mark.asyncio
+    async def test_distinct_workflow_alerts_are_not_suppressed(self):
+        started = asyncio.Event()
+        release = asyncio.Event()
+        calls: list[dict[str, object]] = []
+
+        async def _slow_heal(**kwargs):
+            calls.append(kwargs)
+            started.set()
+            await release.wait()
+
+        app = Mock()
+        app.error_recovery_manager.monitor_and_heal_workflows = AsyncMock(
+            side_effect=_slow_heal
+        )
+        mgr = AlertManager(app)
+
+        await mgr._handle_workflow_failure(_make_alert(details={"workflow_id": "wf-1"}))
+        await asyncio.wait_for(started.wait(), timeout=1.0)
+        await mgr._handle_workflow_failure(_make_alert(details={"workflow_id": "wf-2"}))
+
+        assert len(mgr._background_heal_tasks) == 2
+
+        release.set()
+        await asyncio.gather(*list(mgr._background_heal_tasks))
+
+        assert {call["workflow_ids"] for call in calls} == {
+            ("wf-1",),
+            ("wf-2",),
+        }
+
+    @pytest.mark.asyncio
+    async def test_stop_cancels_and_awaits_background_heal_tasks(self):
+        started = asyncio.Event()
+
+        async def _hang(**_kwargs):
+            started.set()
+            await asyncio.Event().wait()
+
+        app = Mock()
+        app.error_recovery_manager.monitor_and_heal_workflows = AsyncMock(
+            side_effect=_hang
+        )
+        mgr = AlertManager(app)
+        alert = _make_alert(details={"workflow_id": "wf-1"})
+        await mgr._handle_workflow_failure(alert)
+        await asyncio.wait_for(started.wait(), timeout=1.0)
+        task = next(iter(mgr._background_heal_tasks))
+
+        await mgr.stop()
+
+        assert task.cancelled()
+        assert mgr._background_heal_tasks == set()
+        assert mgr._shutdown_event.is_set()
+
+    @pytest.mark.asyncio
+    async def test_stop_logs_background_heal_task_failure(self):
+        async def _fail():
+            raise RuntimeError("heal task died")
+
+        mgr = AlertManager(Mock())
+        mgr.logger = MagicMock()
+        task = asyncio.create_task(_fail())
+        mgr._background_heal_tasks.add(task)
+        await asyncio.sleep(0)
+        await asyncio.sleep(0)
+
+        await mgr.stop()
+
+        message, error = mgr.logger.error.call_args.args
+        assert "failed during shutdown" in message
+        assert isinstance(error, RuntimeError)
+
+    @pytest.mark.asyncio
+    async def test_service_stop_stops_alert_manager(self):
+        svc = MonitoringService(Mock())
+        svc.alert_manager.stop = AsyncMock()
+
+        await svc.stop()
+
+        assert svc._shutdown_event.is_set()
+        svc.alert_manager.stop.assert_awaited_once()
 
     @pytest.mark.asyncio
     async def test_monitoring_loop_survives_unexpected_check_error(self):

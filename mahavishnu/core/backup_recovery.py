@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 import hashlib
@@ -15,7 +16,9 @@ import tarfile
 import tempfile
 from typing import Any
 
+from .atomic import atomic_write_text
 from .errors import MahavishnuError
+from .locked_state_store import mutate_records_locked
 
 #: Failures of a single file on disk: the OS refusing the read, stat or
 #: write (``OSError`` covers ``shutil.Error``, ``gzip.BadGzipFile`` and the
@@ -125,6 +128,14 @@ class BackupManager:
                 except _WORKFLOW_BACKUP_ERRORS as e:  # state read or JSON write failed
                     self.logger.warning(f"Failed to back up workflows: {e}")
 
+                # Backup dead-letter queue state (durable unhealed work)
+                dlq_backup = temp_path / "dlq"
+                dlq_backup.mkdir()
+                try:
+                    await self._backup_dlq(dlq_backup)
+                except OSError as e:  # the helper copies the state file
+                    self.logger.warning(f"Failed to back up DLQ state: {e}")
+
                 # Backup any other important data
                 metadata: dict[str, Any] = {
                     "backup_id": backup_id,
@@ -214,6 +225,23 @@ class BackupManager:
 
         except _WORKFLOW_BACKUP_ERRORS as e:  # state read, JSON dump or file write
             self.logger.warning(f"Failed to backup workflows: {e}")
+
+    async def _backup_dlq(self, backup_dir: Path) -> None:
+        """Copy the shared dead-letter queue state into the backup.
+
+        Unhealed tasks live only in ``${STATE_DIR}/dlq/tasks.json``; a missing
+        file is warned about rather than silently left out of the archive.
+        """
+        from . import dlq_integration
+
+        source = dlq_integration.DLQ_STATE_PATH
+        if not await asyncio.to_thread(source.is_file):
+            self.logger.warning(
+                "Dead letter queue state %s not found; backup excludes DLQ tasks",
+                source,
+            )
+            return
+        await asyncio.to_thread(shutil.copy2, source, backup_dir / "tasks.json")
 
     async def _calculate_checksum(self, file_path: Path) -> str:
         """Calculate SHA256 checksum of a file."""
@@ -410,6 +438,17 @@ class BackupManager:
                 if workflow_dir.exists():
                     await self._restore_workflows(workflow_dir)
 
+                # Restore dead-letter queue state
+                dlq_dir = temp_path / "dlq"
+                if dlq_dir.exists():
+                    await self._restore_dlq(dlq_dir)
+                else:
+                    self.logger.warning(
+                        "Backup %s has no DLQ state; unhealed dead letter "
+                        "tasks are not restored",
+                        backup_id,
+                    )
+
                 self.logger.info(f"Restored backup: {backup_id}")
                 return True
 
@@ -432,16 +471,65 @@ class BackupManager:
             with workflows_file.open() as f:
                 workflows: list[dict[str, Any]] = json.load(f)
 
-            # Restore each workflow to the workflow state manager
+            # Restore each workflow to the workflow state manager.
+            # ``list_workflows`` records always carry ``workflow_id`` beside
+            # ``id``; passing it through ``**updates`` would collide with the
+            # ``workflow_id`` parameter of ``update``.
             for workflow in workflows:
                 workflow_id = workflow.get("id") or workflow.get("workflow_id")
                 if workflow_id:
-                    # Update the workflow in the state manager
+                    updates = {
+                        key: value
+                        for key, value in workflow.items()
+                        if key != "workflow_id"
+                    }
                     await self.app.workflow_state_manager.update(
-                        workflow_id=workflow_id, **workflow
+                        workflow_id=workflow_id, **updates
                     )
 
             self.logger.info(f"Restored {len(workflows)} workflows")
+
+    async def _restore_dlq(self, dlq_dir: Path) -> None:
+        """Restore the shared dead-letter queue state from a backup.
+
+        The restored document replaces the live state atomically under the
+        same cross-process lock every DLQ writer takes, so a concurrent
+        healer or health poll never reads a half-copied file and cannot
+        quarantine it out from under the restore.
+        """
+        from . import dlq_integration
+        from .dead_letter_queue import DeadLetterQueue
+
+        tasks_file = dlq_dir / "tasks.json"
+        if not await asyncio.to_thread(tasks_file.exists):
+            self.logger.warning(
+                "Backup has no dlq/tasks.json; unhealed dead letter tasks "
+                "are not restored"
+            )
+            return
+        text = await asyncio.to_thread(tasks_file.read_text, encoding="utf-8")
+        payload = json.loads(text)
+        if not isinstance(payload, dict):
+            raise TypeError(f"Backup DLQ state is not a JSON object: {tasks_file}")
+        restored_records = DeadLetterQueue._extract_task_records(payload)
+        target = dlq_integration.DLQ_STATE_PATH
+
+        def _replace(
+            _existing: dict[str, Any], _file_exists: bool
+        ) -> tuple[dict[str, Any] | None, None]:
+            return restored_records, None
+
+        await asyncio.to_thread(
+            mutate_records_locked,
+            target,
+            _replace,
+            parse_records=DeadLetterQueue._extract_task_records,
+            build_payload=DeadLetterQueue._build_task_payload,
+            writer=atomic_write_text,
+            logger=self.logger,
+            parse_error_message="Failed to parse DLQ state for restore: %s",
+        )
+        self.logger.info("Restored dead letter queue state to %s", target)
 
     async def list_backups(self) -> list[BackupInfo]:
         """List all available backups."""

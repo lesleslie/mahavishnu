@@ -69,7 +69,7 @@ class TestToolVersionsRegistry:
         """DEPRECATED_TOOLS is a dict of name -> optional replacement string."""
         assert isinstance(DEPRECATED_TOOLS, dict)
         # Each value should be either a string (replacement) or None
-        for _name, replacement in DEPRECATED_TOOLS.items():
+        for replacement in DEPRECATED_TOOLS.values():
             assert replacement is None or isinstance(replacement, str)
 
 
@@ -88,6 +88,10 @@ class TestGetToolVersion:
     def test_returns_monitoring_dashboard_v2(self):
         """get_monitoring_dashboard was bumped to v2.0.0."""
         assert get_tool_version("mahavishnu_get_monitoring_dashboard") == "2.0.0"
+
+    def test_returns_heal_workflows_v3(self):
+        """heal_workflows was bumped to v3.0.0 for its background contract."""
+        assert get_tool_version("mahavishnu_heal_workflows") == "3.0.0"
 
     def test_returns_none_for_unknown_tool(self):
         """An unknown tool name should return None, not raise."""

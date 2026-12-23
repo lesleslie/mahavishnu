@@ -465,6 +465,39 @@ class TestExecuteParallelWorkflow:
         assert isinstance(results, list)
         assert isinstance(errors, list)
 
+    @pytest.mark.asyncio
+    async def test_batches_per_repo_state_writes(self, tmp_path):
+        """A wave of per-repo results commits with one state write."""
+        from unittest.mock import Mock
+
+        import mahavishnu.core.task_router as tr
+
+        app = _make_mock_app()
+        adapter = AsyncMock()
+        adapter.execute = AsyncMock(return_value={"status": "ok"})
+        state_dir = tmp_path / "workflow_state"
+        app.workflow_state_manager = tr.StateManager(state_dir=state_dir)
+        await app.workflow_state_manager.create(
+            "wf_batch", {"type": "check"}, ["/repo/a", "/repo/b", "/repo/c"]
+        )
+        write_mock = Mock(wraps=tr.atomic_write_text)
+        with patch.object(tr, "atomic_write_text", write_mock):
+            _, results, errors = await execute_parallel_workflow(
+                app,
+                adapter,
+                {"type": "check"},
+                "prefect",
+                "wf_batch",
+                ["/repo/a", "/repo/b", "/repo/c"],
+            )
+
+        assert len(results) == 3
+        assert errors == []
+        assert write_mock.call_count == 1
+        stored = await tr.StateManager(state_dir=state_dir).get("wf_batch")
+        assert stored is not None
+        assert len(stored["results"]) == 3
+
 
 # ============================================================================
 # finalize_workflow_execution Tests
@@ -761,6 +794,43 @@ class TestHandleWorkflowExecutionError:
         assert call_args.kwargs.get("status") == "failed"
 
     @pytest.mark.asyncio
+    async def test_failure_enqueues_in_dlq_with_adapter(self):
+        from mahavishnu.core.dead_letter_queue import (
+            DeadLetterQueue,
+            DeadLetterStatus,
+            RetryPolicy,
+        )
+        from mahavishnu.core.dlq_integration import DLQIntegration
+        from mahavishnu.core.resilience import ErrorCategory
+
+        app = _make_mock_app()
+        dlq = DeadLetterQueue()
+        app.dlq = dlq
+        app.error_recovery_manager = MagicMock()
+        app.error_recovery_manager.classify_error = AsyncMock(
+            return_value=ErrorCategory.TRANSIENT
+        )
+        app.config.dlq_default_max_retries = 3
+        app.dlq_integration = DLQIntegration(app, dlq)
+
+        with pytest.raises(AdapterError):
+            await handle_workflow_execution_error(
+                app=app,
+                workflow_id="wf_dlq",
+                adapter_name="prefect",
+                task={"type": "check"},
+                validated_repos=["/repo/a"],
+                error=RuntimeError("connection timeout"),
+                checkpoint_id=None,
+            )
+
+        tasks = await dlq.list_tasks(status=DeadLetterStatus.PENDING)
+        assert len(tasks) == 1
+        assert tasks[0].task_id == "wf_dlq"
+        assert tasks[0].adapter == "prefect"
+        assert tasks[0].retry_policy == RetryPolicy.EXPONENTIAL
+
+    @pytest.mark.asyncio
     async def test_logs_error_to_opensearch(self):
         """Logs error to OpenSearch (then re-raises)."""
         app = _make_mock_app()
@@ -990,6 +1060,42 @@ class TestWorkflowExecutionCoverageAdditions:
 
         assert result["status"] == "completed"
         app.session_buddy.update_checkpoint.assert_awaited_once()
+
+    @pytest.mark.asyncio
+    async def test_finalize_failed_workflow_enqueues_in_dlq(self):
+        from mahavishnu.core.dead_letter_queue import (
+            DeadLetterQueue,
+            DeadLetterStatus,
+        )
+        from mahavishnu.core.dlq_integration import DLQIntegration
+        from mahavishnu.core.resilience import ErrorCategory
+
+        app = _make_mock_app()
+        dlq = DeadLetterQueue()
+        app.dlq = dlq
+        app.error_recovery_manager = MagicMock()
+        app.error_recovery_manager.classify_error = AsyncMock(
+            return_value=ErrorCategory.TRANSIENT
+        )
+        app.config.dlq_default_max_retries = 3
+        app.dlq_integration = DLQIntegration(app, dlq)
+
+        result = await finalize_workflow_execution(
+            app=app,
+            workflow_id="wf_failed",
+            adapter_name="prefect",
+            task={"type": "check"},
+            validated_repos=["/repo/a"],
+            execution_time=1.0,
+            successful_results=[],
+            errors=[{"repo": "/repo/a", "error": "boom", "type": "RuntimeError"}],
+            checkpoint_id=None,
+        )
+
+        assert result["status"] == "failed"
+        tasks = await dlq.list_tasks(status=DeadLetterStatus.PENDING)
+        assert [task.task_id for task in tasks] == ["wf_failed"]
+        assert tasks[0].adapter == "prefect"
 
     @pytest.mark.asyncio
     async def test_handle_workflow_execution_error_updates_checkpoint(self):

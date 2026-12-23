@@ -1329,9 +1329,29 @@ Run a disaster recovery check.
 
 **Signature:** `async def heal_workflows()`
 
-**Source:** `server_core.py:893`
+**Source:** `server_core.py:1329`
 
-Manually trigger healing of failed workflows.
+Start a background heal pass over failed workflows and DLQ tasks. Returns
+immediately with `{"status": "started", "message": str}` (a pass was
+started), `{"status": "already_running", "message": str}` (a previous pass
+from this tool has not finished), or `{"status": "error", "error": str}`
+(the recovery manager is unavailable). The pass uses the recovery manager's
+default bounds (10 workflows, 10 DLQ tasks, 300-second start deadline),
+heals eligible FAILED workflows and pending dead-letter tasks, and logs its
+summary when it finishes; a background failure is logged rather than
+returned. Only one pass started by this tool is in flight at a time. The
+deadline stops starting new heals; an attempt already in flight is allowed
+to finish. A workflow heal holds a durable claim in the workflow state file
+so concurrent healers skip it, and a DLQ task counts as healed only after
+its state write succeeds.
+
+**The meaning of `status` and the result shape changed, and that is why the
+tool's version is `3.0.0`.** Version `2.0.0` waited for the pass and
+returned the pass's counts with `status: "completed"`; that response shape
+is gone. The tool now returns `started` / `already_running` / `error`, and
+the pass's counts are logged (and visible through workflow/DLQ state)
+rather than returned. A consumer that read the count fields must start the
+pass and then inspect workflow or DLQ state.
 
 ### `create_backup` ✅
 

@@ -77,6 +77,9 @@ class MockIndicesClient:
 
 
 class MockAsyncOpenSearch:
+    #: Marks the fallback client so callers do not treat it as a live index.
+    is_mock: bool = True
+
     def __init__(self, *args, **kwargs):
         self.indices = MockIndicesClient()
 
@@ -612,6 +615,10 @@ class OpenSearchIntegration:
             repo_path=repo_path,
             adapter=adapter,
         )
+
+    async def close(self) -> None:
+        """Close the underlying OpenSearch analytics client."""
+        await self.analytics.close()
 
     async def search_logs(self, **kwargs) -> list[dict[str, Any]]:
         """Search logs with provided filters."""

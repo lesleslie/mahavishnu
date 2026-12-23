@@ -11,6 +11,7 @@ import pytest
 import mahavishnu.core.app as app_module
 from mahavishnu.core.app import MahavishnuApp
 import mahavishnu.core.bootstrap as bootstrap_module
+import mahavishnu.core.opensearch_integration as opensearch_integration_module
 
 
 def _fake_config() -> SimpleNamespace:
@@ -544,3 +545,121 @@ class TestWrapperMethods:
         adapter.execute = AsyncMock(side_effect=RuntimeError("boom"))
         with pytest.raises(app_module.AdapterError):
             await app.execute_workflow({"type": "check"}, "prefect", ["/repo"])
+
+    @pytest.mark.asyncio
+    async def test_execute_workflow_failure_enqueues_in_dlq(self, monkeypatch):
+        from mahavishnu.core.dead_letter_queue import DeadLetterQueue
+        from mahavishnu.core.dlq_integration import DLQIntegration
+        from mahavishnu.core.resilience import ErrorCategory
+
+        app = _make_app_instance()
+        adapter = AsyncMock()
+        adapter.execute = AsyncMock(side_effect=RuntimeError("timeout"))
+        app.opensearch_integration = MagicMock()
+        app.opensearch_integration.log_error = AsyncMock(return_value=None)
+        app.error_recovery_manager = MagicMock()
+        app.error_recovery_manager.classify_error = AsyncMock(
+            return_value=ErrorCategory.TRANSIENT
+        )
+        app.config.dlq_default_max_retries = 3
+        dlq = DeadLetterQueue()
+        app.dlq = dlq
+        app.dlq_integration = DLQIntegration(app, dlq)
+        monkeypatch.setattr(
+            app_module,
+            "_prepare_execution_helper",
+            AsyncMock(return_value=(adapter, ["/repo"])),
+            raising=True,
+        )
+
+        with pytest.raises(app_module.AdapterError):
+            await app.execute_workflow({"type": "check"}, "prefect", ["/repo"])
+
+        tasks = await dlq.list_tasks()
+        assert [task.adapter for task in tasks] == ["prefect"]
+
+        with pytest.raises(app_module.AdapterError):
+            await app.execute_workflow(
+                {"type": "check"},
+                "prefect",
+                ["/repo"],
+                enqueue_on_failure=False,
+            )
+        assert len(await dlq.list_tasks()) == 1
+
+    @pytest.mark.asyncio
+    async def test_execute_workflow_surfaces_error_when_dlq_enqueue_raises(
+        self, monkeypatch
+    ):
+        from mahavishnu.core.dead_letter_queue import DeadLetterQueue
+        from mahavishnu.core.dlq_integration import DLQIntegration
+        from mahavishnu.core.resilience import ErrorCategory
+
+        app = _make_app_instance()
+        adapter = AsyncMock()
+        adapter.execute = AsyncMock(side_effect=RuntimeError("adapter boom"))
+        app.opensearch_integration = MagicMock()
+        app.opensearch_integration.log_error = AsyncMock(return_value=None)
+        app.error_recovery_manager = MagicMock()
+        app.error_recovery_manager.classify_error = AsyncMock(
+            return_value=ErrorCategory.TRANSIENT
+        )
+        app.config.dlq_default_max_retries = 3
+        app.dlq = DeadLetterQueue()
+        integration = DLQIntegration(app, app.dlq)
+        integration.enqueue_failed_workflow = AsyncMock(
+            side_effect=RuntimeError("dlq down")
+        )
+        app.dlq_integration = integration
+        monkeypatch.setattr(
+            app_module,
+            "_prepare_execution_helper",
+            AsyncMock(return_value=(adapter, ["/repo"])),
+            raising=True,
+        )
+
+        with pytest.raises(
+            app_module.AdapterError, match="Adapter execution failed: adapter boom"
+        ):
+            await app.execute_workflow({"type": "check"}, "prefect", ["/repo"])
+
+
+class TestMahavishnuAppShutdown:
+    @pytest.mark.asyncio
+    async def test_shutdown_releases_resources(self, monkeypatch):
+        monkeypatch.setattr(
+            opensearch_integration_module, "OPENSEARCH_AVAILABLE", False
+        )
+
+        class _CloseableClient:
+            def __init__(self) -> None:
+                self.close = AsyncMock()
+
+        app = _make_app_instance()
+        app.stop_poller = AsyncMock()
+        app.stop_learning_pipeline = AsyncMock()
+        app.stop_budget_watchdog = AsyncMock()
+        app.stop_change_point_tick_loop = AsyncMock()
+        dlq = SimpleNamespace(shutdown=AsyncMock())
+        opensearch = opensearch_integration_module.OpenSearchIntegration(
+            SimpleNamespace()
+        )
+        opensearch_client = _CloseableClient()
+        opensearch.analytics.client = opensearch_client
+        adapter = SimpleNamespace(shutdown=AsyncMock())
+        observability = MagicMock()
+        app.dlq = dlq
+        app.opensearch_integration = opensearch
+        app.adapters = {"prefect": adapter}
+        app.observability = observability
+
+        await app.shutdown()
+
+        app.stop_poller.assert_awaited_once()
+        app.stop_learning_pipeline.assert_awaited_once()
+        app.stop_budget_watchdog.assert_awaited_once()
+        app.stop_change_point_tick_loop.assert_awaited_once()
+        dlq.shutdown.assert_awaited_once()
+        opensearch_client.close.assert_awaited_once()
+        adapter.shutdown.assert_awaited_once()
+        observability.shutdown.assert_called_once()

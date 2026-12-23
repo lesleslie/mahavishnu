@@ -46,6 +46,10 @@ async def test_record_rejected_does_not_raise(metrics: DLQMetrics) -> None:
     metrics.record_rejected()
 
 
+async def test_record_depth_does_not_raise(metrics: DLQMetrics) -> None:
+    metrics.record_depth({"pending": 2, "retrying": 1, "exhausted": 3, "total": 6})
+
+
 async def test_get_dlq_metrics_returns_singleton() -> None:
     """The getter is a lazy singleton — two calls return the same instance."""
     a = dlq_metrics.get_dlq_metrics()
@@ -91,3 +95,16 @@ async def test_persisted_counter_increments(metrics: DLQMetrics) -> None:
     assert rejected._value.get() == before_r + 1
     assert persisted._value.get() == before_p + 1
     assert in_memory._value.get() == before_m + 1
+
+
+@pytest.mark.skipif(
+    not _prometheus_installed(),
+    reason="prometheus_client not installed — gauge value check is a no-op",
+)
+async def test_dlq_depth_gauge_sets_status_labels(metrics: DLQMetrics) -> None:
+    metrics.record_depth({"pending": 2, "retrying": 1, "exhausted": 3, "total": 6})
+
+    assert metrics.dlq_tasks.labels(status="pending")._value.get() == 2
+    assert metrics.dlq_tasks.labels(status="retrying")._value.get() == 1
+    assert metrics.dlq_tasks.labels(status="exhausted")._value.get() == 3
+    assert metrics.dlq_tasks.labels(status="total")._value.get() == 6

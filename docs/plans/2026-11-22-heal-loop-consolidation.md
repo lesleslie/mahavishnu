@@ -3,7 +3,7 @@ status: active
 role: implementation
 kind: plan
 date: 2026-11-22
-last_reviewed: 2026-11-22
+last_reviewed: 2026-12-22
 superseded_by:
 blocks_on: []
 topic: routing-composition
@@ -12,10 +12,6 @@ requirements:
     title: "Every heal entry point reaches the same healing implementation"
   - id: REQ-HEAL-002
     title: "The heal CLI reports the tasks it found and the tasks it healed"
-  - id: REQ-HEAL-003
-    title: "The three-layer self-heal protocol is wired into the heal loop or removed"
-  - id: REQ-HEAL-004
-    title: "The heal loop records what it healed, in a durable store"
 title: "Heal loop consolidation — one healing implementation, three entry points"
 ---
 
@@ -50,41 +46,43 @@ removed. The heal loop records what it healed.
 
 | Entry point | Reads from | Heals | State |
 |---|---|---|---|
-| `mahavishnu_heal_workflows` (MCP tool, `mcp/server_core.py:1329`) | FAILED workflows from `workflow_state_manager` | via `app.error_recovery_manager.monitor_and_heal_workflows()` | **wired** |
-| `mahavishnu workflows heal` (CLI, `_main_cli.py:204` → `:394`) | PENDING tasks from a **fresh local** `DeadLetterQueue()` | — | **always empty** |
+| `mahavishnu_heal_workflows` (MCP tool, `mcp/server_core.py:1329-1336`) | FAILED workflows from `workflow_state_manager` (not the DLQ) | via `app.error_recovery_manager.monitor_and_heal_workflows()` | **wired** to failed workflows, but returns a hard-coded `{"status": "success", "message": "Healing process initiated"}`; description pinned at `tests/fixtures/mcp_surface/tools_list.json:731-732` |
+| `mahavishnu workflow heal` (CLI, `_main_cli.py:214-218` → helper `_async_heal_workflows` `:404-436`) | PENDING tasks from a **fresh local** `DeadLetterQueue()` | loops `dlq.retry_task` | **wired to an empty queue**; checks `result.get("status") == "retried"` while `retry_task` returns `{"success": ...}` |
 | `mahavishnu/core/self_heal/` (the protocol package) | — | — | **unwired** |
+
+Phase 1 (2026-12-22) now routes the CLI and MCP tool through the same
+`monitor_and_heal_workflows()` implementation and drains pending DLQ tasks;
+see the progress note at the end.
 
 ### 4.2 The CLI cannot see the queue it is meant to drain
 
-`mahavishnu/_main_cli.py:394-405`:
+The plan's original headline quote was truncated. The helper at
+`mahavishnu/_main_cli.py:404-436` **does** loop over tasks and return a
+`healed` count. The defects are real, but different:
 
-```python
-async def _async_heal_workflows() -> dict:
-    """Trigger workflow healing from the dead letter queue."""
-    from .core.dead_letter_queue import DeadLetterQueue
-    from .core.status import DeadLetterStatus
+1. `dlq = DeadLetterQueue()` at `_main_cli.py:411` is a fresh
+   **in-memory** queue. `list_tasks` reads only `self._queue`
+   (`mahavishnu/core/dead_letter_queue.py:870-890`); there is no persisted
+   read path, so the queue is always empty in a new CLI process.
+2. `retry_task` raises `RuntimeError` when no retry callback is configured
+   (`dead_letter_queue.py:806-809`), and `start_retry_processor` — the only
+   way to set that callback — has no production caller.
+3. The CLI outcome check at `_main_cli.py:424` tests
+   `result.get("status") == "retried"`, but `retry_task` returns
+   `{"success": ...}` (`dead_letter_queue.py:826-853`), so `healed` can
+   never increment.
+4. `app.dlq` is only created by `create_dlq_integration()`
+   (`dlq_integration.py:384-423`), which had no production caller:
+   `bootstrap.initialize_runtime_services` wired
+   `workflow_state_manager`, `resilience_manager` and
+   `error_recovery_manager`, but not `dlq`.
+5. `monitor_and_heal_workflows` reads only FAILED workflows and returns
+   `None` (`resilience.py:986-1012`); the MCP tool ignores that return.
 
-    # Heal path only ever calls list_tasks; the fail-closed flag is inert here
-    # because this DLQ instance never enqueues. Use a fresh local queue.
-    dlq = DeadLetterQueue()
-
-    failed_tasks = await dlq.list_tasks(status=DeadLetterStatus.PENDING)
-    if not failed_tasks:
-        return {"status": "no_failed_workflows", "message": "DLQ is empty"}
-```
-
-The real queue is `app.dlq` (`mahavishnu/core/dlq_integration.py:402`), and
-it is fed by the event transport
-(`mahavishnu/core/events/transport.py` enqueues on a failed event) and by
-`dlq_integration.py` itself. The CLI constructs a **separate, empty**
-instance that only ever calls `list_tasks` — so the command always reports
-"DLQ is empty" and always heals nothing, while the running server's queue
-accumulates pending dead-letter tasks.
-
-The comment documents the cause precisely. What it does not do is close the
-gap. **An operator running `mahavishnu workflows heal` is told there is
-nothing to heal.** The MCP tool, which reaches the same queue through the
-app, would tell them otherwise.
+The comment in the CLI documents the cause precisely. What it does not do
+is close the gap. **An operator running `mahavishnu workflow heal` is told
+there is nothing to heal.** The MCP tool reaches the same queue through
+the app (once `app.dlq` is wired), but did not drain it either.
 
 ### 4.3 The protocol package has no caller
 
@@ -123,9 +121,9 @@ with `push_with_heal`, `rebase_with_heal`, `merge_with_heal`, plus
 **That intent is still unmet, and the shape is what actually shipped.**
 The three layers exist, under different filenames
 (`l1_retry.py`, `l2_noop.py`, `l3_rule_store.py`). The outer loop exists and
-is wired (`resilience.py:963`, reachable from the MCP tool and from a
-sweeper at `resilience.py:1157`). **The inner loop was never connected to
-the outer one.**
+is wired (`resilience.py:986-1012`, reachable from the MCP tool and from a
+sweeper at `resilience.py:1174`, calling at `:1180`). **The inner loop was
+never connected to the outer one.**
 
 The git layer was never built at all — `core/heal/`, `core/git_heal.py`
 and `cli/heal_coverage_cli.py` do not exist, and `rebase_with_heal` /
@@ -140,9 +138,12 @@ owed, and that is this plan.
 
 ### 4.5 A duplicate implementation in a sibling repo
 
-`crackerjack/core/self_heal.py` exists alongside mahavishnu's, with its
-own test (`crackerjack/tests/core/test_self_heal.py`). Two
-implementations of the same idea, in two repos, with no shared contract.
+`crackerjack/core/self_heal/` — a package directory per
+`docs/audit-inventory/2026-11-28-doc-contradiction-audit.md` — exists
+alongside mahavishnu's, with its own test
+(`crackerjack/tests/core/test_self_heal.py`). Two implementations of the
+same idea, in two repos, with no shared contract. It is outside this
+repo's reach; Phase 4 is a cross-repo decision only.
 
 ## 4.5 Requirements
 
@@ -154,6 +155,12 @@ implementations of the same idea, in two repos, with no shared contract.
   the heal loop or removed.
 - **REQ-HEAL-004** — The heal loop records what it healed, in a durable
   store.
+
+> `REQ-HEAL-003` and `REQ-HEAL-004` cover Phases 2 and 3 and are
+> deliberately not in the frontmatter `requirements:` list yet: the
+> traceability audit treats an unreferenced declaration in a partially
+> referenced active plan as an orphan. Move each into the frontmatter list
+> when its phase starts and its code site is stamped.
 
 ## 5. Implementation Phases
 
@@ -180,20 +187,35 @@ implementations of the same idea, in two repos, with no shared contract.
    fixed "no_failed_workflows" string.
 5. Stamp `REQ-HEAL-001` and `REQ-HEAL-002`.
 
-**Exit criteria:** with pending dead-letter tasks present, `mahavishnu workflows heal` reports them and heals them; the MCP tool reports the
+**Exit criteria:** with pending dead-letter tasks present, `mahavishnu workflow heal` reports them and heals them; the MCP tool reports the
 same population.
 
-#### Integration Contract — `mahavishnu workflows heal`
+**Decision (2026-12-22) — persisted read path.** The CLI uses the persisted
+read path rather than calling the MCP tool over HTTP. It needs to work
+when the MCP server is not running, and the app already has a file-backed
+`workflow_state_manager`; adding an optional JSON `state_path` to
+`DeadLetterQueue` (defaulted in `create_dlq_integration` to
+`<state dir>/dlq/tasks.json`) gives both processes the same pending queue.
+`bootstrap.initialize_runtime_services` now constructs `app.dlq` through
+`create_dlq_integration`, and `monitor_and_heal_workflows` supplies a retry
+callback to `retry_task` so the unconfigured-callback `RuntimeError` is not
+hit. The choice is recorded in `_async_heal_workflows`'s docstring.
 
-- **Triggered from**: the operator running `mahavishnu workflows heal`
-  (`_main_cli.py:204`), which calls `_async_heal_workflows()`.
+#### Integration Contract — `mahavishnu workflow heal`
+
+- **Fulfils**: `REQ-HEAL-001`, `REQ-HEAL-002`
+- **Triggered from**: the operator running `mahavishnu workflow heal`
+  (`_main_cli.py:220-243`), which calls `_async_heal_workflows()` at
+  `_main_cli.py:464-501`.
 - **Returns to / updates**: the dead-letter queue's task states — healed
-  tasks leave `PENDING` — and the CLI's own output, which names the
-  tasks it healed.
-- **Demonstrable by**: `pytest tests/integration/test_worktree_workflow.py -q`
-  is not the right test here — this one is
-  `pytest tests/unit/test_dead_letter_queue.py -k heal -q`, plus a CLI
-  test that seeds a pending task and asserts the command reports it.
+  tasks leave `PENDING` — and the CLI's own output, which reports the
+  `found` and `healed` counts from
+  `ErrorRecoveryManager.monitor_and_heal_workflows()`.
+- **Demonstrable by**: `pytest tests/unit/test_dead_letter_queue.py -q`
+  (state-path persistence) plus
+  `pytest tests/unit/test_main_cli.py -k TestWorkflowHeal -q` (seeds a
+  pending task and asserts found/healed with the real `retry_task` return
+  shape) and `pytest tests/unit/test_resilience_patterns.py -k monitor_heals_dlq -q`.
 - **Rollback signal**: the CLI reports `healed: 0` while the queue still
   holds pending tasks — the exact condition Phase 1 removes, and visible
   as a non-zero pending count in the command's own output.
@@ -208,6 +230,7 @@ it is gone from the tree.
 **Tasks:**
 
 1. Decide, and write the decision down before writing the code:
+
    - **Wire it.** L1 (`l1_retry`) wraps the heal attempt with bounded
      attempts and exponential backoff; L2 (`L2Noop`) marks a heal that
      deliberately did nothing; L3 (`extract_rule` / `RuleStore`) turns a
@@ -216,13 +239,24 @@ it is gone from the tree.
    - **Or remove it.** Delete `mahavishnu/core/self_heal/` and
      `tests/unit/test_self_heal.py`, and note the removal in the
      changelog.
+
+   **Semantic conflict to resolve first:** `execute_with_resilience` never
+   raises — it returns `{"success": False, ...}` and already has its own
+   retry loop — while `l1_retry` retries only raised exceptions. L1 cannot
+   wrap that call as-is; Phase 2 must adapt L1 to inspect the result dict
+   or wrap a raising boundary before wiring it. Do not wire L1 without
+   resolving this.
+
 2. If wiring it: the outer loop gains the inner loop, which is exactly
    what the June 2026 plan's architecture note described and what never
    happened.
+
 3. If removing it: the L2Noop marker string that "downstream callers
    depend on" has no downstream callers — verify that before deleting,
    and record the verification.
-4. Stamp `REQ-HEAL-003`.
+
+4. Move `REQ-HEAL-003` into the frontmatter `requirements:` list when
+   this phase lands, and stamp `REQ-HEAL-003`.
 
 **Exit criteria:** `rg` finds no production module exporting a
 self-heal symbol that nothing imports; and the heal loop either retries
@@ -256,7 +290,8 @@ process.
    transport already writes to.
 2. A healed task leaves a durable trace: which task, which heal, when,
    and what the outcome was.
-3. Stamp `REQ-HEAL-004`.
+3. Move `REQ-HEAL-004` into the frontmatter `requirements:` list when
+   this phase lands, and stamp `REQ-HEAL-004`.
 
 **Exit criteria:** a heal performed in one process is visible to a
 different process afterwards.
@@ -281,7 +316,10 @@ that happen to agree.
 **Tasks:**
 
 1. Compare `mahavishnu/core/self_heal/` with
-   `crackerjack/core/self_heal.py` and decide which is the reference.
+   `crackerjack/core/self_heal/` (a package directory; per the
+   doc-contradiction audit it is not a single module) and decide which is
+   the reference. The target lives in a sibling repo, outside this repo's
+   reach; do not touch sibling repos from this plan's in-repo branch.
 2. If one supersedes the other, record the supersession and delete the
    loser — including in the sibling repo, which means a
    `crackerjack` change and a publish.
@@ -305,19 +343,31 @@ defers to it or holds a documented distinct contract.
 
 ## 6. Required Code Changes
 
-- [ ] `mahavishnu/_main_cli.py` — the CLI reaches the real queue
-- [ ] `mahavishnu/core/resilience.py` — the one healing implementation
-- [ ] `mahavishnu/core/self_heal/` — wired in, or removed
+- [x] `mahavishnu/_main_cli.py` — the CLI reaches the real queue and
+  delegates to the shared healing implementation
+- [x] `mahavishnu/core/resilience.py` — the one healing implementation
+  (failed workflows plus pending DLQ tasks, structured counts)
+- [x] `mahavishnu/core/dead_letter_queue.py` — optional local state-path
+  persistence and an explicit retry callback parameter
+- [x] `mahavishnu/core/dlq_integration.py` — local state path and
+  production wiring helper
+- [x] `mahavishnu/core/bootstrap.py` — constructs `app.dlq` via
+  `create_dlq_integration`
+- [x] `mahavishnu/mcp/server_core.py` — MCP tool returns the count dict
+- [ ] `mahavishnu/core/self_heal/` — wired in, or removed (Phase 2)
 - [ ] `tests/unit/test_self_heal.py` — follows Phase 2's decision
-- [ ] `crackerjack/crackerjack/core/self_heal.py` — Phase 4's outcome
+- [ ] `crackerjack/core/self_heal/` — Phase 4's outcome (sibling repo;
+  outside this branch's reach)
 
 ## 7. Validation Matrix
 
 | Tool / command | Expected outcome | Evidence location |
 |---|---|---|
-| `mahavishnu workflows heal` | names the pending tasks and the healed count | command output |
+| `mahavishnu workflow heal` | names the pending tasks and the healed count | command output |
 | `pytest tests/unit/test_self_heal.py -q` | pass | pytest output |
 | `pytest tests/unit/test_dead_letter_queue.py -q` | pass | pytest output |
+| `pytest tests/unit/test_main_cli.py -k TestWorkflowHeal -q --no-cov` | pass | pytest output |
+| `pytest tests/unit/test_resilience_patterns.py -k monitor_heals_dlq -q --no-cov` | pass | pytest output |
 | `rg -l 'core\.self_heal' --type py mahavishnu/` | only the package itself and its test — or a production caller | stdout |
 | `python scripts/audit_orphans.py --baseline docs/audit-inventory/orphan-baseline.json` | exit 0 | stdout |
 
@@ -345,6 +395,231 @@ land even if the code does not.
 
 - `docs/plans/.archive/2026-06-22-three-layer-self-heal.md`
 - `mahavishnu/core/self_heal/`
-- `mahavishnu/core/resilience.py:963`
-- `mahavishnu/_main_cli.py:204,394`
-- `mahavishnu/core/dlq_integration.py:402`
+- `mahavishnu/core/resilience.py:999`
+- `mahavishnu/_main_cli.py:220,464`
+- `mahavishnu/core/dlq_integration.py:437`
+- `mahavishnu/core/dead_letter_queue.py:251`
+- `mahavishnu/mcp/server_core.py:1329`
+
+## Progress Notes
+
+### 2026-12-22 — Phase 1 implemented
+
+- Verified the command is `mahavishnu workflow heal` (singular), added at
+  `_main_cli.py:177`; handler at `:214-218`; helper
+  `_async_heal_workflows` at `:404-436`. Corrected stale citations
+  (`resilience.py:986-1012`, sweeper `:1174`, call `:1180`;
+  `dlq_integration.py:384-423`).
+- Corrected the truncated headline quote in §4.2: the CLI did loop and
+  return a `healed` count, but the in-memory queue, missing retry
+  callback, wrong result key (`status == "retried"` vs `success`), and
+  unwired `app.dlq` defects were real.
+- Chose the **persisted read path** over an MCP client call: the CLI must
+  work when the server is not running, and the app already persists
+  workflow state to disk. Added optional JSON `state_path` persistence to
+  `DeadLetterQueue`, defaulted to `<state dir>/dlq/tasks.json` in
+  `create_dlq_integration`, wired `app.dlq` in
+  `bootstrap.initialize_runtime_services`, and passed a retry callback
+  from `monitor_and_heal_workflows` into `retry_task`.
+- Phase 1 shipped: CLI and MCP tool both reach
+  `ErrorRecoveryManager.monitor_and_heal_workflows()`, which now drains
+  pending DLQ tasks as well as FAILED workflows and returns a structured
+  count dict (`found`, `healed`, `workflows`, `dlq_tasks`, `errors`). The
+  MCP tool returns that dict; the CLI reports found/healed counts.
+- Tests added/updated: `tests/unit/test_main_cli.py::TestWorkflowHeal`,
+  `tests/unit/test_dead_letter_queue.py::TestStatePathPersistence`,
+  `tests/unit/test_resilience_patterns.py` DLQ healing count test, MCP
+  tool return-shape test, and the workflow CLI pins.
+- Open: Phases 2–4. Plan remains `active`; Phase 1 is done.
+
+### 2026-12-23 — Ensemble-review follow-up
+
+- Heal attempts no longer re-enqueue: `_heal_workflow` passes
+  `enqueue_on_failure=False` through `execute_with_resilience`, so a failed
+  heal cannot mint a synthetic `wf_<uuid>_single` DLQ entry alongside the
+  original failure entry. Failed workflows that already have a pending DLQ
+  task now defer to that DLQ task, and a successful DLQ drain updates
+  `workflow_state_manager` to `completed`, so one failure is healed once.
+- `DeadLetterQueue` state persistence is a locked read-modify-write:
+  a sidecar `<tasks.json>.lock` holds `fcntl.flock(LOCK_EX)` while merging
+  this process's dirty upserts/removals into the on-disk tasks, so the CLI
+  and MCP server cannot erase each other's entries. Unpersisted changes
+  stay pending after a failed write and are retried by the next persist
+  instead of being silently dropped.
+- **State-directory migration:** `StateManager._DEFAULT_STATE_DIR` moved
+  from the CWD-relative `data/workflow_state` to the XDG state dir
+  (`get_state_path("workflow_state")`). Previously written workflow state
+  under `data/workflow_state` is no longer in the default path; on first
+  load with no new-path file and no explicit `state_dir`, `StateManager`
+  now reads the legacy file, logs a warning, and copies it to the new
+  state dir so existing state is not orphaned. New writes always go to the
+  XDG state dir.
+- `_heal_dlq_tasks` now counts only eligible (due) tasks in `found`, reports
+  `pending` (total pending) and a `skipped` reason map (`backoff`,
+  `policy_never`, `not_scheduled`, `exhausted`), and logs the skipped counts.
+- `create_dlq_integration` stays synchronous by design (documented pre-1.0
+  API change; in-tree callers updated).
+- Tests added for no-re-enqueue, workflow/DLQ dedupe, DLQ state update on
+  drain success, skip reasons, concurrent DLQ writers, failed-write retry,
+  and legacy workflow-state migration.
+
+### 2026-12-23 — Review-finding cleanup
+
+- `StateManager` (`task_router.py`) persistence now uses the same locked
+  read-modify-write discipline as the DLQ store: sidecar `flock`, dirty
+  upsert/removal merge, atomic write, and reload-on-change, so the CLI heal
+  and server cannot clobber each other's workflow records.
+- `DeadLetterQueue.retry_task` claims a task durably as `RETRYING` before
+  invoking the callback, refuses a second claim (`reason="in_flight"`), and
+  releases the claim on cancelled or unexpected callback failures.
+- Per-task work is wrapped in `asyncio.wait_for` against the remaining
+  `max_seconds` budget; results now carry `truncated`/`remaining` and aligned
+  `found` counts plus `found_ids`/`healed_ids`, and `workflow heal` exposes
+  `--max-workflows`, `--max-dlq-tasks`, `--max-seconds` and names the tasks.
+- Docs updated: CLI reference, MCP heal return shape, memory-architecture
+  storage inventory, `dlq.*` configuration notes, and disaster-recovery
+  runbooks.
+
+### 2026-12-23 — Second-round review follow-up
+
+- Exhaustion is no longer bypassed: a FAILED workflow whose DLQ task is
+  still on the queue (PENDING, RETRYING or EXHAUSTED) defers to that task,
+  and a failed heal attempt appends an error entry (`add_error`), so the
+  existing >5-error cap trips instead of re-executing forever.
+- A healed workflow is marked `completed` (not `running`) after the retry
+  finishes, so the stuck-workflow scan cannot flip it back to failed.
+- The heal time budget is a pass deadline: its default rose from 5s to 300s
+  (MCP tool, sweeper, alert background heal) and the operator CLI defaults
+  to no deadline (`--max-seconds` optional), so a real adapter run is not
+  cancelled mid-flight.
+- `_process_ready_tasks` (the retry processor) now claims each task durably
+  as RETRYING through the same locked `_claim_task_sync` path as
+  `retry_task`, and releases the claim on cancellation or unexpected
+  failure; `enqueue` rejects a negative `max_retries`.
+- A PENDING DLQ task already at its retry cap (`retry_count >= max_retries`)
+  is transitioned to `EXHAUSTED` by the heal pass instead of staying pending
+  forever under `skipped.exhausted`.
+
+### 2026-12-23 — Third-round review follow-up
+
+- `DeadLetterQueue._persist_state` and `StateManager._persist_state` clear
+  the recorded file signature after a merged write, so the next read reloads
+  the merged file (including records another process added) instead of
+  short-circuiting on the signature this process wrote.
+- The heal time budget is now a start deadline: once `max_seconds` passes,
+  the pass stops starting new workflows or DLQ tasks, but an attempt already
+  in flight runs to completion. It is no longer cancelled by `asyncio.wait_for`.
+- A workflow heal takes a durable cross-process claim (`heal_claimed_at` in
+  the workflow state file, set under the same `flock` as persistence); a
+  second healer skips the workflow instead of running it concurrently. The
+  claim is released on a failed attempt and cleared on success.
+- DLQ retry claims distinguish `in_flight` from `not_pending` (the task was
+  completed or removed by another process), and the heal drain passes
+  `persist=False` per task, persisting once at the end.
+- `DeadLetterQueue._persist_state` / `persist_state` return whether the write
+  succeeded; the heal drain counts a DLQ task as healed and marks its workflow
+  completed only after persistence succeeds, otherwise it reports the failed
+  write in `errors`.
+- Heal state mutations call `_log_recovery_action` (`heal_workflow_completed`,
+  `heal_workflow_failed`, `dlq_task_healed`, `dlq_task_exhausted`) so the
+  audit stream records them. The background heal catches any exception and
+  logs it; the 5-minute sweeper and background heal log the returned summary
+  fields. `/health` reports DLQ depth as the `dlq` component check (pending,
+  retrying, exhausted, total). A Prometheus alert rule for `EXHAUSTED` is left
+  open: no DLQ depth metric exists yet, so there is no series for a rule to read.
+- Backups include `${STATE_DIR}/dlq/tasks.json` (as `dlq/tasks.json` in the
+  archive) and restore copies it back; a missing DLQ state file is warned about
+  on backup and restore. `workflow heal` prints the human summary to stderr
+  so stdout is pure JSON.
+- Tests added/updated for merged-read visibility after persist, concurrent
+  healer skip (DLQ and workflow), deadline semantics, persist-failure
+  accounting, recovery-action logging, health DLQ depth, backup DLQ round-trip,
+  and CLI stdout JSON.
+
+### 2026-12-23 — Fifth-round review follow-up
+
+- The heal pass now selects stale `RETRYING` DLQ claims (lease expired past
+  `claim_stale_after_seconds`) alongside `PENDING` tasks and reclaims them
+  through the same durable claim path, so a healer that died mid-retry no
+  longer leaves its task — and the FAILED workflow deferred to it — blocking
+  forever. Fresh claims stay with their holder. Added
+  `DeadLetterQueue.is_retrying_claim_stale`.
+- Corrupt JSON state files are quarantined as `<file>.corrupt-<ns>-<pid>`
+  under the state lock before a merged write, instead of being parsed as
+  empty and overwritten with only this process's dirty records; if the
+  quarantine rename fails the write is refused. The DLQ and workflow-state
+  `_refresh_state_locked` methods offload their `stat()` call to a worker
+  thread.
+- The state-file `flock` is now acquired with a bounded wait
+  (`STATE_LOCK_TIMEOUT_SECONDS`, default 10s) raising the typed
+  `StateLockTimeoutError` (a Mahavishnu `TimeoutError`) instead of blocking
+  forever while the DLQ asyncio lock is held; an interrupted claim restores
+  the task's previous status/lease in memory and rolls back its dirty
+  marker.
+- Per-repo result persistence is batched: `update`, `update_progress`,
+  `add_result` and `add_error` accept `persist=False`, `StateManager` exposes
+  `persist_state()`, and `process_single_repo` / `execute_parallel_workflow`
+  commit one wave of repo results with one locked write instead of two
+  fsync'd rewrites and three JSON parses per repo. `_persist_state` skips
+  the write when nothing is dirty.
+- `DeadLetterQueue` keeps a validated task-id index for `get_task` and
+  mutation lookups (rebuilding when the queue is replaced or changed
+  out-of-band). The pretty `indent=2` state dump and whole-document
+  serialization per mutation are left as is: the state file stays
+  operator-readable, and bounding it needs a retention policy rather than a
+  serializer change.
+- Tests added for stale-claim recovery and fresh-claim preservation,
+  corrupt-file quarantine (DLQ and workflow state), lock-timeout refusal
+  with claim rollback, and batched repo-state persistence.
+
+### 2026-12-23 — Sixth-round review follow-up
+
+- `mahavishnu_heal_workflows` is now `2.0.0` (MAJOR): the tool returns the
+  heal pass's structured counts with `status: "completed"` instead of the
+  fixed `{"status": "success", "message": ...}`; `message` is gone. The MCP
+  tool reference and specification record the break.
+- `/metrics` refreshes `mahavishnu_dlq_tasks` from the shared DLQ state file
+  on every scrape, so the `DlqTasksExhausted` alert reads a fresh series
+  instead of an absent or stale one.
+- `DeadLetterQueue.enqueue` is idempotent by `task_id`, records a failed
+  local state write on the returned `FailedTask.state_persisted`, and
+  `DLQIntegration` reports `dlq_enqueued: false` with `dlq_state_error` plus
+  a `state_persist_failed` stat when the write failed.
+- `_opensearch_client_usable` relies on the `is_mock` flag alone; production
+  no longer imports `unittest.mock`.
+- `AlertManager.stop` cancels and awaits background heal tasks,
+  `MonitoringService.stop` delegates to it, and `lifecycle.shutdown` stops
+  the monitoring service before the DLQ. `_mark_exhausted_dlq_tasks`
+  records each transition as it happens so a cancellation mid-loop still
+  persists earlier `EXHAUSTED` moves.
+- Tests added for duplicate enqueue (same and cross-process), failed-write
+  reporting, `/metrics` gauge refresh, degraded DLQ health check,
+  failed-write integration reporting, shutdown cancellation and error
+  logging, `EXHAUSTED` persistence across cancellation, and
+  locked-state-store lock timeout, quarantine refusal, and mutation.
+
+### 2026-12-23 — Eighth-round review follow-up
+
+- The workflow-failure alert handler now targets the alerted workflow id:
+  `monitor_and_heal_workflows(workflow_ids=...)` narrows the workflow
+  population, so an alert for a failure past the `max_workflows` cap is
+  healed instead of dropped; in-flight dedup is per alerted workflow rather
+  than one global pass.
+- `StateManager._persist_state` / `persist_state` / `update` report whether
+  the write succeeded, and the heal commit checks that result (and confirms
+  the idempotency marker is persisted) before counting a workflow or DLQ
+  task healed or persisting the DLQ removal.
+- `DeadLetterQueue.restore_task` counts the uncommittable heal attempt
+  against `retry_count` and recomputes `next_retry_at` from the task's
+  backoff policy, bounding re-execution at `max_retries` when the
+  workflow-state store stays unwritable.
+- `mahavishnu_heal_workflows` is now `3.0.0` (MAJOR): it returns immediately
+  (`status: "started"` or `"already_running"`, plus `error` when the
+  recovery manager is missing), runs the default pass in the background with
+  single-flight dedup, and logs its summary; `lifecycle.stop_server` cancels
+  an in-flight heal task. The MCP tool reference, specification and surface
+  fixture record the change.
+- The DLQ runbook documents the shared state file, locked merges, RETRYING
+  leases, heal entry points, operator escapes and exhausted-task alerting;
+  `MEMORY_ARCHITECTURE`'s backup catalog records the archived workflow-state
+  and DLQ files.

@@ -231,7 +231,7 @@ class TestLoadConfig:
             "load_settings",
             lambda **_kwargs: _FakeSettings(),
         )
-        monkeypatch.setattr(bootstrap, "_mahavishnu_env_overlay", lambda: {})
+        monkeypatch.setattr(bootstrap, "_mahavishnu_env_overlay", dict)
 
         cfg = load_config()
 
@@ -1309,3 +1309,147 @@ class TestBootstrapDeepHelpers:
         )
         with caplog.at_level(logging.ERROR):
             bootstrap.initialize_runtime_services(app)
+
+
+class TestBootstrapDlqWiring:
+    """The runtime-services bootstrap constructs and swallows DLQ failures."""
+
+    @staticmethod
+    def _install_fakes(monkeypatch: pytest.MonkeyPatch) -> None:
+        def install(module_name: str, **attrs: object) -> None:
+            module = types.ModuleType(module_name)
+            for key, value in attrs.items():
+                setattr(module, key, value)
+            monkeypatch.setitem(sys.modules, module_name, module)
+
+        class _NoOp:
+            def __init__(self, *args: object, **kwargs: object) -> None:
+                self.args = args
+                self.kwargs = kwargs
+
+        async def retry_async(*args: object, **kwargs: object) -> None:
+            return None
+
+        install("mahavishnu.qc.checker", QualityControl=_NoOp)
+        install("mahavishnu.session.checkpoint", SessionBuddy=_NoOp)
+        install("mahavishnu.messaging.repository_messenger", RepositoryMessenger=_NoOp)
+        install("mahavishnu.core.approval_manager", ApprovalManager=_NoOp)
+        install(
+            "mahavishnu.core.backup_recovery",
+            BackupManager=_NoOp,
+            DisasterRecoveryManager=_NoOp,
+        )
+        install("mahavishnu.core.coordination.manager", CoordinationManager=_NoOp)
+        install(
+            "mahavishnu.core.coordination.memory",
+            CoordinationMemory=_NoOp,
+            SessionBuddyMemoryClient=_NoOp,
+        )
+        install("mahavishnu.core.monitoring", MonitoringService=_NoOp)
+        install("mahavishnu.core.opensearch_integration", OpenSearchIntegration=_NoOp)
+        install("mahavishnu.core.repo_manager", RepositoryManager=_NoOp)
+        install(
+            "mahavishnu.core.resilience",
+            ErrorRecoveryManager=_NoOp,
+            ResiliencePatterns=_NoOp,
+            RetryExhaustedError=RuntimeError,
+            RetryPolicy=object,
+            retry_async=retry_async,
+        )
+        install("mahavishnu.core.skill_registry", SkillRegistry=_NoOp)
+        install("mahavishnu.core.task_router", StateManager=_NoOp)
+        install("mahavishnu.core.learning_pipeline", LearningPipelineService=_NoOp)
+        install(
+            "mahavishnu.core.state_backends.mcp",
+            MCPStateBackend=_NoOp,
+            MCPStateConfig=_NoOp,
+        )
+        routing_metrics_module = types.ModuleType("mahavishnu.core.routing_metrics")
+        routing_metrics_module.RoutingMetrics = type("RoutingMetrics", (), {})
+        routing_metrics_module.get_routing_metrics = lambda name: {"name": name}
+        monkeypatch.setitem(
+            sys.modules, "mahavishnu.core.routing_metrics", routing_metrics_module
+        )
+
+    @staticmethod
+    def _make_app(tmp_path: Path) -> SimpleNamespace:
+        (tmp_path / "ecosystem.yaml").write_text("repos: []\n")
+        return SimpleNamespace(
+            config=SimpleNamespace(
+                terminal=SimpleNamespace(enabled=False),
+                pools=SimpleNamespace(
+                    enabled=False,
+                    memory_aggregation_enabled=False,
+                    session_buddy_url="http://sb",
+                    akosha_url="http://ak",
+                ),
+                learning=SimpleNamespace(enabled=False),
+                mcp_state=SimpleNamespace(
+                    enabled=False,
+                    flush_interval_seconds=10,
+                    max_routing_buffer_age_seconds=20,
+                ),
+                tools=SimpleNamespace(mcp_server_url="http://mcp"),
+                monitoring=SimpleNamespace(routing_metrics_enabled=False),
+                session_buddy_polling=SimpleNamespace(enabled=False),
+                repos_path=str(tmp_path / "ecosystem.yaml"),
+                dlq=SimpleNamespace(
+                    max_size=100,
+                    fail_on_opensearch_unavailable=False,
+                ),
+            ),
+            observability=object(),
+            adapters={},
+            mcp_url=None,
+            active_workflows=set(),
+        )
+
+    def test_initialize_runtime_services_wires_dlq(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        from mahavishnu.core import dlq_integration as dlq_integration_module
+        from mahavishnu.core.dead_letter_queue import DeadLetterQueue
+        from mahavishnu.core.dlq_integration import DLQIntegration
+
+        self._install_fakes(monkeypatch)
+        monkeypatch.setattr(
+            bootstrap, "_register_component_endpoint", lambda *args, **kwargs: None
+        )
+        monkeypatch.setattr(bootstrap, "_validate_path", lambda path: Path(tmp_path))
+        state_path = tmp_path / "tasks.json"
+        monkeypatch.setattr(dlq_integration_module, "DLQ_STATE_PATH", state_path)
+        app = self._make_app(tmp_path)
+
+        bootstrap.initialize_runtime_services(app)
+
+        assert isinstance(app.dlq, DeadLetterQueue)
+        assert isinstance(app.dlq_integration, DLQIntegration)
+        assert app.dlq._state_path == state_path
+        assert app.dlq_integration.dlq is app.dlq
+
+    def test_initialize_runtime_services_swallows_dlq_failure(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        tmp_path: Path,
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        from mahavishnu.core import dlq_integration as dlq_integration_module
+
+        self._install_fakes(monkeypatch)
+        monkeypatch.setattr(
+            bootstrap, "_register_component_endpoint", lambda *args, **kwargs: None
+        )
+        monkeypatch.setattr(bootstrap, "_validate_path", lambda path: Path(tmp_path))
+
+        def _boom(app: object) -> None:
+            raise ValueError("dlq config invalid")
+
+        monkeypatch.setattr(dlq_integration_module, "create_dlq_integration", _boom)
+        app = self._make_app(tmp_path)
+
+        with caplog.at_level(logging.ERROR):
+            bootstrap.initialize_runtime_services(app)
+
+        assert app.dlq is None
+        assert app.dlq_integration is None
+        assert "Failed to initialize DLQ integration" in caplog.text

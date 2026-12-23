@@ -10,6 +10,7 @@ Mirrors the pattern in ``mahavishnu.core.task_metrics``:
 
 Metrics exposed:
     mahavishnu_dlq_fallback_total{outcome=persisted|in_memory|rejected}
+    mahavishnu_dlq_tasks{status=pending|retrying|exhausted|total}
 
 The counter is the single source of truth for "DLQ is OK" vs
 "DLQ is silently dropping" — see
@@ -72,7 +73,7 @@ class DLQMetrics:
 
     def _init_prometheus_metrics(self) -> None:
         """Initialize Prometheus metrics."""
-        from prometheus_client import Counter
+        from prometheus_client import Counter, Gauge
 
         # Single counter, three fixed outcomes. Bounded cardinality —
         # never add a label sourced from a task_id or other user input.
@@ -80,6 +81,11 @@ class DLQMetrics:
             "mahavishnu_dlq_fallback_total",
             "Total count of DLQ enqueue outcomes",
             ["outcome"],  # persisted | in_memory | rejected
+        )
+        self.dlq_tasks = Gauge(
+            "mahavishnu_dlq_tasks",
+            "Dead-letter queue depth by status from the shared state file",
+            ["status"],  # pending | retrying | exhausted | total
         )
 
     def _init_noop_metrics(self) -> None:
@@ -94,8 +100,12 @@ class DLQMetrics:
             def inc(self, *args: Any, **kwargs: Any) -> None:
                 pass
 
+            def set(self, value: float) -> None:
+                pass
+
         noop = NoOpMetric()
         self.dlq_fallback_total = noop
+        self.dlq_tasks = noop
 
     # ---------------------------------------------------------------------------
     # Recording methods (one per fixed outcome).
@@ -118,6 +128,11 @@ class DLQMetrics:
         be confirmed in OpenSearch.
         """
         self.dlq_fallback_total.labels(outcome="rejected").inc()
+
+    def record_depth(self, counts: dict[str, int]) -> None:
+        """Set DLQ depth gauges from the shared state-file counts."""
+        for status in ("pending", "retrying", "exhausted", "total"):
+            self.dlq_tasks.labels(status=status).set(counts.get(status, 0))
 
 
 def get_dlq_metrics() -> DLQMetrics:

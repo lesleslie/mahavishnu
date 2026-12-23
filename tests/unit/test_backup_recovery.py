@@ -17,6 +17,8 @@ from mahavishnu.core.backup_recovery import (
     BackupManager,
     DisasterRecoveryManager,
 )
+from mahavishnu.core.status import WorkflowStatus
+from mahavishnu.core.task_router import StateManager
 
 
 @pytest.fixture
@@ -104,6 +106,101 @@ async def test_backup_manager_create_backup():
         sidecar = backup_manager._checksum_sidecar(backup_path)
         assert sidecar.exists()
         assert sidecar.read_text().strip() == backup_info.checksum
+
+
+@pytest.mark.asyncio
+async def test_backup_includes_dlq_state_and_restores_it(tmp_path, monkeypatch):
+    """Workflow records and unhealed DLQ tasks travel in the archive and restore."""
+    import json
+
+    from mahavishnu.core import dlq_integration
+
+    dlq_path = tmp_path / "state" / "dlq" / "tasks.json"
+    dlq_path.parent.mkdir(parents=True)
+    payload = {"tasks": [{"task_id": "wf_unhealed", "status": "pending"}]}
+    dlq_path.write_text(json.dumps(payload), encoding="utf-8")
+    monkeypatch.setattr(dlq_integration, "DLQ_STATE_PATH", dlq_path)
+
+    workflow_state = StateManager(state_dir=tmp_path / "workflow_state")
+    await workflow_state.create("wf_restore", {"adapter": "prefect"}, ["repo-a"])
+    await workflow_state.update("wf_restore", status=WorkflowStatus.FAILED)
+
+    app = Mock(spec=MahavishnuApp)
+    app.config = Mock()
+    app.config.backup_directory = str(tmp_path / "backups")
+    app.config.backup_schedule = {"daily": 7, "weekly": 4, "monthly": 12}
+    app.workflow_state_manager = workflow_state
+
+    manager = BackupManager(app)
+    backup_info = await manager.create_backup("full")
+
+    with tarfile.open(backup_info.location, "r:gz") as tar:
+        assert "dlq/tasks.json" in tar.getnames()
+        assert "workflows/workflows.json" in tar.getnames()
+
+    await workflow_state.update(
+        "wf_restore", status=WorkflowStatus.PENDING, task={}, repos=[]
+    )
+    dlq_path.unlink()
+    assert await manager.restore_backup(backup_info.backup_id) is True
+    restored = await workflow_state.get("wf_restore")
+    assert restored is not None
+    assert restored["status"] == WorkflowStatus.FAILED.value
+    assert restored["task"] == {"adapter": "prefect"}
+    assert restored["repos"] == ["repo-a"]
+    assert json.loads(dlq_path.read_text(encoding="utf-8")) == payload
+
+
+@pytest.mark.asyncio
+async def test_restore_dlq_replaces_state_atomically_under_lock(tmp_path, monkeypatch):
+    """A live or corrupt DLQ state file is replaced through the locked store."""
+    import json
+
+    from mahavishnu.core import dlq_integration
+
+    dlq_path = tmp_path / "state" / "dlq" / "tasks.json"
+    dlq_path.parent.mkdir(parents=True)
+    payload = {"tasks": [{"task_id": "wf_atomic", "status": "pending"}]}
+    dlq_path.write_text(json.dumps(payload), encoding="utf-8")
+    monkeypatch.setattr(dlq_integration, "DLQ_STATE_PATH", dlq_path)
+
+    app = Mock(spec=MahavishnuApp)
+    app.config = Mock()
+    app.config.backup_directory = str(tmp_path / "backups")
+    app.config.backup_schedule = {"daily": 7, "weekly": 4, "monthly": 12}
+    app.workflow_state_manager = Mock()
+    app.workflow_state_manager.list_workflows = AsyncMock(return_value=[])
+
+    manager = BackupManager(app)
+    backup_info = await manager.create_backup("full")
+
+    # A half-written target is quarantined by the locked store, never left
+    # to be copied over blind or read mid-write by a healer.
+    dlq_path.write_text("{not-json", encoding="utf-8")
+
+    assert await manager.restore_backup(backup_info.backup_id) is True
+    assert json.loads(dlq_path.read_text(encoding="utf-8")) == payload
+    quarantined = list(dlq_path.parent.glob("tasks.json.corrupt-*"))
+    assert len(quarantined) == 1
+    assert not list(dlq_path.parent.glob(".*.tmp"))
+
+
+@pytest.mark.asyncio
+async def test_backup_warns_when_dlq_state_is_absent(tmp_path, monkeypatch, caplog):
+    from mahavishnu.core import dlq_integration
+
+    monkeypatch.setattr(dlq_integration, "DLQ_STATE_PATH", tmp_path / "missing.json")
+    app = Mock(spec=MahavishnuApp)
+    app.config = Mock()
+    app.config.backup_directory = str(tmp_path / "backups")
+    app.config.backup_schedule = {"daily": 7, "weekly": 4, "monthly": 12}
+    app.workflow_state_manager = Mock()
+    app.workflow_state_manager.list_workflows = AsyncMock(return_value=[])
+
+    with caplog.at_level("WARNING", logger="mahavishnu.core.backup_recovery"):
+        await BackupManager(app).create_backup("full")
+
+    assert "excludes DLQ tasks" in caplog.text
 
 
 @pytest.mark.asyncio

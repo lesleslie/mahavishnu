@@ -8,10 +8,15 @@ Tests DLQ functionality including:
 - Persistence and recovery
 """
 
+from __future__ import annotations
+
 import asyncio
 import builtins
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
+import fcntl
 import importlib
+import json
+import os
 import sys
 import types
 from types import SimpleNamespace
@@ -20,13 +25,38 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 
+from mahavishnu.core import locked_state_store
+import mahavishnu.core.dead_letter_queue as dlq_module
 from mahavishnu.core.dead_letter_queue import (
     DeadLetterQueue,
     DeadLetterStatus,
     FailedTask,
     RetryPolicy,
 )
+from mahavishnu.core.errors import ExternalServiceError
+from mahavishnu.core.locked_state_store import StateLockTimeoutError
 import mahavishnu.core.opensearch_constants as osc
+from mahavishnu.core.opensearch_integration import MockAsyncOpenSearch
+
+
+class _FakeOpenSearchClient:
+    """Non-mock OpenSearch client double for persistence tests."""
+
+    def __init__(self) -> None:
+        self.index = AsyncMock()
+        self.update = AsyncMock()
+        self.delete = AsyncMock()
+        self.delete_by_query = AsyncMock()
+
+
+class _SpyMockAsyncOpenSearch(MockAsyncOpenSearch):
+    def __init__(self) -> None:
+        super().__init__()
+        self.index_calls = 0
+
+    async def index(self, *args: Any, **kwargs: Any) -> dict[str, Any]:
+        self.index_calls += 1
+        return {"result": "created"}
 
 
 class TestFailedTask:
@@ -509,19 +539,17 @@ class TestRetryProcessor:
         # Create a mock callback
         callback = AsyncMock(return_value={"status": "success"})
 
-        # Enqueue a task
+        # Enqueue a task that is due now
         await dlq.enqueue(
             task_id="wf_123",
             task={"type": "test"},
             repos=["/path/to/repo"],
             error="Test error",
+            retry_policy=RetryPolicy.IMMEDIATE,
         )
 
-        # Start processor (required for callback)
-        await dlq.start_retry_processor(callback, check_interval_seconds=1)
-
         # Manually retry
-        result = await dlq.retry_task("wf_123")
+        result = await dlq.retry_task("wf_123", callback=callback)
 
         assert result["success"] is True
         assert result["task_id"] == "wf_123"
@@ -532,9 +560,6 @@ class TestRetryProcessor:
 
         # Stats should show manual retry
         assert dlq._stats["manually_retried"] == 1
-
-        # Stop processor
-        await dlq.stop_retry_processor()
 
     @pytest.mark.asyncio
     async def test_manual_retry_not_found(self, dlq):
@@ -577,15 +602,15 @@ class TestRetryProcessor:
             task={"type": "test"},
             repos=["/path/to/repo"],
             error="Test error",
+            retry_policy=RetryPolicy.IMMEDIATE,
         )
-        await dlq.start_retry_processor(callback, check_interval_seconds=100)
 
-        result = await dlq.retry_task("wf_123")
+        result = await dlq.retry_task("wf_123", callback=callback)
 
         assert result["success"] is False
         assert "manual retry failed" in result["error"]
+        assert result["exhausted"] is False
         assert dlq._stats["retry_failed"] >= 1
-        await dlq.stop_retry_processor()
 
 
 class TestPersistence:
@@ -594,10 +619,10 @@ class TestPersistence:
     @pytest.mark.asyncio
     async def test_persist_task(self):
         """Test persisting task to OpenSearch."""
-        # Mock OpenSearch client
-        mock_client = AsyncMock()
+        # OpenSearch client double
+        mock_client = _FakeOpenSearchClient()
         monkeypatch = pytest.MonkeyPatch()
-        monkeypatch.setattr(osc, "OPENSEARCH_AVAILABLE", True)
+        monkeypatch.setattr(dlq_module, "OPENSEARCH_AVAILABLE", True)
         mock_obs = SimpleNamespace(log_info=Mock())
 
         dlq = DeadLetterQueue(
@@ -625,10 +650,10 @@ class TestPersistence:
     @pytest.mark.asyncio
     async def test_update_persistence(self):
         """Test updating persisted task."""
-        # Mock OpenSearch client
-        mock_client = AsyncMock()
+        # OpenSearch client double
+        mock_client = _FakeOpenSearchClient()
         monkeypatch = pytest.MonkeyPatch()
-        monkeypatch.setattr(osc, "OPENSEARCH_AVAILABLE", True)
+        monkeypatch.setattr(dlq_module, "OPENSEARCH_AVAILABLE", True)
 
         dlq = DeadLetterQueue(max_size=100, opensearch_client=mock_client)
 
@@ -659,8 +684,8 @@ class TestPersistence:
         opensearch_exceptions = pytest.importorskip("opensearchpy.exceptions")
         os_error = opensearch_exceptions.OpenSearchException
         monkeypatch = pytest.MonkeyPatch()
-        monkeypatch.setattr(osc, "OPENSEARCH_AVAILABLE", True)
-        mock_client = AsyncMock()
+        monkeypatch.setattr(dlq_module, "OPENSEARCH_AVAILABLE", True)
+        mock_client = _FakeOpenSearchClient()
         mock_client.index.side_effect = os_error("index failed")
         mock_client.update.side_effect = os_error("update failed")
         mock_client.delete.side_effect = os_error("delete failed")
@@ -695,10 +720,10 @@ class TestPersistence:
     @pytest.mark.asyncio
     async def test_remove_from_persistence(self):
         """Test removing task from persistence."""
-        # Mock OpenSearch client
-        mock_client = AsyncMock()
+        # OpenSearch client double
+        mock_client = _FakeOpenSearchClient()
         monkeypatch = pytest.MonkeyPatch()
-        monkeypatch.setattr(osc, "OPENSEARCH_AVAILABLE", True)
+        monkeypatch.setattr(dlq_module, "OPENSEARCH_AVAILABLE", True)
 
         dlq = DeadLetterQueue(max_size=100, opensearch_client=mock_client)
 
@@ -763,7 +788,32 @@ class TestRetryCallbackExceptionBoundaries:
         task = await dlq.get_task("wf_123")
         assert task is not None
         assert task.retry_count == 0
-        assert task.status == DeadLetterStatus.RETRYING
+        # The claim is released so the task stays retryable.
+        assert task.status == DeadLetterStatus.PENDING
+
+    @pytest.mark.asyncio
+    async def test_process_ready_tasks_unexpected_error_releases_durable_claim(
+        self, tmp_path
+    ):
+        state_path = tmp_path / "tasks.json"
+        dlq = DeadLetterQueue(state_path=state_path)
+        await dlq.enqueue(
+            task_id="wf_bug",
+            task={"type": "test"},
+            repos=["/path/to/repo"],
+            error="Test error",
+            retry_policy=RetryPolicy.IMMEDIATE,
+        )
+        callback = AsyncMock(side_effect=ZeroDivisionError("programming error"))
+
+        with pytest.raises(ZeroDivisionError):
+            await dlq._process_ready_tasks(callback)
+
+        reader = DeadLetterQueue(state_path=state_path)
+        released = await reader.get_task("wf_bug")
+        assert released is not None
+        assert released.retry_count == 0
+        assert released.status == DeadLetterStatus.PENDING
 
     @pytest.mark.asyncio
     async def test_manual_retry_propagates_unexpected_error(self):
@@ -773,14 +823,11 @@ class TestRetryCallbackExceptionBoundaries:
             task={"type": "test"},
             repos=["/path/to/repo"],
             error="Test error",
+            retry_policy=RetryPolicy.IMMEDIATE,
         )
         callback = AsyncMock(side_effect=ZeroDivisionError("programming error"))
-        await dlq.start_retry_processor(callback, check_interval_seconds=100)
-        try:
-            with pytest.raises(ZeroDivisionError):
-                await dlq.retry_task("wf_123")
-        finally:
-            await dlq.stop_retry_processor()
+        with pytest.raises(ZeroDivisionError):
+            await dlq.retry_task("wf_123", callback=callback)
 
         task = await dlq.get_task("wf_123")
         assert task is not None
@@ -802,8 +849,8 @@ class TestPersistenceExceptionBoundaries:
 
     @pytest.mark.asyncio
     async def test_update_serialization_error_is_logged(self, monkeypatch, caplog):
-        monkeypatch.setattr(osc, "OPENSEARCH_AVAILABLE", True)
-        mock_client = AsyncMock()
+        monkeypatch.setattr(dlq_module, "OPENSEARCH_AVAILABLE", True)
+        mock_client = _FakeOpenSearchClient()
         dlq = DeadLetterQueue(max_size=100, opensearch_client=mock_client)
         task: Any = self._task()
         task.failed_at = "not-a-datetime"
@@ -816,8 +863,8 @@ class TestPersistenceExceptionBoundaries:
 
     @pytest.mark.asyncio
     async def test_update_unexpected_error_propagates(self, monkeypatch):
-        monkeypatch.setattr(osc, "OPENSEARCH_AVAILABLE", True)
-        mock_client = AsyncMock()
+        monkeypatch.setattr(dlq_module, "OPENSEARCH_AVAILABLE", True)
+        mock_client = _FakeOpenSearchClient()
         mock_client.update.side_effect = ZeroDivisionError("programming error")
         dlq = DeadLetterQueue(max_size=100, opensearch_client=mock_client)
 
@@ -826,8 +873,8 @@ class TestPersistenceExceptionBoundaries:
 
     @pytest.mark.asyncio
     async def test_remove_unexpected_error_propagates(self, monkeypatch):
-        monkeypatch.setattr(osc, "OPENSEARCH_AVAILABLE", True)
-        mock_client = AsyncMock()
+        monkeypatch.setattr(dlq_module, "OPENSEARCH_AVAILABLE", True)
+        mock_client = _FakeOpenSearchClient()
         mock_client.delete.side_effect = ZeroDivisionError("programming error")
         dlq = DeadLetterQueue(max_size=100, opensearch_client=mock_client)
 
@@ -836,10 +883,1212 @@ class TestPersistenceExceptionBoundaries:
 
     @pytest.mark.asyncio
     async def test_clear_all_unexpected_error_propagates(self, monkeypatch):
-        monkeypatch.setattr(osc, "OPENSEARCH_AVAILABLE", True)
-        mock_client = AsyncMock()
+        monkeypatch.setattr(dlq_module, "OPENSEARCH_AVAILABLE", True)
+        mock_client = _FakeOpenSearchClient()
         mock_client.delete_by_query.side_effect = ZeroDivisionError("programming error")
         dlq = DeadLetterQueue(max_size=100, opensearch_client=mock_client)
 
         with pytest.raises(ZeroDivisionError):
             await dlq.clear_all()
+
+
+class TestStatePathPersistence:
+    """Local JSON state path enables cross-process DLQ reads."""
+
+    @pytest.mark.asyncio
+    async def test_pending_task_is_visible_to_another_instance(self, tmp_path):
+        state_path = tmp_path / "dlq" / "tasks.json"
+        producer = DeadLetterQueue(state_path=state_path)
+        await producer.enqueue(
+            task_id="wf_persisted",
+            task={"type": "test"},
+            repos=["/path/to/repo"],
+            error="boom",
+        )
+
+        consumer = DeadLetterQueue(state_path=state_path)
+        pending = await consumer.list_tasks(status=DeadLetterStatus.PENDING)
+        assert [task.task_id for task in pending] == ["wf_persisted"]
+
+    @pytest.mark.asyncio
+    async def test_corrupt_state_file_starts_empty(self, tmp_path, caplog):
+        state_path = tmp_path / "tasks.json"
+        state_path.write_text("{not json", encoding="utf-8")
+
+        with caplog.at_level("ERROR", logger="mahavishnu.core.dead_letter_queue"):
+            dlq = DeadLetterQueue(state_path=state_path)
+
+        assert await dlq.list_tasks() == []
+        assert "Failed to load dead letter queue state" in caplog.text
+
+    @pytest.mark.asyncio
+    async def test_corrupt_state_file_is_quarantined_before_write(self, tmp_path):
+        state_path = tmp_path / "tasks.json"
+        state_path.write_text("{not json", encoding="utf-8")
+        dlq = DeadLetterQueue(state_path=state_path)
+
+        await dlq.enqueue(
+            task_id="wf_after_corrupt",
+            task={"type": "test"},
+            repos=["/repo"],
+            error="boom",
+            retry_policy=RetryPolicy.IMMEDIATE,
+        )
+
+        quarantined = list(tmp_path.glob("tasks.json.corrupt-*"))
+        assert len(quarantined) == 1
+        assert quarantined[0].read_text(encoding="utf-8") == "{not json"
+        reader = DeadLetterQueue(state_path=state_path)
+        tasks = await reader.list_tasks()
+        assert [task.task_id for task in tasks] == ["wf_after_corrupt"]
+
+    @pytest.mark.asyncio
+    async def test_persist_failure_does_not_fail_enqueue(self, tmp_path, monkeypatch):
+        dlq = DeadLetterQueue(state_path=tmp_path / "tasks.json")
+        monkeypatch.setattr(
+            dlq_module, "atomic_write_text", Mock(side_effect=OSError("disk full"))
+        )
+
+        task = await dlq.enqueue(
+            task_id="wf_error",
+            task={"type": "test"},
+            repos=["/path/to/repo"],
+            error="boom",
+        )
+
+        assert task.task_id == "wf_error"
+        assert len(await dlq.list_tasks()) == 1
+        assert await dlq.persist_state() is False
+
+    @pytest.mark.asyncio
+    async def test_failed_write_is_retried_by_next_persist(
+        self, tmp_path, monkeypatch, caplog
+    ):
+        state_path = tmp_path / "tasks.json"
+        dlq = DeadLetterQueue(state_path=state_path)
+        original_write = dlq_module.atomic_write_text
+        attempts = 0
+
+        def flaky_write(path: Any, text: str, **kwargs: Any) -> None:
+            nonlocal attempts
+            attempts += 1
+            if attempts == 1:
+                raise OSError("disk full")
+            original_write(path, text, **kwargs)
+
+        monkeypatch.setattr(dlq_module, "atomic_write_text", flaky_write)
+        with caplog.at_level("ERROR", logger="mahavishnu.core.dead_letter_queue"):
+            await dlq.enqueue(
+                task_id="wf_retry",
+                task={"type": "test"},
+                repos=["/path/to/repo"],
+                error="boom",
+            )
+
+        assert not state_path.exists()
+        assert "Failed to persist dead letter queue state" in caplog.text
+
+        await dlq.persist_state()
+
+        reader = DeadLetterQueue(state_path=state_path)
+        assert [task.task_id for task in await reader.list_tasks()] == ["wf_retry"]
+
+    @pytest.mark.asyncio
+    async def test_stale_persist_does_not_erase_concurrent_entries(self, tmp_path):
+        state_path = tmp_path / "tasks.json"
+        stale = DeadLetterQueue(state_path=state_path)
+        writer = DeadLetterQueue(state_path=state_path)
+        await writer.enqueue(
+            task_id="wf_writer",
+            task={"type": "test"},
+            repos=["/repo"],
+            error="boom",
+        )
+
+        await stale.persist_state()
+
+        reader = DeadLetterQueue(state_path=state_path)
+        assert [task.task_id for task in await reader.list_tasks()] == ["wf_writer"]
+
+    @pytest.mark.asyncio
+    async def test_persist_then_list_sees_other_process_record(self, tmp_path):
+        state_path = tmp_path / "tasks.json"
+        stale = DeadLetterQueue(state_path=state_path)
+        writer = DeadLetterQueue(state_path=state_path)
+        await writer.enqueue(
+            task_id="wf_other",
+            task={"type": "test"},
+            repos=["/repo"],
+            error="boom",
+        )
+
+        await stale.persist_state()
+
+        assert [task.task_id for task in await stale.list_tasks()] == ["wf_other"]
+
+    @pytest.mark.asyncio
+    async def test_retry_task_reports_not_pending_when_removed_on_disk(
+        self, tmp_path, monkeypatch
+    ):
+        state_path = tmp_path / "tasks.json"
+        dlq = DeadLetterQueue(state_path=state_path)
+        await dlq.enqueue(
+            task_id="wf_gone",
+            task={"type": "test"},
+            repos=["/repo"],
+            error="boom",
+            retry_policy=RetryPolicy.IMMEDIATE,
+        )
+        writer = DeadLetterQueue(state_path=state_path)
+        await writer.retry_task(
+            "wf_gone", callback=AsyncMock(return_value={"status": "ok"})
+        )
+        # Hold the stale view so the claim sees the changed disk state.
+        monkeypatch.setattr(dlq, "_refresh_state_locked", AsyncMock())
+        callback = AsyncMock(return_value={"status": "ok"})
+
+        outcome = await dlq.retry_task("wf_gone", callback=callback)
+
+        assert outcome["skipped"] is True
+        assert outcome["reason"] == "not_pending"
+        callback.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_concurrent_writers_keep_all_entries(self, tmp_path):
+        state_path = tmp_path / "tasks.json"
+        first = DeadLetterQueue(state_path=state_path)
+        second = DeadLetterQueue(state_path=state_path)
+
+        await asyncio.gather(
+            *(
+                first.enqueue(
+                    task_id=f"wf_first_{index}",
+                    task={"type": "test"},
+                    repos=["/repo"],
+                    error="boom",
+                )
+                for index in range(3)
+            ),
+            *(
+                second.enqueue(
+                    task_id=f"wf_second_{index}",
+                    task={"type": "test"},
+                    repos=["/repo"],
+                    error="boom",
+                )
+                for index in range(3)
+            ),
+        )
+
+        reader = DeadLetterQueue(state_path=state_path)
+        task_ids = {task.task_id for task in await reader.list_tasks()}
+        assert task_ids == {
+            "wf_first_0",
+            "wf_first_1",
+            "wf_first_2",
+            "wf_second_0",
+            "wf_second_1",
+            "wf_second_2",
+        }
+
+    @pytest.mark.asyncio
+    async def test_explicit_retry_callback_overrides_processor_callback(self):
+        callback = AsyncMock(return_value={"status": "success"})
+        dlq = DeadLetterQueue()
+        await dlq.enqueue(
+            task_id="wf_callback",
+            task={"type": "test"},
+            repos=["/path/to/repo"],
+            error="boom",
+            retry_policy=RetryPolicy.IMMEDIATE,
+        )
+
+        result = await dlq.retry_task("wf_callback", callback=callback)
+
+        assert result["success"] is True
+        callback.assert_awaited_once_with({"type": "test"}, ["/path/to/repo"])
+
+    @pytest.mark.asyncio
+    async def test_stale_instance_reloads_before_enqueue(self, tmp_path):
+        state_path = tmp_path / "tasks.json"
+        first = DeadLetterQueue(state_path=state_path)
+        second = DeadLetterQueue(state_path=state_path)
+
+        await first.enqueue(
+            task_id="wf_first",
+            task={"type": "test"},
+            repos=["/repo"],
+            error="boom",
+            retry_policy=RetryPolicy.IMMEDIATE,
+        )
+        await second.enqueue(
+            task_id="wf_second",
+            task={"type": "test"},
+            repos=["/repo"],
+            error="boom",
+            retry_policy=RetryPolicy.IMMEDIATE,
+        )
+
+        reader = DeadLetterQueue(state_path=state_path)
+        assert {task.task_id for task in await reader.list_tasks()} == {
+            "wf_first",
+            "wf_second",
+        }
+
+    @pytest.mark.asyncio
+    async def test_healed_task_not_resurrected_by_stale_instance(self, tmp_path):
+        state_path = tmp_path / "tasks.json"
+        writer = DeadLetterQueue(state_path=state_path)
+        await writer.enqueue(
+            task_id="wf_done",
+            task={"type": "test"},
+            repos=["/repo"],
+            error="boom",
+            retry_policy=RetryPolicy.IMMEDIATE,
+        )
+        stale = DeadLetterQueue(state_path=state_path)
+        assert [task.task_id for task in await stale.list_tasks()] == ["wf_done"]
+
+        await writer.retry_task(
+            "wf_done", callback=AsyncMock(return_value={"status": "ok"})
+        )
+        await stale.enqueue(
+            task_id="wf_new",
+            task={"type": "test"},
+            repos=["/repo"],
+            error="boom",
+            retry_policy=RetryPolicy.IMMEDIATE,
+        )
+
+        reader = DeadLetterQueue(state_path=state_path)
+        assert [task.task_id for task in await reader.list_tasks()] == ["wf_new"]
+
+    @pytest.mark.asyncio
+    async def test_batch_retry_persists_once(self, tmp_path, monkeypatch):
+        state_path = tmp_path / "tasks.json"
+        dlq = DeadLetterQueue(state_path=state_path)
+        for index in range(3):
+            await dlq.enqueue(
+                task_id=f"wf_{index}",
+                task={"type": "test"},
+                repos=["/repo"],
+                error="boom",
+                retry_policy=RetryPolicy.IMMEDIATE,
+            )
+        write_mock = Mock(wraps=dlq_module.atomic_write_text)
+        monkeypatch.setattr(dlq_module, "atomic_write_text", write_mock)
+        callback = AsyncMock(return_value={"status": "ok"})
+
+        for index in range(3):
+            outcome = await dlq.retry_task(
+                f"wf_{index}", callback=callback, persist=False
+            )
+            assert outcome["success"] is True
+
+        # Each task's in-flight claim is persisted before its callback runs.
+        assert write_mock.call_count == 3
+        await dlq.persist_state()
+        assert write_mock.call_count == 4
+        reader = DeadLetterQueue(state_path=state_path)
+        assert await reader.list_tasks() == []
+
+    @pytest.mark.asyncio
+    async def test_process_ready_tasks_claims_durably_so_second_processor_skips(
+        self, tmp_path
+    ):
+        state_path = tmp_path / "tasks.json"
+        first = DeadLetterQueue(state_path=state_path)
+        await first.enqueue(
+            task_id="wf_processor_claim",
+            task={"type": "test"},
+            repos=["/repo"],
+            error="boom",
+            retry_policy=RetryPolicy.IMMEDIATE,
+        )
+        started = asyncio.Event()
+        release = asyncio.Event()
+        seen_status: list[DeadLetterStatus] = []
+
+        async def _slow_callback(task, repos):
+            reader = DeadLetterQueue(state_path=state_path)
+            claimed = await reader.get_task("wf_processor_claim")
+            assert claimed is not None
+            seen_status.append(claimed.status)
+            started.set()
+            await release.wait()
+            return {"status": "ok"}
+
+        first_run = asyncio.create_task(first._process_ready_tasks(_slow_callback))
+        await asyncio.wait_for(started.wait(), timeout=2.0)
+
+        second = DeadLetterQueue(state_path=state_path)
+        second_callback = AsyncMock(return_value={"status": "ok"})
+        await second._process_ready_tasks(second_callback)
+        second_callback.assert_not_awaited()
+
+        release.set()
+        await asyncio.wait_for(first_run, timeout=2.0)
+        assert seen_status == [DeadLetterStatus.RETRYING]
+        reader = DeadLetterQueue(state_path=state_path)
+        assert await reader.list_tasks() == []
+
+    @pytest.mark.asyncio
+    async def test_enqueue_rejects_negative_max_retries(self):
+        dlq = DeadLetterQueue(max_size=100)
+
+        with pytest.raises(ValueError, match="max_retries"):
+            await dlq.enqueue(
+                task_id="wf_negative",
+                task={"type": "test"},
+                repos=["/repo"],
+                error="boom",
+                max_retries=-1,
+            )
+
+        assert await dlq.list_tasks() == []
+
+    @pytest.mark.asyncio
+    async def test_retry_task_claims_durably_and_second_healer_skips(self, tmp_path):
+        state_path = tmp_path / "tasks.json"
+        dlq = DeadLetterQueue(state_path=state_path)
+        await dlq.enqueue(
+            task_id="wf_claimed",
+            task={"type": "test"},
+            repos=["/repo"],
+            error="boom",
+            retry_policy=RetryPolicy.IMMEDIATE,
+        )
+        started = asyncio.Event()
+        release = asyncio.Event()
+        seen_status: list[DeadLetterStatus] = []
+
+        async def _slow_callback(task, repos):
+            reader = DeadLetterQueue(state_path=state_path)
+            claimed_task = await reader.get_task("wf_claimed")
+            assert claimed_task is not None
+            seen_status.append(claimed_task.status)
+            started.set()
+            await release.wait()
+            return {"status": "ok"}
+
+        first = asyncio.create_task(
+            dlq.retry_task("wf_claimed", callback=_slow_callback)
+        )
+        await asyncio.wait_for(started.wait(), timeout=2.0)
+
+        second_dlq = DeadLetterQueue(state_path=state_path)
+        second_callback = AsyncMock(return_value={"status": "ok"})
+        skipped = await second_dlq.retry_task("wf_claimed", callback=second_callback)
+        assert skipped["skipped"] is True
+        assert skipped["reason"] == "in_flight"
+        second_callback.assert_not_awaited()
+
+        release.set()
+        outcome = await asyncio.wait_for(first, timeout=2.0)
+        assert outcome["success"] is True
+        assert seen_status == [DeadLetterStatus.RETRYING]
+        reader = DeadLetterQueue(state_path=state_path)
+        assert await reader.list_tasks() == []
+
+    @pytest.mark.asyncio
+    async def test_cancelled_retry_releases_claim(self, tmp_path):
+        state_path = tmp_path / "tasks.json"
+        dlq = DeadLetterQueue(state_path=state_path)
+        await dlq.enqueue(
+            task_id="wf_cancel",
+            task={"type": "test"},
+            repos=["/repo"],
+            error="boom",
+            retry_policy=RetryPolicy.IMMEDIATE,
+        )
+        started = asyncio.Event()
+
+        async def _hang(task, repos):
+            started.set()
+            await asyncio.sleep(10)
+
+        retry = asyncio.create_task(dlq.retry_task("wf_cancel", callback=_hang))
+        await asyncio.wait_for(started.wait(), timeout=2.0)
+        retry.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await retry
+
+        reader = DeadLetterQueue(state_path=state_path)
+        released = await reader.get_task("wf_cancel")
+        assert released is not None
+        assert released.status == DeadLetterStatus.PENDING
+
+        outcome = await dlq.retry_task(
+            "wf_cancel", callback=AsyncMock(return_value={"status": "ok"})
+        )
+        assert outcome["success"] is True
+
+    @pytest.mark.asyncio
+    async def test_unexpected_callback_error_releases_claim(self, tmp_path):
+        state_path = tmp_path / "tasks.json"
+        dlq = DeadLetterQueue(state_path=state_path)
+        await dlq.enqueue(
+            task_id="wf_bug",
+            task={"type": "test"},
+            repos=["/repo"],
+            error="boom",
+            retry_policy=RetryPolicy.IMMEDIATE,
+        )
+
+        with pytest.raises(ZeroDivisionError):
+            await dlq.retry_task(
+                "wf_bug",
+                callback=AsyncMock(side_effect=ZeroDivisionError("bug")),
+            )
+
+        reader = DeadLetterQueue(state_path=state_path)
+        released = await reader.get_task("wf_bug")
+        assert released is not None
+        assert released.status == DeadLetterStatus.PENDING
+
+    @pytest.mark.asyncio
+    async def test_state_lock_timeout_raises_and_rolls_back_claim(
+        self, tmp_path, monkeypatch
+    ) -> None:
+        state_path = tmp_path / "tasks.json"
+        dlq = DeadLetterQueue(state_path=state_path)
+        await dlq.enqueue(
+            task_id="wf_locked",
+            task={"type": "test"},
+            repos=["/repo"],
+            error="boom",
+            retry_policy=RetryPolicy.IMMEDIATE,
+        )
+        lock_path = state_path.with_name(state_path.name + ".lock")
+        lock_fd = os.open(lock_path, os.O_RDWR | os.O_CREAT, 0o600)
+        try:
+            fcntl.flock(lock_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            monkeypatch.setattr(locked_state_store, "STATE_LOCK_TIMEOUT_SECONDS", 0.05)
+            callback = AsyncMock(return_value={"status": "ok"})
+
+            with pytest.raises(StateLockTimeoutError):
+                await dlq.retry_task("wf_locked", callback=callback)
+
+            callback.assert_not_awaited()
+            task = await dlq.get_task("wf_locked")
+            assert task is not None
+            assert task.status == DeadLetterStatus.PENDING
+            assert task.claimed_at is None
+            assert await dlq.persist_state() is False
+        finally:
+            fcntl.flock(lock_fd, fcntl.LOCK_UN)
+            os.close(lock_fd)
+
+
+class TestRetryPolicyEnforcement:
+    """retry_task applies the same exhaustion and backoff rules as the loop."""
+
+    @pytest.mark.asyncio
+    async def test_adapter_round_trips_and_reaches_callback(self):
+        task = FailedTask(
+            task_id="wf_adapter",
+            task={"type": "test"},
+            repos=["/repo"],
+            error="boom",
+            failed_at=datetime.now(UTC),
+            adapter="prefect",
+        )
+        restored = FailedTask.from_dict(task.to_dict())
+        assert restored.adapter == "prefect"
+
+        dlq = DeadLetterQueue()
+        await dlq.enqueue(
+            task_id="wf_adapter",
+            task={"type": "test"},
+            repos=["/repo"],
+            error="boom",
+            retry_policy=RetryPolicy.IMMEDIATE,
+            adapter="prefect",
+        )
+        callback = AsyncMock(return_value={"status": "ok"})
+
+        result = await dlq.retry_task("wf_adapter", callback=callback)
+
+        assert result["success"] is True
+        callback.assert_awaited_once_with(
+            {"type": "test", "adapter": "prefect"}, ["/repo"]
+        )
+
+    @pytest.mark.asyncio
+    async def test_retry_task_exhausts_after_max_retries(self):
+        dlq = DeadLetterQueue()
+        await dlq.enqueue(
+            task_id="wf_poison",
+            task={"type": "test"},
+            repos=["/repo"],
+            error="boom",
+            retry_policy=RetryPolicy.IMMEDIATE,
+            max_retries=1,
+        )
+        callback = AsyncMock(side_effect=RuntimeError("always fails"))
+
+        first = await dlq.retry_task("wf_poison", callback=callback)
+        assert first["success"] is False
+        assert first["exhausted"] is True
+
+        task = await dlq.get_task("wf_poison")
+        assert task is not None
+        assert task.status == DeadLetterStatus.EXHAUSTED
+        assert task.retry_count == 1
+
+        second = await dlq.retry_task("wf_poison", callback=callback)
+        assert second["success"] is False
+        assert second["skipped"] is True
+        assert second["reason"] == "exhausted"
+        assert callback.await_count == 1
+        assert dlq._stats["exhausted"] == 1
+
+    @pytest.mark.asyncio
+    async def test_retry_task_marks_preexisting_exhausted_task(self):
+        dlq = DeadLetterQueue()
+        task = FailedTask(
+            task_id="wf_legacy",
+            task={"type": "test"},
+            repos=["/repo"],
+            error="boom",
+            failed_at=datetime.now(UTC),
+            retry_count=3,
+            max_retries=3,
+            next_retry_at=datetime.now(UTC),
+        )
+        async with dlq._lock:
+            dlq._queue.append(task)
+        callback = AsyncMock()
+
+        result = await dlq.retry_task("wf_legacy", callback=callback)
+
+        assert result["skipped"] is True
+        assert result["reason"] == "exhausted"
+        callback.assert_not_awaited()
+        updated = await dlq.get_task("wf_legacy")
+        assert updated is not None
+        assert updated.status == DeadLetterStatus.EXHAUSTED
+
+    @pytest.mark.asyncio
+    async def test_retry_task_respects_backoff(self):
+        dlq = DeadLetterQueue()
+        await dlq.enqueue(
+            task_id="wf_backoff",
+            task={"type": "test"},
+            repos=["/repo"],
+            error="boom",
+            retry_policy=RetryPolicy.EXPONENTIAL,
+        )
+        callback = AsyncMock(return_value={"status": "ok"})
+
+        result = await dlq.retry_task("wf_backoff", callback=callback)
+
+        assert result["success"] is False
+        assert result["skipped"] is True
+        assert result["reason"] == "backoff"
+        callback.assert_not_awaited()
+        task = await dlq.get_task("wf_backoff")
+        assert task is not None
+        assert task.retry_count == 0
+        assert task.status == DeadLetterStatus.PENDING
+
+    @pytest.mark.asyncio
+    async def test_failed_retry_schedules_next_backoff(self):
+        dlq = DeadLetterQueue()
+        await dlq.enqueue(
+            task_id="wf_linear",
+            task={"type": "test"},
+            repos=["/repo"],
+            error="boom",
+            retry_policy=RetryPolicy.LINEAR,
+            max_retries=3,
+        )
+        task = await dlq.get_task("wf_linear")
+        assert task is not None
+        async with dlq._lock:
+            task.next_retry_at = datetime.now(UTC) - timedelta(minutes=1)
+        callback = AsyncMock(side_effect=RuntimeError("still failing"))
+
+        result = await dlq.retry_task("wf_linear", callback=callback)
+
+        assert result["success"] is False
+        assert result["exhausted"] is False
+        task = await dlq.get_task("wf_linear")
+        assert task is not None
+        assert task.retry_count == 1
+        assert task.status == DeadLetterStatus.PENDING
+        assert task.next_retry_at is not None
+        assert task.next_retry_at > datetime.now(UTC)
+
+    @pytest.mark.asyncio
+    async def test_retry_task_skips_policy_never(self):
+        dlq = DeadLetterQueue()
+        await dlq.enqueue(
+            task_id="wf_never",
+            task={"type": "test"},
+            repos=["/repo"],
+            error="boom",
+            retry_policy=RetryPolicy.NEVER,
+        )
+        callback = AsyncMock()
+
+        result = await dlq.retry_task("wf_never", callback=callback)
+
+        assert result["success"] is False
+        assert result["skipped"] is True
+        assert result["reason"] == "policy_never"
+        callback.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_retry_task_skips_not_scheduled(self):
+        dlq = DeadLetterQueue()
+        task = FailedTask(
+            task_id="wf_unscheduled",
+            task={"type": "test"},
+            repos=["/repo"],
+            error="boom",
+            failed_at=datetime.now(UTC),
+            retry_policy=RetryPolicy.IMMEDIATE,
+            next_retry_at=None,
+        )
+        async with dlq._lock:
+            dlq._queue.append(task)
+        callback = AsyncMock()
+
+        result = await dlq.retry_task("wf_unscheduled", callback=callback)
+
+        assert result["success"] is False
+        assert result["skipped"] is True
+        assert result["reason"] == "not_scheduled"
+        callback.assert_not_awaited()
+
+
+class TestMockOpenSearchClientGuard:
+    """Mock OpenSearch clients are treated as unavailable."""
+
+    @pytest.mark.asyncio
+    async def test_unittest_mock_client_is_not_written(self, monkeypatch):
+        monkeypatch.setattr(dlq_module, "OPENSEARCH_AVAILABLE", True)
+        mock_client = AsyncMock()
+        dlq = DeadLetterQueue(opensearch_client=mock_client)
+
+        await dlq.enqueue(
+            task_id="wf_mock",
+            task={"type": "test"},
+            repos=["/repo"],
+            error="boom",
+        )
+
+        mock_client.index.assert_not_awaited()
+        assert [task.task_id for task in await dlq.list_tasks()] == ["wf_mock"]
+
+    @pytest.mark.asyncio
+    async def test_mock_client_rejected_when_fail_closed(self, monkeypatch):
+        monkeypatch.setattr(dlq_module, "OPENSEARCH_AVAILABLE", True)
+        mock_client = AsyncMock()
+        dlq = DeadLetterQueue(
+            opensearch_client=mock_client,
+            fail_on_opensearch_unavailable=True,
+        )
+
+        with pytest.raises(ExternalServiceError):
+            await dlq.enqueue(
+                task_id="wf_mock_closed",
+                task={"type": "test"},
+                repos=["/repo"],
+                error="boom",
+            )
+
+        mock_client.index.assert_not_awaited()
+        assert dlq._queue == []
+
+    @pytest.mark.asyncio
+    async def test_fallback_mock_client_is_not_written(self, monkeypatch):
+        monkeypatch.setattr(dlq_module, "OPENSEARCH_AVAILABLE", True)
+        client = _SpyMockAsyncOpenSearch()
+        dlq = DeadLetterQueue(opensearch_client=client)
+
+        await dlq.enqueue(
+            task_id="wf_fallback_mock",
+            task={"type": "test"},
+            repos=["/repo"],
+            error="boom",
+        )
+
+        assert client.index_calls == 0
+        assert dlq._has_opensearch_client() is False
+
+
+@pytest.mark.asyncio
+async def test_collect_component_checks_reports_dlq_depth(tmp_path, monkeypatch):
+    """The health body carries DLQ pending and exhausted depth."""
+    from mahavishnu.core import dlq_integration
+    from mahavishnu.mcp.bootstrap import collect_component_checks
+
+    state_path = tmp_path / "dlq" / "tasks.json"
+    state_path.parent.mkdir(parents=True)
+    state_path.write_text(
+        json.dumps(
+            {
+                "tasks": [
+                    {"task_id": "wf_pending", "status": "pending"},
+                    {"task_id": "wf_exhausted", "status": "exhausted"},
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(dlq_integration, "DLQ_STATE_PATH", state_path)
+    monkeypatch.setattr("mahavishnu.mcp.eval_feed.get_eval_feed_state", lambda: None)
+    monkeypatch.setattr(
+        "mahavishnu.mcp.signer_feed.get_signer_feed_state", lambda: None
+    )
+    monkeypatch.setattr(
+        "mahavishnu.mcp.hook_bridge_feed.get_hook_bridge_feed_state", lambda: None
+    )
+    monkeypatch.setattr(
+        "mahavishnu.plan_index.health.get_plan_index_feed_state", lambda: None
+    )
+
+    checks = await collect_component_checks(SimpleNamespace())
+
+    dlq_check = checks["dlq"]
+    assert dlq_check["ok"] is True
+    assert dlq_check["pending"] == 1
+    assert dlq_check["exhausted"] == 1
+    assert dlq_check["total"] == 2
+    assert dlq_check["source"]
+
+
+class TestClaimLeaseAndOperatorEscape:
+    """RETRYING claims expire, and operators can requeue exhausted tasks."""
+
+    @staticmethod
+    def _rewrite_state(state_path: Any, **overrides: Any) -> None:
+        payload = json.loads(state_path.read_text(encoding="utf-8"))
+        payload["tasks"][0].update(overrides)
+        state_path.write_text(json.dumps(payload), encoding="utf-8")
+
+    @pytest.mark.asyncio
+    async def test_stale_retrying_claim_is_taken_over_after_lease(
+        self, tmp_path
+    ) -> None:
+        state_path = tmp_path / "tasks.json"
+        dlq = DeadLetterQueue(state_path=state_path)
+        await dlq.enqueue(
+            task_id="wf_stale",
+            task={"type": "test"},
+            repos=["/repo"],
+            error="boom",
+            retry_policy=RetryPolicy.IMMEDIATE,
+        )
+        self._rewrite_state(
+            state_path,
+            status=DeadLetterStatus.RETRYING.value,
+            claimed_at=(datetime.now(UTC) - timedelta(hours=2)).isoformat(),
+            next_retry_at=(datetime.now(UTC) - timedelta(minutes=1)).isoformat(),
+        )
+
+        second = DeadLetterQueue(state_path=state_path)
+        callback = AsyncMock(return_value={"status": "ok"})
+
+        outcome = await second.retry_task("wf_stale", callback=callback)
+
+        assert outcome["success"] is True
+        callback.assert_awaited_once()
+        reader = DeadLetterQueue(state_path=state_path)
+        assert await reader.list_tasks() == []
+
+    @pytest.mark.asyncio
+    async def test_fresh_retrying_claim_is_not_taken_over(self, tmp_path) -> None:
+        state_path = tmp_path / "tasks.json"
+        dlq = DeadLetterQueue(state_path=state_path)
+        await dlq.enqueue(
+            task_id="wf_live",
+            task={"type": "test"},
+            repos=["/repo"],
+            error="boom",
+            retry_policy=RetryPolicy.IMMEDIATE,
+        )
+        self._rewrite_state(
+            state_path,
+            status=DeadLetterStatus.RETRYING.value,
+            claimed_at=datetime.now(UTC).isoformat(),
+            next_retry_at=(datetime.now(UTC) - timedelta(minutes=1)).isoformat(),
+        )
+
+        second = DeadLetterQueue(state_path=state_path)
+        callback = AsyncMock(return_value={"status": "ok"})
+
+        outcome = await second.retry_task("wf_live", callback=callback)
+
+        assert outcome["skipped"] is True
+        assert outcome["reason"] == "in_flight"
+        callback.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_claimless_legacy_retrying_record_is_stale(self, tmp_path) -> None:
+        state_path = tmp_path / "tasks.json"
+        dlq = DeadLetterQueue(state_path=state_path)
+        await dlq.enqueue(
+            task_id="wf_legacy",
+            task={"type": "test"},
+            repos=["/repo"],
+            error="boom",
+            retry_policy=RetryPolicy.IMMEDIATE,
+        )
+        self._rewrite_state(
+            state_path,
+            status=DeadLetterStatus.RETRYING.value,
+            claimed_at=None,
+            next_retry_at=(datetime.now(UTC) - timedelta(minutes=1)).isoformat(),
+        )
+
+        second = DeadLetterQueue(state_path=state_path)
+        callback = AsyncMock(return_value={"status": "ok"})
+
+        outcome = await second.retry_task("wf_legacy", callback=callback)
+
+        assert outcome["success"] is True
+        callback.assert_awaited_once()
+
+    @pytest.mark.asyncio
+    async def test_retry_processor_reclaims_stale_retrying_task(self, tmp_path) -> None:
+        state_path = tmp_path / "tasks.json"
+        dlq = DeadLetterQueue(state_path=state_path)
+        await dlq.enqueue(
+            task_id="wf_processor_stale",
+            task={"type": "test"},
+            repos=["/repo"],
+            error="boom",
+            retry_policy=RetryPolicy.IMMEDIATE,
+        )
+        self._rewrite_state(
+            state_path,
+            status=DeadLetterStatus.RETRYING.value,
+            claimed_at=(datetime.now(UTC) - timedelta(hours=2)).isoformat(),
+            next_retry_at=(datetime.now(UTC) - timedelta(minutes=1)).isoformat(),
+        )
+
+        second = DeadLetterQueue(state_path=state_path)
+        callback = AsyncMock(return_value={"status": "ok"})
+
+        await second._process_ready_tasks(callback)
+
+        callback.assert_awaited_once()
+        reader = DeadLetterQueue(state_path=state_path)
+        assert await reader.list_tasks() == []
+
+    @pytest.mark.asyncio
+    async def test_release_claim_returns_stuck_task_to_pending(self, tmp_path) -> None:
+        state_path = tmp_path / "tasks.json"
+        dlq = DeadLetterQueue(state_path=state_path)
+        await dlq.enqueue(
+            task_id="wf_stuck",
+            task={"type": "test"},
+            repos=["/repo"],
+            error="boom",
+            retry_policy=RetryPolicy.IMMEDIATE,
+        )
+        self._rewrite_state(
+            state_path,
+            status=DeadLetterStatus.RETRYING.value,
+            claimed_at=datetime.now(UTC).isoformat(),
+        )
+        second = DeadLetterQueue(state_path=state_path)
+
+        released = await second.release_claim("wf_stuck")
+
+        assert released["success"] is True
+        assert released["status"] == DeadLetterStatus.PENDING.value
+        reader = DeadLetterQueue(state_path=state_path)
+        task = await reader.get_task("wf_stuck")
+        assert task is not None
+        assert task.status == DeadLetterStatus.PENDING
+        assert task.claimed_at is None
+
+    @pytest.mark.asyncio
+    async def test_requeue_exhausted_task_grants_another_attempt(self) -> None:
+        dlq = DeadLetterQueue()
+        await dlq.enqueue(
+            task_id="wf_poison",
+            task={"type": "test"},
+            repos=["/repo"],
+            error="boom",
+            retry_policy=RetryPolicy.IMMEDIATE,
+            max_retries=1,
+        )
+        first = await dlq.retry_task(
+            "wf_poison", callback=AsyncMock(side_effect=RuntimeError("poison"))
+        )
+        assert first["exhausted"] is True
+        assert dlq._stats["exhausted"] == 1
+
+        requeued = await dlq.requeue_task("wf_poison")
+
+        assert requeued["success"] is True
+        assert requeued["previous_status"] == DeadLetterStatus.EXHAUSTED.value
+        task = await dlq.get_task("wf_poison")
+        assert task is not None
+        assert task.status == DeadLetterStatus.PENDING
+        assert task.retry_count == 0
+        assert task.max_retries >= 1
+        assert task.next_retry_at is not None
+        assert task.next_retry_at <= datetime.now(UTC)
+
+        outcome = await dlq.retry_task(
+            "wf_poison", callback=AsyncMock(return_value={"status": "ok"})
+        )
+        assert outcome["success"] is True
+        assert await dlq.get_task("wf_poison") is None
+
+    @pytest.mark.asyncio
+    async def test_requeue_zero_cap_exhausted_task_raises_cap(self) -> None:
+        dlq = DeadLetterQueue()
+        await dlq.enqueue(
+            task_id="wf_zero",
+            task={"type": "test"},
+            repos=["/repo"],
+            error="boom",
+            retry_policy=RetryPolicy.IMMEDIATE,
+            max_retries=0,
+        )
+        capped = await dlq.retry_task("wf_zero", callback=AsyncMock())
+        assert capped["reason"] == "exhausted"
+
+        requeued = await dlq.requeue_task("wf_zero")
+
+        assert requeued["success"] is True
+        assert requeued["retry_count"] == 0
+        assert requeued["max_retries"] == 1
+        task = await dlq.get_task("wf_zero")
+        assert task is not None
+        assert task.status == DeadLetterStatus.PENDING
+
+    @pytest.mark.asyncio
+    async def test_requeue_live_retrying_claim_requires_force(self, tmp_path) -> None:
+        state_path = tmp_path / "tasks.json"
+        dlq = DeadLetterQueue(state_path=state_path)
+        await dlq.enqueue(
+            task_id="wf_live_requeue",
+            task={"type": "test"},
+            repos=["/repo"],
+            error="boom",
+            retry_policy=RetryPolicy.IMMEDIATE,
+        )
+        self._rewrite_state(
+            state_path,
+            status=DeadLetterStatus.RETRYING.value,
+            claimed_at=datetime.now(UTC).isoformat(),
+        )
+        second = DeadLetterQueue(state_path=state_path)
+
+        refused = await second.requeue_task("wf_live_requeue")
+
+        assert refused["success"] is False
+        assert refused["reason"] == "in_flight"
+
+        forced = await second.requeue_task("wf_live_requeue", force=True)
+
+        assert forced["success"] is True
+        reader = DeadLetterQueue(state_path=state_path)
+        task = await reader.get_task("wf_live_requeue")
+        assert task is not None
+        assert task.status == DeadLetterStatus.PENDING
+        assert task.claimed_at is None
+
+    @pytest.mark.asyncio
+    async def test_requeue_unknown_task_reports_not_found(self) -> None:
+        outcome = await DeadLetterQueue().requeue_task("missing")
+
+        assert outcome["success"] is False
+        assert outcome["reason"] == "not_found"
+
+    @pytest.mark.asyncio
+    async def test_list_tasks_is_not_capped_by_default(self) -> None:
+        dlq = DeadLetterQueue(max_size=1000)
+        async with dlq._lock:
+            for index in range(105):
+                dlq._queue.append(
+                    FailedTask(
+                        task_id=f"wf_{index}",
+                        task={"type": "test"},
+                        repos=["/repo"],
+                        error="boom",
+                        failed_at=datetime.now(UTC),
+                    )
+                )
+
+        assert len(await dlq.list_tasks()) == 105
+        assert len(await dlq.list_tasks(limit=3)) == 3
+
+    @pytest.mark.asyncio
+    async def test_restore_task_counts_attempt_and_applies_backoff(
+        self, tmp_path
+    ) -> None:
+        state_path = tmp_path / "tasks.json"
+        dlq = DeadLetterQueue(state_path=state_path)
+        await dlq.enqueue(
+            task_id="wf_restore",
+            task={"type": "test"},
+            repos=["/repo"],
+            error="boom",
+            retry_policy=RetryPolicy.EXPONENTIAL,
+            max_retries=3,
+        )
+        task = await dlq.get_task("wf_restore")
+        assert task is not None
+        before = datetime.now(UTC)
+
+        await dlq.restore_task(task)
+
+        assert task.status == DeadLetterStatus.PENDING
+        assert task.retry_count == 1
+        assert task.total_attempts == 2
+        assert task.claimed_at is None
+        assert task.next_retry_at is not None
+        assert task.next_retry_at > before + timedelta(minutes=1)
+        reader = DeadLetterQueue(state_path=state_path)
+        persisted = await reader.get_task("wf_restore")
+        assert persisted is not None
+        assert persisted.retry_count == 1
+
+
+class TestEnqueueIdempotencyAndPersistReporting:
+    """Duplicate enqueues are no-ops and failed state writes are reported."""
+
+    @pytest.mark.asyncio
+    async def test_duplicate_enqueue_returns_existing_entry(self, tmp_path) -> None:
+        state_path = tmp_path / "tasks.json"
+        dlq = DeadLetterQueue(state_path=state_path)
+        first = await dlq.enqueue(
+            task_id="wf_dup",
+            task={"type": "test"},
+            repos=["/repo"],
+            error="first failure",
+        )
+
+        second = await dlq.enqueue(
+            task_id="wf_dup",
+            task={"type": "test"},
+            repos=["/repo"],
+            error="second failure",
+        )
+
+        assert second.task_id == first.task_id == "wf_dup"
+        assert second.error == "first failure"
+        assert dlq._stats["enqueued_total"] == 1
+        assert [task.task_id for task in await dlq.list_tasks()] == ["wf_dup"]
+        reader = DeadLetterQueue(state_path=state_path)
+        persisted = await reader.list_tasks()
+        assert [task.task_id for task in persisted] == ["wf_dup"]
+        assert persisted[0].error == "first failure"
+
+    @pytest.mark.asyncio
+    async def test_duplicate_enqueue_across_processes_keeps_one_entry(
+        self, tmp_path
+    ) -> None:
+        state_path = tmp_path / "tasks.json"
+        first = DeadLetterQueue(state_path=state_path)
+        second = DeadLetterQueue(state_path=state_path)
+        await first.enqueue(
+            task_id="wf_shared",
+            task={"type": "test"},
+            repos=["/repo"],
+            error="boom",
+        )
+
+        await second.enqueue(
+            task_id="wf_shared",
+            task={"type": "test"},
+            repos=["/repo"],
+            error="boom again",
+        )
+
+        reader = DeadLetterQueue(state_path=state_path)
+        assert [task.task_id for task in await reader.list_tasks()] == ["wf_shared"]
+
+    @pytest.mark.asyncio
+    async def test_enqueue_reports_failed_state_write(
+        self, tmp_path, monkeypatch, caplog
+    ) -> None:
+        dlq = DeadLetterQueue(state_path=tmp_path / "tasks.json")
+        monkeypatch.setattr(
+            dlq_module, "atomic_write_text", Mock(side_effect=OSError("disk full"))
+        )
+
+        with caplog.at_level("ERROR", logger="mahavishnu.core.dead_letter_queue"):
+            task = await dlq.enqueue(
+                task_id="wf_unpersisted",
+                task={"type": "test"},
+                repos=["/repo"],
+                error="boom",
+            )
+
+        assert task.state_persisted is False
+        assert "state write failed" in caplog.text
+        assert task.to_dict().get("state_persisted") is None
+
+
+@pytest.mark.asyncio
+async def test_metrics_scrape_refreshes_dlq_depth(tmp_path, monkeypatch):
+    """A /metrics scrape publishes current DLQ depth for the alert rule."""
+    from prometheus_client import generate_latest
+
+    from mahavishnu.core import dlq_integration
+    from mahavishnu.mcp import bootstrap
+
+    state_path = tmp_path / "dlq" / "tasks.json"
+    state_path.parent.mkdir(parents=True)
+    state_path.write_text(
+        json.dumps(
+            {
+                "tasks": [
+                    {"task_id": "wf_exhausted", "status": "exhausted"},
+                    {"task_id": "wf_pending", "status": "pending"},
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(dlq_integration, "DLQ_STATE_PATH", state_path)
+
+    routes: dict[str, Any] = {}
+
+    class _RouteServer:
+        def custom_route(self, path: str, methods: list[str]):
+            def decorator(handler: Any) -> Any:
+                routes[path] = handler
+                return handler
+
+            return decorator
+
+    bootstrap.register_health_endpoint(SimpleNamespace(server=_RouteServer()), "test")
+    monkeypatch.setattr(
+        "monitoring.metrics.metrics_endpoint", AsyncMock(return_value="ok")
+    )
+
+    response = await routes["/metrics"]()
+
+    assert response == "ok"
+    exposition = generate_latest().decode()
+    assert 'mahavishnu_dlq_tasks{status="exhausted"} 1.0' in exposition
+    assert 'mahavishnu_dlq_tasks{status="pending"} 1.0' in exposition
+
+
+@pytest.mark.asyncio
+async def test_dlq_depth_check_reports_degraded_on_corrupt_state(tmp_path, monkeypatch):
+    """A corrupt state file is degraded and publishes zero depth."""
+    from mahavishnu.core import dlq_integration
+    from mahavishnu.mcp import bootstrap
+
+    state_path = tmp_path / "dlq" / "tasks.json"
+    state_path.parent.mkdir(parents=True)
+    state_path.write_text("{not json", encoding="utf-8")
+    monkeypatch.setattr(dlq_integration, "DLQ_STATE_PATH", state_path)
+
+    check = await bootstrap._dlq_depth_check()
+
+    assert check["ok"] is False
+    assert check["status"] == "degraded"
+    assert check["total"] == 0

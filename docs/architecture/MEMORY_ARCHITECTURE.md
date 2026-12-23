@@ -76,7 +76,7 @@ ______________________________________________________________________
 
 ## 1. Storage Inventory
 
-Mahavishnu persists state across **eleven logical stores** distributed across
+Mahavishnu persists state across **fifteen logical stores** distributed across
 local XDG-compliant directories, the Oneiric shared-persistence substrate, the
 SQLite/PostgreSQL OTel ingester backend, and the in-process pool/worker
 runtimes. The single anchor point for cross-store joins is
@@ -96,8 +96,10 @@ on it.
 | **Adapter distribution registry** | `${Oneiric.adapters}[adapter:{domain}:{key}:{provider}]` via `store_adapter` | `Adapter` Pydantic persistent object | Oneiric adapter factory path + config + version_history |
 | **Oneiric settings (layered)** | `oneiric://defaults` → `${REPO}/settings/mahavishnu.yaml` → `${REPO}/settings/local.yaml` → env vars `MAHAVISHNU_*` | Pydantic `MahavishnuSettings` (nested BaseModels with `extra="forbid"`) | All tool profiles, pool types, LLM routing, WebSocket ports, terminal adapters |
 | **Async dispatch dead-letter** | `~/.mahavishnu/async-dead-letter/{safewid}.json` (per the `~/.mahavishnu/` legacy layout, separate from the XDG state dir) | JSON `{workflow_id, prompt, caller_kind, error, failed_at}` | Dead-letter for `dispatch_to_pool` async path when the Mahavishnu KV put for terminal state fails |
+| **Workflow state** | `${STATE_DIR}/workflow_state/workflows.json` plus sidecar `workflows.json.lock`; legacy `data/workflow_state/workflows.json` is copied on first load | JSON `workflow_id -> record` | `StateManager` (`core/task_router.py`): locked read-modify-write merge shared by the MCP server and CLI heal, with reload when another process changed the file |
+| **Dead-letter queue state** | `${STATE_DIR}/dlq/tasks.json` plus sidecar `tasks.json.lock`, wired by `create_dlq_integration` | JSON `{"tasks": [FailedTask, ...]}` | `DeadLetterQueue` (`core/dead_letter_queue.py`): durable in-flight claims and locked merge shared by the sweeper, MCP tool and CLI heal |
 | **Bodai subscriber state** | `~/.mahavishnu/bodai-event-queue.json` + `~/.mahavishnu/bodai-subscriber-state.json` | JSON arrays of envelopes + offsets | Local event-queue for offline-tolerant Bodai EventBridge publishing (`mahavishnu/core/events/bodai_subscriber.py`) |
-| **Backup catalog** | `mahavishnu/core/backup_recovery.py` (`BackupManager`); CLI under `mahavishnu/cli/backup_cli.py` | Snapshot of `workflow-results/*`, OTel DB, settings | Cron-driven; retention enforced via `BACKUP_POLICY.md` |
+| **Backup catalog** | `mahavishnu/core/backup_recovery.py` (`BackupManager`); CLI under `mahavishnu/cli/backup_cli.py` | Snapshot of `workflow-results/*`, workflow-state (`workflows/workflows.json` from `${STATE_DIR}/workflow_state/workflows.json`), DLQ state (`dlq/tasks.json` from `${STATE_DIR}/dlq/tasks.json`), OTel DB, settings | Cron-driven; retention enforced via `BACKUP_POLICY.md` |
 | **Worker spawn templates** | In-process `WorkerRegistry` (`mahavishnu/workers/registry.py`); settings layered via `oneiric://workers` | Python `WorkerTemplate` objects (`command_template`, `env`, `runtime_kind`) | Used by `WorkerManager.spawn` and the durable fast-path allowlist (`_DURABLE_WORKER_TYPES`) |
 
 ### Schema map
@@ -336,7 +338,7 @@ needs.
 | `get_observability_metrics` | observability | dashboards | (read — pulls from Prometheus + in-process ring buffers) |
 | `search_logs` / `get_log_statistics` | observability | operators | (read) |
 | `search_workflows` / `get_workflow_statistics` / `get_recovery_metrics` | observability | operators | (read) |
-| `create_backup` / `list_backups` / `restore_backup` / `run_disaster_recovery_check` / `heal_workflows` | backup/recovery | operators | Creates snapshots in `BackupManager`; restore restores `workflow-results/*` + settings |
+| `create_backup` / `list_backups` / `restore_backup` / `run_disaster_recovery_check` / `heal_workflows` | backup/recovery | operators | Creates snapshots in `BackupManager`; restore restores `workflow-results/*`, workflow-state, DLQ state + settings |
 | `get_monitoring_dashboard` (v2) / `get_active_alerts` / `acknowledge_alert` / `trigger_test_alert` / `flush_metrics` | monitoring | operators, tests | Alerts persist in `${STATE_DIR}/audit/`; `flush_metrics` forces the OTel middleware export |
 | `list_adapters` | adapter | agents | (read — delegates to Oneiric `list_adapters`) |
 | `get_health` | health | orchestrators | (read — `EcosystemStatusService.generate_report`) |

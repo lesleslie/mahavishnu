@@ -132,8 +132,18 @@ Each backup is a `.tar.gz` archive named
 
 1. **Configuration files** (copies of `settings/mahavishnu.yaml`,
    `settings/local.yaml`, `settings/ecosystem.yaml`)
-2. **Workflow states** (`workflows/workflows.json`)
-3. **Metadata** (`metadata.json` — id, timestamp, type, resolved config)
+2. **Workflow states** (`workflows/workflows.json` in the archive, exported
+   from the live `${STATE_DIR}/workflow_state/workflows.json`; legacy
+   `data/workflow_state/workflows.json` is migrated on first load)
+3. **Dead-letter queue state** (`dlq/tasks.json` in the archive, copied from
+   the live `${STATE_DIR}/dlq/tasks.json` when present; the sidecar `.lock`
+   is not copied, and a missing state file is logged as a warning and left
+   out of the archive)
+4. **Metadata** (`metadata.json` — id, timestamp, type, resolved config)
+
+A restore copies `dlq/tasks.json` back to `${STATE_DIR}/dlq/tasks.json` and
+warns when the archive has no DLQ state (older backups or a backup taken
+before any task was queued).
 
 A Mahavishnu backup contains **no database dumps**. Session-Buddy and
 Akosha data are backed up by their own owners, not by this archive.

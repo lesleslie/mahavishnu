@@ -155,12 +155,18 @@ command is run from the repository root. Each archive is
 `backup_<YYYYMMDD>_<HHMMSS>_<microseconds>.tar.gz` with a
 `.tar.gz.sha256` sidecar, and contains `config/` (copies of
 `settings/mahavishnu.yaml`, `settings/local.yaml`,
-`settings/ecosystem.yaml`), `workflows/workflows.json` and
-`metadata.json`.
+`settings/ecosystem.yaml`), `workflows/workflows.json` (exported from the
+live `${STATE_DIR}/workflow_state/workflows.json`; legacy
+`data/workflow_state/workflows.json` is migrated on first load),
+`dlq/tasks.json` (copied from `${STATE_DIR}/dlq/tasks.json` when present; a
+missing file is warned about and left out) and `metadata.json`. The dead-letter
+queue `.lock` sidecar is not copied.
 
 **What a restore does and does not do.** `mahavishnu backup restore`
 checks the archive against its recorded checksum, extracts it, and
-replays the workflow states into the workflow state manager. The
+replays the workflow states into the workflow state manager. It copies
+`dlq/tasks.json` back to `${STATE_DIR}/dlq/tasks.json` and warns when the
+archive has no DLQ state (older backups). The
 configuration files are extracted and reported, but not written back
 over the live ones. **A backup does not contain any database**, so a
 restored backup does not recover Session-Buddy or Akosha data — those

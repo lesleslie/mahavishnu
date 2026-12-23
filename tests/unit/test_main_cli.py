@@ -7,6 +7,7 @@ to avoid network calls and filesystem access.
 
 from __future__ import annotations
 
+import asyncio
 from datetime import UTC, datetime
 import json
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -16,6 +17,7 @@ from typer.testing import CliRunner
 
 import mahavishnu._main_cli as cli_module
 from mahavishnu.core.health import HealthStatus
+from mahavishnu.core.resilience import ErrorRecoveryManager
 
 
 @pytest.fixture(autouse=True)
@@ -320,44 +322,275 @@ class TestWorkflowQualityCheck:
 class TestWorkflowHeal:
     """Tests for the 'workflow heal' command."""
 
-    @patch("mahavishnu.core.dead_letter_queue.DeadLetterQueue")
-    def test_heal_empty_dlq(self, mock_dlq_cls):
-        mock_dlq = MagicMock()
-        mock_dlq.list_tasks = AsyncMock(return_value=[])
-        mock_dlq_cls.return_value = mock_dlq
+    @staticmethod
+    def _heal_app(
+        *,
+        failed_workflows: list[dict] | None = None,
+        dlq_tasks: list[dict] | None = None,
+        execute_side_effect: Exception | None = None,
+    ):
+        """Build an app whose real ErrorRecoveryManager heals seeded state."""
+        from mahavishnu.core.dead_letter_queue import (
+            DeadLetterQueue,
+            RetryPolicy,
+        )
 
-        result = runner.invoke(cli_module.app, ["workflow", "heal"])
+        app = _make_mock_app()
+        app.workflow_state_manager = MagicMock()
+        app.workflow_state_manager.list_workflows = AsyncMock(
+            return_value=failed_workflows or []
+        )
+        app.workflow_state_manager.update = AsyncMock()
+        app.observability = None
+        app.opensearch_integration = None
+        app.shutdown = AsyncMock()
+        if execute_side_effect is not None:
+            app.execute_workflow = AsyncMock(side_effect=execute_side_effect)
+        else:
+            app.execute_workflow = AsyncMock(return_value={"status": "ok"})
+        dlq = DeadLetterQueue()
+        app.dlq = dlq
+        for task in dlq_tasks or []:
+            asyncio.run(
+                dlq.enqueue(
+                    task_id=str(task["task_id"]),
+                    task=dict(task.get("task", {"adapter": "prefect"})),
+                    repos=list(task.get("repos", ["/repo"])),
+                    error=str(task.get("error", "boom")),
+                    retry_policy=RetryPolicy.IMMEDIATE,
+                )
+            )
+        app.error_recovery_manager = ErrorRecoveryManager(app)
+        return app
+
+    def test_heal_empty(self):
+        app = self._heal_app()
+        with patch("mahavishnu._main_cli.MahavishnuApp", return_value=app):
+            result = runner.invoke(cli_module.app, ["workflow", "heal"])
         assert result.exit_code == 0
-        assert "no_failed_workflows" in result.output
+        assert '"found": 0' in result.output
+        assert '"healed": 0' in result.output
+        app.shutdown.assert_awaited_once()
 
-    @patch("mahavishnu.core.dead_letter_queue.DeadLetterQueue")
-    def test_heal_with_failed_workflows(self, mock_dlq_cls):
-        mock_task = MagicMock()
-        mock_task.task_id = "task_1"
-
-        mock_dlq = MagicMock()
-        mock_dlq.list_tasks = AsyncMock(return_value=[mock_task])
-        mock_dlq.retry_task = AsyncMock(return_value={"status": "retried"})
-        mock_dlq_cls.return_value = mock_dlq
-
-        result = runner.invoke(cli_module.app, ["workflow", "heal"])
+    def test_heal_with_pending_dlq_task(self):
+        app = self._heal_app(dlq_tasks=[{"task_id": "task_1"}])
+        with patch("mahavishnu._main_cli.MahavishnuApp", return_value=app):
+            result = runner.invoke(cli_module.app, ["workflow", "heal"])
         assert result.exit_code == 0
-        assert "completed" in result.output
-        assert "healed" in result.output
+        assert '"found": 1' in result.output
+        assert '"healed": 1' in result.output
+        assert "Tasks found: task_1" in result.output
+        assert "Tasks healed: task_1" in result.output
+        app.execute_workflow.assert_awaited_once()
+        app.shutdown.assert_awaited_once()
 
-    @patch("mahavishnu.core.dead_letter_queue.DeadLetterQueue")
-    def test_heal_with_errors(self, mock_dlq_cls):
-        mock_task = MagicMock()
-        mock_task.task_id = "task_1"
-
-        mock_dlq = MagicMock()
-        mock_dlq.list_tasks = AsyncMock(return_value=[mock_task])
-        mock_dlq.retry_task = AsyncMock(side_effect=Exception("retry failed"))
-        mock_dlq_cls.return_value = mock_dlq
-
-        result = runner.invoke(cli_module.app, ["workflow", "heal"])
+    def test_heal_with_failed_workflow(self):
+        app = self._heal_app(
+            failed_workflows=[
+                {
+                    "id": "wf1",
+                    "task": {"adapter": "prefect", "id": "t1"},
+                    "repos": ["/repo1"],
+                    "errors": [],
+                }
+            ]
+        )
+        with (
+            patch("mahavishnu._main_cli.MahavishnuApp", return_value=app),
+            patch.object(
+                ErrorRecoveryManager,
+                "execute_with_resilience",
+                new=AsyncMock(return_value={"success": True}),
+            ),
+        ):
+            result = runner.invoke(cli_module.app, ["workflow", "heal"])
         assert result.exit_code == 0
+        assert '"found": 1' in result.output
+        assert '"healed": 1' in result.output
+        app.shutdown.assert_awaited_once()
+
+    def test_heal_with_dlq_retry_failure(self):
+        app = self._heal_app(
+            dlq_tasks=[{"task_id": "task_1"}],
+            execute_side_effect=RuntimeError("retry failed"),
+        )
+        with patch("mahavishnu._main_cli.MahavishnuApp", return_value=app):
+            result = runner.invoke(cli_module.app, ["workflow", "heal"])
+        assert result.exit_code == 0
+        assert '"healed": 0' in result.output
         assert "retry failed" in result.output
+        app.shutdown.assert_awaited_once()
+
+    def test_heal_tears_down_app_on_error(self):
+        app = self._heal_app()
+        app.error_recovery_manager.monitor_and_heal_workflows = AsyncMock(
+            side_effect=RuntimeError("heal boom")
+        )
+        with patch("mahavishnu._main_cli.MahavishnuApp", return_value=app):
+            result = runner.invoke(cli_module.app, ["workflow", "heal"])
+        assert result.exit_code != 0
+        app.shutdown.assert_awaited_once()
+
+    def test_heal_reports_truncation_and_names_tasks(self):
+        failed = [
+            {
+                "id": "wf1",
+                "task": {"adapter": "prefect", "id": "t1"},
+                "repos": ["/repo1"],
+                "errors": [],
+            },
+            {
+                "id": "wf2",
+                "task": {"adapter": "prefect", "id": "t2"},
+                "repos": ["/repo2"],
+                "errors": [],
+            },
+        ]
+        app = self._heal_app(failed_workflows=failed)
+        with (
+            patch("mahavishnu._main_cli.MahavishnuApp", return_value=app),
+            patch.object(
+                ErrorRecoveryManager,
+                "execute_with_resilience",
+                new=AsyncMock(return_value={"success": True}),
+            ),
+        ):
+            result = runner.invoke(
+                cli_module.app, ["workflow", "heal", "--max-workflows", "1"]
+            )
+        assert result.exit_code == 0
+        assert '"truncated": true' in result.output
+        assert '"remaining": 1' in result.output
+        assert "Tasks found: wf1, wf2" in result.output
+        assert "Tasks healed: wf1" in result.output
+        assert "Truncated: 1 eligible tasks remain" in result.output
+
+    def test_heal_stdout_is_pure_json_and_summary_is_on_stderr(self):
+        app = self._heal_app(dlq_tasks=[{"task_id": "task_1"}])
+        with patch("mahavishnu._main_cli.MahavishnuApp", return_value=app):
+            result = runner.invoke(cli_module.app, ["workflow", "heal"])
+        assert result.exit_code == 0
+        payload = json.loads(result.stdout)
+        assert payload["found"] == 1
+        assert payload["healed"] == 1
+        assert "Tasks found: task_1" in result.stderr
+        assert "Tasks found: task_1" not in result.stdout
+
+    def test_heal_passes_caps_to_manager(self):
+        app = self._heal_app()
+        app.error_recovery_manager.monitor_and_heal_workflows = AsyncMock(
+            return_value={"found": 0, "healed": 0}
+        )
+        with patch("mahavishnu._main_cli.MahavishnuApp", return_value=app):
+            result = runner.invoke(
+                cli_module.app,
+                [
+                    "workflow",
+                    "heal",
+                    "--max-workflows",
+                    "3",
+                    "--max-dlq-tasks",
+                    "4",
+                    "--max-seconds",
+                    "1.5",
+                ],
+            )
+        assert result.exit_code == 0
+        app.error_recovery_manager.monitor_and_heal_workflows.assert_awaited_once_with(
+            max_workflows=3,
+            max_dlq_tasks=4,
+            max_seconds=1.5,
+        )
+
+    def test_heal_defaults_to_no_time_limit(self):
+        app = self._heal_app()
+        app.error_recovery_manager.monitor_and_heal_workflows = AsyncMock(
+            return_value={"found": 0, "healed": 0}
+        )
+        with patch("mahavishnu._main_cli.MahavishnuApp", return_value=app):
+            result = runner.invoke(cli_module.app, ["workflow", "heal"])
+        assert result.exit_code == 0
+        call_kwargs = (
+            app.error_recovery_manager.monitor_and_heal_workflows.await_args.kwargs
+        )
+        assert call_kwargs["max_seconds"] is None
+
+    def test_heal_summary_reports_deferred_workflows(self):
+        app = self._heal_app(
+            failed_workflows=[
+                {
+                    "id": "wf_shared",
+                    "task": {"adapter": "prefect", "id": "t1"},
+                    "repos": ["/repo1"],
+                    "errors": [],
+                }
+            ],
+            dlq_tasks=[{"task_id": "wf_shared"}],
+        )
+        with patch("mahavishnu._main_cli.MahavishnuApp", return_value=app):
+            result = runner.invoke(cli_module.app, ["workflow", "heal"])
+        assert result.exit_code == 0
+        assert "Deferred to DLQ: 1 failed workflow(s)" in result.output
+
+    def test_heal_summary_reports_exhausted_requeue_hint(self):
+        from mahavishnu.core.dead_letter_queue import RetryPolicy
+
+        app = self._heal_app()
+        asyncio.run(
+            app.dlq.enqueue(
+                task_id="task_exhausted",
+                task={"adapter": "prefect"},
+                repos=["/repo"],
+                error="boom",
+                retry_policy=RetryPolicy.IMMEDIATE,
+                max_retries=0,
+            )
+        )
+        with patch("mahavishnu._main_cli.MahavishnuApp", return_value=app):
+            result = runner.invoke(cli_module.app, ["workflow", "heal"])
+        assert result.exit_code == 0
+        assert "DLQ tasks skipped: exhausted=1" in result.output
+        assert "mahavishnu workflow dlq-requeue <task-id>" in result.output
+
+    def test_dlq_requeue_exhausted_task(self):
+        from mahavishnu.core.dead_letter_queue import DeadLetterStatus, RetryPolicy
+
+        app = self._heal_app()
+        asyncio.run(
+            app.dlq.enqueue(
+                task_id="task_1",
+                task={"adapter": "prefect"},
+                repos=["/repo"],
+                error="boom",
+                retry_policy=RetryPolicy.IMMEDIATE,
+                max_retries=0,
+            )
+        )
+        asyncio.run(app.dlq.retry_task("task_1", callback=AsyncMock()))
+        with patch("mahavishnu._main_cli.MahavishnuApp", return_value=app):
+            result = runner.invoke(
+                cli_module.app, ["workflow", "dlq-requeue", "task_1"]
+            )
+        assert result.exit_code == 0
+        payload = json.loads(result.stdout)
+        assert payload["success"] is True
+        assert payload["previous_status"] == DeadLetterStatus.EXHAUSTED.value
+        task = asyncio.run(app.dlq.get_task("task_1"))
+        assert task is not None
+        assert task.status == DeadLetterStatus.PENDING
+        app.shutdown.assert_awaited_once()
+
+    def test_dlq_requeue_unknown_task_exits_nonzero(self):
+        app = self._heal_app()
+        with patch("mahavishnu._main_cli.MahavishnuApp", return_value=app):
+            result = runner.invoke(
+                cli_module.app, ["workflow", "dlq-requeue", "missing"]
+            )
+        assert result.exit_code == 1
+        payload = json.loads(result.stdout)
+        assert payload["success"] is False
+        assert payload["reason"] == "not_found"
+        app.shutdown.assert_awaited_once()
 
 
 class TestWorkflowFix:

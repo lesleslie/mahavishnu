@@ -712,6 +712,19 @@ def initialize_runtime_services(app: Any) -> None:
     app._resilience_monitoring_task = None
     app.monitoring_service = MonitoringService(app)
 
+    app.dlq = None
+    app.dlq_integration = None
+    if getattr(app.config, "dlq", None) is not None:
+        try:
+            from .dlq_integration import create_dlq_integration
+
+            app.dlq_integration = create_dlq_integration(app)
+        except AttributeError, ImportError, TypeError, ValueError:
+            logger.exception(
+                "Failed to initialize DLQ integration; healing will skip "
+                "dead-letter tasks"
+            )
+
     app.routing_metrics_server = _init_routing_metrics(app)
 
     _init_backup_recovery(app)

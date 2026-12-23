@@ -465,6 +465,7 @@ async def test_component_checks_name_their_producers(
         "hook_bridge",
         "plan_index",
         "task_orphan_sweeper",
+        "dlq",
     }
     for name, check in checks.items():
         assert isinstance(check.get("source"), str) and check["source"], (

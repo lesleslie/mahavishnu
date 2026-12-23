@@ -43,6 +43,28 @@ from .workflow.outcome_writer import (
 
 logger = logging.getLogger(__name__)
 
+
+async def _record_failed_workflow_in_dlq(
+    app: Any,
+    workflow_id: str,
+    task: dict[str, Any],
+    repos: list[str],
+    error: Exception,
+    adapter_name: str,
+) -> None:
+    """Best-effort DLQ enqueue for a failed workflow execution."""
+    from .dlq_integration import enqueue_workflow_failure
+
+    await enqueue_workflow_failure(
+        app,
+        workflow_id=workflow_id,
+        task=task,
+        repos=repos,
+        error=error,
+        adapter_name=adapter_name,
+    )
+
+
 #: Failures the workflow's services and observer hooks can raise: the core
 #: error hierarchy, MCP client errors (``MCPServerError`` subclasses and the
 #: transport's ``MCPError``), HTTP/socket failures, malformed task/outcome/
@@ -299,6 +321,7 @@ async def process_single_repo(
     total_repos: int,
     semaphore: Semaphore,
     progress_callback=None,
+    persist_results: bool = True,
 ) -> Any:
     async with semaphore:
         start_repo_time = time.time()
@@ -323,15 +346,19 @@ async def process_single_repo(
                 [repo_path],
             )
 
-            await app.workflow_state_manager.add_result(workflow_id, result)
+            manager = app.workflow_state_manager
+            await manager.add_result(workflow_id, result, persist=False)
 
             repo_processing_time = time.time() - start_repo_time
-            completed_repos = await app.workflow_state_manager.get_completed_count(
-                workflow_id
+            completed_repos = await manager.get_completed_count(workflow_id)
+            await manager.update_progress(
+                workflow_id,
+                completed_repos + 1,
+                total_repos,
+                persist=False,
             )
-            await app.workflow_state_manager.update_progress(
-                workflow_id, completed_repos + 1, total_repos
-            )
+            if persist_results:
+                await manager.persist_state()
 
             if app.observability:
                 app.observability.record_repo_processing_time(
@@ -423,11 +450,16 @@ async def execute_parallel_workflow(
             total_repos=total_repos,
             semaphore=semaphore,
             progress_callback=progress_callback,
+            persist_results=False,
         )
         for repo_path in validated_repos
     ]
 
-    results = await asyncio.gather(*tasks, return_exceptions=True)
+    try:
+        results = await asyncio.gather(*tasks, return_exceptions=True)
+    finally:
+        # One state write commits the whole wave of per-repo results.
+        await app.workflow_state_manager.persist_state()
     execution_time = time.time() - start_time
 
     if app.observability:
@@ -491,6 +523,19 @@ async def finalize_workflow_execution(
         execution_time_seconds=execution_time,
         completed_at=datetime.now(UTC).isoformat(),
     )
+
+    if final_status == "failed":
+        failure_details = "; ".join(
+            str(item.get("error", "workflow failed")) for item in errors
+        )
+        await _record_failed_workflow_in_dlq(
+            app,
+            workflow_id,
+            task,
+            validated_repos,
+            RuntimeError(failure_details or "Workflow failed"),
+            adapter_name,
+        )
 
     await app.opensearch_integration.log_workflow_completion(
         workflow_id=workflow_id,
@@ -645,6 +690,15 @@ async def handle_workflow_execution_error(
             "error": str(error),
             "error_type": type(error).__name__,
         },
+    )
+
+    await _record_failed_workflow_in_dlq(
+        app,
+        workflow_id,
+        task,
+        validated_repos,
+        error,
+        adapter_name,
     )
 
     raise AdapterError(

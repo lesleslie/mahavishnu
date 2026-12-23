@@ -681,6 +681,9 @@ async def test_open_search_integration_wrapper_methods(
         async def health_check(self):
             return {"status": "healthy"}
 
+        async def close(self):
+            self.calls.append(("close", (), {}))
+
     monkeypatch.setattr(osi, "OpenSearchLogAnalytics", _Analytics)
     integration = osi.OpenSearchIntegration(_config())
 
@@ -701,6 +704,7 @@ async def test_open_search_integration_wrapper_methods(
     wf_stats = await integration.get_workflow_stats()
     log_stats = await integration.get_log_stats()
     health = await integration.health_check()
+    await integration.close()
 
     assert logs[0]["k"] == "logs"
     assert wfs[0]["k"] == "wfs"
@@ -711,3 +715,4 @@ async def test_open_search_integration_wrapper_methods(
         name == "log_workflow_event" for name, _, _ in integration.analytics.calls
     )
     assert any(name == "log_event" for name, _, _ in integration.analytics.calls)
+    assert any(name == "close" for name, _, _ in integration.analytics.calls)

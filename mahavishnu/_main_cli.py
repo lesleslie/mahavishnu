@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import inspect
 import json
 import logging
 from pathlib import Path
@@ -88,6 +89,10 @@ from .core.async_patterns import run_sync
 from .core.errors import MahavishnuError
 from .core.health import HealthResponse, HealthStatus, ReadyResponse
 from .core.metrics_schema import TaskType
+from .core.resilience import (
+    DEFAULT_HEAL_MAX_DLQ_TASKS,
+    DEFAULT_HEAL_MAX_WORKFLOWS,
+)
 from .core.subscription_auth import MultiAuthHandler
 from .core.task_envelope import TaskControlParams, TaskEnvelope, TaskParams
 
@@ -212,10 +217,70 @@ def workflow_quality_check(
 
 
 @workflows_app.command("heal")
-def workflow_heal():
-    """Auto-recover failed workflows from the dead letter queue."""
-    result = run_sync(_async_heal_workflows())
+def workflow_heal(
+    max_workflows: int = typer.Option(
+        DEFAULT_HEAL_MAX_WORKFLOWS,
+        "--max-workflows",
+        min=0,
+        help="Maximum eligible failed workflows to heal in this pass",
+    ),
+    max_dlq_tasks: int = typer.Option(
+        DEFAULT_HEAL_MAX_DLQ_TASKS,
+        "--max-dlq-tasks",
+        min=0,
+        help="Maximum eligible pending dead-letter tasks to retry",
+    ),
+    max_seconds: float | None = typer.Option(
+        None,
+        "--max-seconds",
+        min=0.0,
+        help=(
+            "Wall-clock budget in seconds for this heal pass "
+            "(default: no limit; a single adapter run usually takes minutes)"
+        ),
+    ),
+):
+    """Heal failed workflows and drain pending dead-letter queue tasks.
+
+    Prints the human-readable summary to stderr and the structured result
+    as JSON to stdout, so callers can parse stdout like sibling commands.
+    """
+    result = run_sync(
+        _async_heal_workflows(
+            max_workflows=max_workflows,
+            max_dlq_tasks=max_dlq_tasks,
+            max_seconds=max_seconds,
+        )
+    )
     typer.echo(json.dumps(result, indent=2, default=str))
+
+
+@workflows_app.command("dlq-requeue")
+def workflow_dlq_requeue(
+    task_id: str = typer.Argument(..., help="Dead-letter task ID to requeue"),
+    reset_retries: bool = typer.Option(
+        True,
+        "--reset-retries/--keep-retries",
+        help="Reset the retry counter so the task gets another attempt",
+    ),
+    force: bool = typer.Option(
+        False,
+        "--force",
+        help="Release a live RETRYING claim held by another healer",
+    ),
+):
+    """Requeue an exhausted or stuck dead-letter task for another heal attempt.
+
+    Operator escape hatch for an EXHAUSTED DLQ task (or a RETRYING claim
+    whose healer died). Prints the structured result as JSON on stdout and
+    exits non-zero when the task cannot be requeued.
+    """
+    result = run_sync(
+        _async_requeue_dlq_task(task_id, reset_retries=reset_retries, force=force)
+    )
+    typer.echo(json.dumps(result, indent=2, default=str))
+    if not result.get("success"):
+        raise typer.Exit(code=1)
 
 
 @workflows_app.command("fix")
@@ -401,39 +466,120 @@ async def _async_trigger_workflow(
     return result
 
 
-async def _async_heal_workflows() -> dict:
-    """Trigger workflow healing from the dead letter queue."""
-    from .core.dead_letter_queue import DeadLetterQueue
-    from .core.status import DeadLetterStatus
+# Implements: REQ-HEAL-001, REQ-HEAL-002
+def _format_heal_summary(result: dict[str, Any]) -> str:
+    """Format the heal summary, naming the found and healed tasks."""
+    workflows = result.get("workflows") or {}
+    dlq_tasks = result.get("dlq_tasks") or {}
+    found_ids = [
+        *workflows.get("found_ids", []),
+        *dlq_tasks.get("found_ids", []),
+    ]
+    healed_ids = [
+        *workflows.get("healed_ids", []),
+        *dlq_tasks.get("healed_ids", []),
+    ]
+    lines = [f"Found {result.get('found', 0)} tasks; healed {result.get('healed', 0)}"]
+    if found_ids:
+        lines.append(f"Tasks found: {', '.join(str(task_id) for task_id in found_ids)}")
+    if healed_ids:
+        lines.append(
+            f"Tasks healed: {', '.join(str(task_id) for task_id in healed_ids)}"
+        )
+    deferred = workflows.get("deferred_to_dlq") or 0
+    if deferred:
+        lines.append(f"Deferred to DLQ: {deferred} failed workflow(s)")
+    skipped = dlq_tasks.get("skipped") or {}
+    if skipped:
+        skipped_text = ", ".join(
+            f"{key}={value}" for key, value in sorted(skipped.items())
+        )
+        lines.append(f"DLQ tasks skipped: {skipped_text}")
+        if skipped.get("exhausted"):
+            lines.append(
+                "Exhausted DLQ tasks need an operator requeue: "
+                "mahavishnu workflow dlq-requeue <task-id>"
+            )
+    if result.get("truncated"):
+        lines.append(
+            f"Truncated: {result.get('remaining', 0)} eligible tasks remain; "
+            "raise --max-workflows, --max-dlq-tasks or --max-seconds to heal more"
+        )
+    return "\n".join(lines)
 
-    # Heal path only ever calls list_tasks; the fail-closed flag is inert here
-    # because this DLQ instance never enqueues. Use a fresh local queue.
-    dlq = DeadLetterQueue()
 
-    failed_tasks = await dlq.list_tasks(status=DeadLetterStatus.PENDING)
-    if not failed_tasks:
-        return {"status": "no_failed_workflows", "message": "DLQ is empty"}
-
-    typer.echo(f"Found {len(failed_tasks)} failed workflows in DLQ")
-
-    healed = 0
-    errors = []
-    for task in failed_tasks:
+# Implements: REQ-HEAL-001, REQ-HEAL-002
+async def _teardown_app(maha_app: Any) -> None:
+    """Best-effort teardown for a CLI-constructed app."""
+    shutdown = getattr(maha_app, "shutdown", None)
+    if callable(shutdown):
         try:
-            result = await dlq.retry_task(task.task_id)
-            if result.get("status") == "retried":
-                healed += 1
-        except (
-            Exception  # noqa: BLE001
-        ) as e:  # CLI entry point — broad catch is the documented contract
-            errors.append({"workflow_id": task.task_id, "error": str(e)})
+            outcome = shutdown()
+            if inspect.isawaitable(outcome):
+                await outcome
+        except AttributeError, OSError, RuntimeError, TypeError, ValueError:
+            logger.exception("Failed to tear down MahavishnuApp after CLI command")
 
-    return {
-        "status": "completed",
-        "total_failed": len(failed_tasks),
-        "healed": healed,
-        "errors": errors,
-    }
+
+# Implements: REQ-HEAL-001, REQ-HEAL-002
+async def _async_heal_workflows(
+    *,
+    max_workflows: int = DEFAULT_HEAL_MAX_WORKFLOWS,
+    max_dlq_tasks: int = DEFAULT_HEAL_MAX_DLQ_TASKS,
+    max_seconds: float | None = None,
+) -> dict[str, Any]:
+    """Trigger healing of failed workflows and pending dead-letter tasks.
+
+    Mechanism: persisted read path. The CLI runs in a separate process from
+    the MCP server, so it cannot read the server's in-memory ``app.dlq``.
+    Instead it builds a ``MahavishnuApp`` whose ``workflow_state_manager``
+    and ``dlq`` both read on-disk state under the state dir
+    (``workflow_state/workflows.json`` and ``dlq/tasks.json``), then calls the
+    same ``ErrorRecoveryManager.monitor_and_heal_workflows()`` implementation
+    the MCP tool and sweeper use. This was chosen over calling the MCP tool
+    because it works without a running server. The returned dict reports the
+    found and healed counts; the pass is bounded by ``max_workflows``,
+    ``max_dlq_tasks`` and the optional ``max_seconds`` start deadline
+    (``None``, the CLI default, means no deadline; a deadline stops starting
+    new heals but lets an in-flight attempt finish) and flags leftover work
+    with ``truncated`` and ``remaining``. The human summary goes to stderr;
+    the command prints the structured result as JSON on stdout.
+    """
+    maha_app = MahavishnuApp()
+    try:
+        result = await maha_app.error_recovery_manager.monitor_and_heal_workflows(
+            max_workflows=max_workflows,
+            max_dlq_tasks=max_dlq_tasks,
+            max_seconds=max_seconds,
+        )
+        typer.echo(_format_heal_summary(result), err=True)
+        return result
+    finally:
+        await _teardown_app(maha_app)
+
+
+# Implements: REQ-HEAL-001, REQ-HEAL-002
+async def _async_requeue_dlq_task(
+    task_id: str, *, reset_retries: bool = True, force: bool = False
+) -> dict[str, Any]:
+    """Requeue one dead-letter task through the persisted DLQ state path."""
+    maha_app = MahavishnuApp()
+    try:
+        dlq = getattr(maha_app, "dlq", None)
+        requeue = getattr(dlq, "requeue_task", None)
+        if not callable(requeue):
+            return {
+                "success": False,
+                "task_id": task_id,
+                "reason": "dlq_unavailable",
+                "message": "Dead letter queue is not configured",
+            }
+        outcome = requeue(task_id, reset_retries=reset_retries, force=force)
+        if inspect.isawaitable(outcome):
+            return await outcome
+        return outcome
+    finally:
+        await _teardown_app(maha_app)
 
 
 async def _async_fix_orchestrate(

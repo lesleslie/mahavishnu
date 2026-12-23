@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+import asyncio
+from datetime import UTC, datetime, timedelta
 import importlib
+import json
 import sys
 import types
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 
@@ -15,6 +19,7 @@ from mahavishnu.core.adapters.base import (
     OrchestratorAdapter,
 )
 from mahavishnu.core.errors import ConfigurationError
+from mahavishnu.core.paths import get_state_path
 from mahavishnu.core.status import WorkflowStatus
 import mahavishnu.core.task_router as tr
 
@@ -65,7 +70,7 @@ class _NoHealthAdapter(_AvailableAdapter):
 
 
 @pytest.mark.asyncio
-async def test_adapter_manager_and_state_manager_basics() -> None:
+async def test_adapter_manager_and_state_manager_basics(tmp_path) -> None:
     manager = tr.AdapterManager()
     adapter = _AvailableAdapter(AdapterType.PREFECT)
     await manager.register_adapter(AdapterType.PREFECT, adapter)
@@ -82,7 +87,7 @@ async def test_adapter_manager_and_state_manager_basics() -> None:
     assert stats["total_attempts"] == 2
     assert stats["success_rate"] == 0.5
 
-    state_mgr = tr.StateManager()
+    state_mgr = tr.StateManager(state_dir=tmp_path / "workflow_state")
     created = await state_mgr.create("w1", {"task_type": "workflow"}, ["repo-a"])
     assert created["workflow_id"] == "w1"
     assert created["status"] == WorkflowStatus.PENDING.value
@@ -110,6 +115,127 @@ async def test_adapter_manager_and_state_manager_basics() -> None:
     assert await state_mgr.get_workflow_state("missing") is None
     await state_mgr.delete("w1")
     assert await state_mgr.get("w1") is None
+
+
+def test_state_manager_default_state_dir_is_absolute_state_path(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    expected = get_state_path("workflow_state")
+    monkeypatch.setattr(tr.StateManager, "_load", lambda self: None)
+
+    assert expected.is_absolute()
+    assert expected == tr.StateManager._DEFAULT_STATE_DIR
+    assert tr.StateManager()._state_dir == expected
+
+
+def test_state_manager_migrates_legacy_cwd_state(
+    tmp_path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    legacy_dir = tmp_path / "data" / "workflow_state"
+    legacy_dir.mkdir(parents=True)
+    (legacy_dir / "workflows.json").write_text(
+        json.dumps({"legacy-wf": {"status": "failed", "task": {"id": "t1"}}}),
+        encoding="utf-8",
+    )
+    new_dir = tmp_path / "state" / "workflow_state"
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(tr.StateManager, "_DEFAULT_STATE_DIR", new_dir)
+
+    manager = tr.StateManager()
+
+    record = manager._workflows.get("legacy-wf")
+    assert record is not None
+    assert record["status"] == "failed"
+    assert (new_dir / "workflows.json").is_file()
+    migrated = tr.StateManager()
+    assert migrated._workflows["legacy-wf"]["status"] == "failed"
+
+
+@pytest.mark.asyncio
+async def test_state_manager_concurrent_writers_keep_all_records(tmp_path) -> None:
+    state_dir = tmp_path / "workflow_state"
+    first = tr.StateManager(state_dir=state_dir)
+    second = tr.StateManager(state_dir=state_dir)
+
+    await asyncio.gather(
+        first.create("wf_first", {"task_type": "workflow"}, ["repo-a"]),
+        second.create("wf_second", {"task_type": "workflow"}, ["repo-b"]),
+    )
+
+    reader = tr.StateManager(state_dir=state_dir)
+    ids = {record["id"] for record in await reader.list_workflows()}
+    assert ids == {"wf_first", "wf_second"}
+
+
+@pytest.mark.asyncio
+async def test_state_manager_reloads_and_merges_external_updates(tmp_path) -> None:
+    state_dir = tmp_path / "workflow_state"
+    server = tr.StateManager(state_dir=state_dir)
+    cli = tr.StateManager(state_dir=state_dir)
+
+    await server.create("wf_a", {"adapter": "prefect"}, ["repo-a"])
+    assert [record["id"] for record in await cli.list_workflows()] == ["wf_a"]
+
+    await cli.update(
+        "wf_a",
+        status=WorkflowStatus.COMPLETED,
+        healed_from_failure=True,
+    )
+
+    # The server reloads the CLI's completed status instead of re-healing it.
+    loaded = await server.get("wf_a")
+    assert loaded is not None
+    assert loaded["status"] == WorkflowStatus.COMPLETED.value
+
+    await server.create("wf_b", {"adapter": "agno"}, ["repo-b"])
+    reader = tr.StateManager(state_dir=state_dir)
+    records = {record["id"]: record for record in await reader.list_workflows()}
+    assert set(records) == {"wf_a", "wf_b"}
+    assert records["wf_a"]["status"] == WorkflowStatus.COMPLETED.value
+
+
+@pytest.mark.asyncio
+async def test_state_manager_stale_update_keeps_concurrent_record(tmp_path) -> None:
+    state_dir = tmp_path / "workflow_state"
+    stale = tr.StateManager(state_dir=state_dir)
+    fresh = tr.StateManager(state_dir=state_dir)
+
+    await stale.create("wf_stale", {"id": "t1"}, ["repo-a"])
+    await fresh.create("wf_fresh", {"id": "t2"}, ["repo-b"])
+    await stale.update("wf_stale", status=WorkflowStatus.FAILED)
+
+    reader = tr.StateManager(state_dir=state_dir)
+    ids = {record["id"] for record in await reader.list_workflows()}
+    assert ids == {"wf_stale", "wf_fresh"}
+
+
+@pytest.mark.asyncio
+async def test_state_manager_persist_then_list_sees_external_record(tmp_path) -> None:
+    state_dir = tmp_path / "workflow_state"
+    stale = tr.StateManager(state_dir=state_dir)
+    writer = tr.StateManager(state_dir=state_dir)
+    await writer.create("wf_other", {"adapter": "prefect"}, ["repo-b"])
+
+    await stale._persist_state()
+
+    assert [record["id"] for record in await stale.list_workflows()] == ["wf_other"]
+
+
+@pytest.mark.asyncio
+async def test_state_manager_claim_for_heal_blocks_second_healer(tmp_path) -> None:
+    state_dir = tmp_path / "workflow_state"
+    first = tr.StateManager(state_dir=state_dir)
+    second = tr.StateManager(state_dir=state_dir)
+    await first.create("wf_claim", {"adapter": "prefect"}, ["repo-a"])
+    assert await first.claim_for_heal("wf_claim") is None
+
+    await first.update("wf_claim", status=WorkflowStatus.FAILED)
+    token = await first.claim_for_heal("wf_claim")
+    assert token is not None
+    assert await second.claim_for_heal("wf_claim") is None
+
+    assert await first.release_heal_claim("wf_claim", token) is True
+    assert await second.claim_for_heal("wf_claim") is not None
 
 
 @pytest.mark.asyncio
@@ -445,7 +571,10 @@ async def test_state_manager_persistence_and_router_default_branches(
     record = state_mgr._ensure_record("wf-1")
     assert record["workflow_id"] == "wf-1"
 
-    await state_mgr.update("missing", status=WorkflowStatus.COMPLETED.value)
+    assert (
+        await state_mgr.update("missing", status=WorkflowStatus.COMPLETED.value)
+        is False
+    )
 
     created = await state_mgr.create("wf-1", {"task_type": "workflow"}, ["repo-a"])
     assert created["repos"] == ["repo-a"]
@@ -688,3 +817,126 @@ async def test_execute_with_fallback_unexpected_error_propagates(
             preference_order=[AdapterType.PREFECT],
             max_retries=1,
         )
+
+
+@pytest.mark.asyncio
+async def test_state_manager_stale_heal_claim_is_taken_over(tmp_path) -> None:
+    state_dir = tmp_path / "workflow_state"
+    first = tr.StateManager(state_dir=state_dir)
+    second = tr.StateManager(state_dir=state_dir)
+    await first.create("wf_stale_claim", {"adapter": "prefect"}, ["repo-a"])
+    await first.update("wf_stale_claim", status=WorkflowStatus.FAILED)
+    state_path = state_dir / "workflows.json"
+    payload = json.loads(state_path.read_text(encoding="utf-8"))
+    payload["wf_stale_claim"]["heal_claimed_at"] = "2000-01-01T00:00:00+00:00"
+    state_path.write_text(json.dumps(payload), encoding="utf-8")
+
+    assert await second.claim_for_heal("wf_stale_claim") is not None
+
+
+@pytest.mark.asyncio
+async def test_state_manager_future_heal_claim_blocks_clock_behind_healer(
+    tmp_path,
+) -> None:
+    state_dir = tmp_path / "workflow_state"
+    first = tr.StateManager(state_dir=state_dir)
+    second = tr.StateManager(state_dir=state_dir)
+    await first.create("wf_future_claim", {"adapter": "prefect"}, ["repo-a"])
+    await first.update("wf_future_claim", status=WorkflowStatus.FAILED)
+    state_path = state_dir / "workflows.json"
+    payload = json.loads(state_path.read_text(encoding="utf-8"))
+    future = datetime.now(UTC) + timedelta(hours=1)
+    payload["wf_future_claim"]["heal_claimed_at"] = future.isoformat()
+    state_path.write_text(json.dumps(payload), encoding="utf-8")
+
+    assert await second.claim_for_heal("wf_future_claim") is None
+
+
+@pytest.mark.asyncio
+async def test_state_manager_stale_holder_cannot_release_new_claim(tmp_path) -> None:
+    state_dir = tmp_path / "workflow_state"
+    first = tr.StateManager(state_dir=state_dir)
+    second = tr.StateManager(state_dir=state_dir)
+    third = tr.StateManager(state_dir=state_dir)
+    await first.create("wf_lease", {"adapter": "prefect"}, ["repo-a"])
+    await first.update("wf_lease", status=WorkflowStatus.FAILED)
+    old_token = await first.claim_for_heal("wf_lease")
+    assert old_token is not None
+
+    state_path = state_dir / "workflows.json"
+    payload = json.loads(state_path.read_text(encoding="utf-8"))
+    payload["wf_lease"]["heal_claimed_at"] = "2000-01-01T00:00:00+00:00"
+    state_path.write_text(json.dumps(payload), encoding="utf-8")
+
+    new_token = await second.claim_for_heal("wf_lease")
+    assert new_token is not None
+
+    assert await first.release_heal_claim("wf_lease", old_token) is False
+    assert await third.claim_for_heal("wf_lease") is None
+
+    assert await second.release_heal_claim("wf_lease", new_token) is True
+    assert await third.claim_for_heal("wf_lease") is not None
+
+
+@pytest.mark.asyncio
+async def test_state_manager_quarantines_corrupt_file_before_write(tmp_path) -> None:
+    state_dir = tmp_path / "workflow_state"
+    state_dir.mkdir(parents=True)
+    state_path = state_dir / "workflows.json"
+    state_path.write_text("{not-json", encoding="utf-8")
+
+    manager = tr.StateManager(state_dir=state_dir)
+    await manager.create("wf_after_corrupt", {"adapter": "prefect"}, ["repo-a"])
+
+    quarantined = list(state_dir.glob("workflows.json.corrupt-*"))
+    assert len(quarantined) == 1
+    assert quarantined[0].read_text(encoding="utf-8") == "{not-json"
+    reader = tr.StateManager(state_dir=state_dir)
+    assert await reader.get("wf_after_corrupt") is not None
+
+
+@pytest.mark.asyncio
+async def test_state_manager_batches_result_persists(tmp_path, monkeypatch) -> None:
+    state_dir = tmp_path / "workflow_state"
+    manager = tr.StateManager(state_dir=state_dir)
+    await manager.create("wf_batch", {"adapter": "prefect"}, ["repo-a"])
+    write_mock = Mock(wraps=tr.atomic_write_text)
+    monkeypatch.setattr(tr, "atomic_write_text", write_mock)
+
+    await manager.add_result("wf_batch", {"repo": "repo-a"}, persist=False)
+    await manager.update_progress("wf_batch", completed=1, total=2, persist=False)
+    assert write_mock.call_count == 0
+    await manager.persist_state()
+
+    assert write_mock.call_count == 1
+    reader = tr.StateManager(state_dir=state_dir)
+    state = await reader.get("wf_batch")
+    assert state is not None
+    assert state["results"] == [{"repo": "repo-a"}]
+    assert state["progress"] == 50
+
+
+@pytest.mark.asyncio
+async def test_state_manager_update_reports_persist_failure(
+    tmp_path, monkeypatch
+) -> None:
+    state_dir = tmp_path / "workflow_state"
+    manager = tr.StateManager(state_dir=state_dir)
+    await manager.create("wf_write_fail", {"adapter": "prefect"}, ["repo-a"])
+    original_persist = manager._persist_merged_sync
+
+    def _fail_persist(*args, **kwargs):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(manager, "_persist_merged_sync", _fail_persist)
+
+    assert await manager.update("wf_write_fail", status="completed") is False
+    assert await manager.persist_state() is False
+
+    # The pending mutation stayed dirty and commits once the writer works.
+    monkeypatch.setattr(manager, "_persist_merged_sync", original_persist)
+    assert await manager.persist_state() is True
+    reader = tr.StateManager(state_dir=state_dir)
+    state = await reader.get("wf_write_fail")
+    assert state is not None
+    assert state["status"] == "completed"

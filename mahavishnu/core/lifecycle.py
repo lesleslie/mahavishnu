@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import inspect
 import logging
 from typing import Any
 
@@ -38,6 +39,64 @@ async def stop_learning_pipeline(app: Any) -> None:
     if app._learning_pipeline is not None:
         await app._learning_pipeline.stop()
         logger.info("Learning pipeline stopped")
+
+
+async def shutdown(app: Any) -> None:
+    """Release resources held by the app on a best-effort basis."""
+    for method_name in (
+        "stop_poller",
+        "stop_learning_pipeline",
+        "stop_budget_watchdog",
+        "stop_change_point_tick_loop",
+    ):
+        method = getattr(app, method_name, None)
+        if not callable(method):
+            continue
+        try:
+            result = method()
+            if inspect.isawaitable(result):
+                await result
+        except Exception:  # noqa: BLE001, RUF100  # teardown best-effort
+            logger.exception("Shutdown step %s failed", method_name)
+
+    for attr_name in ("monitoring_service", "dlq", "opensearch_integration"):
+        resource = getattr(app, attr_name, None)
+        if resource is None:
+            continue
+        closer = (
+            getattr(resource, "shutdown", None)
+            or getattr(resource, "close", None)
+            or getattr(resource, "stop", None)
+        )
+        if not callable(closer):
+            continue
+        try:
+            result = closer()
+            if inspect.isawaitable(result):
+                await result
+        except Exception:  # noqa: BLE001, RUF100  # teardown best-effort
+            logger.exception("Shutdown step %s failed", attr_name)
+
+    adapters = getattr(app, "adapters", None)
+    if isinstance(adapters, dict):
+        for adapter_name, adapter in adapters.items():
+            closer = getattr(adapter, "shutdown", None)
+            if not callable(closer):
+                continue
+            try:
+                result = closer()
+                if inspect.isawaitable(result):
+                    await result
+            except Exception:  # noqa: BLE001, RUF100  # teardown best-effort
+                logger.exception("Adapter %s shutdown failed", adapter_name)
+
+    observability = getattr(app, "observability", None)
+    obs_shutdown = getattr(observability, "shutdown", None)
+    if callable(obs_shutdown):
+        try:
+            obs_shutdown()
+        except Exception:  # noqa: BLE001, RUF100  # teardown best-effort
+            logger.exception("Observability shutdown failed")
 
 
 async def initialize_worktree_coordinator(app: Any) -> None:

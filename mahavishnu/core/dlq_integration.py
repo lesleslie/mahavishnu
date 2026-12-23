@@ -19,6 +19,8 @@ Example:
     >>> print(f"DLQ size: {stats['queue_size']}")
 """
 
+from __future__ import annotations
+
 from datetime import UTC, datetime
 from enum import StrEnum
 import logging
@@ -26,7 +28,11 @@ from typing import Any
 
 from .dead_letter_queue import DeadLetterQueue, FailedTask, RetryPolicy
 from .errors import AdapterError
+from .paths import get_state_path
 from .resilience import ErrorCategory
+
+#: Shared on-disk DLQ state so the CLI and MCP server see the same tasks.
+DLQ_STATE_PATH = get_state_path("dlq", "tasks.json")
 
 
 class DLQIntegrationStrategy(StrEnum):
@@ -82,6 +88,7 @@ class DLQIntegration:
             "manually_enqueued": 0,
             "skipped_permanent": 0,
             "skipped_permission": 0,
+            "state_persist_failed": 0,
         }
 
     def set_strategy(self, strategy: DLQIntegrationStrategy) -> None:
@@ -197,6 +204,7 @@ class DLQIntegration:
         retry_policy: RetryPolicy | None = None,
         max_retries: int | None = None,
         metadata: dict[str, Any] | None = None,
+        adapter_name: str | None = None,
     ) -> FailedTask | None:
         """Enqueue a failed workflow in the DLQ.
 
@@ -208,6 +216,7 @@ class DLQIntegration:
             retry_policy: Optional retry policy (auto-detected if not provided)
             max_retries: Optional max retries (uses config default if not provided)
             metadata: Optional additional context
+            adapter_name: Adapter that failed the workflow, recorded for retries
 
         Returns:
             FailedTask if enqueued, None if skipped
@@ -243,6 +252,8 @@ class DLQIntegration:
         }
         if metadata:
             dlq_metadata.update(metadata)
+        if adapter_name:
+            dlq_metadata["adapter"] = adapter_name
 
         # Enqueue in DLQ
         try:
@@ -255,9 +266,18 @@ class DLQIntegration:
                 max_retries=max_retries,
                 metadata=dlq_metadata,
                 error_category=error_category.value,
+                adapter=adapter_name,
             )
 
             self._stats["auto_enqueued"] += 1
+            state_persisted = bool(getattr(failed_task, "state_persisted", True))
+            if not state_persisted:
+                self._stats["state_persist_failed"] += 1
+                self._logger.error(
+                    "Enqueued workflow %s in DLQ memory, but its state write "
+                    "failed; the entry stays pending a later persist",
+                    task_id,
+                )
             self._logger.warning(
                 f"Enqueued workflow {task_id} in DLQ: {error} "
                 f"(policy={retry_policy.value}, category={error_category.value})"
@@ -325,20 +345,30 @@ class DLQIntegration:
                 task=task,
                 repos=repos or [],
                 error=e,
+                adapter_name=adapter_name,
             )
 
             if failed_task:
-                # Enqueued successfully - return error info
-                return {
+                # Enqueued successfully - return error info. A failed local
+                # state write leaves the task only in memory; report that
+                # rather than claiming a durable enqueue.
+                state_persisted = bool(getattr(failed_task, "state_persisted", True))
+                payload: dict[str, Any] = {
                     "workflow_id": workflow_id,
                     "status": "failed",
                     "error": str(e),
                     "error_type": type(e).__name__,
-                    "dlq_enqueued": True,
+                    "dlq_enqueued": state_persisted,
                     "dlq_task_id": failed_task.task_id,
                     "retry_policy": failed_task.retry_policy.value,
                     "max_retries": failed_task.max_retries,
                 }
+                if not state_persisted:
+                    payload["dlq_state_error"] = (
+                        "state write failed; task exists only in memory "
+                        "until the next persist"
+                    )
+                return payload
             else:
                 # Not enqueued - re-raise the exception
                 raise AdapterError(
@@ -366,6 +396,7 @@ class DLQIntegration:
             "manually_enqueued": self._stats["manually_enqueued"],
             "skipped_permanent": self._stats["skipped_permanent"],
             "skipped_permission": self._stats["skipped_permission"],
+            "state_persist_failed": self._stats["state_persist_failed"],
             "enqueue_rate": round(
                 self._stats["auto_enqueued"]
                 / max(self._stats["workflows_failed"], 1)
@@ -381,8 +412,54 @@ class DLQIntegration:
         self._logger.info("DLQ integration statistics reset")
 
 
-async def create_dlq_integration(app) -> DLQIntegration:
+def _opensearch_client(app: Any) -> Any:
+    """Return the app's OpenSearch analytics client, if one is configured."""
+    integration = getattr(app, "opensearch_integration", None)
+    if integration is None:
+        return None
+    analytics = getattr(integration, "analytics", None)
+    return getattr(analytics, "client", None)
+
+
+async def enqueue_workflow_failure(
+    app: Any,
+    *,
+    workflow_id: str,
+    task: dict[str, Any],
+    repos: list[str],
+    error: Exception,
+    adapter_name: str | None,
+) -> FailedTask | None:
+    """Enqueue a failed workflow when the app has a DLQ integration.
+
+    Failure paths call this best-effort: DLQ problems must not mask the
+    original workflow error or prevent the failure state from being reported.
+    """
+    integration = getattr(app, "dlq_integration", None)
+    if not isinstance(integration, DLQIntegration):
+        return None
+    try:
+        return await integration.enqueue_failed_workflow(
+            task_id=workflow_id,
+            task=task,
+            repos=repos,
+            error=error,
+            adapter_name=adapter_name,
+        )
+    except Exception:  # noqa: BLE001, RUF100  # failure hook: DLQ errors must not mask the workflow error
+        logging.getLogger(__name__).exception(
+            "Failed to enqueue workflow %s in DLQ", workflow_id
+        )
+        return None
+
+
+def create_dlq_integration(app: Any) -> DLQIntegration:
     """Create and configure DLQ integration for an app.
+
+    Synchronous by design: it performs no awaitable work and ``bootstrap``
+    calls it from synchronous app initialization. Callers that previously
+    awaited this coroutine (it was ``async def`` before the heal-loop
+    consolidation) should drop the ``await``.
 
     Args:
         app: MahavishnuApp instance
@@ -392,8 +469,6 @@ async def create_dlq_integration(app) -> DLQIntegration:
     """
     # Create DLQ if it doesn't exist
     if not hasattr(app, "dlq") or app.dlq is None:
-        from .dead_letter_queue import DeadLetterQueue
-
         # ``app.config`` is MahavishnuSettings; ``dlq`` is a DLQConfig (see
         # mahavishnu/core/config.py:DLQConfig). Mirrors the
         # ``dlq.fail_on_opensearch_unavailable`` opt-in policy — see
@@ -402,9 +477,8 @@ async def create_dlq_integration(app) -> DLQIntegration:
         app.dlq = DeadLetterQueue(
             max_size=app.config.dlq.max_size,
             fail_on_opensearch_unavailable=app.config.dlq.fail_on_opensearch_unavailable,
-            opensearch_client=app.opensearch_integration.client
-            if app.opensearch_integration
-            else None,
+            state_path=DLQ_STATE_PATH,
+            opensearch_client=_opensearch_client(app),
             observability_manager=app.observability,
         )
 

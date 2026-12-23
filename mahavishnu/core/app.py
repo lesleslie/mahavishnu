@@ -122,6 +122,7 @@ from .errors import AdapterError
 from .lifecycle import (
     initialize_worktree_coordinator as _initialize_worktree_coordinator_helper,
 )
+from .lifecycle import shutdown as _shutdown_helper
 from .lifecycle import start_learning_pipeline as _start_learning_pipeline_helper
 from .lifecycle import start_poller as _start_poller_helper
 from .lifecycle import stop_learning_pipeline as _stop_learning_pipeline_helper
@@ -218,6 +219,8 @@ class MahavishnuApp:
     approval_manager: Any
     coordination_manager: Any
     error_recovery_manager: Any
+    dlq: Any
+    dlq_integration: Any
     monitoring_service: Any
     opensearch_integration: Any
     budget_watchdog_task: asyncio.Task | None
@@ -702,6 +705,15 @@ class MahavishnuApp:
         """
         await _stop_learning_pipeline_helper(self)
 
+    async def shutdown(self) -> None:
+        """Release resources held by this app instance, best-effort.
+
+        Stops background services, shuts down the DLQ retry processor, closes
+        HTTP/OpenSearch clients, shuts down adapters, and stops observability.
+        Safe to call when optional subsystems were never initialized.
+        """
+        await _shutdown_helper(self)
+
     async def initialize_worktree_coordinator(self) -> None:
         """Initialize WorktreeCoordinator after async event loop is running.
 
@@ -958,6 +970,8 @@ class MahavishnuApp:
         adapter_name: str,
         repos: list[str] | None = None,
         user_id: str | None = None,
+        *,
+        enqueue_on_failure: bool = True,
     ) -> dict[str, Any]:
         """Execute a workflow using specified adapter.
 
@@ -966,6 +980,9 @@ class MahavishnuApp:
             adapter_name: Name of adapter to use
             repos: Optional list of repositories (defaults to all repos)
             user_id: Optional user ID for permission checking
+            enqueue_on_failure: Record a failed execution in the DLQ. Retry
+                callbacks pass ``False`` so a failed retry is counted on the
+                existing DLQ task instead of creating a duplicate.
 
         Returns:
             Workflow execution result
@@ -1013,6 +1030,18 @@ class MahavishnuApp:
             await self.opensearch_integration.log_error(
                 workflow_id=workflow_id, error_msg=str(e), adapter=adapter_name
             )
+
+            if enqueue_on_failure:
+                from .dlq_integration import enqueue_workflow_failure
+
+                await enqueue_workflow_failure(
+                    self,
+                    workflow_id=workflow_id,
+                    task=task,
+                    repos=validated_repos,
+                    error=e,
+                    adapter_name=adapter_name,
+                )
 
             raise AdapterError(
                 message=f"Adapter execution failed: {e}",
