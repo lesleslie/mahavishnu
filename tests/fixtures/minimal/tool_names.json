@@ -54,6 +54,7 @@
   "mahavishnu_upsert_service",
   "mahavishnu_webhook_replay_tool",
   "mahavishnu_workflow_get_outcome_tool",
+  "mahavishnu_workflow_run_stage",
   "wait_for_all_dependencies",
   "wait_for_dependency"
 ]

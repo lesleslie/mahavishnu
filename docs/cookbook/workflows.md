@@ -17,6 +17,7 @@ fresh dev shell.
 |---|---|---|---|
 | 1 | [PiPool → MahavishnuPool handoff](#recipe-1-pipool--mahavishnupool-handoff) | PiPool + MahavishnuPool (worker + tmux terminal adapter) | Doc reference |
 | 2 | [PiPool 2-turn cascade](#recipe-2-pipool-2-turn-cascade) | PiPool only | CI smoke |
+| 3 | [Pax stage → local stage on demand](#recipe-3-pax-stage--local-stage-on-demand) | `terminal-pax` + `terminal-shepherd` pools, workflow outcome record | MCP tool |
 
 > New recipes land at the bottom of the index. To propose one, add it
 > alongside its `mahavishnu demo <name>` command in `demo_cli.py` and
@@ -202,6 +203,120 @@ Workflow result:
 - For the underlying implementation, see
   `_check_workflow_pi_cascade_preconditions` and
   `_run_workflow_pi_cascade_demo` in `mahavishnu/cli/demo_cli.py`.
+
+______________________________________________________________________
+
+## Recipe 3: Pax stage → local stage on demand
+
+**Goal**: Run one named stage of the `pax-then-local` workflow with
+explicit input text, dispatch it to the one pool whose worker type the
+stage declares, and read back the fresh outcome record. Unlike recipes 1
+and 2, this is not a CLI demo: it calls the registered MCP tool
+`mahavishnu_workflow_run_stage` and proves selection, explicit input,
+isolation and the record without composing the two stages.
+
+**Substrates exercised**:
+
+- `mahavishnu_workflow_run_stage` MCP tool (`workflow_tools.py`)
+- `PoolManager.route_task` pinned with `PoolSelector.AFFINITY` to the
+  selected pool; the operator's ADR-014 pin policy
+  (`pools.caller_pool_allowlist` or `MAHAVISHNU_PEER_AFFINITY_ALLOWLIST`)
+  decides whether the pin lands, checked through
+  `PoolManager.is_pool_pinnable` before dispatch
+- `PoolManager.list_pool_registrations` for static pool selection
+  (cached status and worker count, no live probe per request)
+- `terminal-pax` (stage `pax`, prompt payload) or `terminal-shepherd`
+  (stage `local`, `echo` command payload with `shlex.quote`)
+- `record_workflow_outcome` and the process-local KV store
+
+**Prerequisites**:
+
+1. A registered pool with `pool_type="mahavishnu"` and
+   `worker_type="terminal-pax"` for the `pax` stage (with the
+   `terminal-pax` environment and `pydantic-ai-pax` available), and/or a
+   pool with `worker_type="terminal-shepherd"` for the `local` stage.
+   A Shepherd pool's writable workspace must be an initialized Shepherd
+   workspace (`sp init <workspace>`; the pool auto-initializes an empty
+   directory with a non-git workspace, which the worker then fails to
+   hydrate).
+2. An MCP caller holding `Permission.EXECUTE_WORKFLOW` (for the stage
+   run) and `Permission.VIEW_WORKFLOW_STATUS` (for read-back).
+3. The stage's pool must be allowed by the server's ADR-014 pin policy:
+   add the pool's name (or `"*"` for every registered pool) to
+   `pools.caller_pool_allowlist` in `settings/mahavishnu.yaml`, or set
+   `MAHAVISHNU_PEER_AFFINITY_ALLOWLIST` in the MCP server's environment.
+   A wire caller never supplies its own allowlist; with no policy or a
+   policy that does not name the pool, the tool returns `pool_not_allowed`
+   and dispatches nothing, never falling back to another pool.
+
+**The call**:
+
+```text
+mahavishnu_workflow_run_stage(
+    workflow="pax-then-local",
+    stage="local",
+    input="stage pilot",
+)
+```
+
+**What you'll see**: the call returns a dict shaped like:
+
+```json
+{
+  "status": "succeeded",
+  "workflow_id": "<fresh uuid4 hex>",
+  "workflow": "pax-then-local",
+  "stage": "local",
+  "stage_index": 1,
+  "stage_count": 2,
+  "pool_id": "mahavishnu_<id>",
+  "pool_type": "mahavishnu",
+  "worker_type": "terminal-shepherd",
+  "input_preview": "stage pilot",
+  "input_truncated": false,
+  "output": "stage pilot\n",
+  "output_truncated": false
+}
+```
+
+The returned `workflow_id` reads back through
+`mahavishnu_workflow_get_outcome_tool(workflow_id=...)` as a record
+whose `metadata` carries `workflow`, `stage`, `stage_index`,
+`stage_count`, `input_source: "explicit"`, `input_preview`, `trigger: "on_demand"`, `parent_workflow_id`, `pool`, `pool_type`, `worker_type`,
+the pool's `pool_status` and `exit_code` when reported, and a truncated
+`output_preview`. Both previews are capped at 500 characters; the
+response flags truncation with `output_truncated` / `input_truncated`,
+and the dispatched task carries a 300-second timeout.
+
+**Troubleshooting**:
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| `{"status": "error", "error_code": "unknown_workflow"\|"unknown_stage"}` | Not in the pilot table | Only `pax-then-local` with stages `pax` / `local` exists |
+| `{"status": "error", "error_code": "blank_input"}` | Explicit input was empty or whitespace | Pass non-blank text; nothing was dispatched |
+| `{"status": "error", "error_code": "no_matching_pool"}` | No registered pool has the stage's `pool_type` and `worker_type` | Spawn a `mahavishnu` pool with the named worker type; the call never falls back |
+| `{"status": "error", "error_code": "pool_not_allowed"}` | The server's ADR-014 pin policy does not name the stage's pool | Add the pool name (or `"*"`) to `pools.caller_pool_allowlist` or `MAHAVISHNU_PEER_AFFINITY_ALLOWLIST`; nothing was dispatched |
+| `{"status": "error", "error_code": "no_healthy_pool"}` | Matching pools exist but none is active with a worker | Start or scale a matching pool; degraded and zero-worker pools are never picked |
+| `{"status": "failed", ...}` | The pool reported a non-completed status or raised | The error names the stage, pool type and worker type; inspect the pool's status/logs |
+| `AUTH_REQUIRED` / `PERMISSION_DENIED` | Missing `user_id` or missing `EXECUTE_WORKFLOW` | Call as a principal granted `EXECUTE_WORKFLOW` |
+
+**Notes and limitations**:
+
+- **Process-local records.** Outcome records live in the server's
+  in-process `ProcessLocalKV` store (`workflow-results/{id}/`), so a
+  server restart loses the attempt; there is nothing durable to read back
+  or migrate.
+- Each call writes exactly one new record under a fresh
+  `uuid4().hex` id; `parent_workflow_id` is metadata only and never
+  changes an existing record.
+- For the `local` stage, the current `terminal-shepherd` worker reports
+  a completed shell command with `output=None` (no stdout channel), so
+  its returned `output` is empty even though the `echo` ran; the outcome
+  record still carries the pool's `pool_status` and `exit_code`.
+- Dispatch goes through `PoolManager.route_task` with
+  `caller_kind=CallerKind.WORKFLOW`; the tool never supplies a caller
+  allowlist for ADR-014 pinning, and a disallowed pool is a structured
+  error, never a silent fallback.
 
 ______________________________________________________________________
 

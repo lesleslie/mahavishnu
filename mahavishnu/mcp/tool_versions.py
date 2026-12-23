@@ -146,6 +146,7 @@ TOOL_VERSIONS: dict[str, str] = {
     "mahavishnu_ecosystem_routing_readiness": "1.0.0",
     # Workflow outcome tools (workflow_tools.py)
     "mahavishnu_workflow_get_outcome_tool": "1.0.0",
+    "mahavishnu_workflow_run_stage": "1.0.0",
     # Primitive introspection wrappers (primitive_tools.py)
     "mahavishnu_list_primitives_tool": "1.0.0",
     "mahavishnu_show_primitive_tool": "1.0.0",

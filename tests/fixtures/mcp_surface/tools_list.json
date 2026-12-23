@@ -1328,6 +1328,11 @@
           "signature": "user_id:null|workflow_id:\"string\"*"
         },
         {
+          "description": "Run one named stage of a workflow with explicit input text.\n\nResolves ``(workflow, stage)`` from the pilot's stage table\n(``pax-then-local``), finds the registered pool whose pool type\nand worker type match the stage, dispatches exactly one task to\nit, and writes one new WorkflowOutcome under a fresh id. An\nunknown workflow or stage, blank input, or missing matching pool\nreturns a structured error and dispatches nothing. ``parent_workflow_id``\nis validated and carried as metadata only; it is never the write key.\n\nAuth: requires ``user_id`` with ``EXECUTE_WORKFLOW`` permission.\nWithout ``user_id`` the tool returns\n``{\"status\": \"error\", \"error_code\": \"AUTH_REQUIRED\", ...}``\nbefore any stage resolution or dispatch.",
+          "name": "mahavishnu_workflow_run_stage",
+          "signature": "input:\"string\"*|parent_workflow_id:null|stage:\"string\"*|user_id:null|workflow:\"string\"*"
+        },
+        {
           "description": "Check PyCharm MCP connectivity and health status.\n\nReturns connection status and fallback availability.",
           "name": "pycharm_health",
           "signature": ""

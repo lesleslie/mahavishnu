@@ -110,6 +110,7 @@
   "mahavishnu_worker_settle",
   "mahavishnu_worker_status",
   "mahavishnu_workflow_get_outcome_tool",
+  "mahavishnu_workflow_run_stage",
   "track_channel_session",
   "wait_for_all_dependencies",
   "wait_for_dependency"

@@ -3,7 +3,7 @@ status: active
 role: implementation
 kind: plan
 date: 2026-12-14
-last_reviewed: 2026-12-21
+last_reviewed: 2026-12-23
 superseded_by:
 blocks_on: []
 topic: control-plane-consolidation
@@ -186,6 +186,111 @@ against these. The builder does not get this list.
   `stage_index`, `stage_count`, `pool`, `pool_type`, `worker_type`, `status`
   and the pool's exit code, readable through the existing outcome read-back.
 - **Fulfils**: n/a — the pilot declares no requirements in its frontmatter.
+
+## Progress Notes
+
+### 2026-12-23 — First-round review fixes
+
+**Done this pass:**
+
+- **ADR-014 pin policy.** Removed the self-supplied
+  `caller_pool_allowlist={pool_id}` from the `route_task` call. A wire
+  caller never supplies an allowlist; the operator's
+  `pools.caller_pool_allowlist` / `MAHAVISHNU_PEER_AFFINITY_ALLOWLIST`
+  policy is the pin gate. `PoolManager.is_pool_pinnable` checks the
+  policy before dispatch, candidates are filtered to allowed pools, and
+  a stage whose matching pools are all disallowed returns the structured
+  `pool_not_allowed` error with nothing dispatched. The dispatch also
+  passes `caller_kind=CallerKind.WORKFLOW`.
+- **Healthy pool preference.** `_select_stage_pool` now only picks a
+  live pool (active status, at least one worker); a degraded or
+  zero-worker sibling can never win over a live match, and only unhealthy
+  matches return the structured `no_healthy_pool` error.
+- **Static registry selection.** `_resolve_stage_pool` reads
+  `PoolManager.list_pool_registrations()` (cached status and worker
+  count) instead of awaiting `list_pools()`, which gathered live status
+  from every pool per request.
+- **Late-initialised pool manager.** `register_workflow_tools` accepts
+  `pool_manager_provider`; bootstrap passes a per-call
+  `getattr(server.app, "pool_manager", None)` lookup so the in-process
+  server's tool does not capture `None` at registration.
+- **Bounded payloads.** Response `output` and metadata `output_preview`
+  are capped at 500 chars with an `output_truncated` flag on the
+  response; input is echoed only as a 500-char `input_preview` with
+  `input_truncated`, in both response and metadata.
+- **Bounded execution.** Stage tasks carry a 300-second `timeout`
+  (`STAGE_TASK_TIMEOUT_SECONDS`) matching the worker manager default,
+  and `route_task` receives `estimated_duration_seconds` from it.
+- **Error handling.** Stage error detection now requires the structured
+  error shape (`status == "error"` plus `error_code`) instead of key
+  presence alone, and a non-dict `route_task` result is recorded as a
+  failed attempt instead of an empty result.
+- **Docs.** `docs/cookbook/workflows.md` records the ADR-014
+  prerequisite, new error codes and response preview fields.
+
+### 2026-12-23 — Pilot tasks 1–4 landed
+
+**Done this pass:**
+
+- **Task 1 — stage table and resolver.** `mahavishnu/core/workflow/stages.py`
+  declares `pax-then-local` as data (`pax` → pool type `mahavishnu`,
+  worker type `terminal-pax`, prompt payload; `local` → pool type
+  `mahavishnu`, worker type `terminal-shepherd`, `echo` + `shlex.quote`
+  command payload) and the pure `resolve_stage(workflow, stage, text)`
+  that returns a `StageSpec` or a structured error naming the stages
+  that exist (unknown workflow, unknown stage, blank input). Unit tests:
+  `tests/unit/workflow/test_stage_table.py`.
+- **Task 2 — run-stage tool.** `mahavishnu_workflow_run_stage` is
+  registered in `register_workflow_tools` (`workflow_tools.py`, the
+  mandatory workflow group, so it is in every profile without a
+  per-tool `profiles.py` entry), gated by
+  `@require_mcp_auth(required_permission=Permission.EXECUTE_WORKFLOW)`.
+  `register_workflow_tools` takes an optional `pool_manager` plus a
+  `pool_manager_provider` resolved per call, threaded from both
+  bootstrap call sites (`bootstrap.py` legacy dispatcher and
+  `_register_workflow_tools`) as `getattr(server.app, "pool_manager", None)`, so a late-initialised manager is visible. It selects a live
+  pool by `(pool_type, worker_type)` from the static registry view
+  (`PoolManager.list_pool_registrations`), fails structured with no
+  dispatch when none matches or none is allowed/healthy, and dispatches
+  exactly once via `PoolManager.route_task` with
+  `PoolSelector.AFFINITY`, `pool_affinity=pool_id`,
+  `caller_kind=CallerKind.WORKFLOW` and no caller-supplied allowlist:
+  ADR-014 makes the operator's pin policy (`pools.caller_pool_allowlist`
+  or `MAHAVISHNU_PEER_AFFINITY_ALLOWLIST`) the gate, checked through
+  `PoolManager.is_pool_pinnable` before dispatch, so a disallowed pool
+  returns a structured `pool_not_allowed` error instead of silently
+  falling back. It writes one fresh `uuid4().hex` outcome record via
+  `record_workflow_outcome`, with `parent_workflow_id` validated and
+  carried as metadata only. `mahavishnu_workflow_run_stage` was added to
+  `tool_versions.py`; profile and MCP-surface snapshots were refreshed.
+  Unit tests: `tests/unit/mcp/tools/test_workflow_run_stage.py`.
+- **Task 3 — end-to-end test.** `tests/integration/test_workflow_run_stage_e2e.py`
+  wires the registered tools to a real `PoolManager` and the real
+  process-local store (documented fake pool execution) and asserts a
+  single dispatch, non-empty output containing the input, and read-back
+  through `mahavishnu_workflow_get_outcome_tool`.
+- **Task 4 — docs.** Added the `pax-then-local` on-demand recipe and the
+  process-local limitation to `docs/cookbook/workflows.md`.
+
+**Caveats:**
+
+- The `EXECUTION_INDEX.md` row still describes this plan's surface as
+  `analysis` ("analysis or decomposition before implementation"). That
+  is the generated index's advisory classification, not the plan's
+  frontmatter (`role: implementation`); it was left for the index
+  generator rather than hand-edited.
+- **Live local dispatch limitation.** A genuinely live `local` run
+  against a spawned `terminal-shepherd` pool dispatches once and records
+  `succeeded` (with an `sp init`-initialized, git-backed workspace; the
+  pool's own auto-init uses `adopt="none"` and the worker then fails
+  GitRepo hydration). However `ShepherdBackendWorker` reports the shell
+  command completed with `output=None` (it exposes no stdout channel), so
+  a live run cannot satisfy the non-empty-output e2e assertion. The live
+  test in `test_workflow_run_stage_e2e.py` asserts the real dispatch and
+  read-back and skips with that reason when output is empty; the
+  documented-fake test covers non-empty output and read-back. A live
+  `terminal-pax` dispatch was not attempted because its env/tool setup
+  is not present in this worktree environment.
 
 ## Related
 

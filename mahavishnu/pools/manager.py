@@ -1033,6 +1033,19 @@ class PoolManager:
             str(token).strip() for token in configured if str(token).strip()
         ] or None
 
+    def is_pool_pinnable(self, pool_ref: str) -> bool:
+        """Whether the server's ADR-014 pin policy allows choosing ``pool_ref``.
+
+        A wire caller names a pool but never supplies the allowlist; the
+        deployment's ``pools.caller_pool_allowlist`` (or
+        ``MAHAVISHNU_PEER_AFFINITY_ALLOWLIST``) is the pin gate. Returns
+        ``False`` when no policy is declared, the fail-closed default.
+        """
+        allowlist = self._server_pool_allowlist()
+        if allowlist is None:
+            return False
+        return self._is_pool_in_allowlist(pool_ref, allowlist)
+
     async def execute_on_pool(
         self,
         pool_id: str,
@@ -2246,6 +2259,36 @@ class PoolManager:
         self._refresh_pool_worker_metrics()
 
         logger.info("All pools closed")
+
+    def list_pool_registrations(self) -> list[dict[str, Any]]:
+        """List registered pools from cached state, without probing them.
+
+        Returns the same keys as :meth:`list_pools`, but reads each
+        pool's cached ``_status`` and worker map synchronously instead
+        of awaiting ``pool.status()`` for every pool. Selection that
+        only needs static identity (``pool_type``, ``worker_type``) and
+        the last known status avoids a live gather on every request.
+        """
+        pools_info: list[dict[str, Any]] = []
+        for pool_id, pool in list(self._pools.items()):
+            raw_status = getattr(pool, "_status", None)
+            status = getattr(raw_status, "value", raw_status)
+            pools_info.append(
+                {
+                    "pool_id": pool_id,
+                    "pool_type": pool.config.pool_type,
+                    "name": pool.config.name,
+                    "status": str(status) if status is not None else "",
+                    "workers": len(getattr(pool, "_workers", {})),
+                    "min_workers": pool.config.min_workers,
+                    "max_workers": pool.config.max_workers,
+                    "supports_working_directory": bool(
+                        getattr(pool, "supports_working_directory", False)
+                    ),
+                    "worker_type": str(getattr(pool.config, "worker_type", "") or ""),
+                }
+            )
+        return pools_info
 
     async def list_pools(self) -> list[dict[str, Any]]:
         """List all active pools with concurrent status collection.

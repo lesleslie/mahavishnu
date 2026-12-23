@@ -170,6 +170,7 @@
   "mahavishnu_worker_settle",
   "mahavishnu_worker_status",
   "mahavishnu_workflow_get_outcome_tool",
+  "mahavishnu_workflow_run_stage",
   "pycharm_health",
   "query_local_traces",
   "track_channel_session",

@@ -1312,7 +1312,9 @@ async def register_profile_tools(server: FastMCPServer, methods_set: set[str]) -
     register_ecosystem_tools(server.server)
     logger.info("Registered 3 canonical ecosystem status tools with MCP server")
     register_workflow_tools(
-        server.server, rbac_manager=getattr(server.app, "rbac_manager", None)
+        server.server,
+        rbac_manager=getattr(server.app, "rbac_manager", None),
+        pool_manager_provider=lambda: getattr(server.app, "pool_manager", None),
     )
     logger.info("Registered workflow outcome tools with MCP server")
     register_webhook_tools(
@@ -1389,7 +1391,11 @@ def _register_workflow_tools(server: FastMCPServer) -> None:
     from ..mcp.tools.workflow_tools import register_workflow_tools
 
     rbac_manager = getattr(server.app, "rbac_manager", None)
-    register_workflow_tools(server.server, rbac_manager=rbac_manager)
+    register_workflow_tools(
+        server.server,
+        rbac_manager=rbac_manager,
+        pool_manager_provider=lambda: getattr(server.app, "pool_manager", None),
+    )
     logger.info("Registered workflow outcome tools with MCP server")
 
 
