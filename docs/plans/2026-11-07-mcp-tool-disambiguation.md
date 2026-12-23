@@ -1,9 +1,9 @@
 ---
-status: partial
+status: complete
 role: implementation
 kind: plan
 date: 2026-11-29
-last_reviewed: 2026-12-21
+last_reviewed: 2026-12-23
 superseded_by:
 topic: mcp-tool-disambiguation
 title: "MCP Tool Disambiguation — unique, self-describing, component-prefixed tool names across the Bodai core fleet"
@@ -41,13 +41,13 @@ requirements:
     implementation_repo: mahavishnu
   - id: REQ-MCPTD-009
     title: Every Bodai server's live tool names carry the component prefix, except the shared-baseline set the convention exempts
-    description: "Every served tool name starts with its component prefix. The exemption is the twelve shared-baseline names of docs/decisions/2026-11-08-mcp-tool-component-prefix-convention.md Rule 2 -- one implementation fanned out across servers, which must keep one name -- plus oneiric's seven bare names for as long as Phase 6 is pending. Measured on 2026-11-29 against tests/fixtures/mcp_surface/tools_list.json: 43 served-name occurrences fall in the shared set (akosha 10, crackerjack 10, mahavishnu 12, oneiric 0, session-buddy 11) and 7 more are oneiric's own bare names, so a check written without the exemption rejects 50 live tools."
+    description: "Every served tool name starts with its component prefix. The exemption is the twelve shared-baseline names of docs/decisions/2026-11-08-mcp-tool-component-prefix-convention.md Rule 2 -- one implementation fanned out across servers, which must keep one name. Phase 6 (2026-12-18) prefixed oneiric's seven bare names and retired the transitional exemption, so no server serves a bare name outside the shared-baseline twelve. Measured on 2026-11-29 against tests/fixtures/mcp_surface/tools_list.json: 43 served-name occurrences fall in the shared set (akosha 10, crackerjack 10, mahavishnu 12, oneiric 0, session-buddy 11); the seven oneiric names measured bare then were prefixed in Phase 6 and are no longer exempt."
   - id: REQ-MCPTD-010
     title: KNOWN_TOOLS names only tools a live server serves, under their current names
     description: The allowlist the skill and agent estate cites names only tools a live server serves. An entry whose tool is not served is a reference to a tool that cannot be called, which is the failure the allowlist exists to prevent.
   - id: REQ-MCPTD-011
     title: The MCP surface guard fails when a live tool name lacks its component prefix
-    description: The guard fails when a served tool name does not start with its component prefix, exempting the twelve shared-baseline names and the named transitional exemptions, each of which is itself a finding when no server serves it any more.
+    description: The guard fails when a served tool name does not start with its component prefix, exempting only the twelve shared-baseline names. The oneiric transitional exemption was retired on 2026-12-18 when Phase 6 prefixed its seven bare names, so the exemption set is empty and any bare name outside the shared baseline fails the guard.
   - id: REQ-MCPTD-012
     title: The MCP tool-surface guard runs in the build, not only in a test
     description: The guard is invoked by Cracker's `mcp-surface-guard` fast hook and by the pre-push consolidation gate, in fixture mode against the checked-in snapshot, so a duplicate bare name fails the merge rather than waiting to be found by a reader.
@@ -580,12 +580,14 @@ rather than unified (`REQ-MCPTD-002`).
 mahavishnu stops carrying a fork.
 
 **Status:** tasks 1–5 shipped. Task 6 (the `discover_tools` convergence) is
-**open**: it was superseded on 2026-11-28 by
-`docs/decisions/2026-11-28-discover-tools-contract-divergence.md`, which
-records that the contract differs by design, so convergence is not the goal.
-The migration crosses four repos and the mcp-common version bump is the
-operator's. `REQ-MCPTD-004` and `REQ-MCPTD-006` are implemented but
-**unstamped** in their sibling repos — see Phase 7.
+**superseded** and deferred, not delivered by this plan:
+`docs/decisions/2026-11-28-discover-tools-contract-divergence.md`
+(2026-11-28) now governs it — the envelope is the target contract and
+`mcp_common.baseline_tools.register_baseline_tools` is the single
+implementation; the migration crosses four repos and the mcp-common version
+bump is the operator's. `REQ-MCPTD-004` is stamped in mcp-common (commit
+`9275ddc`, 2026-12-23) and `REQ-MCPTD-006` is stamped in akosha (commit
+`9307c8d`, 2026-12-23) — see Phase 7.
 
 > **Phase 2 has shipped (verified 2026-11-22).** Every task below is done in
 > the tree; this plan still read as if none of it had shipped. Measured:
@@ -599,13 +601,12 @@ operator's. `REQ-MCPTD-004` and `REQ-MCPTD-006` are implemented but
 > | 5 — stop session-buddy double-registering | **done** | `session_buddy/mcp/tools/__init__.py:9` imports the shared `register_health_tools`; no fork |
 > | 6 — reconcile `discover_tools` | **superseded** (2026-11-28) | The instruction below was reversed by `docs/decisions/2026-11-28-discover-tools-contract-divergence.md`, the newer governing decision: the **envelope** is the target contract and `mcp_common.baseline_tools.register_baseline_tools` is the single implementation. **Not implemented** — mahavishnu still serves its inline copy (`rg 'register_baseline_tools' mahavishnu/` → 0); the migration crosses four repositories and mcp-common's version bump is the operator's. |
 >
-> **What this means for the plan:** Phase 2's requirement
-> (`REQ-MCPTD-004`, `REQ-MCPTD-005`) is satisfied by the tree, but the
-> requirement ids are still unstamped in `mcp-common` and mahavishnu — see
-> `docs/plans/2026-11-22-cross-repo-requirement-stamping.md`. The phase's
-> remaining work is **bookkeeping**: stamp the ids, then decide whether this
-> plan's Phase 2 is closed or whether the "Demonstrable by" row below still
-> needs running once before it is.
+> **What this means for the plan:** Phase 2's requirements
+> (`REQ-MCPTD-004`, `REQ-MCPTD-005`) are satisfied by the tree and stamped:
+> `REQ-MCPTD-005` in mahavishnu, and `REQ-MCPTD-004` in mcp-common (commit
+> `9275ddc`, 2026-12-23 — see Phase 7). Task 6 remains **deferred** to
+> `docs/decisions/2026-11-28-discover-tools-contract-divergence.md`, not
+> delivered by this plan.
 
 **Tasks:**
 
@@ -705,7 +706,8 @@ component-scoped.
 **Status:** shipped. `akosha_detect_anomalies`, `akosha_find_path`,
 `crackerjack_search_code`, `session_buddy_detect_anomalies`,
 `session_buddy_find_path` and `session_buddy_search_code` all exist.
-`REQ-MCPTD-006` is implemented but **unstamped** in akosha — see Phase 7.
+`REQ-MCPTD-006` is stamped in akosha (commit `9307c8d`, 2026-12-23) — see
+Phase 7.
 
 **Renames** (following the fleet's existing `<component>_<tool>` convention —
 mahavishnu already ships `mahavishnu_get_agent`, `mahavishnu_kv_get`,
@@ -822,9 +824,10 @@ nothing reaches `origin/main` with a broken surface).
       named server is absent from the snapshot, rather than reporting it —
       so the §5.11 caveat about profile-gated tools is **not** implemented
       and the requirement text is narrower than this plan originally
-      claimed; and `check_name_prefix` exempts oneiric's seven bare names
-      as a named transitional entry, which is itself reported as a finding
-      once no server serves it any more.
+      claimed; and `check_name_prefix` exempted oneiric's seven bare names
+      as a named transitional entry, which was itself reported as a finding
+      once no server served it any more — removed on 2026-12-18 when Phase 6
+      prefixed those names, leaving only the shared-baseline twelve exempt.
 
    4. **every same-named tool shares one parameter signature**, with an
       allowlist for the intentional per-service `get_health` / `pycharm_health`
@@ -977,7 +980,8 @@ aggregator can flatten two tools onto one name.
 
 **Status:** shipped. Measured against the live snapshot: akosha, crackerjack,
 mahavishnu and session-buddy serve no bare name outside the shared-baseline
-set. Oneiric's seven are the only exception — Phase 6.
+set. Oneiric's seven were the only exception; Phase 6 (2026-12-18) prefixed
+them and the transitional exemption was removed.
 
 **Tasks:**
 
@@ -1109,34 +1113,53 @@ with `oneiric_`; no caller anywhere in the fleet references a bare
 implemented, so `scripts/audit_requirements.py` can tell implemented from
 declared.
 
-**Status:** not started. The two requirements below are **implemented but
-unstamped** — the code is right and the traceability is missing.
+**Status:** shipped (2026-12-23). Both markers are on their sibling repos'
+local main branches (not pushed). `REQ-MCPTD-004` is stamped in
+`mcp-common` — `mcp_common/baseline_tools.py`,
+`mcp_common/health/__init__.py` and
+`tests/test_tool_registration_overlap.py` carry
+`# Implements: REQ-MCPTD-004` (mcp-common commit `9275ddc`).
+`REQ-MCPTD-006` is stamped in `akosha` — the renamed registrations
+`akosha_detect_anomalies` and `akosha_find_path` in
+`akosha/mcp/tools/akosha_tools.py` carry `# Implements: REQ-MCPTD-006`
+(akosha commit `9307c8d`).
 
 **Tasks:**
 
 1. `REQ-MCPTD-004` — mcp-common exposes each health and baseline name
    exactly once. Implemented (`mcp_common/baseline_tools.py` no longer
-   defines `get_liveness` / `get_readiness` / `health_check_all`), but
-   mcp-common carries **no** `REQ-MCPTD` marker at all. Stamp it in
-   `mcp_common/`.
+   defines `get_liveness` / `get_readiness` / `health_check_all`), and
+   stamped in `mcp_common/` at `baseline_tools.py`, `health/__init__.py`
+   and `tests/test_tool_registration_overlap.py` (commit `9275ddc`).
 2. `REQ-MCPTD-006` — tools whose names collide across components carry a
    component-scoped name. Implemented in all three repos
    (`akosha_detect_anomalies`, `akosha_find_path`, `crackerjack_search_code`,
    `session_buddy_detect_anomalies`, `session_buddy_find_path`,
-   `session_buddy_search_code`), but akosha carries **no** `REQ-MCPTD`
-   marker. Stamp it in akosha.
+   `session_buddy_search_code`). Akosha already carried `REQ-MCPTD-001` and
+   `REQ-MCPTD-003` markers; `# Implements: REQ-MCPTD-006` is now stamped at
+   the two renamed registrations in `akosha/mcp/tools/akosha_tools.py`
+   (commit `9307c8d`).
 
 **Exit criteria:** `python scripts/audit_requirements.py` reports zero
-unstamped and zero orphaned requirements for this plan's namespace.
+unstamped, zero orphaned and zero phantom requirements in this plan's
+`REQ-MCPTD-*` namespace. Verified 2026-12-23 with the sibling repos at
+`/Users/les/Projects`: the namespace is clean. The audit's overall exit code
+is still 1 because of four unrelated, pre-existing `REQ-MCP-*` orphans in
+`docs/plans/2026-11-07-mcp-profile-groups-and-shared-llm-egress.md`.
 
 #### Integration Contract — requirement stamping
 
 - **Triggered from:** `scripts/audit_requirements.py`, which reports each
   declared requirement whose implementation repo carries no marker.
-- **Returns to / updates:** the `# req:` marker comments in
+- **Returns to / updates:** the `# Implements:` marker comments in
   `mcp_common/` and akosha — the sibling repos, not this one.
-- **Demonstrable by:** `python scripts/audit_requirements.py` exits 0 with
-  no unstamped requirement in the `REQ-MCPTD-*` namespace.
+- **Demonstrable by:** `python scripts/audit_requirements.py` reports no
+  unstamped, orphaned or phantom requirement in the `REQ-MCPTD-*` namespace.
+  The command still exits 1 overall: four unrelated, pre-existing
+  `REQ-MCP-*` orphans in
+  `docs/plans/2026-11-07-mcp-profile-groups-and-shared-llm-egress.md`
+  (`REQ-MCP-004`, `-005`, `-006`, `-009`) remain outside this plan's
+  namespace and are not addressed here.
 - **Rollback signal:** the audit reports the requirement as orphaned again —
   a marker that names a requirement the declaring plan does not carry.
 - **Observability added:** none — the audit's own report is the observable.
@@ -1330,3 +1353,21 @@ required.
    `mcp-tool-namespace-is-config-entry` memory. Any future aggregator must
    preserve it or the 103 `KNOWN_TOOLS` entries, 268 executable/config
    references and 23 frontmatter hints all break at once.
+
+## Deferred/remaining
+
+Status is `complete`: every phase above is shipped, done, or superseded.
+Nothing in the `REQ-MCPTD-*` namespace is outstanding, unstamped, orphaned
+or phantom. Two items are explicitly not work this plan still owes:
+
+1. **`discover_tools` convergence (Phase 2 task 6) — deferred, not
+   delivered here.** It is superseded by
+   `docs/decisions/2026-11-28-discover-tools-contract-divergence.md`, which
+   owns the migration (the envelope is the target contract and
+   `mcp_common.baseline_tools.register_baseline_tools` the single
+   implementation; mahavishnu still serves its inline copy, and the change
+   crosses four repos plus an operator-gated mcp-common version bump).
+2. **Oneiric version bump and publish — release ordering, not a gate.**
+   Phase 6's rename is DONE and the served names match; oneiric's minor
+   version still has to be bumped and published so a consumer installing
+   the package sees the renamed surface.

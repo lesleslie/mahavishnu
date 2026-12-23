@@ -84,7 +84,7 @@ This section is generated from the owner and supporting plan frontmatter. It is 
 | Track | Owner | Status | Supporting plans | Required evidence |
 |---|---|---|---|---|
 | Golden workflow provenance | [`docs/plans/2026-11-01-control-plane-consolidation.md`](2026-11-01-control-plane-consolidation.md) | `partial` | [`docs/plans/2026-11-07-mcp-profile-groups-and-shared-llm-egress.md`](2026-11-07-mcp-profile-groups-and-shared-llm-egress.md) (active)<br>[`docs/plans/2026-11-05-config-that-nobody-reads.md`](2026-11-05-config-that-nobody-reads.md) (active)<br>[`docs/specs/2026-10-20-bodai-otel-substrate-read-path.md`](../../docs/specs/2026-10-20-bodai-otel-substrate-read-path.md) (complete) | workflow ID, trace ID, task/worker link, MCP profile, exposed tools, resolved route/provider, final status and exit code, evidence locations, namespace label, and component commits |
-| MCP fleet contract | [`docs/plans/2026-11-07-mcp-tool-disambiguation.md`](2026-11-07-mcp-tool-disambiguation.md) | `partial` | [`docs/plans/2026-11-07-mcp-profile-groups-and-shared-llm-egress.md`](2026-11-07-mcp-profile-groups-and-shared-llm-egress.md) (active) | unique names, non-empty descriptions, matching parameters, profile membership, and no retired aggregation path |
+| MCP fleet contract | [`docs/plans/2026-11-07-mcp-tool-disambiguation.md`](2026-11-07-mcp-tool-disambiguation.md) | `complete` | [`docs/plans/2026-11-07-mcp-profile-groups-and-shared-llm-egress.md`](2026-11-07-mcp-profile-groups-and-shared-llm-egress.md) (active) | unique names, non-empty descriptions, matching parameters, profile membership, and no retired aggregation path |
 | Observability read path | [`docs/specs/2026-10-20-bodai-otel-substrate-read-path.md`](../../docs/specs/2026-10-20-bodai-otel-substrate-read-path.md) | `complete` | [`docs/specs/2026-10-19-bodai-substrate-otel-v7.md`](../../docs/specs/2026-10-19-bodai-substrate-otel-v7.md) (complete)<br>[`docs/plans/2026-11-01-control-plane-consolidation.md`](2026-11-01-control-plane-consolidation.md) (partial) | ingestion readiness, bounded query latency, page/time limits, and proof reads do not stall ingestion |
 | Configuration and LLM egress truth | [`docs/plans/2026-11-05-config-that-nobody-reads.md`](2026-11-05-config-that-nobody-reads.md) | `active` | [`docs/decisions/2026-11-27-native-llm-routing-service.md`](../../docs/decisions/2026-11-27-native-llm-routing-service.md) (active)<br>[`docs/specs/2026-11-27-native-llm-routing-service-design.md`](../../docs/specs/2026-11-27-native-llm-routing-service-design.md) (complete)<br>[`docs/plans/2026-11-07-mcp-profile-groups-and-shared-llm-egress.md`](2026-11-07-mcp-profile-groups-and-shared-llm-egress.md) (active) | live configuration readback, resolved provider/route, cache/fallback evidence, and no dead knobs |
 
@@ -348,7 +348,7 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 | [`docs/plans/2026-12-06-pydantic-ai-component-adoption.md`](2026-12-06-pydantic-ai-component-adoption.md) | 2026-12-06 | `active` | `implementation` |  |  | `pydantic-ai-adoption` | Pydantic AI in the components: typed extraction, the legacy provider deletion, and the Oneiric seams adoption needs |
 | [`docs/plans/2026-12-05-readability-and-depth-metric-respecification.md`](2026-12-05-readability-and-depth-metric-respecification.md) | 2026-12-05 | `active` | `implementation` |  |  | `content-ingestion` | Readability and Technical Depth Metric Re-specification |
 | [`docs/plans/2026-11-30-content-quality-relevance-metric.md`](2026-11-30-content-quality-relevance-metric.md) | 2026-11-30 | `active` | `implementation` |  |  | `content-ingestion` | Content Quality RELEVANCE Metric |
-| [`docs/plans/2026-11-07-mcp-tool-disambiguation.md`](2026-11-07-mcp-tool-disambiguation.md) | 2026-11-29 | `partial` | `implementation` |  |  | `mcp-tool-disambiguation` | MCP Tool Disambiguation — unique, self-describing tool names across the Bodai core fleet |
+| [`docs/plans/2026-11-07-mcp-tool-disambiguation.md`](2026-11-07-mcp-tool-disambiguation.md) | 2026-11-29 | `complete` | `implementation` |  |  | `mcp-tool-disambiguation` | MCP Tool Disambiguation — unique, self-describing tool names across the Bodai core fleet |
 | [`docs/plans/2026-11-28-fleet-python-3.15-rollout.md`](2026-11-28-fleet-python-3.15-rollout.md) | 2026-11-29 | `active` | `implementation` |  |  | `dependency-management` | Fleet-wide Python 3.15 rollout |
 | [`docs/plans/2026-11-29-contract-requirement-linkage.md`](2026-11-29-contract-requirement-linkage.md) | 2026-11-29 | `complete` | `implementation` |  |  | `contract-requirement-linkage` | Contract requirement linkage — every phase says what it delivers |
 | [`docs/plans/2026-11-28-native-llm-routing-service-implementation.md`](2026-11-28-native-llm-routing-service-implementation.md) | 2026-11-28 | `active` | `implementation` |  |  | `llm-routing` | Native LLM routing service — implementation plan |
@@ -615,9 +615,9 @@ Counts of entries per (lifecycle, role) cell across all 10 stores. Useful as a s
 | Role \\ Lifecycle | draft | active | partial | shipped | complete | Total |
 |---|---|---|---|---|---|---|
 | `canonical` | 5 | 92 | 4 | 2 | 27 | **130** |
-| `implementation` | 2 | 21 | 3 | 3 | 13 | **42** |
+| `implementation` | 2 | 21 | 2 | 3 | 14 | **42** |
 | `umbrella` | · | · | · | · | · | **0** |
 | `historical` | · | · | · | · | 34 | **34** |
 | `superseded` | · | · | 1 | · | 32 | **33** |
 
-| **Total** | **7** | **113** | **8** | **5** | **106** | **239** |
+| **Total** | **7** | **113** | **7** | **5** | **107** | **239** |
