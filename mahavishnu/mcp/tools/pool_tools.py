@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-from datetime import UTC, datetime
 from functools import partial
 import logging
 import time
@@ -1847,23 +1846,21 @@ def register_pool_tools(
         from mahavishnu import __version__
         from mahavishnu.core.health_aggregator import build_mahavishnu_health_body
 
-        component_checks: dict[str, dict[str, Any]] = {}
-        uptime_seconds = 0.0
         if server is not None:
-            from mahavishnu.mcp.bootstrap import collect_component_checks
+            from mahavishnu.mcp.bootstrap import build_server_health_body
 
-            component_checks = await collect_component_checks(server)
-            startup_time = getattr(server, "_startup_time", None)
-            if startup_time is not None:
-                uptime_seconds = (datetime.now(UTC) - startup_time).total_seconds()
-
-        canonical, _http_status = build_mahavishnu_health_body(
-            repo="mahavishnu",
-            service_name="mahavishnu",
-            version=__version__,
-            uptime_seconds=uptime_seconds,
-            component_checks=component_checks,
-        )
+            canonical, _http_status = await build_server_health_body(
+                server, version=__version__
+            )
+        else:
+            canonical, _http_status = build_mahavishnu_health_body(
+                repo="mahavishnu",
+                service_name="mahavishnu",
+                version=__version__,
+                uptime_seconds=0.0,
+                component_checks={},
+                settings=None,
+            )
 
         return {
             **canonical,

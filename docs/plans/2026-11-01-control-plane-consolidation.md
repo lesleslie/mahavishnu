@@ -105,6 +105,26 @@ requirements:
 > active [`2026-11-28-pydantic-ai-adoption-surface-completion`](2026-11-28-pydantic-ai-adoption-surface-completion.md)
 > plan before it lands.
 
+> **2026-12-23 — Phase 2 tasks 3 and 6 landed.** On branch
+> `feat/control-plane-health`: task 6 extends the `adapters` health feed —
+> `core/health_aggregator.py` reads the resolved settings (callers plumb
+> `app.config` from `/health`, `get_health` and `mahavishnu_pool_health`,
+> with `get_settings()` as the fallback), counts the adapter enable flags
+> for the registration set `core/bootstrap._collect_adapter_classes` checks
+> (`prefect`, `llamaindex`, `agno`, `hatchet`, `worker`; an import failure
+> is a bootstrap warning and is not reflected in this feed), reports that
+> count as `entities_count`, and is healthy only when the count is above
+> zero.
+> `integrations.pydantic_ai_enabled` stays excluded until a `pydantic_ai`
+> registration path lands. Task 3 corrects `mahavishnu_trigger_workflow`'s
+> docstring to describe registration-driven resolution, name `hatchet` as
+> opt-in, and point at `mahavishnu_list_adapters`; the checked-in MCP
+> surface fixture follows. Phase 2 remains **partial**: tasks 1, 2, 4, 5
+> and 7 are open (task 4's reachability test depends on task 2's chains;
+> task 7 is the routability kill-switch), and the `pydantic_ai` parts of
+> tasks 1 and 3 must be reconciled with the active 2026-11-28 pydantic-ai
+> adoption plan before landing.
+
 > **ADR 020 integration note:** this plan owns the Mahavishnu control-plane
 > portion of the ecosystem memory contract. Its task/result/workflow envelope
 > is the first implementation boundary for shared provenance; it must carry
@@ -1853,8 +1873,9 @@ unregistering it and without losing MCP tools.**
   non-empty, adapter-resolving result for each newly reachable adapter
   (the wiring discipline requires an e2e per registered tool).
 - **Rollback signal:** **`entities_count` on the `adapters` health feed
-  does not equal the number of enabled adapters in `app.adapters`** (a
-  three-adapter deployment reporting `entities_count=1`) means the
+  does not equal the number of adapter flags enabled in the resolved
+  settings** (a worker-only deployment reporting `entities_count=0`, or
+  a three-engine deployment reporting `entities_count=1`) means the
   health feed was not extended. This replaces the earlier draft's
   signal — *"/health returning 503 on a worker-only deployment"* — which
   task 6 of this same phase shows **can never fire**: the probe builds
@@ -3462,7 +3483,7 @@ skill or agent body contradicts the tool's actual surface.**
 - [ ] `mahavishnu/core/substrate.py`, `mahavishnu/core/kv_store.py` — the durable-backend seam
 - [ ] `mahavishnu/core/kv_store.py` — a `ttl` on `put`, and a bounded (`LRUCache(maxsize=1024)`) `ProcessLocalKV` — the store has no eviction today and `list_prefix` is O(n)
 - [ ] `mahavishnu/mcp/tools/kv_tools.py` — register `pool-dispatch/v1/` **and** `workflow/v1/` in `_NAMESPACE_READ_PERMISSIONS` (`:58-62`) against `Permission.VIEW_WORKFLOW_STATUS`; today only `approval-history/`, `webhook-ingress/` and `workflow-results/` are gated, so a new namespace is readable and forgeable under the base ecosystem-state permission
-- [ ] `mahavishnu/core/health_aggregator.py` — the `adapters` feed (§4.5, Phase 2 task 6)
+- [x] `mahavishnu/core/health_aggregator.py` — the `adapters` feed (§4.5, Phase 2 task 6)
 - [ ] `mahavishnu/core/models/persistence.py` — `WorkflowOutcome.status` literal (§4.11, Phase 4 task 4)
 - [ ] `mahavishnu/core/config.py` — `adapters.pydantic_ai_enabled`; the `AdapterRegistryConfig` removal; **the `allowed_repo_paths` default** (`:3044-3047`) becomes non-personal and fail-closed (§4.2 row 11)
 - [ ] `mahavishnu/core/oneiric_client.py` — `OneiricMCPConfig = MCPAdapterRegistryConfig` (`:170`) is a **name alias, not a second class**; there is one class (`core/config.py:2053`). Out of scope per §3 non-goal 9 — listed so `audit_orphans.py` does not flag it

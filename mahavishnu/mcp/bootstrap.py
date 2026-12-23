@@ -579,6 +579,40 @@ async def collect_component_checks(server: FastMCPServer) -> dict[str, dict[str,
     return checks
 
 
+async def build_server_health_body(
+    server: FastMCPServer,
+    *,
+    version: str,
+    repo: str = "mahavishnu",
+    service_name: str = "mahavishnu",
+) -> tuple[dict[str, Any], int]:
+    """Build the canonical health body for a running server.
+
+    Shared by the HTTP ``/health`` route and ``mahavishnu_pool_health``
+    so both read the same component checks, uptime, and resolved
+    settings (``app.config``).
+    """
+    from ..core.health_aggregator import build_mahavishnu_health_body
+
+    component_checks = await collect_component_checks(server)
+    startup_time = getattr(server, "_startup_time", None)
+    uptime = (
+        (dt.datetime.now(dt.UTC) - startup_time).total_seconds()
+        if startup_time is not None
+        else 0.0
+    )
+    app = getattr(server, "app", None)
+    settings = getattr(app, "config", None)
+    return build_mahavishnu_health_body(
+        repo=repo,
+        service_name=service_name,
+        version=version,
+        uptime_seconds=uptime,
+        component_checks=component_checks,
+        settings=settings,
+    )
+
+
 def register_health_endpoint(server: FastMCPServer, version: str) -> None:
     """Register HTTP health endpoints on the FastMCP server."""
 
@@ -589,24 +623,7 @@ def register_health_endpoint(server: FastMCPServer, version: str) -> None:
         # route hand-rolled its own check set and never called the
         # canonical aggregator — one process answered HTTP 200 "ok"
         # and MCP 503 "degraded" at the same instant.
-        from mahavishnu.core.health_aggregator import build_mahavishnu_health_body
-
-        component_checks = await collect_component_checks(server)
-
-        startup_time = getattr(server, "_startup_time", None)
-        uptime = (
-            (dt.datetime.now(dt.UTC) - startup_time).total_seconds()
-            if startup_time is not None
-            else 0.0
-        )
-
-        body, status_code = build_mahavishnu_health_body(
-            repo="mahavishnu",
-            service_name="mahavishnu",
-            version=version,
-            uptime_seconds=uptime,
-            component_checks=component_checks,
-        )
+        body, status_code = await build_server_health_body(server, version=version)
         return JSONResponse(body, status_code=status_code)
 
     @server.server.custom_route("/healthz", methods=["GET"])

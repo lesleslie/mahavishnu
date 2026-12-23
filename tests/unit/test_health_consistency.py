@@ -149,6 +149,76 @@ def test_storage_feed_counts_the_live_kv_store(
 
 
 # ---------------------------------------------------------------------------
+# The adapters feed counts the enabled adapters from resolved settings.
+# ---------------------------------------------------------------------------
+
+
+def _adapter_settings(
+    *,
+    prefect: bool = False,
+    llamaindex: bool = False,
+    agno: bool = False,
+    hatchet: bool = False,
+    workers: bool = False,
+) -> MahavishnuSettings:
+    """Build settings with the given adapter enable flags."""
+    return _make_settings(
+        adapters={
+            "prefect_enabled": prefect,
+            "llamaindex_enabled": llamaindex,
+            "agno_enabled": agno,
+            "hatchet_enabled": hatchet,
+        },
+        workers={"enabled": workers},
+    )
+
+
+def test_adapters_feed_counts_the_default_engine_deployment() -> None:
+    """The default three engines plus the worker report four adapters."""
+    from mahavishnu.core.health_aggregator import _probe_adapters_state
+
+    settings = _adapter_settings(prefect=True, llamaindex=True, agno=True, workers=True)
+    state = _probe_adapters_state(settings)
+
+    assert state.entities_count == 4
+    assert state.errors_total == 0
+    assert state.ingester_running is True
+
+
+def test_adapters_feed_is_healthy_on_a_worker_only_deployment() -> None:
+    """A worker-only deployment is healthy and reports one adapter."""
+    from mahavishnu.core.health_aggregator import _probe_adapters_state
+
+    state = _probe_adapters_state(_adapter_settings(workers=True))
+
+    assert state.entities_count == 1
+    assert state.errors_total == 0
+    assert state.ingester_running is True
+
+
+def test_adapters_feed_degrades_when_every_adapter_is_disabled(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """No enabled adapter makes the adapters feed fail and /health 503."""
+    from mahavishnu.core import health_aggregator
+
+    settings = _adapter_settings()
+    state = health_aggregator._probe_adapters_state(settings)
+    assert state.entities_count == 0
+    assert state.errors_total == 1
+    assert state.ingester_running is False
+
+    for name in ("_probe_storage_state", "_probe_message_bus_state"):
+        monkeypatch.setattr(health_aggregator, name, _healthy_feed_state)
+
+    body, status = health_aggregator.build_mahavishnu_health_body(settings=settings)
+
+    assert status == 503
+    assert body["canonical_checks"]["adapters"]["healthy"] is False
+    assert body["canonical_checks"]["adapters"]["entities_count"] == 0
+
+
+# ---------------------------------------------------------------------------
 # The HTTP route must serve the canonical aggregator's verdict.
 # ---------------------------------------------------------------------------
 
@@ -309,7 +379,7 @@ async def test_the_pool_health_tool_matches_the_health_route(
 # ---------------------------------------------------------------------------
 
 
-def _healthy_feed_state() -> Any:
+def _healthy_feed_state(*_args: Any, **_kwargs: Any) -> Any:
     """A populated, running, error-free feed state."""
     import time
 
@@ -373,7 +443,7 @@ def test_data_feeds_ok_false_when_a_canonical_feed_fails(
     monkeypatch.setattr(
         health_aggregator,
         "_probe_adapters_state",
-        lambda: HealthFeedState(
+        lambda *_args, **_kwargs: HealthFeedState(
             entities_count=0,
             cycles_total=0,
             ingester_running=False,

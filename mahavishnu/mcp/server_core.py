@@ -528,12 +528,25 @@ class FastMCPServer:
             timeout: int | None = None,
             user_id: str | None = None,
         ) -> dict[str, Any]:
-            """Trigger a durable workflow execution through a named adapter
-            (prefect, llamaindex, agno, worker). Use for multi-step orchestrations
-            that span repos or need durable state across hours or days.
+            """Trigger a durable workflow execution through a registered
+            adapter. Use for multi-step orchestrations that span repos or
+            need durable state across hours or days.
 
-            Workflows run as durable Prefect flows, Agno agent loops, or
-            LlamaIndex RAG pipelines depending on `adapter`.
+            The adapter must be registered in the running server's
+            `app.adapters`, which `core/bootstrap._collect_adapter_classes`
+            builds from the resolved settings. The adapters that can be
+            resolved today are `prefect`, `llamaindex`, `agno` and `worker`
+            (when `workers.enabled` is true), plus `hatchet` only when
+            `adapters.hatchet_enabled` is opt-in enabled. Call
+            `mahavishnu_list_adapters` for the runtime truth of which
+            adapters this server registered and whether they are healthy.
+
+            Each adapter runs its own kind of work: `prefect` is the
+            durable flow engine, `llamaindex` runs RAG pipelines, `agno`
+            runs agent loops, `worker` spawns one-shot agent CLIs
+            (Claude Code, Pax), and `hatchet` is an opt-in durable
+            substrate. The adapter you name determines what the workflow
+            runs.
 
             For ad-hoc single-task dispatch, prefer `mahavishnu_pool_route_execute` instead —
             it's lighter weight and goes through the pool manager. Use
@@ -546,6 +559,8 @@ class FastMCPServer:
             - `llamaindex` — RAG pipelines, document ingestion, semantic search
             - `agno` — agent loops, multi-step reasoning, tool use
             - `worker` — one-shot agent CLIs (Claude Code, Pax)
+            - `hatchet` — opt-in durable event-driven engine, registered
+              only when `adapters.hatchet_enabled` is true
 
             Returns a `workflow_id` immediately (C-NEW-5: fire-and-forget).
             Poll `mahavishnu_get_workflow_status(workflow_id=...)` for results.
@@ -567,8 +582,8 @@ class FastMCPServer:
             - `task_type` must be one the adapter implements. `llamaindex`
               implements `ingest`, `query` and `ingest_and_query`; asking
               it for anything else is an error, not a task it runs quietly
-              some other way. `prefect` and `agno` have a default branch
-              and accept any task type.
+              some other way. `prefect`, `agno`, `worker` and `hatchet`
+              have a default branch and accept any task type.
             - `adapter="worker"` now works, and spawns the agent CLIs
               directly.
             - `timeout` is the whole-execution deadline. It is not
@@ -578,7 +593,10 @@ class FastMCPServer:
               the caller named a positive one.
 
             Args:
-                adapter: One of `prefect`, `llamaindex`, `agno`, `worker`.
+                adapter: One of the registered adapters: `prefect`,
+                    `llamaindex`, `agno`, `worker`, or opt-in `hatchet`.
+                    Call `mahavishnu_list_adapters` for what this server
+                    has registered.
                 task_type: Workflow task type (e.g., `code_review`, `ingest`,
                     `deploy`). Adapter-specific.
                 params: Optional workflow parameters. Allowlisted keys only.
@@ -1664,6 +1682,7 @@ class FastMCPServer:
                     version=__version__,
                     uptime_seconds=uptime,
                     component_checks=component_checks,
+                    settings=self.app.config,
                 )
                 return body
             except (

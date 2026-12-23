@@ -21,12 +21,13 @@ Reference implementations (mirror the pattern):
 
 Mahavishnu exposes 3 feeds in v1:
 
-* ``storage`` — EncryptedSQLite import + construct (legacy database
-  probe from ``mahavishnu/health.py:_check_database``).
-* ``message_bus`` — InMemoryEventTransport import + construct (legacy
-  probe from ``mahavishnu/health.py:_check_message_bus``).
-* ``adapters`` — adapter settings loaded + at least one enabled
-  (legacy probe from ``mahavishnu/health.py:_check_adapters``).
+* ``storage`` — the live process-local KV store's record count
+  (``mahavishnu.core.kv_store``).
+* ``message_bus`` — InMemoryEventTransport import + construct
+  (``mahavishnu.core.events.contract``).
+* ``adapters`` — the count of adapters the resolved settings enable
+  (``prefect``, ``llamaindex``, ``agno``, ``hatchet``, ``worker``),
+  the same flags ``core/bootstrap._collect_adapter_classes`` reads.
 
 Per ``docs/decisions/mcp-backend-wiring-discipline.md``, every
 registered tool must have a working data feed. The /health aggregator
@@ -39,8 +40,8 @@ The PromQL alert contract lives at
 the four metrics emitted by ``mcp_common.health.metrics.
 update_health_metrics``. Those alerts fire live as soon as the
 private ``CollectorRegistry`` is scraped (see
-``get_health_metrics_registry()`` and the ``/metrics`` endpoint
-re-exposure in ``mahavishnu/health.py:create_health_app``).
+``get_health_metrics_registry()`` and the ``/metrics`` endpoint in
+``mahavishnu/mcp/bootstrap.py:register_health_endpoint``).
 """
 
 from __future__ import annotations
@@ -58,6 +59,8 @@ import prometheus_client
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
+
+    from mahavishnu.core.config import MahavishnuSettings
 
 logger = logging.getLogger(__name__)
 
@@ -150,35 +153,71 @@ def _probe_message_bus_state() -> HealthFeedState:
     )
 
 
-def _probe_adapters_state() -> HealthFeedState:
+def _resolve_settings(
+    settings: MahavishnuSettings | None,
+) -> MahavishnuSettings:
+    """Use the caller's resolved settings, or load the running settings."""
+    if settings is not None:
+        return settings
+    from mahavishnu.core.config import get_settings
+
+    return get_settings()
+
+
+def _enabled_adapter_count(config: MahavishnuSettings) -> int:
+    """Count the adapter enable flags in the resolved settings.
+
+    This is configuration-level truth: the same five flags
+    ``core/bootstrap._collect_adapter_classes`` checks before it
+    imports an adapter (``prefect``, ``llamaindex``, ``agno``,
+    ``hatchet``, and ``workers.enabled`` for ``worker``). An adapter
+    whose optional dependency fails to import still counts here; that
+    failure surfaces as a bootstrap warning, not in this feed.
+    ``integrations.pydantic_ai_enabled`` is deliberately excluded: no
+    ``pydantic_ai`` registration path exists in
+    ``core/bootstrap._collect_adapter_classes`` yet (control-plane
+    Phase 2 task 1). Add it here when that registration lands.
+    """
+    flags = (
+        config.adapters.prefect_enabled,
+        config.adapters.llamaindex_enabled,
+        config.adapters.agno_enabled,
+        config.adapters.hatchet_enabled,
+        config.workers.enabled,
+    )
+    return sum(bool(flag) for flag in flags)
+
+
+def _probe_adapters_state(
+    settings: MahavishnuSettings | None = None,
+) -> HealthFeedState:
     """Construct a ``HealthFeedState`` for adapter enablement.
 
-    Reads ``MahavishnuSettings()`` lazily (avoids constructor overhead
-    on the /health hot path when settings are already loaded).
+    Reads the resolved settings handed in by the caller (``app.config``
+    on the running server) and falls back to :func:`get_settings`. The
+    feed reports how many adapters are enabled — not a bare boolean —
+    so a worker-only deployment is distinguishable from the default
+    three-engine one.
     """
     try:
-        from mahavishnu.core.config import MahavishnuSettings
-
-        config = MahavishnuSettings()
-        any_enabled = (
-            config.adapters.prefect_enabled
-            or config.adapters.llamaindex_enabled
-            or config.adapters.agno_enabled
-        )
+        enabled_count = _enabled_adapter_count(_resolve_settings(settings))
     except Exception:
         logger.exception("health_aggregator: adapters probe failed")
-        any_enabled = False
+        enabled_count = 0
+    healthy = enabled_count > 0
     return HealthFeedState(
-        entities_count=1 if any_enabled else 0,
-        last_updated_timestamp=time.time(),
+        entities_count=enabled_count,
+        last_updated_timestamp=time.time() if healthy else None,
         cycles_total=1,
-        errors_total=0 if any_enabled else 1,
-        last_error_at=None if any_enabled else time.time(),
-        ingester_running=any_enabled,
+        errors_total=0 if healthy else 1,
+        last_error_at=None if healthy else time.time(),
+        ingester_running=healthy,
     )
 
 
-def _collect_feed_states() -> dict[str, HealthFeedState]:
+def _collect_feed_states(
+    settings: MahavishnuSettings | None = None,
+) -> dict[str, HealthFeedState]:
     """Build the ``dict[str, HealthFeedState]`` aggregator input.
 
     Returns 3 feeds (storage, message_bus, adapters). New feeds can
@@ -188,7 +227,7 @@ def _collect_feed_states() -> dict[str, HealthFeedState]:
     return {
         "storage": _probe_storage_state(),
         "message_bus": _probe_message_bus_state(),
-        "adapters": _probe_adapters_state(),
+        "adapters": _probe_adapters_state(settings),
     }
 
 
@@ -281,7 +320,11 @@ def _status_to_http(status: StatusValue) -> int:
     return _STATUS_TO_HTTP.get(status, 503)
 
 
-def aggregate_mahavishnu_health(*, repo: str = "mahavishnu") -> MahavishnuHealthVerdict:
+def aggregate_mahavishnu_health(
+    *,
+    repo: str = "mahavishnu",
+    settings: MahavishnuSettings | None = None,
+) -> MahavishnuHealthVerdict:
     """Collect feeds → aggregate → emit metrics → map HTTP code.
 
     This is the single entry point called by ``/health`` (HTTP route)
@@ -293,6 +336,9 @@ def aggregate_mahavishnu_health(*, repo: str = "mahavishnu") -> MahavishnuHealth
         repo: The ``repo`` label on every emitted PromQL metric. The
             default ``"mahavishnu"`` matches the single-repo deployment
             case; multi-tenant deployments override per-call.
+        settings: Resolved settings for the adapters feed. Callers
+            holding ``app.config`` pass it so the feed describes the
+            running server; omitted, the feed loads ``get_settings()``.
 
     Returns:
         :class:`MahavishnuHealthVerdict` with snapshot, worst-case
@@ -301,7 +347,7 @@ def aggregate_mahavishnu_health(*, repo: str = "mahavishnu") -> MahavishnuHealth
     halflife_seconds = _resolve_halflife_seconds()
     aggregator_start = time.perf_counter()
 
-    feed_states = _collect_feed_states()
+    feed_states = _collect_feed_states(settings)
 
     snap = aggregate_feed_states(feed_states, halflife_seconds=halflife_seconds)
     duration_ms = (time.perf_counter() - aggregator_start) * 1000.0
@@ -396,7 +442,7 @@ _STATUS_TO_LEGACY: dict[str, str] = {
 _CANONICAL_FEED_SOURCES: dict[str, str] = {
     "storage": "mahavishnu.core.kv_store.ProcessLocalKV",
     "message_bus": "mahavishnu.core.events.contract.InMemoryEventTransport",
-    "adapters": "mahavishnu.core.config.MahavishnuSettings.adapters",
+    "adapters": "mahavishnu.core.config.MahavishnuSettings.adapters+workers",
 }
 
 
@@ -432,6 +478,7 @@ def build_mahavishnu_health_body(
     version: str = "unknown",
     uptime_seconds: float = 0.0,
     component_checks: Mapping[str, Mapping[str, Any]] | None = None,
+    settings: MahavishnuSettings | None = None,
 ) -> tuple[dict[str, Any], int]:
     """Build the one ``/health`` body every surface serves.
 
@@ -465,12 +512,14 @@ def build_mahavishnu_health_body(
         version: Value of the body's ``version`` field.
         uptime_seconds: Seconds since process start.
         component_checks: MCP-local feed checks to merge in.
+        settings: Resolved settings for the adapters feed; omitted, the
+            feed loads ``get_settings()``.
 
     Returns:
         ``(body, http_status)``. The HTTP status is 200 for
         ``healthy``/``warming_up`` and 503 for ``degraded``/``failed``.
     """
-    verdict = aggregate_mahavishnu_health(repo=repo)
+    verdict = aggregate_mahavishnu_health(repo=repo, settings=settings)
 
     canonical_checks: dict[str, dict[str, Any]] = {
         feed_name: {

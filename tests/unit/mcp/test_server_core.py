@@ -1417,15 +1417,15 @@ class TestAdapterAndHealthTools:
     ) -> None:
         """A degraded feed degrades the aggregate and flips the HTTP code.
 
-        The adapters feed reports whether any adapter is enabled per
-        configuration. A feed that has failed reports degraded, and the
-        worst-case roll-up must say so on both surfaces.
+        The adapters feed counts the enabled adapters per configuration.
+        A feed that has failed reports degraded, and the worst-case
+        roll-up must say so on both surfaces.
         """
         from mcp_common.health.feed import HealthFeedState
 
         from mahavishnu.core import health_aggregator
 
-        def _degraded() -> HealthFeedState:
+        def _degraded(*_args: Any, **_kwargs: Any) -> HealthFeedState:
             return HealthFeedState(
                 entities_count=0,
                 last_updated_timestamp=None,
