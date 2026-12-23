@@ -195,6 +195,9 @@ class TestRoutingAlertManagerHealth:
                 "total_executions": 20,
                 "failed_executions": 5,
             },
+            AdapterType.WORKER: None,
+            AdapterType.HATCHET: None,
+            AdapterType.PYDANTIC_AI: None,
         }
 
         tracker = AsyncMock()

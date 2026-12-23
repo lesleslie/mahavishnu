@@ -21,10 +21,9 @@ from unittest.mock import AsyncMock, MagicMock, patch
 # Import the task_router module rather than its symbols so that
 # ``importlib.reload(mahavishnu.core.task_router)`` (used by sibling tests
 # such as ``tests/unit/test_task_router_core.py``) does not leave us holding
-# a stale ``TaskType`` enum class. After reload, the test's
-# ``task_router.TaskType`` attribute is the *new* class, and
-# ``TaskRouter._normalize_task_type`` returns a member of that new class —
-# so the ``is`` identity assertions below keep matching.
+# a stale ``TaskType`` enum class. ``TaskType`` is re-exported from
+# ``mahavishnu.core.metrics_schema``, and reading the module attribute keeps
+# the ``is`` identity assertions below matching either way.
 from mahavishnu.core import task_router
 from mahavishnu.core.adapters.base import (
     AdapterCapabilities,
@@ -125,6 +124,7 @@ class TestTaskTypeEnum:
         assert TaskType.AI_TASK.value == "ai_task"
         assert TaskType.RAG_QUERY.value == "rag_query"
         assert TaskType.BATCH_TASK.value == "batch_task"
+        assert TaskType.CRITICAL_TASK.value == "critical_task"
         assert TaskType.INTERACTIVE_TASK.value == "interactive_task"
 
     def test_member_count(self) -> None:
@@ -133,6 +133,7 @@ class TestTaskTypeEnum:
             "ai_task",
             "rag_query",
             "batch_task",
+            "critical_task",
             "interactive_task",
         }
 

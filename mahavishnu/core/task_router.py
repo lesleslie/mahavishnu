@@ -93,6 +93,12 @@ except ImportError:
     ResolutionCache: type[Any] | None = None
     TASK_CAPABILITY_REQUIREMENTS: dict[Any, Any] = {}
 
+# Re-exported after the optional capability-routing import: task_requirements
+# imports TaskType from this module, and binding it earlier would turn that
+# circular import into a success and change runtime behaviour outside this
+# enum unification.
+from mahavishnu.core.metrics_schema import TaskType
+
 logger = logging.getLogger(__name__)
 
 #: ``AdapterType(value)`` raises ``ValueError`` for a value that matches no
@@ -127,16 +133,6 @@ _ADAPTER_HEALTH_ERRORS: tuple[type[Exception], ...] = (
 #: unsuccessful adapter result is raised as ``RuntimeError``, and the
 #: metrics recorder raises ``RuntimeError`` when its counter is missing.
 _EXECUTE_FALLBACK_ERRORS: tuple[type[Exception], ...] = (RuntimeError,)
-
-
-class TaskType(StrEnum):
-    """Types of tasks that can be routed."""
-
-    WORKFLOW = "workflow"
-    AI_TASK = "ai_task"
-    RAG_QUERY = "rag_query"
-    BATCH_TASK = "batch_task"
-    INTERACTIVE_TASK = "interactive_task"
 
 
 class RouterMode(StrEnum):

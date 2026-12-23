@@ -193,6 +193,13 @@ def test_tui_modules_have_no_persistence_writes() -> None:
 
 
 def test_task_type_enum_has_all_required_types() -> None:
-    expected = {"workflow", "ai_task", "rag_query", "batch_task", "interactive_task"}
+    expected = {
+        "workflow",
+        "ai_task",
+        "rag_query",
+        "batch_task",
+        "critical_task",
+        "interactive_task",
+    }
     actual = {t.value for t in tr.TaskType}
     assert actual == expected

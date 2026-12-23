@@ -19,6 +19,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from mahavishnu.core.adapters.base import AdapterType
 from mahavishnu.core.status import ExecutionStatus
 
 try:
@@ -29,14 +30,6 @@ except ImportError:
         from uuid import uuid7
 
         return uuid7().hex
-
-
-class AdapterType(StrEnum):
-    """Adapter types for metrics tracking."""
-
-    PREFECT = "prefect"
-    AGNO = "agno"
-    LLAMAINDEX = "llamaindex"
 
 
 class TaskType(StrEnum):

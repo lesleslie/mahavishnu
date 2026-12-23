@@ -45,11 +45,19 @@ from mahavishnu.core.status import ExecutionStatus as CoreExecutionStatus
 class TestStrEnumMembership:
     """Ensure every value defined on a StrEnum is covered."""
 
-    def test_adapter_type_includes_all_three_adapters(self) -> None:
+    def test_adapter_type_includes_all_adapters(self) -> None:
+        expected = {
+            "prefect",
+            "agno",
+            "llamaindex",
+            "pydantic_ai",
+            "worker",
+            "hatchet",
+        }
         assert AdapterType.PREFECT.value == "prefect"
         assert AdapterType.AGNO.value == "agno"
         assert AdapterType.LLAMAINDEX.value == "llamaindex"
-        assert {a.value for a in AdapterType} == {"prefect", "agno", "llamaindex"}
+        assert {a.value for a in AdapterType} == expected
 
     def test_task_type_includes_all_six_kinds(self) -> None:
         expected = {

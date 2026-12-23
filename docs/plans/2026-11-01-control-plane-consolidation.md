@@ -95,6 +95,16 @@ requirements:
 > tasks below target `terminal-pax` and Pax's own result/permission contract;
 > dated measurements that name retired rows are kept as history only.
 
+> **2026-12-23 — Phase 2 task 0 landed (enum unification).** On branch
+> `feat/control-plane-phase2`, Phase 2 task 0 is complete: `AdapterType` is
+> defined only in `core/adapters/base.py` (6 members) and re-exported from
+> `core/metrics_schema.py`, and `TaskType` is defined only in
+> `core/metrics_schema.py` (6 members) and re-exported from
+> `core/task_router.py`. Phase 2 status is still **partial**: tasks 1–7 are
+> open, and the `pydantic_ai` work (tasks 1 and 3) must be reconciled with the
+> active [`2026-11-28-pydantic-ai-adoption-surface-completion`](2026-11-28-pydantic-ai-adoption-surface-completion.md)
+> plan before it lands.
+
 > **ADR 020 integration note:** this plan owns the Mahavishnu control-plane
 > portion of the ecosystem memory contract. Its task/result/workflow envelope
 > is the first implementation boundary for shared provenance; it must carry
