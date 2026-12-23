@@ -31,53 +31,19 @@ from __future__ import annotations
 import asyncio
 import time
 from types import SimpleNamespace
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import pytest
 
 # OTel SDK is a hard dep — skip the whole module if unavailable.
 pytest.importorskip("opentelemetry.sdk.trace")
 
-
-def _build_in_memory_exporter():
-    """Construct an in-memory exporter + TracerProvider, return both.
-
-    The OpenTelemetry SDK uses ``_TRACER_PROVIDER_SET_ONCE`` (a
-    module-level ``Once`` instance) to refuse re-setting the global
-    tracer provider. Without resetting that flag here, every test
-    after the first would silently fail to wire its exporter into the
-    global provider — spans would still flow to whichever provider
-    was set first, but THIS fixture's ``exporter`` would stay empty
-    and every assertion would fail with ``IndexError``. The
-    ``_TRACER_PROVIDER_SET_ONCE._done = False`` reset re-arms the
-    override gate for the per-test setup.
-    """
-    from opentelemetry import trace
-    from opentelemetry.sdk.trace import TracerProvider
-    from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+if TYPE_CHECKING:
     from opentelemetry.sdk.trace.export.in_memory_span_exporter import (
         InMemorySpanExporter,
     )
 
-    # Reset the SDK's "set once" gate so this test's provider becomes
-    # the global one. The previous provider (if any) is replaced and
-    # any in-flight spans under it are simply abandoned — fine for
-    # tests because each test owns its fixture lifetime.
-    if hasattr(trace, "_TRACER_PROVIDER_SET_ONCE"):
-        trace._TRACER_PROVIDER_SET_ONCE._done = False
-
-    exporter = InMemorySpanExporter()
-    provider = TracerProvider()
-    provider.add_span_processor(SimpleSpanProcessor(exporter))
-    trace.set_tracer_provider(provider)
-    return exporter, trace.get_tracer("mahavishnu.test")
-
-
-@pytest.fixture
-def in_memory_exporter():
-    """Set up an in-memory OTel exporter for the test, return the exporter."""
-    exporter, _tracer = _build_in_memory_exporter()
-    yield exporter
+    from tests.fixtures.otel_fixtures import InMemorySpanProvider
 
 
 class _FakeServer:
@@ -109,7 +75,7 @@ def _serving_context(tool_name: str) -> SimpleNamespace:
 
 @pytest.mark.asyncio
 async def test_tools_call_emits_all_four_required_attributes(
-    in_memory_exporter,
+    span_exporter: InMemorySpanExporter,
 ) -> None:
     """An invoked tool produces a span with task_class/selector/outcome/duration_ms.
 
@@ -136,7 +102,7 @@ async def test_tools_call_emits_all_four_required_attributes(
     assert result == "ok"
     call_next.assert_awaited_once()
 
-    spans = in_memory_exporter.get_finished_spans()
+    spans = span_exporter.get_finished_spans()
     assert len(spans) >= 1
     captured = spans[-1]
     attrs = dict(captured.attributes or {})
@@ -155,7 +121,7 @@ async def test_tools_call_emits_all_four_required_attributes(
 
 @pytest.mark.asyncio
 async def test_tools_call_emits_error_outcome_on_exception(
-    in_memory_exporter,
+    span_exporter: InMemorySpanExporter,
 ) -> None:
     """When call_next raises, the captured span has outcome='error'."""
     from unittest.mock import AsyncMock
@@ -174,7 +140,7 @@ async def test_tools_call_emits_error_outcome_on_exception(
         with pytest.raises(ValueError, match="boom"):
             await middleware.on_message(ctx, call_next)
 
-    spans = in_memory_exporter.get_finished_spans()
+    spans = span_exporter.get_finished_spans()
     attrs = dict(spans[-1].attributes or {})
     assert attrs.get("outcome") == "error", (
         f"expected outcome=error for generic exception; got {attrs.get('outcome')}"
@@ -184,7 +150,9 @@ async def test_tools_call_emits_error_outcome_on_exception(
 
 
 @pytest.mark.asyncio
-async def test_tools_call_emits_error_on_cancellation(in_memory_exporter) -> None:
+async def test_tools_call_emits_error_on_cancellation(
+    span_exporter: InMemorySpanExporter,
+) -> None:
     """asyncio.CancelledError folds into the two-value outcome 'error'."""
     from unittest.mock import AsyncMock
 
@@ -202,13 +170,15 @@ async def test_tools_call_emits_error_on_cancellation(in_memory_exporter) -> Non
         with pytest.raises(asyncio.CancelledError):
             await middleware.on_message(ctx, call_next)
 
-    spans = in_memory_exporter.get_finished_spans()
+    spans = span_exporter.get_finished_spans()
     attrs = dict(spans[-1].attributes or {})
     assert attrs.get("outcome") == "error"
 
 
 @pytest.mark.asyncio
-async def test_tools_call_emits_error_on_timeout_error(in_memory_exporter) -> None:
+async def test_tools_call_emits_error_on_timeout_error(
+    span_exporter: InMemorySpanExporter,
+) -> None:
     """TimeoutError folds into the two-value outcome 'error'."""
     from unittest.mock import AsyncMock
 
@@ -226,7 +196,7 @@ async def test_tools_call_emits_error_on_timeout_error(in_memory_exporter) -> No
         with pytest.raises(TimeoutError):
             await middleware.on_message(ctx, call_next)
 
-    spans = in_memory_exporter.get_finished_spans()
+    spans = span_exporter.get_finished_spans()
     attrs = dict(spans[-1].attributes or {})
     assert attrs.get("outcome") == "error"
 
@@ -410,7 +380,9 @@ def test_classify_returns_two_value_outcome_for_each_exception_type() -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_middleware_overhead_under_p99_budget() -> None:
+def test_middleware_overhead_under_p99_budget(
+    in_memory_span_provider: InMemorySpanProvider,
+) -> None:
     """Per-call enrichment overhead stays under the 5ms p99 budget.
 
     The microbench wires a REAL InMemorySpanExporter (not a no-op span)
@@ -426,7 +398,8 @@ def test_middleware_overhead_under_p99_budget() -> None:
 
     from mahavishnu.mcp.tool_call_middleware import ToolCallEnrichmentMiddleware
 
-    exporter, tracer = _build_in_memory_exporter()
+    exporter = in_memory_span_provider.exporter
+    tracer = in_memory_span_provider.tracer("mahavishnu.test")
 
     middleware = ToolCallEnrichmentMiddleware(service_name="perf")
     ctx = _serving_context("perf_tool")

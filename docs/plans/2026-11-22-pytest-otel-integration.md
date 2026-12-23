@@ -2,7 +2,7 @@
 status: active
 role: implementation
 date: 2026-11-22
-last_reviewed: 2026-12-21
+last_reviewed: 2026-12-23
 topic: pytest-observability
 title: "Pytest runs emit OpenTelemetry spans into the Bodai substrate"
 ---
@@ -35,8 +35,8 @@ produced by code under test without a hand-rolled exporter fixture.
    into the Bodai substrate, queryable via Akosha.
 2. Provide a reusable in-memory span fixture so telemetry contracts
    (attribute names, values, span names) are asserted in-repo.
-3. Remove the six duplicated hand-rolled `InMemorySpanExporter` fixtures
-   that currently exist in mahavishnu alone.
+3. Remove the hand-rolled `InMemorySpanExporter` constructions duplicated
+   across five files in mahavishnu (8 sites).
 4. Ship the plugin where it reaches the whole fleet without leaking into
    production installs.
 
@@ -196,7 +196,7 @@ No pytest OTel plugin exists anywhere in the fleet. What exists:
 |---|---|
 | pytest guard | `session_buddy/mcp/telemetry.py:104` — `if endpoint is None and "pytest" in sys.modules: return False` |
 | provider reset (the correct one) | `mcp-common/tests/unit/test_producer_telemetry.py:54-70` |
-| hand-rolled exporters | 6 files in mahavishnu: `tests/unit/acp/test_observability_validation.py`, `tests/integration/test_eval_cardinality.py`, `tests/integration/test_tool_call_telemetry_e2e.py`, `tests/unit/test_check_merge_driver.py`, `tests/unit/test_task_orphan_sweeper.py`, `tests/unit/pools/test_pi_observability.py` |
+| hand-rolled exporters | 5 files / 8 `InMemorySpanExporter` constructions in mahavishnu: `tests/integration/test_eval_cardinality.py` (3), `tests/integration/test_tool_call_telemetry_e2e.py` (1), `tests/unit/acp/test_observability_validation.py` (1), `tests/unit/test_check_merge_driver.py` (2), `tests/unit/test_task_orphan_sweeper.py` (1). `tests/unit/pools/test_pi_observability.py` uses `InMemoryMetricReader`, not spans, and is not part of this. |
 | autouse global provider | `akosha/tests/conftest.py:14` — installs one with **no exporter**, autouse ⇒ every akosha test runs under it |
 | crackerjack | **zero OTel code** |
 
@@ -296,10 +296,19 @@ scope proves too large for one sitting.
 
 ### 6.3 Fixtures
 
-- `span_exporter` — session-scoped `InMemorySpanExporter`, `clear()`ed
-  between tests.
-- `reset_tracer_provider` — adopt mcp-common's pattern verbatim
-  (`mcp-common/tests/unit/test_producer_telemetry.py:54-70`).
+- `span_exporter` — installs an `InMemorySpanExporter` as the global
+  tracer provider and restores the previous provider on teardown. Phase 1
+  is function-scoped so each test restores cleanly; `clear()` between
+  tests applies once Phase 2 moves to session scope.
+- `in_memory_span_provider` — private `TracerProvider` +
+  `InMemorySpanExporter` pair for tests that monkeypatch a module-level
+  tracer; never touches the global provider.
+- `reset_tracer_provider` / `tracer_provider_reset` — adopt mcp-common's
+  pattern verbatim (`mcp-common/tests/unit/test_producer_telemetry.py:54-70`):
+  swap both `trace._TRACER_PROVIDER` and
+  `trace._TRACER_PROVIDER_SET_ONCE` and restore both in a `finally`.
+- Shared home (Phase 1): `tests/fixtures/otel_fixtures.py`, re-exported
+  through `tests/conftest.py`.
 
 ### 6.4 Known problems to solve in implementation
 
@@ -334,16 +343,38 @@ scope proves too large for one sitting.
 ### Phase 1 — fixtures only (no export)
 
 Generalize the in-memory exporter into a shared, xdist-safe fixture and
-repoint the six duplicated call sites.
+repoint the five files' eight hand-rolled `InMemorySpanExporter`
+constructions. No pytest plugin, no flags, no export in this phase
+(§9 decision 3).
+
+> **Progress — 2026-12-23.** Phase 1 landed on branch
+> `feat/pytest-otel-phase1`: shared fixtures live in
+> `tests/fixtures/otel_fixtures.py` and reach tests through the
+> `tests/conftest.py` re-export block. All eight constructions in the
+> five files are repointed, each fixture is function-scoped and
+> xdist-safe (per worker process), and no plugin, flag, export, or
+> `pyproject.toml` change was added. Phases 2 and 3 remain open.
+>
+> **Phase 2 caveat — 2026-12-23.** `span_exporter` is function-scoped and
+> OTel's `ProxyTracer` caches its first provider, so the restore guarantee
+> holds only for tracers resolved inside the test; a module-level tracer
+> bound before the swap keeps its first provider. Phase 2's session-scoped
+> install-before-collection (§4.8) is the durable fix.
 
 #### Integration Contract
 
-- **Triggered from**: pytest session start — `pytest_configure` in the
-  plugin's `conftest.py` / plugin module.
+- **Triggered from**: pytest fixture resolution in mahavishnu's
+  `tests/conftest.py` (`span_exporter`, `in_memory_span_provider`,
+  `reset_tracer_provider`), defined in `tests/fixtures/otel_fixtures.py`.
+  There is no `pytest11` entry point, no root `pytest_configure`, and no
+  flag in Phase 1.
 - **Returns to / updates**: the process-global `opentelemetry.trace`
-  provider; one session-scoped `InMemorySpanExporter` per worker process.
-- **Demonstrable by**: the six existing hand-rolled fixtures are replaced by
-  the shared one; their assertions still pass.
+  provider, installed for the test and restored on teardown, plus private
+  `TracerProvider` instances; one `InMemorySpanExporter` per fixture
+  instance, per worker process under xdist.
+- **Demonstrable by**: the five files' eight hand-rolled
+  `InMemorySpanExporter` constructions are replaced by the shared
+  fixtures; their assertions still pass.
 - **Rollback signal**: any test that asserts on spans starts failing with
   an empty exporter — the failure mode is a loud empty result, not a silent
   pass.
@@ -399,9 +430,10 @@ drift silently.
 2. **xdist trace shape — one trace per test, no session span.** A session
    span is duplicated per worker; each test is its own root so traces do
    not collide and no merge is needed.
-3. **Scope of Phase 1 — mahavishnu-first.** Phase 1 replaces the six
-   duplicated fixtures in mahavishnu; session-buddy and oneiric patterns
-   follow after the shared fixture lands, not in this phase.
+3. **Scope of Phase 1 — mahavishnu-first.** Phase 1 replaces the five
+   files' eight duplicated `InMemorySpanExporter` constructions in
+   mahavishnu; session-buddy and oneiric patterns follow after the shared
+   fixture lands, not in this phase.
 4. **Plugin inertness — complete no-op unless `--otel-test-spans` is
    passed.** The `pytest11` entry point installs nothing and exports
    nothing without the flag.

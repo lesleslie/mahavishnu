@@ -23,9 +23,13 @@ Pins the public contract of :class:`TaskOrphanSweeper`:
 from __future__ import annotations
 
 import asyncio
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import pytest
+
+if TYPE_CHECKING:
+    from tests.fixtures.otel_fixtures import InMemorySpanProvider
+
 
 pytestmark = pytest.mark.unit
 
@@ -381,22 +385,13 @@ async def test_sweeper_skips_if_status_cancelled(
 
 async def test_sweeper_emits_otel_span_on_recovery(
     monkeypatch: pytest.MonkeyPatch,
+    in_memory_span_provider: InMemorySpanProvider,
 ) -> None:
-    from opentelemetry.sdk.trace import TracerProvider
-    from opentelemetry.sdk.trace.export import SimpleSpanProcessor
-    from opentelemetry.sdk.trace.export.in_memory_span_exporter import (
-        InMemorySpanExporter,
-    )
-
-    # Stand up a fresh in-memory exporter; the global tracer is captured at
-    # import time so we re-import the module under a primed provider.
     from mahavishnu.mcp.sweepers import task_orphan_sweeper as mod
 
-    provider = TracerProvider()
-    exporter = InMemorySpanExporter()
-    provider.add_span_processor(SimpleSpanProcessor(exporter))
-    # Monkeypatch the module-level _tracer to use the new provider.
-    monkeypatch.setattr(mod, "_tracer", provider.get_tracer(__name__))
+    exporter = in_memory_span_provider.exporter
+    # Monkeypatch the module-level _tracer to use the fixture's provider.
+    monkeypatch.setattr(mod, "_tracer", in_memory_span_provider.tracer(__name__))
 
     adapter = _FakeStreamGroup(entries=[_orphan_entry()])
     sb = _FakeSB()

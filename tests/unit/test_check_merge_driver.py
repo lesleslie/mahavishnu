@@ -12,9 +12,13 @@ import json
 from pathlib import Path
 import subprocess
 import sys
+from typing import TYPE_CHECKING
 from unittest.mock import MagicMock, patch
 
 import pytest
+
+if TYPE_CHECKING:
+    from tests.fixtures.otel_fixtures import InMemorySpanProvider
 
 # Load the script module via importlib — it lives outside the package
 # hierarchy and uses a ``__main__`` guard, so the canonical import path
@@ -723,29 +727,28 @@ def test_mark_merge_driver_fallback_with_app_uses_per_instance_slot() -> None:
     assert health_module._DEGRADED_SINCE is None
 
 
-def test_merge_driver_health_emits_probe_span(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_merge_driver_health_emits_probe_span(
+    monkeypatch: pytest.MonkeyPatch,
+    in_memory_span_provider: InMemorySpanProvider,
+) -> None:
     """M10 fix: ``merge.driver.probe`` OTel span is emitted around the PATH probe.
 
-    Uses ``InMemorySpanExporter`` (opentelemetry.sdk.trace) as the
-    primary assertion source — MagicMock on the tracer would also work
-    but the SDK exporter is the canonical verification.
+    Uses the shared ``InMemorySpanExporter`` fixture as the primary
+    assertion source — MagicMock on the tracer would also work but the
+    SDK exporter is the canonical verification.
     """
-    from opentelemetry.sdk.trace import TracerProvider
-    from opentelemetry.sdk.trace.export import SimpleSpanProcessor
-    from opentelemetry.sdk.trace.export.in_memory_span_exporter import (
-        InMemorySpanExporter,
-    )
-
     import mahavishnu.core.health as health_module
 
-    provider = TracerProvider()
-    exporter = InMemorySpanExporter()
-    provider.add_span_processor(SimpleSpanProcessor(exporter))
+    exporter = in_memory_span_provider.exporter
     # Override the tracer returned by ``trace.get_tracer`` so the
     # health module emits to our in-memory exporter. ``get_tracer`` is
     # called inside ``health_module`` at import time, so patch the
     # already-resolved tracer.
-    health_module._probe_tracer = provider.get_tracer(__name__)
+    monkeypatch.setattr(
+        health_module,
+        "_probe_tracer",
+        in_memory_span_provider.tracer(__name__),
+    )
 
     health_module._DEGRADED_SINCE = None
     monkeypatch.setattr("shutil.which", lambda _: "/usr/local/bin/mergiraf")
@@ -779,20 +782,17 @@ def test_merge_driver_health_emits_probe_span(monkeypatch: pytest.MonkeyPatch) -
 
 def test_merge_driver_health_probe_span_records_missing_binary(
     monkeypatch: pytest.MonkeyPatch,
+    in_memory_span_provider: InMemorySpanProvider,
 ) -> None:
     """M10 fix: ``merge.driver.probe`` records ``merge.binary_path=None`` on miss."""
-    from opentelemetry.sdk.trace import TracerProvider
-    from opentelemetry.sdk.trace.export import SimpleSpanProcessor
-    from opentelemetry.sdk.trace.export.in_memory_span_exporter import (
-        InMemorySpanExporter,
-    )
-
     import mahavishnu.core.health as health_module
 
-    provider = TracerProvider()
-    exporter = InMemorySpanExporter()
-    provider.add_span_processor(SimpleSpanProcessor(exporter))
-    health_module._probe_tracer = provider.get_tracer(__name__)
+    exporter = in_memory_span_provider.exporter
+    monkeypatch.setattr(
+        health_module,
+        "_probe_tracer",
+        in_memory_span_provider.tracer(__name__),
+    )
 
     health_module._DEGRADED_SINCE = None
     monkeypatch.setattr("shutil.which", lambda _: None)

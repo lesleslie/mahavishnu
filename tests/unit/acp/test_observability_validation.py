@@ -23,7 +23,7 @@ exporter configured.
 from __future__ import annotations
 
 import logging
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import pytest
 
@@ -37,6 +37,11 @@ from mahavishnu.acp.server import ACPServer
 
 pytestmark = [pytest.mark.unit, pytest.mark.acp, pytest.mark.acp_stdio]
 
+if TYPE_CHECKING:
+    from opentelemetry.sdk.trace.export.in_memory_span_exporter import (
+        InMemorySpanExporter,
+    )
+
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -47,44 +52,6 @@ pytestmark = [pytest.mark.unit, pytest.mark.acp, pytest.mark.acp_stdio]
 def valid_bearer() -> str:
     """40-byte bearer (passes min-length). Mirrors the fixture in test_server.py."""
     return "a" * 40
-
-
-def _setup_in_memory_tracer() -> tuple[Any, Any] | None:
-    """Install an in-memory OTel tracer and return ``(tracer, exporter)`` or ``None``.
-
-    Returns ``None`` if OpenTelemetry isn't installed or the test
-    environment can't configure it. The caller treats ``None`` as
-    "skip the span assertions" — the log assertions still run.
-    """
-    try:
-        from opentelemetry import trace
-        from opentelemetry.sdk.trace import TracerProvider
-        from opentelemetry.sdk.trace.export import SimpleSpanProcessor
-        from opentelemetry.sdk.trace.export.in_memory_span_exporter import (
-            InMemorySpanExporter,
-        )
-    except ImportError:
-        return None
-    provider = TracerProvider()
-    exporter = InMemorySpanExporter()
-    provider.add_span_processor(SimpleSpanProcessor(exporter))
-    trace.set_tracer_provider(provider)
-    return trace.get_tracer("mahavishnu.acp.session"), exporter
-
-
-def _restore_tracer_provider() -> None:
-    """Best-effort restoration: install a fresh no-op provider.
-
-    Tests run with a shared tracer provider; we don't try to undo
-    globally. The next test will install its own.
-    """
-    try:
-        from opentelemetry import trace
-        from opentelemetry.sdk.trace import TracerProvider
-
-        trace.set_tracer_provider(TracerProvider())
-    except ImportError:
-        pass
 
 
 class _LogCapture(logging.Handler):
@@ -131,17 +98,14 @@ class TestObservabilityValidation:
     """The plan's mandated Observability Validation test."""
 
     def test_session_span_attributes_emitted(
-        self, valid_bearer: str, log_capture: _LogCapture
+        self,
+        valid_bearer: str,
+        log_capture: _LogCapture,
+        span_exporter: InMemorySpanExporter,
     ) -> None:
         """Asserts the OTel span ``mahavishnu.acp.session`` is emitted with
         ``session.id``, ``session.stop_reason``, ``session.duration_ms``,
         ``session.status`` attributes (plan §Phase 2 Task 5)."""
-        setup = _setup_in_memory_tracer()
-        if setup is None:
-            pytest.skip(
-                "opentelemetry-api/sdk not installed — cannot validate span attributes"
-            )
-        _tracer, exporter = setup
         assert is_otel_active(), "in-memory provider should be active"
 
         async def execute_fn(payload: dict[str, Any]) -> dict[str, Any]:
@@ -175,8 +139,8 @@ class TestObservabilityValidation:
             }
         )
 
-        # Flush the in-memory exporter.
-        spans = exporter.get_finished_spans()
+        # Read the spans captured by the shared in-memory exporter.
+        spans = span_exporter.get_finished_spans()
         session_spans = [s for s in spans if s.name == "mahavishnu.acp.session"]
         assert len(session_spans) == 1, (
             f"expected 1 'mahavishnu.acp.session' span, got {len(session_spans)}: "
@@ -191,8 +155,6 @@ class TestObservabilityValidation:
         # duration_ms should be a non-negative float.
         assert isinstance(attrs["session.duration_ms"], (int, float))
         assert attrs["session.duration_ms"] >= 0.0
-
-        _restore_tracer_provider()
 
     def test_four_required_log_lines_fire(
         self, valid_bearer: str, log_capture: _LogCapture
@@ -259,13 +221,14 @@ class TestObservabilityValidation:
         )
 
     def test_session_span_without_otel_still_emits_log(
-        self, log_capture: _LogCapture
+        self, log_capture: _LogCapture, reset_tracer_provider: None
     ) -> None:
         """When OTel isn't configured, ``session_span`` is a no-op
         (no span) but the ``acp.session_completed`` log line still fires."""
         # If OTel IS configured in this environment, force-disable it
         # by calling ``session_span`` with a fake ``tracer=None`` path.
-        # The cleanest way: install a no-op provider explicitly.
+        # The cleanest way: install a no-op provider explicitly, inside the
+        # reset fixture so it is restored on teardown.
         try:
             from opentelemetry import trace
             from opentelemetry.sdk.trace import TracerProvider
@@ -282,7 +245,7 @@ class TestObservabilityValidation:
         assert log_capture.has_event("acp.session_completed")
 
     def test_is_otel_active_returns_false_when_no_provider(
-        self, monkeypatch: pytest.MonkeyPatch
+        self, reset_tracer_provider: None
     ) -> None:
         """``is_otel_active()`` returns ``False`` when no real provider is set.
 
@@ -293,16 +256,19 @@ class TestObservabilityValidation:
         try:
             from opentelemetry import trace
             from opentelemetry.sdk.trace import TracerProvider
-
-            # Replace any existing provider with a fresh no-op one.
-            trace.set_tracer_provider(TracerProvider())
-            # TracerProvider is a no-op by default; set_tracer_provider
-            # overrides the global one. Without a real exporter, the
-            # validation test should skip.
-            assert is_otel_active() is True  # the SDK provider is a real one
         except ImportError:
             # OTel not installed → definitely not active.
             assert is_otel_active() is False
+            return
+
+        # The reset fixture clears the global slot, so the default
+        # ProxyTracerProvider is not a real SDK provider.
+        assert is_otel_active() is False
+
+        # An SDK TracerProvider is a real provider, so the check flips to
+        # True; the reset fixture restores the global on teardown.
+        trace.set_tracer_provider(TracerProvider())
+        assert is_otel_active() is True
 
     def test_get_session_tracer_returns_none_on_provider_error(
         self, monkeypatch: pytest.MonkeyPatch

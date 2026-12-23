@@ -86,6 +86,17 @@ try:
 except ImportError:
     pass
 
+# Intentionally not guarded by try/except ImportError: the OTel fixtures rely
+# on private opentelemetry.util._once / trace._TRACER_PROVIDER* APIs, and an
+# SDK API bump must fail loudly here rather than silently dropping all four
+# fixtures and surfacing as distant "fixture not found" errors.
+from tests.fixtures.otel_fixtures import (
+    InMemorySpanProvider,
+    in_memory_span_provider,
+    reset_tracer_provider,
+    span_exporter,
+)
+
 try:
     from tests.fixtures.conftest import (
         IntegrationFixtures,

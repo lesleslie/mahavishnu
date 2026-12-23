@@ -22,11 +22,6 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from opentelemetry.sdk.trace import TracerProvider
-from opentelemetry.sdk.trace.export import SimpleSpanProcessor
-from opentelemetry.sdk.trace.export.in_memory_span_exporter import (
-    InMemorySpanExporter,
-)
 import pytest
 
 from mahavishnu.core.eval import engine as engine_module
@@ -38,6 +33,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from mahavishnu.core.eval.dataset import Dataset
+    from tests.fixtures.otel_fixtures import InMemorySpanProvider
 
 # req: REQ-EVAL-011
 
@@ -62,16 +58,17 @@ def _dataset() -> Dataset:
 async def test_run_suite_span_carries_exactly_the_closed_keyspace(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
+    in_memory_span_provider: InMemorySpanProvider,
 ) -> None:
     """The eval.run_suite span's eval.* keys are exactly the allowed set."""
     from mahavishnu.core.eval.engine import EvalEngine, EvalSuite, ModelConfig
     from mahavishnu.core.eval.scorers.exact_match import ExactMatchScorer
 
-    exporter = InMemorySpanExporter()
-    provider = TracerProvider()
-    provider.add_span_processor(SimpleSpanProcessor(exporter))
+    exporter = in_memory_span_provider.exporter
     monkeypatch.setattr(
-        engine_module, "_tracer", provider.get_tracer("eval-cardinality-test")
+        engine_module,
+        "_tracer",
+        in_memory_span_provider.tracer("eval-cardinality-test"),
     )
 
     storage = SqliteEvalStorage(tmp_path / "runs.sqlite")
@@ -107,6 +104,7 @@ async def test_run_suite_span_carries_exactly_the_closed_keyspace(
 async def test_a_failed_run_marks_its_span_as_failed(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
+    in_memory_span_provider: InMemorySpanProvider,
 ) -> None:
     """A failed run's span says so, and stays inside the closed keyspace.
 
@@ -119,11 +117,11 @@ async def test_a_failed_run_marks_its_span_as_failed(
     from mahavishnu.core.eval.engine import EvalEngine, EvalSuite, ModelConfig
     from mahavishnu.core.eval.scorers.exact_match import ExactMatchScorer
 
-    exporter = InMemorySpanExporter()
-    provider = TracerProvider()
-    provider.add_span_processor(SimpleSpanProcessor(exporter))
+    exporter = in_memory_span_provider.exporter
     monkeypatch.setattr(
-        engine_module, "_tracer", provider.get_tracer("eval-cardinality-test")
+        engine_module,
+        "_tracer",
+        in_memory_span_provider.tracer("eval-cardinality-test"),
     )
 
     class _FailingStorage(SqliteEvalStorage):
@@ -160,16 +158,17 @@ async def test_a_failed_run_marks_its_span_as_failed(
 async def test_run_suite_span_carries_no_per_case_keys(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
+    in_memory_span_provider: InMemorySpanProvider,
 ) -> None:
     """No per-case attribute key is ever emitted on the span."""
     from mahavishnu.core.eval.engine import EvalEngine, EvalSuite, ModelConfig
     from mahavishnu.core.eval.scorers.exact_match import ExactMatchScorer
 
-    exporter = InMemorySpanExporter()
-    provider = TracerProvider()
-    provider.add_span_processor(SimpleSpanProcessor(exporter))
+    exporter = in_memory_span_provider.exporter
     monkeypatch.setattr(
-        engine_module, "_tracer", provider.get_tracer("eval-cardinality-test")
+        engine_module,
+        "_tracer",
+        in_memory_span_provider.tracer("eval-cardinality-test"),
     )
 
     storage = SqliteEvalStorage(tmp_path / "runs.sqlite")
