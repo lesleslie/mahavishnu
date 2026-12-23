@@ -337,7 +337,7 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 
 | Path | Date | Status | Role | Kind | Authorization | Topic | Title |
 |---|---|---|---|---|---|---|---|
-| [`docs/plans/EXECUTION_INDEX.md`](EXECUTION_INDEX.md) | 2026-12-22 | `active` | `canonical` | `reference` |  | `execution-index` | Execution Index — Advisory ranking for open plans |
+| [`docs/plans/EXECUTION_INDEX.md`](EXECUTION_INDEX.md) | 2026-12-23 | `active` | `canonical` | `reference` |  | `execution-index` | Execution Index — Advisory ranking for open plans |
 | [`docs/plans/2026-12-20-oneiric-runtime-registry-and-feeds.md`](2026-12-20-oneiric-runtime-registry-and-feeds.md) | 2026-12-20 | `active` | `implementation` |  |  | `oneiric-runtime-registry` | Oneiric runtime registry, store writers, and truthful substrate feeds Implementation Plan |
 | [`docs/plans/2026-12-20-pax-constellation-layout.md`](2026-12-20-pax-constellation-layout.md) | 2026-12-20 | `active` | `implementation` |  |  | `constellation-tui` | Pax Constellation Layout Implementation |
 | [`docs/plans/2026-12-19-fresh-session-handoff.md`](2026-12-19-fresh-session-handoff.md) | 2026-12-19 | `active` | `canonical` |  | `operator_required` | `fresh-session-handoff` | Fresh-session prompt — two follow-ups from the 2026-12-19 session |
@@ -370,7 +370,7 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 | [`docs/plans/2026-11-07-mcp-profile-groups-and-shared-llm-egress.md`](2026-11-07-mcp-profile-groups-and-shared-llm-egress.md) | 2026-11-07 | `active` | `implementation` |  |  | `mcp-profile-groups` | MCP profile groups + shared LLM egress — replacing MCP aggregation |
 | [`docs/plans/2026-11-06-bifrost-readiness-budget-cold-start.md`](2026-11-06-bifrost-readiness-budget-cold-start.md) | 2026-11-06 | `complete` | `superseded` |  |  | `bifrost-readiness-budget` | Make the Bifrost readiness budget clear the observed cold start |
 | [`docs/plans/2026-11-05-config-that-nobody-reads.md`](2026-11-05-config-that-nobody-reads.md) | 2026-11-05 | `active` | `implementation` |  |  | `config-that-nobody-reads` | Config that nobody reads — a `settings/` sweep for the dead-knob pattern |
-| [`docs/plans/2026-11-05-external-skill-pattern-port.md`](2026-11-05-external-skill-pattern-port.md) | 2026-11-05 | `partial` | `implementation` |  |  | `convergence-control-plane` | Port — External Agent-Skill Patterns into Repo-Native Gates |
+| [`docs/plans/2026-11-05-external-skill-pattern-port.md`](2026-11-05-external-skill-pattern-port.md) | 2026-11-05 | `complete` | `implementation` |  |  | `convergence-control-plane` | Port — External Agent-Skill Patterns into Repo-Native Gates |
 | [`docs/plans/2026-11-02-worker-tool-output-compaction.md`](2026-11-02-worker-tool-output-compaction.md) | 2026-11-02 | `complete` | `superseded` |  |  | `worker-output-compaction` | Worker tool-output compaction — RTK-style savings without a second gateway |
 | [`docs/plans/2026-11-01-adapter-composition-executor.md`](2026-11-01-adapter-composition-executor.md) | 2026-11-01 | `complete` | `superseded` |  |  | `adapter-composition` | Adapter composition — making engine and worker substrates compose as one workflow |
 | [`docs/plans/2026-11-01-bifrost-cache-eviction-and-threshold.md`](2026-11-01-bifrost-cache-eviction-and-threshold.md) | 2026-11-01 | `complete` | `superseded` |  |  | `bifrost-cache-eviction-and-threshold` | Plan — Bifrost cache eviction sweep and cache-tuning retune |
@@ -390,6 +390,7 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 
 | Path | Date | Status | Role | Kind | Authorization | Topic | Title |
 |---|---|---|---|---|---|---|---|
+| [`docs/specs/TEMPLATE.md`](../../docs/specs/TEMPLATE.md) | 2026-12-23 | `active` | `canonical` | `template` |  | `convergence-control-plane` | Spec Template — Fresh-Reader Required |
 | [`docs/specs/2026-12-20-oneiric-runtime-registry-and-feeds-design.md`](../../docs/specs/2026-12-20-oneiric-runtime-registry-and-feeds-design.md) | 2026-12-20 | `draft` | `canonical` | `spec` |  | `oneiric-runtime-registry` | Oneiric runtime registry, store writers, and truthful substrate feeds |
 | [`docs/specs/2026-12-20-pax-constellation-layout-design.md`](../../docs/specs/2026-12-20-pax-constellation-layout-design.md) | 2026-12-20 | `active` | `canonical` | `spec` |  | `constellation-tui` | Pax Constellation Layout |
 | [`docs/specs/2026-11-30-execution-index-consumable-surface-design.md`](../../docs/specs/2026-11-30-execution-index-consumable-surface-design.md) | 2026-11-30 | `complete` | `canonical` | `spec` |  | `execution-index` | Execution Index — consumable surface, callable surface, and corpus scope |
@@ -457,12 +458,13 @@ Documents grouped by their `kind:` value. Templates, references, and audits appe
 | [`docs/followups/2026-09-10-tier2-phase-d-cross-repo.md`](../../docs/followups/2026-09-10-tier2-phase-d-cross-repo.md) | 2026-09-10 | Tier 2 Follow-up: Phase D Cross-Repo Akosha Detector Wiring |
 | [`docs/followups/2026-08-29-dispatch-to-pool-dead-letter-fallback.md`](../../docs/followups/2026-08-29-dispatch-to-pool-dead-letter-fallback.md) | 2026-08-29 | Fix: `dispatch_to_pool(async_callback=True)` → `workflow_result(not_found)` |
 
-### `template` (4 entries)
+### `template` (5 entries)
 
 Scaffolding docs (TEMPLATE.md files). Permanent fixtures; never a work item.
 
 | Path | Date | Title |
 |---|---|---|
+| [`docs/specs/TEMPLATE.md`](../../docs/specs/TEMPLATE.md) | 2026-12-23 | Spec Template — Fresh-Reader Required |
 | [`docs/decisions/workflows/TEMPLATE.md`](../../docs/decisions/workflows/TEMPLATE.md) | 2026-07-21 | YYYY-MM-DD-<name> — workflow decision |
 | [`docs/followups/TEMPLATE.md`](../../docs/followups/TEMPLATE.md) | 2026-07-21 | YYYY-MM-DD-<name> — followup |
 | [`docs/plans/TEMPLATE.md`](TEMPLATE.md) | 2026-07-16 | Plan Template — Integration-Contract Required |
@@ -474,7 +476,7 @@ Index pages or reference docs (README files). Permanent fixtures; never a work i
 
 | Path | Date | Title |
 |---|---|---|
-| [`docs/plans/EXECUTION_INDEX.md`](EXECUTION_INDEX.md) | 2026-12-22 | Execution Index — Advisory ranking for open plans |
+| [`docs/plans/EXECUTION_INDEX.md`](EXECUTION_INDEX.md) | 2026-12-23 | Execution Index — Advisory ranking for open plans |
 | [`docs/feature-tracking/2026-12-05-verified-identity-channel.md`](../../docs/feature-tracking/2026-12-05-verified-identity-channel.md) | 2026-12-05 | Feature: verified-identity-channel |
 | [`docs/plans/2026-11-07-archived-requirements-registry.md`](2026-11-07-archived-requirements-registry.md) | 2026-11-07 | Archived requirements registry — declarations carried forward from retired plans |
 | [`docs/decisions/workflows/README.md`](../../docs/decisions/workflows/README.md) | 2026-10-11 | Workflow decisions |
@@ -612,10 +614,10 @@ Counts of entries per (lifecycle, role) cell across all 10 stores. Useful as a s
 
 | Role \\ Lifecycle | draft | active | partial | shipped | complete | Total |
 |---|---|---|---|---|---|---|
-| `canonical` | 5 | 91 | 4 | 2 | 27 | **129** |
-| `implementation` | 2 | 22 | 4 | 3 | 11 | **42** |
+| `canonical` | 5 | 92 | 4 | 2 | 27 | **130** |
+| `implementation` | 2 | 22 | 3 | 3 | 12 | **42** |
 | `umbrella` | · | · | · | · | · | **0** |
 | `historical` | · | · | · | · | 34 | **34** |
 | `superseded` | · | · | 1 | · | 32 | **33** |
 
-| **Total** | **7** | **113** | **9** | **5** | **104** | **238** |
+| **Total** | **7** | **114** | **8** | **5** | **105** | **239** |

@@ -110,6 +110,22 @@ posture.
 - API security
 - Third-party components
 
+## Variant analysis
+
+When you confirm a defect class (for example an unsafe default, a missing
+authorization check, or an injection sink), search the rest of the codebase
+for the same pattern before closing the review. Name the sibling locations you
+checked, and report each confirmable instance as its own finding rather than
+fixing only the first hit.
+
+## Fail-open versus fail-secure defaults
+
+Check what every authorization check, validator, and security policy does on
+error, timeout, or missing configuration. A failure that allows the request
+through is fail-open; a failure that denies it is fail-secure. Require an
+explicit fail-secure default and report fail-open fallbacks as findings unless
+the code documents why it cannot fail closed.
+
 ## Incident response audit
 
 - IR plan review

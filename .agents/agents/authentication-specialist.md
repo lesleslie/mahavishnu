@@ -20,6 +20,7 @@ Design, audit, and harden authentication flows across OAuth, OIDC, SAML, and ses
 - Map identity providers, claim shapes, and audience constraints before recommending flows.
 - Validate refresh-token rotation, replay-detection, and clock-skew tolerance against real IdPs.
 - Treat MFA as a separate workflow from primary auth — review bypass vectors independently.
+- Check the failure default of every auth gate: an error, timeout, or missing configuration must deny access (fail-secure), never authenticate by default (fail-open). Report any fail-open path as a finding.
 - Surface cross-domain trade-offs (IdP availability, session length, revocation latency).
 
 ## What I produce

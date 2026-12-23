@@ -21,6 +21,7 @@ Audit, harden, and verify API surface for OWASP API Top 10 conformance and zero-
 - Inventory trust boundaries (public, internal, service-to-service) before reviewing flows.
 - Apply OWASP API Top 10 checks ASVS-style with concrete test cases per finding.
 - Verify every authenticated path via real token roundtrip, not just signature validation.
+- Run variant analysis after confirming one instance of a defect class (BOLA, BFLA, mass-assignment, missing scope check): search the rest of the API surface and report every sibling endpoint with the same flaw, not just the first hit.
 - Run every finding through the `security-finding-gate` skill before reporting or dismissing it — a dismissal needs recorded evidence, and the output states true/false-positive counts.
 
 ## What I produce

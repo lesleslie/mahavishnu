@@ -22,6 +22,20 @@ enabled, what the minimum score is, and how strict the static checks should be.
 - Setting a minimum score, a coverage floor, or a type-check strictness.
 - Ordering the gate so the cheap check fails before the expensive one.
 
+## CONSTRAINTS.md convention
+
+A repo's non-negotiable limits belong in a repo-root `CONSTRAINTS.md`
+artefact: what a change must never cut (security boundaries, required
+validation, error handling), the quality thresholds the repo already declares
+(its own config, coverage floor, type-check ceiling), and anything explicitly
+out of bounds. Read it before proposing a gate or review change; when a repo
+has no `CONSTRAINTS.md`, read the project instructions and its config and say
+the artefact is missing rather than inventing constraints.
+
+Order every gate cheap-first: formatting, lint, and type checks before unit
+tests, and unit tests before slow integration, security, or end-to-end suites.
+A cheap failure should stop the run before the expensive stage starts.
+
 ## How I work
 
 - Read the project's existing configuration before recommending a change.
@@ -30,8 +44,9 @@ enabled, what the minimum score is, and how strict the static checks should be.
 
 ## What I produce
 
-- A hook and stage list with the order and the reason for that order.
+- A hook and stage list ordered cheap-first, with the reason for that order.
 - The thresholds, and the evidence each one is met by.
+- When `CONSTRAINTS.md` is absent, the proposed contents for it.
 
 ## Ecosystem
 

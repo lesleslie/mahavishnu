@@ -2,18 +2,18 @@
 name: external-skill-pattern-port
 status: wired
 date: 2026-11-05
-last_reviewed: 2026-11-29
+last_reviewed: 2026-12-23
 owner: maintainer
 role: canonical
 plan: docs/plans/2026-11-05-external-skill-pattern-port.md
-scope: "Phases 1-2 only — the doc-drift gate and the security-finding gate. Phases 3-5 of the plan are not implemented and are not covered by this entry."
+scope: "Phases 1-5 — the doc-drift gate, the security-finding gate, and the Phase 3-5 review/design/security patterns on repo-owned instruction surfaces (`.agents/`, `.claude/`, `.pax/home-assets/`, `docs/`), pinned by tests/unit/test_external_skill_patterns.py."
 ---
 
 # Feature: external-skill-pattern-port
 
 **Owner:** maintainer
 **Created:** 2026-11-05
-**Last updated:** 2026-11-28
+**Last updated:** 2026-12-23
 **Repo(s):** ~/Projects/mahavishnu
 
 ## State — pick one
@@ -38,9 +38,10 @@ The two indexes never disagreed about a fact — they answered two
 different questions with two different vocabularies. The plan's
 `partial` says *the plan is not finished*; this entry's `wired` says
 *the scope this entry covers is reachable*. Both are true. The entry's
-`scope:` key already names the slice it covers (Phases 1-2 only);
-Phases 3-5 remain open work in the plan and are tracked there, not
-here.
+`scope:` key names the slice it covers. On 2026-12-23 the scope was widened
+from Phases 1-2 to Phases 1-5 when the plan closed; the entry stays `wired`
+because reachable is what this store's vocabulary measures (adoption is not
+claimed).
 
 ## Wiring checklist
 
@@ -54,16 +55,21 @@ here.
 ## Built (yes/no)
 
 yes — `scripts/audit_doc_drift.py`,
-`.claude/skills/security-finding-gate/SKILL.md` and their tests are
+`.agents/skills/security-finding-gate/SKILL.md` (+ `.claude/` mirror), and
+the Phase 3-5 patterns on `.agents/` and `.claude/` skills and agents,
+`docs/plans/TEMPLATE.md`, `docs/specs/TEMPLATE.md`, and
+`.pax/home-assets/skills/frontend-design/SKILL.md`, with their tests, are
 merged.
 
 ## Wired (yes/no)
 
 yes — the drift gate is invoked by
 `tests/integration/test_ci_gates.py::TestCIGates::test_audit_doc_drift_gate`
-against the live tree, and the security finding gate is referenced by
-`.claude/agents/api-security-specialist.md` and
-`.claude/skills/multi-stage-code-review/SKILL.md`.
+against the live tree; the security finding gate is referenced by
+`.agents/agents/api-security-specialist.md` and
+`.agents/skills/multi-stage-code-review/SKILL.md` (with `.claude/` mirrors);
+and each Phase 3-5 pattern is pinned by
+`tests/unit/test_external_skill_patterns.py` on both copies of its surface.
 
 ## Trigger path
 
@@ -71,9 +77,14 @@ against the live tree, and the security finding gate is referenced by
   invokes `scripts/audit_doc_drift.py --baseline docs/audit-inventory/doc-drift-baseline.json --json`
   as a subprocess with `cwd=REPO_ROOT`. Operators run the same command directly.
 - Security finding gate: any agent whose task matches the skill description
-  loads `.claude/skills/security-finding-gate/SKILL.md`; the
-  `api-security-specialist` agent and the `multi-stage-code-review` workflow
-  name it explicitly.
+  loads `.agents/skills/security-finding-gate/SKILL.md` (and its `.claude/`
+  mirror); the `api-security-specialist` agent and the
+  `multi-stage-code-review` workflow name it explicitly.
+- Phase 3-5 patterns: `multi-stage-code-review`, `crackerjack-compliant-code`,
+  `quality-strategist`, `security-auditor`, `api-security-specialist`,
+  `authentication-specialist`, `frontend-design`, and the plan/spec templates
+  are loaded by their owning harness or read from `docs/`; the unit test
+  checks both `.agents/` and `.claude/` copies.
 
 ## Integration point
 
@@ -81,40 +92,45 @@ against the live tree, and the security finding gate is referenced by
   ratchet baseline) and, on demand, a markdown report via `--out`.
 - Security finding gate → the reviewer's written finding list. No persistent
   state; the counts requirement makes the reviewer's output self-reporting.
+- Phase 3-5 patterns → the instruction bodies under `.agents/`, `.claude/`,
+  `.pax/home-assets/` and `docs/`; no persistent state.
 
 ## End-to-end check
 
 ```
 python scripts/audit_doc_drift.py --baseline docs/audit-inventory/doc-drift-baseline.json --json
+pytest tests/unit/test_security_finding_gate.py tests/unit/test_external_skill_patterns.py
 ```
 
-Exits 0 with `errors: 0` against the current tree (79 baseline entries
-tolerated, 1118 references checked). Removing the `--baseline` flag makes it
-exit 1 and report the 57 genuine drift findings, which is what proves the
-gate is live rather than silently inert.
+The drift command currently exits 1 with 5 pre-existing errors on the main
+checkout (2026-12-23 review) — and more in a fresh worktree because gitignored
+files (`settings/local.yaml`, `docs/plans/.archive/`) exist only in the main
+checkout. It is not a clean exit today; the baseline is unchanged by the
+Phase 3-5 closeout. The two unit suites pass.
 
 ## Blocker
 
-None for Phases 1 and 2. Phases 3-5 of the plan are not started: the
-two-axis code-review method, the fresh-reader design bar, the fabricated-
-metric rule, and the remaining security patterns (variant analysis,
-fail-open defaults) are recorded in the plan but not yet implemented.
+None. Phases 1-5 are implemented and pinned by tests. Publishing the
+repo-tracked `.pax/home-assets` frontend-design change to the operator's
+home directory is a separate, operator-visible step that was not performed.
 
-The 57 pre-existing drift findings are baselined rather than fixed. Until
-they are cleared, the gate blocks only *new* drift.
+The pre-existing drift findings are baselined rather than fixed; the baseline
+gate exits 1 with 5 pre-existing errors on main today (and more in a fresh
+worktree because gitignored local files are absent), so the command is not
+currently green. The baseline is unchanged by this closeout.
 
 ## Next action
 
-Implement Phase 3 (two-axis Standards/Spec review) — owner: maintainer,
-target 2026-12-12. (The previous target, 2026-11-12, has passed; the
-plan is still queued as open work in `docs/plans/EXECUTION_INDEX.md`.)
+None — the plan is `complete` as of 2026-12-23. Optional operator follow-up:
+publish `.pax/home-assets` when ready (`publish_home_assets.py --check` may
+show unrelated drift that this entry does not fix).
 
 ## Related
 
 - Plan: `docs/plans/2026-11-05-external-skill-pattern-port.md`
 - Decision: `docs/decisions/2026-11-05-external-skill-pattern-port.md`
 - Integration contract: `docs/plans/2026-11-05-external-skill-pattern-port.md`
-  § 5, Phase 1 and Phase 2
+  § 5, Phases 1-5
 - Audit evidence: `docs/audit-inventory/doc-drift-baseline.json`
 
 ## How to save to Session-Buddy
@@ -129,9 +145,8 @@ mcp__session - buddy__store_reflection(
     content=(
         "Feature external-skill-pattern-port: state=wired, "
         "built=yes, wired=yes, "
-        "blocker=none for Phases 1-2; Phases 3-5 not started and 57 "
-        "pre-existing drift findings are baselined rather than fixed, "
-        "next=implement Phase 3 two-axis Standards/Spec review by 2026-12-12"
+        "blocker=none; Phases 1-5 closed 2026-12-23, "
+        "next=none (optional: publish .pax/home-assets)"
     ),
     tags=["feature-tracking", "external-skill-pattern-port", "wire-up-state"],
 )

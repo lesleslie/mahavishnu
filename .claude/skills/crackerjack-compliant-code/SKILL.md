@@ -2,7 +2,7 @@
 name: crackerjack-compliant-code
 title: Crackerjack Compliant Code
 owner: Quality Engineering Guild
-last_reviewed: '2026-11-28'
+last_reviewed: '2026-12-23'
 status: active
 id: 01a221fd8ded7662929091d0e4eb2ec3
 category: development
@@ -90,6 +90,26 @@ never delete a gate.
 - Parameters: 10
 - Return points: 6
 - Statements: 55
+
+## Change Size and Complexity Ceiling
+
+- Change-size heuristic: keep a reviewable change to ~100 lines or fewer.
+  When a diff grows beyond that, split it by concern, or state in the change
+  description why it cannot be split.
+- Complexity ceiling: the function complexity ceiling is 15 (see the Quality
+  Limits block). A function approaching the ceiling is a signal to extract
+  before adding another branch, not after the gate fails.
+
+## Deprecation Tiers
+
+When deprecating an API, config key, or export, name its tier explicitly:
+
+- **Mandatory** — security defects, data-loss paths, and broken contracts.
+  Remove them at the next breaking release; there is no long compatibility
+  window and callers must migrate now.
+- **Advisory** — ergonomics, naming, and replacement-in-progress APIs. Warn,
+  document the replacement and the removal date, and keep the old surface
+  working for the stated window.
 
 ## Quick Checks
 

@@ -3,7 +3,7 @@ status: active
 role: canonical
 kind: template
 date: 2026-07-16
-last_reviewed: 2026-09-13
+last_reviewed: 2026-12-23
 superseded_by:
 # Optional execution-readiness declarations (omit when not declared):
 # execution_hold: true
@@ -133,6 +133,18 @@ when scope pressure forces a cut>
 
 The prompts above are placeholders. The notes below explain why each
 section is non-negotiable and what a strong answer looks like.
+
+### Fresh-reader acceptance bar
+
+A plan or spec must be independently buildable by a fresh reader who has none
+of the author's session context. Before calling it ready:
+
+- Define every term, file path, symbol, and constraint the reader needs, or
+  link the document that owns it instead of assuming it is remembered.
+- State the acceptance check as a command, test, or observable outcome a
+  fresh reader can run without asking the author.
+- Name what is out of scope so the reader does not have to infer the
+  boundary from what is left unsaid.
 
 ### Integration Contract — Triggered from
 
