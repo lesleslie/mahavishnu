@@ -11,6 +11,12 @@ title: "Merge Review Convergence — stop paying for reviews the code does not n
 requirements:
   - id: REQ-MERGEREV-006
     title: A quoted verdict template in the reply is not read as the reviewer's verdict
+  - id: REQ-MERGEREV-002
+    title: The review state records the tree hash and base SHA that were reviewed
+  - id: REQ-MERGEREV-003
+    title: The ensemble review is skipped when the reviewed tree and the merge base are unchanged since the last passing review
+  - id: REQ-MERGEREV-004
+    title: A re-review after findings are addressed checks those findings rather than the whole diff
 ---
 
 # Merge Review Convergence — stop paying for reviews the code does not need
@@ -34,6 +40,17 @@ requirements:
 > Phase 4 must use the selected worker's supported steering contract rather
 > than adding Claude-only `--input-format stream-json` FIFO plumbing as a
 > permanent surface.
+>
+> **2026-12-23 — Phases 2 and 3 landed on `feat/review-econ-b4`.** Phase 2
+> records the reviewed tree hash, base SHA, aggregate verdict and open
+> findings in `.review-state.json` and skips stage 2 only when the tree
+> hash and base SHA still match and the last verdict was a pass. Phase 3
+> makes a re-review findings-primary (the diff stays as secondary
+> context), focuses the dispatch on the reviewers whose findings are open,
+> and scales the aggregate threshold to the dispatched reviewers. Phase 4
+> remains blocked: there is no supported in-flight steering channel for
+> the one-shot worker, so §6's steering items and the `REQ-MERGEREV-005`
+> declaration stay open.
 
 ## 1. Outcome
 
@@ -62,8 +79,8 @@ that fails to return is **retried**, not turned into a verdict.
    `block` verdict on the code.
 2. The ensemble review is skipped when the tree under review and the
    merge base are both unchanged since the last **passing** review.
-3. A re-review after findings are addressed checks **those findings**,
-   not the whole diff.
+3. A re-review after findings are addressed makes **those findings** its
+   primary question, with the diff still carried as secondary context.
 4. A running reviewer can be told to produce its verdict before the
    dispatch ceiling, so a slow reviewer does not cost the full budget.
 
@@ -548,34 +565,35 @@ for the review again.
 
 **Tasks:**
 
-1. Extend `make_review_state` (`merge_to_main.py`) to record the
-   **tree hash** reviewed (`git rev-parse <branch>^{tree}`) and the base
-   SHA, alongside the existing `stages_completed` / `current_stage`.
-   The tree hash, not the branch name: a review is a judgement about
-   content, and the branch can be renamed without the content moving.
-2. **Wire the write call site — this is the load-bearing step.**
-   `write_review_state` (`merge_to_main.py`) has **no production
-   caller**: the only callers are `tests/unit/core/test_merge_to_main.py`
-   and `tests/unit/hooks/test_agent_merge_on_end.py`. `make_review_state`
-   (`:109`) has **no caller at all**, not even a test. So the state file
-   this phase reads is never written, and a "reuse" branch would find no
-   state and re-review every time — the skip would be unreachable code
-   behind a function nobody invokes. `run_pipeline` must call
-   `write_review_state(worktree_root, make_review_state(...))` once
-   stage 2 completes, carrying the tree hash, the base SHA, the
-   verdict and the findings. **Extending a function nobody calls
-   changes nothing**: the mechanism only exists once the write happens,
-   and the tests must prove the file appears on disk after a run.
-3. On a re-run, compare the current tree hash and base SHA against the
-   recorded ones. **Skip stage 2 only when BOTH match** and the last
-   recorded verdict was a pass. A `needs_adjustment` verdict is not a
-   pass — the findings are still open.
-4. Make the skip visible: a line saying the review was reused, with the
-   tree hash it was bound to. A silent skip is indistinguishable from a
-   broken pipeline.
-5. Do **not** let the skip survive a base move. The base SHA is part of
-   the key because the diff is `base...branch`: the same tree against a
-   different base is a different review.
+1. **LANDED (2026-12-23).** Extend `make_review_state` (`merge_to_main.py`)
+   to record the **tree hash** reviewed (`git rev-parse <branch>^{tree}`)
+   and the base SHA, alongside the existing `stages_completed` /
+   `current_stage`. The tree hash, not the branch name: a review is a
+   judgement about content, and the branch can be renamed without the
+   content moving. The hashes are computed best-effort: on a non-git
+   directory they stay `None`, which is written and never satisfies the
+   skip.
+2. **LANDED (2026-12-23). Wire the write call site — this is the
+   load-bearing step.** `write_review_state` now has a production
+   caller: B3's `record_review_round` (landed at `292375181`), which
+   `_run_review_stage` calls from its stage-2 path and which every
+   direct test caller already exercises. This phase extends that record
+   with the tree hash, the base SHA, the aggregate verdict and the open
+   findings, written after the verdict is aggregated, and the pipeline
+   reads the state on the next run to decide the skip. The tests prove
+   the file appears on disk after a run with those fields.
+3. **LANDED (2026-12-23).** On a re-run, compare the current tree hash
+   and base SHA against the recorded ones. **Skip stage 2 only when
+   BOTH match** and the last recorded verdict was a pass (`proceed`). A
+   `needs_adjustment` verdict is not a pass — the findings are still
+   open.
+4. **LANDED (2026-12-23).** Make the skip visible:
+   `[merge_to_main] reusing the review of tree <hash>` names the tree
+   hash the review was bound to. A silent skip is indistinguishable from
+   a broken pipeline.
+5. **LANDED (2026-12-23).** Do **not** let the skip survive a base move.
+   The base SHA is part of the key because the diff is `base...branch`:
+   the same tree against a different base is a different review.
 
 **Exit criteria:** two consecutive pipeline runs on an unchanged branch
 perform one review, and the skip is invalidated by **each** of the
@@ -616,6 +634,7 @@ be re-run.
   tree that has changed — the skip is keyed too loosely.
 - **Observability added**: the dev-log entry gains the reviewed tree
   hash, so a merge record says WHICH content was reviewed.
+- **Fulfils**: `REQ-MERGEREV-002`, `REQ-MERGEREV-003`.
 
 ### Phase 3: A re-review answers the findings it is answering
 
@@ -624,37 +643,38 @@ findings rather than re-reading the whole diff.
 
 **Tasks:**
 
-1. Persist the findings of a `needs_adjustment` verdict — the note
-   text, and the file/line references it carries — into
-   `.review-state.json`.
-2. When the next review runs and finds open findings in the state,
-   build the prompt so it carries those findings as the PRIMARY
-   question, with the full diff available as secondary context. The
-   reviewer's job becomes *"are these addressed?"* rather than *"find
-   everything wrong with this branch"*.
-3. Keep the aggregate rule unchanged: any `block` still blocks, two
-   passes still proceed. A focused review is not a weaker gate — it is
-   the same gate asked a narrower question.
-4. **Guard against a narrowed review becoming a blind one.** A focused
-   re-review must still see the diff, and the prompt must say plainly
-   that a reviewer who sees a NEW problem must still report it. The
-   findings are the focus, not the boundary.
-5. **Scope the re-review to the reviewers whose findings are open.** A
-   focused re-review answers the findings of the reviewers that raised
-   them, so it dispatches those reviewers rather than the full
-   ensemble. This is what makes the saving measurable: the dispatch
-   count drops from three to one for a single-reviewer re-review. A
-   re-review whose findings came from the whole ensemble still
-   dispatches the whole ensemble.
-6. **Make the aggregate rule scale with the dispatch count — this
-   pairs with task 5 and is not optional.** `aggregate_verdicts`
-   (`merge_to_main.py`) proceeds on `pass_count >= 2`, a threshold
-   written for a three-reviewer ensemble. A focused re-review that
-   dispatches ONE reviewer can never reach two passes, so a focused
-   re-review that every dispatched reviewer **passed** aggregates to
-   `iterate` — and the merge blocks on a review that found nothing
-   wrong. Scoping the dispatch without changing the aggregate makes
-   Phase 3 strictly worse than doing nothing.
+1. **LANDED (2026-12-23).** Persist the findings of a
+   `needs_adjustment` verdict — the note text, and the file/line
+   references it carries — into `.review-state.json`, with the reviewer
+   that raised each (`open_findings`).
+2. **LANDED (2026-12-23).** When the next review runs and finds open
+   findings in the state, build the prompt so it carries those findings
+   as the PRIMARY question, with the full diff available as secondary
+   context. The reviewer's job becomes *"are these addressed?"* rather
+   than *"find everything wrong with this branch"*.
+3. Keep the aggregate rule unchanged for the full ensemble: any `block`
+   still blocks, two passes still proceed. A focused review is not a
+   weaker gate — it is the same gate asked a narrower question.
+4. **LANDED (2026-12-23). Guard against a narrowed review becoming a
+   blind one.** A focused re-review must still see the diff, and the
+   prompt must say plainly that a reviewer who sees a NEW problem must
+   still report it. The findings are the focus, not the boundary.
+5. **LANDED (2026-12-23). Scope the re-review to the reviewers whose
+   findings are open.** A focused re-review answers the findings of the
+   reviewers that raised them, so it dispatches those reviewers rather
+   than the full ensemble. This is what makes the saving measurable: the
+   dispatch count drops from three to one for a single-reviewer
+   re-review. A re-review whose findings came from the whole ensemble
+   still dispatches the whole ensemble.
+6. **LANDED (2026-12-23). Make the aggregate rule scale with the
+   dispatch count — this pairs with task 5 and is not optional.**
+   `aggregate_verdicts` (`merge_to_main.py`) proceeds on
+   `pass_count >= 2`, a threshold written for a three-reviewer ensemble.
+   A focused re-review that dispatches ONE reviewer can never reach two
+   passes, so a focused re-review that every dispatched reviewer
+   **passed** aggregates to `iterate` — and the merge blocks on a review
+   that found nothing wrong. Scoping the dispatch without changing the
+   aggregate makes Phase 3 strictly worse than doing nothing.
    The rule therefore becomes relative to the reviewers actually
    dispatched: any `block` still blocks; **all** dispatched reviewers
    passing proceeds; anything else iterates. On the full three-reviewer
@@ -709,6 +729,7 @@ findings rather than re-reading the whole diff.
   names the findings it is answering — the focus was dropped.
 - **Observability added**: the dev-log entry records how many findings
   the re-review was scoped to.
+- **Fulfils**: `REQ-MERGEREV-004`.
 
 ### Phase 4: The reviewer can be steered before the ceiling
 
@@ -776,7 +797,7 @@ mahavishnu/core/merge_review_dispatcher.py
   [x]     the sync wrapper's transport error carries the marker too
   [x]     _dispatch_failure_prefix: a refused task shape is permanent, the rest transient
   [x]     build_review_prompt: say that quoting the verdict shape is not a verdict
-  [ ]     build_review_prompt: carry open findings; state the clock contract
+  [x]     build_review_prompt: carry open findings; state the clock contract
   [ ]     own the steering timer
 
 mahavishnu/core/merge_to_main.py
@@ -792,13 +813,13 @@ mahavishnu/core/merge_to_main.py
   [x]     run_review: the retry of an ambiguous reply carries a hint
   [x]     MAX_NOTE_LENGTH: 500 -> 1,200, so a finding is not cut mid-sentence
   [x]     _is_retryable: recognise the dispatch-failure note, and tell transient from permanent
-  [ ]     make_review_state: record the reviewed tree hash and base SHA
-  [ ]     make_review_state: also record the open findings and their reviewers
-  [ ]     write_review_state: CALL IT — run_pipeline writes the state after stage 2
+  [x]     make_review_state: record the reviewed tree hash and base SHA
+  [x]     make_review_state: also record the open findings and their reviewers
+  [x]     write_review_state: CALL IT — run_pipeline writes the state after stage 2
   [ ]     retry loop: keep the same agent across attempts
-  [ ]     aggregate_verdicts: the threshold scales with the dispatch count
-  [ ]     run_pipeline: skip stage 2 when the tree and base are unchanged
-  [ ]     run_pipeline: dispatch only the reviewers whose findings are open
+  [x]     aggregate_verdicts: the threshold scales with the dispatch count
+  [x]     run_pipeline: skip stage 2 when the tree and base are unchanged
+  [x]     run_pipeline: dispatch only the reviewers whose findings are open
 
 mahavishnu/workers/registry.py
   [ ]     target-worker launch contract: expose/support the forward Pax reviewer's steering input (transitional terminal-claude only while kept)
@@ -807,7 +828,7 @@ mahavishnu/workers/contract/tmux_adapter.py
   [ ] new   deliver a steering request through the selected worker's supported channel (Claude FIFO only if retained transitional)
 
 tests/unit/core/test_merge_to_main.py
-  [ ] retry-on-dispatch-failure, review-state round trip, focused re-review
+  [x] retry-on-dispatch-failure, review-state round trip, focused re-review
 
 tests/unit/core/test_merge_to_main_verdict_quotes.py
   [x] new   a quoted template and a quoted contract are not the reviewer's verdict
@@ -827,7 +848,7 @@ tests/unit/test_merge_review_dispatcher.py
 |---|---|---|
 | `pytest tests/unit/core/test_merge_to_main.py` | pass | CI log |
 | `pytest tests/unit/test_merge_review_dispatcher.py` | pass | CI log |
-| `python scripts/audit_requirements.py` | exit 0 — no orphans, no phantoms | CI log |
+| `python scripts/audit_requirements.py` | no new `REQ-MERGEREV` orphan or phantom — the audit still exits 1 on the four pre-existing `REQ-MCP` orphans | CI log |
 | `python scripts/audit_orphans.py` | no new orphans | CI log |
 | `crackerjack run -v` | pass | dev-log entry |
 | Two pipeline runs on an unchanged branch, last verdict a pass | **one** dispatch, second says "reusing the review of tree \<hash>" | stderr |
@@ -858,7 +879,7 @@ tests/unit/test_merge_review_dispatcher.py
 | Risk | Likelihood | Mitigation |
 |---|---|---|
 | The tree-hash skip suppresses a review that was actually needed | low | The key includes the base SHA; any tracked change moves the tree hash; the skip is logged with the hash it was bound to |
-| The review state is never written, so the skip never fires and the plan changes nothing | **was high** | Phase 2 task 2 makes the write call site explicit and load-bearing, with a test that the file appears on disk after a run; `make_review_state` and `write_review_state` are dead code today |
+| The review state is never written, so the skip never fires and the plan changes nothing | **was high** | Phase 2 task 2 makes the write call site explicit and load-bearing, with a test that the file appears on disk after a run. `record_review_round` has been that caller since B3 landed at `292375181`; Phase 2 extends its record with the tree hash, base SHA, verdict and open findings |
 | The scoped re-review blocks every merge because the aggregate threshold still wants two passes | **was high** | Phase 3 task 6 makes the threshold scale with the dispatch count, and the exit criteria require a focused review that passed to *proceed* |
 | A focused re-review misses a problem introduced by the fix | **medium** | The prompt keeps the full diff available and says plainly that a new problem must still be reported; Phase 3's exit criteria require catching one |
 | The steering turn corrupts a reply that would have completed | low | The steering is written once, early; a reply that arrives with no verdict where one previously existed is the rollback signal, and the steering is the only new input |

@@ -22,6 +22,7 @@ from mahavishnu.core.merge_to_main import (
     CRACKERJACK_INVOCATION,
     DECISION_NOT_AWAITED,
     DECISION_TIMEOUT,
+    DISPATCH_FAILED_PERMANENT_PREFIX,
     DISPATCH_FAILED_PREFIX,
     EXIT_CLEANUP_FAILURE,
     EXIT_CRACKERJACK_FAILURE,
@@ -37,16 +38,20 @@ from mahavishnu.core.merge_to_main import (
     _check_pending_commit_eligibility,
     _check_sibling_worktree_state,
     _find_main_checkout_path,
+    _focused_reviewers,
     _generalist_of,
     _head_attachment,
     _list_repo_worktrees,
+    _normalise_focused_reviewers,
     _parse_worktree_paths,
     _resolve_base,
     _resolve_local_branch,
+    _review_state_is_reusable,
     _ReviewAttempt,
     _run_consolidation_gate,
     _run_crackerjack_stage,
     _run_formatter_drift_preflight,
+    _run_review_stage,
     _write_sticky_failure_marker,
     aggregate_verdicts,
     parse_verdict,
@@ -561,6 +566,15 @@ def test_the_review_state_records_the_generalist_the_round_used(
     assert AGENT_POOL[0] in dispatched
     assert read_review_generalist(tmp_path) == AGENT_POOL[0]
 
+    # Round 1 recorded a passing review; the unchanged-tree skip would
+    # reuse it on round 2, so move the verdict off a pass to keep this
+    # test on the generalist rotation (the reuse path has its own tests).
+    state = read_review_state(tmp_path)
+    assert state is not None
+    assert state["verdict"] == "proceed"
+    state["verdict"] = "iterate"
+    write_review_state(tmp_path, state)
+
     # The next round on this worktree advances to the next entry of the
     # pool instead of picking the same generalist again.
     dispatched.clear()
@@ -821,6 +835,641 @@ def test_a_held_back_sibling_is_classified_d_only_once_the_marker_is_written(
     # The marker is what reaches (d).
     _write_sticky_failure_marker(sibling, "feat-wip", ["sibling"], ["abc1234"])
     assert check() is None
+
+
+def _review_stage_with_git(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
+    """A git repo with a ``feat-x`` branch and only dispatch/state stubbed."""
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _init_repo(repo)
+    _make_branch(repo, "feat-x", "wip: one")
+    monkeypatch.setattr(
+        "mahavishnu.core.merge_to_main._find_main_checkout_path",
+        lambda *args, **kwargs: repo,
+    )
+    monkeypatch.setattr(
+        "mahavishnu.core.merge_review_dispatcher.ensure_review_pool",
+        lambda *args, **kwargs: True,
+    )
+    return repo
+
+
+def _install_counting_dispatcher(
+    monkeypatch: pytest.MonkeyPatch, *, decision: str = "pass", note: str = "ok"
+) -> list[str]:
+    """Install a fake dispatcher returning one verdict and recording agents."""
+    dispatched: list[str] = []
+
+    def fake_dispatcher(agent: str, prompt: str, **kwargs: Any) -> str:
+        dispatched.append(agent)
+        return f"<verdict>decision: {decision} note: {note}</verdict>"
+
+    monkeypatch.setattr(
+        "mahavishnu.core.merge_to_main._default_dispatcher", fake_dispatcher
+    )
+    return dispatched
+
+
+def test_review_state_reuses_the_review_of_an_unchanged_tree(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Two runs on the same tree and base pay for one review."""
+    repo = _review_stage_with_git(monkeypatch, tmp_path)
+    dispatched = _install_counting_dispatcher(monkeypatch)
+
+    rc, reason, note = _run_review_stage(repo, "feat-x", "main", "default")
+    assert (rc, reason, note) == (None, None, None)
+    assert len(dispatched) == 3
+
+    state = read_review_state(repo)
+    assert state is not None
+    assert state["tree_hash"] == _git(repo, "rev-parse", "feat-x^{tree}")
+    assert state["base_sha"] == _git(repo, "rev-parse", "main")
+    assert state["verdict"] == "proceed"
+    assert state["open_findings"] == []
+    assert state["review_summary"]["dispatch_count"] == 3
+
+    dispatched.clear()
+    capsys.readouterr()
+    rc, reason, note = _run_review_stage(repo, "feat-x", "main", "default")
+    assert (rc, reason, note) == (None, None, None)
+    assert dispatched == [], "an unchanged tree must not be re-reviewed"
+    err = capsys.readouterr().err
+    assert f"[merge_to_main] reusing the review of tree {state['tree_hash']}" in err
+    reused = read_review_state(repo)
+    assert reused is not None
+    assert reused["review_summary"]["dispatch_count"] == 0
+
+
+def test_review_state_is_invalidated_by_a_tracked_file_change(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A tracked file changed moves the tree hash, so the review runs again."""
+    repo = _review_stage_with_git(monkeypatch, tmp_path)
+    dispatched = _install_counting_dispatcher(monkeypatch)
+
+    assert _run_review_stage(repo, "feat-x", "main", "default")[0] is None
+    state = read_review_state(repo)
+    assert state is not None
+    old_tree = state["tree_hash"]
+
+    dispatched.clear()
+    (repo / "file-0.txt").write_text("changed\n")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-m", "change a tracked file")
+
+    rc, _, _ = _run_review_stage(repo, "feat-x", "main", "default")
+    assert rc is None
+    assert len(dispatched) == 3
+    updated = read_review_state(repo)
+    assert updated is not None
+    assert updated["tree_hash"] != old_tree
+    assert updated["tree_hash"] == _git(repo, "rev-parse", "feat-x^{tree}")
+
+
+def test_review_state_is_invalidated_by_a_base_move(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A moved base is a different diff, so the review runs again."""
+    repo = _review_stage_with_git(monkeypatch, tmp_path)
+    dispatched = _install_counting_dispatcher(monkeypatch)
+
+    assert _run_review_stage(repo, "feat-x", "main", "default")[0] is None
+    state = read_review_state(repo)
+    assert state is not None
+    old_base = state["base_sha"]
+
+    dispatched.clear()
+    _git(repo, "checkout", "main")
+    (repo / "main-only.txt").write_text("moved\n")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-m", "base moves")
+
+    rc, _, _ = _run_review_stage(repo, "feat-x", "main", "default")
+    assert rc is None
+    assert len(dispatched) == 3
+    updated = read_review_state(repo)
+    assert updated is not None
+    assert updated["base_sha"] != old_base
+    assert updated["base_sha"] == _git(repo, "rev-parse", "main")
+
+
+def test_review_state_is_invalidated_when_the_last_verdict_was_not_a_pass(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A non-passing round left findings open, so the same tree is re-reviewed."""
+    repo = _review_stage_with_git(monkeypatch, tmp_path)
+    dispatched = _install_counting_dispatcher(
+        monkeypatch, decision="needs_adjustment", note="fix the finding"
+    )
+
+    rc, _, _ = _run_review_stage(repo, "feat-x", "main", "default")
+    assert rc == EXIT_REVIEW_FAILURE
+    state = read_review_state(repo)
+    assert state is not None
+    assert state["verdict"] == "iterate"
+    assert len(state["open_findings"]) == 3
+    tree_hash = state["tree_hash"]
+
+    dispatched = _install_counting_dispatcher(monkeypatch)
+    rc, _, _ = _run_review_stage(repo, "feat-x", "main", "default")
+    assert rc is None
+    assert len(dispatched) == 3, (
+        "the same tree and base must re-review when the last verdict was not a pass"
+    )
+    updated = read_review_state(repo)
+    assert updated is not None
+    assert updated["verdict"] == "proceed"
+    assert updated["tree_hash"] == tree_hash
+
+
+def test_review_state_records_no_hashes_outside_a_git_repo(tmp_path: Path) -> None:
+    """A missing hash is written, never raises, and never matches for reuse."""
+    record_review_round(
+        tmp_path,
+        generalist="qa-strategist",
+        ephemeral_branch="feat/x",
+        base="main",
+        current_stage="stage_2_review",
+        reviewers_invoked=[],
+        verdict="proceed",
+    )
+    state = read_review_state(tmp_path)
+    assert state is not None
+    assert state["tree_hash"] is None
+    assert state["base_sha"] is None
+    assert _review_state_is_reusable(state, tmp_path, "feat/x", "main") is False
+
+
+def test_focused_review_dispatches_only_the_reviewer_with_open_findings(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A one-reviewer focused re-review dispatches one reviewer and proceeds."""
+    record_review_round(
+        tmp_path,
+        generalist=AGENT_POOL[0],
+        ephemeral_branch="feat-test",
+        base="main",
+        current_stage="stage_2_review",
+        reviewers_invoked=[],
+        verdict="iterate",
+        open_findings=[
+            {
+                "agent": "python-pro",
+                "decision": "needs_adjustment",
+                "note": "add a type hint to the public function",
+            }
+        ],
+    )
+    monkeypatch.setattr(
+        "mahavishnu.core.merge_to_main._find_main_checkout_path",
+        lambda *args, **kwargs: tmp_path,
+    )
+    monkeypatch.setattr(
+        "mahavishnu.core.merge_review_dispatcher.ensure_review_pool",
+        lambda *args, **kwargs: True,
+    )
+    seen: list[tuple[str, str]] = []
+
+    def fake_dispatcher(agent: str, prompt: str, **kwargs: Any) -> str:
+        seen.append((agent, prompt))
+        return "<verdict>decision: pass note: ok</verdict>"
+
+    monkeypatch.setattr(
+        "mahavishnu.core.merge_to_main._default_dispatcher", fake_dispatcher
+    )
+
+    rc, reason, note = _run_review_stage(tmp_path, "feat-test", "main", "default")
+
+    assert (rc, reason, note) == (None, None, None)
+    assert [agent for agent, _prompt in seen] == ["python-pro"]
+    prompt = seen[0][1]
+    assert "add a type hint to the public function" in prompt
+    assert "python-pro" in prompt
+    state = read_review_state(tmp_path)
+    assert state is not None
+    assert state["verdict"] == "proceed"
+    assert state["open_findings"] == []
+    assert state["review_summary"]["dispatch_count"] == 1
+    # The generalist did not run, so the rotation did not advance.
+    assert read_review_generalist(tmp_path) == AGENT_POOL[0]
+
+
+def test_a_focused_review_that_blocks_still_blocks(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A focused round is the same gate: a block still blocks."""
+    record_review_round(
+        tmp_path,
+        generalist=AGENT_POOL[0],
+        ephemeral_branch="feat-test",
+        base="main",
+        current_stage="stage_2_review",
+        reviewers_invoked=[],
+        verdict="iterate",
+        open_findings=[
+            {
+                "agent": "python-pro",
+                "decision": "needs_adjustment",
+                "note": "fix the unsafe path",
+            }
+        ],
+    )
+    monkeypatch.setattr(
+        "mahavishnu.core.merge_to_main._find_main_checkout_path",
+        lambda *args, **kwargs: tmp_path,
+    )
+    monkeypatch.setattr(
+        "mahavishnu.core.merge_review_dispatcher.ensure_review_pool",
+        lambda *args, **kwargs: True,
+    )
+    _install_counting_dispatcher(monkeypatch, decision="block", note="still unsafe")
+
+    rc, reason, _note = _run_review_stage(tmp_path, "feat-test", "main", "default")
+
+    assert rc == EXIT_REVIEW_FAILURE
+    assert reason is not None
+    assert "still unsafe" in reason
+    state = read_review_state(tmp_path)
+    assert state is not None
+    assert state["verdict"] == "block"
+    assert [f["agent"] for f in state["open_findings"]] == ["python-pro"]
+
+
+def test_a_focused_review_that_passes_proceeds_through_the_pipeline(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """One reviewer's focused pass aggregates to proceed, not iterate."""
+    record_review_round(
+        tmp_path,
+        generalist=AGENT_POOL[0],
+        ephemeral_branch="feat-test",
+        base="main",
+        current_stage="stage_2_review",
+        reviewers_invoked=[],
+        verdict="iterate",
+        open_findings=[
+            {
+                "agent": "python-pro",
+                "decision": "needs_adjustment",
+                "note": "fix it",
+            }
+        ],
+    )
+    dispatched = _install_counting_dispatcher(monkeypatch)
+    _review_stage_stubs(monkeypatch, tmp_path)
+    _stub_helpers_for_pipeline(monkeypatch, verdicts=[], stub_run_review=False)
+    monkeypatch.setattr(
+        "mahavishnu.core.merge_to_main._write_merge_log",
+        lambda *args, **kwargs: None,
+    )
+
+    rc = run_pipeline(tmp_path, branch="feat-test", base="main", no_cleanup=True)
+
+    assert rc == EXIT_OK
+    assert dispatched == ["python-pro"]
+
+
+def test_a_focused_review_of_a_generalist_finding_keeps_the_rotation(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A generalist's own open finding focuses the round on the generalist."""
+    record_review_round(
+        tmp_path,
+        generalist=AGENT_POOL[0],
+        ephemeral_branch="feat-test",
+        base="main",
+        current_stage="stage_2_review",
+        reviewers_invoked=[],
+        verdict="iterate",
+        open_findings=[
+            {
+                "agent": AGENT_POOL[0],
+                "decision": "needs_adjustment",
+                "note": "address the generalist finding",
+            }
+        ],
+    )
+    monkeypatch.setattr(
+        "mahavishnu.core.merge_to_main._find_main_checkout_path",
+        lambda *args, **kwargs: tmp_path,
+    )
+    monkeypatch.setattr(
+        "mahavishnu.core.merge_review_dispatcher.ensure_review_pool",
+        lambda *args, **kwargs: True,
+    )
+    dispatched = _install_counting_dispatcher(monkeypatch)
+
+    rc, _, _ = _run_review_stage(tmp_path, "feat-test", "main", "default")
+
+    assert rc is None
+    assert dispatched == [AGENT_POOL[0]]
+    assert read_review_generalist(tmp_path) == AGENT_POOL[0]
+
+
+def test_focused_review_reports_a_new_defect_outside_the_findings(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The focused prompt does not blind the reviewer to a new problem.
+
+    Behavioural: the fixture branch carries a defect outside the open
+    finding, and the reviewer reading the branch reports it. The round's
+    verdict carries the new defect and the pipeline stops.
+    """
+    repo = _review_stage_with_git(monkeypatch, tmp_path)
+    (repo / "defect.py").write_text("def broken(:\n")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-m", "introduce an unparsable function")
+    record_review_round(
+        repo,
+        generalist=AGENT_POOL[0],
+        ephemeral_branch="feat-x",
+        base="main",
+        current_stage="stage_2_review",
+        reviewers_invoked=[],
+        verdict="iterate",
+        open_findings=[
+            {
+                "agent": "python-pro",
+                "decision": "needs_adjustment",
+                "note": "the old finding: add a type hint",
+            }
+        ],
+    )
+    prompts: list[str] = []
+
+    def reviewer(agent: str, prompt: str, **kwargs: Any) -> str:
+        prompts.append(prompt)
+        source = (repo / "defect.py").read_text()
+        if "def broken(:" in source:
+            return (
+                "<verdict>decision: needs_adjustment note: new defect outside "
+                "the findings: defect.py's function has an empty parameter list"
+                "</verdict>"
+            )
+        return "<verdict>decision: pass note: ok</verdict>"
+
+    monkeypatch.setattr("mahavishnu.core.merge_to_main._default_dispatcher", reviewer)
+
+    rc, reason, _note = _run_review_stage(repo, "feat-x", "main", "default")
+
+    assert rc == EXIT_REVIEW_FAILURE
+    assert reason is not None
+    assert "defect.py" in reason
+    assert prompts and "the old finding" in prompts[0]
+    state = read_review_state(repo)
+    assert state is not None
+    assert state["verdict"] == "iterate"
+    assert any("defect.py" in finding["note"] for finding in state["open_findings"])
+
+
+def test_run_review_with_a_reviewer_subset_dispatches_only_that_subset() -> None:
+    """A focused round dispatches the subset it was given, nothing else."""
+    dispatched: list[str] = []
+
+    def dispatcher(agent: str, prompt: str) -> str:
+        dispatched.append(agent)
+        return "<verdict>decision: pass note: ok</verdict>"
+
+    results = run_review(
+        "python-pro",
+        AGENT_POOL,
+        "review this diff",
+        dispatcher,
+        attempts=1,
+        reviewers=["python-pro"],
+    )
+
+    assert [record["agent"] for record in results] == ["python-pro"]
+    assert dispatched == ["python-pro"]
+
+
+def test_focused_reviewers_requires_an_iterate_verdict() -> None:
+    """Only an iterate round narrows the next review to its finders."""
+    findings = [
+        {
+            "agent": "python-pro",
+            "decision": "needs_adjustment",
+            "note": "fix it",
+        }
+    ]
+
+    assert _focused_reviewers(findings, recorded_verdict="iterate") == ["python-pro"]
+    for verdict in (
+        "error",
+        "timeout",
+        "unreadable",
+        "unsafe",
+        "block",
+        "proceed",
+        None,
+    ):
+        assert _focused_reviewers(findings, recorded_verdict=verdict) is None, (
+            f"a recorded {verdict!r} round must not narrow the ensemble"
+        )
+
+
+@pytest.mark.parametrize(
+    "recorded_verdict",
+    ["error", "timeout", "unreadable", "unsafe", "block", "proceed"],
+)
+def test_a_recorded_non_iterate_round_re_runs_the_full_ensemble(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    recorded_verdict: str,
+) -> None:
+    """A non-iterate round never narrows the next review to one reviewer.
+
+    A round that ended error/timeout/unreadable/unsafe can still record
+    the one reviewer that answered as a finding; narrowing to it would
+    let one pass outrank a reviewer that was never reached.
+    """
+    record_review_round(
+        tmp_path,
+        generalist=AGENT_POOL[0],
+        ephemeral_branch="feat-test",
+        base="main",
+        current_stage="stage_2_review",
+        reviewers_invoked=[],
+        verdict=recorded_verdict,
+        open_findings=[
+            {
+                "agent": "python-pro",
+                "decision": "needs_adjustment",
+                "note": "fix the finding",
+            }
+        ],
+    )
+    monkeypatch.setattr(
+        "mahavishnu.core.merge_to_main._find_main_checkout_path",
+        lambda *args, **kwargs: tmp_path,
+    )
+    monkeypatch.setattr(
+        "mahavishnu.core.merge_review_dispatcher.ensure_review_pool",
+        lambda *args, **kwargs: True,
+    )
+    dispatched = _install_counting_dispatcher(monkeypatch)
+
+    rc, _, _ = _run_review_stage(tmp_path, "feat-test", "main", "default")
+
+    assert rc is None
+    assert len(dispatched) == 3, (
+        f"a recorded {recorded_verdict} round must not narrow the ensemble"
+    )
+
+
+def test_an_empty_reviewer_subset_normalises_to_the_full_ensemble() -> None:
+    """None and [] both mean full ensemble, for dispatch and focused rule."""
+    assert _normalise_focused_reviewers(None) is None
+    assert _normalise_focused_reviewers([]) is None
+    assert _normalise_focused_reviewers(["python-pro", "python-pro"]) == ["python-pro"]
+
+
+def test_run_review_with_an_empty_reviewer_subset_dispatches_the_ensemble() -> None:
+    """An empty subset must not dispatch the ensemble under a focused rule."""
+    dispatched: list[str] = []
+
+    def dispatcher(agent: str, prompt: str) -> str:
+        dispatched.append(agent)
+        return "<verdict>decision: pass note: ok</verdict>"
+
+    results = run_review(
+        "python-pro",
+        AGENT_POOL,
+        "review this diff",
+        dispatcher,
+        attempts=1,
+        reviewers=[],
+    )
+
+    assert len(results) == 3
+    assert len(dispatched) == 3
+
+
+def test_a_focused_one_reviewer_proceed_is_reusable(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A focused proceed after an iterate round is a review the skip may reuse."""
+    repo = _review_stage_with_git(monkeypatch, tmp_path)
+    record_review_round(
+        repo,
+        generalist=AGENT_POOL[0],
+        ephemeral_branch="feat-x",
+        base="main",
+        current_stage="stage_2_review",
+        reviewers_invoked=[],
+        verdict="iterate",
+        open_findings=[
+            {
+                "agent": "python-pro",
+                "decision": "needs_adjustment",
+                "note": "fix it",
+            }
+        ],
+    )
+    dispatched = _install_counting_dispatcher(monkeypatch)
+
+    rc, _, _ = _run_review_stage(repo, "feat-x", "main", "default")
+
+    assert rc is None
+    assert dispatched == ["python-pro"]
+    state = read_review_state(repo)
+    assert state is not None
+    assert state["verdict"] == "proceed"
+    assert _review_state_is_reusable(state, repo, "feat-x", "main") is True
+
+    dispatched.clear()
+    rc, _, _ = _run_review_stage(repo, "feat-x", "main", "default")
+    assert rc is None
+    assert dispatched == []
+
+
+def test_a_focused_round_that_ended_error_is_not_reusable(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """An incomplete focused round is never reused and re-asks the ensemble."""
+    repo = _review_stage_with_git(monkeypatch, tmp_path)
+    record_review_round(
+        repo,
+        generalist=AGENT_POOL[0],
+        ephemeral_branch="feat-x",
+        base="main",
+        current_stage="stage_2_review",
+        reviewers_invoked=[],
+        verdict="iterate",
+        open_findings=[
+            {
+                "agent": "python-pro",
+                "decision": "needs_adjustment",
+                "note": "fix it",
+            }
+        ],
+    )
+    dispatched: list[str] = []
+
+    def failing_dispatcher(agent: str, prompt: str, **kwargs: Any) -> Any:
+        dispatched.append(agent)
+        return DispatchFailure(note=f"{DISPATCH_FAILED_PERMANENT_PREFIX}server refused")
+
+    monkeypatch.setattr(
+        "mahavishnu.core.merge_to_main._default_dispatcher", failing_dispatcher
+    )
+
+    rc, _, _ = _run_review_stage(repo, "feat-x", "main", "default")
+
+    assert rc is not None
+    assert rc != EXIT_OK
+    assert dispatched == ["python-pro"]
+    state = read_review_state(repo)
+    assert state is not None
+    assert state["verdict"] == "error"
+    assert _review_state_is_reusable(state, repo, "feat-x", "main") is False
+
+    dispatched = _install_counting_dispatcher(monkeypatch)
+    rc, _, _ = _run_review_stage(repo, "feat-x", "main", "default")
+    assert rc is None
+    assert len(dispatched) == 3
+
+
+def test_aggregate_focused_one_reviewer_pass_proceeds() -> None:
+    assert (
+        aggregate_verdicts([{"decision": "pass", "note": ""}], focused=True)
+        == "proceed"
+    )
+
+
+def test_aggregate_focused_any_block_blocks() -> None:
+    verdicts = [
+        {"decision": "pass", "note": ""},
+        {"decision": "block", "note": "x"},
+    ]
+    assert aggregate_verdicts(verdicts, focused=True) == "block"
+
+
+def test_aggregate_focused_needs_adjustment_iterates() -> None:
+    verdicts = [
+        {"decision": "pass", "note": ""},
+        {"decision": "needs_adjustment", "note": "x"},
+    ]
+    assert aggregate_verdicts(verdicts, focused=True) == "iterate"
+
+
+def test_aggregate_focused_dispatch_error_is_error() -> None:
+    assert (
+        aggregate_verdicts([{"decision": "error", "note": "x"}], focused=True)
+        == "error"
+    )
+
+
+def test_aggregate_full_ensemble_keeps_its_two_of_three_quorum() -> None:
+    verdicts = [
+        {"decision": "pass", "note": ""},
+        {"decision": "pass", "note": ""},
+        {"decision": "needs_adjustment", "note": "minor"},
+    ]
+    assert aggregate_verdicts(verdicts, focused=False) == "proceed"
 
 
 def test_aggregate_any_block_blocks() -> None:

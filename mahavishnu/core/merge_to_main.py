@@ -80,6 +80,26 @@ REVIEW_STATE_LOCK_FILENAME: str = ".review-state.lock"
 #: place (``read_review_generalist``).
 REVIEW_STATE_GENERALIST_KEY: str = "generalist"
 
+#: The review-state key recording the tree hash the review judged.
+REVIEW_STATE_TREE_KEY: str = "tree_hash"
+
+#: The review-state key recording the base SHA the review was taken against.
+REVIEW_STATE_BASE_SHA_KEY: str = "base_sha"
+
+#: The review-state key recording the aggregate verdict of the last round,
+#: exactly as ``aggregate_verdicts`` returned it. Only ``"proceed"`` is a
+#: passing review that stage 2 may reuse.
+REVIEW_STATE_VERDICT_KEY: str = "verdict"
+
+#: The review-state key recording the findings a round left open, each
+#: naming the reviewer that raised it. A focused re-review answers these.
+REVIEW_STATE_OPEN_FINDINGS_KEY: str = "open_findings"
+
+#: The reviewer verdict words that leave a finding open for the next round.
+#: A failure to dispatch, a timeout or an unreadable reply is not a finding
+#: about the code, so it does not scope the next round to that reviewer.
+OPEN_FINDING_DECISIONS: frozenset[str] = frozenset({"needs_adjustment", "block"})
+
 # The reviewer's verdict vocabulary, per spec §4.4. A decision word
 # outside it is not a verdict the pipeline can act on, so the reply is
 # read as an error -- the review did not happen -- rather than as a
@@ -347,7 +367,7 @@ REVIEW_JOIN_FLOOR_SECONDS: float = 1.0
 #: joining a hung one ahead of it, and the standard library has no wait
 #: on two events at once. A short poll keeps that reaction prompt
 #: without spinning; it is a wake-up interval, not a budget.
-_JOIN_POLL_SECONDS: float = 0.02
+_JOIN_POLL_SECONDS: float = 0.1
 
 #: How long one reviewer's attempts may spend in total, in seconds.
 #:
@@ -660,6 +680,18 @@ def read_review_state(worktree_root: Path) -> dict[str, Any] | None:
         return None
 
 
+def _git_rev_parse(worktree_root: Path, rev: str) -> str | None:
+    """Best-effort ``git rev-parse`` for a review-state field.
+
+    Returns ``None`` when git cannot answer -- a non-git directory, an
+    unresolvable ref, a timeout -- so a missing hash never blocks the
+    state write and never compares equal to anything for the skip: a
+    tree the pipeline cannot identify is reviewed rather than reused.
+    """
+    return _git_output(worktree_root, ["rev-parse", rev]) or None
+
+
+# req: REQ-MERGEREV-002
 def make_review_state(
     ephemeral_branch: str,
     base: str,
@@ -672,6 +704,11 @@ def make_review_state(
     session_buddy_reflection_id: str | None,
     *,
     generalist: str | None = None,
+    tree_hash: str | None = None,
+    base_sha: str | None = None,
+    verdict: str | None = None,
+    open_findings: list[dict[str, Any]] | None = None,
+    review_summary: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Construct a fresh review-state dict per spec §4.4 schema.
 
@@ -680,6 +717,16 @@ def make_review_state(
     the entry after it. The key is added here, in the constructor, so
     a later phase extends the state through the same seam rather than
     through a second, parallel file.
+
+    ``tree_hash`` is the git tree hash the review judged, ``base_sha``
+    the commit the diff was taken against, and ``verdict`` the aggregate
+    verdict the round returned. Together they bind the review to the
+    content it judged: stage 2 reuses the review only when both hashes
+    still match and the verdict was a pass. ``open_findings`` names the
+    findings a non-passing round left open, with the reviewer that
+    raised each, so the next round can answer them. ``review_summary``
+    records the round's dispatch count, wall-clock and the number of
+    findings it was scoped to, for the dev-log entry.
     """
     return {
         "schema_version": REVIEW_STATE_SCHEMA_VERSION,
@@ -693,6 +740,11 @@ def make_review_state(
         "audit_log_path": audit_log_path,
         "session_buddy_reflection_id": session_buddy_reflection_id,
         REVIEW_STATE_GENERALIST_KEY: generalist,
+        REVIEW_STATE_TREE_KEY: tree_hash,
+        REVIEW_STATE_BASE_SHA_KEY: base_sha,
+        REVIEW_STATE_VERDICT_KEY: verdict,
+        REVIEW_STATE_OPEN_FINDINGS_KEY: open_findings or [],
+        "review_summary": review_summary,
     }
 
 
@@ -712,22 +764,184 @@ def read_review_generalist(worktree_root: Path) -> str | None:
     return None
 
 
+# req: REQ-MERGEREV-003
+def _review_state_is_reusable(
+    state: dict[str, Any] | None,
+    worktree_root: Path,
+    branch: str,
+    base: str,
+) -> bool:
+    """Whether the last passing review still describes this tree and base.
+
+    Three conditions must all hold, and each one is a separate reason a
+    needed review must run again:
+
+    1. the tree hash matches the branch's current tree -- a tracked file
+       changed moves it, so the content judged is no longer the content
+       under review;
+    2. the base SHA matches the branch's current base -- the diff is
+       ``base...branch``, so the same tree against a different base is a
+       different review;
+    3. the last recorded aggregate verdict is ``proceed`` -- an
+       ``iterate`` or ``block`` round left findings open, so there is
+       nothing to reuse.
+
+    A missing hash on either side never matches: a tree the pipeline
+    cannot identify is reviewed rather than reused.
+    """
+    if not isinstance(state, dict):
+        return False
+    recorded_tree = state.get(REVIEW_STATE_TREE_KEY)
+    recorded_base = state.get(REVIEW_STATE_BASE_SHA_KEY)
+    verdict = state.get(REVIEW_STATE_VERDICT_KEY)
+    if not recorded_tree or not recorded_base or verdict != "proceed":
+        return False
+    current_tree = _git_rev_parse(worktree_root, f"{branch}^{{tree}}")
+    if not current_tree or current_tree != recorded_tree:
+        return False
+    current_base = _git_rev_parse(worktree_root, base)
+    return bool(current_base) and current_base == recorded_base
+
+
+def _open_findings_of(verdicts: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The findings a round left open, each naming the reviewer that raised it.
+
+    Only a reviewer verdict that asks for a change (``needs_adjustment``)
+    or blocks (``block``) is a finding. A dispatch that failed, timed out
+    or could not be read is not a finding about the code, so it does not
+    scope the next round to that reviewer. Whether the findings narrow
+    the next round at all is decided by :func:`_focused_reviewers`, which
+    reads the recorded aggregate verdict as well as these findings.
+    """
+    findings: list[dict[str, Any]] = []
+    for verdict in verdicts:
+        decision = verdict.get("decision")
+        agent = verdict.get("agent")
+        if decision not in OPEN_FINDING_DECISIONS:
+            continue
+        if not isinstance(agent, str) or not agent:
+            continue
+        findings.append(
+            {
+                "agent": agent,
+                "decision": str(decision),
+                "note": str(verdict.get("note", "")),
+            }
+        )
+    return findings
+
+
+def _state_open_findings(state: dict[str, Any] | None) -> list[dict[str, Any]]:
+    """The open findings recorded in a review state, or ``[]``."""
+    if not isinstance(state, dict):
+        return []
+    raw = state.get(REVIEW_STATE_OPEN_FINDINGS_KEY)
+    if not isinstance(raw, list):
+        return []
+    findings: list[dict[str, Any]] = []
+    for item in raw:
+        if not isinstance(item, dict):
+            continue
+        agent = item.get("agent")
+        if isinstance(agent, str) and agent:
+            findings.append(
+                {
+                    "agent": agent,
+                    "decision": str(item.get("decision", "")),
+                    "note": str(item.get("note", "")),
+                }
+            )
+    return findings
+
+
+def _focused_reviewers(
+    findings: list[dict[str, Any]],
+    *,
+    recorded_verdict: str | None = None,
+) -> list[str] | None:
+    """The reviewers whose findings are open, in first-seen order.
+
+    Returns ``None`` when no finding names a reviewer: the full ensemble
+    runs. A re-review whose findings came from the whole ensemble still
+    dispatches the whole ensemble.
+
+    Narrowing also requires the last recorded aggregate verdict to be
+    ``iterate``. A round that ended ``error``, ``timeout``,
+    ``unreadable``, ``unsafe`` or ``block`` was not a complete
+    ``needs_adjustment`` round -- an error or timeout round can still
+    have recorded the one reviewer that did answer as a finding -- so
+    the next round runs the full ensemble. Narrowing after such a round
+    would let one pass outrank a reviewer that was never reached.
+    """
+    if recorded_verdict != "iterate":
+        return None
+    reviewers: list[str] = []
+    for finding in findings:
+        agent = finding.get("agent")
+        if isinstance(agent, str) and agent and agent not in reviewers:
+            reviewers.append(agent)
+    return reviewers or None
+
+
+def _normalise_focused_reviewers(
+    reviewers: list[str] | None,
+) -> list[str] | None:
+    """Normalise a reviewer subset once: empty or absent means full ensemble.
+
+    ``None`` and ``[]`` both mean "no subset": every caller that turns
+    this into a dispatch and a focused rule must read the same answer,
+    or an empty subset would dispatch the full ensemble under the
+    one-reviewer focused aggregate rule.
+    """
+    if not reviewers:
+        return None
+    return list(dict.fromkeys(reviewers))
+
+
+def _review_summary_from_state(worktree_root: Path) -> dict[str, Any] | None:
+    """The last round's review summary for the dev-log entry, or ``None``.
+
+    Reads what the review stage recorded: the reviewed tree, the
+    aggregate verdict, the round's reviewer-dispatch count and
+    wall-clock, and how many open findings the re-review was scoped to.
+    """
+    state = read_review_state(worktree_root)
+    if not isinstance(state, dict):
+        return None
+    recorded = state.get("review_summary")
+    summary = recorded if isinstance(recorded, dict) else {}
+    return {
+        "tree_hash": state.get(REVIEW_STATE_TREE_KEY),
+        "verdict": state.get(REVIEW_STATE_VERDICT_KEY),
+        "dispatch_count": summary.get("dispatch_count"),
+        "wall_clock_s": summary.get("wall_clock_s"),
+        "findings_count": summary.get("findings_count"),
+    }
+
+
 def record_review_round(
     worktree_root: Path,
     *,
-    generalist: str,
+    generalist: str | None = None,
     ephemeral_branch: str,
     base: str,
     current_stage: str,
     reviewers_invoked: list[dict[str, Any]],
+    tree_hash: str | None = None,
+    base_sha: str | None = None,
+    verdict: str | None = None,
+    open_findings: list[dict[str, Any]] | None = None,
+    review_summary: dict[str, Any] | None = None,
 ) -> None:
     """Write the review round's record to the worktree's review state.
 
     This is the production call site for :func:`write_review_state`.
-    The generalist goes in through :func:`make_review_state` -- the
-    constructor every reader of that file already goes through -- so a
-    later phase can add the reviewed tree hash and the base SHA
-    without a second file and without touching the readers.
+    The round's fields go in through :func:`make_review_state` -- the
+    constructor every reader of that file already goes through.
+
+    ``tree_hash`` and ``base_sha`` are computed best-effort from git
+    when the caller does not pass them. On a non-git directory both stay
+    ``None``, which is written as-is and never satisfies the skip.
 
     Two fields are deliberately left empty:
 
@@ -755,6 +969,10 @@ def record_review_round(
     in the marker writer predates this phase; what this phase adds is
     the second writer that makes it reachable.
     """
+    resolved_tree = tree_hash or _git_rev_parse(
+        worktree_root, f"{ephemeral_branch}^{{tree}}"
+    )
+    resolved_base = base_sha or _git_rev_parse(worktree_root, base)
     write_review_state(
         worktree_root,
         make_review_state(
@@ -768,6 +986,11 @@ def record_review_round(
             audit_log_path=None,
             session_buddy_reflection_id=None,
             generalist=generalist,
+            tree_hash=resolved_tree,
+            base_sha=resolved_base,
+            verdict=verdict,
+            open_findings=open_findings,
+            review_summary=review_summary,
         ),
     )
 
@@ -1135,6 +1358,7 @@ def run_review(
     attempts: int = REVIEW_RETRY_ATTEMPTS,
     deadline: float | None = None,
     last_generalist: str | None = None,
+    reviewers: list[str] | None = None,
 ) -> list[dict[str, Any]]:
     """Run a 3-agent ensemble review (REQ-004, spec §4.4).
 
@@ -1151,6 +1375,13 @@ def run_review(
     generalist, and what a round paid is attributable to a named
     agent. A pool of one entry still selects that entry, so a caller
     can still pin the generalist by pinning the pool.
+
+    ``reviewers`` scopes the round to an explicit subset -- Phase 3's
+    focused re-review dispatches only the reviewers whose findings are
+    open. When given, those reviewers (and only those) are dispatched,
+    and the returned list holds one record per reviewer in that order.
+    ``None`` and an empty list (normalised to ``None``) keep the
+    three-reviewer ensemble.
 
     The three run **concurrently**. Each dispatch is an I/O-bound MCP
     round trip to a Mahavishnu worker pool, so dispatching them one
@@ -1214,7 +1445,11 @@ def run_review(
     :class:`mahavishnu.core.concurrency_gate.ConcurrencyLease`.
     """
     generalist = select_generalist(generalist_pool, last_generalist)
-    selected = (domain_specialist, _CODE_QUALITY_AGENT, generalist)
+    focused_reviewers = _normalise_focused_reviewers(reviewers)
+    if focused_reviewers is not None:
+        selected = tuple(focused_reviewers)
+    else:
+        selected = (domain_specialist, _CODE_QUALITY_AGENT, generalist)
 
     # Set the moment the round decides to return, for ANY reason --
     # normal return, the stage's deadline, or the error waiver. A
@@ -1361,8 +1596,9 @@ def run_review(
                         f"[merge_to_main] the pool asked to come back in "
                         f"{advice:.0f}s, which is beyond the "
                         f"{MAX_RETRY_WAIT_SECONDS:.0f}s this pipeline will "
-                        "wait for the pool's advice; the review could not "
-                        "be completed, so the merge stops until then",
+                        "wait for the pool's advice; this reviewer is not "
+                        "retried and the round records an error verdict "
+                        "for it",
                         file=sys.stderr,
                     )
                     break
@@ -1865,11 +2101,19 @@ def _format_verdicts(verdicts: list[dict[str, Any]]) -> str:
     return "\n".join(lines)
 
 
-def aggregate_verdicts(verdicts: list[dict[str, Any]]) -> str:
+def aggregate_verdicts(verdicts: list[dict[str, Any]], *, focused: bool = False) -> str:
     """Apply the spec §4.4 verdict rule order (priority high to low).
 
     Returns one of: "proceed", "iterate", "block", "error",
     "unreadable", "unsafe", "timeout".
+
+    ``focused`` is Phase 3's focused re-review: the round dispatched
+    only the reviewers whose findings were open. Its aggregate rule
+    scales with the reviewers actually dispatched -- any ``block`` still
+    blocks, all dispatched reviewers passing proceeds, anything else
+    iterates -- because the full ensemble's ``pass_count >= 2`` quorum
+    can never be reached by a one-reviewer focused round. The full
+    ensemble keeps its own two-of-three threshold.
     """
     decisions = [v["decision"] for v in verdicts]
     # Rule 1: any block → block (highest priority)
@@ -1899,6 +2143,16 @@ def aggregate_verdicts(verdicts: list[dict[str, Any]]) -> str:
     # reviewer DID answer and the pipeline could not read it.
     if DECISION_TIMEOUT in decisions:
         return DECISION_TIMEOUT
+    if focused:
+        # Focused rule: relative to the reviewers dispatched. The gate
+        # is complete over its smaller scope -- every dispatched
+        # reviewer must pass -- and a round whose reviewer was never
+        # reached is still an error, not a quiet iterate.
+        if decisions and all(decision == "pass" for decision in decisions):
+            return "proceed"
+        if DECISION_ERROR in decisions:
+            return DECISION_ERROR
+        return "iterate"
     # Rule 4: ≥2 pass → proceed. The quorum is two passes, and an
     # `error` is not a veto: it records that a reviewer was never
     # reached, which is the absence of a third voice rather than a
@@ -4320,6 +4574,7 @@ def _write_merge_log(
     outcome: str,
     cleanup_error: str | None = None,
     review_note: str | None = None,
+    review_summary: dict[str, Any] | None = None,
 ) -> None:
     """Write the dev-log entry for a merge that ran to a terminal outcome.
 
@@ -4341,6 +4596,13 @@ def _write_merge_log(
 
     Local file is canonical; the session-buddy mirror is best-effort
     (existing ``dev_log.write_entry()`` behavior).
+
+    ``review_summary`` carries what the review round cost and what it
+    judged: the reviewed tree hash, the aggregate verdict, the reviewer
+    dispatch count, the round's wall-clock, and how many open findings
+    a focused re-review was scoped to. A merge that stopped at stage 2
+    writes the entry too, so a rejected or unavailable review leaves the
+    same durable record as a landed merge.
     """
     try:
         from .dev_log import write_entry
@@ -4371,6 +4633,15 @@ def _write_merge_log(
     if review_note:
         metadata["review_note"] = review_note
         body += f"Review note: {review_note}\n"
+    if review_summary:
+        metadata["review"] = review_summary
+        body += (
+            f"Reviewed tree: {review_summary.get('tree_hash')}\n"
+            f"Review verdict: {review_summary.get('verdict')}\n"
+            f"Review dispatch count: {review_summary.get('dispatch_count')}\n"
+            f"Review wall clock (s): {review_summary.get('wall_clock_s')}\n"
+            f"Review findings scoped: {review_summary.get('findings_count')}\n"
+        )
     write_entry(metadata, body, mirror_to_session_buddy=True)
 
 
@@ -4718,6 +4989,20 @@ def _generalist_of(records: list[dict[str, Any]]) -> str | None:
     return None
 
 
+def _focused_generalist(reviewers: list[str] | None) -> str | None:
+    """The generalist among a focused round's reviewers, if it was dispatched.
+
+    A focused round's records hold only the reviewers whose findings
+    were open, so the generalist is not at the ensemble's fixed index.
+    It is the dispatched agent drawn from ``AGENT_POOL`` other than the
+    fixed code-quality specialist.
+    """
+    for agent in reviewers or []:
+        if agent in AGENT_POOL and agent != _CODE_QUALITY_AGENT:
+            return agent
+    return None
+
+
 def _merge_tree_result(repo_root: Path, base: str, branch: str) -> str | None:
     """The tree ``git merge-tree`` would produce, or ``None``.
 
@@ -4840,6 +5125,43 @@ def _run_formatter_drift_preflight(worktree_root: Path) -> str | None:
     )
 
 
+def _record_reused_review(
+    worktree_root: Path,
+    state: dict[str, Any],
+    branch: str,
+    base: str,
+) -> None:
+    """Record a reused review round: zero reviewers dispatched.
+
+    The reviewed tree, base, verdict and what ran are kept so the next
+    run can skip again; only the round's telemetry moves, to a
+    zero-dispatch round, so the dev-log entry says the review was reused
+    rather than crediting a previous round's dispatch to this merge.
+    """
+    recorded_generalist = state.get(REVIEW_STATE_GENERALIST_KEY)
+    generalist = recorded_generalist if isinstance(recorded_generalist, str) else None
+    reviewers_invoked = state.get("reviewers_invoked")
+    record_review_round(
+        worktree_root,
+        generalist=generalist,
+        ephemeral_branch=branch,
+        base=base,
+        current_stage="stage_2_review",
+        reviewers_invoked=(
+            reviewers_invoked if isinstance(reviewers_invoked, list) else []
+        ),
+        tree_hash=state.get(REVIEW_STATE_TREE_KEY),
+        base_sha=state.get(REVIEW_STATE_BASE_SHA_KEY),
+        verdict="proceed",
+        open_findings=[],
+        review_summary={
+            "dispatch_count": 0,
+            "wall_clock_s": 0.0,
+            "findings_count": 0,
+        },
+    )
+
+
 def _run_review_stage(
     worktree_root: Path,
     branch: str,
@@ -4856,8 +5178,28 @@ def _run_review_stage(
     ``review_mode == "none"`` skips the stage entirely (user
     responsibility; explicit opt-in required per the slash-command
     contract).
+
+    A review whose recorded tree hash, base SHA and passing verdict all
+    still match the worktree is reused: the stage returns success without
+    dispatching a reviewer and says which tree it reused. Any of the
+    three moving invalidates the reuse and the review runs. When the
+    recorded state holds open findings, the round is focused: the prompt
+    carries those findings as its primary question and only the
+    reviewers that raised them are dispatched.
     """
     if review_mode == "none":
+        return None, None, None
+
+    state = read_review_state(worktree_root)
+    if state is not None and _review_state_is_reusable(
+        state, worktree_root, branch, base
+    ):
+        tree_hash = state.get(REVIEW_STATE_TREE_KEY)
+        print(
+            f"[merge_to_main] reusing the review of tree {tree_hash}",
+            file=sys.stderr,
+        )
+        _record_reused_review(worktree_root, state, branch, base)
         return None, None, None
 
     from .merge_review_dispatcher import build_review_prompt, ensure_review_pool
@@ -4893,7 +5235,25 @@ def _run_review_stage(
             None,
         )
 
-    prompt = build_review_prompt(branch, base, worktree_root, repo_root)
+    open_findings = _state_open_findings(state)
+    recorded_verdict = (
+        state.get(REVIEW_STATE_VERDICT_KEY) if isinstance(state, dict) else None
+    )
+    reviewers = _normalise_focused_reviewers(
+        _focused_reviewers(
+            open_findings,
+            recorded_verdict=(
+                recorded_verdict if isinstance(recorded_verdict, str) else None
+            ),
+        )
+    )
+    prompt = build_review_prompt(
+        branch,
+        base,
+        worktree_root,
+        repo_root,
+        findings=open_findings or None,
+    )
     # The three reviewers run concurrently, so each gets its own
     # checkout: the repo's rule for parallel agents on one repo is
     # worktree isolation, and a reviewer that ran ``git stash`` in
@@ -4954,6 +5314,8 @@ def _run_review_stage(
     # is the one ``run_review`` selects.
     selected_generalist = select_generalist(AGENT_POOL, last_generalist)
     verdicts: list[dict[str, Any]] = []
+    verdict: str | None = None
+    stage_started = time.monotonic()
     try:
         verdicts = run_review(
             domain_specialist="python-pro",
@@ -4966,12 +5328,14 @@ def _run_review_stage(
             ),
             deadline=stage_deadline,
             last_generalist=last_generalist,
+            reviewers=reviewers,
         )
+        verdict = aggregate_verdicts(verdicts, focused=reviewers is not None)
     finally:
-        # Record the round before the verdict is read, and whatever the
-        # round did: the generalist ran whichever way it went, and a
-        # round that rejected the change is exactly the round whose next
-        # attempt should not pick the same generalist again.
+        # Record the round whatever the round did: the generalist ran
+        # whichever way it went, and a round that rejected the change is
+        # exactly the round whose next attempt should not pick the same
+        # generalist again.
         #
         # When the records came back, the name is read off them -- what
         # actually ran, not what was asked for. When ``run_review``
@@ -4981,17 +5345,36 @@ def _run_review_stage(
         # round on this worktree advancing past it instead of selecting
         # the same generalist again, which is what the plan's rollback
         # signal ("the same generalist twice in a row on one worktree")
-        # would otherwise fire on.
-        generalist = _generalist_of(verdicts)
+        # would otherwise fire on. A focused round that did not dispatch
+        # the generalist records the generalist it had, so the rotation
+        # does not advance for a reviewer that never ran.
+        #
+        # The aggregate verdict is recorded here, after aggregating: the
+        # skip reads it, so recording it before the verdict exists would
+        # leave the state unable to tell a passing review from one that
+        # left findings open. The dispatch count, wall-clock and the
+        # number of findings the round was scoped to go with it for the
+        # dev-log entry.
+        round_generalist = _generalist_of(verdicts)
+        if round_generalist is None:
+            round_generalist = _focused_generalist(reviewers) or (
+                last_generalist if reviewers is not None else selected_generalist
+            )
         record_review_round(
             worktree_root,
-            generalist=generalist or selected_generalist,
+            generalist=round_generalist,
             ephemeral_branch=branch,
             base=base,
             current_stage="stage_2_review",
             reviewers_invoked=verdicts,
+            verdict=verdict,
+            open_findings=_open_findings_of(verdicts) if verdict is not None else None,
+            review_summary={
+                "dispatch_count": len(verdicts),
+                "wall_clock_s": round(time.monotonic() - stage_started, 3),
+                "findings_count": len(open_findings),
+            },
         )
-    verdict = aggregate_verdicts(verdicts)
     print(_format_verdicts(verdicts), file=sys.stderr)
     # What the dispatches cost, beside what they said. Nothing is
     # printed when no reviewer measured anything.
@@ -5516,7 +5899,23 @@ def run_pipeline_detailed(
     review_rc, review_reason, review_note = _run_review_stage(
         worktree_root, branch, base, review_mode
     )
+    review_summary = (
+        _review_summary_from_state(worktree_root) if review_mode != "none" else None
+    )
     if review_rc is not None:
+        # A merge that stopped at stage 2 leaves the same durable record
+        # as one that landed: the review's dispatch count and wall-clock
+        # belong in the audit trail whichever way the verdict went.
+        _write_merge_log(
+            worktree_root,
+            branch,
+            base,
+            push_result="not_reached",
+            cleanup_performed=False,
+            outcome="review_failed",
+            review_note=review_reason,
+            review_summary=review_summary,
+        )
         return _pipeline_outcome(review_rc, reason=review_reason)
 
     # Stage 3 — crackerjack gate (REQ-013).
@@ -5588,6 +5987,7 @@ def run_pipeline_detailed(
         cleanup_performed=cleanup_performed,
         outcome="merged",
         review_note=review_note,
+        review_summary=review_summary,
     )
     return _pipeline_outcome(
         EXIT_OK,

@@ -464,11 +464,14 @@ in parallel; a phase names the wave it belongs to.
 
 ### Wave 1 (parallel)
 
-**Current handoff (2026-12-14):** A0/A4, A1, A1b and A2 are on local
-`main` (`b7a1815f`, `7a237706`, `df8deaab`, `a0dd4acc`). The worktree
-smoke verified the local operator model and Kit recall for Vishnu, not
-fleet-wide trust or the service account environment. B1–B3 have changes
-on `feat/review-economics`; B4 completion is not established. Before B5,
+**Current handoff (2026-12-14; updated 2026-12-23):** A0/A4, A1, A1b and
+A2 are on local `main` (`b7a1815f`, `7a237706`, `df8deaab`, `a0dd4acc`),
+and B1–B3 landed on local `main` at `292375181`. The worktree smoke
+verified the local operator model and Kit recall for Vishnu, not
+fleet-wide trust or the service account environment. B4 (convergence
+Phases 2 and 3) is on `feat/review-econ-b4`, pending review and merge;
+convergence Phase 4 remains blocked (no supported in-flight steering
+channel for the one-shot worker). Before B5,
 verify a readable persisted record and a real captured review; fixture
 coverage is not spend evidence. B6 already has a candidate on
 `fix/execution-index-honest-ranking`; reconcile it with current `main` and
@@ -1098,12 +1101,15 @@ specifies them, including its exit criteria, its invalidation conditions
 scaled threshold for a focused re-review. Add `REQ-MERGEREV-002`,
 `REQ-MERGEREV-003` and `REQ-MERGEREV-004` to **that plan's** frontmatter
 `requirements:` when the commit lands, and put one `# req:` marker per
-ID in the code. The plan's Phase 2 task 2 is load-bearing: nothing writes
-`.review-state.json` for the skip to read today, so the write call site
-is part of this phase.
+ID in the code. The plan's Phase 2 task 2 is load-bearing: B3's
+`record_review_round` writes `.review-state.json`, and this phase extends
+that record with the tree hash, base SHA, verdict and open findings the
+skip and focused re-review read.
 
 **Exit criteria:** the convergence plan's own exit criteria for Phases 2
-and 3; `python scripts/audit_requirements.py` exits 0.
+and 3; `python scripts/audit_requirements.py` reports no new
+`REQ-MERGEREV` orphan or phantom (it still exits 1 on the four
+pre-existing `REQ-MCP` orphans).
 
 **Integration Contract**
 
@@ -1112,7 +1118,8 @@ and 3; `python scripts/audit_requirements.py` exits 0.
   stage-2 decision, the convergence plan's frontmatter.
 - **Demonstrable by**: a merge whose tree is unchanged since the last
   passing review dispatches zero reviewers; a re-review's prompt names
-  the findings and not the whole diff.
+  the open findings as its primary question and still carries the diff
+  as secondary context.
 - **Rollback signal**: a needed review is skipped — the three
   invalidation conditions are the guard, and each needs its own test.
 - **Observability added**: the reviewer-dispatch count per merge, which
@@ -1282,7 +1289,7 @@ and the index check, and the SessionEnd hook and the
 | B2 | `pytest tests/unit/test_merge_review_dispatcher.py` | pass, including the hang and the partial-round cases, and the gate-level slot assertion B2 adds on the `feat/review-economics` branch (a real `ConcurrencyGate` with a `CODE_GENERATION` limit, and the count back at its starting value) together with the release of the production helper `_release_concurrency_slot` from `mahavishnu/mcp/tools/pool_tools.py` |
 | B2 | `pytest tests/unit/test_merge_review_isolation.py tests/unit/test_merge_review_dispatcher.py tests/unit/core/test_merge_to_main.py tests/unit/core/test_merge_to_main_gaps.py tests/unit/core/test_merge_to_main_dispatch_failure_round9.py` | pass — these are the five files that reference `dispatch_review`, `_default_dispatcher` or `DispatchReply`. `tests/unit/test_merge_review_isolation.py` is named explicitly because it calls `parse_verdict` on the dispatcher's reply, and three of its tests failed when B2 promoted the reply to a record |
 | B3 | `pytest tests/unit/core/test_merge_to_main.py` | pass, including wrap and single-entry pool. The rotation lives in `mahavishnu/core/merge_to_main.py`, whose test home is this file; a `-k generalist` selector matches no test in the tree today |
-| B4 | `python scripts/audit_requirements.py` | exit 0 |
+| B4 | `python scripts/audit_requirements.py` | no new `REQ-MERGEREV` orphan or phantom (the four pre-existing `REQ-MCP` orphans remain) |
 | B5 | `pytest tests/unit/test_merge_review_dispatcher.py` | pass — the list is written to the branch's review artifacts, anchored to a commit, and read by the next round's reviewer. The sweep list is built by the dispatcher's prompt builder, whose test home is this file; `-k sweep` under `tests/unit/core` selects unrelated task-routing tests |
 | B6 | `python scripts/regenerate_execution_index.py --check` | exit 0 |
 | B6 | `python scripts/regenerate_plan_index.py --check` | exit 0 — the plan index renders the execution index's date stamp, so the two generated documents are coupled and both travel in the direct commit |

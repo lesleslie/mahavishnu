@@ -19,6 +19,7 @@ from typing import Any
 import pytest
 
 from mahavishnu.core.merge_review_dispatcher import (
+    REVIEW_DISPATCH_TIMEOUT,
     _worktree_context,
     dispatch_review_async,
 )
@@ -310,3 +311,22 @@ class TestTheWorktreeReachesThePool:
             "isolation": "worktree",
             "on_completion": "discard",
         }
+
+    @pytest.mark.asyncio
+    async def test_the_pool_timeout_leaves_room_for_the_mcp_read_timeout(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The pool times out first so it can report the timeout."""
+        client = _install(
+            monkeypatch,
+            _envelope(STREAM_FRAGMENT, {"path": "/tmp/wt-1"}),
+        )
+
+        await dispatch_review_async(
+            "python-pro",
+            "review this",
+            worktree={"isolation": "worktree", "on_completion": "discard"},
+        )
+
+        _name, args = client.calls[0]
+        assert args["timeout"] < REVIEW_DISPATCH_TIMEOUT

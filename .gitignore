@@ -559,3 +559,9 @@ data/ml/quality-labelling-worksheet.md
 
 # Fleet baseline verification lock (scripts/fleet_baseline_verify.py)
 .fleet_baseline.lock
+
+# Stage-2 review state written at a worktree root (merge_to_main.py).
+# Untracked runtime state: it now decides whether a review is skipped,
+# so it must never be committed or shown as working-tree noise.
+.review-state.json
+.review-state.lock
