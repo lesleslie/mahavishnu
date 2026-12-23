@@ -49,9 +49,9 @@ Usage:
 
     python scripts/audit_contract_requirements.py
     python scripts/audit_contract_requirements.py \\
-        --baseline docs/audit-inventory/contract-requirements-baseline.json
+        --baseline <file>
     python scripts/audit_contract_requirements.py \\
-        --write-baseline docs/audit-inventory/contract-requirements-baseline.json
+        --write-baseline <file>
 
 The ``--baseline`` form is the gate: findings already recorded do not
 fail it, so a new gap does. The baseline key is

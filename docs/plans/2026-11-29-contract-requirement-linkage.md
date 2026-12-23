@@ -1,5 +1,5 @@
 ---
-status: active
+status: complete
 role: implementation
 kind: plan
 date: 2026-11-29
@@ -238,14 +238,13 @@ it is better than a silence.
 
 **Goal:** the gate has nothing to baseline.
 
-**Status (2026-12-23):** the exemption half landed for the two plans
-still exempt — `2026-08-31-zsh-modernization.md` (14 blocks) and
-`2026-10-12-ruff-cleanup-post-regrowth.md` (9 blocks); the other two
-plans named below were already compliant. Deleting the baseline waits on
-the four reserved unlinked blocks (§11), which were closed out later on
-2026-12-23; the baseline file remains for a separate retirement. The
-counts below are the 2026-11-29 scope; by 2026-12-23, 23 blocks across
-two plans remained.
+**Status (2026-12-23):** complete. The exemption half landed for the
+two plans still exempt — `2026-08-31-zsh-modernization.md` (14 blocks)
+and `2026-10-12-ruff-cleanup-post-regrowth.md` (9 blocks); the other two
+plans named below were already compliant. The four reserved unlinked
+blocks (§11) were closed out later on 2026-12-23, and the baseline file
+has been deleted (§11 close-out note). The counts below are the
+2026-11-29 scope; by 2026-12-23, 23 blocks across two plans remained.
 
 **Scope decision — Phase 3 covers all 45 exempt blocks.** The plan's
 goal #2 already says what an exempt block should do: say `n/a` with a
@@ -270,26 +269,31 @@ belongs for now.
 1. Make the 45 exempt blocks say `n/a` with a rationale.
 2. Delete `docs/audit-inventory/contract-requirements-baseline.json`
    and the `--baseline` flag's default, so the bare form becomes the
-   gate.
+   gate. Done 2026-12-23: the baseline file is deleted. There was no
+   default baseline path in the script to remove — the earlier "flag's
+   default" wording was imprecise; the generic `--baseline` /
+   `--write-baseline` options remain (with no default path) for callers
+   that want a baseline of their own, so the bare form is the gate.
 
 ## 7. Required Code Changes
 
-- [ ] `docs/plans/<plan>.md` — one canonical `- **Fulfils**: REQ-...`
+- [x] `docs/plans/<plan>.md` — one canonical `- **Fulfils**: REQ-...`
   bullet per unlinked contract block, and a rename to that form per
   label-drifted one: 83 blocks across 19 plans (Phase 2, as of
   2026-11-29)
-- [ ] `docs/plans/<plan>.md` — one `- **Fulfils**: n/a` bullet with a
+- [x] `docs/plans/<plan>.md` — one `- **Fulfils**: n/a` bullet with a
   rationale per exempt contract block: 45 blocks across 4 plans
   (Phase 3)
-- [ ] `docs/audit-inventory/contract-requirements-baseline.json` —
-  shrink to empty, then delete (Phase 3)
+- [x] `docs/audit-inventory/contract-requirements-baseline.json` —
+  delete the file (Phase 3); the generic `--baseline` /
+  `--write-baseline` options remain with no default path
 
 ## 8. Validation Matrix
 
 | Command | Expected | Evidence |
 |---|---|---|
-| `python scripts/audit_contract_requirements.py` | 0 findings as of 2026-12-23 (the reserved `2026-11-21-merge-review-convergence.md` blocks are now linked or `n/a` with a rationale; 0 exempt, 0 label-drift, 0 missing-field), down from 128 on 2026-11-29 and 4 earlier the same day; 0 of any kind when the work lands | stdout |
-| `python scripts/audit_contract_requirements.py --baseline <file>` | exit 0 while every finding is recorded; exit 1 on a new gap | exit code |
+| `python scripts/audit_contract_requirements.py` | 0 findings and exit 0 on 2026-12-23 after the baseline deletion (0 unlinked, 0 exempt, 0 label-drift, 0 missing-field), down from 128 on 2026-11-29; the bare form is the gate | stdout |
+| `python scripts/audit_contract_requirements.py --baseline <file>` | optional generic baseline option (no default path; not the repo gate): exit 0 while every finding is recorded; exit 1 on a new gap | exit code |
 | `pytest tests/unit/test_audit_contract_requirements.py -q` | passes | test output |
 
 ## 9. Risks
@@ -372,3 +376,18 @@ exits 0 with 0 new.
 2). The baseline file remains for that separate retirement — it still
 carries its now-stale entries, and deleting it is deliberately left out
 of this close-out. Status stays `active`; the plan is not done.
+
+### 2026-12-23 — baseline retired; plan complete
+
+**Done this pass:** deleted
+`docs/audit-inventory/contract-requirements-baseline.json` (the file
+carried 125 stale entries; there was no default baseline path in the
+script to remove). The generic `--baseline` / `--write-baseline`
+options and their tests remain; the script's usage examples now use a
+`<file>` placeholder. Generated plan and execution indexes were
+regenerated from the plan's status and metadata change.
+
+**Evidence:** `python scripts/audit_contract_requirements.py` reports 0
+findings of any kind and exits 0; the baseline file no longer exists;
+`pytest tests/unit/test_audit_contract_requirements.py -q` passes.
+**Status:** `complete` (delivered).
