@@ -28,6 +28,7 @@ import time
 
 import pytest
 
+from mahavishnu.core import self_heal as self_heal_pkg
 from mahavishnu.core.self_heal import (
     L1RetryExhaustedError,
     L2Noop,
@@ -499,3 +500,29 @@ class TestLayerComposition:
         assert recovered.error_type == "RuntimeError"
         assert "transient-3" in recovered.message
         assert recovered.context == {"branch": "main"}
+
+
+class TestPublicContract:
+    """Pin the reference self-heal surface recorded in the cross-repo decision."""
+
+    def test_package_exports_reference_surface(self) -> None:
+        expected = {
+            "HealRecord",
+            "HealRecordStore",
+            "L1RetryExhaustedError",
+            "L2Noop",
+            "RuleRecord",
+            "RuleStore",
+            "apply_rule",
+            "extract_rule",
+            "l1_retry",
+            "make_heal_record_id",
+            "record_rule",
+        }
+        assert set(self_heal_pkg.__all__) == expected
+        for name in expected:
+            assert hasattr(self_heal_pkg, name), name
+
+    def test_crackerjack_only_names_are_not_reference_exports(self) -> None:
+        for name in ("L1Exhausted", "L1Retry", "retry_with_backoff"):
+            assert not hasattr(self_heal_pkg, name), name

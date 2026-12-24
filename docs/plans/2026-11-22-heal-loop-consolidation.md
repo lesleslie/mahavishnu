@@ -1,5 +1,5 @@
 ---
-status: active
+status: complete
 role: implementation
 kind: plan
 date: 2026-11-22
@@ -46,17 +46,24 @@ removed. The heal loop records what it healed.
 
 ## 4. Current Findings
 
-### 4.1 Three entry points, three implementations
+### 4.1 Three entry points, three implementations (original findings; superseded by Phases 1–3)
 
 | Entry point | Reads from | Heals | State |
 |---|---|---|---|
-| `mahavishnu_heal_workflows` (MCP tool, `mcp/server_core.py:1329-1336`) | FAILED workflows from `workflow_state_manager` (not the DLQ) | via `app.error_recovery_manager.monitor_and_heal_workflows()` | **wired** to failed workflows, but returns a hard-coded `{"status": "success", "message": "Healing process initiated"}`; description pinned at `tests/fixtures/mcp_surface/tools_list.json:731-732` |
-| `mahavishnu workflow heal` (CLI, `_main_cli.py:214-218` → helper `_async_heal_workflows` `:404-436`) | PENDING tasks from a **fresh local** `DeadLetterQueue()` | loops `dlq.retry_task` | **wired to an empty queue**; checks `result.get("status") == "retried"` while `retry_task` returns `{"success": ...}` |
+| `mahavishnu_heal_workflows` (MCP tool, `mahavishnu/mcp/server_core.py:1348-1405`) | FAILED workflows from `workflow_state_manager` (not the DLQ) | via `app.error_recovery_manager.monitor_and_heal_workflows()` | **wired** to failed workflows, but returns a hard-coded `{"status": "success", "message": "Healing process initiated"}`; description pinned at `tests/fixtures/mcp_surface/tools_list.json:731-732` |
+| `mahavishnu workflow heal` (CLI, `mahavishnu/_main_cli.py:219-255` → helper `_async_heal_workflows` at `mahavishnu/_main_cli.py:525-558`) | PENDING tasks from a **fresh local** `DeadLetterQueue()` | loops `dlq.retry_task` | **wired to an empty queue**; checks `result.get("status") == "retried"` while `retry_task` returns `{"success": ...}` |
 | `mahavishnu/core/self_heal/` (the protocol package) | — | — | **unwired** |
 
 Phase 1 (2026-12-22) now routes the CLI and MCP tool through the same
 `monitor_and_heal_workflows()` implementation and drains pending DLQ tasks;
 see the progress note at the end.
+
+Current state (2026-12-24): both entry points reach
+`ErrorRecoveryManager.monitor_and_heal_workflows()`, which drains FAILED
+workflows and pending DLQ tasks; the CLI reports found/healed counts. Since
+tool version 3.0.0 the MCP tool starts the pass in the background and returns
+`status: "started" | "already_running" | "error"` — the counts are logged,
+not returned.
 
 ### 4.2 The CLI cannot see the queue it is meant to drain
 
@@ -90,9 +97,10 @@ the app (once `app.dlq` is wired), but did not drain it either.
 
 ### 4.3 The protocol package has no caller
 
-`mahavishnu/core/self_heal/` exports eight public names —
+`mahavishnu/core/self_heal/` exported eight public names at plan time —
 `l1_retry`, `L1RetryExhaustedError`, `L2Noop`, `extract_rule`,
-`apply_rule`, `record_rule`, `RuleStore`, `RuleRecord` — and its own
+`apply_rule`, `record_rule`, `RuleStore`, `RuleRecord` (eleven as of Phase
+3, adding `HealRecord`, `HealRecordStore`, `make_heal_record_id`) — and its own
 docstring describes the intended shape:
 
 > Three-layer self-heal protocol (Spec #4, Phase 2).
@@ -125,8 +133,8 @@ with `push_with_heal`, `rebase_with_heal`, `merge_with_heal`, plus
 **That intent is still unmet, and the shape is what actually shipped.**
 The three layers exist, under different filenames
 (`l1_retry.py`, `l2_noop.py`, `l3_rule_store.py`). The outer loop exists and
-is wired (`resilience.py:986-1012`, reachable from the MCP tool and from a
-sweeper at `resilience.py:1174`, calling at `:1180`). **The inner loop was
+is wired (`resilience.py:1281`, reachable from the MCP tool and from a
+sweeper at `resilience.py:2451`, calling at `:2457`). **The inner loop was
 never connected to the outer one.**
 
 The git layer was never built at all — `core/heal/`, `core/git_heal.py`
@@ -210,8 +218,8 @@ hit. The choice is recorded in `_async_heal_workflows`'s docstring.
 
 - **Fulfils**: `REQ-HEAL-001`, `REQ-HEAL-002`
 - **Triggered from**: the operator running `mahavishnu workflow heal`
-  (`_main_cli.py:220-243`), which calls `_async_heal_workflows()` at
-  `_main_cli.py:464-501`.
+  (`mahavishnu/_main_cli.py:219-255`), which calls `_async_heal_workflows()` at
+  `mahavishnu/_main_cli.py:525-558`.
 - **Returns to / updates**: the dead-letter queue's task states — healed
   tasks leave `PENDING` — and the CLI's own output, which reports the
   `found` and `healed` counts from
@@ -337,6 +345,14 @@ that happen to agree.
 3. If they genuinely serve different contexts, write the contract both
    satisfy, so the next reader does not assume they are interchangeable.
 
+**Decision (2026-12-24) — Mahavishnu is the reference.** Recorded in
+`docs/decisions/2026-12-24-self-heal-cross-repo-reference.md`:
+`mahavishnu/core/self_heal/` is the reference implementation (wired into the
+heal loop, with durable heal records). `crackerjack/core/self_heal/` is a
+stale duplicate with no production importer; crackerjack's own shipped
+dead-module plan already lists it for deletion. Its deletion remains a
+`crackerjack` change and publish, outside this branch's reach.
+
 **Exit criteria:** one reference implementation, and the other repo either
 defers to it or holds a documented distinct contract.
 
@@ -365,7 +381,9 @@ defers to it or holds a documented distinct contract.
   production wiring helper
 - [x] `mahavishnu/core/bootstrap.py` — constructs `app.dlq` via
   `create_dlq_integration`
-- [x] `mahavishnu/mcp/server_core.py` — MCP tool returns the count dict
+- [x] `mahavishnu/mcp/server_core.py` — MCP tool starts the shared heal pass
+  in the background (version 3.0.0; returns `started`/`already_running`/`error`,
+  counts logged)
 - [x] `mahavishnu/core/self_heal/` — wired into the heal loop (Phase 2)
 - [x] `mahavishnu/core/self_heal/record_store.py` — durable locked JSON heal
   record store (Phase 3)
@@ -376,11 +394,15 @@ defers to it or holds a documented distinct contract.
 - [x] `mahavishnu/core/backup_recovery.py` — backs up and restores heal
   records
 - [x] `tests/unit/test_self_heal.py` — kept; the heal-loop wiring is
-  covered by `tests/unit/test_resilience_patterns.py`
+  covered by `tests/unit/test_resilience_patterns.py`; `TestPublicContract`
+  pins the reference surface named in the Phase 4 decision
 - [x] `tests/unit/test_heal_record_store.py` — store, corruption,
   concurrency, redaction and failure coverage
-- [ ] `crackerjack/core/self_heal/` — Phase 4's outcome (sibling repo;
-  outside this branch's reach)
+- [x] `docs/decisions/2026-12-24-self-heal-cross-repo-reference.md` —
+  Phase 4 in-repo decision: Mahavishnu's package is the reference,
+  crackerjack's duplicate is superseded
+- [ ] `crackerjack/core/self_heal/` — deletion in the sibling repo, tracked
+  by crackerjack's own shipped dead-module plan (outside this branch's reach)
 
 ## 7. Validation Matrix
 
@@ -388,13 +410,14 @@ defers to it or holds a documented distinct contract.
 |---|---|---|
 | `mahavishnu workflow heal` | names the pending tasks and the healed count | command output |
 | `pytest tests/unit/test_self_heal.py -q` | pass | pytest output |
+| `pytest tests/unit/test_self_heal.py -k TestPublicContract -q --no-cov` | pass | pytest output |
 | `pytest tests/unit/test_dead_letter_queue.py -q` | pass | pytest output |
 | `pytest tests/unit/test_main_cli.py -k TestWorkflowHeal -q --no-cov` | pass | pytest output |
 | `pytest tests/unit/test_resilience_patterns.py -k monitor_heals_dlq -q --no-cov` | pass | pytest output |
 | `pytest tests/unit/test_resilience_patterns.py -k HealLoopSelfHealProtocol -q --no-cov` | pass | pytest output |
 | `pytest tests/unit/test_heal_record_store.py -q --no-cov` | pass | pytest output |
 | `pytest tests/unit/test_resilience_patterns.py -k HealLoopDurableRecords -q --no-cov` | pass | pytest output |
-| `rg -l 'core\.self_heal' --type py mahavishnu/` | the package itself, its test, and the production caller (`mahavishnu/core/resilience.py`) | stdout |
+| `rg -l 'core\.self_heal' --type py mahavishnu/` | the package modules plus the production caller (`mahavishnu/core/resilience.py`); the test lives outside the `mahavishnu/` scope | stdout |
 | `python scripts/audit_orphans.py --baseline docs/audit-inventory/orphan-baseline.json` | exit 0 | stdout |
 
 ## 8. Risks
@@ -420,12 +443,13 @@ land even if the code does not.
 ## References
 
 - `docs/plans/.archive/2026-06-22-three-layer-self-heal.md`
+- `docs/decisions/2026-12-24-self-heal-cross-repo-reference.md`
 - `mahavishnu/core/self_heal/`
-- `mahavishnu/core/resilience.py:999`
-- `mahavishnu/_main_cli.py:220,464`
-- `mahavishnu/core/dlq_integration.py:437`
-- `mahavishnu/core/dead_letter_queue.py:251`
-- `mahavishnu/mcp/server_core.py:1329`
+- `mahavishnu/core/resilience.py:1281`
+- `mahavishnu/_main_cli.py:219,525`
+- `mahavishnu/core/dlq_integration.py:456`
+- `mahavishnu/core/dead_letter_queue.py:298,1349`
+- `mahavishnu/mcp/server_core.py:1348`
 
 ## Progress Notes
 
@@ -719,3 +743,23 @@ land even if the code does not.
 - Stamped `REQ-HEAL-004` in the plan frontmatter, at the store and at
   `mahavishnu/core/resilience.py`, and on the new tests. Phase 3 is done;
   Phase 4 stays open and the plan remains `active`.
+
+### 2026-12-24 — Phase 4 in-repo reconciliation
+
+- Compared `mahavishnu/core/self_heal/` with crackerjack's
+  `crackerjack/core/self_heal/` (a package directory, not a single module)
+  and recorded the decision in
+  `docs/decisions/2026-12-24-self-heal-cross-repo-reference.md`: Mahavishnu's
+  package is the reference (wired into the heal loop, with durable heal
+  records); crackerjack's copy has no production importer, differs in API,
+  and is already listed for deletion in crackerjack's own shipped
+  dead-module plan. The sibling-repo deletion remains a crackerjack change
+  and publish and was not touched from this branch.
+- Added `TestPublicContract` in `tests/unit/test_self_heal.py` to pin the
+  reference public surface and the absence of crackerjack-only names.
+- Reconciled stale plan statements with the landed 3.0.0 MCP heal tool
+  (starts the pass in the background; returns `started`/`already_running`/
+  `error`, counts logged) and refreshed stale citations; corrected the
+  self-heal export count (eleven after Phase 3).
+- Phase 4's in-repo part is done; the plan moves to `complete` with the
+  sibling deletion as the single open external follow-up.
