@@ -638,11 +638,17 @@ def main(argv: list[str] | None = None) -> int:
         plan_paths = _collect_plan_paths(plans_root)
         source_paths = _collect_source_paths(root, args.exclude_glob)
         if args.include_tests:
+            # ``tests/`` already lives under ``--root``, so the walk above
+            # has scanned it. Extending with it again used to duplicate
+            # every test reference (and any phantom) and inflate the
+            # counts. Keep the flag idempotent.
             tests_root = root / "tests"
             if tests_root.exists():
-                source_paths.extend(
-                    _collect_source_paths(tests_root, args.exclude_glob)
-                )
+                seen = set(source_paths)
+                for path in _collect_source_paths(tests_root, args.exclude_glob):
+                    if path not in seen:
+                        source_paths.append(path)
+                        seen.add(path)
 
         declared = extract_declarations(plan_paths)
         referenced = extract_references(source_paths)

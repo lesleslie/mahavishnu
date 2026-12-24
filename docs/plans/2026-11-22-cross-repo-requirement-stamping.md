@@ -518,7 +518,7 @@ I write so this requirement is verifiable?" without opening the script.
 | Tool / command | Expected outcome | Evidence location |
 |---|---|---|
 | `python scripts/audit_requirements.py --include-tests --json` (sibling clones present) | `REQ-XSTAMP-003` declared and referenced; 0 phantoms; 2 pre-existing `REQ-MCP-*` orphans (`REQ-MCP-006`, `REQ-MCP-009`); `unstamped_count` 28 from other active plans (unchanged baseline); exit 1 from the pre-existing orphans | stdout JSON |
-| `python scripts/audit_requirements.py --json` | same declarations; local test markers are not scanned without `--include-tests`; 2 pre-existing orphans remain | stdout JSON |
+| `python scripts/audit_requirements.py --json` | same declarations; `tests/` already lives under the scanned root, so local test markers are scanned with or without `--include-tests`, and `--include-tests` no longer double-counts them; 2 pre-existing orphans remain | stdout JSON |
 | `pytest tests/unit/test_audit_requirements.py tests/unit/test_requirements_traceability.py tests/integration/test_ci_gates.py` | pass (no Phase 3 gate added) | pytest output |
 | `grep -rn 'REQ-MCPTD-004' ../mcp-common/` | markers (commit `9275ddc`) | stdout |
 | `grep -rn 'REQ-MCPTD-006' ../akosha/` | markers (commit `9307c8d`) | stdout |
@@ -604,4 +604,10 @@ local-only slice.
   audit confirms `unstamped_count` 28, `external_count` 4,
   `unverified_count` 3, `phantom_count` 0. No operator-gated item
   (Option B, Phase 3 gate, REQ-XSTAMP-001) was changed.
+- `--include-tests` de-duplicated (2026-12-24): `tests/` already lives
+  under `--root`, so the flag was appending the tests tree a second time
+  and doubling every test reference (referenced_count 778 → 1266 in a
+  worktree). The scan now keeps one entry per path, with a unit test that
+  `referenced_count` is identical with and without the flag; §7 row 2
+  corrected (local test markers are scanned regardless of the flag).
 - Plan remains `active` for the operator decisions on Option B and Phase 3.

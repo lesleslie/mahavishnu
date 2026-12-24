@@ -194,6 +194,10 @@ class TestAProcessRuleNamesACheckableAnchor:
         declaration = next(
             item for item in requirements if item.get("id") == "REQ-GREENBASE-002"
         )
+        assert declaration.get("implementation_repo") == "mahavishnu", (
+            "the anchor only confirms the requirement when the declaration "
+            "names this repo as its implementation_repo"
+        )
         anchor = declaration.get("anchor")
         assert anchor, (
             "a process-shaped requirement must name the anchor the audit "

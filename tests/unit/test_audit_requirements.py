@@ -46,7 +46,7 @@ def _plan(name: str, *, status: str = "active", requirements: str = "") -> str:
     )
 
 
-def _run(root: Path) -> dict:
+def _run(root: Path, *extra: str) -> dict:
     result = subprocess.run(
         [
             sys.executable,
@@ -56,6 +56,7 @@ def _run(root: Path) -> dict:
             "--plans",
             str(root / "docs" / "plans"),
             "--json",
+            *extra,
         ],
         capture_output=True,
         text=True,
@@ -404,6 +405,29 @@ def test_markdown_report_keeps_the_external_buckets_distinct(
     assert "REQ-EXT-102" not in unstamped
     assert "REQ-EXT-102" in unverified
     assert "REQ-EXT-101" not in unverified
+
+
+@pytest.mark.unit
+def test_include_tests_does_not_duplicate_test_references(tree: Path) -> None:
+    """``tests/`` is already under ``--root``, so the flag must be idempotent.
+
+    ``--include-tests`` used to append the tests tree a second time, which
+    doubled every test reference and any phantom it found. A count that
+    changes with the flag is a count nobody can compare across runs.
+    """
+    _write(tree / "docs" / "plans" / "p.md", _plan("clean"))
+    _write(tree / "tests" / "test_thing.py", "# req: REQ-DUP-001\n")
+
+    without = _run(tree)
+    with_flag = _run(tree, "--include-tests")
+
+    assert without["summary"]["phantom_count"] == 1
+    assert with_flag["summary"]["phantom_count"] == 1
+    assert (
+        with_flag["summary"]["referenced_count"]
+        == without["summary"]["referenced_count"]
+    )
+    assert len(with_flag["phantoms"]) == 1
 
 
 @pytest.mark.unit
