@@ -30,7 +30,9 @@ self-contained continuity knowledge plugin:
 
 - `/loop <id> <close|doing|drop|keep|reopen> [note]` calls Kit's scoped
   open-loop action endpoints after a read-only preflight confirms the loop is
-  not personal. Closing requires an evidence note.
+  not personal. Closing requires an evidence note. `/loop add <title>
+  [:: <content>]` creates a work-scope Kit open loop with Pax provenance in
+  `external_ref`.
 - `/task add <content>` creates a Session-Buddy task with `pax` tags and
   provenance metadata (`conversation_id`, `project`); `/task done <id>
   [result notes]` completes a task through Session-Buddy.

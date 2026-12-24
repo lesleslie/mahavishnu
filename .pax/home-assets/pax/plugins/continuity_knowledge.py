@@ -524,6 +524,25 @@ def _format_similar_errors(value: object) -> str:
     return "\n".join(lines)
 
 
+def _format_loop_add(data: object) -> str:
+    if isinstance(data, dict) and (
+        data.get("ok") is False or data.get("status") in ("error", "failed")
+    ):
+        message = data.get("message") or data.get("detail") or "request failed"
+        return f"Kit · loop add failed ({_one_line(message, 120)})."
+    if isinstance(data, dict):
+        loop_id = data.get("id") or data.get("memory_id") or data.get("loop_id")
+        title = data.get("title")
+        details: list[str] = []
+        if loop_id is not None:
+            details.append(f"#{loop_id}")
+        if isinstance(title, str) and title:
+            details.append(_one_line(title, 90))
+        suffix = f" ({' · '.join(details)})" if details else ""
+        return f"Kit · open loop created{suffix}."
+    return "Kit · open loop created."
+
+
 def _format_loop_action(action: str, loop_id: int, data: object) -> str:
     if isinstance(data, dict) and (
         data.get("ok") is False or data.get("status") in ("error", "failed")
@@ -600,7 +619,7 @@ class ContinuityKnowledge(Plugin):
             ),
             Command(
                 name="loop",
-                description="Close or move a work-scope Kit open loop (explicit, deduped)",
+                description="Create, close, or move a work-scope Kit open loop (explicit, deduped)",
                 handler=self._cmd_loop,
                 live=True,
                 args_during_turn=False,
@@ -720,8 +739,71 @@ class ContinuityKnowledge(Plugin):
         return _format_ingest_result(data)
 
     async def _cmd_loop(self, args: list[str]) -> str:
-        # req: REQ-CONTACT-001
-        usage = "Usage: /loop <id> <close|doing|drop|keep|reopen> [note]"
+        # req: REQ-CONTACT-001 REQ-CONTACT-005
+        usage = (
+            "Usage: /loop <id> <close|doing|drop|keep|reopen> [note] | "
+            "/loop add <title> [:: <content>]"
+        )
+        if args and args[0].lower() == "add":
+            rest = " ".join(args[1:]).strip()
+            if not rest:
+                return "Usage: /loop add <title> [:: <content>]"
+            title, _, content = rest.partition("::")
+            title = title.strip()
+            content = content.strip()
+            if not title:
+                return "Usage: /loop add <title> [:: <content>]"
+            title_reason = _guard_reason(
+                title,
+                min_length=ACTION_MIN_LENGTH,
+                max_length=200,
+            )
+            if title_reason is not None:
+                return f"Kit · loop add refused (title: {title_reason})."
+            if content:
+                content_reason = _guard_reason(
+                    content,
+                    min_length=ACTION_MIN_LENGTH,
+                    max_length=CANDIDATE_MAX_LENGTH,
+                )
+                if content_reason is not None:
+                    return f"Kit · loop add refused (content: {content_reason})."
+            identity = self._conversation_identity()
+            conversation_id = self._actual_conversation_id()
+            digest = _content_digest(f"{title}\0{content}")
+            key = _event_key(identity, "kit_loop_add", digest)
+            if not _claim_event(
+                key,
+                {
+                    "event": "kit_loop_add",
+                    "conversation_id": conversation_id or "",
+                    "content_hash": digest,
+                },
+            ):
+                return "Kit · loop add already submitted (deduped)."
+            payload: dict[str, object] = {
+                "title": title,
+                "scope": "work",
+                "via": "pax",
+                "surface": "pax",
+            }
+            if content:
+                payload["content"] = content
+            project = _project_name(self._directory())
+            if project:
+                payload["project"] = project
+            external_ref: dict[str, object] = {"source": "pax"}
+            if conversation_id:
+                external_ref["conversation_id"] = conversation_id
+            if project:
+                external_ref["project"] = project
+            payload["external_ref"] = external_ref
+            try:
+                data = await _kit_post("/open-loops/", payload)
+            except KnowledgeError as exc:
+                _release_event(key)
+                return f"Kit · loop add unavailable ({exc.reason})."
+            return _format_loop_add(data)
         if (
             len(args) < 2
             or not args[0].isdigit()

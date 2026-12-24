@@ -1785,7 +1785,9 @@ async def test_continuity_knowledge_fix_commands_guard_and_dedupe(
     assert await plugin._cmd_fixes([]) == "Usage: /fixes <error query>"
 
 
-@pytest.mark.req(["REQ-CONTACT-001", "REQ-CONTACT-003", "REQ-CONTACT-004"])
+@pytest.mark.req(
+    ["REQ-CONTACT-001", "REQ-CONTACT-003", "REQ-CONTACT-004", "REQ-CONTACT-005"]
+)
 async def test_continuity_knowledge_loop_actions_preflight_dedupe_and_scope(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -1835,8 +1837,35 @@ async def test_continuity_knowledge_loop_actions_preflight_dedupe_and_scope(
     )
     loop_scope["scope"] = "personal"
     assert "personal scope" in await plugin._cmd_loop(["12", "drop", "retire it"])
+
+    added = await plugin._cmd_loop(["add", "Send invoice", "::", "Follow up with Dana"])
+    assert added == "Kit · open loop created (Send invoice)."
+    assert kit_posts[-1] == (
+        "/open-loops/",
+        {
+            "title": "Send invoice",
+            "content": "Follow up with Dana",
+            "scope": "work",
+            "via": "pax",
+            "surface": "pax",
+            "project": "mahavishnu",
+            "external_ref": {
+                "source": "pax",
+                "conversation_id": "conv-test-conversation",
+                "project": "mahavishnu",
+            },
+        },
+    )
+    assert await plugin._cmd_loop(
+        ["add", "Send invoice", "::", "Follow up with Dana"]
+    ) == ("Kit · loop add already submitted (deduped).")
+    assert "possible secret" in await plugin._cmd_loop(
+        ["add", "Send invoice", "::", "password=supersecret123"]
+    )
+    assert await plugin._cmd_loop(["add"]) == "Usage: /loop add <title> [:: <content>]"
     assert await plugin._cmd_loop(["not-an-id", "close"]) == (
-        "Usage: /loop <id> <close|doing|drop|keep|reopen> [note]"
+        "Usage: /loop <id> <close|doing|drop|keep|reopen> [note] | "
+        "/loop add <title> [:: <content>]"
     )
 
 

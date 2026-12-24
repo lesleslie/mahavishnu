@@ -23,6 +23,8 @@ requirements:
     title: "Content-addressed idempotency ledger and secret/length guard for action bridges, released on failure"
   - id: REQ-CONTACT-004
     title: "Tests for action validation, scope refusal, dedupe, guards, and provider failures"
+  - id: REQ-CONTACT-005
+    title: "Explicit /loop add creates a work-scope Kit open loop with Pax provenance metadata"
 ---
 
 # Continuity action bridges: explicit Kit loop and Session-Buddy task actions
@@ -46,6 +48,10 @@ results, no automatic synchronization, and no implicit personal-scope action.
   - claims a `kit_loop_action` ledger key and posts to Kit's action endpoint
     with `via="pax"`; closing requires an evidence note; failures release the
     key.
+- `/loop add <title> [:: <content>]`:
+  - validates title/content with the local length/secret guard;
+  - creates a work-scope loop with `via="pax"` and `external_ref` provenance
+    (`source`, `conversation_id`, `project`); failures release its ledger key.
 - `/task add <content>` / `/task done <id> [result notes]`:
   - creates a Session-Buddy task with `tags=["pax"]` and metadata containing
     `source`, `conversation_id`, and `project` when available;
