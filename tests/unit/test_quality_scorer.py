@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 import pytest
 
 from mahavishnu.ingesters.quality_scorer import (
@@ -38,16 +41,22 @@ class TestReadability:
         assert score < 0.6
 
 
+@pytest.mark.req(["REQ-READDEPTH-002"])
 class TestTechnicalDepth:
     def test_empty_content(self) -> None:
         assert score_technical_depth("") == 0.0
 
-    def test_code_examples(self) -> None:
+    def test_reasoned_explanation_scores_higher_than_bare_code(self) -> None:
         text = (
-            "## Example\n\n```python\nprint('hello')\n```\n\nUses `process()` function."
+            "The cache keeps hot entries close because lookups must stay fast, "
+            "so that latency drops. Compared to a database, the trade-off is "
+            "stale data; on the other hand, memory use is lower. That leads "
+            "to less overhead unless the cache grows too large.\n\n"
+            "```python\ntry:\n    value = cache[key]\nexcept KeyError:\n"
+            "    value = load(key)\n```"
         )
-        score = score_technical_depth(text)
-        assert score >= 0.5
+        bare = "```python\nx = 1\nprint(x)\n```"
+        assert score_technical_depth(text) > score_technical_depth(bare)
 
     def test_plain_text_no_code(self) -> None:
         text = "Just some plain text with no code or technical references."
@@ -316,162 +325,116 @@ class TestFormatting:
 
 
 # ---------------------------------------------------------------------------
-# Technical depth branch coverage
+# Technical depth sub-score coverage
 # ---------------------------------------------------------------------------
 
 
-class TestCodeExamples:
-    """Exercise _score_code_examples branches."""
+@pytest.mark.req(["REQ-READDEPTH-002"])
+class TestDepthSubscores:
+    """Exercise the four rubric-derived depth sub-scores."""
 
-    def test_no_code_no_inline_returns_zero(self) -> None:
-        """No code blocks and no inline code → 0.0."""
-        text = "Plain prose with no backticks or fenced code."
-        score = score_technical_depth(text)
-        # s1 = 0.0
-        assert score < 0.4
-
-    def test_inline_only_returns_low(self) -> None:
-        """No fenced blocks but inline code present → 0.3."""
-        text = "Use the `foo()` function and the `bar` constant carefully."
-        score = score_technical_depth(text)
-        # s1 = 0.3
-        # Other components also contribute. Compare to the no-code baseline.
-        plain = "Use the foo function and the bar constant carefully."
-        assert score > score_technical_depth(plain)
-
-    def test_ideal_block_count(self) -> None:
-        """1-3 code blocks → 1.0 for code component."""
-        text = "Intro.\n\n```python\nx = 1\n```\n\nMore.\n\n```\ny = 2\n```\n\nEnd."
-        score = score_technical_depth(text)
-        assert score > 0.3
-
-    def test_four_to_six_blocks(self) -> None:
-        """4-6 code blocks → 0.8 for code component."""
-        blocks = "".join(f"\n\n```python\nx = {i}\n```" for i in range(5))
-        text = f"Intro.{blocks}"
-        # 5 blocks → s1 = 0.8
-        score = score_technical_depth(text)
-        assert score > 0.2
-
-    def test_many_blocks_degrades(self) -> None:
-        """More than 6 code blocks → 0.6 for code component."""
-        blocks = "".join(f"\n\n```python\nx = {i}\n```" for i in range(10))
-        text = f"Intro.{blocks}"
-        # 10 blocks → s1 = 0.6
-        score = score_technical_depth(text)
-        assert score > 0.1
-
-
-class TestApiCoverage:
-    """Exercise _score_api_coverage branches."""
-
-    def test_no_api_patterns(self) -> None:
-        """Zero API matches → 0.0 from API component."""
-        # Plain prose, no function calls, no class refs
-        text = "The quick brown fox jumps over the lazy dog every morning."
-        score = score_technical_depth(text)
-        # s2 = 0.0
-        assert score < 0.3
-
-    def test_few_api_matches(self) -> None:
-        """1-5 API matches → 0.7."""
-        # 2 function calls: foo() and bar()
-        text = "Call foo() then bar() to start the system properly."
-        score = score_technical_depth(text)
-        # s2 = 0.7
-        assert score > 0.1
-
-    def test_medium_api_matches(self) -> None:
-        """6-15 API matches → 1.0 (peak)."""
-        # 8 function calls
-        text = " ".join(f"a{i}()" for i in range(8))
-        score = score_technical_depth(text)
-        # s2 = 1.0
-        assert score > 0.2
-
-    def test_many_api_matches(self) -> None:
-        """More than 15 API matches → 0.9."""
-        text = " ".join(f"a{i}()" for i in range(20))
-        score = score_technical_depth(text)
-        # s2 = 0.9
-        assert score > 0.2
-
-
-class TestEdgeCases:
-    """Exercise _score_edge_cases branches."""
-
-    def test_no_edge_case_words(self) -> None:
-        """No matches → 0.1 from edge-case component."""
-        # Avoid words that match edge-case patterns
-        text = "The garden has pretty flowers in bloom."
-        score = score_technical_depth(text)
-        # s3 = 0.1
-        assert score < 0.3
-
-    def test_few_edge_case_words(self) -> None:
-        """1-3 matches → 0.5."""
-        # 2 hits: "error" and "handle"
-        text = "An error can occur; handle it gracefully."
-        score = score_technical_depth(text)
-        # s3 = 0.5
-        assert score > 0.1
-
-    def test_medium_edge_case_words(self) -> None:
-        """4-10 matches → 0.8."""
-        words = "error exception fallback timeout retry"
-        text = f"Topics include {words} in modern systems."
-        score = score_technical_depth(text)
-        # 5 matches → s3 = 0.8
-        assert score > 0.1
-
-    def test_many_edge_case_words(self) -> None:
-        """More than 10 matches → 1.0 (peak)."""
-        words = (
-            "error exception fallback timeout retry validation "
-            "handle safety check error exception fallback"
+    def test_reasoning_cues_raise_the_score(self) -> None:
+        base = "The cache keeps hot entries close to the request path."
+        reasoned = (
+            f"{base} It is faster because lookups stay local, so that reads "
+            "complete quickly. The reason is latency, which is why the "
+            "design uses a small index."
         )
-        text = f"Topics include {words} coverage in modern systems."
-        score = score_technical_depth(text)
-        # > 10 matches → s3 = 1.0
-        assert score > 0.1
+        assert score_technical_depth(reasoned) > score_technical_depth(base)
 
-
-class TestArchitecture:
-    """Exercise _score_architecture branches."""
-
-    def test_no_architecture_words(self) -> None:
-        """No matches → 0.1."""
-        text = "The garden has pretty flowers in bloom."
-        score = score_technical_depth(text)
-        # s4 = 0.1
-        assert score < 0.3
-
-    def test_few_architecture_words(self) -> None:
-        """1-3 matches → 0.5."""
-        text = "Our design uses a clean pattern and good abstraction."
-        score = score_technical_depth(text)
-        # s4 = 0.5
-        assert score > 0.1
-
-    def test_medium_architecture_words(self) -> None:
-        """4-8 matches → 0.8."""
-        text = (
-            "The design uses patterns. The architecture has clear trade-offs. "
-            "Each module is a component following the abstraction strategy."
+    def test_tradeoff_cues_raise_the_score(self) -> None:
+        base = "The cache stores recent values for later requests."
+        compared = (
+            f"{base} It is chosen rather than a database, and instead of a "
+            "remote read the trade-off is stale data. Compared to disk, on "
+            "the other hand, the downside is memory, unlike a log."
         )
-        score = score_technical_depth(text)
-        # ~5-6 matches → s4 = 0.8
-        assert score > 0.1
+        assert score_technical_depth(compared) > score_technical_depth(base)
 
-    def test_many_architecture_words(self) -> None:
-        """More than 8 matches → 1.0."""
-        text = (
-            "design pattern architecture trade-off decision strategy "
-            "abstraction component module design pattern architecture"
+    def test_consequence_and_limitation_cues_raise_the_score(self) -> None:
+        base = "The batch processes records before returning a response."
+        bounded = (
+            f"{base} Large batches lead to high latency and overhead, which "
+            "results in slower responses. That performance risk is bounded: "
+            "batches stop unless a limit is set, a caveat for edge cases "
+            "and constraints."
         )
-        score = score_technical_depth(text)
-        # > 8 matches → s4 = 1.0
-        assert score > 0.1
+        assert score_technical_depth(bounded) > score_technical_depth(base)
+
+    def test_prose_to_code_balance_raises_the_score(self) -> None:
+        code_dump = "```python\n" + "x = 1\n" * 60 + "```"
+        explained = (
+            "The cache explains why it matters because lookups must stay "
+            "fast; compared to disk, latency is lower. On the other hand, "
+            "the trade-off costs memory unless the cache is bounded."
+        ) * 8
+        assert score_technical_depth(explained) > score_technical_depth(code_dump)
+
+    def test_code_quality_rewards_handling_and_comments(self) -> None:
+        prose = (
+            "The lookup explains why the cache is fast because hot entries "
+            "stay local; compared to disk, latency is lower unless the cache "
+            "is full.\n\n"
+        )
+        bare = prose + "```python\nvalue = cache[key]\n```"
+        handled = prose + (
+            "```python\ntry:\n    # handle a missing key\n"
+            "    value = cache[key]\nexcept KeyError:\n    value = load(key)\n"
+            "```"
+        )
+        assert score_technical_depth(handled) > score_technical_depth(bare)
+
+    def test_distinct_reasoning_phrases_outrank_repetition(self) -> None:
+        repeated = "because " * 20
+        varied = (
+            "because the lookup is local, so that reads stay fast; the reason "
+            "is latency, therefore the design uses a small index; since writes "
+            "are rare, thus memory stays bounded."
+        )
+        assert score_technical_depth(varied) > score_technical_depth(repeated)
+
+
+@pytest.mark.req(["REQ-READDEPTH-002"])
+class TestDepthBoundaries:
+    """Pin the rubric's boundary documents from the labelled corpus."""
+
+    CORPUS_PATH = (
+        Path(__file__).resolve().parents[2]
+        / "data"
+        / "ml"
+        / ("content-quality-samples.jsonl")
+    )
+    FOWLER_ID = "source-44b473eeca9a"
+    ARGPARSE_ID = "source-49b35a1823d1"
+    COROUTINES_ID = "01JMQT1XKGRM5F0R8P2BNV4ABC"
+
+    @classmethod
+    def _content(cls, sample_id: str) -> str:
+        for line in cls.CORPUS_PATH.read_text(encoding="utf-8").splitlines():
+            if not line.strip():
+                continue
+            sample = json.loads(line)
+            if sample.get("id") == sample_id:
+                return str(sample.get("content") or "")
+        raise AssertionError(f"corpus sample not found: {sample_id}")
+
+    @staticmethod
+    def _rubric_depth(text: str) -> int:
+        """The 1-5 conversion used by both evaluation scripts."""
+        return round(score_technical_depth(text) * 5)
+
+    def test_fowler_technical_debt_scores_at_least_four(self) -> None:
+        depth = self._rubric_depth(self._content(self.FOWLER_ID))
+        assert depth >= 4
+
+    def test_argparse_and_coroutines_score_at_most_three(self) -> None:
+        for sample_id in (self.ARGPARSE_ID, self.COROUTINES_ID):
+            assert self._rubric_depth(self._content(sample_id)) <= 3
+
+    def test_fowler_outranks_argparse(self) -> None:
+        fowler = score_technical_depth(self._content(self.FOWLER_ID))
+        argparse = score_technical_depth(self._content(self.ARGPARSE_ID))
+        assert fowler > argparse
 
 
 # ---------------------------------------------------------------------------
@@ -786,14 +749,14 @@ class TestScorerIssuesAndSuggestions:
             assert isinstance(report.suggestions, list)
 
     def test_depth_suggestion_added_when_below_040(self) -> None:
-        """Depth < 0.40 → 'Add code examples' suggestion appears."""
-        # Plain prose, no code, no API refs → depth should be very low
+        """Depth < 0.40 → depth guidance names the rubric's cues."""
+        # Plain prose, no depth cues → depth should be very low
         text = "A simple text with no technical depth markers at all here."
         scorer = ContentQualityScorer()
         report = scorer.score(text, content_id="d")
         depth = next(m.score for m in report.metrics if m.name == "technical_depth")
         if depth < 0.40:
-            assert any("code examples" in s for s in report.suggestions)
+            assert any("trade-offs" in s for s in report.suggestions)
 
     def test_completeness_suggestion_added_when_below_050(self) -> None:
         """Completeness < 0.50 → 'Add prerequisites' suggestion appears."""

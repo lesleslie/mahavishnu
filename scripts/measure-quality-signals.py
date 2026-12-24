@@ -5,7 +5,8 @@ The rubric's dimensions are human-scored on 1-5. The scorer produces
 0.0-1.0. This tool puts the two on one table: it scores every sample,
 converts to the rubric's scale the way ``scripts/eval-content-quality.py``
 does, and reports the correlation between the scorer's number and the
-label for each dimension.
+label for each dimension. It also reports the raw 0.0-1.0 correlation,
+because rounding to 1-5 buckets discards the ordering the metric carries.
 
 The corpus holds labels from more than one kind of annotator, and a
 correlation measured across two kinds is a number about neither. So the
@@ -22,6 +23,7 @@ Usage:
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 import json
 import math
 from pathlib import Path
@@ -124,6 +126,34 @@ def to_five(value: float) -> int:
     return round(value * 5)
 
 
+def score_raw_samples(samples: list[dict[str, Any]]) -> dict[str, dict[str, float]]:
+    """The scorer's raw 0.0-1.0 value for every dimension of every sample.
+
+    Args:
+        samples: The corpus samples.
+
+    Returns:
+        Each sample's id, with its dimension's raw fractional score.
+    """
+    return {
+        str(sample.get("id")): {
+            name: float(function(sample.get("content", "")))
+            for name, function in DIMENSIONS.items()
+        }
+        for sample in samples
+    }
+
+
+def bucket_scores(
+    raw_scores: Mapping[str, Mapping[str, float]],
+) -> dict[str, dict[str, int]]:
+    """Convert raw scores to the rubric's 1-5 scale the evaluation uses."""
+    return {
+        sample_id: {name: to_five(value) for name, value in values.items()}
+        for sample_id, values in raw_scores.items()
+    }
+
+
 def score_samples(samples: list[dict[str, Any]]) -> dict[str, dict[str, int]]:
     """The scorer's value for every dimension of every sample.
 
@@ -136,18 +166,12 @@ def score_samples(samples: list[dict[str, Any]]) -> dict[str, dict[str, int]]:
     Returns:
         Each sample's id, with its dimension values on the 1-5 scale.
     """
-    return {
-        str(sample.get("id")): {
-            name: to_five(float(function(sample.get("content", ""))))
-            for name, function in DIMENSIONS.items()
-        }
-        for sample in samples
-    }
+    return bucket_scores(score_raw_samples(samples))
 
 
 def collect_series(
     samples: list[dict[str, Any]],
-    scores: dict[str, dict[str, int]] | None = None,
+    scores: Mapping[str, Mapping[str, float | int]] | None = None,
 ) -> tuple[dict[str, list[float]], dict[str, list[float]]]:
     """The scorer's values and the label values, per dimension.
 
@@ -166,7 +190,7 @@ def collect_series(
         The scorer's values and the label values, per dimension.
     """
     if scores is None:
-        scores = score_samples(samples)
+        scores = score_raw_samples(samples)
     auto: dict[str, list[float]] = {name: [] for name in DIMENSIONS}
     human: dict[str, list[float]] = {name: [] for name in DIMENSIONS}
     for sample in samples:
@@ -290,7 +314,8 @@ def main(argv: list[str]) -> int:
             + f"{annotator_kind(sample):>13}"
         )
 
-    scored = score_samples(samples)
+    raw_scored = score_raw_samples(samples)
+    scored = bucket_scores(raw_scored)
     groups = group_by_annotator_kind(samples)
 
     print()
@@ -305,6 +330,18 @@ def main(argv: list[str]) -> int:
     kinds = ", ".join(sorted(groups))
     print_dimension_table(
         auto, human, f"every label together (n={len(samples)}, mixed: {kinds})"
+    )
+
+    print("Raw 0.0-1.0 correlation with the label, by annotator kind.")
+    print()
+    for kind, group in groups.items():
+        raw_auto, raw_labels = collect_series(group, raw_scored)
+        print_dimension_table(raw_auto, raw_labels, f"{kind} (n={len(group)})")
+    raw_auto, raw_labels = collect_series(samples, raw_scored)
+    print_dimension_table(
+        raw_auto,
+        raw_labels,
+        f"every label together (n={len(samples)}, mixed: {kinds})",
     )
 
     print(f"n = {len(samples)} samples.")

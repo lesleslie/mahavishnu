@@ -3,22 +3,40 @@ status: active
 role: implementation
 kind: plan
 date: 2026-12-05
-last_reviewed: 2026-12-21
+last_reviewed: 2026-12-24
 superseded_by:
 blocks_on: []
 topic: content-ingestion
+# Incremental declarations: only REQ IDs whose markers have landed are
+# declared here. REQ-READDEPTH-001, -003 and -004 are reserved in §4.5
+# until their phases land.
 requirements:
-  - id: REQ-READDEPTH-001
-    title: "Readability is measured against labels that track readability"
   - id: REQ-READDEPTH-002
     title: "Technical depth measures the rubric's depth, not a document's tutorial shape"
-  - id: REQ-READDEPTH-003
-    title: "The two metrics are re-calibrated against the labelled corpus"
-  - id: REQ-READDEPTH-004
-    title: "The overall weighting reflects each metric's measured reliability"
 ---
 
 # Readability and Technical Depth Metric Re-specification
+
+> **Phase 2 landed (2026-12-24).** Phase 2 re-specified
+> `score_technical_depth` as four lexical sub-scores and added raw
+> 0.0–1.0 correlation reporting to `scripts/measure-quality-signals.py`.
+> Measured on the unchanged 54-document corpus: raw depth correlation
+> **+0.782 on the human 10** and **+0.741 on the synthetic 44** (mixed
+> +0.710), against the pre-Phase-2 +0.187 and +0.220. Bucketed
+> correlations are +0.736 human and +0.715 synthetic. On the 1–5
+> conversion `round(score * 5)` the Fowler "Technical Debt" essay
+> scores 0.905 → **5**, `argparse` 0.619 → **3**, and `Coroutines and Tasks` 0.313 → **2**. `scripts/eval-content-quality.py` reports
+> **22/54 (41%)** aggregate agreement (baseline 20/54, 37%).
+>
+> Changed files: `mahavishnu/ingesters/quality_scorer.py`,
+> `scripts/measure-quality-signals.py`,
+> `tests/unit/test_quality_scorer.py`,
+> `tests/unit/scripts_tests/test_measure_quality_signals.py`, and this
+> plan (plus `data/ml/CORPUS_STATE.md` metric figures). Targeted pytest:
+> 95 passed. `QualityThresholds` and the `overall` weights were not
+> touched. Frontmatter now declares only `REQ-READDEPTH-002`, whose
+> `# Implements:` marker and pytest markers landed in Phase 2; the
+> remaining IDs stay reserved in §4.5. Phases 1, 3 and 4 remain open.
 
 **Goal:** make `score_readability` and `score_technical_depth` measure
 what `docs/ml/CONTENT_QUALITY_EVAL_RUBRIC.md` says they measure, and
@@ -36,8 +54,8 @@ against the corpus. See §4 for the measurements that establish this.
 ## 1. Outcome
 
 1. `score_technical_depth` ranks the Fowler "Technical Debt" essay at
-   depth ≥ 4 and the `argparse` API reference at depth ≤ 3. Today it
-   does the opposite: 1 and 4.
+   depth ≥ 4 and the `argparse` API reference at depth ≤ 3. Before
+   Phase 2 it did the opposite: 1 and 4 (Phase 2 landed 2026-12-24).
 2. `score_readability` is measured against labels that carry signal,
    and the metric's operating band spans the 1–5 scale instead of
    crowding its top.
@@ -69,11 +87,12 @@ against the corpus. See §4 for the measurements that establish this.
 
 ## 4. Current Findings
 
-All figures below are reproducible from
+Figures in §4.1–§4.3 are the pre-Phase-2 baseline, reproducible from
 `data/ml/content-quality-samples.jsonl` with
 `scripts/measure-quality-signals.py` and
 `scripts/measure-annotator-agreement.py`. The correlations are Pearson
-between the metric's raw 0–1 score and the annotator's 1–5 label.
+between the metric's raw 0–1 score and the annotator's 1–5 label. The
+Phase 2 progress note records the re-measured figures.
 
 ### 4.1 Depth: the diagnosis is right, and the metric is at fault
 
@@ -90,11 +109,11 @@ Completeness is measured well by both kinds, so the harness works.
 Depth is measured badly by both kinds, which is the signature of a
 mis-specified metric rather than a noisy label.
 
-The mechanism is visible in the code.
-`score_technical_depth` weights `_score_code_examples` (0.30) and
-`_score_api_coverage` (0.30) — 60% of the score is "the document has
+The mechanism was visible in the pre-Phase-2 code.
+`score_technical_depth` weighted `_score_code_examples` (0.30) and
+`_score_api_coverage` (0.30) — 60% of the score was "the document has
 code blocks" and "the document contains `word(`". Eighteen of the
-corpus's 54 documents score 0.0 on the first of those.
+corpus's 54 documents scored 0.0 on the first of those.
 
 The rubric defines depth as *"how thoroughly the content explores its
 topic beyond surface-level treatment"*, with band 3 being *"describes
@@ -197,6 +216,26 @@ The weights are not re-derived in Phase 2 — the house precedent
 not to move them without re-running the evaluation. Phase 4 re-derives
 them once the two metrics mean what they say.
 
+### 4.5 Requirements
+
+The frontmatter declares requirements incrementally, one phase at a
+time, following the precedent in
+`docs/plans/2026-11-21-merge-review-convergence.md` §4.8. A requirement
+ID enters the frontmatter only in the change that adds its code marker,
+so an unimplemented phase never orphans an ID. The full reserved set
+stays visible here for the phases still open.
+
+| ID | Title | Phase | Frontmatter now |
+|---|---|---|---|
+| `REQ-READDEPTH-001` | Readability is measured against labels that track readability | 1 (and 3) | Reserved |
+| `REQ-READDEPTH-002` | Technical depth measures the rubric's depth, not a document's tutorial shape | 2 | **Declared** |
+| `REQ-READDEPTH-003` | The two metrics are re-calibrated against the labelled corpus | 3/4 | Reserved |
+| `REQ-READDEPTH-004` | The overall weighting reflects each metric's measured reliability | 4 | Reserved |
+
+Phase 2 fulfils only `REQ-READDEPTH-002`; `REQ-READDEPTH-003` belongs
+to the later recalibration work because Phase 2 alone does not
+recalibrate both metrics.
+
 ## 5. Implementation Phases
 
 ### Phase 1: A human readability slice (decides the readability question)
@@ -248,30 +287,64 @@ confidence, and Phase 3's premise is written down either way.
 
 **Tasks:**
 
-- [ ] Replace `_score_code_examples` and `_score_api_coverage` — the
-  two sub-scores that together carry 60% of the weight — with
-  sub-scores derived from the rubric's own depth criteria:
-  reasoning markers ("because", "so that", "the reason",
-  "which is why"), trade-off and comparison ("rather than",
-  "instead of", "the downside", "compared to", "on the other
-  hand"), consequence ("leads to", "results in", "the impact",
-  "performance", "latency", "overhead"), and limitation
-  ("unless", "except", "caveat", "edge case", "limitation").
-- [ ] Add a prose-to-code ratio sub-score, so a document that is
-  mostly listing does not read as deep.
-- [ ] Replace code *presence* with code *quality* in the depth signal
-  — error handling, comments, docstrings — which is what the
-  rubric's code-heavy guidance asks for.
-- [ ] Keep the metric lexical and deterministic; no model calls, no
+- [x] Replace `_score_code_examples` and `_score_api_coverage` — the
+  two sub-scores that together carried 60% of the weight — with four
+  lexical sub-scores derived from the rubric's depth criteria:
+
+  1. **Reasoning (weight 0.30)**: cues such as "because", "so that",
+     "the reason", "therefore", "since", and "the key insight".
+  2. **Trade-offs and comparisons (weight 0.25)**: cues such as
+     "rather than", "instead of", "trade-off", "compared to",
+     "on the other hand", "however", and "alternative".
+  3. **Consequences and limitations (weight 0.25)**: impact cues
+     ("leads to", "results in", "impact", "performance",
+     "latency", "overhead") and limit cues ("unless", "except",
+     "caveat", "edge case", "limitation", "constraint").
+  4. **Explanatory substance (weight 0.20)**: prose-to-code word
+     ratio (0.40 of the sub-score), prose breadth saturating at
+     1,000 words (0.40), and code quality from error handling,
+     comments, or docstrings in fenced blocks (0.20; prose-only
+     documents are neutral at 0.5).
+
+  Each cue sub-score is half saturating cue uses (five fills the
+  component) and half distinct cue coverage (three phrases fill the
+  component), so repeated keyword stuffing cannot carry the metric.
+
+- [x] Add the prose-to-code balance and code-quality signals folded
+  into the explanatory-substance sub-score, so a document that is
+  mostly listing does not read as deep and code presence alone no
+  longer counts as quality.
+
+- [x] Keep the metric lexical and deterministic; no model calls, no
   network, no new dependency.
-- [ ] Update `score_technical_depth`'s docstring to state what it
+
+- [x] Update `score_technical_depth`'s docstring to state what it
   counts, and keep the four-sub-score structure so the change
-  stays reviewable.
+  stays reviewable. The docstring stamps
+  `# Implements: REQ-READDEPTH-002`.
+
+- [x] Extend `scripts/measure-quality-signals.py` to report raw
+  0.0–1.0 Pearson correlation per annotator kind (human n=10,
+  synthetic n=44) alongside the existing bucketed 1–5 report, so the
+  raw +0.50 floor is measurable. Preserve existing bucketed behavior
+  and add coverage in
+  `tests/unit/scripts_tests/test_measure_quality_signals.py`.
+
+- [x] Update `tests/unit/test_quality_scorer.py`: replace the removed
+  `TestCodeExamples`, `TestApiCoverage`, `TestEdgeCases` and
+  `TestArchitecture` branches with tests for the four new sub-scores;
+  keep `test_empty_content` and `test_plain_text_no_code`; add the
+  corpus boundary tests for Fowler, argparse, and Coroutines; stamp
+  the depth tests `@pytest.mark.req(["REQ-READDEPTH-002"])`.
 
 **Exit criteria:** on the 54-document corpus, the metric's raw
-correlation against the depth labels clears **+0.50** for both
-annotator kinds separately; the Fowler essay scores depth ≥ 4;
-`argparse` and `Coroutines and Tasks` score ≤ 3.
+0.0–1.0 correlation against the depth labels clears **+0.50** for the
+synthetic 44 and for the human 10 separately; on the 1–5 conversion
+`to_five(value) = round(value * 5)` used by the evaluation scripts, the
+Fowler "Technical Debt" essay scores depth ≥ 4 and `argparse` and
+`Coroutines and Tasks` score ≤ 3. If the human target proves
+unattainable, stop and report the measurements rather than fudging or
+overfitting; the corpus and its labels are not edited.
 
 #### Integration Contract
 
@@ -284,17 +357,18 @@ annotator kinds separately; the Fowler essay scores depth ≥ 4;
   scorer's history record — consumed by
   `ContentQualityScorer.get_drift_stats()` and by Akosha metadata
   downstream of the ingester.
-- **Demonstrable by**: `python scripts/measure-quality-signals.py`
-  reports a depth correlation of at least +0.50 on the synthetic 44
-  and at least +0.50 on the human 10, in separate tables.
+- **Demonstrable by**: `uv run python scripts/measure-quality-signals.py`
+  reports raw 0.0–1.0 depth correlations of at least +0.50 on the
+  synthetic 44 and at least +0.50 on the human 10, in separate tables
+  alongside the preserved bucketed report.
 - **Rollback signal**: the aggregate agreement figure
-  (`scripts/eval-content-quality.py`) falls below its current
-  20/54 (37%) — the new metric is worse overall than the old one and
-  the change is reverted.
+  (`uv run python scripts/eval-content-quality.py`) falls below the
+  pre-Phase-2 baseline of 20/54 (37%) — the new metric is worse
+  overall than the old one and the change is reverted.
 - **Observability added**: none new; the drift statistics already
   carry `technical_depth` and will show the recalibration as a step
   change, which is the intended signal.
-- **Fulfils**: REQ-READDEPTH-002, REQ-READDEPTH-003
+- **Fulfils**: REQ-READDEPTH-002
 
 ### Phase 3: Re-specify `score_readability` (gated on Phase 1)
 
@@ -386,24 +460,38 @@ higher than 20/54 (37%).
 
 Each requirement ID declared in this plan's frontmatter must be
 stamped where it is implemented, or `scripts/audit_requirements.py`
-reports it as an orphan: `# Implements: REQ-READDEPTH-002` in the
-docstring of `score_technical_depth`, and
-`@pytest.mark.req(["REQ-READDEPTH-002"])` on the tests that pin it.
+reports it as an orphan. Phase 2 declares and stamps
+`REQ-READDEPTH-002` only (`# Implements: REQ-READDEPTH-002` in the
+docstring of `score_technical_depth` and
+`@pytest.mark.req(["REQ-READDEPTH-002"])` on its tests). The remaining
+IDs stay reserved in §4.5 until their phases add their markers.
 
-- [ ] `mahavishnu/ingesters/quality_scorer.py` — rewrite
-  `score_technical_depth` and its sub-scores (Phase 2); add the
+- [x] `mahavishnu/ingesters/quality_scorer.py` — Phase 2: rewrite
+  `score_technical_depth` and its four lexical sub-scores, update the
+  metric description and depth suggestion, and leave
+  `QualityThresholds` and the `overall` weights untouched.
+- [ ] `mahavishnu/ingesters/quality_scorer.py` — Phase 3: add the
   extraction-artifact sub-score to `score_readability` and
-  re-scale its band edges (Phase 3); re-derive the `overall`
-  weights and the four `QualityThresholds` values (Phase 4).
-- [ ] `tests/unit/ingesters_tests/test_quality_scorer.py` — one test
-  per new sub-score; one test per rubric band, asserting a
-  document in that band lands in that band; one test asserting
-  the Fowler essay outranks the `argparse` reference on depth.
+  re-scale its band edges. Phase 4: re-derive the `overall`
+  weights and the four `QualityThresholds` values.
+- [x] `tests/unit/test_quality_scorer.py` — replace the removed
+  `TestCodeExamples`, `TestApiCoverage`, `TestEdgeCases` and
+  `TestArchitecture` branches with one test per new depth sub-score;
+  keep `test_empty_content` and `test_plain_text_no_code`; add
+  boundary tests asserting the Fowler essay scores ≥ 4, argparse and
+  Coroutines score ≤ 3 on `round(score * 5)`, and Fowler outranks
+  argparse.
+- [x] `scripts/measure-quality-signals.py` — Phase 2: add raw
+  0.0–1.0 Pearson correlation per annotator kind alongside the
+  existing bucketed report, preserving the bucketed output.
+- [x] `tests/unit/scripts_tests/test_measure_quality_signals.py` —
+  add coverage for raw scores, raw correlation per annotator kind,
+  and the preserved bucket conversion.
 - [ ] `scripts/measure-annotator-agreement.py` — report the
   metric-vs-label correlation per annotator kind (Phase 1).
-- [ ] `data/ml/CORPUS_STATE.md` — replace the misattributed
-  readability diagnosis; update the metric figures after each
-  phase.
+- [x] `data/ml/CORPUS_STATE.md` — Phase 2: update the depth metric
+  figures and repair the stale depth diagnosis; the Phase 1
+  readability replacement remains open.
 - [ ] `docs/ml/CONTENT_QUALITY_EVAL_RUBRIC.md` — record the
   extraction-artifact band if Phase 3 adds one.
 
@@ -411,11 +499,13 @@ docstring of `score_technical_depth`, and
 
 | Tool / command | Expected outcome | Evidence location |
 |---|---|---|
-| `python scripts/measure-quality-signals.py` | depth correlation ≥ +0.50 on each annotator kind, in separate tables | stdout |
-| `python scripts/measure-annotator-agreement.py` | metric-vs-label correlation per annotator kind | stdout |
-| `python scripts/eval-content-quality.py` | aggregate agreement above 20/54 (37%) | stdout |
-| `pytest tests/unit/ingesters_tests/test_quality_scorer.py` | one passing test per rubric band per dimension | pytest output |
+| `uv run python scripts/measure-quality-signals.py` | raw 0.0–1.0 depth correlation ≥ +0.50 on human (n=10) and synthetic (n=44) separately, alongside the preserved bucketed report | stdout |
+| `uv run pytest tests/unit/test_quality_scorer.py tests/unit/scripts_tests/test_measure_quality_signals.py` | new sub-score, boundary-band, Fowler>argparse, and raw-correlation tests pass | pytest output |
+| `uv run python scripts/eval-content-quality.py` | aggregate agreement ≥ 20/54 (37%) Phase 2 rollback floor | stdout |
+| `uv run python scripts/measure-annotator-agreement.py` | metric-vs-label correlation per annotator kind (Phase 1) | stdout |
 | `crackerjack run -v -f` | 19/19 fast hooks, 0 issues | gate output |
+| `uv run python scripts/audit_requirements.py --json` | zero new orphans and phantoms | JSON output |
+| `uv run python scripts/audit_contract_requirements.py` | 0 findings | stdout |
 | `git diff --stat data/ml/content-quality-samples.jsonl` | empty — the corpus is the ground truth and is not edited | git output |
 
 ## 8. Risks
@@ -437,8 +527,8 @@ metric that clears its floor on one annotator kind but not the other
 is not done — the corpus holds both kinds and the two are not
 interchangeable.
 
-If scope must be cut: **Phase 2 ships alone**. Depth is measured
-wrong, both annotators agree it is wrong, and the 0.40 weight on it
+If scope must be cut: **Phase 2 ships alone**. Depth was measured
+wrong, both annotators agreed it was wrong, and the 0.40 weight on it
 is the largest single mis-weighting in the scorer. Phase 1 and Phase 3
 are a pair and can be cut together without leaving a half-answered
 question in the corpus state document.

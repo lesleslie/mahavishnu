@@ -4,7 +4,7 @@ Replaces the stub QualityEvaluator with real heuristic-based scoring.
 
 Scoring dimensions:
 - **Readability**: Sentence length, paragraph structure, jargon density, formatting
-- **Technical depth**: Code examples, API mentions, edge cases, architecture
+- **Technical depth**: Reasoning, trade-offs, implications, prose/code quality
 - **Completeness**: Topic coverage, prerequisites, next steps, examples
 
 Thresholds (from docs/specs/content-quality-dataset.md):
@@ -200,97 +200,194 @@ def score_readability(text: str) -> float:
     return 0.25 * s1 + 0.25 * s2 + 0.25 * s3 + 0.25 * s4
 
 
-def _score_code_examples(text: str) -> float:
-    """Score based on code block presence and size."""
-    code_blocks = re.findall(r"```[\s\S]*?```", text)
-    if not code_blocks:
-        inline_code = re.findall(r"`[^`]+`", text)
-        if inline_code:
-            return 0.3
-        return 0.0
-    # 1-3 blocks is ideal
-    if len(code_blocks) <= 3:
-        return 1.0
-    if len(code_blocks) <= 6:
-        return 0.8
-    return 0.6
+#: Cue occurrences and distinct phrases at which a depth cue saturates.
+#: The rubric's band 5 explains why, compares alternatives, and discusses
+#: consequences and limits; saturation keeps a single repeated word from
+#: standing in for that range.
+_DEPTH_USES_PER_FULL_SCORE = 5.0
+_DEPTH_DISTINCT_CUES_PER_FULL_SCORE = 3.0
+_DEPTH_PROSE_WORDS_PER_FULL_SCORE = 1000.0
+
+_REASONING_PATTERNS: tuple[str, ...] = (
+    r"\bbecause\b",
+    r"\bso that\b",
+    r"\bthe reason\b",
+    r"\bwhich is why\b",
+    r"\bwhy\b",
+    r"\btherefore\b",
+    r"\bthus\b",
+    r"\bhence\b",
+    r"\bsince\b",
+    r"\bmeans that\b",
+    r"\bwhich means\b",
+    r"\bin order to\b",
+    r"\bthe key insight\b",
+)
+
+_TRADEOFF_PATTERNS: tuple[str, ...] = (
+    r"\brather than\b",
+    r"\binstead of\b",
+    r"\bthe downside\b",
+    r"\bdownside\b",
+    r"\bcompared to\b",
+    r"\bon the other hand\b",
+    r"\btrade-?offs?\b",
+    r"\bversus\b",
+    r"\bvs\.?\b",
+    r"\balternatives?\b",
+    r"\bunlike\b",
+    r"\bhowever\b",
+    r"\bin contrast\b",
+    r"\bpros and cons\b",
+    r"\bbalance\b",
+)
+
+_CONSEQUENCE_PATTERNS: tuple[str, ...] = (
+    r"\bleads? to\b",
+    r"\bresults? in\b",
+    r"\bthe impact\b",
+    r"\bimpact\b",
+    r"\bperformance\b",
+    r"\blatency\b",
+    r"\boverhead\b",
+    r"\bconsequences?\b",
+    r"\beffects?\b",
+    r"\bcauses?\b",
+    r"\bcosts?\b",
+    r"\bbenefits?\b",
+    r"\brisks?\b",
+)
+
+_LIMITATION_PATTERNS: tuple[str, ...] = (
+    r"\bunless\b",
+    r"\bexcept\b",
+    r"\bcaveats?\b",
+    r"\bedge cases?\b",
+    r"\blimitations?\b",
+    r"\bonly if\b",
+    r"\bcannot\b",
+    r"\bcan.t\b",
+    r"\bdoes not\b",
+    r"\bdoesn.t\b",
+    r"\bfails?\b",
+    r"\bfailure\b",
+    r"\bbounds?\b",
+    r"\bconstraints?\b",
+    r"\bat most\b",
+    r"\bat least\b",
+)
+
+_IMPLICATION_PATTERNS = _CONSEQUENCE_PATTERNS + _LIMITATION_PATTERNS
 
 
-def _score_api_coverage(text: str) -> float:
-    """Score based on API/function/method references."""
-    # Look for function call patterns, class references
-    api_patterns = [
-        r"\b\w+\(",  # Function calls
-        r"\b[A-Z]\w+\.[a-z]+\b",  # Class.method
-        r"\bdef\s+\w+",  # Python def
-        r"\bfunction\s+\w+",  # JS function
-        r"\bclass\s+\w+",  # Class definition
-    ]
-    matches = sum(len(re.findall(p, text)) for p in api_patterns)
-    if matches == 0:
-        return 0.0
-    if matches <= 5:
-        return 0.7
-    if matches <= 15:
-        return 1.0
-    return 0.9
+def _marker_cue_score(text: str, patterns: tuple[str, ...]) -> float:
+    """Score one depth criterion from cue saturation and phrase coverage.
+
+    Args:
+        text: Content to score.
+        patterns: Regexes that identify cues for this criterion.
+
+    Returns:
+        A score between 0.0 and 1.0, half from saturating cue uses and
+        half from distinct cue coverage.
+    """
+    counts = [len(re.findall(p, text, re.IGNORECASE)) for p in patterns]
+    saturating_uses = min(1.0, sum(counts) / _DEPTH_USES_PER_FULL_SCORE)
+    distinct = sum(1 for count in counts if count)
+    distinct_coverage = min(1.0, distinct / _DEPTH_DISTINCT_CUES_PER_FULL_SCORE)
+    return 0.5 * saturating_uses + 0.5 * distinct_coverage
 
 
-def _score_edge_cases(text: str) -> float:
-    """Score based on error/edge case discussion."""
-    edge_patterns = [
-        r"\berror\b",
-        r"\bexception\b",
-        r"\bfallback\b",
-        r"\btimeout\b",
-        r"\bretry\b",
-        r"\bvalidation\b",
-        r"\bhandle\b",
-        r"\bsafety\b",
-        r"\bcheck\b",
-    ]
-    matches = sum(len(re.findall(p, text, re.IGNORECASE)) for p in edge_patterns)
-    if matches == 0:
-        return 0.1
-    if matches <= 3:
+def _score_reasoning(text: str) -> float:
+    """Score causal reasoning cues and their distinct phrasing."""
+    return _marker_cue_score(text, _REASONING_PATTERNS)
+
+
+def _score_tradeoffs(text: str) -> float:
+    """Score trade-off and comparison cues and their phrasing."""
+    return _marker_cue_score(text, _TRADEOFF_PATTERNS)
+
+
+def _score_implications(text: str) -> float:
+    """Score consequence and limitation cues and their phrasing."""
+    return _marker_cue_score(text, _IMPLICATION_PATTERNS)
+
+
+def _fenced_code_blocks(text: str) -> list[str]:
+    """Return the document's fenced code blocks."""
+    return re.findall(r"```[\s\S]*?```", text)
+
+
+def _score_code_quality(text: str) -> float:
+    """Score code blocks for error handling, comments, or docstrings.
+
+    A document with no fenced code is neutral at 0.5: the rubric's
+    code-heavy guidance is not applicable to prose-only documents.
+    """
+    blocks = _fenced_code_blocks(text)
+    if not blocks:
         return 0.5
-    if matches <= 10:
-        return 0.8
-    return 1.0
+    handled = sum(
+        1
+        for block in blocks
+        if re.search(
+            r"\b(?:try|except|catch|raise|throw|error|assert)\b",
+            block,
+            re.IGNORECASE,
+        )
+    )
+    commented = sum(
+        1
+        for block in blocks
+        if re.search(r"(^|\s)(?:#|//|/\*)", block, re.MULTILINE)
+        or '"""' in block
+        or "'''" in block
+    )
+    return min(1.0, (handled + commented) / (2.0 * len(blocks)))
 
 
-def _score_architecture(text: str) -> float:
-    """Score based on architectural discussion."""
-    arch_patterns = [
-        r"\bpattern\b",
-        r"\bdesign\b",
-        r"\barchitecture\b",
-        r"\btrade-?off\b",
-        r"\bdecision\b",
-        r"\bstrategy\b",
-        r"\babstraction\b",
-        r"\bcomponent\b",
-        r"\bmodule\b",
-    ]
-    matches = sum(len(re.findall(p, text, re.IGNORECASE)) for p in arch_patterns)
-    if matches == 0:
-        return 0.1
-    if matches <= 3:
-        return 0.5
-    if matches <= 8:
-        return 0.8
-    return 1.0
+def _score_explanatory_substance(text: str) -> float:
+    """Score prose-to-code balance, prose breadth, and code quality."""
+    total_words = len(text.split())
+    prose_words = len(re.sub(r"```[\s\S]*?```", " ", text).split())
+    prose_ratio = prose_words / total_words if total_words else 0.0
+    prose_breadth = min(1.0, prose_words / _DEPTH_PROSE_WORDS_PER_FULL_SCORE)
+    return 0.40 * prose_ratio + 0.40 * prose_breadth + 0.20 * _score_code_quality(text)
 
 
 def score_technical_depth(text: str) -> float:
-    """Compute technical depth score (0.0–1.0)."""
+    """Compute technical depth score (0.0–1.0).
+
+    # Implements: REQ-READDEPTH-002
+
+    Counts four lexical sub-scores against the rubric's depth criteria:
+
+    - **Reasoning (0.30)**: causal and explanatory cues such as
+      "because", "so that", "the reason", "therefore", and "since".
+    - **Trade-offs and comparisons (0.25)**: "rather than",
+      "instead of", "compared to", "on the other hand", "trade-off",
+      and "alternative".
+    - **Consequences and limitations (0.25)**: impact cues such as
+      "leads to", "results in", "performance", and "latency", plus
+      limit cues such as "unless", "caveat", "edge case", and
+      "constraint".
+    - **Explanatory substance (0.20)**: prose-to-code word ratio
+      (0.40 of the sub-score), prose breadth saturating at 1,000 words
+      (0.40), and code quality from error handling, comments, or
+      docstrings in fenced blocks (0.20; prose-only documents are
+      neutral at 0.5).
+
+    Each cue sub-score is half saturating cue uses (five fills the
+    component) and half distinct cue coverage (three phrases fill the
+    component), so repeated keyword stuffing cannot carry the metric.
+    """
     if not text.strip():
         return 0.0
-    s1 = _score_code_examples(text)
-    s2 = _score_api_coverage(text)
-    s3 = _score_edge_cases(text)
-    s4 = _score_architecture(text)
-    return 0.30 * s1 + 0.30 * s2 + 0.20 * s3 + 0.20 * s4
+    s1 = _score_reasoning(text)
+    s2 = _score_tradeoffs(text)
+    s3 = _score_implications(text)
+    s4 = _score_explanatory_substance(text)
+    return 0.30 * s1 + 0.25 * s2 + 0.25 * s3 + 0.20 * s4
 
 
 def _score_topic_coverage(text: str) -> float:
@@ -571,7 +668,10 @@ class ContentQualityScorer:
             MetricScore(
                 name="technical_depth",
                 score=round(depth, 3),
-                description="Technical depth (code examples, API coverage, edge cases, architecture)",
+                description=(
+                    "Technical depth (reasoning, trade-offs, implications, "
+                    "prose and code quality)"
+                ),
             ),
             MetricScore(
                 name=QualityMetric.COMPLETENESS.value,
@@ -616,7 +716,8 @@ class ContentQualityScorer:
             )
         if depth < 0.40:
             suggestions.append(
-                "Add code examples and API references to increase technical depth"
+                "Explain why, compare alternatives, and discuss trade-offs, "
+                "consequences, and edge cases to increase technical depth"
             )
         if completeness < 0.50:
             suggestions.append(

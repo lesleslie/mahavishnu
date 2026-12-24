@@ -163,25 +163,31 @@ label and a note saying why.
 
 ## What the metrics currently score against it
 
-Measured on 2026-12-05 by `scripts/measure-quality-signals.py`, which
-converts the scorer's 0–1 values to the rubric's 1–5 scale the way the
-evaluation harness does. The report is split by the kind of annotator
-behind the label, because the two kinds are not the same evidence:
+Measured on 2026-12-24 after Phase 2 by
+`scripts/measure-quality-signals.py`, which reports the bucketed
+correlation (converting the scorer's 0–1 values to the rubric's 1–5
+scale the way the evaluation harness does) and the raw 0.0–1.0
+correlation. The report is split by the kind of annotator behind the
+label, because the two kinds are not the same evidence:
 
 | Dimension | human (n=10) | synthetic (n=44) |
 |---|---|---|
 | relevance | 0.798 | 0.492 |
 | completeness | 0.442 | 0.391 |
 | readability | 0.440 | 0.142 |
-| depth | 0.153 | 0.180 |
+| depth | 0.736 | 0.715 |
 
-The harness's aggregate agreement with the label is **4/10 (40%)** on
-the human samples and **16/44 (36%)** on the machine-drafted ones, so
-**20/54 (37%)** over both. Before 2026-12-01 it read 5/10, and the
-difference is not a regression in the scorer: the harness used to score
-two of its five columns with constants, which pulled every sample's
-mean toward the middle and flattered the comparison. The shipped
-numbers are the lower ones.
+The raw 0–1 depth correlation is **+0.782** on the human samples and
+**+0.741** on the synthetic ones (mixed **+0.710**), up from the
+pre-Phase-2 bucketed 0.153 and 0.180.
+
+The harness's aggregate agreement with the label is **5/10 (50%)** on
+the human samples and **17/44 (39%)** on the machine-drafted ones, so
+**22/54 (41%)** over both, against the pre-Phase-2 baseline of 4/10,
+16/44, and 20/54. Before 2026-12-01 it read 5/10, and the difference
+was not a regression in the scorer: the harness used to score two of
+its five columns with constants, which pulled every sample's mean
+toward the middle and flattered the comparison.
 
 ### What the larger sample changed
 
@@ -220,23 +226,23 @@ at all**. Which side is wrong is **open**, and
 `docs/plans/2026-12-05-readability-and-depth-metric-respecification.md`
 resolves it before any readability code is written.
 
-**Depth is miscalibrated, not noisy.** The two annotators agree on
-this: 0.153 on the human samples and 0.180 on the machine-drafted
-ones, while completeness reads 0.442 and 0.391 on the same two sets —
-so the harness works and depth is the thing that does not.
-`score_technical_depth` spends 60% of its weight on
+**Depth was miscalibrated, not noisy.** Before Phase 2 the two
+annotators agreed on that: 0.153 on the human samples and 0.180 on
+the machine-drafted ones, while completeness read 0.442 and 0.391 on
+the same two sets. `score_technical_depth` spent 60% of its weight on
 `_score_code_examples` and `_score_api_coverage` — "the document has
-code blocks" and "the document contains `word(`" — which measures a
-document's *tutorial shape*. The rubric's depth bands do not describe
-that: band 3 is *"describes the what and how but rarely the why"* and
-band 5 is *"explains why, not just what … trade-offs, performance
-implications, comparisons to alternatives"*.
+code blocks" and "the document contains `word(`" — which measured a
+document's *tutorial shape*, not the rubric's bands.
 
-Measured, the metric puts the Fowler essay at depth 1 where the human
-put it at 5, and `argparse` and `Coroutines and Tasks` at depth 4
-where both annotators put them at 3. The metric's top five are API
-references and release notes — the rubric's own band-3 material.
-Fixing it means changing what the metric counts, not retuning it.
+Phase 2 (2026-12-24) re-specified the metric as four lexical sub-scores
+— reasoning, trade-offs/comparisons, consequences/limitations, and
+explanatory substance (prose-to-code balance, prose breadth, and code
+quality) — and left the thresholds and overall weights for Phase 4.
+On the same corpus the raw correlations are **+0.782 human** and
+**+0.741 synthetic**; the Fowler "Technical Debt" essay scores 0.905
+→ depth 5 on `round(score * 5)`, while `argparse` scores 0.619 → 3 and
+`Coroutines and Tasks` 0.313 → 2. The plan's progress note records the
+full measurement and test evidence.
 
 **Completeness holds up at both sizes** — 0.442 and 0.391 — which is
 consistent with `score_completeness` being unable to see a truncation
@@ -401,14 +407,13 @@ dimension a number, but a judgement is not a metric: nothing in
 `quality_scorer.py` can tell a right claim from a wrong one, and no
 correlation can be computed for a dimension with no score.
 
-Two of the four measured metrics now have a diagnosis rather than a
-number, and the two diagnoses point at different places:
-
-- **`score_technical_depth` measures tutorial shape rather than
-  depth.** Both annotators see the same near-zero correlation (0.153
-  human, 0.180 synthetic) while completeness reads 0.442 and 0.391 on
-  the same two sets. Here the metric is wrong and both annotators are
-  right.
+- **`score_technical_depth` was measuring tutorial shape rather than
+  depth.** Both annotators saw the same near-zero correlation before
+  Phase 2 (0.153 human, 0.180 synthetic) while completeness read 0.442
+  and 0.391 on the same two sets. Phase 2 (2026-12-24) re-specified it
+  as four lexical depth sub-scores: the raw correlation is now +0.782
+  human and +0.741 synthetic, with Fowler at depth 5 and argparse and
+  Coroutines at 3 and 2.
 - **`score_readability`'s near-zero correlation is the annotator, not
   the metric.** The metric's raw score separates the two annotator
   kinds (synthetic −0.085, human +0.626), and the machine's
@@ -417,8 +422,8 @@ number, and the two diagnoses point at different places:
   missing the rubric's extraction-artifact band either way, so it is
   not right yet.
 
-Neither is fixed by labelling more documents. The work is planned in
+Readability remains open and is planned in
 `docs/plans/2026-12-05-readability-and-depth-metric-respecification.md`.
-
-Until then, no metric in `mahavishnu/ingesters/quality_scorer.py`
-should be weighted into the overall score.
+Phase 2 landed; Phases 1, 3 and 4 remain open. Until the reweighting in
+Phase 4 lands, no metric in `mahavishnu/ingesters/quality_scorer.py`
+should be weighted into the overall score without that evidence.

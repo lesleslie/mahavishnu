@@ -169,6 +169,75 @@ class TestAMissingLabelIsNotAZero:
         )
 
 
+class TestRawCorrelation:
+    """The harness reports raw 0.0-1.0 correlations alongside buckets.
+
+    Rounding to the rubric's 1-5 scale discards ordering, so a raw
+    correlation is the figure an exit criterion on the metric itself
+    needs.
+    """
+
+    def test_raw_scores_keep_fractional_values(self):
+        """A raw score is not rounded before the correlation sees it."""
+        samples = [_labelled("human:les", {"depth": 2})]
+
+        raw = HARNESS.score_raw_samples(samples)
+
+        assert set(raw["sample-human:les"]) == set(HARNESS.DIMENSIONS)
+        assert all(0.0 <= value <= 1.0 for value in raw["sample-human:les"].values())
+
+    def test_bucket_scores_converts_raw_values_to_the_rubric(self):
+        """The existing bucketed report still rounds the same way."""
+        bucketed = HARNESS.bucket_scores({"s": {"depth": 0.31}})
+
+        assert bucketed == {"s": {"depth": HARNESS.to_five(0.31)}}
+
+    def test_raw_correlation_uses_fractional_values_per_kind(self):
+        """Each annotator kind keeps its own raw ordering and correlation."""
+        samples = [
+            {
+                "id": "h1",
+                "annotator": "human:les",
+                "scores": {"depth": 1},
+            },
+            {
+                "id": "h2",
+                "annotator": "human:les",
+                "scores": {"depth": 3},
+            },
+            {
+                "id": "s1",
+                "annotator": "synthetic:claude",
+                "scores": {"depth": 5},
+            },
+        ]
+        raw_scores = {
+            "h1": {"depth": 0.10},
+            "h2": {"depth": 0.30},
+            "s1": {"depth": 0.90},
+        }
+        groups = HARNESS.group_by_annotator_kind(samples)
+
+        human_auto, human_labels = HARNESS.collect_series(groups["human"], raw_scores)
+
+        assert human_auto["depth"] == [0.10, 0.30]
+        assert HARNESS.pearson(human_auto["depth"], human_labels["depth"]) == (
+            pytest.approx(1.0)
+        )
+
+    def test_the_corpus_raw_series_keeps_fractional_depth_scores(self):
+        """The shipped corpus has raw scores beyond 1-5 bucket boundaries."""
+        samples = HARNESS.load_samples(CORPUS_PATH)[0]
+        raw_scores = HARNESS.score_raw_samples(samples)
+        groups = HARNESS.group_by_annotator_kind(samples)
+
+        for kind in ("human", "synthetic"):
+            raw_auto, raw_labels = HARNESS.collect_series(groups[kind], raw_scores)
+            assert len(raw_auto["depth"]) == len(groups[kind])
+            assert len(raw_labels["depth"]) == len(groups[kind])
+            assert any(value % 0.2 for value in raw_auto["depth"])
+
+
 class TestTheCommittedCorpusNamesItsAnnotators:
     """The corpus holds labels from more than one kind of annotator."""
 
