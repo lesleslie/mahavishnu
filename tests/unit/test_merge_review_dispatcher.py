@@ -1117,6 +1117,75 @@ class TestTheReviewSweepList:
         assert len(sweep["covered_files"]) == MAX_DIFF_FILES + 1
         assert sweep["covered_files"][-1].endswith("more files)")
 
+    def test_a_prompt_renders_the_recorded_truncated_list_without_double_truncating(
+        self, tmp_path: Path
+    ) -> None:
+        from mahavishnu.core.merge_review_dispatcher import MAX_DIFF_FILES
+
+        repo, env = _make_sweep_repo(tmp_path)
+        for index in range(MAX_DIFF_FILES + 2):
+            (repo / f"extra-{index}.txt").write_text(f"{index}\n")
+        _run_git(repo, env, "add", "-A")
+        _run_git(repo, env, "commit", "-q", "-m", "many files")
+        sweep = build_sweep_list("feature", "main", repo)
+        assert sweep["truncated"] is True
+
+        prompt = build_review_prompt("feature", "main", repo, sweep_list=sweep)
+
+        expected = f"... ({sweep['total_files'] - MAX_DIFF_FILES} more files)"
+        assert expected in prompt
+        assert prompt.count("more files)") == 1
+        assert "record of what was already examined" not in prompt
+
+    def test_a_sweep_list_built_for_another_base_is_not_trusted(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from mahavishnu.core import merge_review_dispatcher
+
+        repo, _env = _make_sweep_repo(tmp_path)
+        calls: list[tuple[str, str]] = []
+
+        def fake_diff_context(branch: str, base: str, worktree_root: Path) -> str:
+            calls.append((branch, base))
+            return "DIFF"
+
+        monkeypatch.setattr(
+            merge_review_dispatcher, "collect_diff_context", fake_diff_context
+        )
+        sweep = build_sweep_list("feature", "main", repo)
+        wrong = dict(sweep, base="other-base")
+
+        prompt = build_review_prompt("feature", "main", repo, sweep_list=wrong)
+
+        assert calls == [("feature", "main")]
+        assert "DIFF" in prompt
+
+    def test_a_recorded_sweep_list_for_another_branch_is_not_trusted(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from mahavishnu.core import merge_review_dispatcher
+
+        repo, _env = _make_sweep_repo(tmp_path)
+        sweep = build_sweep_list("feature", "main", repo)
+        merge_to_main.record_review_sweep_list(repo, dict(sweep, branch="other"))
+        calls: list[tuple[str, str]] = []
+
+        def fake_diff_context(branch: str, base: str, worktree_root: Path) -> str:
+            calls.append((branch, base))
+            return "DIFF"
+
+        monkeypatch.setattr(
+            merge_review_dispatcher, "collect_diff_context", fake_diff_context
+        )
+
+        prompt = build_review_prompt("feature", "main", repo)
+
+        assert calls == [("feature", "main")]
+        assert "DIFF" in prompt
+        state = merge_to_main.read_review_state(repo)
+        assert state is not None
+        assert state[REVIEW_STATE_SWEEP_LIST_KEY]["branch"] == "feature"
+
     def test_a_prompt_handed_a_sweep_list_does_not_re_derive_the_diff(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
