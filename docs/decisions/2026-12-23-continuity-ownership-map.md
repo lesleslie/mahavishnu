@@ -154,7 +154,10 @@ Deferred pending a later decision or evidence of need:
   path; retrieval quality is owned by the fleet-memory plan);
 - Kit as Pax model/credential broker;
 - a unified recall service (keep federated recall as a skill first);
-- composite policy gate.
+- composite policy gate — the narrow explicit reflection-aware lint preflight
+  for `/candidate` is governed by
+  `docs/decisions/2026-12-24-continuity-policy-guard.md` and remains a single
+  owner-layer check, not a composite gate.
 
 ## Consequences
 

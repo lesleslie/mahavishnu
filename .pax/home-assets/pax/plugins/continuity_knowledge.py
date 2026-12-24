@@ -646,7 +646,10 @@ class ContinuityKnowledge(Plugin):
             ),
             Command(
                 name="candidate",
-                description="Submit text or the session excerpt to Kit as reviewable drafts",
+                description=(
+                    "Submit text or the session excerpt to Kit as reviewable drafts "
+                    "(optionally lint a reflection first)"
+                ),
                 handler=self._cmd_candidate,
                 live=True,
                 args_during_turn=False,
@@ -729,13 +732,72 @@ class ContinuityKnowledge(Plugin):
             return f"Kit · drafts unavailable ({exc.reason})."
         return _format_drafts(data)
 
+    async def _lint_reflection(self, reflection_id: str) -> str | None:
+        # req: REQ-CONTGUARD-001 REQ-CONTGUARD-002
+        try:
+            raw = await _sb_call(
+                "session_buddy_lint_memory",
+                {"reflection_id": reflection_id},
+            )
+        except KnowledgeError as exc:
+            return (
+                f"Session-Buddy · lint unavailable for reflection {reflection_id} "
+                f"({exc.reason}); candidate not submitted."
+            )
+        issues: object = raw
+        if isinstance(issues, str):
+            try:
+                issues = json.loads(issues)
+            except ValueError:
+                issues = None
+        if not isinstance(issues, list):
+            return (
+                f"Session-Buddy · lint returned an unexpected response for reflection "
+                f"{reflection_id}; candidate not submitted."
+            )
+        if not issues:
+            return None
+        details: list[str] = []
+        for item in issues[:3]:
+            if not isinstance(item, dict):
+                continue
+            kind = _one_line(item.get("kind") or "issue", 40)
+            position = item.get("position")
+            evidence = _one_line(item.get("evidence") or "", 80)
+            prefix = f"{kind} at {position}" if position is not None else kind
+            details.append(f"{prefix}: {evidence}" if evidence else prefix)
+        summary = "; ".join(details) if details else "see Session-Buddy lint output"
+        return (
+            f"Session-Buddy · lint found {len(issues)} issue(s) for reflection "
+            f"{reflection_id} ({summary}); candidate refused."
+        )
+
     async def _cmd_candidate(self, args: list[str]) -> str:
-        # req: REQ-CONTKNOW-001
+        # req: REQ-CONTKNOW-001 REQ-CONTGUARD-001 REQ-CONTGUARD-002
+        args = list(args)
+        reflection_id = ""
+        if args and args[0] in ("--reflection", "--reflection-id"):
+            if len(args) < 2 or not args[1].strip():
+                return "Usage: /candidate [--reflection <id>] [text]"
+            reflection_id = args[1].strip()
+            args = args[2:]
+        elif args and (
+            args[0].startswith("--reflection=")
+            or args[0].startswith("--reflection-id=")
+        ):
+            reflection_id = args[0].split("=", 1)[1].strip()
+            if not reflection_id:
+                return "Usage: /candidate [--reflection <id>] [text]"
+            args = args[1:]
+        if reflection_id and (
+            len(reflection_id) > 200 or any(ch.isspace() for ch in reflection_id)
+        ):
+            return "Kit · candidate refused (invalid reflection id)."
         text = " ".join(args).strip()
         if not text:
             text = _excerpt_text(self._messages())
         if not text:
-            return "Usage: /candidate <text> (or run after a session excerpt exists)"
+            return "Usage: /candidate [--reflection <id>] <text> (or run after a session excerpt exists)"
         reason = _guard_reason(
             text,
             min_length=CANDIDATE_MIN_LENGTH,
@@ -743,6 +805,10 @@ class ContinuityKnowledge(Plugin):
         )
         if reason is not None:
             return f"Kit · candidate refused ({reason})."
+        if reflection_id:
+            refusal = await self._lint_reflection(reflection_id)
+            if refusal is not None:
+                return refusal
         identity = self._conversation_identity()
         conversation_id = self._actual_conversation_id()
         digest = _content_digest(text)
@@ -759,6 +825,8 @@ class ContinuityKnowledge(Plugin):
         directory = self._directory()
         project = _project_name(directory)
         surface_meta: dict[str, object] = {"surface": "pax"}
+        if reflection_id:
+            surface_meta["source_reflection_id"] = reflection_id
         if conversation_id:
             surface_meta["pax_conversation_id"] = conversation_id
         if project:

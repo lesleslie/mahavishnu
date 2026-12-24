@@ -1785,6 +1785,88 @@ async def test_continuity_knowledge_fix_commands_guard_and_dedupe(
     assert await plugin._cmd_fixes([]) == "Usage: /fixes <error query>"
 
 
+@pytest.mark.req(["REQ-CONTGUARD-001", "REQ-CONTGUARD-002", "REQ-CONTGUARD-003"])
+async def test_continuity_knowledge_candidate_reflection_lint_guard(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    knowledge = _knowledge_module(monkeypatch, tmp_path)
+    kit_posts: list[tuple[str, dict[str, object]]] = []
+    sb_calls: list[tuple[str, dict[str, object] | None]] = []
+    lint_result: list[dict[str, object]] = []
+
+    async def fake_kit_post(
+        path: str,
+        payload: dict[str, object],
+        *,
+        timeout: float | None = None,
+    ) -> dict[str, object]:
+        kit_posts.append((path, payload))
+        return {
+            "status": "ok",
+            "session_id": "conv-test-conversation",
+            "drafts_created": 1,
+            "drafts_skipped_as_duplicate": 0,
+            "drafts": [],
+        }
+
+    async def fake_sb_call(
+        tool: str,
+        args: dict[str, object] | None = None,
+        *,
+        timeout: float | None = None,
+    ) -> object:
+        sb_calls.append((tool, args))
+        return list(lint_result)
+
+    monkeypatch.setattr(knowledge, "_kit_post", fake_kit_post)
+    monkeypatch.setattr(knowledge, "_sb_call", fake_sb_call)
+    plugin = knowledge.ContinuityKnowledge(
+        _lifecycle_host(
+            messages=[_message(_part("user-prompt", "Fix flaky continuity test"))]
+        ),
+        None,
+    )
+    text = "We fixed the flaky continuity test by isolating the ledger path."
+
+    output = await plugin._cmd_candidate(["--reflection", "refl-1", text])
+    assert "1 created" in output
+    assert sb_calls[0] == ("session_buddy_lint_memory", {"reflection_id": "refl-1"})
+    assert kit_posts[0][1]["surface_meta"] == {
+        "surface": "pax",
+        "source_reflection_id": "refl-1",
+        "pax_conversation_id": "conv-test-conversation",
+        "project": "mahavishnu",
+        "cwd": "/tmp/projects/mahavishnu",
+    }
+
+    lint_result.append({"kind": "base64", "position": 4, "evidence": "payload"})
+    refused = await plugin._cmd_candidate(
+        ["--reflection-id=refl-1", "A different long enough candidate text."]
+    )
+    assert "lint found 1 issue" in refused
+    assert "candidate refused" in refused
+    assert len(kit_posts) == 1
+
+    async def failing_sb_call(
+        tool: str,
+        args: dict[str, object] | None = None,
+        *,
+        timeout: float | None = None,
+    ) -> object:
+        raise knowledge.KnowledgeError("Session-Buddy", "timeout")
+
+    monkeypatch.setattr(knowledge, "_sb_call", failing_sb_call)
+    unavailable = await plugin._cmd_candidate(
+        ["--reflection", "refl-1", "Another different long enough candidate text."]
+    )
+    assert "lint unavailable" in unavailable
+    assert "candidate not submitted" in unavailable
+    assert len(kit_posts) == 1
+    assert await plugin._cmd_candidate(["--reflection"]) == (
+        "Usage: /candidate [--reflection <id>] [text]"
+    )
+
+
 @pytest.mark.req(
     ["REQ-CONTACT-001", "REQ-CONTACT-003", "REQ-CONTACT-004", "REQ-CONTACT-005"]
 )

@@ -322,7 +322,9 @@ caches (which are cleared at session end).
   `docs/decisions/2026-12-24-continuity-action-bridges.md`; bidirectional sync
   and reminder-to-loop mirroring remain deferred), bidirectional sync,
   automatic reflection mirror, Kit model broker, unified recall service,
-  composite policy gate. The shipped
+  composite policy gate (the narrow explicit reflection-aware lint preflight
+  for `/candidate` is governed by
+  `docs/decisions/2026-12-24-continuity-policy-guard.md`). The shipped
   `docs/specs/2026-10-30-task-workflow-backlink-design.md` task→workflow
   contract stands unchanged. Each new bridge requires its own decision and is
   not authorized by this contract.
