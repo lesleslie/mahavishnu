@@ -893,14 +893,16 @@ DOG_GLYPH = "🐕"
 COW_GLYPH = "🐄"
 MUSHROOM_GLYPH = "🍄"
 YARN_GLYPH = "🧶"
+UFO_GLYPH = "🛸"
 CRITTER_GLYPHS = ("🧙", "🐻", "🧚", "👽")
 MOO_TEXT = "moo"
 PET_WIDTH = 2
-"""Prompt pets: idle scenes on the empty prompt row — a cat (with a chasing dog or a yarn ball), a mooing cow, or a mushroom thief."""
+"""Prompt pets: idle scenes on the empty prompt row — a cat (with a chasing dog or a yarn ball), a mooing cow, a mushroom thief, or a UFO flying across."""
 CAT_APPEAR_SECONDS = (20.0, 75.0)
-CAT_SCENE_CHANCE = 0.55
+CAT_SCENE_CHANCE = 0.45
 YARN_SCENE_CHANCE = 0.15
 COW_SCENE_CHANCE = 0.15
+UFO_SCENE_CHANCE = 0.1
 CAT_WALK_SECONDS = (0.07, 0.14)
 CAT_PAUSE_SECONDS = (0.5, 1.8)
 CAT_PAUSE_CHANCE = 0.1
@@ -920,6 +922,9 @@ COW_MOO_GAP = (2.2, 4.0)
 CRITTER_ARRIVE_SECONDS = (0.7, 1.8)
 CRITTER_STEP_SECONDS = (0.12, 0.2)
 CRITTER_GRAB_SECONDS = 0.45
+UFO_STEP = 2
+UFO_FLY_SECONDS = (0.05, 0.12)
+UFO_START_SECONDS = (0.1, 0.4)
 PET_GAP = 1
 PET_LEAVE_SECONDS = 0.05
 PET_LEAVE_STEP = 3
@@ -958,6 +963,10 @@ class _PetsState:
         "next_step",
         "rng",
         "scene",
+        "ufo_direction",
+        "ufo_leaving",
+        "ufo_next_step",
+        "ufo_x",
         "visible",
         "x",
         "yarn_arrive_at",
@@ -971,7 +980,7 @@ class _PetsState:
 
     def __init__(self) -> None:
         self.scene: str | None = None
-        """The active idle scene: `cat`, `cow`, `mushroom`, or None between scenes."""
+        """The active idle scene: `cat`, `yarn`, `cow`, `mushroom`, `ufo`, or None between scenes."""
         self.next_appear: float | None = None
         self.dog_enabled = os.environ.get("PENNY_DOG") != "0"
         seed = os.environ.get("PENNY_CAT_SEED")
@@ -1020,6 +1029,11 @@ class _PetsState:
         self.critter_leaving = False
         self.critter_pause_until = 0.0
         self.critter_arrive_at: float | None = None
+        # UFO scene.
+        self.ufo_x: int | None = None
+        self.ufo_direction = 1
+        self.ufo_next_step = 0.0
+        self.ufo_leaving = False
 
 
 def _pets_state(prompt: Any) -> _PetsState:
@@ -1067,6 +1081,7 @@ def _pets_on_screen(state: _PetsState) -> bool:
         or state.cow_x is not None
         or state.mushroom_x is not None
         or state.critter_x is not None
+        or state.ufo_x is not None
     )
 
 
@@ -1089,6 +1104,8 @@ def _pets_clear(state: _PetsState) -> None:
     state.critter_carrying = False
     state.critter_leaving = False
     state.critter_arrive_at = None
+    state.ufo_x = None
+    state.ufo_leaving = False
     state.next_appear = None
 
 
@@ -1135,6 +1152,8 @@ def _pets_due(state: _PetsState, now: float) -> float | None:
             if state.critter_pause_until > 0.0
             else state.critter_next_step
         )
+    if state.ufo_x is not None:
+        times.append(state.ufo_next_step)
     if state.next_appear is not None:
         times.append(state.next_appear)
     future = [time for time in times if time > now]
@@ -1209,8 +1228,19 @@ def _spawn_yarn(state: _PetsState, now: float, width: int) -> None:
     state.leaving = False
 
 
+def _spawn_ufo(state: _PetsState, now: float, width: int) -> None:
+    """A UFO enters from one edge of the prompt and flies across it."""
+    rightmost = width - 2 - PET_WIDTH
+    state.scene = "ufo"
+    state.next_appear = None
+    state.ufo_leaving = False
+    state.ufo_direction = 1 if state.rng.random() < 0.5 else -1
+    state.ufo_x = 0 if state.ufo_direction > 0 else rightmost
+    state.ufo_next_step = now + state.rng.uniform(*UFO_START_SECONDS)
+
+
 def _start_scene(state: _PetsState, now: float, width: int) -> None:
-    """Pick the next idle prompt scene; cats are the most frequent, then yarn, cows and mushroom thieves."""
+    """Pick the next idle prompt scene; cats are the most frequent, then yarn, cows, mushroom thieves and a passing UFO."""
     if width < 16:
         _spawn_cat(state, now, width)
         return
@@ -1221,6 +1251,11 @@ def _start_scene(state: _PetsState, now: float, width: int) -> None:
         _spawn_yarn(state, now, width)
     elif roll < CAT_SCENE_CHANCE + YARN_SCENE_CHANCE + COW_SCENE_CHANCE:
         _spawn_cow(state, now, width)
+    elif (
+        roll
+        < CAT_SCENE_CHANCE + YARN_SCENE_CHANCE + COW_SCENE_CHANCE + UFO_SCENE_CHANCE
+    ):
+        _spawn_ufo(state, now, width)
     else:
         _spawn_mushroom(state, now, width)
 
@@ -1252,6 +1287,10 @@ def _pets_flee_right(state: _PetsState, now: float) -> None:
         state.yarn_arrive_at = None
         if state.visible:
             state.yarn_x = max(state.yarn_x, state.x + PET_WIDTH + PET_GAP)
+    if state.ufo_x is not None and not state.ufo_leaving:
+        state.ufo_leaving = True
+        state.ufo_direction = 1
+        state.ufo_next_step = min(state.ufo_next_step, now)
     if (
         state.scene == "mushroom"
         or state.critter_x is not None
@@ -1469,6 +1508,29 @@ def _advance_mushroom(state: _PetsState, now: float, width: int) -> bool:
     return True
 
 
+def _advance_ufo(state: _PetsState, now: float, width: int) -> bool:
+    if state.ufo_x is None:
+        _pets_clear(state)
+        return False
+    if now < state.ufo_next_step:
+        return True
+    if state.ufo_leaving:
+        state.ufo_next_step = now + PET_LEAVE_SECONDS
+        state.ufo_x += PET_LEAVE_STEP
+        if 2 + state.ufo_x >= width:
+            _pets_clear(state)
+            return False
+        return True
+    state.ufo_x += state.ufo_direction * UFO_STEP
+    state.ufo_next_step = now + state.rng.uniform(*UFO_FLY_SECONDS)
+    if (state.ufo_direction < 0 and state.ufo_x <= 0) or (
+        state.ufo_direction > 0 and 2 + state.ufo_x >= width
+    ):
+        _pets_clear(state)
+        return False
+    return True
+
+
 def _advance_yarn(state: _PetsState, now: float, width: int) -> bool:
     if state.yarn_x is None and not state.visible:
         _pets_clear(state)
@@ -1592,6 +1654,8 @@ def _pets_advance(prompt: Any, module: ModuleType) -> bool:
         return _advance_cow(state, now, width)
     if state.scene == "mushroom":
         return _advance_mushroom(state, now, width)
+    if state.scene == "ufo":
+        return _advance_ufo(state, now, width)
     if state.scene == "cat":
         return _advance_cat(state, now, width)
     if not idle:
@@ -1673,6 +1737,13 @@ def _pets_overlay(
                     state.yarn_x = max(state.yarn_x, state.x + PET_WIDTH + PET_GAP)
             elif state.yarn_x is not None:
                 state.yarn_x = max(state.yarn_x, ahead)
+    elif state.scene == "ufo":
+        if state.ufo_x is not None and (state.ufo_leaving or typing):
+            state.ufo_leaving = True
+            state.ufo_direction = 1
+            if typing:
+                state.ufo_next_step = min(state.ufo_next_step, now)
+            state.ufo_x = max(state.ufo_x, ahead)
     elif state.leaving or typing:
         if state.visible or state.dog_x is not None:
             state.leaving = True
@@ -1726,6 +1797,8 @@ def _pets_overlay(
                 items.append((state.critter_x, critter))
         if state.mushroom_x is not None:
             items.append((state.mushroom_x, glyph(MUSHROOM_GLYPH)))
+    if state.ufo_x is not None:
+        items.append((state.ufo_x, glyph(UFO_GLYPH)))
     items.sort()
     if not items:
         return row
@@ -1912,6 +1985,19 @@ def _task_summary(task: str, *, limit: int = TASK_SUMMARY_CHARS) -> str:
     return summary
 
 
+def _task_display_name(module: ModuleType, agent_name: str) -> str:
+    """Display name for a task's agent, across Pax versions that renamed its helper."""
+    display = getattr(module, "_display_name", None)
+    if callable(display):
+        return display(agent_name)
+    report = getattr(module, "task_report_agent", None)
+    if callable(report):
+        return report(agent_name)
+    if agent_name == "self":
+        return "general-purpose"
+    return module.terminal_text(agent_name, keep="")
+
+
 def _patch_tasks(module: ModuleType) -> None:
     """Colour task rows, summarise task briefs, add a spacer below the panel, and colour background tools."""
     theme = module.theme
@@ -1941,7 +2027,7 @@ def _patch_tasks(module: ModuleType) -> None:
             elapsed = module.format_duration(
                 end - record.started_at, started_at=record.started_at
             )
-            name = module._display_name(record.agent_name)
+            name = _task_display_name(module, record.agent_name)
             mode = "background" if record.background else "foreground"
             suffix = f" · {descendants} descendants" if descendants else ""
             if record.status == "running":
@@ -2025,7 +2111,7 @@ def _patch_tasks(module: ModuleType) -> None:
                 started_at=started_at,
             )
             if row is not None and started is not None and isinstance(event, started):
-                name = module._display_name(event.agent_name)
+                name = _task_display_name(module, event.agent_name)
                 if name == "general-purpose":
                     row.stylize(_task_name_colour(theme, name), 2, 2 + len(name))
             return row

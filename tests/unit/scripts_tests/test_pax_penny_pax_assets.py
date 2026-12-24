@@ -216,6 +216,50 @@ def test_launcher_loader_source_to_code_accepts_fullname() -> None:
     assert namespace["value"] == 1
 
 
+def test_launcher_task_panel_row_uses_task_report_agent_when_display_name_absent() -> (
+    None
+):
+    launcher = _load_module(_LAUNCHER, "pax_penny_pax_launcher_test")
+    theme = types.SimpleNamespace(
+        ACCENT="accent",
+        ERROR="error",
+        MUTED="muted",
+        SUCCESS="success",
+        WARNING="warning",
+        color=lambda colour: colour,
+        current=lambda: None,
+        light_background=lambda: None,
+        sgr=lambda colour: f"<{colour}>",
+        truecolor=lambda: True,
+    )
+    module = types.SimpleNamespace(
+        Status=lambda activity: types.SimpleNamespace(activity=activity),
+        Tasks=type("Tasks", (), {"_panel_row": lambda *args, **kwargs: ""}),
+        format_duration=lambda seconds, started_at=None: "0s",
+        task_report_agent=lambda name: "general-purpose" if name == "self" else name,
+        terminal_text=lambda text, keep="": text,
+        theme=theme,
+    )
+    launcher._patch_tasks(module)
+    tasks = module.Tasks()
+    tasks.progress = {}
+    tasks._descends = lambda child, ident: False
+    record = types.SimpleNamespace(
+        agent_name="self",
+        background=False,
+        finished_at=None,
+        id="abc12345",
+        outcome=None,
+        started_at=0.0,
+        status="running",
+    )
+
+    row = tasks._panel_row(record, [record], depth=0, now=1.0, glyph="⠋")
+
+    assert "general-purpose" in row
+    assert "[abc12345]" in row
+
+
 def test_launcher_blend_uses_strict_channels() -> None:
     launcher = _load_module(_LAUNCHER, "pax_penny_pax_launcher_test")
 

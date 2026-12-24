@@ -57,7 +57,7 @@ those changes must live here.
 | `ui.rendering.tool_output` | `_patch_tool_output` | Tool-name accents (`TOOL_ACCENTS`); live markdown-block headers with a pulsing dot that settles green/red; violet shell headers; green `exit 0` result rows |
 | `ui.rendering.explored_group` | `_patch_explored_group` | Green `● Explored …` line with a pulsing dot that settles on the group's outcome |
 | `ui.rendering.rendering` | `_patch_markdown_style` | Orange markdown borders/bullets/numbers, cyan inline code, green prompt marker; prompt echoes pad their tinted rows to the full terminal width, like diff rows; wraps `StreamRenderer._render_result` to settle tool-call dots by outcome, and `StreamRenderer._render_with_plugins` so plugin-drawn tool headers (from `run_summary.py`) render as live dot blocks |
-| `ui.prompt.live_prompt` | `_patch_live_prompt` | Working spinner coloured by activity, white prompt rules; wraps `tick()` to invalidate running dot blocks each frame (the pulse driver); prompt pets: idle scenes with a cat (chasing dog or yarn ball), a mooing cow, or a mushroom thief (wizard, bear, fairy or alien); typing sends them running off the right end ahead of typed text (`PENNY_CAT=0` disables, `PENNY_DOG=0` disables the dog) |
+| `ui.prompt.live_prompt` | `_patch_live_prompt` | Working spinner coloured by activity, white prompt rules; wraps `tick()` to invalidate running dot blocks each frame (the pulse driver); prompt pets: idle scenes with a cat (chasing dog or yarn ball), a mooing cow, a mushroom thief (wizard, bear, fairy or alien), or a passing UFO; typing sends them running off the right end ahead of typed text (`PENNY_CAT=0` disables, `PENNY_DOG=0` disables the dog) |
 | `ui.prompt.prompt_surface` | `_patch_prompt_surface` | "more below" hint in the rule colour |
 | `runtime.tasks` | `_patch_tasks` | Task rows, background-tool rows and the `/tasks` panel coloured by task type / activity, with a spacer row below the task panel and short task/question briefs |
 | `ui.menus.task_view` | `_patch_task_view` | `/tasks` inspector rows coloured by task type and tool |
@@ -75,7 +75,7 @@ While the draft is empty and nobody is typing — even while a turn runs and the
 working spinner is going — one idle scene plays on the prompt row every 20–75 s
 on the editor's own tick:
 
-- **Cat (55%)** — a cat (`🐈`) enters from either end, wanders a cell at a time
+- **Cat (45%)** — a cat (`🐈`) enters from either end, wanders a cell at a time
   with occasional pauses and turns, and leaves at either edge. A dog (`🐕`)
   sometimes turns up on a visit (55%, 3–10 s in) from the far end of the cat and
   chases it out that side: a cat in the left half gets driven out left by a dog
@@ -91,12 +91,14 @@ on the editor's own tick:
 - **Mushroom thief (15%)** — a mushroom (`🍄`) pops up mid-row; after a beat a
   random wizard, bear, fairy or alien (`🧙` `🐻` `🧚` `👽`) arrives from the nearer end,
   walks to it, pauses, picks it up and carries it off the far side.
+- **UFO (10%)** — a UFO (`🛸`) flies in from either edge and zooms straight
+  across the row and out the other side.
 
 Typing sends everything running right: a cat left of the dog turns and chases it
 out, while a dog left of the cat keeps chasing its fleeing cat; the yarn cat bats
 its ball ahead and chases it out (a lone yarn ball rolls off by itself); the cow
-bolts; and the thief grabs the mushroom and runs (a mushroom whose thief has not
-arrived yet pops back down). All stay a blank cell or more ahead of the
+bolts; the UFO speeds off right; and the thief grabs the mushroom and runs (a
+mushroom whose thief has not arrived yet pops back down). All stay a blank cell or more ahead of the
 incoming text and exit right. Scenes stay hidden only while a question owns
 the keys or the editor is suspended. Emoji keep their font-drawn facing (all face
 left); direction is shown by movement.
