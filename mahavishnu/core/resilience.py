@@ -11,7 +11,7 @@ import inspect
 import logging
 import random
 import time
-from typing import TYPE_CHECKING, Any, Final
+from typing import TYPE_CHECKING, Any, Final, Literal
 
 import httpx2 as httpx
 
@@ -22,11 +22,14 @@ from mahavishnu.core.errors import (
     WorkflowExecutionError,
 )
 from mahavishnu.core.self_heal import (
+    HealRecord,
+    HealRecordStore,
     L1RetryExhaustedError,
     L2Noop,
     RuleStore,
     extract_rule,
     l1_retry,
+    make_heal_record_id,
     record_rule,
 )
 
@@ -127,10 +130,13 @@ def log_heal_summary(logger_obj: logging.Logger, label: str, summary: Any) -> No
     error_count = len(errors) if isinstance(errors, list) else errors
     self_heal = summary.get("self_heal")
     self_heal_counts = self_heal if isinstance(self_heal, dict) else {}
+    heal_records = summary.get("heal_records")
+    heal_record_counts = heal_records if isinstance(heal_records, dict) else {}
     logger_obj.info(
         "%s: found=%s healed=%s truncated=%s remaining=%s errors=%s "
         "dlq_pending=%s dlq_exhausted_skipped=%s self_heal_attempts=%s "
-        "rules_recorded=%s",
+        "rules_recorded=%s heal_records=%s last_healed_at=%s "
+        "heal_record_write_failures=%s",
         label,
         summary.get("found"),
         summary.get("healed"),
@@ -141,6 +147,9 @@ def log_heal_summary(logger_obj: logging.Logger, label: str, summary: Any) -> No
         skipped_counts.get("exhausted", 0),
         self_heal_counts.get("attempts"),
         self_heal_counts.get("rules_recorded"),
+        heal_record_counts.get("count"),
+        heal_record_counts.get("last_healed_at"),
+        heal_record_counts.get("write_failures"),
     )
     if errors:
         logger_obj.warning("%s reported errors: %s", label, errors)
@@ -691,7 +700,7 @@ class RecoveryAction:
 class ErrorRecoveryManager:
     """Manages error recovery and resilience patterns."""
 
-    def __init__(self, app):
+    def __init__(self, app, heal_record_store: HealRecordStore | None = None):
         self.app = app
         self.logger = logging.getLogger(__name__)
         self.recovery_actions: dict[str, RecoveryAction] = {}
@@ -699,9 +708,107 @@ class ErrorRecoveryManager:
         self.recovery_history: list[dict[str, Any]] = []
         self.self_heal_rules: RuleStore = RuleStore()
         self.heal_attempts: int = 0
+        self.heal_record_store: HealRecordStore = self._resolve_heal_record_store(
+            heal_record_store
+        )
 
         # Initialize default recovery patterns
         self._init_default_recovery_patterns()
+
+    def _resolve_heal_record_store(
+        self, store: HealRecordStore | None
+    ) -> HealRecordStore:
+        """Resolve the durable store, defaulting to an in-memory store.
+
+        Only a real :class:`HealRecordStore` is accepted from the app, so a
+        mocked app in unit tests cannot accidentally point a manager at the
+        real ``STATE_DIR`` file.
+        """
+        if isinstance(store, HealRecordStore):
+            return store
+        candidate = getattr(self.app, "heal_record_store", None)
+        if isinstance(candidate, HealRecordStore):
+            return candidate
+        return HealRecordStore()
+
+    async def _record_heal_record(
+        self,
+        *,
+        task_id: str,
+        task_kind: Literal["workflow", "dlq_task"],
+        action: Literal["heal_workflow", "heal_dead_letter"],
+        outcome: Literal["healed", "failed", "exhausted"],
+        attempts: int | None = None,
+        dlq_task_id: str | None = None,
+        error: str | None = None,
+        adapter: str | None = None,
+        errors: list[dict[str, Any]] | None = None,
+    ) -> None:
+        """Persist one heal record; a write failure never fails the heal."""
+        try:
+            record = HealRecord(
+                record_id=make_heal_record_id(
+                    task_kind=task_kind,
+                    task_id=task_id,
+                    action=action,
+                    outcome=outcome,
+                    dlq_task_id=dlq_task_id,
+                ),
+                task_id=task_id,
+                task_kind=task_kind,
+                action=action,
+                outcome=outcome,
+                attempts=attempts,
+                dlq_task_id=dlq_task_id,
+                error=error,
+                adapter=adapter,
+            )
+        except ValueError as exc:
+            self.logger.exception("Failed to build heal record for %s", task_id)
+            if errors is not None:
+                errors.append(
+                    {
+                        "source": "heal_records",
+                        "task_id": task_id,
+                        "error": f"invalid heal record: {exc}",
+                    }
+                )
+            return
+        if not await asyncio.to_thread(self.heal_record_store.append, record):
+            detail = (
+                self.heal_record_store.last_write_error or "failed to write heal record"
+            )
+            self.logger.error(
+                "Failed to persist heal record for %s: %s", task_id, detail
+            )
+            if errors is not None:
+                errors.append(
+                    {
+                        "source": "heal_records",
+                        "task_id": task_id,
+                        "error": detail,
+                    }
+                )
+
+    async def _heal_records_summary(self) -> dict[str, Any]:
+        """Count and latest-heal timestamp exposed on the heal surface."""
+        store = self.heal_record_store
+        try:
+            records = await asyncio.to_thread(store.list_records)
+            healed = [r.timestamp for r in records if r.outcome == "healed"]
+            count = len(records)
+            last_healed_at = max(healed) if healed else None
+        except _HANDLED_ERRORS:
+            self.logger.exception("Failed to read heal records")
+            count = 0
+            last_healed_at = None
+        return {
+            "count": count,
+            "last_healed_at": (
+                last_healed_at.isoformat() if last_healed_at is not None else None
+            ),
+            "write_failures": store.write_failures,
+        }
 
     def _init_default_recovery_patterns(self):
         """Initialize default recovery patterns for common error types."""
@@ -1306,6 +1413,7 @@ class ErrorRecoveryManager:
                     workflow,
                     stats=self_heal_stats,
                     deadline=deadline,
+                    errors=result["errors"],
                 )
                 if healed:
                     wf_counts["healed"] += 1
@@ -1340,6 +1448,7 @@ class ErrorRecoveryManager:
             **self_heal_stats,
             "l2_marker": L2Noop.MARKER,
         }
+        result["heal_records"] = await self._heal_records_summary()
         return result
 
     async def _heal_dlq_tasks(
@@ -1390,6 +1499,9 @@ class ErrorRecoveryManager:
         dlq_counts["found"] = len(eligible_tasks)
         dlq_counts["found_ids"] = [task.task_id for task in eligible_tasks]
         result["found"] += len(eligible_tasks)
+        task_lookup: dict[str, FailedTask] = {
+            task.task_id: task for task in [*pending_tasks, *reclaimable_tasks]
+        }
         processed = 0
         dlq_remaining = 0
         changed = False
@@ -1465,6 +1577,20 @@ class ErrorRecoveryManager:
                             }
                         )
                         await dlq.restore_task(task, persist=False)
+                        await self._record_heal_record(
+                            task_id=task.task_id,
+                            task_kind="dlq_task",
+                            action="heal_dead_letter",
+                            outcome="failed",
+                            attempts=task.retry_count,
+                            dlq_task_id=task.task_id,
+                            error=(
+                                "failed to record healed workflow state; "
+                                "DLQ task restored"
+                            ),
+                            adapter=task.adapter,
+                            errors=result["errors"],
+                        )
                     changed = True
                 elif outcome.get("skipped"):
                     reason = str(outcome.get("reason", "skipped"))
@@ -1481,13 +1607,36 @@ class ErrorRecoveryManager:
                             result="exhausted",
                             error=str(error),
                         )
+                        await self._record_heal_record(
+                            task_id=task.task_id,
+                            task_kind="dlq_task",
+                            action="heal_dead_letter",
+                            outcome="exhausted",
+                            attempts=task.retry_count,
+                            dlq_task_id=task.task_id,
+                            error=str(error),
+                            adapter=task.adapter,
+                            errors=result["errors"],
+                        )
                 else:
                     changed = True
+                    error = outcome.get("error", "retry failed")
                     result["errors"].append(
                         {
                             "task_id": task.task_id,
-                            "error": outcome.get("error", "retry failed"),
+                            "error": error,
                         }
+                    )
+                    await self._record_heal_record(
+                        task_id=task.task_id,
+                        task_kind="dlq_task",
+                        action="heal_dead_letter",
+                        outcome=("exhausted" if outcome.get("exhausted") else "failed"),
+                        attempts=task.retry_count,
+                        dlq_task_id=task.task_id,
+                        error=str(error),
+                        adapter=task.adapter,
+                        errors=result["errors"],
                     )
         finally:
             if changed or exhausted_changed:
@@ -1514,6 +1663,19 @@ class ErrorRecoveryManager:
 
         if healed_task_ids and persisted:
             for task_id in healed_task_ids:
+                healed_task = task_lookup.get(task_id)
+                await self._record_heal_record(
+                    task_id=task_id,
+                    task_kind="dlq_task",
+                    action="heal_dead_letter",
+                    outcome="healed",
+                    attempts=(
+                        healed_task.retry_count + 1 if healed_task is not None else None
+                    ),
+                    dlq_task_id=task_id,
+                    adapter=healed_task.adapter if healed_task is not None else None,
+                    errors=result["errors"],
+                )
                 dlq_counts["healed"] += 1
                 dlq_counts["healed_ids"].append(task_id)
                 result["healed"] += 1
@@ -1592,6 +1754,17 @@ class ErrorRecoveryManager:
                     result="exhausted",
                     error=str(error),
                 )
+                await self._record_heal_record(
+                    task_id=task.task_id,
+                    task_kind="dlq_task",
+                    action="heal_dead_letter",
+                    outcome="exhausted",
+                    attempts=task.retry_count,
+                    dlq_task_id=task.task_id,
+                    error=str(error),
+                    adapter=task.adapter,
+                    errors=result["errors"],
+                )
         return changed
 
     @staticmethod
@@ -1647,6 +1820,9 @@ class ErrorRecoveryManager:
         retry_count: int,
         action: str,
         dlq_task_id: str | None = None,
+        record_heal: bool = True,
+        adapter: str | None = None,
+        errors: list[dict[str, Any]] | None = None,
     ) -> bool:
         """Write the single completion record for a healed workflow."""
         manager = getattr(self.app, "workflow_state_manager", None)
@@ -1679,6 +1855,28 @@ class ErrorRecoveryManager:
             max_attempts=5,
             result="completed",
         )
+        if record_heal:
+            if dlq_task_id is not None:
+                await self._record_heal_record(
+                    task_id=workflow_id,
+                    task_kind="dlq_task",
+                    action="heal_dead_letter",
+                    outcome="healed",
+                    attempts=retry_count,
+                    dlq_task_id=dlq_task_id,
+                    adapter=adapter,
+                    errors=errors,
+                )
+            else:
+                await self._record_heal_record(
+                    task_id=workflow_id,
+                    task_kind="workflow",
+                    action="heal_workflow",
+                    outcome="healed",
+                    attempts=retry_count,
+                    adapter=adapter,
+                    errors=errors,
+                )
         return True
 
     async def _mark_dlq_task_healed(
@@ -1726,6 +1924,7 @@ class ErrorRecoveryManager:
             retry_count=retry_count + 1,
             action="dlq_task_healed",
             dlq_task_id=marker,
+            record_heal=False,
         )
 
     async def _retry_dead_letter_task_once(
@@ -1815,6 +2014,7 @@ class ErrorRecoveryManager:
         *,
         stats: dict[str, int] | None = None,
         deadline: float | None = None,
+        errors: list[dict[str, Any]] | None = None,
     ) -> bool:
         """Claim the workflow for this healer and attempt to heal it."""
         manager = getattr(self.app, "workflow_state_manager", None)
@@ -1838,7 +2038,11 @@ class ErrorRecoveryManager:
         healed = False
         try:
             healed = await self._heal_claimed_workflow(
-                workflow_id, workflow_state, stats=stats, deadline=deadline
+                workflow_id,
+                workflow_state,
+                stats=stats,
+                deadline=deadline,
+                errors=errors,
             )
         finally:
             if not healed:
@@ -1971,6 +2175,7 @@ class ErrorRecoveryManager:
         *,
         stats: dict[str, int] | None = None,
         deadline: float | None = None,
+        errors: list[dict[str, Any]] | None = None,
     ) -> bool:
         """Attempt to heal a failed workflow this pass has claimed.
 
@@ -2027,7 +2232,12 @@ class ErrorRecoveryManager:
                 workflow_id,
                 stats["attempts"] - attempts_before,
             )
-            return await self._finish_healed_workflow_state(workflow_id, workflow_state)
+            return await self._finish_healed_workflow_state(
+                workflow_id,
+                workflow_state,
+                adapter=adapter_name,
+                errors=errors,
+            )
         except L1RetryExhaustedError as exc:
             cause = exc.cause or exc
             self._record_heal_rule(
@@ -2038,15 +2248,36 @@ class ErrorRecoveryManager:
                 workflow_id,
                 stats["attempts"] - attempts_before,
             )
-            await self._record_heal_failure(workflow_id, workflow_state, str(cause))
+            await self._record_heal_failure(
+                workflow_id,
+                workflow_state,
+                str(cause),
+                outcome="exhausted",
+                attempts=stats["attempts"] - attempts_before,
+                adapter=adapter_name,
+                errors=errors,
+            )
             return False
         except _HANDLED_ERRORS as e:  # keep the batch loop alive
             self.logger.exception("Error healing workflow %s", workflow_id)
-            await self._record_heal_failure(workflow_id, workflow_state, str(e))
+            await self._record_heal_failure(
+                workflow_id,
+                workflow_state,
+                str(e),
+                outcome="failed",
+                attempts=stats["attempts"] - attempts_before,
+                adapter=adapter_name,
+                errors=errors,
+            )
             return False
 
     async def _finish_healed_workflow_state(
-        self, workflow_id: str, workflow_state: dict[str, Any]
+        self,
+        workflow_id: str,
+        workflow_state: dict[str, Any],
+        *,
+        adapter: str | None = None,
+        errors: list[dict[str, Any]] | None = None,
     ) -> bool:
         """Mark a successfully healed workflow completed; record a failed write."""
         # The retry already finished; a "running" status would be flipped
@@ -2056,23 +2287,45 @@ class ErrorRecoveryManager:
             workflow_id,
             retry_count=retry_count,
             action="heal_workflow_completed",
+            adapter=adapter,
+            errors=errors,
         )
         if not completed:
             await self._record_heal_failure(
                 workflow_id,
                 workflow_state,
                 "failed to persist healed workflow state",
+                outcome="failed",
+                attempts=retry_count,
+                adapter=adapter,
+                errors=errors,
             )
             return False
         return True
 
+    # Implements: REQ-HEAL-004
     async def _record_heal_failure(
         self,
         workflow_id: str,
         workflow_state: dict[str, Any],
         error: str,
+        *,
+        outcome: Literal["failed", "exhausted"] = "failed",
+        attempts: int | None = None,
+        adapter: str | None = None,
+        errors: list[dict[str, Any]] | None = None,
     ) -> None:
         """Append a heal-attempt failure so the error cap can stop retries."""
+        await self._record_heal_record(
+            task_id=workflow_id,
+            task_kind="workflow",
+            action="heal_workflow",
+            outcome=outcome,
+            attempts=attempts,
+            error=error,
+            adapter=adapter,
+            errors=errors,
+        )
         manager = getattr(self.app, "workflow_state_manager", None)
         if manager is None:
             return

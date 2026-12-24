@@ -159,8 +159,8 @@ merges only its own unpersisted upserts/removals, and replaces the file
 atomically. A failed write keeps the pending mutations dirty for a retry,
 and a corrupt state file is quarantined as `<file>.corrupt-<ns>-<pid>`
 before rewriting. `mahavishnu backup create` archives `dlq/tasks.json`
-under `dlq/` in the backup, and restore copies it back atomically under the
-same lock.
+under `dlq/` and durable heal records under `heal_records/heal_records.json`
+in the backup, and restore copies them back atomically under the same lock.
 
 ### RETRYING claims are leases
 
@@ -196,6 +196,20 @@ its attempt counted and backoff recomputed, and the failure is reported in
 `errors`; a persistently unwritable workflow-state store therefore
 exhausts the task at `max_retries` instead of re-executing it forever. If
 the DLQ state write itself fails, the task is not counted as healed.
+
+Each committed heal also writes a durable record to
+`${STATE_DIR}/self_heal/heal_records.json` through `HealRecordStore`: task
+id, task kind, action, outcome (`healed`, `failed` or `exhausted`), UTC
+timestamp, optional attempts and DLQ id, adapter, and a credential-scrubbed
+error (raw task payloads are never stored). The file uses the same locked
+merge, atomic write and corrupt-file quarantine as the DLQ state; a heal is
+recorded only after its workflow/DLQ state write commits, and a record
+write failure is logged and reported in the pass `errors` (plus the
+`heal_records.write_failures` counter) without failing the heal. Reads skip
+invalid records, and repeated completions dedupe by deterministic record
+id. The pass result adds `heal_records` with the current count and
+`last_healed_at`; `self_heal_audit_log` remains `sql_blocked`, so no SQL
+migration exists.
 
 ### Operator escapes
 

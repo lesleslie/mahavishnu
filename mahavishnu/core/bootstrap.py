@@ -20,6 +20,8 @@ from .config import (
 )
 from .errors import ConfigurationError
 from .mcp_adapter import DEFAULT_SUBSTRATE_MCP_URL
+from .self_heal import HealRecordStore
+from .self_heal.record_store import HEAL_RECORD_STATE_PATH
 
 if TYPE_CHECKING:
     from .state_backends.mcp import MCPStateBackend
@@ -707,6 +709,7 @@ def initialize_runtime_services(app: Any) -> None:
 
     app._mcp_state = _init_mcp_state(app)
     app.approval_manager = ApprovalManager(mcp_state=app._mcp_state)
+    app.heal_record_store = HealRecordStore(HEAL_RECORD_STATE_PATH)
     app.resilience_manager = ResiliencePatterns(app)
     app.error_recovery_manager = ErrorRecoveryManager(app)
     app._resilience_monitoring_task = None

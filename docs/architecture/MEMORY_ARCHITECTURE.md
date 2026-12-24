@@ -76,7 +76,7 @@ ______________________________________________________________________
 
 ## 1. Storage Inventory
 
-Mahavishnu persists state across **fifteen logical stores** distributed across
+Mahavishnu persists state across **sixteen logical stores** distributed across
 local XDG-compliant directories, the Oneiric shared-persistence substrate, the
 SQLite/PostgreSQL OTel ingester backend, and the in-process pool/worker
 runtimes. The single anchor point for cross-store joins is
@@ -98,8 +98,9 @@ on it.
 | **Async dispatch dead-letter** | `~/.mahavishnu/async-dead-letter/{safewid}.json` (per the `~/.mahavishnu/` legacy layout, separate from the XDG state dir) | JSON `{workflow_id, prompt, caller_kind, error, failed_at}` | Dead-letter for `dispatch_to_pool` async path when the Mahavishnu KV put for terminal state fails |
 | **Workflow state** | `${STATE_DIR}/workflow_state/workflows.json` plus sidecar `workflows.json.lock`; legacy `data/workflow_state/workflows.json` is copied on first load | JSON `workflow_id -> record` | `StateManager` (`core/task_router.py`): locked read-modify-write merge shared by the MCP server and CLI heal, with reload when another process changed the file |
 | **Dead-letter queue state** | `${STATE_DIR}/dlq/tasks.json` plus sidecar `tasks.json.lock`, wired by `create_dlq_integration` | JSON `{"tasks": [FailedTask, ...]}` | `DeadLetterQueue` (`core/dead_letter_queue.py`): durable in-flight claims and locked merge shared by the sweeper, MCP tool and CLI heal |
+| **Heal records** | `${STATE_DIR}/self_heal/heal_records.json` plus sidecar `heal_records.json.lock`, wired in `bootstrap.initialize_runtime_services` | JSON `{"schema_version": 1, "records": {record_id: HealRecord}}` | `HealRecordStore` (`core/self_heal/record_store.py`): durable heal trace (task, action, outcome, UTC timestamp, scrubbed error) with locked merge and corrupt-file quarantine; the `self_heal_audit_log` SQL table remains `sql_blocked` |
 | **Bodai subscriber state** | `~/.mahavishnu/bodai-event-queue.json` + `~/.mahavishnu/bodai-subscriber-state.json` | JSON arrays of envelopes + offsets | Local event-queue for offline-tolerant Bodai EventBridge publishing (`mahavishnu/core/events/bodai_subscriber.py`) |
-| **Backup catalog** | `mahavishnu/core/backup_recovery.py` (`BackupManager`); CLI under `mahavishnu/cli/backup_cli.py` | Snapshot of `workflow-results/*`, workflow-state (`workflows/workflows.json` from `${STATE_DIR}/workflow_state/workflows.json`), DLQ state (`dlq/tasks.json` from `${STATE_DIR}/dlq/tasks.json`), OTel DB, settings | Cron-driven; retention enforced via `BACKUP_POLICY.md` |
+| **Backup catalog** | `mahavishnu/core/backup_recovery.py` (`BackupManager`); CLI under `mahavishnu/cli/backup_cli.py` | Snapshot of `workflow-results/*`, workflow-state (`workflows/workflows.json` from `${STATE_DIR}/workflow_state/workflows.json`), DLQ state (`dlq/tasks.json` from `${STATE_DIR}/dlq/tasks.json`), heal records (`heal_records/heal_records.json` from `${STATE_DIR}/self_heal/heal_records.json`), OTel DB, settings | Cron-driven; retention enforced via `BACKUP_POLICY.md` |
 | **Worker spawn templates** | In-process `WorkerRegistry` (`mahavishnu/workers/registry.py`); settings layered via `oneiric://workers` | Python `WorkerTemplate` objects (`command_template`, `env`, `runtime_kind`) | Used by `WorkerManager.spawn` and the durable fast-path allowlist (`_DURABLE_WORKER_TYPES`) |
 
 ### Schema map

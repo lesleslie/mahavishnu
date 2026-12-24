@@ -203,6 +203,76 @@ async def test_backup_warns_when_dlq_state_is_absent(tmp_path, monkeypatch, capl
     assert "excludes DLQ tasks" in caplog.text
 
 
+@pytest.mark.req(["REQ-HEAL-004"])
+@pytest.mark.asyncio
+async def test_backup_includes_heal_records_and_restores_them(tmp_path, monkeypatch):
+    """Heal records travel in the archive and are restored atomically."""
+    from mahavishnu.core import dlq_integration
+    from mahavishnu.core.self_heal import HealRecord, record_store
+
+    monkeypatch.setattr(
+        dlq_integration, "DLQ_STATE_PATH", tmp_path / "state" / "dlq" / "tasks.json"
+    )
+    heal_path = tmp_path / "state" / "self_heal" / "heal_records.json"
+    monkeypatch.setattr(record_store, "HEAL_RECORD_STATE_PATH", heal_path)
+    store = record_store.HealRecordStore(heal_path)
+    record = HealRecord(
+        record_id="rec_backup",
+        task_id="wf_backup",
+        task_kind="workflow",
+        action="heal_workflow",
+        outcome="healed",
+        timestamp=datetime(2026, 12, 24, 12, 0, tzinfo=UTC),
+        attempts=1,
+        adapter="prefect",
+    )
+    assert store.append(record) is True
+
+    app = Mock(spec=MahavishnuApp)
+    app.config = Mock()
+    app.config.backup_directory = str(tmp_path / "backups")
+    app.config.backup_schedule = {"daily": 7, "weekly": 4, "monthly": 12}
+    app.workflow_state_manager = Mock()
+    app.workflow_state_manager.list_workflows = AsyncMock(return_value=[])
+
+    manager = BackupManager(app)
+    backup_info = await manager.create_backup("full")
+
+    with tarfile.open(backup_info.location, "r:gz") as tar:
+        assert "heal_records/heal_records.json" in tar.getnames()
+
+    heal_path.unlink()
+    assert await manager.restore_backup(backup_info.backup_id) is True
+    reader = record_store.HealRecordStore(heal_path)
+    restored = reader.list_records()
+    assert restored == [record]
+
+
+@pytest.mark.req(["REQ-HEAL-004"])
+@pytest.mark.asyncio
+async def test_backup_warns_when_heal_records_absent(tmp_path, monkeypatch, caplog):
+    from mahavishnu.core import dlq_integration
+    from mahavishnu.core.self_heal import record_store
+
+    monkeypatch.setattr(
+        dlq_integration, "DLQ_STATE_PATH", tmp_path / "state" / "dlq" / "tasks.json"
+    )
+    monkeypatch.setattr(
+        record_store, "HEAL_RECORD_STATE_PATH", tmp_path / "missing_heal.json"
+    )
+    app = Mock(spec=MahavishnuApp)
+    app.config = Mock()
+    app.config.backup_directory = str(tmp_path / "backups")
+    app.config.backup_schedule = {"daily": 7, "weekly": 4, "monthly": 12}
+    app.workflow_state_manager = Mock()
+    app.workflow_state_manager.list_workflows = AsyncMock(return_value=[])
+
+    with caplog.at_level("WARNING", logger="mahavishnu.core.backup_recovery"):
+        await BackupManager(app).create_backup("full")
+
+    assert "excludes heal records" in caplog.text
+
+
 @pytest.mark.asyncio
 async def test_a_restore_checks_the_archive_against_its_checksum():
     """A tampered archive is refused before anything is restored."""

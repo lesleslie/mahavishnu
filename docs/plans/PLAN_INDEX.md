@@ -143,6 +143,7 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 | Path | Date | Status | Role | Kind | Authorization | Topic | Title |
 |---|---|---|---|---|---|---|---|
 | [`docs/decisions/2026-12-24-heal-loop-self-heal-wiring.md`](../../docs/decisions/2026-12-24-heal-loop-self-heal-wiring.md) | 2026-12-24 | `active` | `canonical` | `decision` |  | `heal-loop-self-heal-wiring` | The three-layer self-heal protocol is wired into the heal loop, with a single-attempt inner resilience call |
+| [`docs/decisions/2026-12-24-heal-record-durable-store.md`](../../docs/decisions/2026-12-24-heal-record-durable-store.md) | 2026-12-24 | `active` | `canonical` | `decision` |  | `heal-record-durable-store` | Heal records live in a locked JSON store under STATE_DIR, not the blocked self_heal_audit_log table |
 | [`docs/decisions/2026-12-23-durable-dlq-workflow-state.md`](../../docs/decisions/2026-12-23-durable-dlq-workflow-state.md) | 2026-12-23 | `active` | `canonical` | `decision` |  | `durable-heal-state` | Durable DLQ and workflow-state stores use locked merges, leased claims, and an ordered heal commit |
 | [`docs/decisions/2026-12-21-hook-bridge-feed-cross-process-state.md`](../../docs/decisions/2026-12-21-hook-bridge-feed-cross-process-state.md) | 2026-12-21 | `active` | `canonical` | `decision` |  | `hook-bridge-feed` | Hook-bridge feed totals persist cross-process with delta writes |
 | [`docs/decisions/2026-12-19-pydantic-ai-pax-only-focus.md`](../../docs/decisions/2026-12-19-pydantic-ai-pax-only-focus.md) | 2026-12-19 | `active` | `canonical` | `decision` |  | `pax-only-focus` | Mahavishnu supports and integrates only Pydantic AI and Pax going forward |
@@ -498,13 +499,14 @@ Reports on past work (e.g., plan-audit documents). The audit itself is not a wor
 | [`docs/audit-inventory/2026-11-28-doc-contradiction-audit.md`](../../docs/audit-inventory/2026-11-28-doc-contradiction-audit.md) | 2026-11-28 | Documentation contradiction and drift audit — 2026-11-28 |
 | [`docs/plans/2026-11-27-pydantic-ai-fleet-adoption.md`](2026-11-27-pydantic-ai-fleet-adoption.md) | 2026-11-27 | Pydantic AI adoption across the fleet |
 
-### `decision` (99 entries)
+### `decision` (100 entries)
 
 Durable decision records — covers both ADRs in `docs/adr/` and repo-local policies in `docs/decisions/`.
 
 | Path | Date | Title |
 |---|---|---|
 | [`docs/decisions/2026-12-24-heal-loop-self-heal-wiring.md`](../../docs/decisions/2026-12-24-heal-loop-self-heal-wiring.md) | 2026-12-24 | The three-layer self-heal protocol is wired into the heal loop, with a single-attempt inner resilience call |
+| [`docs/decisions/2026-12-24-heal-record-durable-store.md`](../../docs/decisions/2026-12-24-heal-record-durable-store.md) | 2026-12-24 | Heal records live in a locked JSON store under STATE_DIR, not the blocked self_heal_audit_log table |
 | [`docs/decisions/2026-12-23-durable-dlq-workflow-state.md`](../../docs/decisions/2026-12-23-durable-dlq-workflow-state.md) | 2026-12-23 | Durable DLQ and workflow-state stores use locked merges, leased claims, and an ordered heal commit |
 | [`docs/decisions/2026-12-21-hook-bridge-feed-cross-process-state.md`](../../docs/decisions/2026-12-21-hook-bridge-feed-cross-process-state.md) | 2026-12-21 | Hook-bridge feed totals persist cross-process with delta writes |
 | [`docs/decisions/2026-12-19-pydantic-ai-pax-only-focus.md`](../../docs/decisions/2026-12-19-pydantic-ai-pax-only-focus.md) | 2026-12-19 | Mahavishnu supports and integrates only Pydantic AI and Pax going forward |
@@ -616,10 +618,10 @@ Counts of entries per (lifecycle, role) cell across all 10 stores. Useful as a s
 
 | Role \\ Lifecycle | draft | active | partial | shipped | complete | Total |
 |---|---|---|---|---|---|---|
-| `canonical` | 5 | 92 | 4 | 2 | 27 | **130** |
+| `canonical` | 5 | 93 | 4 | 2 | 27 | **131** |
 | `implementation` | 2 | 20 | 2 | 3 | 15 | **42** |
 | `umbrella` | · | · | · | · | · | **0** |
 | `historical` | · | · | · | · | 34 | **34** |
 | `superseded` | · | · | 1 | · | 33 | **34** |
 
-| **Total** | **7** | **112** | **7** | **5** | **109** | **240** |
+| **Total** | **7** | **113** | **7** | **5** | **109** | **241** |

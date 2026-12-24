@@ -14,6 +14,8 @@ requirements:
     title: "The heal CLI reports the tasks it found and the tasks it healed"
   - id: REQ-HEAL-003
     title: "The three-layer self-heal protocol is wired into the heal loop"
+  - id: REQ-HEAL-004
+    title: "The heal loop records what it healed, in a durable store."
 title: "Heal loop consolidation — one healing implementation, three entry points"
 ---
 
@@ -39,7 +41,7 @@ removed. The heal loop records what it healed.
   judgement.
 - The git-level heal layer the June 2026 plan promised. It has no
   consumer and no live symptom; see §4.4.
-- The `self_heal_audit_log` table. Phase 4 makes the record durable; if
+- The `self_heal_audit_log` table. Phase 3 makes the record durable; if
   the table stays blocked, the record moves to the store that exists.
 
 ## 4. Current Findings
@@ -158,12 +160,12 @@ repo's reach; Phase 4 is a cross-repo decision only.
 - **REQ-HEAL-004** — The heal loop records what it healed, in a durable
   store.
 
-> `REQ-HEAL-004` covers Phase 3 and is deliberately not in the frontmatter
-> `requirements:` list yet: the traceability audit treats an unreferenced
-> declaration in a partially referenced active plan as an orphan. Move it
-> into the frontmatter list when its phase starts and its code site is
-> stamped. `REQ-HEAL-003` moved into the frontmatter list when Phase 2
-> landed (2026-12-24) and is stamped at `mahavishnu/core/resilience.py`.
+> `REQ-HEAL-003` moved into the frontmatter list when Phase 2 landed
+> (2026-12-24) and is stamped at `mahavishnu/core/resilience.py`.
+> `REQ-HEAL-004` moved into the frontmatter list when Phase 3 landed
+> (2026-12-24) and is stamped at
+> `mahavishnu/core/self_heal/record_store.py` and
+> `mahavishnu/core/resilience.py`.
 
 ## 5. Implementation Phases
 
@@ -315,7 +317,7 @@ different process afterwards.
   heals still happen — visible in the store's own counters.
 - **Observability added**: the heal record count and last-heal timestamp,
   exposed on the heal surface.
-- **Fulfils**: n/a — the phase would deliver the durable-heal-record requirement, which §4.5 deliberately keeps out of the frontmatter `requirements:` list until the phase lands; no declared requirement is delivered yet.
+- **Fulfils**: `REQ-HEAL-004`
 
 ### Phase 4: Settle the cross-repo duplicate
 
@@ -349,7 +351,7 @@ defers to it or holds a documented distinct contract.
   change — visible in that repo's suite.
 - **Observability added**: none new. The contract is an interface, not a
   signal.
-- **Fulfils**: n/a — the phase settles the cross-repo duplicate with crackerjack; the plan's two declared requirements are delivered by Phase 1 and no declared requirement covers this reconciliation.
+- **Fulfils**: n/a — the phase settles the cross-repo duplicate with crackerjack; the declared requirements are delivered by Phases 1–3 and no declared requirement covers this reconciliation.
 
 ## 6. Required Code Changes
 
@@ -365,8 +367,18 @@ defers to it or holds a documented distinct contract.
   `create_dlq_integration`
 - [x] `mahavishnu/mcp/server_core.py` — MCP tool returns the count dict
 - [x] `mahavishnu/core/self_heal/` — wired into the heal loop (Phase 2)
+- [x] `mahavishnu/core/self_heal/record_store.py` — durable locked JSON heal
+  record store (Phase 3)
+- [x] `mahavishnu/core/resilience.py` — writes heal records on committed,
+  failed and exhausted heals and reports `heal_records`
+- [x] `mahavishnu/core/bootstrap.py` — constructs the shared store under
+  `STATE_DIR`
+- [x] `mahavishnu/core/backup_recovery.py` — backs up and restores heal
+  records
 - [x] `tests/unit/test_self_heal.py` — kept; the heal-loop wiring is
   covered by `tests/unit/test_resilience_patterns.py`
+- [x] `tests/unit/test_heal_record_store.py` — store, corruption,
+  concurrency, redaction and failure coverage
 - [ ] `crackerjack/core/self_heal/` — Phase 4's outcome (sibling repo;
   outside this branch's reach)
 
@@ -380,6 +392,8 @@ defers to it or holds a documented distinct contract.
 | `pytest tests/unit/test_main_cli.py -k TestWorkflowHeal -q --no-cov` | pass | pytest output |
 | `pytest tests/unit/test_resilience_patterns.py -k monitor_heals_dlq -q --no-cov` | pass | pytest output |
 | `pytest tests/unit/test_resilience_patterns.py -k HealLoopSelfHealProtocol -q --no-cov` | pass | pytest output |
+| `pytest tests/unit/test_heal_record_store.py -q --no-cov` | pass | pytest output |
+| `pytest tests/unit/test_resilience_patterns.py -k HealLoopDurableRecords -q --no-cov` | pass | pytest output |
 | `rg -l 'core\.self_heal' --type py mahavishnu/` | the package itself, its test, and the production caller (`mahavishnu/core/resilience.py`) | stdout |
 | `python scripts/audit_orphans.py --baseline docs/audit-inventory/orphan-baseline.json` | exit 0 | stdout |
 
@@ -668,3 +682,40 @@ land even if the code does not.
   `TestHealLoopSelfHealProtocol` tests in
   `tests/unit/test_resilience_patterns.py`. Plan remains `active`; Phases
   3–4 are still open.
+
+### 2026-12-24 — Phase 3 durable heal records
+
+- Wrote `docs/decisions/2026-12-24-heal-record-durable-store.md` before
+  code: `self_heal_audit_log` stays `sql_blocked` with no SQL migration;
+  durable heal records live in a locked JSON store at
+  `${STATE_DIR}/self_heal/heal_records.json`.
+- Added `mahavishnu/core/self_heal/record_store.py`: frozen `HealRecord`
+  model (`extra="forbid"`), `schema_version: 1` wrapper, `HealRecordStore`
+  backed by `locked_state_store.mutate_records_locked` and
+  `atomic_write_text`, in-memory when constructed without a path, with
+  corrupt-file quarantine, invalid-record skipping, deterministic record
+  ids, write-failure counters and redaction via the shared
+  `l3_rule_store.scrub_message` helper (raw task payloads are never stored).
+- `ErrorRecoveryManager` resolves the store from its constructor,
+  `app.heal_record_store`, or an in-memory fallback; `bootstrap` builds
+  `app.heal_record_store` before `ResiliencePatterns` and
+  `ErrorRecoveryManager` so both share it. Committed workflow heals,
+  committed DLQ heals, failures, state-write failures and exhaustion write
+  records; non-committed attempts (state-write failure, restore, timeout)
+  never write a healed record. Record-write failures are logged and
+  surfaced in `result["errors"]` without failing the heal. The pass result
+  adds `result["heal_records"]` (`count`, `last_healed_at`,
+  `write_failures`) and `log_heal_summary` logs them; the exact-pinned
+  `result["self_heal"]` dict and MCP surface are unchanged.
+- Backups include `heal_records/heal_records.json` and restore replaces it
+  atomically under the same lock; the architecture storage table, DLQ
+  runbook and decision index were updated.
+- Ensemble review follow-up: heal-record writes and the pass summary read
+  are offloaded with `asyncio.to_thread` so lock waits cannot block the MCP
+  event loop; `_heal_records_summary` reads the store once; re-recording a
+  deterministic id refreshes its timestamp instead of early-returning; the
+  store bounds growth to `DEFAULT_MAX_HEAL_RECORDS` (10,000) oldest-first;
+  and bootstrap uses `HEAL_RECORD_STATE_PATH` as the single path source.
+- Stamped `REQ-HEAL-004` in the plan frontmatter, at the store and at
+  `mahavishnu/core/resilience.py`, and on the new tests. Phase 3 is done;
+  Phase 4 stays open and the plan remains `active`.

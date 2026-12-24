@@ -6,10 +6,13 @@ records it for future reference. Future heals can consult the rule store
 to skip operations known to fail (e.g. a documented ``git push`` rebase
 conflict on a protected branch).
 
-Substrate status: ``sql_blocked``. v0 is an in-memory store. When the
-``self_heal_audit_log`` MCP table is unblocked, swap ``RuleStore``
-for a MCP-backed implementation that satisfies the same interface
-(``records``, ``record_rule``, ``apply_rule``).
+Substrate status: ``sql_blocked``. L3 rules remain an in-memory store:
+the ``self_heal_audit_log`` MCP table still does not exist. Durable heal
+records are stored separately by ``mahavishnu.core.self_heal.record_store``
+(a locked JSON file under ``STATE_DIR``), not by ``RuleStore``; when the
+``self_heal_audit_log`` table is unblocked, ``RuleStore`` can move to an
+MCP-backed implementation that satisfies the same interface (``records``,
+``record_rule``, ``apply_rule``).
 
 Rule ID contract: ``extract_rule`` returns deterministic IDs derived
 from ``(operation, error_type, scrubbed_message)`` so duplicate failures
@@ -239,6 +242,16 @@ def _cap_message(message: str) -> str:
     if len(message) <= _MAX_MESSAGE_LENGTH:
         return message
     return message[: _MAX_MESSAGE_LENGTH - 3] + "..."
+
+
+def scrub_message(message: str) -> str:
+    """Scrub credential-shaped values and cap a message for safe persistence.
+
+    Public wrapper shared by L3 rules and the durable heal-record store so
+    both paths redact the same credential shapes instead of duplicating the
+    pattern list.
+    """
+    return _cap_message(_scrub_message(message))
 
 
 def _compute_rule_id(operation: str, error_type: str, message: str) -> str:

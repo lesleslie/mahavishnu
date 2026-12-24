@@ -88,7 +88,8 @@ and its tests and leave the heal loop's only retry policy inside
   `execute_with_resilience` call no longer retries on its own. Callers
   that do not pass `max_attempts` keep the existing behavior.
 - Rules are in-memory for v0 (the `self_heal_audit_log` table remains
-  blocked); Phase 3 makes the heal record durable.
+  blocked); durable heal records are a separate locked JSON store, per
+  `2026-12-24-heal-record-durable-store.md`.
 - Rollback signal: the heal attempt count rises for a workflow that
   previously took one attempt, visible in the pass result's
   `self_heal.attempts` and the manager's `heal_attempts` counter.

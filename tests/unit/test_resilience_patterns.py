@@ -28,6 +28,7 @@ from mahavishnu.core.resilience import (
     circuit_breaker,
     retry_async,
 )
+from mahavishnu.core.self_heal import HealRecordStore
 
 # ---------------------------------------------------------------------------
 # RetryPolicy
@@ -2865,3 +2866,363 @@ class TestHealLoopSelfHealProtocol:
         update_kwargs = app.workflow_state_manager.update.await_args.kwargs
         assert update_kwargs["status"] == "completed"
         assert update_kwargs["healed_from_failure"] is True
+
+
+class TestHealLoopDurableRecords:
+    """The heal loop writes durable heal records (REQ-HEAL-004)."""
+
+    @staticmethod
+    def _patch_l1_sleeper(sleeps: list[float]):
+        from mahavishnu.core.self_heal import l1_retry as real_l1_retry
+
+        async def fake_sleep(seconds: float) -> None:
+            sleeps.append(seconds)
+
+        return patch(
+            "mahavishnu.core.resilience.l1_retry",
+            new=partial(real_l1_retry, sleeper=fake_sleep),
+        )
+
+    @staticmethod
+    def _workflow_app(
+        execute_workflow: AsyncMock,
+        *,
+        task: dict | None = None,
+        update_return: bool = True,
+    ):
+        app = _mock_app()
+        app.workflow_state_manager = AsyncMock()
+        app.workflow_state_manager.list_workflows = AsyncMock(
+            return_value=[
+                {
+                    "id": "wf_durable",
+                    "task": task or {"adapter": "prefect", "id": "t1"},
+                    "repos": ["/repo1"],
+                    "errors": [],
+                }
+            ]
+        )
+        app.workflow_state_manager.update = AsyncMock(return_value=update_return)
+        app.workflow_state_manager.add_error = AsyncMock()
+        app.execute_workflow = execute_workflow
+        return app
+
+    @pytest.mark.asyncio
+    @pytest.mark.req(["REQ-HEAL-004"])
+    async def test_healed_workflow_record_visible_to_fresh_store(self, tmp_path):
+        path = tmp_path / "state" / "self_heal" / "heal_records.json"
+        store = HealRecordStore(path)
+        app = self._workflow_app(AsyncMock(return_value={"status": "ok"}))
+
+        result = await ErrorRecoveryManager(
+            app, heal_record_store=store
+        ).monitor_and_heal_workflows()
+
+        assert result["healed"] == 1
+        fresh = HealRecordStore(path)
+        records = fresh.list_records()
+        assert len(records) == 1
+        record = records[0]
+        assert record.task_id == "wf_durable"
+        assert record.task_kind == "workflow"
+        assert record.action == "heal_workflow"
+        assert record.outcome == "healed"
+        assert record.attempts == 1
+        assert record.adapter == "prefect"
+        assert record.timestamp.tzinfo == UTC
+        assert fresh.last_healed_at() == record.timestamp
+        assert result["heal_records"] == {
+            "count": 1,
+            "last_healed_at": record.timestamp.isoformat(),
+            "write_failures": 0,
+        }
+        other = ErrorRecoveryManager(
+            _mock_app(), heal_record_store=HealRecordStore(path)
+        )
+        assert other.heal_record_store.count() == 1
+
+    @pytest.mark.asyncio
+    @pytest.mark.req(["REQ-HEAL-004"])
+    async def test_dlq_heal_record_written_after_persist(self, tmp_path):
+        from mahavishnu.core.dead_letter_queue import DeadLetterQueue
+        from mahavishnu.core.dead_letter_queue import (
+            RetryPolicy as DLQRetryPolicy,
+        )
+
+        app = _mock_app()
+        app.workflow_state_manager = AsyncMock()
+        app.workflow_state_manager.list_workflows = AsyncMock(return_value=[])
+        app.workflow_state_manager.get = AsyncMock(return_value=None)
+        app.workflow_state_manager.update = AsyncMock(return_value=True)
+        app.workflow_state_manager.add_error = AsyncMock()
+        app.execute_workflow = AsyncMock(return_value={"status": "ok"})
+        dlq = DeadLetterQueue(state_path=tmp_path / "tasks.json")
+        await dlq.enqueue(
+            task_id="dlq_record",
+            task={"adapter": "prefect", "type": "test"},
+            repos=["/repo1"],
+            error="boom",
+            retry_policy=DLQRetryPolicy.IMMEDIATE,
+            adapter="prefect",
+        )
+        app.dlq = dlq
+        store = HealRecordStore(tmp_path / "self_heal" / "heal_records.json")
+
+        result = await ErrorRecoveryManager(
+            app, heal_record_store=store
+        ).monitor_and_heal_workflows()
+
+        assert result["dlq_tasks"]["healed"] == 1
+        records = store.list_records()
+        assert len(records) == 1
+        record = records[0]
+        assert record.task_id == "dlq_record"
+        assert record.task_kind == "dlq_task"
+        assert record.action == "heal_dead_letter"
+        assert record.outcome == "healed"
+        assert record.dlq_task_id == "dlq_record"
+        assert record.adapter == "prefect"
+        assert record.attempts == 1
+
+    @pytest.mark.asyncio
+    @pytest.mark.req(["REQ-HEAL-004"])
+    async def test_dlq_failed_record_redacts_credentials_and_drops_payload(
+        self, tmp_path
+    ):
+        from mahavishnu.core.dead_letter_queue import DeadLetterQueue
+        from mahavishnu.core.dead_letter_queue import (
+            RetryPolicy as DLQRetryPolicy,
+        )
+
+        secret = "ghp_abcdef0123456789abcdef0123456789ab"
+        app = _mock_app()
+        app.workflow_state_manager = AsyncMock()
+        app.workflow_state_manager.list_workflows = AsyncMock(return_value=[])
+        app.workflow_state_manager.get = AsyncMock(return_value=None)
+        app.workflow_state_manager.update = AsyncMock(return_value=True)
+        app.workflow_state_manager.add_error = AsyncMock()
+        app.execute_workflow = AsyncMock(
+            side_effect=RuntimeError(f"dlq adapter failed token=dlqsecret {secret}")
+        )
+        dlq = DeadLetterQueue(state_path=tmp_path / "tasks.json")
+        await dlq.enqueue(
+            task_id="dlq_fail_secret",
+            task={
+                "adapter": "prefect",
+                "type": "test",
+                "token": secret,
+                "Authorization": f"Bearer {secret}",
+                "password": "payloadsecret",
+            },
+            repos=["/repo1"],
+            error="boom",
+            retry_policy=DLQRetryPolicy.IMMEDIATE,
+            adapter="prefect",
+        )
+        app.dlq = dlq
+        path = tmp_path / "self_heal" / "heal_records.json"
+        store = HealRecordStore(path)
+
+        result = await ErrorRecoveryManager(
+            app, heal_record_store=store
+        ).monitor_and_heal_workflows()
+
+        assert result["healed"] == 0
+        records = store.list_records()
+        assert len(records) == 1
+        record = records[0]
+        assert record.task_kind == "dlq_task"
+        assert record.action == "heal_dead_letter"
+        assert record.outcome == "failed"
+        assert record.error is not None
+        assert "dlqsecret" not in record.error
+        assert secret not in record.error
+        assert "[REDACTED]" in record.error
+        disk = path.read_text(encoding="utf-8")
+        assert secret not in disk
+        assert "dlqsecret" not in disk
+        assert "payloadsecret" not in disk
+        assert "Authorization" not in disk
+
+    @pytest.mark.asyncio
+    @pytest.mark.req(["REQ-HEAL-004"])
+    async def test_workflow_exhausted_record_redacts_error(self, tmp_path):
+        secret = "ghp_1234567890abcdef1234567890abcdef1234"
+        app = self._workflow_app(
+            AsyncMock(
+                side_effect=RuntimeError(
+                    f"timeout adapter boom token=supersecret {secret}"
+                )
+            ),
+            task={
+                "adapter": "prefect",
+                "id": "t1",
+                "token": secret,
+                "password": "payloadsecret",
+            },
+        )
+        path = tmp_path / "self_heal" / "heal_records.json"
+        store = HealRecordStore(path)
+        mgr = ErrorRecoveryManager(app, heal_record_store=store)
+
+        with self._patch_l1_sleeper([]):
+            result = await mgr.monitor_and_heal_workflows()
+
+        assert result["healed"] == 0
+        records = store.list_records()
+        assert len(records) == 1
+        record = records[0]
+        assert record.task_kind == "workflow"
+        assert record.action == "heal_workflow"
+        assert record.outcome == "exhausted"
+        assert record.attempts == HEAL_L1_MAX_ATTEMPTS
+        assert record.error is not None
+        assert "supersecret" not in record.error
+        assert secret not in record.error
+        assert "[REDACTED]" in record.error
+        disk = path.read_text(encoding="utf-8")
+        assert secret not in disk
+        assert "supersecret" not in disk
+        assert "payloadsecret" not in disk
+
+    @pytest.mark.asyncio
+    @pytest.mark.req(["REQ-HEAL-004"])
+    async def test_state_write_failure_records_failed_not_healed(self, tmp_path):
+        store = HealRecordStore(tmp_path / "self_heal" / "heal_records.json")
+        app = self._workflow_app(
+            AsyncMock(return_value={"status": "ok"}), update_return=False
+        )
+        mgr = ErrorRecoveryManager(app, heal_record_store=store)
+
+        result = await mgr.monitor_and_heal_workflows()
+
+        assert result["healed"] == 0
+        records = store.list_records()
+        assert len(records) == 1
+        assert records[0].outcome == "failed"
+        assert records[0].error == "failed to persist healed workflow state"
+        assert all(record.outcome != "healed" for record in records)
+        assert result["heal_records"]["count"] == 1
+        assert result["heal_records"]["last_healed_at"] is None
+        app.workflow_state_manager.add_error.assert_awaited_once()
+
+    @pytest.mark.asyncio
+    @pytest.mark.req(["REQ-HEAL-004"])
+    async def test_dlq_exhausted_records_exhausted_outcome(self, tmp_path):
+        from mahavishnu.core.dead_letter_queue import DeadLetterQueue
+        from mahavishnu.core.dead_letter_queue import (
+            RetryPolicy as DLQRetryPolicy,
+        )
+
+        app = _mock_app()
+        app.workflow_state_manager = AsyncMock()
+        app.workflow_state_manager.list_workflows = AsyncMock(return_value=[])
+        app.workflow_state_manager.get = AsyncMock(return_value=None)
+        app.workflow_state_manager.update = AsyncMock(return_value=True)
+        app.workflow_state_manager.add_error = AsyncMock()
+        app.execute_workflow = AsyncMock(return_value={"status": "ok"})
+        dlq = DeadLetterQueue(state_path=tmp_path / "tasks.json")
+        await dlq.enqueue(
+            task_id="dlq_exhaust_record",
+            task={"adapter": "prefect", "type": "test"},
+            repos=["/repo1"],
+            error="boom",
+            retry_policy=DLQRetryPolicy.IMMEDIATE,
+            max_retries=0,
+            adapter="prefect",
+        )
+        app.dlq = dlq
+        store = HealRecordStore(tmp_path / "self_heal" / "heal_records.json")
+
+        result = await ErrorRecoveryManager(
+            app, heal_record_store=store
+        ).monitor_and_heal_workflows()
+
+        assert result["dlq_tasks"]["healed"] == 0
+        assert result["dlq_tasks"]["skipped"] == {"exhausted": 1}
+        records = store.list_records()
+        assert len(records) == 1
+        record = records[0]
+        assert record.task_kind == "dlq_task"
+        assert record.action == "heal_dead_letter"
+        assert record.outcome == "exhausted"
+        assert record.task_id == "dlq_exhaust_record"
+        assert record.error == "Maximum retries exhausted"
+
+    @pytest.mark.asyncio
+    @pytest.mark.req(["REQ-HEAL-004"])
+    async def test_idempotent_second_pass_does_not_duplicate_record(self, tmp_path):
+        app = self._workflow_app(AsyncMock(return_value={"status": "ok"}))
+        store = HealRecordStore(tmp_path / "self_heal" / "heal_records.json")
+        mgr = ErrorRecoveryManager(app, heal_record_store=store)
+
+        first = await mgr.monitor_and_heal_workflows()
+        second = await mgr.monitor_and_heal_workflows()
+
+        assert first["healed"] == 1
+        assert second["healed"] == 1
+        assert store.count() == 1
+        assert first["heal_records"]["count"] == 1
+        assert second["heal_records"]["count"] == 1
+
+    @pytest.mark.asyncio
+    @pytest.mark.req(["REQ-HEAL-004"])
+    async def test_record_write_failure_does_not_abort_heal(self, tmp_path):
+        broken_path = tmp_path / "heal_records.json"
+        broken_path.mkdir()
+        store = HealRecordStore(broken_path)
+        app = self._workflow_app(AsyncMock(return_value={"status": "ok"}))
+
+        result = await ErrorRecoveryManager(
+            app, heal_record_store=store
+        ).monitor_and_heal_workflows()
+
+        assert result["healed"] == 1
+        assert store.write_failures == 1
+        assert result["heal_records"]["write_failures"] == 1
+        assert result["heal_records"]["count"] == 0
+        assert any(error.get("source") == "heal_records" for error in result["errors"])
+        app.workflow_state_manager.update.assert_awaited_once()
+        app.execute_workflow.assert_awaited_once()
+
+    @pytest.mark.req(["REQ-HEAL-004"])
+    def test_manager_defaults_in_memory_and_shares_app_store(self):
+        app = _mock_app()
+        default_mgr = ErrorRecoveryManager(app)
+        assert default_mgr.heal_record_store.path is None
+
+        shared = HealRecordStore()
+        app.heal_record_store = shared
+        assert ErrorRecoveryManager(app).heal_record_store is shared
+        patterns = ResiliencePatterns(app)
+        assert patterns.recovery_manager.heal_record_store is shared
+
+    @pytest.mark.req(["REQ-HEAL-004"])
+    def test_log_heal_summary_logs_heal_record_fields(self, caplog):
+        import logging
+
+        from mahavishnu.core.resilience import log_heal_summary
+
+        summary = {
+            "found": 1,
+            "healed": 1,
+            "truncated": False,
+            "remaining": 0,
+            "errors": [],
+            "dlq_tasks": {"pending": 0, "skipped": {}},
+            "heal_records": {
+                "count": 4,
+                "last_healed_at": "2026-12-24T12:00:00+00:00",
+                "write_failures": 2,
+            },
+        }
+        with caplog.at_level("INFO", logger="mahavishnu.core.resilience"):
+            log_heal_summary(
+                logging.getLogger("mahavishnu.core.resilience"),
+                "Heal sweeper pass",
+                summary,
+            )
+
+        assert "heal_records=4" in caplog.text
+        assert "last_healed_at=2026-12-24T12:00:00+00:00" in caplog.text
+        assert "heal_record_write_failures=2" in caplog.text

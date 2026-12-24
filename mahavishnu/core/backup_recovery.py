@@ -136,6 +136,14 @@ class BackupManager:
                 except OSError as e:  # the helper copies the state file
                     self.logger.warning(f"Failed to back up DLQ state: {e}")
 
+                # Backup durable heal records
+                heal_records_backup = temp_path / "heal_records"
+                heal_records_backup.mkdir()
+                try:
+                    await self._backup_heal_records(heal_records_backup)
+                except OSError as e:  # the helper copies the state file
+                    self.logger.warning(f"Failed to back up heal records: {e}")
+
                 # Backup any other important data
                 metadata: dict[str, Any] = {
                     "backup_id": backup_id,
@@ -242,6 +250,23 @@ class BackupManager:
             )
             return
         await asyncio.to_thread(shutil.copy2, source, backup_dir / "tasks.json")
+
+    async def _backup_heal_records(self, backup_dir: Path) -> None:
+        """Copy the durable heal-record store into the backup.
+
+        Heal records live in ``${STATE_DIR}/self_heal/heal_records.json``; a
+        missing file is warned about rather than silently left out.
+        """
+        from .self_heal import record_store
+
+        source = record_store.HEAL_RECORD_STATE_PATH
+        if not await asyncio.to_thread(source.is_file):
+            self.logger.warning(
+                "Heal record state %s not found; backup excludes heal records",
+                source,
+            )
+            return
+        await asyncio.to_thread(shutil.copy2, source, backup_dir / "heal_records.json")
 
     async def _calculate_checksum(self, file_path: Path) -> str:
         """Calculate SHA256 checksum of a file."""
@@ -449,6 +474,16 @@ class BackupManager:
                         backup_id,
                     )
 
+                # Restore durable heal records
+                heal_records_dir = temp_path / "heal_records"
+                if heal_records_dir.exists():
+                    await self._restore_heal_records(heal_records_dir)
+                else:
+                    self.logger.warning(
+                        "Backup %s has no heal records; heal history is not restored",
+                        backup_id,
+                    )
+
                 self.logger.info(f"Restored backup: {backup_id}")
                 return True
 
@@ -530,6 +565,44 @@ class BackupManager:
             parse_error_message="Failed to parse DLQ state for restore: %s",
         )
         self.logger.info("Restored dead letter queue state to %s", target)
+
+    async def _restore_heal_records(self, heal_records_dir: Path) -> None:
+        """Restore the durable heal-record store under its lock.
+
+        The restored document replaces the live file atomically through the
+        same locked read-modify-write path every heal writer takes, so a
+        concurrent healer cannot lose records or read a half-copied file.
+        """
+        from .self_heal import record_store
+
+        records_file = heal_records_dir / "heal_records.json"
+        if not await asyncio.to_thread(records_file.exists):
+            self.logger.warning(
+                "Backup has no heal_records/heal_records.json; heal records "
+                "are not restored"
+            )
+            return
+        text = await asyncio.to_thread(records_file.read_text, encoding="utf-8")
+        payload = json.loads(text)
+        restored_records = record_store.parse_heal_record_payload(payload)
+        target = record_store.HEAL_RECORD_STATE_PATH
+
+        def _replace(
+            _existing: dict[str, Any], _file_exists: bool
+        ) -> tuple[dict[str, Any] | None, None]:
+            return restored_records, None
+
+        await asyncio.to_thread(
+            mutate_records_locked,
+            target,
+            _replace,
+            parse_records=record_store.parse_heal_record_payload,
+            build_payload=record_store.build_heal_record_payload,
+            writer=atomic_write_text,
+            logger=self.logger,
+            parse_error_message="Failed to parse heal record state for restore: %s",
+        )
+        self.logger.info("Restored heal record state to %s", target)
 
     async def list_backups(self) -> list[BackupInfo]:
         """List all available backups."""
