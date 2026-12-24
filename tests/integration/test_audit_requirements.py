@@ -74,6 +74,7 @@ def test_audit_requirements_emits_expected_keys() -> None:
         "phantoms",
         "external",
         "unverified",
+        "unstamped",
         "unnamespaced",
         "informal",
         "summary",

@@ -46,7 +46,7 @@ def _plan(name: str, *, status: str = "active", requirements: str = "") -> str:
     )
 
 
-def _run(root: Path) -> dict:
+def _run(root: Path, *extra: str) -> dict:
     result = subprocess.run(
         [
             sys.executable,
@@ -56,6 +56,7 @@ def _run(root: Path) -> dict:
             "--plans",
             str(root / "docs" / "plans"),
             "--json",
+            *extra,
         ],
         capture_output=True,
         text=True,
@@ -345,6 +346,88 @@ def test_external_requirement_is_unstamped_when_the_sibling_has_no_marker(
     assert payload["summary"]["unverified_count"] == 0
     assert payload["summary"]["orphan_count"] == 0
     assert payload["unstamped"][0]["requirement_id"] == "REQ-EXT-003"
+
+
+@pytest.mark.unit
+def test_markdown_report_keeps_the_external_buckets_distinct(
+    tree: Path, tmp_path: Path
+) -> None:
+    """The written report must not collapse the two external failures.
+
+    The JSON and stdout reports already separate ``unverified`` (the clone
+    is missing) from ``unstamped`` (the clone is present, the marker is
+    not). A reader of the ``--out`` markdown report would otherwise be
+    sent to clone a repository that is already on disk.
+    """
+    _write(tree.parent / "present" / "mod.py", "x = 1\n")
+    _write(
+        tree / "docs" / "plans" / "p.md",
+        _plan(
+            "external",
+            requirements=(
+                "requirements:\n"
+                "- id: REQ-EXT-101\n"
+                "  title: Sibling present, marker missing\n"
+                "  implementation_repo: present\n"
+                "- id: REQ-EXT-102\n"
+                "  title: Sibling not cloned\n"
+                "  implementation_repo: absent\n"
+            ),
+        ),
+    )
+    report = tmp_path / "report.md"
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(SCRIPT),
+            "--root",
+            str(tree),
+            "--plans",
+            str(tree / "docs" / "plans"),
+            "--out",
+            str(report),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode in (0, 1), result.stderr
+    text = report.read_text(encoding="utf-8")
+    assert "- Unverified: 1" in text
+    assert "- Unstamped: 1" in text
+    unstamped = text.split("## Unstamped External Requirements", 1)[1].split(
+        "\n## ", 1
+    )[0]
+    unverified = text.split("## Unverified External Requirements", 1)[1].split(
+        "\n## ", 1
+    )[0]
+    assert "REQ-EXT-101" in unstamped
+    assert "REQ-EXT-102" not in unstamped
+    assert "REQ-EXT-102" in unverified
+    assert "REQ-EXT-101" not in unverified
+
+
+@pytest.mark.unit
+def test_include_tests_does_not_duplicate_test_references(tree: Path) -> None:
+    """``tests/`` is already under ``--root``, so the flag must be idempotent.
+
+    ``--include-tests`` used to append the tests tree a second time, which
+    doubled every test reference and any phantom it found. A count that
+    changes with the flag is a count nobody can compare across runs.
+    """
+    _write(tree / "docs" / "plans" / "p.md", _plan("clean"))
+    _write(tree / "tests" / "test_thing.py", "# req: REQ-DUP-001\n")
+
+    without = _run(tree)
+    with_flag = _run(tree, "--include-tests")
+
+    assert without["summary"]["phantom_count"] == 1
+    assert with_flag["summary"]["phantom_count"] == 1
+    assert (
+        with_flag["summary"]["referenced_count"]
+        == without["summary"]["referenced_count"]
+    )
+    assert len(with_flag["phantoms"]) == 1
 
 
 @pytest.mark.unit

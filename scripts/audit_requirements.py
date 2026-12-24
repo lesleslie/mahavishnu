@@ -638,11 +638,17 @@ def main(argv: list[str] | None = None) -> int:
         plan_paths = _collect_plan_paths(plans_root)
         source_paths = _collect_source_paths(root, args.exclude_glob)
         if args.include_tests:
+            # ``tests/`` already lives under ``--root``, so the walk above
+            # has scanned it. Extending with it again used to duplicate
+            # every test reference (and any phantom) and inflate the
+            # counts. Keep the flag idempotent.
             tests_root = root / "tests"
             if tests_root.exists():
-                source_paths.extend(
-                    _collect_source_paths(tests_root, args.exclude_glob)
-                )
+                seen = set(source_paths)
+                for path in _collect_source_paths(tests_root, args.exclude_glob):
+                    if path not in seen:
+                        source_paths.append(path)
+                        seen.add(path)
 
         declared = extract_declarations(plan_paths)
         referenced = extract_references(source_paths)
@@ -790,6 +796,9 @@ def _write_markdown_report(report: AuditReport, out: Path) -> None:
         f"- Referenced: {len(report.referenced)}",
         f"- Orphans: {len(report.orphans)}",
         f"- Phantoms: {len(report.phantoms)}",
+        f"- External: {len(report.external)}",
+        f"- Unverified: {len(report.unverified)}",
+        f"- Unstamped: {len(report.unstamped)}",
         "",
         "## Orphan Requirements",
         "",
@@ -804,6 +813,42 @@ def _write_markdown_report(report: AuditReport, out: Path) -> None:
             f"- `{r.requirement_id}` — {r.reference_kind} ({r.referencing_path}:{r.line})"
         )
     if not report.phantoms:
+        lines.append("_(none)_")
+    # A missing clone and a missing marker are different failures with
+    # different fixes, so the written report keeps them in separate
+    # sections rather than collapsing them into one list.
+    lines.extend(
+        [
+            "",
+            "## External Requirements (declared here, implemented in a sibling repo)",
+            "",
+        ]
+    )
+    for d in report.external:
+        lines.append(f"- `{d.requirement_id}` — {d.title} (-> {d.implementation_repo})")
+    if not report.external:
+        lines.append("_(none)_")
+    lines.extend(
+        [
+            "",
+            "## Unverified External Requirements (named sibling repo is NOT cloned locally)",
+            "",
+        ]
+    )
+    for d in report.unverified:
+        lines.append(f"- `{d.requirement_id}` — {d.title} (-> {d.implementation_repo})")
+    if not report.unverified:
+        lines.append("_(none)_")
+    lines.extend(
+        [
+            "",
+            "## Unstamped External Requirements (sibling repo IS cloned, but does not carry the REQ id)",
+            "",
+        ]
+    )
+    for d in report.unstamped:
+        lines.append(f"- `{d.requirement_id}` — {d.title} (-> {d.implementation_repo})")
+    if not report.unstamped:
         lines.append("_(none)_")
     out.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
