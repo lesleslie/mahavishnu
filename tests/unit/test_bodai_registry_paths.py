@@ -24,6 +24,27 @@ if TYPE_CHECKING:
 REPO_ROOT = Path(__file__).resolve().parents[2]
 REGISTRY_PATH = REPO_ROOT / "BODAI_REPO_REGISTRY.md"
 GENERATOR_PATH = REPO_ROOT / "scripts" / "regen_bodai_registry.py"
+TRACKED_OVERLAY_PATH = REPO_ROOT / "settings" / "registry_metadata.yaml"
+LOCAL_OVERLAY_EXAMPLE_PATH = (
+    REPO_ROOT / "settings" / "registry_metadata.local.yaml.example"
+)
+
+# The schema the generator actually reads. A key outside these sets has no
+# consumer and belongs deleted, not annotated (plan §4.4).
+TOP_LEVEL_KEYS = frozenset({"repos", "excluded_repos", "archived_repos"})
+REPO_FIELDS = frozenset(
+    {
+        "phase",
+        "provenance",
+        "fastmcp_pin",
+        "fastmcp_pin_as_of",
+        "registry_notes",
+    }
+)
+EXCLUDED_REPO_FIELDS = frozenset(
+    {"exclusion_reason", "removed_from_ecosystem_yaml", "archive_path"}
+)
+ARCHIVED_REPO_FIELDS = frozenset({"archive_path", "archived_on", "exclusion_reason"})
 
 
 def _load_generator() -> ModuleType:
@@ -270,3 +291,51 @@ class TestPrivateComponents:
 
         assert "public-app" in content
         assert "secret-app" not in content
+
+
+@pytest.mark.req(["REQ-DEAD-001"])
+class TestTrackedOverlaySchema:
+    """The tracked overlay carries only keys the generator reads.
+
+    Without this pin, dead keys (``version``, ``schema``, ``last_updated``,
+    ``sources``, ``phase_order``, ``requires_python_pin``) crept in and sat
+    unread for months. A new top-level or per-repo key must either gain a
+    reader here or be deleted.
+    """
+
+    def test_top_level_keys_are_the_live_schema(self, generator: ModuleType) -> None:
+        overlay = generator.load_yaml(TRACKED_OVERLAY_PATH)
+
+        assert set(overlay) == TOP_LEVEL_KEYS
+
+    def test_repo_entries_use_only_live_fields(self, generator: ModuleType) -> None:
+        overlay = generator.load_yaml(TRACKED_OVERLAY_PATH)
+
+        for name, spec in (overlay.get("repos") or {}).items():
+            unknown = set(spec or {}) - REPO_FIELDS
+            assert not unknown, f"{name}: unknown overlay fields {sorted(unknown)}"
+
+    def test_excluded_entries_use_only_known_fields(
+        self, generator: ModuleType
+    ) -> None:
+        overlay = generator.load_yaml(TRACKED_OVERLAY_PATH)
+
+        for name, spec in (overlay.get("excluded_repos") or {}).items():
+            unknown = set(spec or {}) - EXCLUDED_REPO_FIELDS
+            assert not unknown, f"{name}: unknown excluded fields {sorted(unknown)}"
+
+    def test_archived_entries_use_only_known_fields(
+        self, generator: ModuleType
+    ) -> None:
+        overlay = generator.load_yaml(TRACKED_OVERLAY_PATH)
+
+        for name, spec in (overlay.get("archived_repos") or {}).items():
+            unknown = set(spec or {}) - ARCHIVED_REPO_FIELDS
+            assert not unknown, f"{name}: unknown archived fields {sorted(unknown)}"
+
+    def test_local_overlay_example_matches_the_schema(
+        self, generator: ModuleType
+    ) -> None:
+        example = generator.load_yaml(LOCAL_OVERLAY_EXAMPLE_PATH)
+
+        assert set(example) <= TOP_LEVEL_KEYS

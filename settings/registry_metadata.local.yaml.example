@@ -10,15 +10,11 @@
 #   - archived_repos: projects moved to local archive storage.
 #
 # The tracked half (settings/registry_metadata.yaml) holds the shareable overlay:
-# phase ordering, provenance, fastmcp_pin, registry_notes per ecosystem.yaml repo.
+# provenance, fastmcp_pin, registry_notes per ecosystem.yaml repo.
 # The registry merges both halves at render time.
 #
 # Each entry below is keyed by the repo's name as it appeared in ecosystem.yaml
 # (or, for repos you never added there, the local name you want rendered).
-
-version: '1.0'
-schema: bodai-registry-overlay-local-v1
-last_updated: REPLACE-WITH-ISO-DATE
 
 # Repos you removed from the ecosystem catalog but want surfaced as "Excluded".
 # Replace placeholders with your values.

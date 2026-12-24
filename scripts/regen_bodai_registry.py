@@ -204,7 +204,7 @@ def merge_overlay_with_local(
 
     Local entries win on conflict for the two per-machine keys
     (``excluded_repos``, ``archived_repos``). All other overlay keys
-    (``repos``, ``phase_order``, etc.) come from the tracked file unchanged.
+    (``repos``, etc.) come from the tracked file unchanged.
 
     If ``local_overlay_path`` is None or the file doesn't exist, the overlay
     is returned unchanged (fresh-clone behavior).
@@ -437,7 +437,6 @@ def render_summary(bucketed: dict[str, list[dict]], overlay: dict) -> str:
 
 
 def build_header(eco: dict, overlay: dict) -> str:
-    last_updated = eco.get("last_updated", "unknown")
     return f"""# Bodai Repo Registry
 
 Maintained by the Bodai ecosystem. Authoritative source for

@@ -1,5 +1,5 @@
 ---
-status: active
+status: complete
 role: implementation
 kind: plan
 date: 2026-11-05
@@ -70,13 +70,15 @@ requirements:
 > `@pytest.mark.req(...)` markers) were added on 2026-12-23 in the close-out
 > change, after the `e6ebfa9ce` landing.
 >
-> **Status remains `active` (2026-12-23).** The §9 Decision Rule is not fully
-> met: tracked `settings/registry_metadata.yaml` still carries six INERT keys
+> **Status `complete` (2026-12-23, tracked-repo scope).** The §9 Decision Rule is
+> met: the six INERT keys in tracked `settings/registry_metadata.yaml`
 > (`version`, `schema`, `last_updated`, `sources`, `phase_order`,
-> `requires_python_pin`), and Phase 5 has not been run. `server_name` is live
-> (read via `app.config` in `mcp/server_core.py:224,265,456` and
-> `mcp/tools/health_tools.py:78-85`). Deferred and cross-plan residuals are
-> recorded in §11.
+> `requires_python_pin`) were deleted, leaving READ 9 (tooling) / INERT 0.
+> `server_name` is live (read via `app.config` in `mcp/server_core.py:224,265,456`
+> and `mcp/tools/health_tools.py:78-85`). Phase 5 (sibling-repo sweep) remains
+> deferred, `AdapterRegistryConfig` stays owned by the control-plane plan, and
+> the untracked operator-local `settings/registry_metadata.local.yaml` is an
+> operator-owned residual — see §11.
 
 ## 1. Outcome
 
@@ -148,7 +150,7 @@ That is the whole mechanism of this failure mode.
 | `settings/local.yaml` | untracked | 7 | 0 | 0 | 0 |
 | `settings/ecosystem.yaml` | untracked | 5 + 10/repo + 4/role | 0 | 1 | 2 + 1/repo |
 | `settings/repos.yaml` | untracked | 6 (fallback only) | 0 | 2 | 1 |
-| `settings/registry_metadata.yaml` | tracked | 9 (tooling) | 0 | 0 | 6 |
+| `settings/registry_metadata.yaml` | tracked | 9 (tooling) | 0 | 0 | 0 (six deleted 2026-12-23) |
 | `settings/registry_metadata.local.yaml` | untracked | 7 (tooling) | 0 | 0 | 5 |
 | `settings/crackerjack.yaml` | tracked | 1 (cross-repo) | 0 | 0 | 0 |
 
@@ -423,8 +425,10 @@ are loaded or gone; and Phase 1's warnings are empty for the shipped config.
 If Phase 1 proves too noisy to ship, cut to Phases 2-4 — deleting the dead
 keys is worth doing even without the warning stream.
 
-**Status 2026-12-23:** not fully met — `settings/registry_metadata.yaml`
-carries six INERT keys, so the plan stays `active`; see §11.
+**Status 2026-12-23:** met for the tracked-repo scope — the six INERT keys in
+`settings/registry_metadata.yaml` are deleted. Phase 5 (sibling repos) remains
+deferred and the untracked operator-local overlay stays an operator-owned
+residual; see §11.
 
 ## 10. Known limitations of this audit
 
@@ -449,11 +453,20 @@ carries six INERT keys, so the plan stays `active`; see §11.
   table exists for `oneiric`, `akosha`, `session-buddy`, `crackerjack`, or
   `mcp-common`; the sweep is deferred to a separate cross-repo task. It files
   no change in this repo and no declared requirement names it.
-- **`settings/registry_metadata.yaml` retains six INERT keys.** Per §4.1 it
-  carries READ 9 (tooling) / INERT 6: `version`, `schema`, `last_updated`,
-  `sources`, `phase_order`, and `requires_python_pin` have no reader in
-  `mahavishnu/`, `scripts/`, or tests (the generator reads other fields and
-  the repo series). Left for a follow-up that wires or deletes them.
+- **`settings/registry_metadata.yaml`'s six INERT keys are resolved.**
+  `version`, `schema`, `last_updated`, `sources`, `phase_order`, and
+  `requires_python_pin` were unread by `mahavishnu/`, `scripts/`, and tests,
+  and were deleted on 2026-12-23 (plan §4.4: delete dead keys, do not wire
+  stale decoration). `tests/unit/test_bodai_registry_paths.py` now pins the
+  tracked overlay to the live schema (`repos`, `excluded_repos`,
+  `archived_repos`, plus the live per-entry fields).
+- **Untracked `settings/registry_metadata.local.yaml` is an operator-local
+  residual.** The gitignored copy on this machine still carries `version`,
+  `schema`, `last_updated`, and an `archived_on` field; it is not modified
+  here. The tracked stand-in
+  `settings/registry_metadata.local.yaml.example` had the same dead metadata
+  keys removed. Like the operator-local `settings/local.yaml` `bifrost:`
+  warning below, this is operator-owned and left to the operator.
 - **`server_name` is live, not inert.** The field is declared at
   `mahavishnu/core/config.py:3215` and set at `settings/mahavishnu.yaml:9`;
   production code reads it via `app.config` in
