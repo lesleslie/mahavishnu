@@ -3,7 +3,7 @@ status: active
 role: implementation
 kind: plan
 date: 2026-12-11
-last_reviewed: 2026-12-21
+last_reviewed: 2026-12-23
 superseded_by:
 blocks_on: []
 topic: pax-adoption
@@ -19,6 +19,8 @@ requirements:
     title: A skill's name is its directory's name, so Pax can load it
   - id: REQ-PAXADOPT-002
     title: A Pax run's events reach the Bodai event bus
+  - id: REQ-REVECON-005
+    title: The execution index publishes no number that is not a measurement
 ---
 
 # Pax as the main harness, and the review economics that pay for it
@@ -473,9 +475,13 @@ Phases 2 and 3) is on `feat/review-econ-b4`, pending review and merge;
 convergence Phase 4 remains blocked (no supported in-flight steering
 channel for the one-shot worker). Before B5,
 verify a readable persisted record and a real captured review; fixture
-coverage is not spend evidence. B6 already has a candidate on
-`fix/execution-index-honest-ranking`; reconcile it with current `main` and
-follow the operator-only procedure for both generated indexes. The A1/A1b
+coverage is not spend evidence. B6's generator, rendering and spec
+changes already landed on `main` via direct commit `0a239c065` and
+merge record `360be9727`; its candidate branches
+(`fix/execution-index-honest-ranking`, `integrate/honest-ranking`) are
+stale and superseded — do not merge, reuse or delete them. Remaining
+plan work is B4's merge and B5 (plus the pre-existing missing frontmatter
+declarations for `REQ-REVECON-001`–`004`). The A1/A1b
 paths in the table below are historical branch touches; the current
 Pax-preferred estate to verify/sync is `.agents/agents/` and
 `.agents/skills/`.
@@ -1352,3 +1358,26 @@ the operator's and is not part of any phase.
 If a phase's finding turns out to be wrong at the installed Pax version
 (for A1 to A3) or against the current tree (for B1 to B6), the phase
 stops and says so; it does not implement around a stale finding.
+
+## Progress Notes
+
+### 2026-12-23 — B6 bookkeeping and test guard
+
+- **B6 code already landed.** The generator, rendering and spec changes
+  landed on local `main` via direct commit `0a239c065` and merge record
+  `360be9727`. The candidate branches
+  `fix/execution-index-honest-ranking` and `integrate/honest-ranking`
+  are stale and superseded; leave them untouched.
+- **Remaining B6 slice.** Declared `REQ-REVECON-005` in this plan's
+  frontmatter with its `# req:` marker on the render test that pins the
+  no-Score/no-Confidence columns, fixed the corpus-dependent blocked-plan
+  guard in `tests/unit/plan_execution_index/test_corpus_e2e.py` to build
+  a self-contained two-plan corpus, and regenerated
+  `docs/plans/PLAN_INDEX.md` (the execution index was already current).
+- **Decision lifecycle.**
+  `docs/decisions/2026-12-12-execution-index-generator-direct-commit.md`
+  is superseded now that B6 has landed: its own revisit trigger says the
+  exception does not survive the plan.
+- **Still open.** B5, and the pre-existing missing frontmatter
+  declarations for `REQ-REVECON-001`–`004` (not added in this slice).
+  This plan stays `active`.

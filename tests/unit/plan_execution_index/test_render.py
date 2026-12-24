@@ -254,6 +254,7 @@ class TestThePublishedColumns:
     consumer that reads it.
     """
 
+    # req: REQ-REVECON-005 — The execution index publishes no number that is not a measurement
     def test_the_ranked_table_has_no_score_or_confidence_column(self) -> None:
         markdown = _render("p1", "p2")
         header = next(
@@ -301,19 +302,13 @@ class TestThePublishedColumns:
 
     def test_the_class_cell_names_a_band(self) -> None:
         markdown = _render("p1")
-        row = next(
-            line
-            for line in markdown.splitlines()
-            if line.startswith("| 1 |")
-        )
+        row = next(line for line in markdown.splitlines() if line.startswith("| 1 |"))
         cells = [cell.strip() for cell in row.strip().strip("|").split("|")]
         assert cells[6] in {"critical", "high", "medium", "low"}
 
     def test_an_unblocked_plan_publishes_zero_blockers(self) -> None:
         markdown = _render("p1")
-        row = next(
-            line for line in markdown.splitlines() if line.startswith("| 1 |")
-        )
+        row = next(line for line in markdown.splitlines() if line.startswith("| 1 |"))
         cells = [cell.strip() for cell in row.strip().strip("|").split("|")]
         assert cells[7] == "0"
 

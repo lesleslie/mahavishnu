@@ -149,7 +149,7 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 | [`docs/decisions/2026-12-18-hook-surface-registry-path.md`](../../docs/decisions/2026-12-18-hook-surface-registry-path.md) | 2026-12-18 | `active` | `canonical` |  |  | `hook-surface-registry` | 2026 12 18 hook surface registry path |
 | [`docs/decisions/2026-12-14-pax-only-worker-surfaces.md`](../../docs/decisions/2026-12-14-pax-only-worker-surfaces.md) | 2026-12-14 | `active` | `canonical` | `decision` |  | `pax-only-worker-surfaces` | Pax is the fleet's only coding-agent harness; Shepherd and Crow stay |
 | [`docs/decisions/2026-12-13-merge-execution-procedure.md`](../../docs/decisions/2026-12-13-merge-execution-procedure.md) | 2026-12-13 | `active` | `canonical` | `decision` |  | `merge-execution` | How a merge is actually executed: the pipeline runs in the branch's worktree, and the gate's output is committed |
-| [`docs/decisions/2026-12-12-execution-index-generator-direct-commit.md`](../../docs/decisions/2026-12-12-execution-index-generator-direct-commit.md) | 2026-12-12 | `active` | `canonical` | `decision` |  | `trunk-based-agent-review` | The execution-index generator's direct commit is the one exception to the ensemble-review workflow |
+| [`docs/decisions/2026-12-12-execution-index-generator-direct-commit.md`](../../docs/decisions/2026-12-12-execution-index-generator-direct-commit.md) | 2026-12-12 | `complete` | `superseded` | `decision` |  | `trunk-based-agent-review` | The execution-index generator's direct commit is the one exception to the ensemble-review workflow |
 | [`docs/decisions/2026-12-11-oneiric-pax-bridge.md`](../../docs/decisions/2026-12-11-oneiric-pax-bridge.md) | 2026-12-11 | `active` | `canonical` | `decision` |  | `pax-harness` | No Oneiric-Pax bridge now; the gateway and MCP carry the reach |
 | [`docs/decisions/2026-12-11-pax-main-harness-adoption.md`](../../docs/decisions/2026-12-11-pax-main-harness-adoption.md) | 2026-12-11 | `active` | `canonical` | `decision` |  | `pax-harness` | Pax is adopted as the main harness without the Phase C pilot |
 | [`docs/decisions/frontmatter-tool-restriction-convention.md`](../../docs/decisions/frontmatter-tool-restriction-convention.md) | 2026-12-11 | `active` | `canonical` | `decision` |  | `frontmatter-tool-restriction` | Frontmatter and Tool-Restriction Convention |
@@ -614,10 +614,10 @@ Counts of entries per (lifecycle, role) cell across all 10 stores. Useful as a s
 
 | Role \\ Lifecycle | draft | active | partial | shipped | complete | Total |
 |---|---|---|---|---|---|---|
-| `canonical` | 5 | 92 | 4 | 2 | 27 | **130** |
+| `canonical` | 5 | 91 | 4 | 2 | 27 | **129** |
 | `implementation` | 2 | 20 | 2 | 3 | 15 | **42** |
 | `umbrella` | · | · | · | · | · | **0** |
 | `historical` | · | · | · | · | 34 | **34** |
-| `superseded` | · | · | 1 | · | 32 | **33** |
+| `superseded` | · | · | 1 | · | 33 | **34** |
 
-| **Total** | **7** | **112** | **7** | **5** | **108** | **239** |
+| **Total** | **7** | **111** | **7** | **5** | **109** | **239** |

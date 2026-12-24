@@ -12,8 +12,11 @@ every input you invent and still be wrong on the corpus:
 - and the index must never list itself.
 
 The snapshot is a **copy** of the real ``docs/`` tree, so the tests can
-add to it without touching the repository. Nothing here is hand-built:
-every record comes from the corpus walk.
+add to it without touching the repository. Almost nothing here is
+hand-built: every record comes from the corpus walk. The one exception
+is the blocked-plan guard, which builds its own two-plan corpus so the
+invariant stays tested even when the live corpus happens to contain no
+blocked plan.
 """
 
 from __future__ import annotations
@@ -23,6 +26,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+from typing import TYPE_CHECKING, Any, cast
 
 import pytest
 
@@ -46,6 +50,11 @@ from mahavishnu.plan_execution_index.surfaces import (
     recommend_requirement,
 )
 from mahavishnu.plan_index.cron_core import discover_records
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping, Sequence
+
+    from mahavishnu.plan_index.types import PlanRecordDict
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 SCRIPT = REPO_ROOT / "scripts" / "regenerate_execution_index.py"
@@ -86,6 +95,28 @@ def snapshot(tmp_path_factory: pytest.TempPathFactory) -> Path:
     )
     subprocess.run(["git", "add", "-A"], cwd=root, check=True, capture_output=True)
     return root
+
+
+def _record(plan_id: str, **overrides: Any) -> dict[str, Any]:
+    """One minimal plan record for self-contained invariant tests."""
+    base: dict[str, Any] = {
+        "plan_id": plan_id,
+        "path": f"docs/plans/{plan_id}.md",
+        "title": f"Plan {plan_id}",
+        "status": "active",
+        "role": "implementation",
+        "topic": "a-workstream-slug",
+        "date": "2026-11-23",
+        "last_reviewed": "2026-11-23",
+        "blocks_on": [],
+        "sha": "0" * 40,
+        "repo": "mahavishnu",
+        "updated_at_ms": 0,
+        "requirements": [{"id": "REQ-A-1"}],
+        "related_plans": [],
+    }
+    base.update(overrides)
+    return base
 
 
 def _records(root: Path) -> list[dict[str, object]]:
@@ -176,9 +207,29 @@ class TestCorpusPipeline:
         """
         records = _records(snapshot)
         facts = _facts(records)
-        index = build_index(facts, corpus=_corpus(records))
-        rendered = render_markdown(index)
-        assert rendered.startswith("---\n")
+        out = snapshot / "EXECUTION_INDEX.md"
+        command = [
+            sys.executable,
+            str(SCRIPT),
+            "--repo-root",
+            str(snapshot),
+            "--out",
+            str(out),
+        ]
+        written = subprocess.run(
+            command, capture_output=True, text=True, cwd=REPO_ROOT, check=False
+        )
+        assert written.returncode == 0, written.stdout + written.stderr
+        assert out.read_text(encoding="utf-8").startswith("---\n")
+
+        clean = subprocess.run(
+            [*command, "--check"],
+            capture_output=True,
+            text=True,
+            cwd=REPO_ROOT,
+            check=False,
+        )
+        assert clean.returncode == 0, clean.stdout + clean.stderr
 
         added = snapshot / "docs" / "plans" / "2026-01-01-synthetic-growth.md"
         added.write_text(
@@ -205,20 +256,10 @@ class TestCorpusPipeline:
             ["git", "add", "-A"], cwd=snapshot, check=True, capture_output=True
         )
 
-        # The tracked document, rendered from the corpus as it was, is
-        # now stale.
-        out = snapshot / "EXECUTION_INDEX.md"
-        out.write_text(rendered, encoding="utf-8")
+        # The tracked document, rendered from the corpus before it grew,
+        # is now stale.
         result = subprocess.run(
-            [
-                sys.executable,
-                str(SCRIPT),
-                "--check",
-                "--repo-root",
-                str(snapshot),
-                "--out",
-                str(out),
-            ],
+            [*command, "--check"],
             capture_output=True,
             text=True,
             cwd=REPO_ROOT,
@@ -352,23 +393,33 @@ class TestCorpusPipeline:
         assert "Blocker probability" not in rendered
         assert "Estimated:" not in rendered
 
-    def test_a_blocked_plan_does_not_publish_a_full_confidence(
-        self, snapshot: Path
-    ) -> None:
-        """The corpus has a plan blocked by pending plans.
+    def test_a_blocked_plan_does_not_publish_a_full_confidence(self) -> None:
+        """A plan blocked by pending plans must not publish ``1.000``.
 
-        It must not publish ``1.000``: a recommendation for work
-        nobody can start is not an actionable recommendation.
+        A recommendation for work nobody can start is not an actionable
+        recommendation. The corpus is built here rather than read from the
+        snapshot, so the guard still fires when the live corpus contains
+        no blocked plan.
         """
-        records = _records(snapshot)
-        facts = _facts(records)
+        dependent = _record("dependent", blocks_on=["docs/plans/blocker.md"])
+        blocker = _record("blocker")
+        facts = [
+            facts_from_record(dependent),
+            facts_from_record(blocker),
+        ]
+        corpus = corpus_from_records(
+            cast(
+                "Mapping[str, Sequence[PlanRecordDict]]",
+                {"mahavishnu": [dependent, blocker]},
+            )
+        )
         index = build_index(
             facts,
-            corpus=_corpus(records),
+            corpus=corpus,
             generated_at="2026-01-01",
         )
         blocked = [plan for plan in index.plans if plan.pending_blockers > 0]
-        assert blocked, "the corpus has no blocked plan to check"
+        assert blocked, "the synthetic corpus has no blocked plan to check"
         for plan in blocked:
             assert plan.confidence < 1.0
             assert "blocked by" in plan.reason

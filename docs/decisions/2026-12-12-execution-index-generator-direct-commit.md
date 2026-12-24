@@ -1,10 +1,10 @@
 ---
-status: active
-role: canonical
+status: complete
+role: superseded
 kind: decision
 date: 2026-12-12
-last_reviewed: 2026-12-12
-superseded_by:
+last_reviewed: 2026-12-23
+superseded_by: docs/decisions/2026-10-03-trunk-based-agent-review.md
 blocks_on: []
 topic: trunk-based-agent-review
 title: "The execution-index generator's direct commit is the one exception to the ensemble-review workflow"
@@ -15,6 +15,8 @@ related:
 ---
 
 # The execution-index generator's direct commit is the one exception to the ensemble-review workflow
+
+> **Superseded (2026-12-23)** by `docs/decisions/2026-10-03-trunk-based-agent-review.md`: B6 landed on `main` at `0a239c065`, so the pipeline now compares against the committed generator and the exception has expired per its own revisit trigger. The workflow stands unqualified again.
 
 ## Context
 
