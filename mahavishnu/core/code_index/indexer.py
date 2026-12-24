@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
+import hashlib
 import json
 import logging
 from pathlib import Path
@@ -180,6 +181,8 @@ def _upsert_to_session_buddy(
         if not session_id:
             return False
 
+        graph_nodes, graph_edges = _session_buddy_graph_data(nodes, edges)
+
         call_headers = {**streamable_headers, "mcp-session-id": session_id}
         resp = httpx.post(
             session_url,
@@ -188,15 +191,15 @@ def _upsert_to_session_buddy(
                 "id": 2,
                 "method": "tools/call",
                 "params": {
-                    "name": "store_code_graph_from_mahavishnu",
+                    "name": "session_buddy_store_code_graph_from_mahavishnu",
                     "arguments": {
                         "repo_path": repo_path,
                         "commit_hash": get_current_commit(repo_path),
                         "indexed_at": datetime.now(UTC).isoformat(),
-                        "nodes_count": len(nodes),
+                        "nodes_count": len(graph_nodes),
                         "graph_data": {
-                            "nodes": [n.model_dump(mode="json") for n in nodes],
-                            "edges": [e.model_dump(mode="json") for e in edges],
+                            "nodes": graph_nodes,
+                            "edges": graph_edges,
                         },
                     },
                 },
@@ -204,10 +207,79 @@ def _upsert_to_session_buddy(
             headers=call_headers,
             timeout=30.0,
         )
-        return resp.status_code == 200
+        if resp.status_code != 200:
+            return False
+        payload = _decode_mcp_response(resp.text)
+        if not isinstance(payload, dict):
+            return False
+        result = payload.get("result")
+        return isinstance(result, dict) and not result.get("isError")
     except (httpx.HTTPError, OSError, TimeoutError) as e:
         logger.warning("Session-Buddy MCP unavailable: %s", e)
         return False
+
+
+def _session_buddy_graph_data(
+    nodes: list,
+    edges: list,
+) -> tuple[list[dict[str, str]], list[dict[str, str]]]:
+    """Return a compact graph in Session-Buddy's node/edge schema.
+
+    Session-Buddy's reader expects ``id``/``name``/``file`` nodes and
+    ``type`` edges, and its MCP transport caps request bodies at 4 MiB.
+    Hash IDs keep the graph compact while preserving symbol identity and
+    dropping unresolvable edges.
+    """
+
+    def field(item: object, name: str) -> object:
+        return item.get(name) if isinstance(item, dict) else getattr(item, name)
+
+    ids: dict[str, str] = {}
+    graph_nodes: list[dict[str, str]] = []
+    for node in nodes:
+        symbol_type = field(node, "symbol_type")
+        if symbol_type not in ("function", "class"):
+            continue
+        symbol_id = str(field(node, "symbol_id"))
+        node_id = hashlib.sha1(symbol_id.encode()).hexdigest()[:12]
+        ids[symbol_id] = node_id
+        graph_nodes.append(
+            {
+                "id": node_id,
+                "name": str(field(node, "symbol_name")),
+                "file": str(field(node, "file_path")),
+                "type": str(symbol_type),
+            }
+        )
+
+    graph_edges: list[dict[str, str]] = []
+    for edge in edges:
+        source = ids.get(str(field(edge, "source")))
+        target = ids.get(str(field(edge, "target")))
+        if source is None or target is None:
+            continue
+        graph_edges.append(
+            {
+                "source": source,
+                "target": target,
+                "type": str(field(edge, "edge_type")),
+            }
+        )
+    return graph_nodes, graph_edges
+
+
+def _decode_mcp_response(text: str) -> object | None:
+    """Decode a JSON-RPC response, accepting either JSON or SSE framing."""
+    try:
+        return json.loads(text)
+    except ValueError:
+        for line in text.splitlines():
+            if line.startswith("data: "):
+                try:
+                    return json.loads(line[6:])
+                except ValueError:
+                    return None
+    return None
 
 
 def _queue_locally(

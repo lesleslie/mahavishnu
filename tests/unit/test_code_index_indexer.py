@@ -184,8 +184,13 @@ def test_upsert_to_session_buddy_sends_sse_accept_header(
         status_code = 200
         text = ""
 
-        def __init__(self, headers: dict[str, str] | None = None) -> None:
+        def __init__(
+            self,
+            headers: dict[str, str] | None = None,
+            text: str = "",
+        ) -> None:
             self.headers = headers or {}
+            self.text = text
 
     def fake_post(url, json=None, timeout=None, headers=None, **kwargs):
         captured.setdefault("calls", []).append(
@@ -193,7 +198,9 @@ def test_upsert_to_session_buddy_sends_sse_accept_header(
         )
         if isinstance(json, dict) and json.get("method") == "initialize":
             return FakeResponse(headers={"mcp-session-id": "test-session"})
-        return FakeResponse()
+        return FakeResponse(
+            text='{"jsonrpc":"2.0","id":2,"result":{"content":[],"isError":false}}'
+        )
 
     monkeypatch.setattr(httpx, "post", fake_post)
 
@@ -221,4 +228,48 @@ def test_upsert_to_session_buddy_sends_sse_accept_header(
     assert len(captured["calls"]) == 2
     second = captured["calls"][1]
     assert second["payload"]["method"] == "tools/call"
-    assert second["payload"]["params"]["name"] == "store_code_graph_from_mahavishnu"
+    assert (
+        second["payload"]["params"]["name"]
+        == "session_buddy_store_code_graph_from_mahavishnu"
+    )
+
+
+def test_upsert_to_session_buddy_rejects_tool_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A JSON-RPC tool error must not be mistaken for a successful upsert."""
+    from datetime import datetime
+
+    import httpx2 as httpx
+
+    from mahavishnu.core.code_index import indexer
+    from mahavishnu.core.code_index.models import CodeGraphNode
+
+    class FakeResponse:
+        status_code = 200
+
+        def __init__(
+            self, headers: dict[str, str] | None = None, text: str = ""
+        ) -> None:
+            self.headers = headers or {}
+            self.text = text
+
+    def fake_post(url, json=None, timeout=None, headers=None, **kwargs):
+        if isinstance(json, dict) and json.get("method") == "initialize":
+            return FakeResponse(headers={"mcp-session-id": "test-session"})
+        return FakeResponse(
+            text='{"jsonrpc":"2.0","id":2,"result":{"content":[{"text":"Unknown tool"}],"isError":true}}'
+        )
+
+    monkeypatch.setattr(httpx, "post", fake_post)
+    node = CodeGraphNode(
+        symbol_id="test|||foo.py|||function|||bar",
+        symbol_name="bar",
+        symbol_type="function",
+        file_path="foo.py",
+        repo_path=str(tmp_path),
+        last_indexed_at=datetime.now(UTC),
+        commit_hash="abc",
+    )
+
+    assert indexer._upsert_to_session_buddy(str(tmp_path), [node], []) is False
