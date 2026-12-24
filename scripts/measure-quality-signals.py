@@ -31,7 +31,6 @@ import sys
 from typing import Any
 
 from mahavishnu.ingesters.quality_scorer import (
-    ContentQualityScorer,
     score_completeness,
     score_readability,
     score_relevance,
@@ -183,8 +182,8 @@ def collect_series(
     Args:
         samples: The samples to measure.
         scores: The scorer's values keyed by sample id, as returned by
-            :func:`score_samples`. Computed from the samples when
-            absent.
+            :func:`score_raw_samples` or :func:`score_samples`.
+            Computed from the samples when absent.
 
     Returns:
         The scorer's values and the label values, per dimension.
@@ -287,7 +286,9 @@ def main(argv: list[str]) -> int:
         print("no usable samples", file=sys.stderr)
         return 1
 
-    scorer = ContentQualityScorer()
+    raw_scored = score_raw_samples(samples)
+    scored = bucket_scores(raw_scored)
+    groups = group_by_annotator_kind(samples)
 
     print()
     print(
@@ -299,24 +300,19 @@ def main(argv: list[str]) -> int:
     print("-" * (26 + 9 * len(DIMENSIONS) + 13))
 
     for sample in samples:
-        content = sample.get("content", "")
-        report = scorer.score(content, content_id=str(sample.get("id", "?")))
-        metrics = {metric.name: metric.score for metric in report.metrics}
+        sample_id = str(sample.get("id", "?"))
+        values = raw_scored.get(sample_id, {})
         scores = sample.get("scores", {})
         cells = []
-        for name, function in DIMENSIONS.items():
-            value = to_five(float(function(content)))
+        for name in DIMENSIONS:
+            value = to_five(values.get(name, 0.0))
             label = scores.get(name)
             cells.append(f"{value}/{label if label is not None else '-'}")
         print(
-            f"{str(sample.get('id', '?'))[:24]:<26}"
+            f"{sample_id[:24]:<26}"
             + "".join(f"{cell:>9}" for cell in cells)
             + f"{annotator_kind(sample):>13}"
         )
-
-    raw_scored = score_raw_samples(samples)
-    scored = bucket_scores(raw_scored)
-    groups = group_by_annotator_kind(samples)
 
     print()
     print("Correlation with the label, by the kind of annotator behind it.")

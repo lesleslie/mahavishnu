@@ -200,11 +200,10 @@ def score_readability(text: str) -> float:
     return 0.25 * s1 + 0.25 * s2 + 0.25 * s3 + 0.25 * s4
 
 
-#: Cue occurrences and distinct phrases at which a depth cue saturates.
+#: Distinct cue families at which a depth criterion fills its component.
 #: The rubric's band 5 explains why, compares alternatives, and discusses
-#: consequences and limits; saturation keeps a single repeated word from
-#: standing in for that range.
-_DEPTH_USES_PER_FULL_SCORE = 5.0
+#: consequences and limits; three distinct phrases fill the component,
+#: while repeated or overlapping phrases cannot saturate it.
 _DEPTH_DISTINCT_CUES_PER_FULL_SCORE = 3.0
 _DEPTH_PROSE_WORDS_PER_FULL_SCORE = 1000.0
 
@@ -212,14 +211,12 @@ _REASONING_PATTERNS: tuple[str, ...] = (
     r"\bbecause\b",
     r"\bso that\b",
     r"\bthe reason\b",
-    r"\bwhich is why\b",
-    r"\bwhy\b",
+    r"\b(?:which is )?why\b",
     r"\btherefore\b",
     r"\bthus\b",
     r"\bhence\b",
     r"\bsince\b",
-    r"\bmeans that\b",
-    r"\bwhich means\b",
+    r"\b(?:which )?means(?: that)?\b",
     r"\bin order to\b",
     r"\bthe key insight\b",
 )
@@ -227,7 +224,6 @@ _REASONING_PATTERNS: tuple[str, ...] = (
 _TRADEOFF_PATTERNS: tuple[str, ...] = (
     r"\brather than\b",
     r"\binstead of\b",
-    r"\bthe downside\b",
     r"\bdownside\b",
     r"\bcompared to\b",
     r"\bon the other hand\b",
@@ -236,26 +232,17 @@ _TRADEOFF_PATTERNS: tuple[str, ...] = (
     r"\bvs\.?\b",
     r"\balternatives?\b",
     r"\bunlike\b",
-    r"\bhowever\b",
     r"\bin contrast\b",
     r"\bpros and cons\b",
-    r"\bbalance\b",
 )
 
 _CONSEQUENCE_PATTERNS: tuple[str, ...] = (
     r"\bleads? to\b",
     r"\bresults? in\b",
-    r"\bthe impact\b",
-    r"\bimpact\b",
-    r"\bperformance\b",
+    r"\bconsequences?\b",
+    r"\bcauses?\b",
     r"\blatency\b",
     r"\boverhead\b",
-    r"\bconsequences?\b",
-    r"\beffects?\b",
-    r"\bcauses?\b",
-    r"\bcosts?\b",
-    r"\bbenefits?\b",
-    r"\brisks?\b",
 )
 
 _LIMITATION_PATTERNS: tuple[str, ...] = (
@@ -265,37 +252,62 @@ _LIMITATION_PATTERNS: tuple[str, ...] = (
     r"\bedge cases?\b",
     r"\blimitations?\b",
     r"\bonly if\b",
-    r"\bcannot\b",
-    r"\bcan.t\b",
-    r"\bdoes not\b",
-    r"\bdoesn.t\b",
     r"\bfails?\b",
     r"\bfailure\b",
     r"\bbounds?\b",
     r"\bconstraints?\b",
-    r"\bat most\b",
-    r"\bat least\b",
+    r"\bdoes not work\b",
+    r"\bcannot be\b",
 )
 
 _IMPLICATION_PATTERNS = _CONSEQUENCE_PATTERNS + _LIMITATION_PATTERNS
 
 
+def _matched_cue_families(text: str, patterns: tuple[str, ...]) -> set[int]:
+    """Return indices of cue families matched without overlapping spans.
+
+    Longer patterns are matched first, so a phrase containing another
+    pattern claims the span and the shorter pattern cannot count it
+    again. A repeated phrase maps to the same family index once.
+
+    Args:
+        text: Content to inspect.
+        patterns: Regexes that identify cues for one criterion.
+
+    Returns:
+        The distinct cue-family indices found in the text.
+    """
+    claimed: list[tuple[int, int]] = []
+    families: set[int] = set()
+    ordered = sorted(
+        range(len(patterns)), key=lambda index: len(patterns[index]), reverse=True
+    )
+    for index in ordered:
+        for match in re.finditer(patterns[index], text, re.IGNORECASE):
+            start, end = match.span()
+            if any(
+                start < other_end and end > other_start
+                for other_start, other_end in claimed
+            ):
+                continue
+            claimed.append((start, end))
+            families.add(index)
+    return families
+
+
 def _marker_cue_score(text: str, patterns: tuple[str, ...]) -> float:
-    """Score one depth criterion from cue saturation and phrase coverage.
+    """Score one depth criterion from distinct non-overlapping cue phrases.
 
     Args:
         text: Content to score.
         patterns: Regexes that identify cues for this criterion.
 
     Returns:
-        A score between 0.0 and 1.0, half from saturating cue uses and
-        half from distinct cue coverage.
+        A score between 0.0 and 1.0, filled by three distinct cue
+        families; repeated or overlapping phrases cannot fill it.
     """
-    counts = [len(re.findall(p, text, re.IGNORECASE)) for p in patterns]
-    saturating_uses = min(1.0, sum(counts) / _DEPTH_USES_PER_FULL_SCORE)
-    distinct = sum(1 for count in counts if count)
-    distinct_coverage = min(1.0, distinct / _DEPTH_DISTINCT_CUES_PER_FULL_SCORE)
-    return 0.5 * saturating_uses + 0.5 * distinct_coverage
+    families = _matched_cue_families(text, patterns)
+    return min(1.0, len(families) / _DEPTH_DISTINCT_CUES_PER_FULL_SCORE)
 
 
 def _score_reasoning(text: str) -> float:
@@ -319,31 +331,39 @@ def _fenced_code_blocks(text: str) -> list[str]:
 
 
 def _score_code_quality(text: str) -> float:
-    """Score code blocks for error handling, comments, or docstrings.
+    """Score code blocks for real handling constructs and documentation.
 
-    A document with no fenced code is neutral at 0.5: the rubric's
-    code-heavy guidance is not applicable to prose-only documents.
+    Scoring is document-level presence rather than per-block averaging:
+    no fenced code, or only bare code, floors at the neutral 0.5
+    baseline; any block with a handling construct adds 0.25 and any
+    block with a comment or docstring adds 0.25, so both halves reach
+    1.0 and appending a bare block never lowers the sub-score.
+    Handling detection strips docstrings, C-style ``/* ... */`` block
+    comments, and ``#`` or ``//`` line comments first, so one comment
+    cannot satisfy the handling half.
     """
     blocks = _fenced_code_blocks(text)
     if not blocks:
         return 0.5
-    handled = sum(
-        1
-        for block in blocks
-        if re.search(
-            r"\b(?:try|except|catch|raise|throw|error|assert)\b",
-            block,
-            re.IGNORECASE,
+    handled = False
+    commented = False
+    for block in blocks:
+        stripped = re.sub(r'"""[\s\S]*?"""|\'\'\'[\s\S]*?\'\'\'', " ", block)
+        stripped = re.sub(r"/\*[\s\S]*?\*/", " ", stripped)
+        stripped = re.sub(r"#[^\n]*|//[^\n]*", " ", stripped)
+        handled = handled or bool(
+            re.search(
+                r"\b(?:try|except|catch|raise|throw|assert|guard|check)\b",
+                stripped,
+                re.IGNORECASE,
+            )
         )
-    )
-    commented = sum(
-        1
-        for block in blocks
-        if re.search(r"(^|\s)(?:#|//|/\*)", block, re.MULTILINE)
-        or '"""' in block
-        or "'''" in block
-    )
-    return min(1.0, (handled + commented) / (2.0 * len(blocks)))
+        commented = commented or bool(
+            re.search(r"(^|\s)(?:#|//|/\*)", block, re.MULTILINE)
+            or '"""' in block
+            or "'''" in block
+        )
+    return 0.5 + (0.25 if handled else 0.0) + (0.25 if commented else 0.0)
 
 
 def _score_explanatory_substance(text: str) -> float:
@@ -363,23 +383,29 @@ def score_technical_depth(text: str) -> float:
     Counts four lexical sub-scores against the rubric's depth criteria:
 
     - **Reasoning (0.30)**: causal and explanatory cues such as
-      "because", "so that", "the reason", "therefore", and "since".
+      "because", "so that", "the reason", "which is why", "therefore",
+      "since", and "means that".
     - **Trade-offs and comparisons (0.25)**: "rather than",
-      "instead of", "compared to", "on the other hand", "trade-off",
-      and "alternative".
-    - **Consequences and limitations (0.25)**: impact cues such as
-      "leads to", "results in", "performance", and "latency", plus
-      limit cues such as "unless", "caveat", "edge case", and
-      "constraint".
+      "instead of", "downside", "compared to", "on the other hand",
+      "trade-off", and "alternative".
+    - **Consequences and limitations (0.25)**: consequence cues such
+      as "leads to", "results in", "consequence", "latency", and
+      "overhead", plus limit cues such as "unless", "caveat",
+      "edge case", "only if", "failure", and "constraint".
     - **Explanatory substance (0.20)**: prose-to-code word ratio
       (0.40 of the sub-score), prose breadth saturating at 1,000 words
-      (0.40), and code quality from error handling, comments, or
-      docstrings in fenced blocks (0.20; prose-only documents are
-      neutral at 0.5).
+      (0.40), and code quality from handling constructs (try/except/
+      raise/assert/guard/check) or comments/docstrings in fenced
+      blocks (0.20; prose-only and bare-code documents floor at 0.5,
+      with up to 0.5 more for document-level evidence). Handling
+      strips docstrings and C-style, hash, and slash comments first,
+      so one comment cannot satisfy both halves, and presence-based
+      aggregation makes appending a bare block monotonic.
 
-    Each cue sub-score is half saturating cue uses (five fills the
-    component) and half distinct cue coverage (three phrases fill the
-    component), so repeated keyword stuffing cannot carry the metric.
+    Each cue sub-score counts distinct matched cue families in
+    non-overlapping spans; three distinct phrases fill the component.
+    Repeated or overlapping phrases cannot saturate it, so keyword
+    stuffing cannot carry the metric.
     """
     if not text.strip():
         return 0.0

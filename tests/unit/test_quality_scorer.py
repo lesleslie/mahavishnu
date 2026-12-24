@@ -13,6 +13,10 @@ from mahavishnu.ingesters.quality_scorer import (
     MetricScore,
     QualityMetric,
     QualityThresholds,
+    _score_code_quality,
+    _score_implications,
+    _score_reasoning,
+    _score_tradeoffs,
     score_completeness,
     score_readability,
     score_technical_depth,
@@ -392,6 +396,82 @@ class TestDepthSubscores:
             "are rare, thus memory stays bounded."
         )
         assert score_technical_depth(varied) > score_technical_depth(repeated)
+
+    def test_three_distinct_phrases_fill_a_cue_component(self) -> None:
+        assert _score_reasoning("because so that therefore") == 1.0
+
+    def test_which_is_why_counts_once_even_when_repeated(self) -> None:
+        assert _score_reasoning("which is why") == pytest.approx(1.0 / 3.0)
+        assert _score_reasoning("which is why " * 10) == pytest.approx(1.0 / 3.0)
+
+    def test_the_downside_counts_once_even_when_repeated(self) -> None:
+        assert _score_tradeoffs("downside") == pytest.approx(1.0 / 3.0)
+        assert _score_tradeoffs("the downside " * 10) == pytest.approx(1.0 / 3.0)
+
+    def test_which_means_that_counts_once_even_when_repeated(self) -> None:
+        assert _score_reasoning("which means that") == pytest.approx(1.0 / 3.0)
+        assert _score_reasoning("which means that " * 10) == pytest.approx(1.0 / 3.0)
+
+    def test_generic_boilerplate_words_do_not_score_implications(self) -> None:
+        text = (
+            "impact performance costs risks benefits however does not cannot at least"
+        )
+        assert _score_implications(text) == 0.0
+
+    def test_boilerplate_navigation_chrome_stays_below_skip_threshold(self) -> None:
+        boilerplate = (
+            "Home About Products Services Resources Blog Contact Support Sign in. "
+            "Impact performance costs risks benefits however does not cannot at "
+            "least. Navigation menu: performance impact, costs and benefits, "
+            "risks and however, does not cannot at least. Click here for more "
+            "related articles and tags. Subscribe to our newsletter for updates "
+            "and follow us on social media today. Privacy policy terms of "
+            "service cookies preferences accessibility support."
+        )
+        assert score_technical_depth(boilerplate) < 0.40
+        assert score_technical_depth(boilerplate) < (
+            QualityThresholds().technical_depth_skip
+        )
+
+    def test_code_quality_is_monotonic_for_code_presence(self) -> None:
+        prose = "Prose without a code block."
+        bare = "Prose with a bare block.\n\n```python\nx = 1\n```"
+        assert _score_code_quality(prose) == 0.5
+        assert _score_code_quality(bare) == 0.5
+        assert _score_code_quality(prose) == _score_code_quality(bare)
+
+    def test_code_quality_separates_handling_from_comments(self) -> None:
+        comment_only = "```python\n# handle error here\nx = 1\n```"
+        handled = "```python\ntry:\n    x = 1\nexcept ValueError:\n    x = 0\n```"
+        both = (
+            "```python\n# fallback path\ntry:\n    x = 1\n"
+            "except ValueError:\n    x = 0\n```"
+        )
+        assert _score_code_quality(comment_only) == pytest.approx(0.75)
+        assert _score_code_quality(handled) == pytest.approx(0.75)
+        assert _score_code_quality(both) == 1.0
+        assert _score_code_quality(comment_only) < _score_code_quality(both)
+
+    def test_c_block_comment_does_not_satisfy_handling(self) -> None:
+        block_comment_only = "```c\n/* try check assert */\nint x = 1;\n```"
+        assert _score_code_quality(block_comment_only) == pytest.approx(0.75)
+        assert _score_code_quality(block_comment_only) < 1.0
+
+    def test_code_quality_is_monotonic_when_bare_block_is_appended(self) -> None:
+        quality_block = (
+            "```python\n# fallback path\ntry:\n    x = 1\n"
+            "except ValueError:\n    x = 0\n```"
+        )
+        with_bare = quality_block + "\n\n```python\nx = 1\n```"
+        assert _score_code_quality(with_bare) >= _score_code_quality(quality_block)
+        assert _score_code_quality(with_bare) == 1.0
+
+    def test_bare_block_after_documented_code_does_not_lower_quality(self) -> None:
+        documented = (
+            '```python\ndef f():\n    """Explain the cache."""\n    return 1\n```'
+        )
+        with_bare = documented + "\n\n```python\nx = 1\n```"
+        assert _score_code_quality(with_bare) >= _score_code_quality(documented)
 
 
 @pytest.mark.req(["REQ-READDEPTH-002"])

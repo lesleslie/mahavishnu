@@ -175,19 +175,19 @@ label, because the two kinds are not the same evidence:
 | relevance | 0.798 | 0.492 |
 | completeness | 0.442 | 0.391 |
 | readability | 0.440 | 0.142 |
-| depth | 0.736 | 0.715 |
+| depth | 0.712 | 0.716 |
 
-The raw 0–1 depth correlation is **+0.782** on the human samples and
-**+0.741** on the synthetic ones (mixed **+0.710**), up from the
+The raw 0–1 depth correlation is **+0.802** on the human samples and
+**+0.728** on the synthetic ones (mixed **+0.716**), up from the
 pre-Phase-2 bucketed 0.153 and 0.180.
 
 The harness's aggregate agreement with the label is **5/10 (50%)** on
-the human samples and **17/44 (39%)** on the machine-drafted ones, so
-**22/54 (41%)** over both, against the pre-Phase-2 baseline of 4/10,
-16/44, and 20/54. Before 2026-12-01 it read 5/10, and the difference
-was not a regression in the scorer: the harness used to score two of
-its five columns with constants, which pulled every sample's mean
-toward the middle and flattered the comparison.
+the human samples and **16/44 (36%)** on the machine-drafted ones, so
+**21/54 (39%)** over both, above the pre-Phase-2 aggregate baseline of
+4/10, 16/44, and 20/54. Before 2026-12-01 it read 5/10, and the
+difference was not a regression in the scorer: the harness used to
+score two of its five columns with constants, which pulled every
+sample's mean toward the middle and flattered the comparison.
 
 ### What the larger sample changed
 
@@ -234,15 +234,19 @@ the same two sets. `score_technical_depth` spent 60% of its weight on
 code blocks" and "the document contains `word(`" — which measured a
 document's *tutorial shape*, not the rubric's bands.
 
-Phase 2 (2026-12-24) re-specified the metric as four lexical sub-scores
-— reasoning, trade-offs/comparisons, consequences/limitations, and
-explanatory substance (prose-to-code balance, prose breadth, and code
-quality) — and left the thresholds and overall weights for Phase 4.
-On the same corpus the raw correlations are **+0.782 human** and
-**+0.741 synthetic**; the Fowler "Technical Debt" essay scores 0.905
-→ depth 5 on `round(score * 5)`, while `argparse` scores 0.619 → 3 and
-`Coroutines and Tasks` 0.313 → 2. The plan's progress note records the
-full measurement and test evidence.
+Phase 2 (2026-12-24, including merge-review follow-ups) re-specified
+the metric as four lexical sub-scores — reasoning,
+trade-offs/comparisons, consequences/limitations, and explanatory
+substance (prose-to-code balance, prose breadth, and monotonic code
+quality) — with overlapping cue phrases deduplicated, C-style block
+comments stripped before handling detection, generic boilerplate cues
+tightened. The thresholds and overall weights remain for Phase 4. On
+the same corpus the raw correlations are **+0.802 human** and
+**+0.728 synthetic**; the Fowler "Technical Debt" essay scores 0.813 →
+depth 4 on `round(score * 5)`, while `argparse` scores 0.536 → 3 and
+`Coroutines and Tasks` 0.278 → 1. A boilerplate/nav fixture scores
+0.105, below the untouched 0.40 skip threshold. The plan's progress
+note records the full measurement and test evidence.
 
 **Completeness holds up at both sizes** — 0.442 and 0.391 — which is
 consistent with `score_completeness` being unable to see a truncation
@@ -410,10 +414,11 @@ correlation can be computed for a dimension with no score.
 - **`score_technical_depth` was measuring tutorial shape rather than
   depth.** Both annotators saw the same near-zero correlation before
   Phase 2 (0.153 human, 0.180 synthetic) while completeness read 0.442
-  and 0.391 on the same two sets. Phase 2 (2026-12-24) re-specified it
-  as four lexical depth sub-scores: the raw correlation is now +0.782
-  human and +0.741 synthetic, with Fowler at depth 5 and argparse and
-  Coroutines at 3 and 2.
+  and 0.391 on the same two sets. Phase 2 (2026-12-24, including the
+  merge-review follow-ups) re-specified it as four lexical depth
+  sub-scores: the raw correlation is now +0.802 human and +0.728
+  synthetic, with Fowler at depth 4 and argparse and Coroutines at 3
+  and 1.
 - **`score_readability`'s near-zero correlation is the annotator, not
   the metric.** The metric's raw score separates the two annotator
   kinds (synthetic −0.085, human +0.626), and the machine's

@@ -17,23 +17,33 @@ requirements:
 
 # Readability and Technical Depth Metric Re-specification
 
-> **Phase 2 landed (2026-12-24).** Phase 2 re-specified
-> `score_technical_depth` as four lexical sub-scores and added raw
-> 0.0–1.0 correlation reporting to `scripts/measure-quality-signals.py`.
+> **Phase 2 landed (2026-12-24; merge-review follow-ups applied).**
+> Phase 2 re-specified `score_technical_depth` as four lexical
+> sub-scores and added raw 0.0–1.0 correlation reporting to
+> `scripts/measure-quality-signals.py`. Follow-up review fixes
+> deduplicated overlapping cue phrases via non-overlapping
+> first-match-wins families, made code quality monotonic through
+> document-level evidence and C-style block-comment stripping,
+> tightened generic cue wording so navigation boilerplate stays below
+> the untouched 0.40 skip threshold, and removed duplicate sample
+> scoring in the harness.
+>
 > Measured on the unchanged 54-document corpus: raw depth correlation
-> **+0.782 on the human 10** and **+0.741 on the synthetic 44** (mixed
-> +0.710), against the pre-Phase-2 +0.187 and +0.220. Bucketed
-> correlations are +0.736 human and +0.715 synthetic. On the 1–5
+> **+0.802 on the human 10** and **+0.728 on the synthetic 44** (mixed
+> +0.716), against the pre-Phase-2 +0.187 and +0.220. Bucketed
+> correlations are +0.712 human and +0.716 synthetic. On the 1–5
 > conversion `round(score * 5)` the Fowler "Technical Debt" essay
-> scores 0.905 → **5**, `argparse` 0.619 → **3**, and `Coroutines and Tasks` 0.313 → **2**. `scripts/eval-content-quality.py` reports
-> **22/54 (41%)** aggregate agreement (baseline 20/54, 37%).
+> scores 0.813 → **4**, `argparse` 0.536 → **3**, and `Coroutines and Tasks` 0.278 → **1**. `scripts/eval-content-quality.py` reports
+> **21/54 (39%)** aggregate agreement (baseline 20/54, 37%); the
+> 66-word boilerplate/navigation fixture scores depth **0.105**, below
+> the untouched 0.40 skip threshold.
 >
 > Changed files: `mahavishnu/ingesters/quality_scorer.py`,
 > `scripts/measure-quality-signals.py`,
 > `tests/unit/test_quality_scorer.py`,
 > `tests/unit/scripts_tests/test_measure_quality_signals.py`, and this
 > plan (plus `data/ml/CORPUS_STATE.md` metric figures). Targeted pytest:
-> 95 passed. `QualityThresholds` and the `overall` weights were not
+> 106 passed. `QualityThresholds` and the `overall` weights were not
 > touched. Frontmatter now declares only `REQ-READDEPTH-002`, whose
 > `# Implements:` marker and pytest markers landed in Phase 2; the
 > remaining IDs stay reserved in §4.5. Phases 1, 3 and 4 remain open.
@@ -292,28 +302,47 @@ confidence, and Phase 3's premise is written down either way.
   lexical sub-scores derived from the rubric's depth criteria:
 
   1. **Reasoning (weight 0.30)**: cues such as "because", "so that",
-     "the reason", "therefore", "since", and "the key insight".
+     "the reason", "which is why", "therefore", "since", and
+     "means that".
   2. **Trade-offs and comparisons (weight 0.25)**: cues such as
-     "rather than", "instead of", "trade-off", "compared to",
-     "on the other hand", "however", and "alternative".
-  3. **Consequences and limitations (weight 0.25)**: impact cues
-     ("leads to", "results in", "impact", "performance",
+     "rather than", "instead of", "downside", "compared to",
+     "trade-off", "on the other hand", "unlike", and "alternative".
+  3. **Consequences and limitations (weight 0.25)**: consequence cues
+     ("leads to", "results in", "consequence", "causes",
      "latency", "overhead") and limit cues ("unless", "except",
-     "caveat", "edge case", "limitation", "constraint").
+     "caveat", "edge case", "limitation", "only if", "failure",
+     "constraint", "does not work", "cannot be").
   4. **Explanatory substance (weight 0.20)**: prose-to-code word
      ratio (0.40 of the sub-score), prose breadth saturating at
-     1,000 words (0.40), and code quality from error handling,
-     comments, or docstrings in fenced blocks (0.20; prose-only
-     documents are neutral at 0.5).
+     1,000 words (0.40), and code quality in fenced blocks (0.20).
+     Code quality floors at neutral 0.5 for prose-only or bare-code
+     documents and adds up to 0.5 for document-level evidence: any
+     block with handling constructs (try/except/raise/assert/guard/
+     check) adds 0.25 and any block with comments/docstrings adds
+     0.25, so appending a bare block remains monotonic. Handling
+     detection strips docstrings and C-style `/* ... */`, hash, and
+     slash comments first, so one comment counts only as a comment.
 
-  Each cue sub-score is half saturating cue uses (five fills the
-  component) and half distinct cue coverage (three phrases fill the
-  component), so repeated keyword stuffing cannot carry the metric.
+  Each cue sub-score counts distinct matched cue families in
+  non-overlapping spans; three distinct phrases fill the component.
+  Repeated or overlapping phrases therefore cannot saturate it.
 
-- [x] Add the prose-to-code balance and code-quality signals folded
-  into the explanatory-substance sub-score, so a document that is
-  mostly listing does not read as deep and code presence alone no
-  longer counts as quality.
+- [x] Deduplicate overlapping cue patterns with longest-first
+  first-match-wins span claiming, so "which is why", "the downside",
+  and "which means that" count once per family and repeated phrases
+  cannot saturate the component. Add regression tests for these.
+
+- [x] Tighten generic cue wording so standalone impact, performance,
+  costs, risks, benefits, however, does not, cannot, and at least do
+  not score; keep specific phrases such as "does not work" and
+  "cannot be". Add a boilerplate/navigation regression test asserting
+  depth below the untouched 0.40 skip threshold.
+
+- [x] Add the prose-to-code balance and monotonic code-quality signals
+  folded into the explanatory-substance sub-score, so a document that
+  is mostly listing does not read as deep, a bare code block never
+  lowers the sub-score, and one comment (including `/* ... */` block
+  comments) cannot satisfy both handling and comment evidence.
 
 - [x] Keep the metric lexical and deterministic; no model calls, no
   network, no new dependency.
@@ -326,16 +355,17 @@ confidence, and Phase 3's premise is written down either way.
 - [x] Extend `scripts/measure-quality-signals.py` to report raw
   0.0–1.0 Pearson correlation per annotator kind (human n=10,
   synthetic n=44) alongside the existing bucketed 1–5 report, so the
-  raw +0.50 floor is measurable. Preserve existing bucketed behavior
-  and add coverage in
-  `tests/unit/scripts_tests/test_measure_quality_signals.py`.
+  raw +0.50 floor is measurable. Preserve existing bucketed behavior,
+  remove the dead `metrics` variable, score each sample once, and add
+  coverage in `tests/unit/scripts_tests/test_measure_quality_signals.py`.
 
 - [x] Update `tests/unit/test_quality_scorer.py`: replace the removed
   `TestCodeExamples`, `TestApiCoverage`, `TestEdgeCases` and
   `TestArchitecture` branches with tests for the four new sub-scores;
-  keep `test_empty_content` and `test_plain_text_no_code`; add the
-  corpus boundary tests for Fowler, argparse, and Coroutines; stamp
-  the depth tests `@pytest.mark.req(["REQ-READDEPTH-002"])`.
+  keep `test_empty_content` and `test_plain_text_no_code`; add
+  cue-deduplication, monotonic code-quality, boilerplate-threshold,
+  and corpus boundary tests; stamp the depth tests
+  `@pytest.mark.req(["REQ-READDEPTH-002"])`.
 
 **Exit criteria:** on the 54-document corpus, the metric's raw
 0.0–1.0 correlation against the depth labels clears **+0.50** for the
@@ -478,12 +508,15 @@ IDs stay reserved in §4.5 until their phases add their markers.
   `TestCodeExamples`, `TestApiCoverage`, `TestEdgeCases` and
   `TestArchitecture` branches with one test per new depth sub-score;
   keep `test_empty_content` and `test_plain_text_no_code`; add
-  boundary tests asserting the Fowler essay scores ≥ 4, argparse and
-  Coroutines score ≤ 3 on `round(score * 5)`, and Fowler outranks
-  argparse.
+  cue-deduplication, monotonic multi-block code-quality,
+  comment/handling separation including C block comments,
+  boilerplate-threshold, and boundary tests asserting the
+  Fowler essay scores ≥ 4, argparse and Coroutines score ≤ 3 on
+  `round(score * 5)`, and Fowler outranks argparse.
 - [x] `scripts/measure-quality-signals.py` — Phase 2: add raw
   0.0–1.0 Pearson correlation per annotator kind alongside the
-  existing bucketed report, preserving the bucketed output.
+  existing bucketed report, preserving the bucketed output; remove
+  the dead `metrics` variable and duplicate per-sample scoring.
 - [x] `tests/unit/scripts_tests/test_measure_quality_signals.py` —
   add coverage for raw scores, raw correlation per annotator kind,
   and the preserved bucket conversion.
