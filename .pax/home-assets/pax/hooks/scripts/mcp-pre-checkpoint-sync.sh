@@ -33,15 +33,11 @@ mkdir -p "$(dirname "$SYNC_LOG")" "$(dirname "$HEALTH_STATE")"
 # Sync session-buddy state if running
 sync_session_buddy() {
     local port="8678"
-    if lsof -i :"$port" >/dev/null 2>&1; then
-        log "Syncing session-buddy state..."
-
-        # Try to checkpoint session-buddy via its MCP interface
-        if command -v uvx >/dev/null 2>&1; then
-            timeout 5 uvx session-mgmt-mcp checkpoint >/dev/null 2>&1 || true
-        fi
-
-        log "Session-buddy sync complete"
+    if curl -fsS -m 2 "http://localhost:${port}/health" >/dev/null 2>&1; then
+        # Session-Buddy pre-compact sync is owned by continuity_lifecycle.py;
+        # the old `uvx session-mgmt-mcp checkpoint` path was a non-functional
+        # stub and is not called.
+        log "Session-buddy pre-compact sync is handled by the Pax continuity plugin"
         return 0
     else
         info "Session-buddy not running, skipping sync"

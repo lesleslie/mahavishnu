@@ -11,7 +11,9 @@ published to `$HOME` by `scripts/publish_home_assets.py` (see the
 | Tracked source | Home destination | What it is |
 |---|---|---|
 | `penny-pax-launch.py` | `~/.local/bin/penny-pax-launch.py` | Launcher shim: monkeypatches installed Pax modules as they are imported |
-| `plugins/penny.py` | `~/.config/pydantic-ai-pax/plugins/penny.py` | Welcome panel (wordmark, sweep, stars), `/fleet` ecosystem health, and `branch`/`kit` footer segments |
+| `plugins/penny.py` | `~/.config/pydantic-ai-pax/plugins/penny.py` | Welcome panel (wordmark, sweep, stars, read-only continuity brief), `/fleet` ecosystem health, read-only continuity commands, and `branch`/`kit` footer segments |
+| `plugins/continuity_lifecycle.py` | `~/.config/pydantic-ai-pax/plugins/continuity_lifecycle.py` | Phase 2 lifecycle: Kit presence registration/close, Session-Buddy start/pre-compact/end calls, and a redacted session-end Kit WIP candidate with idempotency ledger |
+| `plugins/continuity_knowledge.py` | `~/.config/pydantic-ai-pax/plugins/continuity_knowledge.py` | Phase 3 guarded commands: `/candidate` reviewable Kit drafts, `/candidates` draft listing, `/fixes` similar-error lookup, `/fix` explicit deduped Session-Buddy writeback |
 | `plugins/kit_inbox.py` | `~/.config/pydantic-ai-pax/plugins/kit_inbox.py` | Idle-time Bodai-Kit direct-message watcher: wakes the session with queued messages |
 | `plugins/run_summary.py` | `~/.config/pydantic-ai-pax/plugins/run_summary.py` | Turning `# Purpose:` comments and shell steps into tool-call summaries |
 | `plugins/harness_hooks.py` | `~/.config/pydantic-ai-pax/plugins/harness_hooks.py` | Pax port of the Claude Code hook set (`pax/hooks/`) |
@@ -27,7 +29,9 @@ Pax as `penny-pax`; the `pax` console script runs unmodified Pax. The launcher
 brands Pax as Penny Pax and names the command `penny-pax` in hints and messages.
 
 Runtime state (not tracked): `~/.config/pydantic-ai-pax/penny-splash/frames.json`
-is the pre-rendered splash video the launcher and welcome panel replay.
+is the pre-rendered splash video the launcher and welcome panel replay;
+`~/.config/pydantic-ai-pax/state/continuity/` holds the content-addressed
+lifecycle idempotency markers described above.
 
 ## How the launcher patches Pax
 
@@ -144,6 +148,13 @@ the dog, and `PENNY_CAT_SEED` repeats the walks.
   violet, then leaves a blank line before Pax's plugin lines.
   Adds `/fleet`. `PENNY_WELCOME_VIDEO=1` replays the splash frames inside the
   panel instead of the sweep; the stars still twinkle after the video settles.
+  Also adds the read-only continuity surface: one owner-labelled Kit line
+  (`/kit/left-off`) and one Session-Buddy line (due reminders / open tasks) in
+  the welcome panel, plus `/recall`, `/stand`, `/noticed` (Bodai-Kit) and
+  `/errors`, `/file`, `/convo`, `/impact` (Session-Buddy) and `/continuity`
+  (Kit open loops + Session-Buddy tasks/reminders). Every call is read-only,
+  work scope, bounded by `CONTINUITY_BUDGET`, and reports an
+  unavailable source honestly instead of blocking the panel.
 - **run_summary.py** — turns a `run_code` snippet's leading `# Purpose:` comment
   (or a reading of the shell steps) into the tool-call header summary. Its
   `_ToolHeader` is a Penny-aware header whose dot the launcher drives.
@@ -208,7 +219,9 @@ notifications and `/peek` work without that step.
 | `MAHAVISHNU_HEALTH_URL` / `SESSION_BUDDY_HEALTH_URL` / `BODAI_KIT_HEALTH_URL` / `AKOSHA_HEALTH_URL` / `CRACKERJACK_HEALTH_URL` / `ONEIRIC_HEALTH_URL` | Startup snapshot endpoints; each overrides that component's `/health` probe and, minus `/health`, its `/mcp` probe (Bodai-Kit is health-only) |
 
 Also relevant: `display.tool_calls` (`detailed` / `grouped`), `display.spinner`,
-`display.theme`, `MAHAVISHNU_MCP_URL` for `/fleet`.
+`display.theme`, `MAHAVISHNU_MCP_URL` for `/fleet`; `KIT_API_URL` /
+`KIT_API_KEY` (or `pax.env`) for the read-only Kit commands and welcome brief;
+`SESSION_BUDDY_MCP_URL` for the Session-Buddy read-only commands.
 
 ## Follow-ups
 

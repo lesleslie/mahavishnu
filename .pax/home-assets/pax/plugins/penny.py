@@ -311,6 +311,524 @@ async def _startup_health() -> list[tuple[str, str]]:
         )
 
 
+# Read-only continuity surface: Bodai-Kit over HTTP and Session-Buddy over MCP.
+# Phase 1 never writes to either store.
+
+CONTINUITY_BUDGET = 3.0
+CONTINUITY_BRIEF_BUDGET = 3.0
+KIT_ENV_FILE = (
+    Path.home()
+    / "Library"
+    / "Application Support"
+    / "Kit Personal"
+    / "hooks"
+    / "pax.env"
+)
+KIT_API_URL = "http://127.0.0.1:8111"
+SESSION_BUDDY_MCP_URL = "http://localhost:8678/mcp"
+SESSION_BUDDY_READ_TOOLS = frozenset(
+    {
+        "session_buddy_session_welcome",
+        "session_buddy_status",
+        "session_buddy_get_context_insights",
+        "session_buddy_list_due_reminders",
+        "session_buddy_tasks_list",
+        "session_buddy_search_errors",
+        "session_buddy_search_by_file",
+        "session_buddy_search_conversations",
+        "session_buddy_quick_search",
+        "session_buddy_search_code_graph",
+        "session_buddy_code_impact_analysis",
+        "session_buddy_code_call_chain",
+    }
+)
+
+
+class ContinuityReadError(Exception):
+    """A read-only continuity source could not answer."""
+
+    def __init__(self, service: str, reason: str) -> None:
+        super().__init__(f"{service}: {reason}")
+        self.service = service
+        self.reason = reason
+
+
+def _read_env_file(path: Path) -> dict[str, str]:
+    try:
+        text = path.expanduser().read_text(encoding="utf-8")
+    except OSError:
+        return {}
+    values: dict[str, str] = {}
+    for raw in text.splitlines():
+        line = raw.strip()
+        if line.startswith("export "):
+            line = line[len("export ") :].strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        name, value = line.split("=", 1)
+        values[name.strip()] = value.strip().strip('"').strip("'")
+    return values
+
+
+def _kit_config() -> tuple[str, str]:
+    """Kit API URL and key from the environment, a key file, or `pax.env`."""
+    url = os.environ.get("KIT_API_URL", "").rstrip("/")
+    key = os.environ.get("KIT_API_KEY", "")
+    key_file = os.environ.get("KIT_API_KEY_FILE", "")
+    if not (url and key):
+        values = _read_env_file(KIT_ENV_FILE)
+        url = url or values.get("KIT_API_URL", "").rstrip("/")
+        key = key or values.get("KIT_API_KEY", "")
+        key_file = key_file or values.get("KIT_API_KEY_FILE", "")
+    if not key and key_file:
+        try:
+            key = Path(key_file).expanduser().read_text(encoding="utf-8").strip()
+        except OSError:
+            key = ""
+    return url or KIT_API_URL, key
+
+
+def _kit_headers(key: str, session_id: str | None = None) -> dict[str, str]:
+    headers = {"Authorization": f"Bearer {key}", "Accept": "application/json"}
+    if session_id:
+        headers["X-Kit-Session"] = session_id
+    return headers
+
+
+async def _kit_get(
+    path: str,
+    params: dict[str, object] | None = None,
+    *,
+    session_id: str | None = None,
+    timeout: float = CONTINUITY_BUDGET,
+) -> object:
+    """GET a Kit read route; never sends a write method."""
+    # req: REQ-CONT-001
+    url, key = _kit_config()
+    if not key:
+        raise ContinuityReadError("Kit", "auth")
+    route = path if path.startswith("/") else "/" + path
+    try:
+        async with asyncio.timeout(timeout):
+            async with httpx.AsyncClient(trust_env=False) as client:
+                response = await client.get(
+                    url + route,
+                    params=params,
+                    headers=_kit_headers(key, session_id),
+                    timeout=timeout,
+                )
+    except TimeoutError:
+        raise ContinuityReadError("Kit", "timeout") from None
+    except httpx.TimeoutException:
+        raise ContinuityReadError("Kit", "timeout") from None
+    except httpx.HTTPError:
+        raise ContinuityReadError("Kit", "unavailable") from None
+    except OSError:
+        raise ContinuityReadError("Kit", "unavailable") from None
+    except ValueError:
+        raise ContinuityReadError("Kit", "unavailable") from None
+    if response.status_code in (401, 403):
+        raise ContinuityReadError("Kit", "auth")
+    if response.status_code >= 400:
+        raise ContinuityReadError("Kit", f"http-{response.status_code}")
+    try:
+        return response.json()
+    except ValueError:
+        return response.text
+
+
+def _sb_result_value(result: object) -> object:
+    parts: list[str] = []
+    for item in getattr(result, "content", None) or ():
+        text = getattr(item, "text", None)
+        if isinstance(text, str) and text:
+            parts.append(text)
+    content_text = "\n".join(parts)
+    data = getattr(result, "data", None)
+    if data is None:
+        return content_text
+    dump = getattr(data, "model_dump", None)
+    if callable(dump):
+        value: object = dump()
+    elif isinstance(data, (str, int, float, bool, list, dict)):
+        value = data
+    else:
+        value = str(data)
+    if (
+        value is None or value == "" or (isinstance(value, (dict, list)) and not value)
+    ) and content_text:
+        return content_text
+    return value
+
+
+async def _sb_call(
+    tool: str,
+    args: dict[str, object] | None = None,
+    *,
+    timeout: float = CONTINUITY_BUDGET,
+) -> object:
+    """Call a Session-Buddy read-only MCP tool and normalize its result."""
+    # req: REQ-CONT-001
+    if tool not in SESSION_BUDDY_READ_TOOLS:
+        raise ValueError(f"Session-Buddy read-only tool required: {tool}")
+    try:
+        from fastmcp import Client
+    except ImportError:
+        raise ContinuityReadError("Session-Buddy", "unavailable") from None
+    url = os.environ.get("SESSION_BUDDY_MCP_URL", SESSION_BUDDY_MCP_URL)
+    try:
+        async with asyncio.timeout(timeout):
+            async with Client(url, timeout=timeout) as client:
+                result = await client.call_tool(tool, args or {})
+    except TimeoutError:
+        raise ContinuityReadError("Session-Buddy", "timeout") from None
+    except Exception as exc:
+        logger.debug("continuity read failed for %s: %s", tool, type(exc).__name__)
+        raise ContinuityReadError("Session-Buddy", "unavailable") from exc
+    return _sb_result_value(result)
+
+
+def _one_line(value: object, limit: int = 120) -> str:
+    text = " ".join(str(value).split())
+    return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
+
+
+def _result_text(value: object, *, limit: int = 2400) -> str:
+    if isinstance(value, str):
+        text = value.strip()
+    elif isinstance(value, (dict, list)):
+        try:
+            text = json.dumps(value, ensure_ascii=False, default=str)
+        except TypeError:
+            text = str(value)
+        except ValueError:
+            text = str(value)
+    elif value is None:
+        text = ""
+    else:
+        text = str(value)
+    if len(text) <= limit:
+        return text
+    return text[: limit - 1].rstrip() + "…"
+
+
+def _memory_item(item: object) -> dict[str, object] | None:
+    if not isinstance(item, dict):
+        return None
+    memory = item.get("memory")
+    if isinstance(memory, dict):
+        return memory
+    return item if isinstance(item.get("title"), str) else None
+
+
+def _memory_ref(memory: dict[str, object]) -> str:
+    ref = memory.get("ref") or memory.get("id")
+    if ref is None:
+        return ""
+    text = str(ref)
+    return text if text.startswith("m#") else f"m#{text}"
+
+
+def _format_recall(data: object, query: str, *, include_personal: bool = False) -> str:
+    if not isinstance(data, list):
+        return f"Kit · recall '{query}' returned an unexpected response."
+    rows: list[str] = []
+    for item in data:
+        memory = _memory_item(item)
+        if memory is None:
+            continue
+        if not include_personal and memory.get("scope") == "personal":
+            continue
+        title = _one_line(
+            memory.get("title") or memory.get("content") or "(untitled)", 120
+        )
+        details: list[str] = []
+        ref = _memory_ref(memory)
+        if ref:
+            details.append(ref)
+        for key in ("project", "scope"):
+            value = memory.get(key)
+            if isinstance(value, str) and value:
+                details.append(value)
+        suffix = f" ({' · '.join(details)})" if details else ""
+        rows.append(f"- {title}{suffix}")
+        if len(rows) >= 5:
+            break
+    if not rows:
+        return f"Kit · no work-scope memories found for '{query}'."
+    return "\n".join([f"Kit · recall '{query}'", *rows])
+
+
+def _format_stand(data: object) -> str:
+    if not isinstance(data, dict):
+        return "Kit · stand returned an unexpected response."
+    if data.get("readable") is False:
+        return "Kit · stand unavailable for work scope."
+    entries = data.get("stand")
+    if not isinstance(entries, list):
+        entries = data.get("sessions") if isinstance(data.get("sessions"), list) else []
+    rows: list[str] = []
+    for item in entries:
+        if not isinstance(item, dict):
+            continue
+        title = _one_line(
+            item.get("title") or item.get("names") or item.get("tool") or "session",
+            70,
+        )
+        state = _one_line(item.get("state_words") or item.get("state") or "", 40)
+        work = _one_line(item.get("work") or item.get("newest") or "", 90)
+        bits = [part for part in (state, work) if part]
+        suffix = f" — {' · '.join(bits)}" if bits else ""
+        rows.append(f"- {title}{suffix}")
+        if len(rows) >= 5:
+            break
+    if not rows:
+        return "Kit · no active sessions in work scope."
+    return "\n".join(["Kit · where things stand (work)", *rows])
+
+
+def _format_noticed(data: object, *, include_personal: bool = False) -> str:
+    if not isinstance(data, dict):
+        return "Kit · noticed returned an unexpected response."
+    items = data.get("items")
+    if not isinstance(items, list):
+        return "Kit · noticed returned an unexpected response."
+    rows: list[str] = []
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        if not include_personal and item.get("personal"):
+            continue
+        line = _one_line(item.get("line") or "", 160)
+        if not line:
+            continue
+        kind = _one_line(item.get("kind_words") or item.get("kind") or "", 40)
+        suffix = f" [{kind}]" if kind else ""
+        rows.append(f"- {line}{suffix}")
+        if len(rows) >= 5:
+            break
+    total = data.get("total")
+    header = "Kit · noticed" + (f" ({total})" if isinstance(total, int) else "")
+    if not rows:
+        return "Kit · nothing new noticed."
+    return "\n".join([header, *rows])
+
+
+def _format_kit_loops(data: object, *, include_personal: bool = False) -> str:
+    if not isinstance(data, dict) or not isinstance(data.get("loops"), list):
+        return "Kit · open loops returned an unexpected response."
+    loops = [
+        loop
+        for loop in data["loops"]
+        if isinstance(loop, dict)
+        and (include_personal or loop.get("scope") != "personal")
+    ]
+    total = data.get("total")
+    header = "Kit · open loops" + (f" ({total})" if isinstance(total, int) else "")
+    rows: list[str] = []
+    for loop in loops:
+        title = _one_line(loop.get("title") or loop.get("content") or "(untitled)", 100)
+        details: list[str] = []
+        ref = _memory_ref(loop)
+        if ref:
+            details.append(ref)
+        state = loop.get("state")
+        if isinstance(state, str) and state:
+            details.append(state)
+        if loop.get("overdue"):
+            details.append("overdue")
+        project = loop.get("project")
+        if isinstance(project, str) and project:
+            details.append(project)
+        suffix = f" ({' · '.join(details)})" if details else ""
+        rows.append(f"- {title}{suffix}")
+        if len(rows) >= 8:
+            break
+    if not rows:
+        return header + "\n- none"
+    return "\n".join([header, *rows])
+
+
+def _task_list(value: object) -> tuple[list[dict[str, object]], int] | None:
+    if isinstance(value, str):
+        try:
+            value = json.loads(value)
+        except ValueError:
+            return None
+    if isinstance(value, dict):
+        items = value.get("items", value.get("tasks"))
+        total = value.get("total")
+    elif isinstance(value, list):
+        items, total = value, None
+    else:
+        return None
+    if not isinstance(items, list):
+        return None
+    rows = [item for item in items if isinstance(item, dict)]
+    count = total if isinstance(total, int) else len(rows)
+    return rows, count
+
+
+def _format_sb_tasks(value: object) -> str:
+    parsed = _task_list(value)
+    if parsed is None:
+        return "Session-Buddy · tasks returned an unexpected response."
+    items, total = parsed
+    header = f"Session-Buddy · open tasks ({total})"
+    rows: list[str] = []
+    for item in items:
+        title = _one_line(
+            item.get("content") or item.get("title") or item.get("id") or "(untitled)",
+            100,
+        )
+        details: list[str] = []
+        task_id = item.get("id")
+        if isinstance(task_id, str) and task_id:
+            details.append(task_id)
+        status = item.get("status")
+        if isinstance(status, str) and status:
+            details.append(status)
+        priority = item.get("priority")
+        if isinstance(priority, str) and priority and priority != "normal":
+            details.append(priority)
+        suffix = f" ({' · '.join(details)})" if details else ""
+        rows.append(f"- {title}{suffix}")
+        if len(rows) >= 5:
+            break
+    if not rows:
+        return header + "\n- none"
+    return "\n".join([header, *rows])
+
+
+def _reminder_count(value: object) -> int | None:
+    if isinstance(value, str):
+        try:
+            value = json.loads(value)
+        except ValueError:
+            return None
+    if isinstance(value, list):
+        return len(value)
+    if isinstance(value, dict):
+        for key in ("reminders", "items", "due"):
+            entries = value.get(key)
+            if isinstance(entries, list):
+                return len(entries)
+        count = value.get("count")
+        if isinstance(count, int):
+            return count
+    return None
+
+
+def _format_sb_reminders(value: object) -> str:
+    count = _reminder_count(value)
+    if count is None:
+        return "Session-Buddy · reminders returned an unexpected response."
+    return f"Session-Buddy · due reminders ({count})"
+
+
+def _format_impact(value: object, symbol: str) -> str:
+    if not isinstance(value, dict):
+        return f"Session-Buddy · impact for {symbol}\n{_result_text(value)}"
+    error = value.get("error")
+    if isinstance(error, str) and error:
+        return f"Session-Buddy · impact for {symbol}: {error}"
+    lines = [f"Session-Buddy · impact · {symbol}"]
+    risk = value.get("risk_level")
+    blast = value.get("blast_radius")
+    if risk or blast:
+        lines.append(f"risk: {risk or 'unknown'} · blast radius: {blast or 'unknown'}")
+    affected = value.get("affected_files")
+    if isinstance(affected, list):
+        names = ", ".join(_one_line(item, 60) for item in affected[:5])
+        lines.append(
+            f"affected files: {len(affected)}" + (f" ({names})" if names else "")
+        )
+    for key in ("direct_dependents", "indirect_dependents"):
+        entries = value.get(key)
+        if isinstance(entries, list):
+            label = key.replace("_", " ")
+            lines.append(f"{label}: {len(entries)}")
+    if len(lines) == 1:
+        lines.append(_result_text(value))
+    return "\n".join(lines)
+
+
+def _project_name(directory: Path) -> str | None:
+    """Repository name for the workspace, including inside a git worktree."""
+    try:
+        for folder in (directory, *directory.parents):
+            marker = folder / ".git"
+            if marker.is_dir():
+                return folder.name or None
+            if marker.is_file():
+                text = marker.read_text(encoding="utf-8").strip()
+                if not text.startswith("gitdir:"):
+                    return folder.name or None
+                gitdir = Path(text.split(":", 1)[1].strip())
+                if not gitdir.is_absolute():
+                    gitdir = (folder / gitdir).resolve()
+                for part in gitdir.parents:
+                    if part.name == ".git":
+                        return part.parent.name or None
+                return folder.name or None
+    except OSError:
+        pass
+    return directory.name or None
+
+
+async def _kit_brief_line(*, timeout: float = CONTINUITY_BRIEF_BUDGET) -> str | None:
+    try:
+        data = await _kit_get("/kit/left-off", {"scope": "work"}, timeout=timeout)
+    except ContinuityReadError:
+        return None
+    if isinstance(data, dict):
+        line = data.get("line") or data.get("topic") or ""
+        if isinstance(line, str) and line.strip():
+            return "Kit · " + _one_line(line, 110)
+    return None
+
+
+async def _sb_brief_line(*, timeout: float = CONTINUITY_BRIEF_BUDGET) -> str | None:
+    reminders, tasks = await asyncio.gather(
+        _sb_call("session_buddy_list_due_reminders", {}, timeout=timeout),
+        _sb_call(
+            "session_buddy_tasks_list",
+            {"status": "open", "include_legacy": False, "k": 1},
+            timeout=timeout,
+        ),
+        return_exceptions=True,
+    )
+    parts: list[str] = []
+    answered = False
+    if not isinstance(reminders, BaseException):
+        count = _reminder_count(reminders)
+        if count is not None:
+            answered = True
+            parts.append(f"{count} due reminder" + ("s" if count != 1 else ""))
+    if not isinstance(tasks, BaseException):
+        parsed = _task_list(tasks)
+        if parsed is not None:
+            answered = True
+            total = parsed[1]
+            parts.append(f"{total} open task" + ("s" if total != 1 else ""))
+    if not answered:
+        return None
+    if not parts:
+        return "Session-Buddy · clear"
+    return "Session-Buddy · " + ", ".join(parts)
+
+
+async def _continuity_brief(
+    timeout: float = CONTINUITY_BRIEF_BUDGET,
+) -> list[str]:
+    """One read-only owner-labelled line from Kit and one from Session-Buddy."""
+    # req: REQ-CONT-004
+    lines = await asyncio.gather(
+        _kit_brief_line(timeout=timeout), _sb_brief_line(timeout=timeout)
+    )
+    return [line for line in lines if line]
+
+
 def _pending_statuses() -> list[list[str]]:
     return [
         ["n/a", "checking"]
@@ -442,6 +960,7 @@ def _welcome_panel(
     show_snapshot: bool = True,
     top_padding: int = BANNER_TOP_PADDING,
     bottom_padding: int = BANNER_BOTTOM_PADDING,
+    brief: Sequence[str] = (),
 ) -> Group:
     body = [
         *(Text("") for _ in range(top_padding)),
@@ -449,6 +968,12 @@ def _welcome_panel(
         *(Text("") for _ in range(bottom_padding)),
         _workspace_text(workspace),
     ]
+    if brief:
+        body.append(Text(""))
+        body.extend(
+            Text(line, style=_muted_style(), no_wrap=True, overflow="ellipsis")
+            for line in brief
+        )
     if show_snapshot:
         body.extend((Text(""), _snapshot_panel(console, statuses)))
     body.extend((_hint_text(), Text("")))
@@ -463,6 +988,7 @@ def _welcome(
     *,
     sweep: tuple[int, int] | None = None,
     show_snapshot: bool = True,
+    brief: Sequence[str] = (),
 ) -> Group:
     heading = Text(wordmark, style=f"bold {WORDMARK}", no_wrap=True)
     if sweep is not None:
@@ -474,7 +1000,12 @@ def _welcome(
                 heading.stylize(HIGHLIGHT, offset + start, offset + end)
             offset += len(line) + 1
     return _welcome_panel(
-        console, heading, workspace, statuses, show_snapshot=show_snapshot
+        console,
+        heading,
+        workspace,
+        statuses,
+        show_snapshot=show_snapshot,
+        brief=brief,
     )
 
 
@@ -646,6 +1177,8 @@ async def _twinkle(
     health: asyncio.Task[list[tuple[str, str]]] | None,
     settle: Callable[[], Group],
     show_snapshot: bool = True,
+    brief: list[str] | None = None,
+    sync_brief: Callable[[], None] | None = None,
 ) -> None:
     """Twinkle stars around the banner, then restore the settled panel."""
     stars_seconds = _stars_seconds()
@@ -662,6 +1195,8 @@ async def _twinkle(
     started = time.monotonic()
     while (elapsed := time.monotonic() - started) < stars_seconds:
         _apply_health(health, statuses)
+        if sync_brief is not None:
+            sync_brief()
         heading = _star_heading(
             lines,
             width=width,
@@ -679,6 +1214,7 @@ async def _twinkle(
                 show_snapshot=show_snapshot,
                 top_padding=0,
                 bottom_padding=0,
+                brief=brief or (),
             ),
             refresh=True,
         )
@@ -721,12 +1257,32 @@ async def _show_welcome(
     health: asyncio.Task[list[tuple[str, str]]] | None,
     *,
     show_snapshot: bool = True,
+    brief: asyncio.Task[list[str]] | None = None,
 ) -> None:
     wordmark, width = _pick_wordmark(console)
     left = max(0, (console.width - (width or len(wordmark))) // 2)
     pending = _pending_statuses()
+    brief_state: list[str] = []
+
+    def sync_brief() -> None:
+        if brief is None or not brief.done() or brief.cancelled():
+            return
+        try:
+            lines = brief.result()
+        except (
+            asyncio.CancelledError,
+            ContinuityReadError,
+            TimeoutError,
+            OSError,
+            ValueError,
+            RuntimeError,
+        ):
+            return
+        if isinstance(lines, list):
+            brief_state[:] = [line for line in lines if isinstance(line, str)]
 
     def welcome(*, sweep: tuple[int, int] | None = None) -> Group:
+        sync_brief()
         return _welcome(
             console,
             indent(wordmark, " " * left),
@@ -734,12 +1290,19 @@ async def _show_welcome(
             pending,
             sweep=sweep,
             show_snapshot=show_snapshot,
+            brief=brief_state,
         )
 
     def video_frame(frame: str) -> Group:
+        sync_brief()
         heading = Text.from_ansi(indent(frame, " " * left), no_wrap=True)
         return _welcome_panel(
-            console, heading, workspace, pending, show_snapshot=show_snapshot
+            console,
+            heading,
+            workspace,
+            pending,
+            show_snapshot=show_snapshot,
+            brief=brief_state,
         )
 
     def stars(live: Live) -> Awaitable[None]:
@@ -754,6 +1317,8 @@ async def _show_welcome(
             health=health,
             settle=welcome,
             show_snapshot=show_snapshot,
+            brief=brief_state,
+            sync_brief=sync_brief,
         )
 
     splash = _load_welcome_splash()
@@ -1008,7 +1573,71 @@ class Penny(Plugin):
                 description="Show the latest Bodai ecosystem health snapshot",
                 handler=self._show_fleet,
                 live=True,
-            )
+            ),
+            Command(
+                name="recall",
+                description="Recall work-scope Bodai-Kit memories (read-only)",
+                handler=self._cmd_recall,
+                live=True,
+                during_turn=True,
+                args_during_turn=True,
+            ),
+            Command(
+                name="stand",
+                description="Show where things stand from Bodai-Kit (read-only)",
+                handler=self._cmd_stand,
+                live=True,
+                during_turn=True,
+                args_during_turn=True,
+            ),
+            Command(
+                name="noticed",
+                description="Show recent Bodai-Kit notices (read-only)",
+                handler=self._cmd_noticed,
+                live=True,
+                during_turn=True,
+                args_during_turn=True,
+            ),
+            Command(
+                name="errors",
+                description="Search Session-Buddy error history (read-only)",
+                handler=self._cmd_errors,
+                live=True,
+                during_turn=True,
+                args_during_turn=True,
+            ),
+            Command(
+                name="file",
+                description="Search Session-Buddy for a file's history (read-only)",
+                handler=self._cmd_file,
+                live=True,
+                during_turn=True,
+                args_during_turn=True,
+            ),
+            Command(
+                name="convo",
+                description="Search Session-Buddy conversations (read-only)",
+                handler=self._cmd_convo,
+                live=True,
+                during_turn=True,
+                args_during_turn=True,
+            ),
+            Command(
+                name="impact",
+                description="Show Session-Buddy code-graph impact for a symbol (read-only)",
+                handler=self._cmd_impact,
+                live=True,
+                during_turn=True,
+                args_during_turn=True,
+            ),
+            Command(
+                name="continuity",
+                description="Show read-only work loops, tasks, and reminders",
+                handler=self._cmd_continuity,
+                live=True,
+                during_turn=True,
+                args_during_turn=True,
+            ),
         ]
 
     async def on_session_start(self, event: SessionStart) -> None:
@@ -1022,22 +1651,26 @@ class Penny(Plugin):
         directory = self.host.directory
         show_snapshot = _is_core_workspace(directory)
         health = asyncio.create_task(_startup_health()) if show_snapshot else None
+        brief = asyncio.create_task(_continuity_brief())
         try:
             await _show_welcome(
                 console,
                 directory.name or "/",
                 health,
                 show_snapshot=show_snapshot,
+                brief=brief,
             )
         finally:
-            if health is not None:
-                if health.done():
-                    if not health.cancelled():
-                        health.exception()
+            for task in (health, brief):
+                if task is None:
+                    continue
+                if task.done():
+                    if not task.cancelled():
+                        task.exception()
                 else:
-                    health.cancel()
+                    task.cancel()
                     try:
-                        await health
+                        await task
                     except asyncio.CancelledError:
                         pass
 
@@ -1076,3 +1709,152 @@ class Penny(Plugin):
             )
         )
         return ""
+
+    def _project(self) -> str | None:
+        directory = getattr(self.host, "directory", None)
+        return _project_name(directory) if isinstance(directory, Path) else None
+
+    async def _cmd_recall(self, args: list[str]) -> str:
+        # req: REQ-CONT-002
+        query = " ".join(args).strip()
+        if not query:
+            return "Usage: /recall <query>"
+        try:
+            data = await _kit_get(
+                "/memories/search",
+                {"query": query, "limit": 5},
+                session_id=self._kit_session_id,
+            )
+        except ContinuityReadError as exc:
+            return f"Kit · recall unavailable ({exc.reason})."
+        return _format_recall(data, query)
+
+    async def _cmd_stand(self, args: list[str]) -> str:
+        # req: REQ-CONT-002
+        if args:
+            return "Usage: /stand"
+        params: dict[str, object] = {"scope": "work"}
+        if self._kit_session_id:
+            params["session_id"] = self._kit_session_id
+        try:
+            data = await _kit_get(
+                "/presence/stand",
+                params,
+                session_id=self._kit_session_id,
+            )
+        except ContinuityReadError as exc:
+            return f"Kit · stand unavailable ({exc.reason})."
+        return _format_stand(data)
+
+    async def _cmd_noticed(self, args: list[str]) -> str:
+        # req: REQ-CONT-002
+        limit = 5
+        if args:
+            if len(args) != 1 or not args[0].isdigit():
+                return "Usage: /noticed [1-10]"
+            limit = max(1, min(10, int(args[0])))
+        try:
+            data = await _kit_get("/noticed", {"limit": limit, "personal": False})
+        except ContinuityReadError as exc:
+            return f"Kit · noticed unavailable ({exc.reason})."
+        return _format_noticed(data)
+
+    async def _cmd_errors(self, args: list[str]) -> str:
+        # req: REQ-CONT-003
+        query = " ".join(args).strip()
+        if not query:
+            return "Usage: /errors <query>"
+        call_args: dict[str, object] = {"query": query, "limit": 5}
+        project = self._project()
+        if project:
+            call_args["project"] = project
+        try:
+            value = await _sb_call("session_buddy_search_errors", call_args)
+        except ContinuityReadError as exc:
+            return f"Session-Buddy · errors unavailable ({exc.reason})."
+        return "Session-Buddy · error history\n" + (_result_text(value) or "No result.")
+
+    async def _cmd_file(self, args: list[str]) -> str:
+        # req: REQ-CONT-003
+        file_path = " ".join(args).strip()
+        if not file_path:
+            return "Usage: /file <path>"
+        call_args: dict[str, object] = {"file_path": file_path, "limit": 5}
+        project = self._project()
+        if project:
+            call_args["project"] = project
+        try:
+            value = await _sb_call("session_buddy_search_by_file", call_args)
+        except ContinuityReadError as exc:
+            return f"Session-Buddy · file unavailable ({exc.reason})."
+        return "Session-Buddy · conversations about file\n" + (
+            _result_text(value) or "No result."
+        )
+
+    async def _cmd_convo(self, args: list[str]) -> str:
+        # req: REQ-CONT-003
+        query = " ".join(args).strip()
+        if not query:
+            return "Usage: /convo <query>"
+        call_args: dict[str, object] = {"query": query, "limit": 5}
+        project = self._project()
+        if project:
+            call_args["project"] = project
+        try:
+            value = await _sb_call("session_buddy_search_conversations", call_args)
+        except ContinuityReadError as exc:
+            return f"Session-Buddy · convo unavailable ({exc.reason})."
+        return "Session-Buddy · conversations\n" + (_result_text(value) or "No result.")
+
+    async def _cmd_impact(self, args: list[str]) -> str:
+        # req: REQ-CONT-003
+        symbol = " ".join(args).strip()
+        if not symbol:
+            return "Usage: /impact <symbol>"
+        try:
+            value = await _sb_call(
+                "session_buddy_code_impact_analysis", {"symbol_name": symbol}
+            )
+        except ContinuityReadError as exc:
+            return f"Session-Buddy · impact unavailable ({exc.reason})."
+        return _format_impact(value, symbol)
+
+    async def _cmd_continuity(self, args: list[str]) -> str:
+        # req: REQ-CONT-005
+        if args:
+            return "Usage: /continuity"
+        kit_result, tasks_result, reminders_result = await asyncio.gather(
+            _kit_get(
+                "/open-loops/",
+                {"state": "open,doing", "limit": 8},
+                session_id=self._kit_session_id,
+            ),
+            _sb_call(
+                "session_buddy_tasks_list",
+                {"status": "open", "include_legacy": False, "k": 5},
+            ),
+            _sb_call("session_buddy_list_due_reminders", {}),
+            return_exceptions=True,
+        )
+        lines = ["Continuity (read-only)"]
+        if isinstance(kit_result, ContinuityReadError):
+            lines.append(f"Kit · open loops unavailable ({kit_result.reason}).")
+        elif isinstance(kit_result, BaseException):
+            lines.append("Kit · open loops unavailable.")
+        else:
+            lines.append(_format_kit_loops(kit_result))
+        if isinstance(tasks_result, ContinuityReadError):
+            lines.append(f"Session-Buddy · tasks unavailable ({tasks_result.reason}).")
+        elif isinstance(tasks_result, BaseException):
+            lines.append("Session-Buddy · tasks unavailable.")
+        else:
+            lines.append(_format_sb_tasks(tasks_result))
+        if isinstance(reminders_result, ContinuityReadError):
+            lines.append(
+                f"Session-Buddy · reminders unavailable ({reminders_result.reason})."
+            )
+        elif isinstance(reminders_result, BaseException):
+            lines.append("Session-Buddy · reminders unavailable.")
+        else:
+            lines.append(_format_sb_reminders(reminders_result))
+        return "\n".join(lines)

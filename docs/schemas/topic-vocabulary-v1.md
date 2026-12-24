@@ -3,7 +3,7 @@ title: Oneiric Topic Vocabulary
 status: active
 role: canonical
 topic: lifecycle
-last_reviewed: 2026-11-02
+last_reviewed: 2026-12-23
 ---
 
 # Topic Vocabulary v1
@@ -85,6 +85,8 @@ supplemental additions layer for Mahavishnu-specific topics.
 | `config-consolidation` | Consolidating scattered configuration surfaces into one owned place — the 2026-04 config consolidation and the zsh stack modernisation that followed it. |
 | `config-that-nobody-reads` | The dead-knob sweep over `settings/`: a key that describes a knob the code does not have. |
 | `content-quality` | The labelled dataset schema and evaluation rubric behind the content quality scoring system. |
+| `continuity-contract` | The Penny/Pax, Session-Buddy, and Bodai-Kit continuity contract: identity, capture, failure modes, and read-only Phase 1 projections. |
+| `continuity-ownership` | The record-type ownership map for operator continuity, session evidence, tasks, code graph, model routing, and capture/read state across Penny/Pax, Session-Buddy, and Bodai-Kit. |
 | `control-plane-consolidation` | One registry, one envelope and one workflow lane for the fleet's control plane — forward-only, with no deprecation window. |
 | `crow-mcp-client` | The Crow terminal adapter's `mcp_client=None` wiring gap that crashed `mahavishnu mcp start` on default configuration. |
 | `decision-adapter-category` | The `decision` adapter category — a distinct engine category for rule-driven adapters, separate from the LLM adapters. |
