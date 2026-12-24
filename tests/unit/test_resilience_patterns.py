@@ -4,12 +4,15 @@ from __future__ import annotations
 
 import asyncio
 from datetime import UTC, datetime, timedelta
+from functools import partial
 import time
 from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
 
 from mahavishnu.core.resilience import (
+    HEAL_L1_BASE_BACKOFF_SECONDS,
+    HEAL_L1_MAX_ATTEMPTS,
     CircuitBreaker,
     CircuitBreakerPolicy,
     CircuitState,
@@ -780,6 +783,8 @@ class TestErrorRecoveryManagerHeal:
 
         assert first["healed"] == 0
         assert second["dlq_tasks"]["found"] == 0
+        # The DLQ owns the retry cap: one execution per retry_task attempt,
+        # even though the single attempt is wrapped in the self-heal protocol.
         assert app.execute_workflow.await_count == 1
         exhausted = await dlq.list_tasks(status=DeadLetterStatus.EXHAUSTED)
         assert [task.task_id for task in exhausted] == ["dlq_poison"]
@@ -1524,6 +1529,7 @@ class TestErrorRecoveryManagerHeal:
         state = await manager.get("wf_cap")
         assert state is not None
         assert len(state["errors"]) == 6
+        # "boom" classifies as permanent, so the failed heal is not retried.
         assert failing.await_count == 1
 
     @pytest.mark.asyncio
@@ -2443,3 +2449,341 @@ class TestDlqHealCrossStoreCommit:
         state = await disk.get("dlq_unwritable")
         assert state is not None
         assert state["status"] == "failed"
+
+
+class TestHealLoopSelfHealProtocol:
+    """The three-layer self-heal protocol wired into the heal loop."""
+
+    @staticmethod
+    def _patch_l1_sleeper(sleeps: list[float]):
+        from mahavishnu.core.self_heal import l1_retry as real_l1_retry
+
+        async def fake_sleep(seconds: float) -> None:
+            sleeps.append(seconds)
+
+        return patch(
+            "mahavishnu.core.resilience.l1_retry",
+            new=partial(real_l1_retry, sleeper=fake_sleep),
+        )
+
+    @staticmethod
+    def _single_workflow_app(execute_workflow: AsyncMock, *, errors: int = 0):
+        app = _mock_app()
+        app.workflow_state_manager.list_workflows = AsyncMock(
+            return_value=[
+                {
+                    "id": "wf_self_heal",
+                    "task": {"adapter": "prefect", "id": "t1"},
+                    "repos": ["/repo1"],
+                    "errors": [{"error": f"e{i}"} for i in range(errors)],
+                }
+            ]
+        )
+        app.workflow_state_manager.update = AsyncMock(return_value=True)
+        app.workflow_state_manager.add_error = AsyncMock()
+        app.execute_workflow = execute_workflow
+        return app
+
+    @pytest.mark.asyncio
+    @pytest.mark.req(["REQ-HEAL-003"])
+    async def test_failing_heal_retried_with_backoff_then_succeeds(self):
+        calls = 0
+
+        async def flaky(*args, **kwargs):
+            nonlocal calls
+            calls += 1
+            if calls == 1:
+                raise RuntimeError("temporary unavailable")
+            return {"status": "ok"}
+
+        app = self._single_workflow_app(AsyncMock(side_effect=flaky))
+        mgr = ErrorRecoveryManager(app)
+        sleeps: list[float] = []
+        with self._patch_l1_sleeper(sleeps):
+            result = await mgr.monitor_and_heal_workflows()
+
+        assert result["healed"] == 1
+        assert app.execute_workflow.await_count == 2
+        assert sleeps == [HEAL_L1_BASE_BACKOFF_SECONDS]
+        assert result["self_heal"] == {
+            "attempts": 2,
+            "rules_recorded": 0,
+            "l2_marker": "noop_recovery",
+        }
+        assert mgr.self_heal_rules.records == []
+        app.workflow_state_manager.update.assert_awaited_once()
+        update_kwargs = app.workflow_state_manager.update.await_args.kwargs
+        assert update_kwargs["status"] == "completed"
+
+    @pytest.mark.asyncio
+    @pytest.mark.req(["REQ-HEAL-003"])
+    async def test_permanent_heal_failure_is_not_retried(self):
+        app = self._single_workflow_app(
+            AsyncMock(side_effect=RuntimeError("permission denied"))
+        )
+        mgr = ErrorRecoveryManager(app)
+        sleeps: list[float] = []
+        with self._patch_l1_sleeper(sleeps):
+            result = await mgr.monitor_and_heal_workflows()
+
+        assert result["healed"] == 0
+        assert app.execute_workflow.await_count == 1
+        assert sleeps == []
+        assert result["self_heal"]["attempts"] == 1
+        assert len(mgr.self_heal_rules.records) == 1
+
+    @pytest.mark.asyncio
+    @pytest.mark.req(["REQ-HEAL-003"])
+    async def test_deadline_stops_heal_retries(self):
+        from time import monotonic
+
+        app = self._single_workflow_app(
+            AsyncMock(side_effect=RuntimeError("temporary unavailable"))
+        )
+        mgr = ErrorRecoveryManager(app)
+        sleeps: list[float] = []
+        state = {
+            "task": {"adapter": "prefect", "id": "t1"},
+            "repos": ["/repo1"],
+            "errors": [],
+        }
+        with self._patch_l1_sleeper(sleeps):
+            healed = await mgr._heal_claimed_workflow(
+                "wf_self_heal", state, deadline=monotonic() - 1
+            )
+
+        assert healed is False
+        assert app.execute_workflow.await_count == 1
+        assert sleeps == []
+        assert len(mgr.self_heal_rules.records) == 1
+
+    @pytest.mark.asyncio
+    @pytest.mark.req(["REQ-HEAL-003"])
+    async def test_exhausted_heal_records_one_scrubbed_rule_and_failure(self):
+        secret = "ghp_1234567890abcdef1234567890abcdef1234"
+        app = self._single_workflow_app(
+            AsyncMock(
+                side_effect=RuntimeError(
+                    f"timeout adapter boom token=supersecret {secret}"
+                )
+            )
+        )
+        mgr = ErrorRecoveryManager(app)
+        sleeps: list[float] = []
+        with self._patch_l1_sleeper(sleeps):
+            result = await mgr.monitor_and_heal_workflows()
+
+        assert result["healed"] == 0
+        assert result["workflows"]["healed_ids"] == []
+        assert app.execute_workflow.await_count == HEAL_L1_MAX_ATTEMPTS == 3
+        assert sleeps == [
+            HEAL_L1_BASE_BACKOFF_SECONDS,
+            HEAL_L1_BASE_BACKOFF_SECONDS * 2,
+        ]
+        assert result["self_heal"]["attempts"] == HEAL_L1_MAX_ATTEMPTS
+        assert result["self_heal"]["rules_recorded"] == 1
+        assert len(mgr.self_heal_rules.records) == 1
+        rule = mgr.self_heal_rules.records[0]
+        assert rule.operation == "heal_workflow"
+        assert "supersecret" not in rule.message
+        assert secret not in rule.message
+        assert "[REDACTED]" in rule.message
+        app.workflow_state_manager.add_error.assert_awaited_once()
+        workflow_id, entry = app.workflow_state_manager.add_error.await_args.args
+        assert workflow_id == "wf_self_heal"
+        assert entry["type"] == "heal"
+        app.workflow_state_manager.update.assert_not_awaited()
+        app.workflow_state_manager.release_heal_claim.assert_awaited_once()
+        assert all(
+            call.kwargs.get("enqueue_on_failure") is False
+            for call in app.execute_workflow.await_args_list
+        )
+
+    @pytest.mark.asyncio
+    @pytest.mark.req(["REQ-HEAL-003"])
+    async def test_failed_result_dict_is_retried_by_l1_boundary(self):
+        app = self._single_workflow_app(AsyncMock(return_value={"status": "ok"}))
+        mgr = ErrorRecoveryManager(app)
+        failing = AsyncMock(
+            return_value={"success": False, "error": "temporary unavailable"}
+        )
+        sleeps: list[float] = []
+        with (
+            patch.object(ErrorRecoveryManager, "execute_with_resilience", new=failing),
+            self._patch_l1_sleeper(sleeps),
+        ):
+            result = await mgr.monitor_and_heal_workflows()
+
+        assert result["healed"] == 0
+        assert failing.await_count == HEAL_L1_MAX_ATTEMPTS
+        assert result["self_heal"]["attempts"] == HEAL_L1_MAX_ATTEMPTS
+        assert mgr.heal_attempts == HEAL_L1_MAX_ATTEMPTS
+        assert len(mgr.self_heal_rules.records) == 1
+        assert sleeps == [
+            HEAL_L1_BASE_BACKOFF_SECONDS,
+            HEAL_L1_BASE_BACKOFF_SECONDS * 2,
+        ]
+
+    @pytest.mark.asyncio
+    @pytest.mark.req(["REQ-HEAL-003"])
+    async def test_single_attempt_inner_resilience_does_not_retry(self):
+        calls = 0
+
+        async def always_fail() -> None:
+            nonlocal calls
+            calls += 1
+            raise RuntimeError("inner failure")
+
+        mgr = ErrorRecoveryManager(_mock_app())
+        result = await mgr.execute_with_resilience(always_fail, max_attempts=1)
+
+        assert calls == 1
+        assert result["success"] is False
+        assert result["attempts"] == 1
+        assert result["recovered"] is False
+
+    @pytest.mark.asyncio
+    @pytest.mark.req(["REQ-HEAL-003"])
+    async def test_execute_with_resilience_rejects_non_positive_max_attempts(self):
+        mgr = ErrorRecoveryManager(_mock_app())
+
+        async def ok() -> str:
+            return "ok"
+
+        with pytest.raises(ValueError, match="max_attempts"):
+            await mgr.execute_with_resilience(ok, max_attempts=0)
+
+    @pytest.mark.asyncio
+    @pytest.mark.req(["REQ-HEAL-003"])
+    async def test_execute_with_resilience_max_attempts_caps_total(self):
+        calls = 0
+
+        async def transient() -> None:
+            nonlocal calls
+            calls += 1
+            raise RuntimeError("temporary unavailable")
+
+        mgr = ErrorRecoveryManager(_mock_app())
+        result = await mgr.execute_with_resilience(transient, max_attempts=2)
+
+        assert calls == 2
+        assert result["success"] is False
+        assert result["attempts"] == 2
+
+    @pytest.mark.asyncio
+    @pytest.mark.req(["REQ-HEAL-003"])
+    async def test_non_dict_heal_result_fails_and_records_rule(self):
+        app = self._single_workflow_app(AsyncMock(return_value={"status": "ok"}))
+        mgr = ErrorRecoveryManager(app)
+        sleeps: list[float] = []
+        with (
+            patch.object(
+                ErrorRecoveryManager,
+                "execute_with_resilience",
+                new=AsyncMock(return_value="not-a-dict"),
+            ),
+            self._patch_l1_sleeper(sleeps),
+        ):
+            result = await mgr.monitor_and_heal_workflows()
+
+        assert result["healed"] == 0
+        assert result["self_heal"]["attempts"] == 1
+        assert len(mgr.self_heal_rules.records) == 1
+        assert "non-dict result" in mgr.self_heal_rules.records[0].message
+
+    @pytest.mark.asyncio
+    @pytest.mark.req(["REQ-HEAL-003"])
+    async def test_dlq_retry_failure_runs_l1_records_rule_and_releases_claim(
+        self, tmp_path
+    ):
+        from mahavishnu.core.dead_letter_queue import (
+            DeadLetterQueue,
+            DeadLetterStatus,
+        )
+        from mahavishnu.core.dead_letter_queue import (
+            RetryPolicy as DLQRetryPolicy,
+        )
+
+        secret = "ghp_abcdef0123456789abcdef0123456789ab"
+        app = _mock_app()
+        app.workflow_state_manager = AsyncMock()
+        app.workflow_state_manager.list_workflows = AsyncMock(return_value=[])
+        app.workflow_state_manager.get = AsyncMock(return_value=None)
+        app.workflow_state_manager.update = AsyncMock(return_value=True)
+        app.execute_workflow = AsyncMock(
+            side_effect=RuntimeError(f"dlq adapter failed token=dlqsecret {secret}")
+        )
+        dlq = DeadLetterQueue(state_path=tmp_path / "tasks.json")
+        await dlq.enqueue(
+            task_id="dlq_fail_l1",
+            task={"adapter": "prefect", "type": "test"},
+            repos=["/repo1"],
+            error="boom",
+            retry_policy=DLQRetryPolicy.IMMEDIATE,
+            adapter="prefect",
+        )
+        app.dlq = dlq
+        mgr = ErrorRecoveryManager(app)
+        sleeps: list[float] = []
+        with self._patch_l1_sleeper(sleeps):
+            result = await mgr.monitor_and_heal_workflows()
+
+        assert result["healed"] == 0
+        assert result["dlq_tasks"]["healed"] == 0
+        assert app.execute_workflow.await_count == 1
+        assert sleeps == []
+        assert len(mgr.self_heal_rules.records) == 1
+        rule = mgr.self_heal_rules.records[0]
+        assert rule.operation == "heal_dead_letter"
+        assert "dlqsecret" not in rule.message
+        assert secret not in rule.message
+        assert "[REDACTED]" in rule.message
+        app.workflow_state_manager.update.assert_not_awaited()
+        pending = await dlq.list_tasks(status=DeadLetterStatus.PENDING)
+        retrying = await dlq.list_tasks(status=DeadLetterStatus.RETRYING)
+        assert [task.task_id for task in pending] == ["dlq_fail_l1"]
+        assert retrying == []
+        assert pending[0].retry_count == 1
+        assert pending[0].claimed_at is None
+        assert any(
+            error.get("task_id") == "dlq_fail_l1"
+            and "dlq adapter failed" in error.get("error", "")
+            for error in result["errors"]
+        )
+        assert all(
+            call.kwargs.get("enqueue_on_failure") is False
+            for call in app.execute_workflow.await_args_list
+        )
+
+    @pytest.mark.asyncio
+    @pytest.mark.req(["REQ-HEAL-003"])
+    async def test_heal_error_cap_still_skips_without_attempts(self):
+        app = self._single_workflow_app(
+            AsyncMock(return_value={"status": "ok"}), errors=6
+        )
+        mgr = ErrorRecoveryManager(app)
+
+        result = await mgr.monitor_and_heal_workflows()
+
+        assert result["healed"] == 0
+        assert result["self_heal"]["attempts"] == 0
+        assert mgr.heal_attempts == 0
+        app.execute_workflow.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    @pytest.mark.req(["REQ-HEAL-003"])
+    async def test_heal_success_marks_completed_once_without_rules(self):
+        app = self._single_workflow_app(AsyncMock(return_value={"status": "ok"}))
+        mgr = ErrorRecoveryManager(app)
+
+        result = await mgr.monitor_and_heal_workflows()
+
+        assert result["healed"] == 1
+        assert result["self_heal"]["attempts"] == 1
+        assert result["self_heal"]["rules_recorded"] == 0
+        assert mgr.self_heal_rules.records == []
+        app.execute_workflow.assert_awaited_once()
+        app.workflow_state_manager.update.assert_awaited_once()
+        update_kwargs = app.workflow_state_manager.update.await_args.kwargs
+        assert update_kwargs["status"] == "completed"
+        assert update_kwargs["healed_from_failure"] is True

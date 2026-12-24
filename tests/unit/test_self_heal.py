@@ -139,6 +139,55 @@ class TestL1Retry:
         assert elapsed >= 0.01
 
     @pytest.mark.asyncio
+    async def test_retry_if_rejects_failure_without_sleeping(self) -> None:
+        calls = 0
+        sleeps: list[float] = []
+
+        async def fake_sleep(seconds: float) -> None:
+            sleeps.append(seconds)
+
+        async def op() -> str:
+            nonlocal calls
+            calls += 1
+            raise RuntimeError("permanent")
+
+        with pytest.raises(L1RetryExhaustedError) as excinfo:
+            await l1_retry(
+                op,
+                max_attempts=3,
+                base_backoff=0.001,
+                sleeper=fake_sleep,
+                retry_if=lambda exc: "transient" in str(exc),
+            )
+        assert calls == 1
+        assert sleeps == []
+        assert isinstance(excinfo.value.cause, RuntimeError)
+
+    @pytest.mark.asyncio
+    async def test_deadline_stops_retries_without_sleeping(self) -> None:
+        calls = 0
+        sleeps: list[float] = []
+
+        async def fake_sleep(seconds: float) -> None:
+            sleeps.append(seconds)
+
+        async def op() -> str:
+            nonlocal calls
+            calls += 1
+            raise RuntimeError("transient")
+
+        with pytest.raises(L1RetryExhaustedError):
+            await l1_retry(
+                op,
+                max_attempts=3,
+                base_backoff=0.001,
+                sleeper=fake_sleep,
+                deadline=time.monotonic() - 1,
+            )
+        assert calls == 1
+        assert sleeps == []
+
+    @pytest.mark.asyncio
     async def test_max_attempts_must_be_positive(self) -> None:
         async def op() -> str:
             return "ok"

@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Awaitable, Callable
+import time
 from typing import Any, TypeVar
 
 T = TypeVar("T")
@@ -48,26 +49,34 @@ async def l1_retry[T](
     max_attempts: int = 3,
     base_backoff: float = 0.1,
     sleeper: Sleeper | None = None,
+    retry_if: Callable[[BaseException], bool] | None = None,
+    deadline: float | None = None,
     **kwargs: Any,
 ) -> T:
     """Run ``operation`` with bounded retry on transient failure.
 
     Args:
         operation: async callable to invoke. Failures (any ``Exception``)
-            trigger retry; non-``Exception`` ``BaseException`` subclasses
-            propagate immediately.
+            trigger retry unless ``retry_if`` rejects them; non-``Exception``
+            ``BaseException`` subclasses propagate immediately.
         *args: forwarded to ``operation``.
         max_attempts: total attempts including the first. Must be >= 1.
         base_backoff: seconds to wait before the second attempt; doubles
             on each subsequent retry. Must be >= 0.
         sleeper: optional injectable awaitable for the backoff sleep.
             Defaults to ``asyncio.sleep``.
+        retry_if: optional predicate deciding whether an exception may be
+            retried. A rejected exception stops the loop immediately without
+            sleeping, preserving the caller's error classification.
+        deadline: optional ``time.monotonic()`` timestamp. No retry is
+            started when the backoff would pass the deadline; an in-flight
+            attempt is allowed to finish.
         **kwargs: forwarded to ``operation``.
 
     Raises:
         ValueError: if ``max_attempts`` is non-positive.
-        L1RetryExhaustedError: when all attempts raise. ``__cause__`` points
-            at the final attempt's exception.
+        L1RetryExhaustedError: when all attempts raise or a failure is not
+            retryable. ``__cause__`` points at the final attempt's exception.
     """
     if max_attempts < 1:
         raise ValueError(f"max_attempts must be >= 1, got {max_attempts}")
@@ -82,10 +91,14 @@ async def l1_retry[T](
             return await operation(*args, **kwargs)
         except Exception as exc:  # Background task — L1 retry absorbs every transient Exception and re-raises as L1RetryExhaustedError after the budget  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
             last_exc = exc
+            if retry_if is not None and not retry_if(exc):
+                break
             if attempt_index >= max_attempts:
                 break
             # Exponential backoff: base, 2*base, 4*base, ...
             delay = base_backoff * (2 ** (attempt_index - 1))
+            if deadline is not None and time.monotonic() + delay >= deadline:
+                break
             await sleep(delay)
 
     assert last_exc is not None  # loop only exits via break after a failed attempt

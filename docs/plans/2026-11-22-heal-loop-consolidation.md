@@ -3,7 +3,7 @@ status: active
 role: implementation
 kind: plan
 date: 2026-11-22
-last_reviewed: 2026-12-22
+last_reviewed: 2026-12-24
 superseded_by:
 blocks_on: []
 topic: routing-composition
@@ -12,6 +12,8 @@ requirements:
     title: "Every heal entry point reaches the same healing implementation"
   - id: REQ-HEAL-002
     title: "The heal CLI reports the tasks it found and the tasks it healed"
+  - id: REQ-HEAL-003
+    title: "The three-layer self-heal protocol is wired into the heal loop"
 title: "Heal loop consolidation — one healing implementation, three entry points"
 ---
 
@@ -156,11 +158,12 @@ repo's reach; Phase 4 is a cross-repo decision only.
 - **REQ-HEAL-004** — The heal loop records what it healed, in a durable
   store.
 
-> `REQ-HEAL-003` and `REQ-HEAL-004` cover Phases 2 and 3 and are
-> deliberately not in the frontmatter `requirements:` list yet: the
-> traceability audit treats an unreferenced declaration in a partially
-> referenced active plan as an orphan. Move each into the frontmatter list
-> when its phase starts and its code site is stamped.
+> `REQ-HEAL-004` covers Phase 3 and is deliberately not in the frontmatter
+> `requirements:` list yet: the traceability audit treats an unreferenced
+> declaration in a partially referenced active plan as an orphan. Move it
+> into the frontmatter list when its phase starts and its code site is
+> stamped. `REQ-HEAL-003` moved into the frontmatter list when Phase 2
+> landed (2026-12-24) and is stamped at `mahavishnu/core/resilience.py`.
 
 ## 5. Implementation Phases
 
@@ -268,15 +271,19 @@ through L1 or the package is gone.
   Phase 1.
 - **Returns to / updates**: the heal attempt's outcome — retried,
   succeeded, or recorded as a rule — and the rule store's contents.
-- **Demonstrable by**: `pytest tests/unit/test_self_heal.py -q` plus a
-  test that a failing heal is retried with backoff, observable in the
-  attempt count.
+- **Demonstrable by**: `pytest tests/unit/test_self_heal.py -q` plus
+  `pytest tests/unit/test_resilience_patterns.py -k HealLoopSelfHealProtocol -q`
+  (failing heal retried with backoff, exhausted heal records one scrubbed
+  rule and one failure, result-dict failures cross the raising boundary,
+  DLQ callback retries through L1).
 - **Rollback signal**: the heal loop's attempt count climbs on a heal
   that previously took one attempt — visible in the heal log's attempt
-  count.
-- **Observability added**: attempts per heal, and rules extracted, in the
-  heal implementation's counters.
-- **Fulfils**: n/a — the phase would deliver the self-heal protocol requirement, which §4.5 deliberately keeps out of the frontmatter `requirements:` list until the phase lands; no declared requirement is delivered yet.
+  count and the pass result's `self_heal.attempts`.
+- **Observability added**: attempts per heal (`heal_attempts` and the pass
+  result's `self_heal.attempts`) and rules extracted (`self_heal_rules`
+  and `self_heal.rules_recorded`), with the L2 marker echoed as
+  `self_heal.l2_marker`.
+- **Fulfils**: `REQ-HEAL-003`
 
 ### Phase 3: Make the record durable
 
@@ -357,8 +364,9 @@ defers to it or holds a documented distinct contract.
 - [x] `mahavishnu/core/bootstrap.py` — constructs `app.dlq` via
   `create_dlq_integration`
 - [x] `mahavishnu/mcp/server_core.py` — MCP tool returns the count dict
-- [ ] `mahavishnu/core/self_heal/` — wired in, or removed (Phase 2)
-- [ ] `tests/unit/test_self_heal.py` — follows Phase 2's decision
+- [x] `mahavishnu/core/self_heal/` — wired into the heal loop (Phase 2)
+- [x] `tests/unit/test_self_heal.py` — kept; the heal-loop wiring is
+  covered by `tests/unit/test_resilience_patterns.py`
 - [ ] `crackerjack/core/self_heal/` — Phase 4's outcome (sibling repo;
   outside this branch's reach)
 
@@ -371,7 +379,8 @@ defers to it or holds a documented distinct contract.
 | `pytest tests/unit/test_dead_letter_queue.py -q` | pass | pytest output |
 | `pytest tests/unit/test_main_cli.py -k TestWorkflowHeal -q --no-cov` | pass | pytest output |
 | `pytest tests/unit/test_resilience_patterns.py -k monitor_heals_dlq -q --no-cov` | pass | pytest output |
-| `rg -l 'core\.self_heal' --type py mahavishnu/` | only the package itself and its test — or a production caller | stdout |
+| `pytest tests/unit/test_resilience_patterns.py -k HealLoopSelfHealProtocol -q --no-cov` | pass | pytest output |
+| `rg -l 'core\.self_heal' --type py mahavishnu/` | the package itself, its test, and the production caller (`mahavishnu/core/resilience.py`) | stdout |
 | `python scripts/audit_orphans.py --baseline docs/audit-inventory/orphan-baseline.json` | exit 0 | stdout |
 
 ## 8. Risks
@@ -626,3 +635,36 @@ land even if the code does not.
   leases, heal entry points, operator escapes and exhausted-task alerting;
   `MEMORY_ARCHITECTURE`'s backup catalog records the archived workflow-state
   and DLQ files.
+
+### 2026-12-24 — Phase 2 wired the self-heal protocol
+
+- Wrote `docs/decisions/2026-12-24-heal-loop-self-heal-wiring.md` before
+  code: wire L1/L2/L3 into the heal loop rather than delete the package,
+  and recorded the `L2Noop.MARKER` (`noop_recovery`) verification — no
+  production callers exist.
+- Resolved the double-retry conflict with a validated `max_attempts`
+  override on `execute_with_resilience` (passed as `1` by the heal loop):
+  the inner resilience call runs one attempt with no recovery retry or
+  fallback, and `l1_retry` (3 attempts, 2 s exponential backoff) is the
+  sole retry loop. Only TRANSIENT/NETWORK classifications consume retries
+  (the retry predicate reuses the existing classifier); other categories
+  stop after one attempt, and the pass deadline stops retries when the
+  next backoff would overrun it. A raising `WorkflowExecutionError`
+  boundary converts a failed result dict into a raised error for L1.
+- `_heal_claimed_workflow` and `_retry_dead_letter_task` now run through
+  L1 with `L2Noop.run` and record an L3 rule via
+  `extract_rule("heal_workflow", ...)` into `self_heal_rules` on
+  exhaustion; DLQ failures record under `heal_dead_letter` and run one
+  execution per `retry_task` call so the queue's `max_retries` is not
+  multiplied. A failed heal records one heal failure (handled errors
+  escaping the body are caught per workflow without aborting the batch),
+  returns failure so claims are released, and a failed DLQ callback counts
+  one attempt on the task; success is never reported on timeout or
+  exhaustion. The pass result adds per-pass `self_heal` counts
+  (`attempts`, `rules_recorded`, `l2_marker`); no MCP-facing shape
+  changed.
+- Stamped `REQ-HEAL-003` in the plan frontmatter, at
+  `mahavishnu/core/resilience.py`, and on the new
+  `TestHealLoopSelfHealProtocol` tests in
+  `tests/unit/test_resilience_patterns.py`. Plan remains `active`; Phases
+  3–4 are still open.

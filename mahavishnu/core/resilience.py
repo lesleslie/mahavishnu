@@ -6,15 +6,29 @@ import asyncio
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from enum import Enum
+from functools import partial
 import inspect
 import logging
 import random
 import time
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Final
 
 import httpx2 as httpx
 
-from mahavishnu.core.errors import AdapterError, ErrorCode, MahavishnuError
+from mahavishnu.core.errors import (
+    AdapterError,
+    ErrorCode,
+    MahavishnuError,
+    WorkflowExecutionError,
+)
+from mahavishnu.core.self_heal import (
+    L1RetryExhaustedError,
+    L2Noop,
+    RuleStore,
+    extract_rule,
+    l1_retry,
+    record_rule,
+)
 
 from .dead_letter_queue import (
     DeadLetterQueue,
@@ -68,6 +82,17 @@ DEFAULT_HEAL_MAX_WORKFLOWS = 10
 DEFAULT_HEAL_MAX_DLQ_TASKS = 10
 DEFAULT_HEAL_TIME_BUDGET_SECONDS = 300.0
 
+#: Self-heal protocol bounds for one heal attempt. L1 is the sole retry loop
+#: for a heal: the inner ``execute_with_resilience`` call runs single-attempt
+#: (``max_attempts=1``) so its own recovery retry does not stack under L1.
+#: Only transient/network failures may consume the retries; other categories
+#: stop after one attempt. The pass deadline stops further retries when the
+#: backoff would overrun it.
+HEAL_L1_MAX_ATTEMPTS: Final[int] = 3
+HEAL_L1_BASE_BACKOFF_SECONDS: Final[float] = 2.0
+HEAL_RULE_OPERATION: Final[str] = "heal_workflow"
+HEAL_DLQ_RULE_OPERATION: Final[str] = "heal_dead_letter"
+
 # HTTP failures an HTTP-backed operation can raise: transport errors and
 # malformed URLs (``InvalidURL`` is not an ``HTTPError`` subclass).
 _HTTPX_ERRORS: tuple[type[Exception], ...] = (httpx.HTTPError, httpx.InvalidURL)
@@ -100,9 +125,12 @@ def log_heal_summary(logger_obj: logging.Logger, label: str, summary: Any) -> No
     skipped_counts = skipped if isinstance(skipped, dict) else {}
     errors = summary.get("errors")
     error_count = len(errors) if isinstance(errors, list) else errors
+    self_heal = summary.get("self_heal")
+    self_heal_counts = self_heal if isinstance(self_heal, dict) else {}
     logger_obj.info(
         "%s: found=%s healed=%s truncated=%s remaining=%s errors=%s "
-        "dlq_pending=%s dlq_exhausted_skipped=%s",
+        "dlq_pending=%s dlq_exhausted_skipped=%s self_heal_attempts=%s "
+        "rules_recorded=%s",
         label,
         summary.get("found"),
         summary.get("healed"),
@@ -111,6 +139,8 @@ def log_heal_summary(logger_obj: logging.Logger, label: str, summary: Any) -> No
         error_count,
         dlq_counts.get("pending"),
         skipped_counts.get("exhausted", 0),
+        self_heal_counts.get("attempts"),
+        self_heal_counts.get("rules_recorded"),
     )
     if errors:
         logger_obj.warning("%s reported errors: %s", label, errors)
@@ -468,6 +498,136 @@ class ErrorCategory(Enum):
     VALIDATION = "validation"  # Input validation errors
 
 
+def _classify_error_text(error_str: str) -> ErrorCategory:
+    """Classify an error message into a category."""
+    error_str = error_str.lower()
+
+    # Check for transient issues first (most specific patterns)
+    # Must check before resource to catch "rate limit" before "limit"
+    if any(
+        keyword in error_str
+        for keyword in (
+            "rate limit",
+            "ratelimit",
+            "rate-limit",
+            "throttle",
+            "throttling",
+            "temporary",
+            "temporaryerror",
+            "busy",
+            "servicebusy",
+            "service busy",
+            "unavailable",
+            "offline",
+            "retryable",
+            "retryableerror",
+        )
+    ):
+        return ErrorCategory.TRANSIENT
+
+    # Check for network-related errors
+    if any(
+        keyword in error_str
+        for keyword in (
+            "connection",
+            "timeout",
+            "network",
+            "connectivity",
+            "socket",
+            "ssl",
+            "certificate",
+            "handshake",
+        )
+    ):
+        return ErrorCategory.NETWORK
+
+    # Check for resource-related errors (but not "rate limit" or "range")
+    if any(
+        keyword in error_str
+        for keyword in (
+            "memory",
+            "disk",
+            "quota",
+            "capacity",
+            "resource",
+            "oom",
+            "out of memory",
+            "out of",
+            "exceeded",
+            "space",
+            "device",
+        )
+    ) and not any(
+        exclude in error_str
+        for exclude in (
+            "index",
+            "range",  # Exclude index/range errors which are usually permanent
+        )
+    ):
+        return ErrorCategory.RESOURCE
+
+    # Check for permission-related errors
+    if any(
+        keyword in error_str
+        for keyword in (
+            "permission",
+            "denied",
+            "forbidden",
+            "unauthorized",
+            "access",
+            "auth",
+            "credential",
+        )
+    ):
+        return ErrorCategory.PERMISSION
+
+    # Check for validation-related errors
+    if any(
+        keyword in error_str
+        for keyword in (
+            "invalid",
+            "malformed",
+            "validation",
+            "format",
+            "valueerror",
+            "typeerror",
+            "schema",
+            "assertion",
+            "assertionerror",
+        )
+    ):
+        return ErrorCategory.VALIDATION
+
+    # Default to permanent for unknown errors
+    return ErrorCategory.PERMANENT
+
+
+def _heal_retryable(error: BaseException) -> bool:
+    """Only transient/network failures may consume the L1 retry budget."""
+    retryable = getattr(error, "retryable", None)
+    if isinstance(retryable, bool):
+        return retryable
+    return _classify_error_text(str(error)) in (
+        ErrorCategory.TRANSIENT,
+        ErrorCategory.NETWORK,
+    )
+
+
+class _HealAttemptError(WorkflowExecutionError):
+    """A heal failure carrying whether L1 may retry it."""
+
+    def __init__(
+        self,
+        *,
+        workflow_id: str,
+        message: str,
+        details: dict[str, Any],
+        retryable: bool,
+    ) -> None:
+        super().__init__(workflow_id=workflow_id, message=message, details=details)
+        self.retryable = retryable
+
+
 class RecoveryAction:
     """Definition of a recovery action."""
 
@@ -497,6 +657,8 @@ class ErrorRecoveryManager:
         self.recovery_actions: dict[str, RecoveryAction] = {}
         self.failed_workflows: dict[str, dict[str, Any]] = {}
         self.recovery_history: list[dict[str, Any]] = []
+        self.self_heal_rules: RuleStore = RuleStore()
+        self.heal_attempts: int = 0
 
         # Initialize default recovery patterns
         self._init_default_recovery_patterns()
@@ -543,106 +705,7 @@ class ErrorRecoveryManager:
 
     async def classify_error(self, error: Exception) -> ErrorCategory:
         """Classify an error into a category."""
-        error_str = str(error).lower()
-
-        # Check for transient issues first (most specific patterns)
-        # Must check before resource to catch "rate limit" before "limit"
-        if any(
-            keyword in error_str
-            for keyword in (
-                "rate limit",
-                "ratelimit",
-                "rate-limit",
-                "throttle",
-                "throttling",
-                "temporary",
-                "temporaryerror",
-                "busy",
-                "servicebusy",
-                "service busy",
-                "unavailable",
-                "offline",
-                "retryable",
-                "retryableerror",
-            )
-        ):
-            return ErrorCategory.TRANSIENT
-
-        # Check for network-related errors
-        if any(
-            keyword in error_str
-            for keyword in (
-                "connection",
-                "timeout",
-                "network",
-                "connectivity",
-                "socket",
-                "ssl",
-                "certificate",
-                "handshake",
-            )
-        ):
-            return ErrorCategory.NETWORK
-
-        # Check for resource-related errors (but not "rate limit" or "range")
-        if any(
-            keyword in error_str
-            for keyword in (
-                "memory",
-                "disk",
-                "quota",
-                "capacity",
-                "resource",
-                "oom",
-                "out of memory",
-                "out of",
-                "exceeded",
-                "space",
-                "device",
-            )
-        ) and not any(
-            exclude in error_str
-            for exclude in (
-                "index",
-                "range",  # Exclude index/range errors which are usually permanent
-            )
-        ):
-            return ErrorCategory.RESOURCE
-
-        # Check for permission-related errors
-        if any(
-            keyword in error_str
-            for keyword in (
-                "permission",
-                "denied",
-                "forbidden",
-                "unauthorized",
-                "access",
-                "auth",
-                "credential",
-            )
-        ):
-            return ErrorCategory.PERMISSION
-
-        # Check for validation-related errors
-        if any(
-            keyword in error_str
-            for keyword in (
-                "invalid",
-                "malformed",
-                "validation",
-                "format",
-                "valueerror",
-                "typeerror",
-                "schema",
-                "assertion",
-                "assertionerror",
-            )
-        ):
-            return ErrorCategory.VALIDATION
-
-        # Default to permanent for unknown errors
-        return ErrorCategory.PERMANENT
+        return _classify_error_text(str(error))
 
     async def execute_with_resilience(
         self,
@@ -650,9 +713,21 @@ class ErrorRecoveryManager:
         *args,
         workflow_id: str | None = None,
         repo_path: str | None = None,
+        max_attempts: int | None = None,
         **kwargs,
     ) -> dict[str, Any]:
-        """Execute an operation with resilience and error recovery."""
+        """Execute an operation with resilience and error recovery.
+
+        ``max_attempts`` bounds the total operation executions, including
+        the initial call. ``None`` preserves the recovery action's retry
+        budget; the heal loop passes ``1`` so its outer ``l1_retry`` is the
+        only retry loop and a single attempt never invokes recovery retries
+        or fallbacks.
+        """
+        if max_attempts is not None and max_attempts < 1:
+            raise ValueError(
+                f"max_attempts must be >= 1 when provided, got {max_attempts}"
+            )
         start_time = time.time()
 
         try:
@@ -688,6 +763,17 @@ class ErrorRecoveryManager:
                 error_category=error_category.value,
             )
 
+            if max_attempts is not None and max_attempts <= 1:
+                return {
+                    "success": False,
+                    "result": None,
+                    "error": str(error),
+                    "attempts": 1,
+                    "execution_time": execution_time,
+                    "recovered": False,
+                    "skipped": False,
+                }
+
             # Attempt recovery based on error category
             recovery_result = await self._attempt_recovery(
                 error=error,
@@ -697,6 +783,7 @@ class ErrorRecoveryManager:
                 kwargs=kwargs,
                 workflow_id=workflow_id,
                 repo_path=repo_path,
+                attempt_limit=max_attempts,
             )
 
             return {
@@ -719,6 +806,7 @@ class ErrorRecoveryManager:
         kwargs: dict,
         workflow_id: str | None = None,
         repo_path: str | None = None,
+        attempt_limit: int | None = None,
     ) -> dict[str, Any]:
         """Attempt recovery based on error category and strategy."""
         recovery_action = self.recovery_actions.get(error_category.value.upper())
@@ -732,6 +820,8 @@ class ErrorRecoveryManager:
         strategy = recovery_action.strategy
         max_attempts = recovery_action.max_attempts
         backoff_factor = recovery_action.backoff_factor
+        if attempt_limit is not None:
+            max_attempts = min(max_attempts, attempt_limit - 1)
 
         if strategy == RecoveryStrategy.RETRY:
             return await self._retry_operation(
@@ -1059,7 +1149,9 @@ class ErrorRecoveryManager:
         default); once it elapses the pass stops starting new heals and
         reports the leftover work in ``remaining``/``truncated``. An attempt
         already in flight is allowed to finish, so a long adapter run is not
-        cancelled without recording its outcome.
+        cancelled without recording its outcome; an in-flight heal's L1
+        retry loop also stops retrying when the next backoff would overrun
+        the deadline, bounding the overrun to the current attempt.
 
         ``workflow_ids`` narrows the failed-workflow population to those ids
         (the alert handler uses it so the alerted workflow is healed even when
@@ -1079,6 +1171,7 @@ class ErrorRecoveryManager:
         separately; ``remaining`` and ``truncated`` report eligible work left
         unprocessed by the caps or the time budget.
         """
+        self_heal_stats: dict[str, int] = {"attempts": 0, "rules_recorded": 0}
         result: dict[str, Any] = {
             "status": "completed",
             "found": 0,
@@ -1167,7 +1260,12 @@ class ErrorRecoveryManager:
                 if remaining_seconds is not None and remaining_seconds <= 0:
                     wf_remaining = len(eligible) - index
                     break
-                healed = await self._heal_workflow(workflow_id, workflow)
+                healed = await self._heal_workflow(
+                    workflow_id,
+                    workflow,
+                    stats=self_heal_stats,
+                    deadline=deadline,
+                )
                 if healed:
                     wf_counts["healed"] += 1
                     wf_counts["healed_ids"].append(workflow_id)
@@ -1184,7 +1282,12 @@ class ErrorRecoveryManager:
             self.logger.exception("Error in workflow monitoring")
             result["errors"].append({"source": "workflows", "error": str(e)})
 
-        await self._heal_dlq_tasks(result, max_tasks=max_dlq_tasks, deadline=deadline)
+        await self._heal_dlq_tasks(
+            result,
+            max_tasks=max_dlq_tasks,
+            deadline=deadline,
+            stats=self_heal_stats,
+        )
 
         # Also check for workflows that have been stuck for too long
         await self._check_stuck_workflows()
@@ -1192,6 +1295,10 @@ class ErrorRecoveryManager:
             result["workflows"]["remaining"] + result["dlq_tasks"]["remaining"]
         )
         result["truncated"] = result["remaining"] > 0
+        result["self_heal"] = {
+            **self_heal_stats,
+            "l2_marker": L2Noop.MARKER,
+        }
         return result
 
     async def _heal_dlq_tasks(
@@ -1200,6 +1307,7 @@ class ErrorRecoveryManager:
         *,
         max_tasks: int = DEFAULT_HEAL_MAX_DLQ_TASKS,
         deadline: float | None = None,
+        stats: dict[str, int] | None = None,
     ) -> None:
         """Drain due pending dead-letter tasks through the workflow runner.
 
@@ -1249,7 +1357,13 @@ class ErrorRecoveryManager:
         persisted = True
         try:
             changed = await self._mark_exhausted_dlq_tasks(
-                result, dlq, exhausted_tasks, healed_task_ids, exhausted_changed
+                result,
+                dlq,
+                exhausted_tasks,
+                healed_task_ids,
+                exhausted_changed,
+                deadline=deadline,
+                stats=stats,
             )
             for index, task in enumerate(eligible_tasks):
                 if processed >= max_tasks:
@@ -1266,7 +1380,11 @@ class ErrorRecoveryManager:
                 callback = (
                     self._already_healed_retry_callback
                     if already_healed
-                    else self._retry_dead_letter_task
+                    else partial(
+                        self._retry_dead_letter_task,
+                        deadline=deadline,
+                        stats=stats,
+                    )
                 )
                 try:
                     outcome = await dlq.retry_task(
@@ -1376,6 +1494,9 @@ class ErrorRecoveryManager:
         exhausted_tasks: list[FailedTask],
         healed_task_ids: list[str],
         exhausted_changed: list[str],
+        *,
+        deadline: float | None = None,
+        stats: dict[str, int] | None = None,
     ) -> bool:
         """Move pending tasks at their retry cap to EXHAUSTED.
 
@@ -1394,7 +1515,11 @@ class ErrorRecoveryManager:
             try:
                 outcome = await dlq.retry_task(
                     task.task_id,
-                    callback=self._retry_dead_letter_task,
+                    callback=partial(
+                        self._retry_dead_letter_task,
+                        deadline=deadline,
+                        stats=stats,
+                    ),
                     persist=False,
                 )
             except ValueError:
@@ -1562,22 +1687,93 @@ class ErrorRecoveryManager:
             dlq_task_id=marker,
         )
 
-    async def _retry_dead_letter_task(
-        self, task: dict[str, Any], repos: list[str]
+    async def _retry_dead_letter_task_once(
+        self,
+        task: dict[str, Any],
+        adapter_name: str,
+        repos: list[str],
+        task_id: str,
+        *,
+        stats: dict[str, int] | None = None,
     ) -> Any:
-        """Retry callback for dead-letter tasks: re-run the workflow."""
+        """Run one single-attempt DLQ retry; raise on a failed result."""
+        self.heal_attempts += 1
+        if stats is not None:
+            stats["attempts"] += 1
+        result: Any = await L2Noop.run(
+            self.app.execute_workflow,
+            task,
+            adapter_name,
+            repos,
+            enqueue_on_failure=False,
+        )
+        if isinstance(result, dict) and result.get("success") is False:
+            raise self._heal_failure_error(task_id, result)
+        return result
+
+    async def _retry_dead_letter_task(
+        self,
+        task: dict[str, Any],
+        repos: list[str],
+        *,
+        deadline: float | None = None,
+        stats: dict[str, int] | None = None,
+    ) -> Any:
+        """Retry callback for dead-letter tasks: re-run the workflow.
+
+        The dead-letter queue owns the retry count and its backoff, so each
+        ``retry_task`` call runs one execution through the L1/L2 wrapper (not
+        a second retry loop that would multiply ``max_retries``). A failed
+        call records an L3 rule under ``heal_dead_letter``; the raised typed
+        error lets ``DeadLetterQueue.retry_task`` count one failed attempt
+        and release the claim.
+        """
         adapter_name = task.get("adapter")
         if not isinstance(adapter_name, str) or not adapter_name:
             raise AdapterError(
                 message=("Dead-letter task has no adapter recorded; refusing to guess"),
                 details={"task_id": task.get("id")},
             )
-        return await self.app.execute_workflow(
-            task, adapter_name, repos, enqueue_on_failure=False
-        )
+        task_id = str(task.get("id") or task.get("task_id") or "dlq_task")
+        try:
+            return await l1_retry(
+                self._retry_dead_letter_task_once,
+                task,
+                adapter_name,
+                repos,
+                task_id,
+                max_attempts=1,
+                base_backoff=HEAL_L1_BASE_BACKOFF_SECONDS,
+                deadline=deadline,
+                stats=stats,
+            )
+        except L1RetryExhaustedError as exc:
+            cause = exc.cause or exc
+            self._record_heal_rule(
+                task_id,
+                cause,
+                adapter_name=adapter_name,
+                operation=HEAL_DLQ_RULE_OPERATION,
+                stats=stats,
+            )
+            self.logger.exception(
+                "Dead-letter heal for %s failed its single execution",
+                task_id,
+            )
+            raise WorkflowExecutionError(
+                workflow_id=task_id,
+                message=f"dead-letter heal failed: {cause}",
+                adapter_name=adapter_name,
+                details={"task_id": task_id, "attempts": 1},
+            ) from cause
 
     async def _heal_workflow(
-        self, workflow_id: str, workflow_state: dict[str, Any]
+        self,
+        workflow_id: str,
+        workflow_state: dict[str, Any],
+        *,
+        stats: dict[str, int] | None = None,
+        deadline: float | None = None,
     ) -> bool:
         """Claim the workflow for this healer and attempt to heal it."""
         manager = getattr(self.app, "workflow_state_manager", None)
@@ -1600,7 +1796,9 @@ class ErrorRecoveryManager:
                 return False
         healed = False
         try:
-            healed = await self._heal_claimed_workflow(workflow_id, workflow_state)
+            healed = await self._heal_claimed_workflow(
+                workflow_id, workflow_state, stats=stats, deadline=deadline
+            )
         finally:
             if not healed:
                 await self._release_workflow_claim(workflow_id, claim_token)
@@ -1627,82 +1825,180 @@ class ErrorRecoveryManager:
                 "Failed to release heal claim for workflow %s", workflow_id
             )
 
+    @staticmethod
+    def _heal_failure_error(
+        workflow_id: str, result: dict[str, Any]
+    ) -> _HealAttemptError:
+        """Convert a failed heal result dict into a typed raised error."""
+        error_text = str(result.get("error") or "heal attempt failed")
+        retryable = _classify_error_text(error_text) in (
+            ErrorCategory.TRANSIENT,
+            ErrorCategory.NETWORK,
+        )
+        return _HealAttemptError(
+            workflow_id=workflow_id,
+            message=error_text,
+            details={"attempts": result.get("attempts"), "error": error_text},
+            retryable=retryable,
+        )
+
+    def _record_heal_rule(
+        self,
+        workflow_id: str,
+        cause: BaseException,
+        *,
+        adapter_name: str | None = None,
+        operation: str = HEAL_RULE_OPERATION,
+        stats: dict[str, int] | None = None,
+    ) -> None:
+        """Record an L3 rule for a heal that exhausted L1."""
+        context: dict[str, Any] = {
+            "workflow_id": workflow_id,
+            "l2_marker": L2Noop.MARKER,
+        }
+        if adapter_name:
+            context["adapter_name"] = adapter_name
+        before = len(self.self_heal_rules.records)
+        rule = extract_rule(operation, cause, context=context)
+        record_rule(self.self_heal_rules, rule)
+        if stats is not None and len(self.self_heal_rules.records) > before:
+            stats["rules_recorded"] += 1
+
+    async def _attempt_heal_workflow(
+        self,
+        workflow_id: str,
+        original_task: dict[str, Any],
+        adapter_name: str,
+        repos: list[str],
+        *,
+        stats: dict[str, int] | None = None,
+    ) -> None:
+        """Run one single-attempt heal and raise on a failed result."""
+        self.heal_attempts += 1
+        if stats is not None:
+            stats["attempts"] += 1
+        result: Any = await L2Noop.run(
+            self.execute_with_resilience,
+            self.app.execute_workflow,
+            original_task,
+            adapter_name,
+            repos,
+            workflow_id=workflow_id,
+            enqueue_on_failure=False,
+            max_attempts=1,
+        )
+        if not isinstance(result, dict):
+            raise _HealAttemptError(
+                workflow_id=workflow_id,
+                message="heal attempt returned a non-dict result",
+                details={},
+                retryable=False,
+            )
+        if not result.get("success"):
+            raise self._heal_failure_error(workflow_id, result)
+
+    # Implements: REQ-HEAL-003
     async def _heal_claimed_workflow(
-        self, workflow_id: str, workflow_state: dict[str, Any]
+        self,
+        workflow_id: str,
+        workflow_state: dict[str, Any],
+        *,
+        stats: dict[str, int] | None = None,
+        deadline: float | None = None,
     ) -> bool:
-        """Attempt to heal a failed workflow this pass has claimed."""
+        """Attempt to heal a failed workflow this pass has claimed.
+
+        The attempt runs through the self-heal protocol: ``l1_retry`` is the
+        sole retry loop around the single-attempt resilience call wrapped by
+        ``L2Noop``; only transient/network failures consume its retries and
+        the pass deadline stops retries that would overrun it. An exhausted
+        attempt records an L3 rule and one heal failure, then returns False
+        so the claim is released.
+        """
+        if stats is None:
+            stats = {"attempts": 0, "rules_recorded": 0}
+        error_count = len(workflow_state.get("errors", []))
+        if error_count > 5:  # Don't endlessly retry
+            self.logger.info(
+                f"Skipping healing for workflow {workflow_id} - too many errors"
+            )
+            return False
+
+        original_task = dict(workflow_state.get("task", {}))
+        repos = workflow_state.get("repos", [])
+        if not original_task or not repos:
+            self.logger.warning(
+                f"Cannot heal workflow {workflow_id} - missing task or repos"
+            )
+            return False
+
+        # Update the task ID to indicate this is a retry
+        original_task["id"] = (
+            f"{original_task.get('id', workflow_id)}_retry_{int(time.time())}"
+        )
+        adapter_name = original_task.get("adapter") or workflow_state.get(
+            "adapter", "llamaindex"
+        )
+
+        attempts_before = stats["attempts"]
         try:
-            # Check if this workflow has already been retried too many times
-            error_count = len(workflow_state.get("errors", []))
-            if error_count > 5:  # Don't endlessly retry
-                self.logger.info(
-                    f"Skipping healing for workflow {workflow_id} - too many errors"
-                )
-                return False
-
-            # Get the original task and repos
-            original_task = dict(workflow_state.get("task", {}))
-            repos = workflow_state.get("repos", [])
-
-            if not original_task or not repos:
-                self.logger.warning(
-                    f"Cannot heal workflow {workflow_id} - missing task or repos"
-                )
-                return False
-
-            # Update the task ID to indicate this is a retry
-            original_task["id"] = (
-                f"{original_task.get('id', workflow_id)}_retry_{int(time.time())}"
-            )
-
-            # Get the adapter name from the original task or workflow
-            adapter_name = original_task.get("adapter") or workflow_state.get(
-                "adapter", "llamaindex"
-            )
-
-            # Retry the workflow with resilience. Never re-enqueue a heal
-            # attempt: the original failure is already recorded under
-            # ``workflow_id``.
-            result = await self.execute_with_resilience(
-                self.app.execute_workflow,
+            # Never re-enqueue a heal attempt: the original failure is
+            # already recorded under ``workflow_id``.
+            await l1_retry(
+                self._attempt_heal_workflow,
+                workflow_id,
                 original_task,
                 adapter_name,
                 repos,
-                workflow_id=workflow_id,
-                enqueue_on_failure=False,
+                max_attempts=HEAL_L1_MAX_ATTEMPTS,
+                base_backoff=HEAL_L1_BASE_BACKOFF_SECONDS,
+                retry_if=_heal_retryable,
+                deadline=deadline,
+                stats=stats,
             )
-
-            if result["success"]:
-                self.logger.info(f"Successfully healed workflow {workflow_id}")
-
-                # The retry already finished; a "running" status would be
-                # flipped back to failed by the stuck-workflow scan and
-                # re-queued forever.
-                retry_count = workflow_state.get("retry_count", 0) + 1
-                completed = await self._complete_healed_workflow(
-                    workflow_id,
-                    retry_count=retry_count,
-                    action="heal_workflow_completed",
-                )
-                if not completed:
-                    await self._record_heal_failure(
-                        workflow_id,
-                        workflow_state,
-                        "failed to persist healed workflow state",
-                    )
-                    return False
-
-                return True
-            else:
-                error = str(result.get("error", "heal attempt failed"))
-                self.logger.warning(f"Failed to heal workflow {workflow_id}: {error}")
-                await self._record_heal_failure(workflow_id, workflow_state, error)
-                return False
-
-        except _HANDLED_ERRORS as e:  # log and return False
-            self.logger.exception(f"Error healing workflow {workflow_id}")
+            self.logger.info(
+                "Successfully healed workflow %s in %s attempt(s)",
+                workflow_id,
+                stats["attempts"] - attempts_before,
+            )
+            return await self._finish_healed_workflow_state(workflow_id, workflow_state)
+        except L1RetryExhaustedError as exc:
+            cause = exc.cause or exc
+            self._record_heal_rule(
+                workflow_id, cause, adapter_name=adapter_name, stats=stats
+            )
+            self.logger.exception(
+                "Failed to heal workflow %s after %s attempt(s)",
+                workflow_id,
+                stats["attempts"] - attempts_before,
+            )
+            await self._record_heal_failure(workflow_id, workflow_state, str(cause))
+            return False
+        except _HANDLED_ERRORS as e:  # keep the batch loop alive
+            self.logger.exception("Error healing workflow %s", workflow_id)
             await self._record_heal_failure(workflow_id, workflow_state, str(e))
             return False
+
+    async def _finish_healed_workflow_state(
+        self, workflow_id: str, workflow_state: dict[str, Any]
+    ) -> bool:
+        """Mark a successfully healed workflow completed; record a failed write."""
+        # The retry already finished; a "running" status would be flipped
+        # back to failed by the stuck-workflow scan and re-queued forever.
+        retry_count = workflow_state.get("retry_count", 0) + 1
+        completed = await self._complete_healed_workflow(
+            workflow_id,
+            retry_count=retry_count,
+            action="heal_workflow_completed",
+        )
+        if not completed:
+            await self._record_heal_failure(
+                workflow_id,
+                workflow_state,
+                "failed to persist healed workflow state",
+            )
+            return False
+        return True
 
     async def _record_heal_failure(
         self,
