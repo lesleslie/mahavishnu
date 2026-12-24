@@ -19,6 +19,7 @@ The plugin is self-contained (it does not import `penny` or
 from __future__ import annotations
 
 import asyncio
+from datetime import UTC, datetime
 import hashlib
 import json
 import logging
@@ -446,6 +447,9 @@ def _format_drafts(data: object) -> str:
             details.append(project)
         if isinstance(tags, list) and "draft" in tags:
             details.append("draft")
+        source = item.get("source_session") or item.get("author_session_id")
+        if isinstance(source, str) and source:
+            details.append(f"source {_one_line(source, 48)}")
         suffix = f" ({' · '.join(details)})" if details else ""
         prefix = f"#{draft_id} " if draft_id is not None else ""
         rows.append(f"- {prefix}{title}{suffix}")
@@ -463,14 +467,16 @@ def _format_ingest_result(data: object) -> str:
         return "Kit · candidate ingest returned an unexpected response."
     created = data.get("drafts_created")
     skipped = data.get("drafts_skipped_as_duplicate")
-    lines = [
-        (
-            "Kit · candidate drafts "
-            f"({created if created is not None else '?'} created, "
-            f"{skipped if skipped is not None else '?'} duplicate skipped; "
-            "review in Kit — not promoted)"
-        )
-    ]
+    header = (
+        "Kit · candidate drafts "
+        f"({created if created is not None else '?'} created, "
+        f"{skipped if skipped is not None else '?'} duplicate skipped; "
+        "review in Kit — not promoted)"
+    )
+    session_id = data.get("session_id")
+    if isinstance(session_id, str) and session_id:
+        header += f" · source {_one_line(session_id, 48)}"
+    lines = [header]
     drafts = data.get("drafts")
     if isinstance(drafts, list):
         for item in drafts[:5]:
@@ -631,16 +637,25 @@ class ContinuityKnowledge(Plugin):
             },
         ):
             return "Kit · candidate already submitted for review (deduped)."
+        directory = self._directory()
+        project = _project_name(directory)
+        surface_meta: dict[str, object] = {"surface": "pax"}
+        if conversation_id:
+            surface_meta["pax_conversation_id"] = conversation_id
+        if project:
+            surface_meta["project"] = project
+        if directory is not None:
+            surface_meta["cwd"] = str(directory)
         payload: dict[str, object] = {
             "transcript": text,
             "source": "pax",
             "scope": "work",
             "max_drafts": 3,
+            "session_timestamp": datetime.now(UTC).isoformat(),
+            "surface_meta": surface_meta,
         }
         if conversation_id:
             payload["session_id"] = conversation_id
-        directory = self._directory()
-        project = _project_name(directory)
         if project:
             payload["project"] = project
         if directory is not None:

@@ -899,6 +899,8 @@ async def test_kit_commands_filter_personal_and_format(
                         "title": "Work memory",
                         "scope": "work",
                         "project": "mahavishnu",
+                        "source_session": "session-abc",
+                        "source_paths": ["mahavishnu/core/merge_to_main.py"],
                     }
                 },
                 {
@@ -937,6 +939,8 @@ async def test_kit_commands_filter_personal_and_format(
     assert "Work memory" in recalled
     assert "Private memory" not in recalled
     assert "m#11" in recalled
+    assert "source session-abc" in recalled
+    assert "mahavishnu/core/merge_to_main.py" in recalled
 
     stood = await plugin._cmd_stand([])
     assert "Kit · where things stand (work)" in stood
@@ -1552,6 +1556,7 @@ async def test_continuity_knowledge_candidate_create_list_and_dedupe(
                 "category": "reflections",
                 "project": "mahavishnu",
                 "tags": ["draft"],
+                "source_session": "conv-test-conversation",
                 "near_duplicate_of": [],
             }
         ]
@@ -1573,20 +1578,28 @@ async def test_continuity_knowledge_candidate_create_list_and_dedupe(
     assert "1 created" in output
     assert "#42 Continuity fix" in output
     assert "not promoted" in output
-    assert kit_posts == [
-        (
-            "/ingest/session",
-            {
-                "transcript": text,
-                "source": "pax",
-                "scope": "work",
-                "max_drafts": 3,
-                "session_id": "conv-test-conversation",
-                "project": "mahavishnu",
-                "cwd": "/tmp/projects/mahavishnu",
-            },
-        )
-    ]
+    assert "source conv-test-conversation" in output
+    assert len(kit_posts) == 1
+    path, payload = kit_posts[0]
+    assert path == "/ingest/session"
+    timestamp = payload.pop("session_timestamp")
+    assert isinstance(timestamp, str)
+    assert timestamp.endswith("+00:00")
+    assert payload == {
+        "transcript": text,
+        "source": "pax",
+        "scope": "work",
+        "max_drafts": 3,
+        "session_id": "conv-test-conversation",
+        "project": "mahavishnu",
+        "cwd": "/tmp/projects/mahavishnu",
+        "surface_meta": {
+            "surface": "pax",
+            "pax_conversation_id": "conv-test-conversation",
+            "project": "mahavishnu",
+            "cwd": "/tmp/projects/mahavishnu",
+        },
+    }
     assert await plugin._cmd_candidate([text]) == (
         "Kit · candidate already submitted for review (deduped)."
     )
@@ -1594,7 +1607,10 @@ async def test_continuity_knowledge_candidate_create_list_and_dedupe(
 
     listed = await plugin._cmd_candidates([])
     assert "reviewable drafts (approve in Kit; nothing promoted by Pax)" in listed
-    assert "#42 Continuity fix (mahavishnu · draft)" in listed
+    assert (
+        "#42 Continuity fix (mahavishnu · draft · source conv-test-conversation)"
+        in listed
+    )
     assert kit_gets == [("/ingest/drafts", {"limit": 10})]
 
 

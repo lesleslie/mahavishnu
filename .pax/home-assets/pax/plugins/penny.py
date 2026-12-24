@@ -550,6 +550,12 @@ def _format_recall(data: object, query: str, *, include_personal: bool = False) 
             value = memory.get(key)
             if isinstance(value, str) and value:
                 details.append(value)
+        source = memory.get("source_session") or memory.get("author_session_id")
+        if isinstance(source, str) and source:
+            details.append(f"source {_one_line(source, 48)}")
+        paths = memory.get("source_paths")
+        if isinstance(paths, list) and paths and isinstance(paths[0], str):
+            details.append(_one_line(paths[0], 60))
         suffix = f" ({' · '.join(details)})" if details else ""
         rows.append(f"- {title}{suffix}")
         if len(rows) >= 5:

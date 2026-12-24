@@ -27,10 +27,20 @@ is one answer that keeps provenance visible, not a merged truth store.
      is known.
      Use `session_buddy_quick_search` only as a cheap pre-check; call the fuller
      tool if it suggests a hit.
-4. **Merge and label.** Group results under `Kit` and `Session-Buddy` headings.
-   Keep the owner visible on every item, cite IDs/refs where available, and
-   put the strongest, freshest hits first. Do not invent a confidence score
-   that the source did not give.
+4. **Merge, label, and link.** Group results under `Kit` and `Session-Buddy`
+   headings. Keep the owner visible on every item, cite IDs/refs where
+   available, and put the strongest, freshest hits first. Do not invent a
+   confidence score that the source did not give.
+   - When a Kit memory or draft names a `source_session`, `author_session_id`,
+     `source_paths`, or `source_commit`, follow that link into Session-Buddy
+     or the referenced file and show the link with both owners
+     (`Kit m#12 ↔ Session-Buddy <id>`), rather than copying the record.
+   - Use `bodai_kit_sources` / `bodai_kit_sources_search` for Kit provenance
+     and `bodai_kit_trace` for related-decision chains when they add context.
+   - If Session-Buddy evidence is worth preserving as continuity, point the
+     operator to the existing `/candidate` flow. Do not submit a candidate
+     yourself from this read-only skill, and never mirror the reflection into
+     Kit.
 5. **Handle gaps honestly.** If a store times out or is unavailable, say which
    one and show the other's results. If two sources conflict, show both with
    their owners rather than picking one. If nothing is found, say so briefly
