@@ -19,6 +19,8 @@ requirements:
     title: A skill's name is its directory's name, so Pax can load it
   - id: REQ-PAXADOPT-002
     title: A Pax run's events reach the Bodai event bus
+  - id: REQ-REVECON-003
+    title: A branch carries a sweep list a reviewer can trust instead of re-deriving the diff
   - id: REQ-REVECON-005
     title: The execution index publishes no number that is not a measurement
 ---
@@ -468,23 +470,27 @@ in parallel; a phase names the wave it belongs to.
 
 **Current handoff (2026-12-14; updated 2026-12-23):** A0/A4, A1, A1b and
 A2 are on local `main` (`b7a1815f`, `7a237706`, `df8deaab`, `a0dd4acc`),
-and B1–B3 landed on local `main` at `292375181`. The worktree smoke
-verified the local operator model and Kit recall for Vishnu, not
-fleet-wide trust or the service account environment. B4 (convergence
-Phases 2 and 3) is on `feat/review-econ-b4`, pending review and merge;
-convergence Phase 4 remains blocked (no supported in-flight steering
-channel for the one-shot worker). Before B5,
-verify a readable persisted record and a real captured review; fixture
-coverage is not spend evidence. B6's generator, rendering and spec
-changes already landed on `main` via direct commit `0a239c065` and
+and B1–B3 landed on local `main` at `292375181`. B4 (convergence
+Phases 2 and 3) landed on local `main` at `9be988931`; convergence Phase
+4 remains blocked (no supported in-flight steering channel for the
+one-shot worker). The worktree smoke verified the local operator model
+and Kit recall for Vishnu, not fleet-wide trust or the service account
+environment. Before B5's value is called measured, verify a readable
+persisted record and a real captured review; fixture coverage is not
+spend evidence. B5's sweep-list code and tests are on
+`feat/review-econ-b5` (anchored review sweep list, `REQ-REVECON-003`);
+its live acceptance measurement — the same diff reviewed with and
+without the list over at least three rounds each, compared against B1's
+baseline — is operator-run and still open. B6's generator, rendering and
+spec changes already landed on `main` via direct commit `0a239c065` and
 merge record `360be9727`; its candidate branches
 (`fix/execution-index-honest-ranking`, `integrate/honest-ranking`) are
 stale and superseded — do not merge, reuse or delete them. Remaining
-plan work is B4's merge and B5 (plus the pre-existing missing frontmatter
-declarations for `REQ-REVECON-001`–`004`). The A1/A1b
-paths in the table below are historical branch touches; the current
-Pax-preferred estate to verify/sync is `.agents/agents/` and
-`.agents/skills/`.
+plan work is B5's merge and its live measurement (plus the pre-existing
+missing frontmatter declarations for `REQ-REVECON-001`, `002` and
+`004`). The A1/A1b paths in the table below are historical branch
+touches; the current Pax-preferred estate to verify/sync is
+`.agents/agents/` and `.agents/skills/`.
 
 | Phase | Branch | Touches |
 |---|---|---|
@@ -1360,6 +1366,29 @@ If a phase's finding turns out to be wrong at the installed Pax version
 stops and says so; it does not implement around a stale finding.
 
 ## Progress Notes
+
+### 2026-12-23 — B5 sweep list code and tests
+
+- **B4 landed.** B4 (convergence Phases 2 and 3) landed on local `main`
+  at `9be988931`.
+- **B5 code and tests.** `REQ-REVECON-003` is declared in this plan's
+  frontmatter. The branch's sweep list lives inside `.review-state.json`
+  under `sweep_list`: `build_review_prompt` writes a fresh list through
+  the locked `update_review_state` seam, and `record_review_round` /
+  `_record_reused_review` carry it through so the next round reads it.
+  `build_sweep_list` anchors the list to the branch commit
+  (`anchor_commit`), names the covered files bounded by `MAX_DIFF_FILES`
+  with a truncation marker, records `created_at` and summarizes optional
+  findings. `build_review_prompt` trusts an explicit or recorded list
+  whose anchor matches the current commit and skips
+  `collect_diff_context`; when no list exists or the branch commit moved
+  it derives and persists a fresh list. A non-git worktree writes no
+  artifact and keeps the existing fallback text.
+- **Still open.** B5's live acceptance measurement — the same diff
+  reviewed with and without the list, on the same branch, over at least
+  three rounds each, compared against the baseline B1 recorded — is
+  operator-run and is not claimed from fixtures. The plan stays
+  `active`.
 
 ### 2026-12-23 — B6 bookkeeping and test guard
 

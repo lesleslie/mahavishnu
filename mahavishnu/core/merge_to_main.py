@@ -95,6 +95,12 @@ REVIEW_STATE_VERDICT_KEY: str = "verdict"
 #: naming the reviewer that raised it. A focused re-review answers these.
 REVIEW_STATE_OPEN_FINDINGS_KEY: str = "open_findings"
 
+#: The review-state key recording the branch's sweep list: what was
+#: already examined and what was found, anchored to the commit it was
+#: derived from. A later round trusts it instead of re-deriving the diff
+#: (REQ-REVECON-003).
+REVIEW_STATE_SWEEP_LIST_KEY: str = "sweep_list"
+
 #: The reviewer verdict words that leave a finding open for the next round.
 #: A failure to dispatch, a timeout or an unreadable reply is not a finding
 #: about the code, so it does not scope the next round to that reviewer.
@@ -680,6 +686,57 @@ def read_review_state(worktree_root: Path) -> dict[str, Any] | None:
         return None
 
 
+def update_review_state(
+    worktree_root: Path,
+    update: Callable[[dict[str, Any]], None],
+) -> dict[str, Any]:
+    """Read-modify-write the review-state JSON under the state lock.
+
+    ``write_review_state`` takes the same lock but only around its write,
+    so a caller that reads, changes one key and writes back would clobber
+    a concurrent writer's fields. This helper holds ``LOCK_EX`` across the
+    read, the change and the temp-file rename, so updating the sweep list
+    does not erase the generalist, verdict, open findings or reviewers
+    another round recorded. Returns the state it wrote.
+    """
+    target = worktree_root / REVIEW_STATE_FILENAME
+    target.parent.mkdir(parents=True, exist_ok=True)
+    lock_path = worktree_root / REVIEW_STATE_LOCK_FILENAME
+    lock_path.touch(exist_ok=True)
+    state: dict[str, Any] = {}
+    with open(lock_path, "w") as lock_fd:
+        fcntl.flock(lock_fd, fcntl.LOCK_EX)
+        try:
+            if target.exists():
+                try:
+                    loaded = json.loads(target.read_text())
+                except json.JSONDecodeError, OSError:
+                    loaded = None
+                if isinstance(loaded, dict):
+                    state = loaded
+            update(state)
+            payload = json.dumps(state, indent=2, sort_keys=True)
+            tmp = target.with_suffix(".json.tmp")
+            tmp.write_text(payload)
+            tmp.rename(target)
+        finally:
+            fcntl.flock(lock_fd, fcntl.LOCK_UN)
+    return state
+
+
+# req: REQ-REVECON-003
+def record_review_sweep_list(
+    worktree_root: Path,
+    sweep_list: dict[str, Any],
+) -> None:
+    """Record the branch's sweep list in the review state, under the lock."""
+
+    def _set_sweep_list(state: dict[str, Any]) -> None:
+        state[REVIEW_STATE_SWEEP_LIST_KEY] = sweep_list
+
+    update_review_state(worktree_root, _set_sweep_list)
+
+
 def _git_rev_parse(worktree_root: Path, rev: str) -> str | None:
     """Best-effort ``git rev-parse`` for a review-state field.
 
@@ -709,6 +766,7 @@ def make_review_state(
     verdict: str | None = None,
     open_findings: list[dict[str, Any]] | None = None,
     review_summary: dict[str, Any] | None = None,
+    sweep_list: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Construct a fresh review-state dict per spec §4.4 schema.
 
@@ -726,7 +784,9 @@ def make_review_state(
     findings a non-passing round left open, with the reviewer that
     raised each, so the next round can answer them. ``review_summary``
     records the round's dispatch count, wall-clock and the number of
-    findings it was scoped to, for the dev-log entry.
+    findings it was scoped to, for the dev-log entry. ``sweep_list`` is
+    the branch's recorded sweep list, anchored to a commit, which a later
+    round trusts instead of re-deriving the diff.
     """
     return {
         "schema_version": REVIEW_STATE_SCHEMA_VERSION,
@@ -745,6 +805,7 @@ def make_review_state(
         REVIEW_STATE_VERDICT_KEY: verdict,
         REVIEW_STATE_OPEN_FINDINGS_KEY: open_findings or [],
         "review_summary": review_summary,
+        REVIEW_STATE_SWEEP_LIST_KEY: sweep_list,
     }
 
 
@@ -932,6 +993,7 @@ def record_review_round(
     verdict: str | None = None,
     open_findings: list[dict[str, Any]] | None = None,
     review_summary: dict[str, Any] | None = None,
+    sweep_list: dict[str, Any] | None = None,
 ) -> None:
     """Write the review round's record to the worktree's review state.
 
@@ -953,16 +1015,21 @@ def record_review_round(
       pre-push consolidation gate classifies a sibling worktree, and
       that classification is not this phase's to change.
 
-    **This is a full overwrite, not a read-modify-write.** The state is
-    rebuilt from the arguments and the file it replaces is never read,
-    so a marker another writer left is erased by this round. Inside one
-    pipeline run that cannot bite -- stage 2 precedes the stage-4.5
-    gate that writes the marker, and the two are never concurrent. Across
-    runs it is the "the operator re-ran the merge by hand" path, where
-    clearing the marker is arguably the right answer: they resolved it.
+    The round's fields replace the state wholesale, so a marker another
+    writer left is erased by this round. Inside one pipeline run that
+    cannot bite -- stage 2 precedes the stage-4.5 gate that writes the
+    marker, and the two are never concurrent. Across runs it is the "the
+    operator re-ran the merge by hand" path, where clearing the marker is
+    arguably the right answer: they resolved it.
 
-    The hazard that is real is concurrency. ``write_review_state`` takes
-    a lock, but the lock guards only the write, and
+    **The sweep list is the exception.** When the caller does not pass
+    ``sweep_list``, the one already on disk is carried through the locked
+    read-modify-write: the prompt builder records a fresh list before the
+    round is dispatched, and this writer must not erase it. Passing
+    ``sweep_list`` explicitly replaces it.
+
+    Concurrency still bites the sticky marker: ``write_review_state``
+    takes the lock only around the write, and
     :func:`_write_sticky_failure_marker` takes no lock at all and writes
     in place. Two merge invocations on one worktree -- one at stage 2,
     one at stage 4.5 -- can each lose the other's write. That weakness
@@ -973,26 +1040,34 @@ def record_review_round(
         worktree_root, f"{ephemeral_branch}^{{tree}}"
     )
     resolved_base = base_sha or _git_rev_parse(worktree_root, base)
-    write_review_state(
-        worktree_root,
-        make_review_state(
-            ephemeral_branch=ephemeral_branch,
-            base=base,
-            pre_rebase_base_sha="",
-            stages_completed=[],
-            current_stage=current_stage,
-            stage_failed=None,
-            reviewers_invoked=reviewers_invoked,
-            audit_log_path=None,
-            session_buddy_reflection_id=None,
-            generalist=generalist,
-            tree_hash=resolved_tree,
-            base_sha=resolved_base,
-            verdict=verdict,
-            open_findings=open_findings,
-            review_summary=review_summary,
-        ),
+    new_state = make_review_state(
+        ephemeral_branch=ephemeral_branch,
+        base=base,
+        pre_rebase_base_sha="",
+        stages_completed=[],
+        current_stage=current_stage,
+        stage_failed=None,
+        reviewers_invoked=reviewers_invoked,
+        audit_log_path=None,
+        session_buddy_reflection_id=None,
+        generalist=generalist,
+        tree_hash=resolved_tree,
+        base_sha=resolved_base,
+        verdict=verdict,
+        open_findings=open_findings,
+        review_summary=review_summary,
+        sweep_list=sweep_list,
     )
+
+    def _replace(state: dict[str, Any]) -> None:
+        if sweep_list is None:
+            recorded_sweep = state.get(REVIEW_STATE_SWEEP_LIST_KEY)
+            if isinstance(recorded_sweep, dict):
+                new_state[REVIEW_STATE_SWEEP_LIST_KEY] = recorded_sweep
+        state.clear()
+        state.update(new_state)
+
+    update_review_state(worktree_root, _replace)
 
 
 #: Control characters, including ESC (0x1b) which opens an ANSI escape.
@@ -5160,6 +5235,11 @@ def _record_reused_review(
             "wall_clock_s": 0.0,
             "findings_count": 0,
         },
+        sweep_list=(
+            state[REVIEW_STATE_SWEEP_LIST_KEY]
+            if isinstance(state.get(REVIEW_STATE_SWEEP_LIST_KEY), dict)
+            else None
+        ),
     )
 
 
@@ -5248,12 +5328,17 @@ def _run_review_stage(
             ),
         )
     )
+    recorded_sweep = (
+        state.get(REVIEW_STATE_SWEEP_LIST_KEY) if isinstance(state, dict) else None
+    )
+    prior_sweep_list = recorded_sweep if isinstance(recorded_sweep, dict) else None
     prompt = build_review_prompt(
         branch,
         base,
         worktree_root,
         repo_root,
         findings=open_findings or None,
+        sweep_list=prior_sweep_list,
     )
     # The three reviewers run concurrently, so each gets its own
     # checkout: the repo's rule for parallel agents on one repo is
@@ -5361,6 +5446,18 @@ def _run_review_stage(
             round_generalist = _focused_generalist(reviewers) or (
                 last_generalist if reviewers is not None else selected_generalist
             )
+        # Carry the sweep list the prompt builder recorded (fresh or
+        # reused from a prior round) through the round's write, so the
+        # next round on this branch reads the list this round used.
+        current_state = read_review_state(worktree_root)
+        current_sweep = (
+            current_state.get(REVIEW_STATE_SWEEP_LIST_KEY)
+            if isinstance(current_state, dict)
+            else None
+        )
+        round_sweep_list = (
+            current_sweep if isinstance(current_sweep, dict) else prior_sweep_list
+        )
         record_review_round(
             worktree_root,
             generalist=round_generalist,
@@ -5375,6 +5472,7 @@ def _run_review_stage(
                 "wall_clock_s": round(time.monotonic() - stage_started, 3),
                 "findings_count": len(open_findings),
             },
+            sweep_list=round_sweep_list,
         )
     print(_format_verdicts(verdicts), file=sys.stderr)
     # What the dispatches cost, beside what they said. Nothing is

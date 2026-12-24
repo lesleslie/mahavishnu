@@ -34,6 +34,7 @@ from mahavishnu.core.merge_to_main import (
     MAX_NOTE_LENGTH,
     REASON_NOTE_LIMIT,
     REVIEW_STATE_SCHEMA_VERSION,
+    REVIEW_STATE_SWEEP_LIST_KEY,
     DispatchFailure,
     _check_pending_commit_eligibility,
     _check_sibling_worktree_state,
@@ -58,6 +59,7 @@ from mahavishnu.core.merge_to_main import (
     read_review_generalist,
     read_review_state,
     record_review_round,
+    record_review_sweep_list,
     run_crackerjack_gate,
     run_pipeline,
     run_pipeline_detailed,
@@ -903,6 +905,87 @@ def test_review_state_reuses_the_review_of_an_unchanged_tree(
     assert reused["review_summary"]["dispatch_count"] == 0
 
 
+def test_the_review_stage_records_the_sweep_list_and_the_reused_round_keeps_it(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Stage 2 records the sweep list; the reused round carries it through."""
+    repo = _review_stage_with_git(monkeypatch, tmp_path)
+    dispatched = _install_counting_dispatcher(monkeypatch)
+
+    assert _run_review_stage(repo, "feat-x", "main", "default")[0] is None
+    assert len(dispatched) == 3
+    state = read_review_state(repo)
+    assert state is not None
+    sweep = state[REVIEW_STATE_SWEEP_LIST_KEY]
+    assert sweep["anchor_commit"] == _git(repo, "rev-parse", "feat-x")
+    assert "file-0.txt" in sweep["covered_files"]
+
+    dispatched.clear()
+    assert _run_review_stage(repo, "feat-x", "main", "default")[0] is None
+    assert dispatched == []
+    reused = read_review_state(repo)
+    assert reused is not None
+    assert reused[REVIEW_STATE_SWEEP_LIST_KEY] == sweep
+
+
+def test_the_review_stage_re_anchors_the_sweep_list_when_the_branch_moves(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A moved branch commit makes the old sweep list stale."""
+    repo = _review_stage_with_git(monkeypatch, tmp_path)
+    dispatched = _install_counting_dispatcher(monkeypatch)
+
+    assert _run_review_stage(repo, "feat-x", "main", "default")[0] is None
+    state = read_review_state(repo)
+    assert state is not None
+    old_anchor = state[REVIEW_STATE_SWEEP_LIST_KEY]["anchor_commit"]
+
+    (repo / "file-1.txt").write_text("second\n")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-m", "second change")
+    new_head = _git(repo, "rev-parse", "feat-x")
+    assert new_head != old_anchor
+
+    dispatched.clear()
+    assert _run_review_stage(repo, "feat-x", "main", "default")[0] is None
+    assert len(dispatched) == 3
+    updated = read_review_state(repo)
+    assert updated is not None
+    assert updated[REVIEW_STATE_SWEEP_LIST_KEY]["anchor_commit"] == new_head
+    assert "file-1.txt" in updated[REVIEW_STATE_SWEEP_LIST_KEY]["covered_files"]
+
+
+def test_the_review_stage_hands_a_recorded_sweep_list_to_the_prompt(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Round 2 on the same branch is prompted with round 1's list."""
+    repo = _review_stage_with_git(monkeypatch, tmp_path)
+    prompts: list[str] = []
+
+    def capturing_dispatcher(agent: str, prompt: str, **kwargs: Any) -> str:
+        prompts.append(prompt)
+        return "<verdict>decision: pass note: ok</verdict>"
+
+    monkeypatch.setattr(
+        "mahavishnu.core.merge_to_main._default_dispatcher", capturing_dispatcher
+    )
+    assert _run_review_stage(repo, "feat-x", "main", "default")[0] is None
+    state = read_review_state(repo)
+    assert state is not None
+    anchor = state[REVIEW_STATE_SWEEP_LIST_KEY]["anchor_commit"]
+    assert anchor == _git(repo, "rev-parse", "feat-x")
+
+    state["verdict"] = "iterate"
+    write_review_state(repo, state)
+    prompts.clear()
+    assert _run_review_stage(repo, "feat-x", "main", "default")[0] is None
+
+    assert prompts
+    assert all(anchor in prompt for prompt in prompts)
+    assert all("re-derive the whole diff" in prompt for prompt in prompts)
+    assert all("Diffstat:" not in prompt for prompt in prompts)
+
+
 def test_review_state_is_invalidated_by_a_tracked_file_change(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -1001,6 +1084,120 @@ def test_review_state_records_no_hashes_outside_a_git_repo(tmp_path: Path) -> No
     assert state["tree_hash"] is None
     assert state["base_sha"] is None
     assert _review_state_is_reusable(state, tmp_path, "feat/x", "main") is False
+
+
+def test_record_review_round_preserves_a_recorded_sweep_list(
+    tmp_path: Path,
+) -> None:
+    """A round that does not pass a sweep list keeps the one on disk."""
+    sweep = {
+        "anchor_commit": "abc123",
+        "base": "main",
+        "branch": "feat/x",
+        "covered_files": ["a.py"],
+        "created_at": "2026-12-23T00:00:00Z",
+    }
+    record_review_round(
+        tmp_path,
+        generalist="qa-strategist",
+        ephemeral_branch="feat/x",
+        base="main",
+        current_stage="stage_2_review",
+        reviewers_invoked=[],
+        verdict="iterate",
+        sweep_list=sweep,
+    )
+    record_review_round(
+        tmp_path,
+        generalist="python-pro",
+        ephemeral_branch="feat/x",
+        base="main",
+        current_stage="stage_2_review",
+        reviewers_invoked=[{"agent": "python-pro"}],
+        verdict="proceed",
+    )
+    state = read_review_state(tmp_path)
+    assert state is not None
+    assert state[REVIEW_STATE_SWEEP_LIST_KEY] == sweep
+    assert state["generalist"] == "python-pro"
+    assert state["verdict"] == "proceed"
+    assert state["reviewers_invoked"] == [{"agent": "python-pro"}]
+
+
+def test_record_review_round_replaces_an_explicit_sweep_list(tmp_path: Path) -> None:
+    """An explicitly passed sweep list is what the next reader sees."""
+    first = {
+        "anchor_commit": "abc123",
+        "base": "main",
+        "branch": "feat/x",
+        "covered_files": ["a.py"],
+    }
+    second = {
+        "anchor_commit": "def456",
+        "base": "main",
+        "branch": "feat/x",
+        "covered_files": ["a.py", "b.py"],
+    }
+    record_review_round(
+        tmp_path,
+        ephemeral_branch="feat/x",
+        base="main",
+        current_stage="stage_2_review",
+        reviewers_invoked=[],
+        sweep_list=first,
+    )
+    record_review_round(
+        tmp_path,
+        ephemeral_branch="feat/x",
+        base="main",
+        current_stage="stage_2_review",
+        reviewers_invoked=[],
+        sweep_list=second,
+    )
+    state = read_review_state(tmp_path)
+    assert state is not None
+    assert state[REVIEW_STATE_SWEEP_LIST_KEY] == second
+
+
+def test_updating_the_sweep_list_does_not_clobber_round_fields(
+    tmp_path: Path,
+) -> None:
+    """The locked read-modify-write keeps the round's fields intact."""
+    open_findings = [
+        {
+            "agent": "python-pro",
+            "decision": "needs_adjustment",
+            "note": "add a type hint",
+        }
+    ]
+    reviewers_invoked = [{"agent": "python-pro", "decision": "needs_adjustment"}]
+    record_review_round(
+        tmp_path,
+        generalist="qa-strategist",
+        ephemeral_branch="feat/x",
+        base="main",
+        current_stage="stage_2_review",
+        reviewers_invoked=reviewers_invoked,
+        verdict="iterate",
+        open_findings=open_findings,
+    )
+    sweep = {
+        "anchor_commit": "abc123",
+        "base": "main",
+        "branch": "feat/x",
+        "covered_files": ["a.py"],
+    }
+
+    record_review_sweep_list(tmp_path, sweep)
+
+    state = read_review_state(tmp_path)
+    assert state is not None
+    assert state[REVIEW_STATE_SWEEP_LIST_KEY] == sweep
+    assert state["generalist"] == "qa-strategist"
+    assert state["verdict"] == "iterate"
+    assert state["open_findings"] == open_findings
+    assert state["reviewers_invoked"] == reviewers_invoked
+    assert not (tmp_path / ".review-state.json.tmp").exists()
 
 
 def test_focused_review_dispatches_only_the_reviewer_with_open_findings(
