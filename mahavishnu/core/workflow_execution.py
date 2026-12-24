@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import asyncio
 from asyncio import Semaphore
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping
 from datetime import UTC, datetime, timedelta
 import logging
 import time
@@ -239,6 +239,21 @@ async def prepare_execution(
                 "adapter": adapter_name,
                 "available_adapters": list(app.adapters.keys()),
                 "suggestion": "Check adapter is enabled in configuration",
+            },
+        )
+
+    routable = routable_adapter_types(app)
+    adapter_type = _coerce_adapter_type(adapter_name)
+    if adapter_type is None or adapter_type not in routable:
+        raise ValidationError(
+            message=f"Adapter withdrawn from routing: {adapter_name}",
+            details={
+                "adapter": adapter_name,
+                "routable_adapters": sorted(a.value for a in routable),
+                "suggestion": (
+                    "Remove the adapter from adapters.routing_disabled "
+                    "or enable/register it"
+                ),
             },
         )
 
@@ -872,6 +887,60 @@ async def dispatch_workflow_async(
     }
 
 
+def _coerce_adapter_type(value: Any) -> AdapterType | None:
+    """Resolve an adapter name or enum member to ``AdapterType``."""
+    if isinstance(value, AdapterType):
+        return value
+    if not isinstance(value, str):
+        return None
+    try:
+        return AdapterType(value)
+    except ValueError:
+        return None
+
+
+def _routing_disabled_types(app: Any) -> set[AdapterType]:
+    """Adapter types withdrawn from routing via ``adapters.routing_disabled``."""
+    config = getattr(app, "config", None)
+    adapters_config = getattr(config, "adapters", None)
+    raw = getattr(adapters_config, "routing_disabled", None)
+    if not isinstance(raw, (list, tuple, set, frozenset)):
+        return set()
+    disabled: set[AdapterType] = set()
+    for item in raw:
+        adapter_type = _coerce_adapter_type(item)
+        if adapter_type is not None:
+            disabled.add(adapter_type)
+    return disabled
+
+
+def routable_adapter_types(app: Any) -> set[AdapterType]:
+    """Adapter types registered on the app and not withdrawn from routing.
+
+    Registration comes from ``app.adapters`` (built by bootstrap from the
+    enable flags). ``adapters.routing_disabled`` withdraws an adapter from
+    routing without unregistering it, so its MCP tools and the ``adapters``
+    health feed count stay intact.
+
+    Implements: REQ-C01
+    """
+    adapters = getattr(app, "adapters", None)
+    if not isinstance(adapters, Mapping):
+        logger.warning(
+            "routable_adapter_types: app.adapters is not a mapping (%s); "
+            "treating no adapter as routable",
+            type(adapters).__name__,
+        )
+        return set()
+    disabled = _routing_disabled_types(app)
+    routable: set[AdapterType] = set()
+    for name in adapters:
+        adapter_type = _coerce_adapter_type(name)
+        if adapter_type is not None and adapter_type not in disabled:
+            routable.add(adapter_type)
+    return routable
+
+
 async def execute_workflow_with_fallback(
     app: Any,
     task: dict[str, Any],
@@ -887,14 +956,29 @@ async def execute_workflow_with_fallback(
     # the operation vocabulary have zero overlap.
     task_type = bounded_routing_type(task)
 
+    # req: REQ-C01
+    registered = routable_adapter_types(app)
     preferred = AdapterType(adapter_preference[0]) if adapter_preference else None
-    fallback_chain = router.generate_fallback_chain(task_type, preferred)
+    fallback_chain = router.generate_fallback_chain(
+        task_type, preferred, registered=registered
+    )
 
     execution_id = str(uuid.uuid4())
     workflow_name = task.get("type", "workflow")
     app._persist_workflow_start(execution_id, workflow_name, {"repos": repos})
 
     errors: list[tuple[str, str]] = []
+    if not fallback_chain:
+        message = f"No routable adapter available for {task_type.value}"
+        logger.warning(message)
+        app._persist_workflow_end(execution_id, workflow_name, "failed", error=message)
+        return {
+            "success": False,
+            "adapter_used": None,
+            "fallback_chain": [],
+            "repo_results": {},
+            "errors": [("routing", message)],
+        }
     for adapter_name in fallback_chain:
         try:
             result = await app.execute_workflow_parallel(
@@ -952,7 +1036,8 @@ async def execute_workflow_with_routing(
     # "focused_review", "ingest", "query") — the routing vocabulary and
     # the operation vocabulary have zero overlap.
     task_type = bounded_routing_type(task)
-    adapter = await router.select_adapter(task_type, strategy)
+    registered = routable_adapter_types(app)
+    adapter = await router.select_adapter(task_type, strategy, registered=registered)
 
     result = await app.execute_workflow_parallel(
         task=task,

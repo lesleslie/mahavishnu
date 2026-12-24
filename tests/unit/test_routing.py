@@ -31,12 +31,21 @@ def test_generate_fallback_chain_default_and_preferred() -> None:
     router = routing.TaskRouter()
 
     chain = router.generate_fallback_chain(TaskType.AI_TASK)
-    assert chain == [AdapterType.AGNO, AdapterType.LLAMAINDEX, AdapterType.PREFECT]
+    assert chain == [
+        AdapterType.AGNO,
+        AdapterType.LLAMAINDEX,
+        AdapterType.PREFECT,
+        AdapterType.WORKER,
+    ]
+    # The worker is a last-resort fallback for AI_TASK, never ahead of a
+    # model-driven engine.
+    assert chain.index(AdapterType.WORKER) > chain.index(AdapterType.AGNO)
+    assert chain.index(AdapterType.WORKER) > chain.index(AdapterType.LLAMAINDEX)
 
     preferred = router.generate_fallback_chain(TaskType.AI_TASK, AdapterType.LLAMAINDEX)
     assert preferred[0] == AdapterType.LLAMAINDEX
     assert set(preferred) == set(chain)
-    assert len(preferred) == 3
+    assert len(preferred) == 4
 
     # Unknown task type falls back to default static chain.
     class _Unknown:

@@ -291,13 +291,19 @@ class MahavishnuAgent:
             task_type = self._router.classify_intent(request.intent)
             strategy = RoutingStrategy(request.strategy)
 
+            from mahavishnu.core.workflow_execution import routable_adapter_types
+
+            registered = routable_adapter_types(self._app)
             adapter = await self._router.select_adapter(
                 task_type=task_type,
                 strategy=strategy,
                 context=request.context,
+                registered=registered,
             )
 
-            fallback_chain = self._router.generate_fallback_chain(task_type, adapter)
+            fallback_chain = self._router.generate_fallback_chain(
+                task_type, adapter, registered=registered
+            )
             await self._router.get_adapter_scores(
                 task_type,
                 request.context,

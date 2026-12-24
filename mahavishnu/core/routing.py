@@ -20,9 +20,12 @@ from __future__ import annotations
 from enum import StrEnum
 import logging
 import re
-from typing import Any, ClassVar
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from mahavishnu.core.metrics_schema import AdapterType, TaskType
+
+if TYPE_CHECKING:
+    from collections.abc import Collection
 
 logger = logging.getLogger(__name__)
 
@@ -112,7 +115,31 @@ INTENT_PATTERNS: dict[TaskType, list[str]] = {
         r"\bwebsocket\b",
         r"\blive\b",
     ],
+    TaskType.CLI_TASK: [
+        r"\bcli\b",
+        r"\bcommand\s*line\b",
+        r"\bshell\s*command\b",
+        r"\bterminal\b",
+        r"\bsubprocess\b",
+    ],
 }
+
+
+def _normalize_registered_adapters(
+    registered: Collection[AdapterType | str],
+) -> set[AdapterType]:
+    """Resolve a registered-adapter collection to ``AdapterType`` members."""
+    allowed: set[AdapterType] = set()
+    for item in registered:
+        if isinstance(item, AdapterType):
+            allowed.add(item)
+            continue
+        if isinstance(item, str):
+            try:
+                allowed.add(AdapterType(item))
+            except ValueError:
+                continue
+    return allowed
 
 
 class TaskRouter:
@@ -131,15 +158,24 @@ class TaskRouter:
         >>> task_type = router.classify_intent("sweep backend repos for security")
         >>> print(task_type)  # TaskType.AI_TASK
         >>> chain = router.generate_fallback_chain(TaskType.AI_TASK)
-        >>> print(chain)  # [AdapterType.AGNO, AdapterType.LLAMAINDEX, AdapterType.PREFECT]
+        >>> print(chain)  # [AdapterType.AGNO, AdapterType.LLAMAINDEX, AdapterType.PREFECT, AdapterType.WORKER]
     """
 
-    # Default fallback chains for each task type
+    # Default fallback chains for each task type.
+    #
+    # HATCHET joins the workflow-shaped chains; the model-driven engines
+    # stay ahead of it only where the task is model-shaped. WORKER is
+    # reachable as the CLI_TASK primary and only ever follows the model
+    # engines in AI_TASK (its contract is command plus prompt, not a
+    # model-shaped call).
+    #
+    # req: REQ-C01
     DEFAULT_FALLBACK_CHAINS: ClassVar[dict[TaskType, list[AdapterType]]] = {
         TaskType.AI_TASK: [
             AdapterType.AGNO,  # Best for multi-agent AI tasks
             AdapterType.LLAMAINDEX,  # Good for RAG + AI
             AdapterType.PREFECT,  # General orchestration fallback
+            AdapterType.WORKER,  # Last-resort CLI agent dispatch
         ],
         TaskType.RAG_QUERY: [
             AdapterType.LLAMAINDEX,  # Primary RAG engine
@@ -148,16 +184,19 @@ class TaskRouter:
         ],
         TaskType.WORKFLOW: [
             AdapterType.PREFECT,  # Primary workflow engine
+            AdapterType.HATCHET,  # Durable event-driven engine
             AdapterType.AGNO,  # Can orchestrate via agents
             AdapterType.LLAMAINDEX,  # Pipeline fallback
         ],
         TaskType.BATCH_TASK: [
             AdapterType.PREFECT,  # Best for batch orchestration
+            AdapterType.HATCHET,  # Durable batch engine
             AdapterType.AGNO,  # Parallel agent execution
             AdapterType.LLAMAINDEX,  # Batch indexing
         ],
         TaskType.CRITICAL_TASK: [
             AdapterType.PREFECT,  # Most reliable for critical tasks
+            AdapterType.HATCHET,  # Durable event-driven fallback
             AdapterType.AGNO,  # Agent-based monitoring
             AdapterType.LLAMAINDEX,  # Documented fallback
         ],
@@ -165,6 +204,12 @@ class TaskRouter:
             AdapterType.AGNO,  # Best for interactive chat
             AdapterType.LLAMAINDEX,  # Streaming queries
             AdapterType.PREFECT,  # Real-time workflows
+        ],
+        TaskType.CLI_TASK: [
+            AdapterType.WORKER,  # Primary command + prompt dispatcher
+            AdapterType.PREFECT,  # Orchestration fallback
+            AdapterType.AGNO,  # Agent fallback
+            AdapterType.LLAMAINDEX,  # Pipeline fallback
         ],
     }
 
@@ -242,16 +287,21 @@ class TaskRouter:
         self,
         task_type: TaskType,
         preferred_adapter: AdapterType | None = None,
+        registered: Collection[AdapterType | str] | None = None,
     ) -> list[AdapterType]:
         """Generate ordered fallback chain for a task type.
 
         Returns an ordered list of adapters to try, starting with
         the preferred adapter (if specified) or the default for the
-        task type.
+        task type. When ``registered`` is provided, only adapters in that
+        set are returned, so an unregistered or routing-disabled adapter
+        is never attempted.
 
         Args:
             task_type: Type of task to route
             preferred_adapter: Optional preferred adapter to prioritize
+            registered: Optional set of currently registered, routable
+                adapter types or names
 
         Returns:
             Ordered list of AdapterType values
@@ -259,9 +309,9 @@ class TaskRouter:
         Example:
             >>> router = TaskRouter()
             >>> router.generate_fallback_chain(TaskType.AI_TASK)
-            [AdapterType.AGNO, AdapterType.LLAMAINDEX, AdapterType.PREFECT]
+            [AdapterType.AGNO, AdapterType.LLAMAINDEX, AdapterType.PREFECT, AdapterType.WORKER]
             >>> router.generate_fallback_chain(TaskType.AI_TASK, AdapterType.LLAMAINDEX)
-            [AdapterType.LLAMAINDEX, AdapterType.AGNO, AdapterType.PREFECT]
+            [AdapterType.LLAMAINDEX, AdapterType.AGNO, AdapterType.PREFECT, AdapterType.WORKER]
         """
         # Get default chain for task type
         default_chain = self.fallback_chains.get(
@@ -269,21 +319,22 @@ class TaskRouter:
             [AdapterType.PREFECT, AdapterType.AGNO, AdapterType.LLAMAINDEX],
         )
 
-        # If no preferred adapter, return default chain
         if preferred_adapter is None:
-            logger.debug(
-                f"Fallback chain for {task_type.value}: {[a.value for a in default_chain]}"
-            )
-            return default_chain.copy()
+            chain = default_chain.copy()
+        else:
+            # Reorder chain to put preferred adapter first
+            chain = [preferred_adapter]
+            for adapter in default_chain:
+                if adapter != preferred_adapter:
+                    chain.append(adapter)
 
-        # Reorder chain to put preferred adapter first
-        chain = [preferred_adapter]
-        for adapter in default_chain:
-            if adapter != preferred_adapter:
-                chain.append(adapter)
+        if registered is not None:
+            allowed = _normalize_registered_adapters(registered)
+            chain = [adapter for adapter in chain if adapter in allowed]
 
         logger.debug(
-            f"Fallback chain for {task_type.value} (preferred={preferred_adapter.value}): "
+            f"Fallback chain for {task_type.value}"
+            f"{f' (preferred={preferred_adapter.value})' if preferred_adapter else ''}: "
             f"{[a.value for a in chain]}"
         )
         return chain
@@ -318,31 +369,50 @@ class TaskRouter:
                 AdapterType.AGNO: 0.9,  # Best for multi-agent
                 AdapterType.LLAMAINDEX: 0.7,  # Good for RAG+AI
                 AdapterType.PREFECT: 0.5,  # General purpose
+                AdapterType.HATCHET: 0.45,  # Durable workflow fallback
+                AdapterType.WORKER: 0.4,  # Last-resort CLI agent dispatch
             },
             TaskType.RAG_QUERY: {
                 AdapterType.LLAMAINDEX: 0.95,  # Primary RAG engine
                 AdapterType.AGNO: 0.7,  # Can use tools
                 AdapterType.PREFECT: 0.4,  # Orchestration only
+                AdapterType.HATCHET: 0.35,  # Durable workflow fallback
+                AdapterType.WORKER: 0.3,  # Last-resort CLI agent dispatch
             },
             TaskType.WORKFLOW: {
                 AdapterType.PREFECT: 0.95,  # Primary workflow
+                AdapterType.HATCHET: 0.85,  # Durable event-driven engine
                 AdapterType.AGNO: 0.7,  # Agent orchestration
                 AdapterType.LLAMAINDEX: 0.5,  # Pipeline
+                AdapterType.WORKER: 0.4,  # Command + prompt fallback
             },
             TaskType.BATCH_TASK: {
                 AdapterType.PREFECT: 0.9,  # Best for batch
+                AdapterType.HATCHET: 0.85,  # Durable batch engine
                 AdapterType.AGNO: 0.8,  # Parallel agents
                 AdapterType.LLAMAINDEX: 0.6,  # Batch indexing
+                AdapterType.WORKER: 0.5,  # Command + prompt fallback
             },
             TaskType.CRITICAL_TASK: {
                 AdapterType.PREFECT: 0.95,  # Most reliable
+                AdapterType.HATCHET: 0.8,  # Durable event-driven fallback
                 AdapterType.AGNO: 0.8,  # Monitored agents
                 AdapterType.LLAMAINDEX: 0.7,  # Documented
+                AdapterType.WORKER: 0.5,  # Command + prompt fallback
             },
             TaskType.INTERACTIVE_TASK: {
                 AdapterType.AGNO: 0.9,  # Best for chat
                 AdapterType.LLAMAINDEX: 0.8,  # Streaming
                 AdapterType.PREFECT: 0.6,  # Real-time workflows
+                AdapterType.HATCHET: 0.4,  # Durable workflow fallback
+                AdapterType.WORKER: 0.3,  # Last-resort CLI agent dispatch
+            },
+            TaskType.CLI_TASK: {
+                AdapterType.WORKER: 0.95,  # Primary command + prompt executor
+                AdapterType.PREFECT: 0.6,  # Orchestration fallback
+                AdapterType.AGNO: 0.5,  # Agent fallback
+                AdapterType.LLAMAINDEX: 0.4,  # Pipeline fallback
+                AdapterType.HATCHET: 0.35,  # Durable fallback
             },
         }
 
@@ -352,6 +422,8 @@ class TaskRouter:
                 AdapterType.PREFECT: 0.7,
                 AdapterType.AGNO: 0.6,
                 AdapterType.LLAMAINDEX: 0.5,
+                AdapterType.HATCHET: 0.4,
+                AdapterType.WORKER: 0.3,
             },
         )
 
@@ -410,6 +482,7 @@ class TaskRouter:
         task_type: TaskType,
         strategy: RoutingStrategy | None = None,
         context: dict[str, Any] | None = None,
+        registered: Collection[AdapterType | str] | None = None,
     ) -> AdapterType:
         """Select optimal adapter based on routing strategy.
 
@@ -417,9 +490,15 @@ class TaskRouter:
             task_type: Type of task to route
             strategy: Routing strategy (defaults to self.default_strategy)
             context: Optional context for scoring adjustments
+            registered: Optional set of currently registered, routable
+                adapter types or names
 
         Returns:
             Selected AdapterType
+
+        Raises:
+            ValueError: When ``registered`` is empty or names no scored
+                adapter for this task type
 
         Example:
             >>> router = TaskRouter()
@@ -443,7 +522,9 @@ class TaskRouter:
             latency_bonus = {
                 AdapterType.PREFECT: 1.15,
                 AdapterType.LLAMAINDEX: 1.1,
+                AdapterType.HATCHET: 1.05,
                 AdapterType.AGNO: 1.0,
+                AdapterType.WORKER: 0.95,
             }
             scores = {k: v * latency_bonus.get(k, 1.0) for k, v in scores.items()}
         elif strategy == RoutingStrategy.SUCCESS_RATE:
@@ -451,13 +532,21 @@ class TaskRouter:
             reliability_bonus = {
                 AdapterType.PREFECT: 1.2,
                 AdapterType.AGNO: 1.1,
+                AdapterType.HATCHET: 1.05,
                 AdapterType.LLAMAINDEX: 1.0,
+                AdapterType.WORKER: 1.0,
             }
             scores = {k: v * reliability_bonus.get(k, 1.0) for k, v in scores.items()}
         # BALANCED: use scores as-is
 
+        if registered is not None:
+            allowed = _normalize_registered_adapters(registered)
+            scores = {a: s for a, s in scores.items() if a in allowed}
+
         # Select highest scoring adapter
         if not scores:
+            if registered is not None:
+                raise ValueError(f"No routable adapter available for {task_type.value}")
             return AdapterType.PREFECT  # safe fallback when no scores available
         selected = max(scores, key=lambda a: scores[a], default=AdapterType.PREFECT)
 

@@ -19,6 +19,9 @@ requirements:
   # multi-phase plan declares one requirement at a time, in the same
   # change that lands its marker (plan §4.10). The full map of every
   # requirement and the phase that delivers it is §4.14's table.
+  - id: REQ-C01
+    title: "Every registered adapter is selectable and documented"
+    description: "Every registered adapter appears in at least one routing chain (worker reachable for CLI_TASK and never ahead of model engines for AI_TASK), unregistered or routing-disabled adapters are filtered out at runtime, and an operator can withdraw a substrate from routing without unregistering it or losing its MCP tools."
   - id: REQ-C02
     title: "One task-envelope shape reaches every adapter"
     description: "The MCP tool, the CLI sweep commands, and the router build the same envelope, so an adapter reads the same keys regardless of which entry point dispatched it."
@@ -124,6 +127,35 @@ requirements:
 > task 7 is the routability kill-switch), and the `pydantic_ai` parts of
 > tasks 1 and 3 must be reconciled with the active 2026-11-28 pydantic-ai
 > adoption plan before landing.
+
+> **2026-12-23 — Phase 2 tasks 2, 4 and 7 landed.** On branch
+> `feat/cp-reachability`: task 2 adds `TaskType.CLI_TASK` in
+> `core/metrics_schema.py` and adds `AdapterType.WORKER` and
+> `AdapterType.HATCHET` to `core/routing.py`'s `DEFAULT_FALLBACK_CHAINS` and
+> `core/task_router.py`'s `TASK_PREFERENCE_ORDERS` (both tables carry the same
+> composition: `AI_TASK` = agno, llamaindex, prefect, worker;
+> `WORKFLOW`/`BATCH_TASK`/`CRITICAL_TASK` = prefect, hatchet, agno,
+> llamaindex; `RAG_QUERY` = llamaindex, agno, prefect; `INTERACTIVE_TASK`
+> = agno, llamaindex, prefect; `CLI_TASK` = worker, prefect, agno,
+> llamaindex), and updates `INTENT_PATTERNS`, adapter scores, capability
+> requirements and `analyze_task`; the stale `bounded_routing_type` fallback
+> comment in `execute_with_fallback` is corrected. Task 7 adds
+> `adapters.routing_disabled: list[AdapterType]` to `AdapterConfig` as the
+> non-destructive routability kill-switch: listed adapters stay registered
+> in `app.adapters` (MCP tools and the `adapters` health feed count are
+> unchanged) but are filtered out of chains and selection at runtime, as are
+> unregistered adapters, so no unregistered chain member is attempted or
+> recorded as a phantom error. The kill-switch is also enforced in
+> `prepare_execution` for direct-dispatch paths and surfaced by
+> `mahavishnu_list_adapters` (`routing_disabled` and per-adapter `routable`);
+> an empty routable set records a `routing` error rather than an unexplained
+> failure. Task 4 adds
+> `tests/unit/core/test_adapter_reachability.py` and
+> `tests/integration/test_trigger_workflow_e2e.py`, and this change declares
+> `REQ-C01` with code and test markers. Phase 2 remains **partial**: task 1,
+> task 5 and the `pydantic_ai` parts of task 3 remain open pending
+> reconciliation with the active 2026-11-28 pydantic-ai adoption-surface
+> plan.
 
 > **ADR 020 integration note:** this plan owns the Mahavishnu control-plane
 > portion of the ecosystem memory contract. Its task/result/workflow envelope
@@ -1701,11 +1733,11 @@ real conversation against the current SDK.
    in `_ENGINE_LOCATIONS` (`engines/__init__.py:109`), so the
    *capability* layer advertises an adapter the *dispatch* layer cannot
    run. Add a `pydantic_ai` branch to `bootstrap._import_adapter_class`
-   (`core/bootstrap.py:356`) and an entry to
-   `_collect_adapter_classes` (`:384`), gated on a new
+   (`core/bootstrap.py:389`) and an entry to
+   `_collect_adapter_classes` (`:416`), gated on a new
    `adapters.pydantic_ai_enabled` flag, tolerating the optional `ai`
    PEP-735 group being absent. Reconcile the existing
-   `integrations.pydantic_ai_enabled` (`core/config.py:2603`) with the
+   `integrations.pydantic_ai_enabled` (`core/config.py:2633`) with the
    new flag — **one of them should die, and it dies by rename, not by
    alias.** `integrations.pydantic_ai_enabled` is **live** today —
    `cli/demo_cli.py:1280` reads it as the `demo pydantic_ai`
@@ -1728,11 +1760,11 @@ real conversation against the current SDK.
      `demo pydantic_ai` skip must print *why* it skipped (the
      precondition is unset), not silently report "skipped".
    - **`_instantiate_adapters` must be changed too, or the server will
-     not boot.** `core/bootstrap.py:403-407` passes `app.config` to
+     not boot.** `core/bootstrap.py:441-442` passes `app.config` to
      every adapter except `hatchet`; `PydanticAIAdapter.__init__` wants
      a `PydanticAISettings`
      (`adapters/ai/pydantic_ai_adapter.py:286-297`, model at `:166`), and
-     `core/bootstrap.py:414-424` re-raises the resulting `AttributeError`
+     `core/bootstrap.py:449-457` re-raises the resulting `AttributeError`
      as `ConfigurationError`. `pydantic_ai` must get its own settings
      object, exactly as `hatchet` does.
 
@@ -1744,15 +1776,15 @@ real conversation against the current SDK.
 
    - `core/task_router.py` has **no chain-building method at all**.
      Its five public methods all live in `core/routing.py`
-     (`classify_intent` `:190`, `generate_fallback_chain` `:241`,
-     `get_adapter_scores` `:291`, `select_adapter` `:404`,
-     `get_routing_info` `:467`). Line `:729` — which the first draft's
+     (`classify_intent` `:233`, `generate_fallback_chain` `:284`,
+     `get_adapter_scores` `:340`, `select_adapter` `:478`,
+     `get_routing_info` `:560`). Line `:1259` — which the first draft's
      Integration Contract cited — is `def _default_preference_order`.
    - The **live** router is `core/routing.py`'s:
-     `core/workflow_execution.py:27` imports it, `:647` calls
-     `generate_fallback_chain`, `:707` calls `select_adapter`.
+     `core/workflow_execution.py:37` imports it, `:942` calls
+     `generate_fallback_chain`, `:1009` calls `select_adapter`.
    - `core/task_router.py`'s `TASK_PREFERENCE_ORDERS` *is* consulted by
-     its own `route()` (`:793`) and `execute_with_fallback()` (`:859`),
+     its own `route()` (`:1308`) and `execute_with_fallback()` (`:1365`),
      but both resolve the adapter through
      `self.adapter_registry.get_adapter(...)`, and `AdapterManager`'s
      `register_adapter` is called **only from test modules** — in
@@ -1761,7 +1793,7 @@ real conversation against the current SDK.
      ⇒ Adding WORKER to `core/task_router.py` alone has **zero**
      production effect, and **REQ-C01 would be false the day Phase 2
      lands**. Phase 2 must therefore edit **`core/routing.py`'s
-     `DEFAULT_FALLBACK_CHAINS` (`:138-169`)** — which §6 already lists —
+     `DEFAULT_FALLBACK_CHAINS` (`:171-212`)** — which §6 already lists —
      *and* `core/task_router.py`'s preference orders, so Phase 3's fold
      carries the change across. The fold's *direction* is unchanged
      (§4.12.1): `core/routing.py` folds **into** `core/task_router.py`.
@@ -1821,17 +1853,17 @@ real conversation against the current SDK.
    operator opts into separately.
 
    - **Registration** is what the operator's flags control.
-     `core/bootstrap.py:388-389` builds `app.adapters` from
+     `core/bootstrap.py:416-423` builds `app.adapters` from
      `adapters.hatchet_enabled` and `workers.enabled`.
    - **Routability** is what changes production traffic — and the
-     chains are **static ClassVars** (`core/task_router.py:609-641`,
-     `core/routing.py:138-169`). Nothing filters a chain by what is
+     chains are **static ClassVars** (`core/task_router.py:1124-1165`,
+     `core/routing.py:171-212`). Nothing filters a chain by what is
      registered at runtime.
      ⇒ On a fleet that has not enabled Hatchet, every WORKFLOW-type
      routing attempt tries Hatchet, `prepare_execution` raises
      `ValidationError("Adapter not found: hatchet")`
-     (`core/workflow_execution.py:206-176`), the fallback loop swallows it
-     (`:654-672`), and the workflow's `errors` list gains a **permanent
+     (`core/workflow_execution.py:235-243`), the fallback loop swallows it
+     (`:951-967`), and the workflow's `errors` list gains a **permanent
      phantom entry** that `trigger_workflow` returns verbatim. On **this**
      host — where `settings/local.yaml:71` already sets
      `adapters.hatchet_enabled: true` and `:81` sets
@@ -1842,13 +1874,17 @@ real conversation against the current SDK.
      **The fix:** build the chain from `app.adapters` at runtime
      (filtering unregistered members), and add an explicit routability
      flag so an operator can withdraw a substrate without unregistering
-     it. Phase 2 task 4's test must be rewritten accordingly — it
-     currently asserts that *an unregistered chain member is a defect*,
-     which is the opposite of what the runtime needs.
+     it. Implemented as `adapters.routing_disabled`
+     (`core/config.py:1954` `AdapterConfig`): a list of `AdapterType`
+     names that stay registered but are excluded from every routing chain
+     and from `select_adapter` by `workflow_execution.routable_adapter_types`
+     (`core/workflow_execution.py:902`). Phase 2 task 4's test is rewritten
+     accordingly — it asserts runtime filtering, not that an unregistered
+     chain member is a defect.
      **The kill-switch problem:** `workers.enabled: false` is the only
      knob an operator has, and it is **destructive** — it removes the
      worker from `app.adapters`, which makes `app._worker_manager` `None`
-     (`core/bootstrap.py:434-437`), which makes `mcp/bootstrap.py` skip
+     (`core/bootstrap.py:467-471`), which makes `mcp/bootstrap.py` skip
      **`register_worker_tools`** — **nine worker MCP tools silently
      vanish behind one `logger.warning`**. There must be a way to make the
      worker unroutable without removing nine tools from the server.
@@ -1862,9 +1898,10 @@ unregistering it and without losing MCP tools.**
 #### Integration Contract
 
 - **Triggered from:** `TaskRouter.generate_fallback_chain`
-  (`core/task_router.py:729`) and `mcp__mahavishnu__mahavishnu_trigger_workflow`.
+  (`core/routing.py:284`) and `mcp__mahavishnu__mahavishnu_trigger_workflow`
+  (`mahavishnu/mcp/server_core.py:522`).
 - **Returns to / updates:** `app.adapters` selection in
-  `prepare_execution` (`core/workflow_execution.py:206`) and the
+  `prepare_execution` (`core/workflow_execution.py:235`) and the
   `adapter_used` field of the fallback result.
 - **Demonstrable by:** `pytest tests/unit/core/test_adapter_reachability.py`
   — every registered `AdapterType` appears in ≥1 chain and is in
@@ -1886,11 +1923,12 @@ unregistering it and without losing MCP tools.**
   phase.
 - **Rollback action:** revert the Phase 2 commit(s). The routability
   kill-switch (task 7) is the operator-facing off-ramp if the chains
-  must be narrowed without a revert: set the new flag and the
-  unreachable adapters are excluded from the chain at runtime.
+  must be narrowed without a revert: set `adapters.routing_disabled` and
+  the named adapters are excluded from chains and selection at runtime
+  while staying registered.
 - **Observability added:** the `adapter` label on
   `mahavishnu.workflows.total` and `mahavishnu.workflow.duration_seconds`
-  (`core/workflow_execution.py:382-391`) gains `worker` and `hatchet`
+  (`core/workflow_execution.py:568-577`) gains `worker` and `hatchet`
   series, which is how a dark adapter becomes visible in production.
 - **Fulfils**: `REQ-C01`.
 

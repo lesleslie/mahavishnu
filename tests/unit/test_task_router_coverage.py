@@ -126,6 +126,7 @@ class TestTaskTypeEnum:
         assert TaskType.BATCH_TASK.value == "batch_task"
         assert TaskType.CRITICAL_TASK.value == "critical_task"
         assert TaskType.INTERACTIVE_TASK.value == "interactive_task"
+        assert TaskType.CLI_TASK.value == "cli_task"
 
     def test_member_count(self) -> None:
         assert {m.value for m in TaskType} == {
@@ -135,6 +136,7 @@ class TestTaskTypeEnum:
             "batch_task",
             "critical_task",
             "interactive_task",
+            "cli_task",
         }
 
 

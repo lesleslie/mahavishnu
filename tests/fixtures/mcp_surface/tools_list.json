@@ -858,7 +858,7 @@
           "signature": "backend:\"string\"|command:null|max_wait_ms:\"integer\"|metadata:null|model:null|prompt:\"string\"*|pty:\"boolean\"|session_mode:\"string\"|worker_id:null|worker_type:\"string\""
         },
         {
-          "description": "List registered engine adapters with per-adapter health.\n\nDo NOT use to dispatch work — use `mahavishnu_pool_route_execute` for that.\nDo NOT use for one-off adapter queries — use\n`mahavishnu_get_capability_result` for that.\n\nReturns a dict keyed by adapter name with `enabled`, `health`,\n`type`, and `features`. Missing adapters are absent from the\nresult (not present with `enabled: false`).\n\nFails with `status=\"error\"` if any adapter's health probe\ntimes out.\n\nSide effect: each adapter's `get_health()` may issue a network\nprobe to its backing service.",
+          "description": "List registered engine adapters with per-adapter health.\n\nDo NOT use to dispatch work — use `mahavishnu_pool_route_execute` for that.\nDo NOT use for one-off adapter queries — use\n`mahavishnu_get_capability_result` for that.\n\nReturns a dict keyed by adapter name with `enabled`, `health`,\n`type`, `features`, and `routable`, plus a top-level\n`routing_disabled` list from `adapters.routing_disabled`.\nMissing adapters are absent from the result (not present with\n`enabled: false`).\n\nFails with `status=\"error\"` if any adapter's health probe\ntimes out.\n\nSide effect: each adapter's `get_health()` may issue a network\nprobe to its backing service.",
           "name": "mahavishnu_list_adapters",
           "signature": ""
         },

@@ -59,7 +59,7 @@ class TestStrEnumMembership:
         assert AdapterType.LLAMAINDEX.value == "llamaindex"
         assert {a.value for a in AdapterType} == expected
 
-    def test_task_type_includes_all_six_kinds(self) -> None:
+    def test_task_type_includes_all_seven_kinds(self) -> None:
         expected = {
             "workflow",
             "ai_task",
@@ -67,6 +67,7 @@ class TestStrEnumMembership:
             "batch_task",
             "critical_task",
             "interactive_task",
+            "cli_task",
         }
         actual = {t.value for t in TaskType}
         assert actual == expected

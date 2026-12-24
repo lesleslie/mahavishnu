@@ -41,6 +41,7 @@ class TaskType(StrEnum):
     BATCH_TASK = "batch_task"
     CRITICAL_TASK = "critical_task"
     INTERACTIVE_TASK = "interactive_task"
+    CLI_TASK = "cli_task"
 
 
 class ExecutionRecord(BaseModel):

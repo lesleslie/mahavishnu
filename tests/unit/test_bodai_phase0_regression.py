@@ -200,6 +200,7 @@ def test_task_type_enum_has_all_required_types() -> None:
         "batch_task",
         "critical_task",
         "interactive_task",
+        "cli_task",
     }
     actual = {t.value for t in tr.TaskType}
     assert actual == expected

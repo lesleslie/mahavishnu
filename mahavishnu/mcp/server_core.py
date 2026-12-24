@@ -1586,8 +1586,10 @@ class FastMCPServer:
             `mahavishnu_get_capability_result` for that.
 
             Returns a dict keyed by adapter name with `enabled`, `health`,
-            `type`, and `features`. Missing adapters are absent from the
-            result (not present with `enabled: false`).
+            `type`, `features`, and `routable`, plus a top-level
+            `routing_disabled` list from `adapters.routing_disabled`.
+            Missing adapters are absent from the result (not present with
+            `enabled: false`).
 
             Fails with `status="error"` if any adapter's health probe
             times out.
@@ -1595,6 +1597,12 @@ class FastMCPServer:
             Side effect: each adapter's `get_health()` may issue a network
             probe to its backing service.
             """
+            from mahavishnu.core.workflow_execution import _routing_disabled_types
+
+            disabled_names = sorted(
+                adapter_type.value for adapter_type in _routing_disabled_types(self.app)
+            )
+            disabled_set = set(disabled_names)
             adapters_info = {}
             for name, adapter in self.app.adapters.items():
                 try:
@@ -1605,6 +1613,7 @@ class FastMCPServer:
                         "health": health,
                         "type": type(adapter).__name__,
                         "features": [],  # This could be expanded based on adapter capabilities
+                        "routable": name not in disabled_set,
                     }
 
                     # Add specific features based on adapter type
@@ -1636,12 +1645,14 @@ class FastMCPServer:
                         if "adapter" in locals()
                         else "Unknown",
                         "features": [],
+                        "routable": name not in disabled_set,
                     }
 
             return {
                 "adapters": adapters_info,
                 "count": len(adapters_info),
                 "available_names": list(adapters_info.keys()),
+                "routing_disabled": disabled_names,
             }
 
         @server.tool()

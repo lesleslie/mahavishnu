@@ -52,6 +52,7 @@ def test_default_config_values(monkeypatch: pytest.MonkeyPatch):
         config.adapters.llamaindex_enabled is True
     )  # Re-enabled 2026-02-23 with llama-index 0.14.x
     assert config.adapters.agno_enabled is True  # Enabled in settings/mahavishnu.yaml
+    assert config.adapters.routing_disabled == []
     assert (
         config.qc.enabled is False
     )  # OFF by default; opt-in for production (see QualityControlConfig docstring)

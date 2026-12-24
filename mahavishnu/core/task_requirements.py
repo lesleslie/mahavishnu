@@ -149,6 +149,7 @@ TASK_CAPABILITY_REQUIREMENTS: dict[TaskType, list[str]] = {
     TaskType.WORKFLOW: ["deploy_flows", "monitor_execution"],
     TaskType.AI_TASK: ["multi_agent", "tool_use"],
     TaskType.RAG_QUERY: ["rag", "vector_search"],
+    TaskType.CLI_TASK: ["tool_use", "monitor_execution"],
 }
 
 

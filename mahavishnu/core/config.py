@@ -44,6 +44,7 @@ from pydantic_settings import (
 )
 
 from ..terminal.config import TerminalSettings
+from .adapters.base import AdapterType
 
 # EvalSettings is the nested model for the model-evaluation feature.
 # Imported at module load time (no cycle: eval.settings imports pydantic
@@ -1968,6 +1969,15 @@ class AdapterConfig(BaseModel):
     hatchet_enabled: bool = Field(
         default=False,
         description="Enable Hatchet adapter for durable event-driven agent loops",
+    )
+    routing_disabled: list[AdapterType] = Field(
+        default_factory=list,
+        description=(
+            "Adapters that stay registered (app.adapters and their MCP tools "
+            "remain live) but are withdrawn from every routing chain and "
+            "adapter selection. Empty keeps every registered adapter "
+            "routable."
+        ),
     )
 
     model_config = ConfigDict(extra="forbid")

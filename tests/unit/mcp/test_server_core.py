@@ -1353,6 +1353,27 @@ class TestAdapterAndHealthTools:
         assert result["count"] == 1
         assert expected_feature in result["adapters"][adapter_name]["features"]
 
+    async def test_list_adapters_reports_routing_disabled(
+        self, server: FastMCPServer, tool: Callable[[str], Any], mock_app: MagicMock
+    ) -> None:
+        """``routing_disabled`` shows which registered adapters are withdrawable."""
+        adapter = MagicMock()
+        adapter.get_health = AsyncMock(return_value={"status": "healthy"})
+        mock_app.adapters = {"prefect": adapter}
+        mock_app.config = mock_app.config.model_copy(
+            update={
+                "adapters": mock_app.config.adapters.model_copy(
+                    update={"routing_disabled": ["prefect"]}
+                )
+            }
+        )
+
+        fn = await tool("mahavishnu_list_adapters")
+        result = await fn()
+
+        assert result["routing_disabled"] == ["prefect"]
+        assert result["adapters"]["prefect"]["routable"] is False
+
     async def test_list_adapters_records_unhealthy_on_probe_failure(
         self, server: FastMCPServer, tool: Callable[[str], Any], mock_app: MagicMock
     ) -> None:

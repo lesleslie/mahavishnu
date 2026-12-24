@@ -903,6 +903,7 @@ class CapabilityRouter:
         TaskType.INTERACTIVE_TASK: ["multi_agent", "tool_use", "conversational"],
         TaskType.AI_TASK: ["multi_agent", "tool_use"],
         TaskType.WORKFLOW: ["deploy_flows", "monitor_execution"],
+        TaskType.CLI_TASK: ["tool_use", "monitor_execution"],
     }
 
     def __init__(
@@ -1114,9 +1115,16 @@ _TASK_TYPE = TaskType
 class TaskRouter:
     """Intelligent task routing with graceful fallback."""
 
+    # Mirrors ``core.routing.TaskRouter.DEFAULT_FALLBACK_CHAINS`` so Phase 3's
+    # fold carries one chain composition instead of two. HATCHET joins the
+    # workflow-shaped chains; WORKER is the CLI_TASK primary and follows the
+    # model engines in AI_TASK.
+    #
+    # req: REQ-C01
     TASK_PREFERENCE_ORDERS: ClassVar[dict] = {
         TaskType.WORKFLOW: [
             AdapterType.PREFECT,
+            AdapterType.HATCHET,
             AdapterType.AGNO,
             AdapterType.LLAMAINDEX,
         ],
@@ -1124,6 +1132,7 @@ class TaskRouter:
             AdapterType.AGNO,
             AdapterType.LLAMAINDEX,
             AdapterType.PREFECT,
+            AdapterType.WORKER,
         ],
         TaskType.RAG_QUERY: [
             AdapterType.LLAMAINDEX,
@@ -1132,12 +1141,25 @@ class TaskRouter:
         ],
         TaskType.BATCH_TASK: [
             AdapterType.PREFECT,
+            AdapterType.HATCHET,
+            AdapterType.AGNO,
+            AdapterType.LLAMAINDEX,
+        ],
+        TaskType.CRITICAL_TASK: [
+            AdapterType.PREFECT,
+            AdapterType.HATCHET,
             AdapterType.AGNO,
             AdapterType.LLAMAINDEX,
         ],
         TaskType.INTERACTIVE_TASK: [
             AdapterType.AGNO,
+            AdapterType.LLAMAINDEX,
             AdapterType.PREFECT,
+        ],
+        TaskType.CLI_TASK: [
+            AdapterType.WORKER,
+            AdapterType.PREFECT,
+            AdapterType.AGNO,
             AdapterType.LLAMAINDEX,
         ],
     }
@@ -1249,6 +1271,7 @@ class TaskRouter:
         needs_ai_agents = task_type in (TaskType.AI_TASK, TaskType.INTERACTIVE_TASK)
         needs_rag = task_type == TaskType.RAG_QUERY
         needs_batch = task_type == TaskType.BATCH_TASK
+        needs_cli = task_type == TaskType.CLI_TASK
 
         if task_type == TaskType.WORKFLOW:
             recommended_adapter = AdapterType.PREFECT
@@ -1260,6 +1283,8 @@ class TaskRouter:
             recommended_adapter = AdapterType.PREFECT
         elif task_type == TaskType.INTERACTIVE_TASK:
             recommended_adapter = AdapterType.AGNO
+        elif task_type == TaskType.CLI_TASK:
+            recommended_adapter = AdapterType.WORKER
         else:
             recommended_adapter = AdapterType.PREFECT
 
@@ -1276,6 +1301,7 @@ class TaskRouter:
                 f"{' and AI agents' if needs_ai_agents else ''}"
                 f"{', RAG' if needs_rag else ''}"
                 f"{', batch' if needs_batch else ''}"
+                f"{', CLI' if needs_cli else ''}"
             ),
         }
 
@@ -1353,10 +1379,11 @@ class TaskRouter:
         # dropped the caller's ``params`` on the floor, so an adapter
         # never saw them.
         #
-        # The routing type comes from the six-member winner in
-        # ``core.metrics_schema`` (this module's own five-member enum is
-        # unified in Phase 2 task 0, which also removes the fallback in
-        # ``bounded_routing_type``). The operation stays free-form.
+        # The routing type comes from the shared enum in
+        # ``core.metrics_schema`` (this module's enum was unified with it in
+        # Phase 2 task 0). The operation vocabulary has no overlap with the
+        # routing one, so ``bounded_routing_type`` keeps its AI_TASK fallback.
+        # The operation stays free-form.
         #
         # req: REQ-C02
         routing_type = bounded_routing_type({"type": task.get("task_type")})
