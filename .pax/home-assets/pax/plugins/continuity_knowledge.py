@@ -732,7 +732,9 @@ class ContinuityKnowledge(Plugin):
             return f"Kit · drafts unavailable ({exc.reason})."
         return _format_drafts(data)
 
-    async def _lint_reflection(self, reflection_id: str) -> str | None:
+    async def _lint_reflection(
+        self, reflection_id: str, *, target: str = "candidate"
+    ) -> str | None:
         # req: REQ-CONTGUARD-001 REQ-CONTGUARD-002
         try:
             raw = await _sb_call(
@@ -742,7 +744,7 @@ class ContinuityKnowledge(Plugin):
         except KnowledgeError as exc:
             return (
                 f"Session-Buddy · lint unavailable for reflection {reflection_id} "
-                f"({exc.reason}); candidate not submitted."
+                f"({exc.reason}); {target} not submitted."
             )
         issues: object = raw
         if isinstance(issues, str):
@@ -753,7 +755,7 @@ class ContinuityKnowledge(Plugin):
         if not isinstance(issues, list):
             return (
                 f"Session-Buddy · lint returned an unexpected response for reflection "
-                f"{reflection_id}; candidate not submitted."
+                f"{reflection_id}; {target} not submitted."
             )
         if not issues:
             return None
@@ -769,7 +771,7 @@ class ContinuityKnowledge(Plugin):
         summary = "; ".join(details) if details else "see Session-Buddy lint output"
         return (
             f"Session-Buddy · lint found {len(issues)} issue(s) for reflection "
-            f"{reflection_id} ({summary}); candidate refused."
+            f"{reflection_id} ({summary}); {target} refused."
         )
 
     async def _cmd_candidate(self, args: list[str]) -> str:
@@ -858,17 +860,37 @@ class ContinuityKnowledge(Plugin):
         # req: REQ-CONTACT-001 REQ-CONTACT-005
         usage = (
             "Usage: /loop <id> <close|doing|drop|keep|reopen> [note] | "
-            "/loop add <title> [:: <content>]"
+            "/loop add [--reflection <id>] <title> [:: <content>]"
         )
         if args and args[0].lower() == "add":
-            rest = " ".join(args[1:]).strip()
+            add_args = list(args[1:])
+            reflection_id = ""
+            add_usage = "Usage: /loop add [--reflection <id>] <title> [:: <content>]"
+            if add_args and add_args[0] in ("--reflection", "--reflection-id"):
+                if len(add_args) < 2 or not add_args[1].strip():
+                    return add_usage
+                reflection_id = add_args[1].strip()
+                add_args = add_args[2:]
+            elif add_args and (
+                add_args[0].startswith("--reflection=")
+                or add_args[0].startswith("--reflection-id=")
+            ):
+                reflection_id = add_args[0].split("=", 1)[1].strip()
+                if not reflection_id:
+                    return add_usage
+                add_args = add_args[1:]
+            if reflection_id and (
+                len(reflection_id) > 200 or any(ch.isspace() for ch in reflection_id)
+            ):
+                return "Kit · loop add refused (invalid reflection id)."
+            rest = " ".join(add_args).strip()
             if not rest:
-                return "Usage: /loop add <title> [:: <content>]"
+                return add_usage
             title, _, content = rest.partition("::")
             title = title.strip()
             content = content.strip()
             if not title:
-                return "Usage: /loop add <title> [:: <content>]"
+                return add_usage
             title_reason = _guard_reason(
                 title,
                 min_length=ACTION_MIN_LENGTH,
@@ -884,6 +906,10 @@ class ContinuityKnowledge(Plugin):
                 )
                 if content_reason is not None:
                     return f"Kit · loop add refused (content: {content_reason})."
+            if reflection_id:
+                refusal = await self._lint_reflection(reflection_id, target="loop")
+                if refusal is not None:
+                    return refusal
             identity = self._conversation_identity()
             conversation_id = self._actual_conversation_id()
             digest = _content_digest(f"{title}\0{content}")
@@ -909,6 +935,8 @@ class ContinuityKnowledge(Plugin):
             if project:
                 payload["project"] = project
             external_ref: dict[str, object] = {"source": "pax"}
+            if reflection_id:
+                external_ref["source_reflection_id"] = reflection_id
             if conversation_id:
                 external_ref["conversation_id"] = conversation_id
             if project:

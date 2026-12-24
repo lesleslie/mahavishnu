@@ -26,13 +26,13 @@ the candidate command must not fabricate one.
 
 ## Decision
 
-`/candidate` accepts an optional explicit `--reflection <id>` (also
-`--reflection-id <id>` or `--reflection=<id>`). When supplied, Pax first calls
-`session_buddy_lint_memory` with that ID and only proceeds to Kit
-`/ingest/session` when the result is an empty list. Non-empty findings,
-unavailability, or an unexpected response refuse the candidate with an
-owner-labelled message and perform no Kit write. A clean preflight adds
-`source_reflection_id` to Kit's `surface_meta` for provenance.
+`/candidate` and `/loop add` accept an optional explicit `--reflection <id>`
+(also `--reflection-id <id>` or `--reflection=<id>`). When supplied, Pax first
+calls `session_buddy_lint_memory` with that ID and only proceeds to Kit writes
+(`/ingest/session` or `/open-loops/`) when the result is an empty list.
+Non-empty findings, unavailability, or an unexpected response refuse the write
+with an owner-labelled message and perform no Kit write. A clean preflight adds
+`source_reflection_id` to Kit's `surface_meta`/`external_ref` for provenance.
 
 The existing candidate flow without a reflection ID is unchanged. No composite
 gate, automatic lint, fabricated reflection ID, or cross-layer enforcement is

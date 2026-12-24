@@ -1944,10 +1944,67 @@ async def test_continuity_knowledge_loop_actions_preflight_dedupe_and_scope(
     assert "possible secret" in await plugin._cmd_loop(
         ["add", "Send invoice", "::", "password=supersecret123"]
     )
-    assert await plugin._cmd_loop(["add"]) == "Usage: /loop add <title> [:: <content>]"
+    assert await plugin._cmd_loop(["add"]) == (
+        "Usage: /loop add [--reflection <id>] <title> [:: <content>]"
+    )
     assert await plugin._cmd_loop(["not-an-id", "close"]) == (
         "Usage: /loop <id> <close|doing|drop|keep|reopen> [note] | "
-        "/loop add <title> [:: <content>]"
+        "/loop add [--reflection <id>] <title> [:: <content>]"
+    )
+
+
+@pytest.mark.req(["REQ-CONTGUARD-001", "REQ-CONTGUARD-002", "REQ-CONTGUARD-004"])
+async def test_continuity_knowledge_loop_add_reflection_lint_guard(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    knowledge = _knowledge_module(monkeypatch, tmp_path)
+    kit_posts: list[tuple[str, dict[str, object]]] = []
+    sb_calls: list[tuple[str, dict[str, object] | None]] = []
+    lint_result: list[dict[str, object]] = []
+
+    async def fake_kit_post(
+        path: str,
+        payload: dict[str, object],
+        *,
+        timeout: float | None = None,
+    ) -> object:
+        kit_posts.append((path, payload))
+        return {"id": 99, "title": "Send invoice"}
+
+    async def fake_sb_call(
+        tool: str,
+        args: dict[str, object] | None = None,
+        *,
+        timeout: float | None = None,
+    ) -> object:
+        sb_calls.append((tool, args))
+        return list(lint_result)
+
+    monkeypatch.setattr(knowledge, "_kit_post", fake_kit_post)
+    monkeypatch.setattr(knowledge, "_sb_call", fake_sb_call)
+    plugin = knowledge.ContinuityKnowledge(
+        _lifecycle_host(
+            messages=[_message(_part("user-prompt", "Create the invoice loop"))]
+        ),
+        None,
+    )
+
+    out = await plugin._cmd_loop(
+        ["add", "--reflection", "refl-2", "Send invoice", "::", "Follow up"]
+    )
+    assert out == "Kit · open loop created (#99 · Send invoice)."
+    assert sb_calls[0] == ("session_buddy_lint_memory", {"reflection_id": "refl-2"})
+    assert kit_posts[0][1]["external_ref"]["source_reflection_id"] == "refl-2"
+
+    lint_result.append({"kind": "homoglyph", "position": 2, "evidence": "lookalike"})
+    refused = await plugin._cmd_loop(
+        ["add", "--reflection-id=refl-2", "Another loop title"]
+    )
+    assert "lint found 1 issue" in refused
+    assert "loop refused" in refused
+    assert len(kit_posts) == 1
+    assert await plugin._cmd_loop(["add", "--reflection"]) == (
+        "Usage: /loop add [--reflection <id>] <title> [:: <content>]"
     )
 
 
