@@ -2,7 +2,7 @@
 status: active
 role: implementation
 date: 2026-11-22
-last_reviewed: 2026-12-23
+last_reviewed: 2026-12-24
 topic: pytest-observability
 title: "Pytest runs emit OpenTelemetry spans into the Bodai substrate"
 ---
@@ -353,7 +353,7 @@ constructions. No pytest plugin, no flags, no export in this phase
 > `tests/conftest.py` re-export block. All eight constructions in the
 > five files are repointed, each fixture is function-scoped and
 > xdist-safe (per worker process), and no plugin, flag, export, or
-> `pyproject.toml` change was added. Phases 2 and 3 remain open.
+> `pyproject.toml` change was added. Phase 2 remains open.
 >
 > **Phase 2 caveat — 2026-12-23.** `span_exporter` is function-scoped and
 > OTel's `ProxyTracer` caches its first provider, so the restore guarantee
@@ -403,6 +403,26 @@ handling.
 
 Pin the attribute vocabulary (§4.6) with assertions so telemetry cannot
 drift silently.
+
+> **Progress — 2026-12-24.** Phase 3 contract tests landed on branch
+> `feat/pytest-otel-p3` in
+> `tests/unit/observability/test_span_contracts.py`, using the shared
+> `in_memory_span_provider` fixture. They pin the gaps found in review:
+> `workflow.{workflow_id}` and `repo.process.{basename}` span names and
+> attributes, the dual-written `task.class` + `task_class` tool-call
+> vocabulary alongside `selector`, `outcome`, and `duration_ms`, and the
+> `mahavishnu.observability.drift_detected` span name and attribute set.
+> Spans already pinned elsewhere (`mahavishnu.acp.session`,
+> `eval.run_suite`, `task_orphan_sweeper.recover`, and `task_class`) are
+> not duplicated, and `merge.semantic.invocations` is not pinned here
+> because it must not require mergiraf. Evidence: four passed in
+> `pytest tests/unit/observability/test_span_contracts.py`.
+>
+> **Phase 2 remains open — 2026-12-24.** The opt-in `pytest11` plugin
+> belongs in crackerjack and its span export writes to Akosha's
+> `spans_substrate`; both need recorded operator authorization before
+> implementation. This phase added no plugin, flag, export, or
+> dependency.
 
 #### Integration Contract
 
