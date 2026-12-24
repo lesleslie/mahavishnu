@@ -183,9 +183,11 @@ requirement", and no code does.
 > declaration in `docs/plans/2026-11-22-fleet-green-baseline-repair.md`
 > names `implementation_repo: mahavishnu` and `anchor: scripts/fleet_baseline_verify.py` — the runner that enforces one suite at
 > a time with an exclusive whole-run lock, carrying `# Implements: REQ-GREENBASE-002`. No sibling repo carries a marker, by design: those
-> repos are the rule's subject, not its implementation. The audit checks the
-> anchor, and `tests/unit/test_requirements_traceability.py` pins both the
-> declaration and the lock (REQ-XSTAMP-002).
+> repos are the rule's subject, not its implementation. The existing audit
+> confirms the marker because the anchor is a scanned `.py` source file in
+> the named implementation repo; it does not parse the `anchor` field itself.
+> `tests/unit/test_requirements_traceability.py` pins the declaration, the
+> anchor path, and the lock (REQ-XSTAMP-002).
 >
 > The consequence for this plan: **Phase 2 is done.** Phase 4 is also done;
 > Phase 1 is closed by reconciliation (§4.6); Phase 3 is deferred.
@@ -213,8 +215,10 @@ measured 2026-12-24:
 
 - **Phase 2 is done.** `REQ-GREENBASE-002` declares `implementation_repo: mahavishnu` and `anchor: scripts/fleet_baseline_verify.py` in
   `docs/plans/2026-11-22-fleet-green-baseline-repair.md`; the anchor carries
-  the id, and `tests/unit/test_requirements_traceability.py` pins the
-  declaration and the lock (REQ-XSTAMP-002). It is not in the unstamped
+  the id, so the existing audit confirms the marker against
+  `implementation_repo`. The audit does not parse `anchor` itself;
+  `tests/unit/test_requirements_traceability.py` pins the declaration, the
+  anchor path, and the lock (REQ-XSTAMP-002). It is not in the unstamped
   bucket.
 - **Phase 4 is done.** `docs/decisions/wire-up-contract.md` §5 holds the
   convention, `scripts/audit_requirements.py`'s module docstring cites that
@@ -332,7 +336,8 @@ from other active plans; the eight historical ids are not audited.
 
 ### Phase 2: Give the process-shaped requirement a real anchor
 
-**Goal:** `REQ-GREENBASE-002` names something the audit can check.
+**Goal:** `REQ-GREENBASE-002` names an executable anchor whose marker the
+audit can confirm, with the anchor metadata pinned by tests.
 
 > **Landed 2026-11-22; anchor confirmed 2026-12-24.** The declaration in
 > `docs/plans/2026-11-22-fleet-green-baseline-repair.md` names
@@ -340,10 +345,12 @@ from other active plans; the eight historical ids are not audited.
 > `anchor: scripts/fleet_baseline_verify.py`. The runner carries
 > `# Implements: REQ-GREENBASE-002` and refuses a concurrent run with an
 > exclusive whole-run lock; no sibling repo carries a marker, by design.
-> `tests/unit/test_requirements_traceability.py` pins both the declaration
-> and the lock (REQ-XSTAMP-002). The tasks below are kept as the record of
-> the decision that was available; the chosen one is Option C plus the
-> anchor.
+> The audit confirms it because the anchor is a scanned `.py` source in
+> `implementation_repo: mahavishnu`; it does not parse `anchor` itself.
+> `tests/unit/test_requirements_traceability.py` pins the declaration, the
+> anchor path, and the lock (REQ-XSTAMP-002). The tasks below are kept as
+> the record of the decision that was available; the chosen one is Option C
+> plus the anchor.
 
 **Tasks:**
 
@@ -534,7 +541,8 @@ I write so this requirement is verifiable?" without opening the script.
 (`REQ-MCPTD-004`, `REQ-MCPTD-006`); eight historical under Option A;
 `REQ-XSTAMP-001` stays withheld (§4.6).
 
-**Phase 2 is done.** `REQ-GREENBASE-002` names an anchor the audit checks.
+**Phase 2 is done.** `REQ-GREENBASE-002`'s executable anchor carries the
+marker the audit confirms, and its anchor metadata is pinned by tests.
 
 **Phase 3 is deferred.** The gate would fail on arrival while the global
 `unstamped_count` is 28 from unrelated active plans; it waits on an

@@ -312,10 +312,8 @@ def test_external_requirement_is_verified_when_the_sibling_has_a_marker(
     assert payload["external"][0]["requirement_id"] == "REQ-EXT-002"
 
 
-# req: REQ-XSTAMP-003 — the requirements audit distinguishes a missing clone
-# from a missing marker. This file is self-excluded from the audit's scan, so
-# the scanned marker for the same requirement lives in
-# tests/unit/test_requirements_traceability.py.
+# This file is self-excluded from the audit's scan, so the scanned marker
+# for REQ-XSTAMP-003 lives in tests/unit/test_requirements_traceability.py.
 @pytest.mark.unit
 def test_external_requirement_is_unstamped_when_the_sibling_has_no_marker(
     tree: Path,

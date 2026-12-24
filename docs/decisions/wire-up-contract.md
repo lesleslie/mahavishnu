@@ -130,12 +130,20 @@ reviewer fanout. Reviewers flagged these as structural, not cosmetic.
    source site when no test covers the requirement.
 
    **A requirement with no code site must not declare
-   `implementation_repo` at all.** A process rule — "the suites run one
-   repo at a time" — has no line of code to point at. Stamping it
-   anyway would make the audit green and the requirement
-   unverifiable, which is worse than the gap it fixes. Such a
-   requirement names the document that *is* its evidence (a runbook, a
-   decision) and the audit checks that anchor instead.
+   `implementation_repo` at all.** A pure process rule — "the suites run
+   one repo at a time" with no enforcing code — has no line of code to
+   point at. Stamping it anyway would make the audit green and the
+   requirement unverifiable, which is worse than the gap it fixes. Such
+   a requirement names the document that *is* its evidence (a runbook, a
+   decision) in its `anchor`, and a test pins that anchor document and
+   its id — the audit does not parse `anchor` itself.
+
+   **A process rule enforced by executable code may declare
+   `implementation_repo` and anchor to that code.** The fleet baseline
+   gate (`scripts/fleet_baseline_verify.py`) is the canonical example:
+   it is a `.py` source file in `mahavishnu`, it carries the marker, so
+   the existing audit confirms it, and the `anchor` field records the
+   exact script the tests load and check.
 
    **Two failure modes, two buckets.** The audit reports a missing
    clone and a missing marker separately, because the fixes differ: a
