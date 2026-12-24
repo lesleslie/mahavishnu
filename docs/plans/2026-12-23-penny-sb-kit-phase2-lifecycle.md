@@ -1,13 +1,13 @@
 ---
-status: draft
+status: complete
 role: implementation
 kind: plan
 date: 2026-12-23
-last_reviewed: 2026-12-23
+last_reviewed: 2026-12-24
 superseded_by:
 blocks_on: []
 topic: continuity-contract
-authorization: operator_required
+authorization: authorized
 title: "Penny / Session-Buddy / Bodai-Kit Phase 2: lifecycle and capture"
 related:
   - docs/specs/2026-12-23-penny-sb-kit-continuity-contract-design.md
@@ -35,7 +35,7 @@ requirements:
 # Penny / Session-Buddy / Bodai-Kit Phase 2: lifecycle and capture
 
 **Date:** 2026-12-23
-**Status:** Draft for review (implementation on branch `feat/penny-sb-kit-continuity`)
+**Status:** Complete (merged to local `main` as `2b1cf3702`; 2026-12-24)
 **Scope:** Mahavishnu home assets (new Pax drop-in plugin and its tests).
 **Purpose:** Implement the lifecycle and candidate-capture half of the continuity
 contract while keeping the Phase 1 read-only plugin untouched.

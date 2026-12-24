@@ -1,13 +1,13 @@
 ---
-status: draft
+status: complete
 role: implementation
 kind: plan
 date: 2026-12-23
-last_reviewed: 2026-12-23
+last_reviewed: 2026-12-24
 superseded_by:
 blocks_on: []
 topic: continuity-contract
-authorization: operator_required
+authorization: authorized
 title: "Penny / Session-Buddy / Bodai-Kit Phase 1: read-only surface and skills"
 related:
   - docs/specs/2026-12-23-penny-sb-kit-continuity-contract-design.md
@@ -36,7 +36,7 @@ requirements:
 # Penny / Session-Buddy / Bodai-Kit Phase 1: read-only surface and skills
 
 **Date:** 2026-12-23
-**Status:** Draft for review (Phase 1 implemented on branch `feat/penny-sb-kit-continuity`, pending merge review)
+**Status:** Complete (merged to local `main` as `2b1cf3702`; 2026-12-24)
 **Scope:** Mahavishnu home assets (Penny/Pax plugin and skills). No Session-Buddy
 or Bodai-Kit repo edits are required for Phase 1.
 **Purpose:** Implement the read-only half of the continuity contract quickly,

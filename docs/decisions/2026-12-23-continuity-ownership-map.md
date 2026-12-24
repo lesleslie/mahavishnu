@@ -1,9 +1,9 @@
 ---
-status: draft
+status: active
 role: canonical
 kind: decision
 date: 2026-12-23
-last_reviewed: 2026-12-23
+last_reviewed: 2026-12-24
 topic: continuity-ownership
 title: "Continuity ownership map: Penny/Pax, Session-Buddy, and Bodai-Kit"
 related:

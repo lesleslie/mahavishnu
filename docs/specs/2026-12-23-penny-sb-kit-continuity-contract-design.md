@@ -1,9 +1,9 @@
 ---
-status: draft
+status: active
 role: canonical
 kind: spec
 date: 2026-12-23
-last_reviewed: 2026-12-23
+last_reviewed: 2026-12-24
 superseded_by:
 blocks_on: []
 topic: continuity-contract
@@ -22,7 +22,7 @@ related:
 
 # Penny / Session-Buddy / Bodai-Kit Continuity Contract
 
-**Status:** Draft for review (2026-12-23)
+**Status:** Active (2026-12-24)
 **Scope:** the cross-system contract between the Penny/Pax harness, Session-Buddy
 (evidence, code graph, Bodai task records), and Bodai-Kit (operator continuity).
 It governs identity, capture, dedupe/promotion, privacy, failure behaviour, and

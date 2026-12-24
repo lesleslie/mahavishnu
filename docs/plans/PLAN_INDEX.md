@@ -144,7 +144,7 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 |---|---|---|---|---|---|---|---|
 | [`docs/decisions/2026-12-24-heal-loop-self-heal-wiring.md`](../../docs/decisions/2026-12-24-heal-loop-self-heal-wiring.md) | 2026-12-24 | `active` | `canonical` | `decision` |  | `heal-loop-self-heal-wiring` | The three-layer self-heal protocol is wired into the heal loop, with a single-attempt inner resilience call |
 | [`docs/decisions/2026-12-24-heal-record-durable-store.md`](../../docs/decisions/2026-12-24-heal-record-durable-store.md) | 2026-12-24 | `active` | `canonical` | `decision` |  | `heal-record-durable-store` | Heal records live in a locked JSON store under STATE_DIR, not the blocked self_heal_audit_log table |
-| [`docs/decisions/2026-12-23-continuity-ownership-map.md`](../../docs/decisions/2026-12-23-continuity-ownership-map.md) | 2026-12-23 | `draft` | `canonical` | `decision` |  | `continuity-ownership` | Continuity ownership map: Penny/Pax, Session-Buddy, and Bodai-Kit |
+| [`docs/decisions/2026-12-23-continuity-ownership-map.md`](../../docs/decisions/2026-12-23-continuity-ownership-map.md) | 2026-12-23 | `active` | `canonical` | `decision` |  | `continuity-ownership` | Continuity ownership map: Penny/Pax, Session-Buddy, and Bodai-Kit |
 | [`docs/decisions/2026-12-23-durable-dlq-workflow-state.md`](../../docs/decisions/2026-12-23-durable-dlq-workflow-state.md) | 2026-12-23 | `active` | `canonical` | `decision` |  | `durable-heal-state` | Durable DLQ and workflow-state stores use locked merges, leased claims, and an ordered heal commit |
 | [`docs/decisions/2026-12-21-hook-bridge-feed-cross-process-state.md`](../../docs/decisions/2026-12-21-hook-bridge-feed-cross-process-state.md) | 2026-12-21 | `active` | `canonical` | `decision` |  | `hook-bridge-feed` | Hook-bridge feed totals persist cross-process with delta writes |
 | [`docs/decisions/2026-12-19-pydantic-ai-pax-only-focus.md`](../../docs/decisions/2026-12-19-pydantic-ai-pax-only-focus.md) | 2026-12-19 | `active` | `canonical` | `decision` |  | `pax-only-focus` | Mahavishnu supports and integrates only Pydantic AI and Pax going forward |
@@ -340,10 +340,10 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 
 | Path | Date | Status | Role | Kind | Authorization | Topic | Title |
 |---|---|---|---|---|---|---|---|
-| [`docs/plans/2026-12-24-penny-sb-kit-phase3-knowledge.md`](2026-12-24-penny-sb-kit-phase3-knowledge.md) | 2026-12-24 | `draft` | `implementation` |  | `operator_required` | `continuity-contract` | Penny / Session-Buddy / Bodai-Kit Phase 3: reviewed candidates and fix writeback |
+| [`docs/plans/2026-12-24-penny-sb-kit-phase3-knowledge.md`](2026-12-24-penny-sb-kit-phase3-knowledge.md) | 2026-12-24 | `complete` | `implementation` |  | `authorized` | `continuity-contract` | Penny / Session-Buddy / Bodai-Kit Phase 3: reviewed candidates and fix writeback |
 | [`docs/plans/EXECUTION_INDEX.md`](EXECUTION_INDEX.md) | 2026-12-24 | `active` | `canonical` | `reference` |  | `execution-index` | Execution Index — Advisory ranking for open plans |
-| [`docs/plans/2026-12-23-penny-sb-kit-phase1-readonly.md`](2026-12-23-penny-sb-kit-phase1-readonly.md) | 2026-12-23 | `draft` | `implementation` |  | `operator_required` | `continuity-contract` | Penny / Session-Buddy / Bodai-Kit Phase 1: read-only surface and skills |
-| [`docs/plans/2026-12-23-penny-sb-kit-phase2-lifecycle.md`](2026-12-23-penny-sb-kit-phase2-lifecycle.md) | 2026-12-23 | `draft` | `implementation` |  | `operator_required` | `continuity-contract` | Penny / Session-Buddy / Bodai-Kit Phase 2: lifecycle and capture |
+| [`docs/plans/2026-12-23-penny-sb-kit-phase1-readonly.md`](2026-12-23-penny-sb-kit-phase1-readonly.md) | 2026-12-23 | `complete` | `implementation` |  | `authorized` | `continuity-contract` | Penny / Session-Buddy / Bodai-Kit Phase 1: read-only surface and skills |
+| [`docs/plans/2026-12-23-penny-sb-kit-phase2-lifecycle.md`](2026-12-23-penny-sb-kit-phase2-lifecycle.md) | 2026-12-23 | `complete` | `implementation` |  | `authorized` | `continuity-contract` | Penny / Session-Buddy / Bodai-Kit Phase 2: lifecycle and capture |
 | [`docs/plans/2026-12-20-oneiric-runtime-registry-and-feeds.md`](2026-12-20-oneiric-runtime-registry-and-feeds.md) | 2026-12-20 | `active` | `implementation` |  |  | `oneiric-runtime-registry` | Oneiric runtime registry, store writers, and truthful substrate feeds Implementation Plan |
 | [`docs/plans/2026-12-20-pax-constellation-layout.md`](2026-12-20-pax-constellation-layout.md) | 2026-12-20 | `active` | `implementation` |  |  | `constellation-tui` | Pax Constellation Layout Implementation |
 | [`docs/plans/2026-12-19-fresh-session-handoff.md`](2026-12-19-fresh-session-handoff.md) | 2026-12-19 | `active` | `canonical` |  | `operator_required` | `fresh-session-handoff` | Fresh-session prompt — two follow-ups from the 2026-12-19 session |
@@ -396,7 +396,7 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 
 | Path | Date | Status | Role | Kind | Authorization | Topic | Title |
 |---|---|---|---|---|---|---|---|
-| [`docs/specs/2026-12-23-penny-sb-kit-continuity-contract-design.md`](../../docs/specs/2026-12-23-penny-sb-kit-continuity-contract-design.md) | 2026-12-23 | `draft` | `canonical` | `spec` |  | `continuity-contract` | Penny / Session-Buddy / Bodai-Kit Continuity Contract |
+| [`docs/specs/2026-12-23-penny-sb-kit-continuity-contract-design.md`](../../docs/specs/2026-12-23-penny-sb-kit-continuity-contract-design.md) | 2026-12-23 | `active` | `canonical` | `spec` |  | `continuity-contract` | Penny / Session-Buddy / Bodai-Kit Continuity Contract |
 | [`docs/specs/TEMPLATE.md`](../../docs/specs/TEMPLATE.md) | 2026-12-23 | `active` | `canonical` | `template` |  | `convergence-control-plane` | Spec Template — Fresh-Reader Required |
 | [`docs/specs/2026-12-20-oneiric-runtime-registry-and-feeds-design.md`](../../docs/specs/2026-12-20-oneiric-runtime-registry-and-feeds-design.md) | 2026-12-20 | `draft` | `canonical` | `spec` |  | `oneiric-runtime-registry` | Oneiric runtime registry, store writers, and truthful substrate feeds |
 | [`docs/specs/2026-12-20-pax-constellation-layout-design.md`](../../docs/specs/2026-12-20-pax-constellation-layout-design.md) | 2026-12-20 | `active` | `canonical` | `spec` |  | `constellation-tui` | Pax Constellation Layout |
@@ -625,10 +625,10 @@ Counts of entries per (lifecycle, role) cell across all 10 stores. Useful as a s
 
 | Role \\ Lifecycle | draft | active | partial | shipped | complete | Total |
 |---|---|---|---|---|---|---|
-| `canonical` | 7 | 93 | 4 | 2 | 27 | **133** |
-| `implementation` | 5 | 19 | 2 | 3 | 16 | **45** |
+| `canonical` | 5 | 95 | 4 | 2 | 27 | **133** |
+| `implementation` | 2 | 19 | 2 | 3 | 19 | **45** |
 | `umbrella` | · | · | · | · | · | **0** |
 | `historical` | · | · | · | · | 34 | **34** |
 | `superseded` | · | · | 1 | · | 33 | **34** |
 
-| **Total** | **12** | **112** | **7** | **5** | **110** | **246** |
+| **Total** | **7** | **114** | **7** | **5** | **113** | **246** |
