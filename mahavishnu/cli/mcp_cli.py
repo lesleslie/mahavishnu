@@ -1,32 +1,40 @@
-"""``mahavishnu mcp`` registry commands: list, profile, and status.
+"""``mahavishnu mcp`` registry commands: list, profile, use, sync, status.
 
-Read-only operator surface over ``config/mcp/servers.yaml`` and
-``config/mcp/profiles.yaml``. The legacy lifecycle commands
+Operator surface over ``config/mcp/servers.yaml`` and
+``config/mcp/profiles.yaml``. Read commands inspect the registry and Pax's
+MCP configuration (project ``.pax/mcp_servers.json``/``.mcp.json`` and user
+``pydantic-ai-pax/mcp.json``); activation commands write Pax's config only.
+The legacy lifecycle commands
 (``start``/``stop``/``restart``/``status``/``health``/``audit-health``)
 remain in ``mahavishnu/_main_cli.py`` on the same Typer group; ``status``
 keeps its legacy output and appends the registry health table.
 
-# req: REQ-MCP-003, REQ-MCP-007
+# req: REQ-MCP-003, REQ-MCP-004, REQ-MCP-005, REQ-MCP-007
 """
 
 from __future__ import annotations
 
 import asyncio
 from dataclasses import dataclass
-import importlib
 import json
+import os
 from pathlib import Path
 import shutil
 import time
-import tomllib
 from typing import Any
 
 import httpx2 as httpx
 from oneiric.core.logging import get_logger
 import typer
-import yaml
 
 from mahavishnu.core.errors import MahavishnuError
+from mahavishnu.mcp.pax_config import (
+    PAX_CLIENT,
+    VALID_SCOPES,
+    ActivationResult,
+    activate_profile,
+    sync_active_profile,
+)
 from mahavishnu.mcp.registry import McpRegistry, McpServer, load_registry
 
 logger = get_logger(__name__)
@@ -42,24 +50,16 @@ _DEFAULT_PROBE_TIMEOUT = 2.0
 
 
 @dataclass(frozen=True)
-class HarnessDetection:
-    """One detected harness config and the MCP servers it names."""
+class PaxConfigState:
+    """Detected Pax MCP config files and the registry servers they name."""
 
-    name: str
     config_paths: tuple[Path, ...]
+    existing_paths: tuple[Path, ...]
     configured_servers: frozenset[str]
 
     def is_configured(self, server: McpServer) -> bool:
-        """Whether the harness config names this server."""
+        """Whether any Pax config file names this server."""
         return server.name in self.configured_servers
-
-    def is_enabled(self, server: McpServer) -> bool:
-        """Whether the server is enabled for this harness."""
-        return (
-            self.is_configured(server)
-            and server.enabled_by_default
-            and server.allowed_in(self.name)
-        )
 
 
 @dataclass(frozen=True)
@@ -74,113 +74,65 @@ class ProbeResult:
     detail: str
 
 
-def _harness_config_paths(home: Path) -> dict[str, tuple[Path, ...]]:
-    return {
-        "claude-code": (home / ".claude.json",),
-        "codex-cli": (home / ".codex" / "config.toml",),
-        "qwen-cli": (home / ".qwen" / "settings.json",),
-        "gemini-cli": (home / ".gemini" / "settings.json",),
-        "goose": (home / ".config" / "goose" / "config.yaml",),
-        "opencode": (home / ".config" / "opencode" / "opencode.json",),
-    }
-
-
-def _mcpm_installed_clients() -> set[str] | None:
-    """Ask MCPM's client registry for installed clients, when available."""
-    try:
-        mcpm_registry = importlib.import_module("mcpm.clients.client_registry")
-    except ImportError:
-        return None
-    lister = getattr(mcpm_registry, "list_clients", None) or getattr(
-        mcpm_registry, "get_all_clients", None
+def _pax_config_sources(
+    home: Path, project_dir: Path, xdg_config_home: str | None
+) -> tuple[tuple[Path, str], ...]:
+    if xdg_config_home:
+        user_config = Path(xdg_config_home) / "pydantic-ai-pax" / "mcp.json"
+    else:
+        user_config = home / ".config" / "pydantic-ai-pax" / "mcp.json"
+    return (
+        (user_config, "servers"),
+        (project_dir / ".pax" / "mcp_servers.json", "servers"),
+        (project_dir / ".mcp.json", "mcpServers"),
     )
-    if lister is None:
-        return None
+
+
+def _pax_server_names(path: Path, section_key: str) -> set[str]:
     try:
-        clients = lister()
-    except Exception as exc:
-        logger.exception("mcp.harness.mcpm_detection_failed", error=str(exc))
-        return None
-    names: set[str] = set()
-    for client in clients:
-        raw_name = getattr(client, "name", client)
-        if isinstance(raw_name, str):
-            names.add(raw_name.replace("_", "-").lower())
-    return names or None
-
-
-def _server_names_from_mapping(
-    data: Any, keys: tuple[str, ...] = ("mcpServers", "servers", "mcp", "extensions")
-) -> set[str]:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        logger.warning(
+            "mcp.pax.config_unreadable",
+            path=str(path),
+            error=str(exc),
+        )
+        return set()
     if not isinstance(data, dict):
         return set()
-    for key in keys:
-        section = data.get(key)
-        if isinstance(section, dict):
-            return {str(name) for name in section}
-    return set()
+    section: Any = data.get(section_key)
+    if not isinstance(section, dict):
+        return set()
+    return {str(name) for name in section}
 
 
-def _read_harness_servers(harness: str, paths: tuple[Path, ...]) -> frozenset[str]:
-    names: set[str] = set()
-    for path in paths:
-        if not path.is_file():
-            continue
-        try:
-            text = path.read_text(encoding="utf-8")
-            if path.suffix == ".toml":
-                data = tomllib.loads(text)
-                names |= _server_names_from_mapping(data, ("mcp_servers",))
-            elif path.suffix in {".yaml", ".yml"}:
-                data = yaml.safe_load(text)
-                names |= _server_names_from_mapping(data)
-            else:
-                data = json.loads(text)
-                names |= _server_names_from_mapping(data)
-        except (OSError, ValueError, yaml.YAMLError) as exc:
-            logger.warning(
-                "mcp.harness.config_unreadable",
-                harness=harness,
-                path=str(path),
-                error=str(exc),
-            )
-    return frozenset(names)
-
-
-def detect_harnesses(
+def detect_pax_config(
     *,
     home: Path | None = None,
     project_dir: Path | None = None,
-) -> list[HarnessDetection]:
-    """Detect installed harnesses and the registry servers each configures."""
+    xdg_config_home: str | None = None,
+) -> PaxConfigState:
+    """Detect Pax's MCP config files and the servers each one names."""
     home_dir = home if home is not None else Path.home()
     project = project_dir if project_dir is not None else Path.cwd()
-    config_paths = _harness_config_paths(home_dir)
-    mcpm_clients = _mcpm_installed_clients()
-    detections: list[HarnessDetection] = []
-    for name, paths in config_paths.items():
-        all_paths = list(paths)
-        if name == "claude-code":
-            project_config = project / ".mcp.json"
-            if project_config.is_file():
-                all_paths.append(project_config)
-        resolved_paths = tuple(all_paths)
-        installed = (
-            name in mcpm_clients
-            if mcpm_clients is not None
-            else any(path.is_file() for path in resolved_paths)
-        )
-        if not installed:
+    xdg = (
+        xdg_config_home
+        if xdg_config_home is not None
+        else os.environ.get("XDG_CONFIG_HOME")
+    )
+    sources = _pax_config_sources(home_dir, project, xdg)
+    existing: list[Path] = []
+    names: set[str] = set()
+    for path, section_key in sources:
+        if not path.is_file():
             continue
-        configured = _read_harness_servers(name, resolved_paths)
-        detections.append(
-            HarnessDetection(
-                name=name,
-                config_paths=resolved_paths,
-                configured_servers=configured,
-            )
-        )
-    return detections
+        existing.append(path)
+        names |= _pax_server_names(path, section_key)
+    return PaxConfigState(
+        config_paths=tuple(path for path, _ in sources),
+        existing_paths=tuple(existing),
+        configured_servers=frozenset(names),
+    )
 
 
 def _http_reachable(status_code: int, expected: int | None) -> bool:
@@ -263,29 +215,22 @@ def _load_registry_or_exit() -> McpRegistry:
         raise typer.Exit(code=1) from exc
 
 
-def _enabled_summary(server: McpServer, harnesses: list[HarnessDetection]) -> str:
-    if not harnesses:
-        return "(no harness detected)"
-    return " ".join(
-        f"{harness.name}={'yes' if harness.is_enabled(server) else 'no'}"
-        for harness in harnesses
-    )
+def _pax_state_label(server: McpServer, pax_state: PaxConfigState) -> str:
+    return "yes" if pax_state.is_configured(server) else "no"
 
 
 @mcp_app.command("list")
 def mcp_list() -> None:
-    """List registry MCP servers with URL, transport, profiles, and harness state."""
+    """List registry MCP servers with URL, transport, profiles, and Pax state."""
     registry = _load_registry_or_exit()
-    harnesses = detect_harnesses()
-    typer.echo(
-        f"{'NAME':<22} {'TRANSPORT':<9} {'TARGET':<44} {'PROFILES':<20} HARNESSES"
-    )
+    pax_state = detect_pax_config()
+    typer.echo(f"{'NAME':<22} {'TRANSPORT':<9} {'TARGET':<44} {'PROFILES':<20} PAX")
     for server in registry.servers.values():
         profiles = ",".join(registry.profiles_for_server(server.name)) or "-"
         typer.echo(
             f"{server.name:<22} {server.transport:<9} "
             f"{_server_target(server):<44} {profiles:<20} "
-            f"{_enabled_summary(server, harnesses)}"
+            f"{_pax_state_label(server, pax_state)}"
         )
 
 
@@ -321,27 +266,124 @@ def mcp_profile_show(
         )
 
 
+def _render_activation(result: ActivationResult, *, dry_run: bool) -> None:
+    for warning in result.warnings:
+        typer.echo(warning, err=True)
+    typer.echo(
+        f"Target: {result.target} (client={PAX_CLIENT}, profile={result.profile})"
+    )
+    lines = result.diff.render()
+    if lines:
+        typer.echo("\n".join(lines))
+    else:
+        typer.echo("No entry changes.")
+    if dry_run:
+        typer.echo("Dry run: no files written.")
+        return
+    if result.changed:
+        typer.echo(f"Wrote {result.target}")
+        if result.backup_path is not None:
+            typer.echo(f"Backup: {result.backup_path}")
+        typer.echo(
+            "Note: modifying Pax config invalidates digest trust; run "
+            "`/mcp trust accept` in Pax if prompted."
+        )
+    else:
+        typer.echo("No config changes; target already matches the profile.")
+
+
+def _validate_client_and_scope(client: str, scope: str) -> None:
+    if client.lower() != PAX_CLIENT:
+        typer.echo(
+            f"ERROR: Unsupported MCP client {client!r}; only 'pax' is supported.",
+            err=True,
+        )
+        raise typer.Exit(code=1)
+    if scope not in VALID_SCOPES:
+        typer.echo(
+            f"ERROR: Unknown MCP scope {scope!r}; expected one of: "
+            f"{', '.join(VALID_SCOPES)}",
+            err=True,
+        )
+        raise typer.Exit(code=1)
+
+
+def _run_activation(
+    *, profile: str | None, client: str, scope: str, dry_run: bool
+) -> None:
+    _validate_client_and_scope(client, scope)
+    registry = _load_registry_or_exit()
+    try:
+        if profile is None:
+            result = sync_active_profile(
+                registry=registry,
+                scope=scope,
+                project_dir=Path.cwd(),
+                xdg_config_home=os.environ.get("XDG_CONFIG_HOME"),
+                dry_run=dry_run,
+            )
+        else:
+            result = activate_profile(
+                profile,
+                registry=registry,
+                scope=scope,
+                project_dir=Path.cwd(),
+                xdg_config_home=os.environ.get("XDG_CONFIG_HOME"),
+                dry_run=dry_run,
+            )
+    except MahavishnuError as exc:
+        typer.echo(f"ERROR: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    _render_activation(result, dry_run=dry_run)
+
+
+@mcp_app.command("use")
+def mcp_use(
+    profile: str = typer.Argument(..., help="Profile name to activate"),
+    client: str = typer.Option("pax", "--client", help="Target client (pax only)"),
+    scope: str = typer.Option(
+        "project", "--scope", help="Pax config scope: project or user"
+    ),
+    dry_run: bool = typer.Option(
+        False, "--dry-run", help="Print the entry-level diff and write nothing"
+    ),
+) -> None:
+    """Activate a profile in Pax's MCP configuration."""
+    _run_activation(profile=profile, client=client, scope=scope, dry_run=dry_run)
+
+
+@mcp_app.command("sync")
+def mcp_sync(
+    client: str = typer.Option("pax", "--client", help="Target client (pax only)"),
+    scope: str = typer.Option(
+        "project", "--scope", help="Pax config scope: project or user"
+    ),
+    dry_run: bool = typer.Option(
+        False, "--dry-run", help="Print the entry-level diff and write nothing"
+    ),
+) -> None:
+    """Re-apply the active profile to Pax's MCP configuration."""
+    _run_activation(profile=None, client=client, scope=scope, dry_run=dry_run)
+
+
 def _render_probe_table(
-    registry: McpRegistry, results: list[ProbeResult], harnesses: list[HarnessDetection]
+    registry: McpRegistry,
+    results: list[ProbeResult],
+    pax_state: PaxConfigState,
 ) -> None:
     typer.echo("")
     typer.echo("MCP registry health:")
     typer.echo(
         f"{'SERVER':<22} {'REACHABLE':<10} {'LATENCY_MS':<11} "
-        f"{'TRANSPORT':<9} {'DETAIL':<24} HARNESSES"
+        f"{'TRANSPORT':<9} {'DETAIL':<24} PAX"
     )
     for result in results:
         server = registry.servers[result.server]
-        harness_names = (
-            ",".join(
-                harness.name for harness in harnesses if harness.is_configured(server)
-            )
-            or "-"
-        )
         reachable_text = "yes" if result.reachable else "no"
         typer.echo(
             f"{result.server:<22} {reachable_text:<10} {result.latency_ms:<11.1f} "
-            f"{result.transport:<9} {result.detail:<24} {harness_names}"
+            f"{result.transport:<9} {result.detail:<24} "
+            f"{_pax_state_label(server, pax_state)}"
         )
     reachable_count = sum(1 for result in results if result.reachable)
     typer.echo(f"Reachable: {reachable_count}/{len(results)}")
@@ -355,14 +397,14 @@ async def echo_registry_status(
     """Probe the registry and print the per-server reachability table."""
     resolved_registry = registry if registry is not None else _load_registry_or_exit()
     results = await probe_registry(resolved_registry, timeout=timeout)
-    _render_probe_table(resolved_registry, results, detect_harnesses())
+    _render_probe_table(resolved_registry, results, detect_pax_config())
     return results
 
 
 __all__ = [
-    "HarnessDetection",
+    "PaxConfigState",
     "ProbeResult",
-    "detect_harnesses",
+    "detect_pax_config",
     "echo_registry_status",
     "mcp_app",
     "probe_registry",

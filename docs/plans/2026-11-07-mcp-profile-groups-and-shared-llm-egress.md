@@ -3,7 +3,7 @@ status: active
 role: implementation
 kind: plan
 date: 2026-11-07
-last_reviewed: 2026-12-21
+last_reviewed: 2026-12-23
 superseded_by:
 blocks_on: []
 related:
@@ -69,6 +69,32 @@ related_plans:
 > REQ-MCP-006, REQ-MCP-007, REQ-MCP-009) are unaffected. Do not implement
 > config writers or client detection for Claude Code, Codex, Qwen, Gemini,
 > Goose, OpenCode or Cursor from this plan; those are legacy surfaces.
+>
+> **2026-12-23 — Phase 3 complete (Pax-only, native serializer).**
+> `mahavishnu mcp use <profile>` and `mahavishnu mcp sync` write Pax's MCP
+> config through a native serializer in `mahavishnu/mcp/pax_config.py`; no
+> `mcpm` dependency was added (it is not installed and has no Pax client).
+> Decisions: default project target is `<repo>/.pax/mcp_servers.json` (`{"servers": {...}}`,
+> legacy `.clai` never written); user scope is opt-in (`XDG_CONFIG_HOME/pydantic-ai-pax/mcp.json`
+> or `~/.config/pydantic-ai-pax/mcp.json`) and preserves `trusted_projects`
+> verbatim; managed entries are registry names in `config/mcp/servers.yaml`
+> and unowned entries are untouched; active-profile state lives in
+> `STATE_DIR/mcp/pax_profiles.json` keyed by resolved target path; writes
+> validate the existing target and serialized output first, back up to
+> `<file>.bak`, use atomic writes, and skip unchanged output; `--dry-run`
+> prints an entry-level diff and writes nothing. Schema is `extra="forbid"`
+> with server names `^[A-Za-z][A-Za-z0-9-]{0,63}$`, http `url` preserved
+> verbatim with no registry `env`, stdio `command`/`args`/`env`. `.mcp.json`
+> overlap is warned because Pax loads both files; only the chosen target is
+> managed. Legacy harness/MCPM client detection in `mcp_cli.py` was replaced
+> with Pax-only config detection (`~/.config/pydantic-ai-pax/mcp.json`
+> `servers`, `<repo>/.pax/mcp_servers.json` `servers`, `<repo>/.mcp.json`
+> `mcpServers`); `mcp list`/`status` report Pax state. Trust caveat: writing
+> a config changes its digest, so run `/mcp trust accept` in Pax; trust
+> hashes/`trusted_projects` are never auto-updated. Structured log
+> `mcp.config.written` and `mcp_config_writes_total` increment only on real
+> writes. `audit_requirements.py` orphan count drops 4 → 2 (REQ-MCP-006/009
+> remain for Phase 4).
 
 > **Plan scope**: replace the superseded plan's *MCP aggregation* phase with
 > **configuration-time profile groups** — named sets of MCP servers (`web-dev`,
@@ -276,7 +302,7 @@ all servers — another argument for per-server entries.
 |---|---|
 | `mcp-ctl.sh` `MCP_SERVERS` | 16 |
 | `mcp-supervisor.sh` `MCP_SERVERS` | 18 |
-| repo `.mcp.json` (git-tracked) | 17 |
+| repo `.mcp.json` (gitignored, machine-local) | 17 |
 | installed `com.mcp.*.plist` | ~20 |
 
 `oneiric` has a plist and a `.mcp.json` entry but appears in **neither**
@@ -395,16 +421,16 @@ Declared in the plan frontmatter (`requirements:`). Tracked by
 
 **Tasks**:
 
-- [ ] Create `config/mcp/servers.yaml` — one entry per server: `name`, `url`,
+- [x] Create `config/mcp/servers.yaml` — one entry per server: `name`, `url`,
   `transport`, `enabled_by_default`, `health` (url + expectation), `env`
   (per-server `*_TOOL_PROFILE`), `pax_enabled` (whether Pax may expose it; no
   other-harness flags).
-- [ ] Create `config/mcp/profiles.yaml` — named groups referencing server
+- [x] Create `config/mcp/profiles.yaml` — named groups referencing server
   names. Seed with `bodai-full` (the 5 Bodai servers) and `web-dev`
   (chrome-devtools, playwright, a fetch server).
-- [ ] Add `config/mcp/README.md` documenting the schema and the "registry is
+- [x] Add `config/mcp/README.md` documenting the schema and the "registry is
   authoritative" rule.
-- [ ] Validate the registry at load: every profile member resolves to a
+- [x] Validate the registry at load: every profile member resolves to a
   server entry; every URL parses; no duplicate names.
 
 **Exit criteria**:
@@ -435,15 +461,15 @@ without writing to any MCP config.
 
 **Tasks**:
 
-- [ ] Add `mahavishnu/cli/mcp_cli.py` and register the `mcp` subcommand group
+- [x] Add `mahavishnu/cli/mcp_cli.py` and register the `mcp` subcommand group
   in `mahavishnu/cli.py`.
-- [ ] `mahavishnu mcp list` — servers with URL, transport, profile membership,
+- [x] `mahavishnu mcp list` — servers with URL, transport, profile membership,
   and whether the server appears in Pax's project MCP config (`.mcp.json` or
   `.pax/mcp_servers.json`).
-- [ ] `mahavishnu mcp profile list|show <name>` — profiles and members.
-- [ ] `mahavishnu mcp status` — health-probe every registry entry, report
+- [x] `mahavishnu mcp profile list|show <name>` — profiles and members.
+- [x] `mahavishnu mcp status` — health-probe every registry entry, report
   per-server reachability and whether it appears in Pax's MCP config.
-- [ ] Inspect Pax's project MCP files and user-scope MCP config; do not
+- [x] Inspect Pax's project MCP files and user-scope MCP config; do not
   enumerate other harness clients through MCPM's client registry.
 
 **Exit criteria**:
@@ -474,20 +500,24 @@ and nothing else changes.
 
 **Tasks**:
 
-- [ ] Resolve a profile to its member servers; for each member, obtain the
+- [x] Resolve a profile to its member servers; for each member, obtain the
   Pax-compatible `.mcp.json` entry via MCPM's `to_client_format`/serializer
-  where it matches Pax's schema (remote servers keep `url`).
-- [ ] Write to Pax's project MCP file — the target repo's `.mcp.json`, or
+  where it matches Pax's schema (remote servers keep `url`). *(2026-12-23:
+  implemented with a native serializer in `mahavishnu/mcp/pax_config.py`
+  instead of adding the MCPM dependency.)*
+- [x] Write to Pax's project MCP file — the target repo's `.mcp.json`, or
   `.pax/mcp_servers.json` if chosen in Phase 1 — with `config_path_override`
   and explicit `--scope project`; for `--scope user`, resolve the active Pax
   user MCP config path and verify it against installed Pax before writing.
-- [ ] Remove members of previously-active profiles that are not in the new
+  *(Default project target is `.pax/mcp_servers.json`; user scope is opt-in
+  and preserves `trusted_projects`.)*
+- [x] Remove members of previously-active profiles that are not in the new
   profile; never touch entries this plan does not own.
-- [ ] Target Pax only. Accept `--client pax` (or omit the flag and default to
+- [x] Target Pax only. Accept `--client pax` (or omit the flag and default to
   Pax) and reject other harness names; support `--dry-run` (print the diff,
   write nothing).
-- [ ] Add `mahavishnu mcp sync` — re-apply the active profile idempotently.
-- [ ] Unit-test the round trip: profile → written Pax config → profile
+- [x] Add `mahavishnu mcp sync` — re-apply the active profile idempotently.
+- [x] Unit-test the round trip: profile → written Pax config → profile
   membership, asserting `url` survives for remote servers.
 
 **Exit criteria**:
@@ -715,23 +745,25 @@ rejected, so nobody re-litigates it from the plan index.
 
 **New — mahavishnu**:
 
-- [ ] `mahavishnu/mcp/registry.py` — registry + profile loading and
+- [x] `mahavishnu/mcp/registry.py` — registry + profile loading and
   validation.
-- [ ] `mahavishnu/cli/mcp_cli.py` — the `mahavishnu mcp` subcommand group.
-- [ ] `tests/unit/test_mcp_registry.py` — schema, validation, profile
+- [x] `mahavishnu/mcp/pax_config.py` — native Pax config serializer, profile
+  activation, state, backups, logging and metric (2026-12-23; no MCPM).
+- [x] `mahavishnu/cli/mcp_cli.py` — the `mahavishnu mcp` subcommand group.
+- [x] `tests/unit/mcp/test_registry.py` — schema, validation, profile
   resolution.
-- [ ] `tests/unit/test_mcp_cli.py` — list/profile/use/sync/status.
-- [ ] `tests/integration/test_mcp_profile_activation.py` — round trip against
+- [x] `tests/unit/mcp/test_pax_config.py` — Pax schema/serializer tests.
+- [x] `tests/unit/cli/test_mcp_cli.py` — list/profile/use/sync/status.
+- [x] `tests/integration/test_mcp_profile_activation.py` — round trip against
   a scratch config file; asserts `url` survives and unrelated entries are
   untouched.
 
 **Modified — mahavishnu**:
 
-- [ ] `mahavishnu/cli.py` — register the `mcp` subcommand group.
-- [ ] `pyproject.toml` — add `mcpm` as a dependency (or an optional
-  `dependency-group` entry if the group stays out of the base install —
-  decide in Phase 1; the repo already has the `dependency-groups` pattern
-  for narrow integrations).
+- [x] `mahavishnu/cli.py` — register the `mcp` subcommand group.
+- [x] `pyproject.toml` — ~~add `mcpm` as a dependency~~ — **decided
+  2026-12-23**: no MCPM dependency (not installed, no Pax client); native
+  serializer in `mahavishnu/mcp/pax_config.py`.
 
 **Modified — operator environment (outside this repo)**:
 
@@ -747,7 +779,7 @@ rejected, so nobody re-litigates it from the plan index.
 
 **Documentation**:
 
-- [ ] `config/mcp/README.md` — registry schema.
+- [x] `config/mcp/README.md` — registry schema and Pax activation details.
 - [ ] `docs/decisions/2026-11-07-mcp-tool-namespace-constraint.md` — the
   constraint and its consequences.
 - [ ] `CLAUDE.md` — the MCP server/tool-count figures are stale (161 live for
@@ -761,8 +793,8 @@ rejected, so nobody re-litigates it from the plan index.
 | Profiles resolve | `mahavishnu mcp profile show web-dev` | members with URLs | terminal output |
 | Per-upstream health | `mahavishnu mcp status` | per-server `reachable` column | terminal output |
 | Activation diff | `mahavishnu mcp use web-dev --dry-run` | entry-level diff, no writes | terminal output |
-| Activation writes | `mahavishnu mcp use web-dev --scope project` | target `.mcp.json` = profile members | file diff |
-| Transport preserved | `grep '"url"' <target>.mcp.json` | `url` present, no `mcpm run` shims | file diff |
+| Activation writes | `mahavishnu mcp use web-dev --scope project` | target `.pax/mcp_servers.json` = profile members | file diff |
+| Transport preserved | `grep '"url"' <target>.pax/mcp_servers.json` | `url` present, no `mcpm run` shims | file diff |
 | Names unchanged | session tool list | `mcp__<server>__<tool>` unchanged | session transcript |
 | Validator green | `python scripts/audit_requirements.py` | 0 orphans, 0 phantoms | terminal output |
 | Validator green | `python -m pytest tests/integration/test_audit_requirements.py` | pass | terminal output |
@@ -776,7 +808,7 @@ rejected, so nobody re-litigates it from the plan index.
 |---|---|---|
 | MCPM's client manager writes stdio shims instead of `url` entries | low | `to_client_format` (`mcpm/clients/base.py:299-310`) branches on server type; verified in source. Round-trip unit test asserts `url` survives (REQ-MCP-004). |
 | MCPM writes user scope while the repo needs project scope | medium | Every manager accepts `config_path_override` (`claude_code.py:23-34`); `--scope project` selects the repo's `.mcp.json`. |
-| Writing `.mcp.json` dirties a git-tracked file | medium | `--scope project` writes are backed up to `<file>.bak`; the registry-driven default set is the tracked baseline, and per-consumer repos may carry their own generated `.mcp.json`. Decide the ownership rule in Phase 1. |
+| Writing `.pax/mcp_servers.json` or `.mcp.json` dirties a machine-local config | medium | `.mcp.json` is gitignored; the default project target is `.pax/mcp_servers.json`. Writes are backed up to `<file>.bak`, only registry-named entries are owned, and unowned entries are preserved. |
 | Profiles live in this repo but are consumed by fastblocks/splashstand | medium | Cross-repo read dependency. Mitigate by having each consumer repo check in its own generated `.mcp.json` and re-run `mahavishnu mcp sync` after a registry change; add a CI check for drift. |
 | `mcpm` upgrades break the CLI | low | Pin `mcpm==2.15.0` in the dependency spec (the current `uv` receipt is unpinned); add a CI guard test like `test_bifrost_transport_version.py`. |
 | ~~Shared cache weakens isolation between callers~~ | ~~medium~~ | Closed 2026-11-29 with Phase 5 — the gateway's identity scoping is deleted with it. |

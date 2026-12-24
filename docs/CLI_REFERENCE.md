@@ -54,9 +54,30 @@ mahavishnu adapter health <name>                       # Check one adapter
 mahavishnu mcp start    # Start MCP server (foreground)
 mahavishnu mcp stop     # Stop server (not implemented; use Ctrl+C)
 mahavishnu mcp restart  # Restart server (not implemented)
-mahavishnu mcp status   # Check status / configuration
+mahavishnu mcp status   # Check status / configuration + registry health/Pax state
 mahavishnu mcp health   # Health probe
 ```
+
+Registry and Pax profile commands:
+
+```bash
+mahavishnu mcp list                  # Registry servers with profile membership and Pax state
+mahavishnu mcp profile list          # Available named profiles
+mahavishnu mcp profile show web-dev  # Member servers of one profile
+mahavishnu mcp use web-dev           # Write profile into Pax project config (.pax/mcp_servers.json)
+mahavishnu mcp use web-dev --dry-run # Print entry-level diff; write nothing
+mahavishnu mcp use web-dev --scope user   # Opt-in: pydantic-ai-pax/mcp.json
+mahavishnu mcp sync                  # Re-apply the recorded active profile idempotently
+```
+
+`mahavishnu mcp use` and `mahavishnu mcp sync` write Pax's MCP config only
+(`--client pax` is the default and the only accepted client; `--scope`
+defaults to `project`). Managed entries are the names in
+`config/mcp/servers.yaml`; unowned entries are preserved, every real write
+backs up the existing target to `<file>.bak`, and the active profile is
+recorded in `STATE_DIR/mcp/pax_profiles.json`. Re-run `/mcp trust accept` in
+Pax after a write if Pax reports the config's digest trust changed. See
+`config/mcp/README.md` for schema, ownership, and target details.
 
 ## Pool Management
 

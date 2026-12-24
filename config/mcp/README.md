@@ -68,7 +68,7 @@ profiles:
 Each profile has an optional `description` and a non-empty `servers` list.
 Every member must resolve to a server entry in `servers.yaml`; a missing
 member is a load-time validation error and the CLI exits non-zero without
-writing any harness config.
+writing any MCP config.
 
 ## Loader and commands
 
@@ -76,14 +76,63 @@ writing any harness config.
 and emits one structured INFO log line (`registry.loaded`, with `servers`
 and `profiles` counts).
 
-Read-only operator commands:
-
 ```text
-mahavishnu mcp list                  # URL, transport, profiles, harness state
+mahavishnu mcp list                  # URL, transport, profiles, Pax configured state
 mahavishnu mcp profile list          # available profiles
 mahavishnu mcp profile show web-dev  # members of one profile
-mahavishnu mcp status                # per-server health probe with latency
+mahavishnu mcp status                # per-server health probe with latency and Pax state
+mahavishnu mcp use web-dev           # write web-dev into Pax project config
+mahavishnu mcp use web-dev --scope user
+mahavishnu mcp use web-dev --dry-run # print entry-level diff, write nothing
+mahavishnu mcp sync                  # re-apply the active profile idempotently
 ```
 
 `mahavishnu mcp status` also keeps the legacy local-server status block for
 the `mahavishnu` MCP server lifecycle (`start`/`stop`/`restart`/`health`).
+
+## Pax-only config writing
+
+`mahavishnu mcp use` and `mahavishnu mcp sync` target **Pydantic AI Pax only**:
+`--client` defaults to `pax` and any other client name is rejected non-zero.
+No other harness config is read or written, and MCPM is not used.
+
+- **Targets.** Project scope (default) writes
+  `<repo>/.pax/mcp_servers.json` in Pax's native `{"servers": {...}}` shape.
+  User scope is opt-in (`--scope user`) and writes
+  `$XDG_CONFIG_HOME/pydantic-ai-pax/mcp.json`, or
+  `~/.config/pydantic-ai-pax/mcp.json` when `XDG_CONFIG_HOME` is unset. The
+  legacy `.clai` location is never written. Only the chosen target is
+  managed: if `<repo>/.mcp.json` also exists and names registry servers, the
+  command warns because Pax loads both files.
+- **Ownership.** Managed entry names are the names in `servers.yaml`. Switching
+  profiles removes previously managed members that are not in the new profile;
+  unowned entries (for example `runpod` or site-specific servers) are
+  preserved untouched. Transport fields come from the registry: http entries
+  keep their `url` verbatim and never copy registry `env` (Pax's HTTPServer
+  forbids `env`); stdio entries carry `command`, optional `args`/`env`, and
+  existing Pax-only options (`description`, `timeout`, `defer_loading`, stdio
+  `cwd`) are preserved on owned entries.
+- **Schema and validation.** The target and serialized output are validated
+  before any write. Entries use `extra="forbid"`, server names must match
+  `^[A-Za-z][A-Za-z0-9-]{0,63}$`, and a missing target is treated as an empty
+  config. Symlinked targets or `.pax`/`.clai` parents are rejected.
+- **State.** The active profile is recorded in
+  `STATE_DIR/mcp/pax_profiles.json`, keyed by resolved target path with
+  `profile`, `managed_servers`, and `target`. `mahavishnu mcp sync` reads it
+  and errors clearly when no profile is active for the target.
+- **Backups and dry runs.** Every real write backs the existing file up to
+  `<file>.bak` first and writes atomically; an unchanged config is not
+  rewritten. `--dry-run` prints the entry-level diff (added/updated/removed
+  fields) and writes no config, backup, or state file.
+- **Trust.** Writing a Pax config changes its digest, so Pax may ask you to
+  re-trust it; run `/mcp trust accept` in Pax after a write. The writer never
+  modifies `trusted_projects` or trust hashes in the user config.
+- **Observability.** Each real write logs `mcp.config.written` (`client`,
+  `profile`, `servers_added`, `servers_removed`) and increments the
+  `mcp_config_writes_total` Prometheus counter. Dry runs, no-op runs, and
+  errors do not increment it.
+
+Pax config detection (`mahavishnu mcp list`/`status`) reads only:
+`~/.config/pydantic-ai-pax/mcp.json` (`servers`),
+`<repo>/.pax/mcp_servers.json` (`servers`), and `<repo>/.mcp.json`
+(`mcpServers`).

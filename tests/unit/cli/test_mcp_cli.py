@@ -3,9 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+import json
 from pathlib import Path
-import sys
-from types import ModuleType, SimpleNamespace
 from typing import Self
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -15,13 +14,14 @@ from typer.testing import CliRunner
 
 from mahavishnu.cli import mcp_cli
 from mahavishnu.cli.mcp_cli import (
-    HarnessDetection,
+    PaxConfigState,
     ProbeResult,
-    detect_harnesses,
+    detect_pax_config,
     echo_registry_status,
     mcp_app,
     probe_registry,
 )
+from mahavishnu.core import paths as core_paths
 from mahavishnu.core.errors import ValidationError
 from mahavishnu.mcp.registry import load_registry
 
@@ -65,31 +65,43 @@ servers:
 # ---------------------------------------------------------------------------
 
 
-def test_mcp_list_prints_urls_profiles_and_harness_state(monkeypatch) -> None:
-    detection = HarnessDetection(
-        name="claude-code",
-        config_paths=(Path("/tmp/claude.json"),),
+def test_mcp_list_prints_urls_profiles_and_pax_state(monkeypatch) -> None:
+    state = PaxConfigState(
+        config_paths=(Path("/tmp/mcp.json"),),
+        existing_paths=(Path("/tmp/mcp.json"),),
         configured_servers=frozenset({"mahavishnu"}),
     )
-    monkeypatch.setattr(mcp_cli, "detect_harnesses", lambda **_: [detection])
+    monkeypatch.setattr(mcp_cli, "detect_pax_config", lambda **_: state)
 
     result = runner.invoke(mcp_app, ["list"])
 
     assert result.exit_code == 0, result.output
+    assert "PAX" in result.output
     assert "http://localhost:8680/mcp" in result.output
     assert "mahavishnu" in result.output
     assert "bodai-full" in result.output
-    assert "claude-code=yes" in result.output
-    assert "claude-code=no" in result.output
     assert "crow" in result.output
     assert "crow-mcp" in result.output
+    lines = result.output.splitlines()
+    mahavishnu_line = next(line for line in lines if line.startswith("mahavishnu"))
+    crow_line = next(line for line in lines if line.startswith("crow "))
+    assert mahavishnu_line.split()[-1] == "yes"
+    assert crow_line.split()[-1] == "no"
 
 
-def test_mcp_list_handles_no_detected_harness(monkeypatch) -> None:
-    monkeypatch.setattr(mcp_cli, "detect_harnesses", lambda **_: [])
+def test_mcp_list_handles_no_pax_config(monkeypatch) -> None:
+    monkeypatch.setattr(
+        mcp_cli,
+        "detect_pax_config",
+        lambda **_: PaxConfigState(
+            config_paths=(Path("/tmp/mcp.json"),),
+            existing_paths=(),
+            configured_servers=frozenset(),
+        ),
+    )
     result = runner.invoke(mcp_app, ["list"])
     assert result.exit_code == 0, result.output
-    assert "(no harness detected)" in result.output
+    assert "mahavishnu" in result.output
 
 
 def test_mcp_profile_list_and_show() -> None:
@@ -219,7 +231,11 @@ def test_echo_registry_status_renders_table(
         ProbeResult("beta", "stdio", "beta-mcp", False, 0.1, "command not found"),
     ]
     monkeypatch.setattr(mcp_cli, "probe_registry", AsyncMock(return_value=results))
-    monkeypatch.setattr(mcp_cli, "detect_harnesses", lambda **_: [])
+    monkeypatch.setattr(
+        mcp_cli,
+        "detect_pax_config",
+        lambda **_: PaxConfigState((), (), frozenset({"alpha"})),
+    )
 
     rendered = asyncio.run(echo_registry_status(registry=registry))
 
@@ -227,6 +243,7 @@ def test_echo_registry_status_renders_table(
     assert [result.server for result in rendered] == ["alpha", "beta"]
     assert "MCP registry health:" in output
     assert "REACHABLE" in output
+    assert "PAX" in output
     assert "Reachable: 1/2" in output
     assert "HTTP 200" in output
     assert "command not found" in output
@@ -243,7 +260,11 @@ def test_mcp_status_command_keeps_legacy_output_and_adds_registry_table(
         )
     ]
     monkeypatch.setattr(mcp_cli, "probe_registry", AsyncMock(return_value=results))
-    monkeypatch.setattr(mcp_cli, "detect_harnesses", lambda **_: [])
+    monkeypatch.setattr(
+        mcp_cli,
+        "detect_pax_config",
+        lambda **_: PaxConfigState((), (), frozenset({"mahavishnu"})),
+    )
     config = MagicMock()
     config.terminal.enabled = False
     maha = MagicMock()
@@ -273,7 +294,11 @@ def test_mcp_status_survives_legacy_bootstrap_failure(monkeypatch) -> None:
         )
     ]
     monkeypatch.setattr(mcp_cli, "probe_registry", AsyncMock(return_value=results))
-    monkeypatch.setattr(mcp_cli, "detect_harnesses", lambda **_: [])
+    monkeypatch.setattr(
+        mcp_cli,
+        "detect_pax_config",
+        lambda **_: PaxConfigState((), (), frozenset()),
+    )
     with (
         patch(
             "mahavishnu._main_cli.MahavishnuApp",
@@ -290,154 +315,189 @@ def test_mcp_status_survives_legacy_bootstrap_failure(monkeypatch) -> None:
 
 
 # ---------------------------------------------------------------------------
-# harness detection
+# Pax config detection
 # ---------------------------------------------------------------------------
 
 
-def test_detect_harnesses_reads_known_config_formats(
-    tmp_path: Path, monkeypatch
+def test_detect_pax_config_reads_user_project_files(tmp_path: Path) -> None:
+    home = tmp_path / "home"
+    project = tmp_path / "project"
+    (home / ".config" / "pydantic-ai-pax").mkdir(parents=True)
+    (project / ".pax").mkdir(parents=True)
+
+    (home / ".config" / "pydantic-ai-pax" / "mcp.json").write_text(
+        json.dumps({"servers": {"tavily": {}}, "trusted_projects": {}}),
+        encoding="utf-8",
+    )
+    (project / ".pax" / "mcp_servers.json").write_text(
+        json.dumps({"servers": {"mahavishnu": {}}}), encoding="utf-8"
+    )
+    (project / ".mcp.json").write_text(
+        json.dumps({"mcpServers": {"crow": {}}}), encoding="utf-8"
+    )
+
+    state = detect_pax_config(home=home, project_dir=project, xdg_config_home="")
+
+    assert state.configured_servers == frozenset({"tavily", "mahavishnu", "crow"})
+    assert len(state.existing_paths) == 3
+    assert len(state.config_paths) == 3
+
+
+def test_detect_pax_config_honours_xdg_config_home(tmp_path: Path) -> None:
+    xdg = tmp_path / "xdg"
+    (xdg / "pydantic-ai-pax").mkdir(parents=True)
+    (xdg / "pydantic-ai-pax" / "mcp.json").write_text(
+        json.dumps({"servers": {"alpha": {}}}), encoding="utf-8"
+    )
+
+    state = detect_pax_config(
+        home=tmp_path / "home",
+        project_dir=tmp_path / "project",
+        xdg_config_home=str(xdg),
+    )
+
+    assert state.configured_servers == frozenset({"alpha"})
+    assert state.config_paths[0] == xdg / "pydantic-ai-pax" / "mcp.json"
+
+
+def test_detect_pax_config_unreadable_file_logs_and_continues(
+    tmp_path: Path,
 ) -> None:
     home = tmp_path / "home"
     project = tmp_path / "project"
-    (home / ".codex").mkdir(parents=True)
-    (home / ".gemini").mkdir(parents=True)
-    (home / ".config" / "goose").mkdir(parents=True)
-    (home / ".config" / "opencode").mkdir(parents=True)
-    project.mkdir()
-
-    (home / ".claude.json").write_text(
-        '{"mcpServers": {"alpha": {}, "unknown": {}}}', encoding="utf-8"
-    )
-    (home / ".codex" / "config.toml").write_text(
-        '[mcp_servers.beta]\ncommand = "beta"\n', encoding="utf-8"
-    )
-    (home / ".gemini" / "settings.json").write_text(
-        '{"mcpServers": {"gamma": {}}}', encoding="utf-8"
-    )
-    (home / ".config" / "goose" / "config.yaml").write_text(
-        "extensions:\n  alpha:\n    enabled: true\n", encoding="utf-8"
-    )
-    (home / ".config" / "opencode" / "opencode.json").write_text(
-        '{"mcp": {"beta": {}}}', encoding="utf-8"
-    )
-    (project / ".mcp.json").write_text(
-        '{"mcpServers": {"gamma": {}}}', encoding="utf-8"
-    )
-    monkeypatch.setattr(mcp_cli, "_mcpm_installed_clients", lambda: None)
-
-    detected = {
-        item.name: item for item in detect_harnesses(home=home, project_dir=project)
-    }
-
-    assert set(detected) == {
-        "claude-code",
-        "codex-cli",
-        "gemini-cli",
-        "goose",
-        "opencode",
-    }
-    assert detected["claude-code"].configured_servers == frozenset(
-        {"alpha", "unknown", "gamma"}
-    )
-    assert detected["codex-cli"].configured_servers == frozenset({"beta"})
-    assert detected["gemini-cli"].configured_servers == frozenset({"gamma"})
-    assert detected["goose"].configured_servers == frozenset({"alpha"})
-    assert detected["opencode"].configured_servers == frozenset({"beta"})
-    assert "qwen-cli" not in detected
-
-    registry = load_registry()
-    alpha = registry.servers["mahavishnu"]
-    assert detected["claude-code"].is_configured(alpha) is False
-    assert detected["claude-code"].is_enabled(alpha) is False
-
-
-def test_harness_detection_unreadable_config_logs_and_continues(
-    tmp_path: Path, monkeypatch
-) -> None:
-    home = tmp_path / "home"
-    (home / ".gemini").mkdir(parents=True)
-    (home / ".gemini" / "settings.json").write_text("{not json", encoding="utf-8")
-    monkeypatch.setattr(mcp_cli, "_mcpm_installed_clients", lambda: None)
+    (project / ".pax").mkdir(parents=True)
+    (project / ".pax" / "mcp_servers.json").write_text("{not json", encoding="utf-8")
 
     with capture_logs() as logs:
-        detected = detect_harnesses(home=home, project_dir=tmp_path / "none")
+        state = detect_pax_config(home=home, project_dir=project, xdg_config_home="")
 
-    assert detected[0].name == "gemini-cli"
-    assert detected[0].configured_servers == frozenset()
-    assert any(entry.get("event") == "mcp.harness.config_unreadable" for entry in logs)
+    assert state.configured_servers == frozenset()
+    assert any(entry.get("event") == "mcp.pax.config_unreadable" for entry in logs)
 
 
-def test_harness_detection_honours_mcpm_installed_list(
+# ---------------------------------------------------------------------------
+# use / sync commands
+# ---------------------------------------------------------------------------
+
+
+def _isolate_activation(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    project = tmp_path / "repo"
+    project.mkdir()
+    state_dir = tmp_path / "state"
+    monkeypatch.setattr(core_paths, "STATE_DIR", state_dir)
+    monkeypatch.chdir(project)
+    return project
+
+
+@pytest.mark.req(["REQ-MCP-004", "REQ-MCP-005"])
+def test_mcp_use_dry_run_and_write(tmp_path: Path, monkeypatch) -> None:
+    project = _isolate_activation(tmp_path, monkeypatch)
+
+    dry = runner.invoke(mcp_app, ["use", "web-dev", "--dry-run"])
+    assert dry.exit_code == 0, dry.output
+    assert "+ chrome-devtools" in dry.output
+    assert "+ playwright" in dry.output
+    assert "+ fetch" in dry.output
+    assert "Dry run: no files written." in dry.output
+    assert not (project / ".pax" / "mcp_servers.json").exists()
+    assert not (tmp_path / "state").exists()
+
+    applied = runner.invoke(mcp_app, ["use", "web-dev"])
+    assert applied.exit_code == 0, applied.output
+    assert "Wrote" in applied.output
+    assert "/mcp trust accept" in applied.output
+    written = json.loads(
+        (project / ".pax" / "mcp_servers.json").read_text(encoding="utf-8")
+    )
+    assert set(written["servers"]) == {"chrome-devtools", "playwright", "fetch"}
+    assert written["servers"]["playwright"] == {
+        "type": "stdio",
+        "command": "npx",
+        "args": ["-y", "@playwright/mcp@latest"],
+    }
+
+    again = runner.invoke(mcp_app, ["use", "web-dev"])
+    assert again.exit_code == 0, again.output
+    assert "No entry changes." in again.output
+    assert "No config changes" in again.output
+
+
+@pytest.mark.req(["REQ-MCP-004", "REQ-MCP-005"])
+def test_mcp_use_user_scope_honours_xdg_config_home(
     tmp_path: Path, monkeypatch
 ) -> None:
+    project = _isolate_activation(tmp_path, monkeypatch)
     home = tmp_path / "home"
     home.mkdir()
-    (home / ".claude.json").write_text('{"mcpServers": {}}', encoding="utf-8")
-    (home / ".gemini").mkdir()
-    (home / ".gemini" / "settings.json").write_text("{}", encoding="utf-8")
-    monkeypatch.setattr(mcp_cli, "_mcpm_installed_clients", lambda: {"claude-code"})
+    xdg = tmp_path / "xdg"
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(xdg))
 
-    detected = detect_harnesses(home=home, project_dir=tmp_path / "none")
+    result = runner.invoke(mcp_app, ["use", "web-dev", "--scope", "user"])
 
-    assert [item.name for item in detected] == ["claude-code"]
+    assert result.exit_code == 0, result.output
+    target = xdg / "pydantic-ai-pax" / "mcp.json"
+    assert target.is_file()
+    assert not (home / ".config" / "pydantic-ai-pax" / "mcp.json").exists()
+    state = detect_pax_config(home=home, project_dir=project)
+    assert {"chrome-devtools", "playwright", "fetch"} <= state.configured_servers
 
 
-def test_harness_enabled_respects_registry_allowlist(tmp_path: Path) -> None:
-    registry = _tmp_registry(tmp_path)
-    detection = HarnessDetection(
-        name="codex-cli",
-        config_paths=(),
-        configured_servers=frozenset({"alpha", "beta", "gamma"}),
+@pytest.mark.req(["REQ-MCP-004", "REQ-MCP-005"])
+def test_mcp_use_invalid_registry_server_name_exits_cleanly(
+    tmp_path: Path, monkeypatch
+) -> None:
+    project = _isolate_activation(tmp_path, monkeypatch)
+    servers = tmp_path / "bad_servers.yaml"
+    servers.write_text(
+        "servers:\n"
+        "  - name: session_buddy\n"
+        "    transport: http\n"
+        "    url: http://localhost:9911/mcp\n",
+        encoding="utf-8",
     )
-    alpha = registry.servers["alpha"]
-    gamma = registry.servers["gamma"]
-    assert detection.is_configured(alpha) is True
-    assert detection.is_enabled(alpha) is True
-    assert detection.is_configured(gamma) is True
-    assert detection.is_enabled(gamma) is False
-
-
-def _install_fake_mcpm(
-    monkeypatch: pytest.MonkeyPatch, *, lister: object
-) -> ModuleType:
-    package = ModuleType("mcpm")
-    clients = ModuleType("mcpm.clients")
-    registry_module = ModuleType("mcpm.clients.client_registry")
-    if lister is not None:
-        registry_module.list_clients = lister  # ty: ignore[invalid-assignment]
-    clients.client_registry = registry_module  # ty: ignore[invalid-assignment]
-    package.clients = clients  # ty: ignore[invalid-assignment]
-    monkeypatch.setitem(sys.modules, "mcpm", package)
-    monkeypatch.setitem(sys.modules, "mcpm.clients", clients)
-    monkeypatch.setitem(sys.modules, "mcpm.clients.client_registry", registry_module)
-    return registry_module
-
-
-def test_mcpm_installed_clients_absent(monkeypatch) -> None:
-    monkeypatch.setitem(sys.modules, "mcpm", None)
-    assert mcp_cli._mcpm_installed_clients() is None
-
-
-def test_mcpm_installed_clients_reads_list(monkeypatch) -> None:
-    _install_fake_mcpm(
-        monkeypatch,
-        lister=lambda: ["claude_code", SimpleNamespace(name="codex-cli")],
+    profiles = tmp_path / "bad_profiles.yaml"
+    profiles.write_text(
+        "profiles:\n  core:\n    description: Core\n    servers: [session_buddy]\n",
+        encoding="utf-8",
     )
-    assert mcp_cli._mcpm_installed_clients() == {"claude-code", "codex-cli"}
+    registry = load_registry(servers, profiles)
+    monkeypatch.setattr(mcp_cli, "_load_registry_or_exit", lambda: registry)
+
+    result = runner.invoke(mcp_app, ["use", "core"])
+
+    assert result.exit_code == 1
+    assert "Invalid Pax server name" in result.output
+    assert "Traceback" not in result.output
+    assert not (project / ".pax").exists()
 
 
-def test_mcpm_installed_clients_without_lister(monkeypatch) -> None:
-    _install_fake_mcpm(monkeypatch, lister=None)
-    assert mcp_cli._mcpm_installed_clients() is None
+@pytest.mark.req(["REQ-MCP-004", "REQ-MCP-005"])
+def test_mcp_sync_without_state_exits_nonzero(tmp_path: Path, monkeypatch) -> None:
+    _isolate_activation(tmp_path, monkeypatch)
+    result = runner.invoke(mcp_app, ["sync"])
+    assert result.exit_code == 1
+    assert "No active MCP profile" in result.output
 
 
-def test_mcpm_installed_clients_lister_error(monkeypatch) -> None:
-    def _boom() -> list[object]:
-        raise RuntimeError("mcpm broken")
+def test_mcp_use_rejects_non_pax_client(tmp_path: Path, monkeypatch) -> None:
+    project = _isolate_activation(tmp_path, monkeypatch)
+    result = runner.invoke(mcp_app, ["use", "web-dev", "--client", "claude-code"])
+    assert result.exit_code == 1
+    assert "only 'pax' is supported" in result.output
+    assert not (project / ".pax").exists()
 
-    _install_fake_mcpm(monkeypatch, lister=_boom)
-    with capture_logs() as logs:
-        assert mcp_cli._mcpm_installed_clients() is None
-    assert any(
-        entry.get("event") == "mcp.harness.mcpm_detection_failed" for entry in logs
-    )
+
+def test_mcp_use_rejects_unknown_profile(tmp_path: Path, monkeypatch) -> None:
+    project = _isolate_activation(tmp_path, monkeypatch)
+    result = runner.invoke(mcp_app, ["use", "nope"])
+    assert result.exit_code == 1
+    assert "Unknown MCP profile" in result.output
+    assert not (project / ".pax").exists()
+
+
+def test_mcp_use_rejects_unknown_scope(tmp_path: Path, monkeypatch) -> None:
+    _isolate_activation(tmp_path, monkeypatch)
+    result = runner.invoke(mcp_app, ["use", "web-dev", "--scope", "global"])
+    assert result.exit_code == 1
+    assert "Unknown MCP scope" in result.output
