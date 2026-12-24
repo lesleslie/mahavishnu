@@ -95,7 +95,7 @@ def test_index_repo_full_with_changes(
     )
     monkeypatch.setattr(
         "mahavishnu.core.code_index.indexer._upsert_to_session_buddy",
-        lambda _repo, _nodes, _edges: False,
+        lambda _repo, _nodes, _edges, **_kwargs: False,
     )
     monkeypatch.setattr(
         "mahavishnu.core.code_index.indexer._queue_locally",
@@ -154,7 +154,7 @@ def test_index_repo_parse_failure_tolerance(
     )
     monkeypatch.setattr(
         "mahavishnu.core.code_index.indexer._upsert_to_session_buddy",
-        lambda _repo, _nodes, _edges: True,
+        lambda _repo, _nodes, _edges, **_kwargs: True,
     )
 
     result = index_repo(str(tmp_path), trigger="manual", full=True)
@@ -232,6 +232,32 @@ def test_upsert_to_session_buddy_sends_sse_accept_header(
         second["payload"]["params"]["name"]
         == "session_buddy_store_code_graph_from_mahavishnu"
     )
+
+
+def test_merge_session_buddy_graph_replaces_changed_file_nodes() -> None:
+    from mahavishnu.core.code_index import indexer
+
+    previous = {
+        "nodes": [
+            {"id": "old", "name": "old", "file": "a.py"},
+            {"id": "keep", "name": "keep", "file": "b.py"},
+        ],
+        "edges": [
+            {"source": "old", "target": "keep", "type": "calls"},
+            {"source": "keep", "target": "old", "type": "calls"},
+        ],
+    }
+
+    nodes, edges = indexer._merge_session_buddy_graph(
+        previous,
+        [{"id": "new", "name": "new", "file": "a.py"}],
+        [{"source": "new", "target": "keep", "type": "calls"}],
+        "/repo",
+        ["/repo/a.py"],
+    )
+
+    assert {node["id"] for node in nodes} == {"keep", "new"}
+    assert edges == [{"source": "new", "target": "keep", "type": "calls"}]
 
 
 def test_upsert_to_session_buddy_rejects_tool_error(

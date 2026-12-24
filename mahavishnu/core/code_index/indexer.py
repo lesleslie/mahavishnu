@@ -8,6 +8,7 @@ import json
 import logging
 from pathlib import Path
 import subprocess
+from typing import Any
 
 from mahavishnu.core.code_index.lock import RepoIndexLock
 from mahavishnu.core.code_index.models import IndexWorkItem
@@ -121,7 +122,9 @@ def index_repo(
             )
 
         work_item.status = "upserting"
-        success = _upsert_to_session_buddy(repo_path, all_nodes, all_edges)
+        success = _upsert_to_session_buddy(
+            repo_path, all_nodes, all_edges, changed_files=changed_files
+        )
 
         if not success:
             _queue_locally(repo_path, current_commit, all_nodes, all_edges)
@@ -150,6 +153,7 @@ def _upsert_to_session_buddy(
     repo_path: str,
     nodes: list,
     edges: list,
+    changed_files: list[str] | None = None,
 ) -> bool:
     """Try to upsert to Session-Buddy via MCP. Returns True on success."""
     try:
@@ -184,11 +188,24 @@ def _upsert_to_session_buddy(
         graph_nodes, graph_edges = _session_buddy_graph_data(nodes, edges)
 
         call_headers = {**streamable_headers, "mcp-session-id": session_id}
+        if changed_files is not None:
+            previous = _load_previous_session_buddy_graph(
+                httpx, session_url, call_headers, repo_path
+            )
+            if previous is not None:
+                graph_nodes, graph_edges = _merge_session_buddy_graph(
+                    previous,
+                    graph_nodes,
+                    graph_edges,
+                    repo_path,
+                    changed_files,
+                )
+
         resp = httpx.post(
             session_url,
             json={
                 "jsonrpc": "2.0",
-                "id": 2,
+                "id": 4,
                 "method": "tools/call",
                 "params": {
                     "name": "session_buddy_store_code_graph_from_mahavishnu",
@@ -266,6 +283,127 @@ def _session_buddy_graph_data(
             }
         )
     return graph_nodes, graph_edges
+
+
+def _merge_session_buddy_graph(
+    previous: dict,
+    new_nodes: list[dict[str, str]],
+    new_edges: list[dict[str, str]],
+    repo_path: str,
+    changed_files: list[str],
+) -> tuple[list[dict[str, str]], list[dict[str, str]]]:
+    """Replace changed files' nodes in the previous compact graph."""
+    root = Path(repo_path).resolve()
+    changed: set[str] = set()
+    for value in changed_files:
+        try:
+            changed.add(Path(value).resolve().relative_to(root).as_posix())
+        except ValueError:
+            changed.add(Path(value).as_posix())
+
+    kept_nodes = [
+        node
+        for node in previous.get("nodes", [])
+        if isinstance(node, dict) and node.get("file") not in changed
+    ]
+    kept_ids = {node.get("id") for node in kept_nodes if node.get("id")}
+    kept_edges = [
+        edge
+        for edge in previous.get("edges", [])
+        if isinstance(edge, dict)
+        and edge.get("source") in kept_ids
+        and edge.get("target") in kept_ids
+    ]
+    nodes = [*kept_nodes, *new_nodes]
+    ids = {node.get("id") for node in nodes if node.get("id")}
+    edges = [
+        *kept_edges,
+        *[
+            edge
+            for edge in new_edges
+            if edge.get("source") in ids and edge.get("target") in ids
+        ],
+    ]
+    return nodes, edges
+
+
+def _call_session_buddy_tool(
+    httpx_mod: Any,
+    url: str,
+    headers: dict[str, str],
+    call_id: int,
+    name: str,
+    arguments: dict[str, object],
+) -> str | None:
+    """Call one Session-Buddy MCP tool and return its text content."""
+    response = httpx_mod.post(
+        url,
+        json={
+            "jsonrpc": "2.0",
+            "id": call_id,
+            "method": "tools/call",
+            "params": {"name": name, "arguments": arguments},
+        },
+        headers=headers,
+        timeout=30.0,
+    )
+    if getattr(response, "status_code", None) != 200:
+        return None
+    payload = _decode_mcp_response(getattr(response, "text", ""))
+    if not isinstance(payload, dict):
+        return None
+    result = payload.get("result")
+    if not isinstance(result, dict) or result.get("isError"):
+        return None
+    for part in result.get("content", []):
+        if isinstance(part, dict) and part.get("type") == "text":
+            return str(part.get("text", ""))
+    return None
+
+
+def _load_previous_session_buddy_graph(
+    httpx_mod: Any,
+    url: str,
+    headers: dict[str, str],
+    repo_path: str,
+) -> dict | None:
+    """Fetch the latest stored compact graph for repo_path, if any."""
+    listing = _call_session_buddy_tool(
+        httpx_mod,
+        url,
+        headers,
+        2,
+        "session_buddy_list_code_graphs",
+        {"repo_path": repo_path, "limit": 1},
+    )
+    if not listing:
+        return None
+    try:
+        data = json.loads(listing)
+    except ValueError:
+        return None
+    graphs = data.get("code_graphs", []) if isinstance(data, dict) else []
+    if not graphs:
+        return None
+    commit_hash = graphs[0].get("commit_hash") if isinstance(graphs[0], dict) else None
+    if not commit_hash:
+        return None
+    graph_text = _call_session_buddy_tool(
+        httpx_mod,
+        url,
+        headers,
+        3,
+        "session_buddy_get_code_graph",
+        {"repo_path": repo_path, "commit_hash": commit_hash},
+    )
+    if not graph_text:
+        return None
+    try:
+        record = json.loads(graph_text)
+    except ValueError:
+        return None
+    graph_data = record.get("graph_data") if isinstance(record, dict) else None
+    return graph_data if isinstance(graph_data, dict) else None
 
 
 def _decode_mcp_response(text: str) -> object | None:
