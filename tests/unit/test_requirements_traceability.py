@@ -72,6 +72,56 @@ class TestTheDeclarationsAreVisible:
         assert "REQ-C02" in declared
 
 
+class TestTheExternalBucketsAreDistinct:
+    def test_a_present_sibling_without_a_marker_is_unstamped_not_unverified(
+        self, audit: ModuleType, tmp_path: Path
+    ) -> None:
+        """A missing clone and a missing marker are different failures.
+
+        The audit reports a declaration whose sibling clone is absent as
+        ``unverified`` and one whose sibling clone is present but carries
+        no marker as ``unstamped``. If the buckets collapse back into one,
+        the report points at the wrong fix again.
+
+        # req: REQ-XSTAMP-003 — the requirements audit distinguishes a
+        missing clone from a missing marker.
+        """
+        decl = audit.RequirementDecl(
+            requirement_id="REQ-XSTAMP-909",
+            source_path=tmp_path / "plan.md",
+            line=1,
+            title="External requirement",
+            description="",
+            implementation_repo="sibling",
+            plan_status="active",
+        )
+        root = tmp_path / "repo"
+
+        present = audit.compute_diff(
+            [decl],
+            [],
+            external_referenced={},
+            available_repos={"sibling"},
+            root=root,
+        )
+        assert present[4] == [decl]  # unstamped
+        assert present[3] == []  # unverified
+        assert present[0] == []  # orphans
+        assert present[1] == []  # phantoms
+
+        absent = audit.compute_diff(
+            [decl],
+            [],
+            external_referenced={},
+            available_repos=set(),
+            root=root,
+        )
+        assert absent[3] == [decl]  # unverified
+        assert absent[4] == []  # unstamped
+        assert absent[0] == []  # orphans
+        assert absent[1] == []  # phantoms
+
+
 class TestTheConventionIsDocumented:
     def test_the_stamping_convention_is_written_in_the_contract(self) -> None:
         """The convention the markers follow is written down, not folklore.

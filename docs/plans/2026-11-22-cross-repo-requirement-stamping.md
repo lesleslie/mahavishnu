@@ -3,7 +3,7 @@ status: active
 role: implementation
 kind: plan
 date: 2026-11-22
-last_reviewed: 2026-11-22
+last_reviewed: 2026-12-24
 superseded_by:
 blocks_on: []
 topic: convergence-control-plane
@@ -14,10 +14,13 @@ requirements:
   # deliberate SUBSET of §4.5, which lists four requirement ids.
   #
   # REQ-XSTAMP-001 is this plan's Phase 1 goal — every requirement declared
-  # with implementation_repo carries a marker in the named repo — and Phase 1
-  # has not shipped: while any such declaration lacks a marker in its named
-  # repo, the requirement cannot be honestly stamped. Per §4.4 and §8, a
-  # marker that asserts nothing is worse than the gap it fixes.
+  # with implementation_repo carries a marker in the named repo. Its condition
+  # is global, not scoped to this plan's original ten ids: on 2026-12-24 the
+  # audit's global unstamped_count was 28, all from other active plans
+  # (REQ-FLEETSTD, REQ-FLEETMEM, REQ-FLEETPY315, REQ-HOSTINT, REQ-PYAI and
+  # peers), so the requirement is still false and cannot be honestly stamped.
+  # Per §4.4 and §8, a marker that asserts nothing is worse than the gap it
+  # fixes. See §4.6 for the reconciliation.
   #
   # The declaration is withheld, and it must be RE-ADDED IN THE SAME CHANGE
   # as the marker that implements it. Both couplings are load-bearing:
@@ -35,7 +38,7 @@ requirements:
     title: "The requirements audit distinguishes a missing clone from a missing marker"
   - id: REQ-XSTAMP-004
     title: "The stamping convention is written down in the fleet's contract"
-title: "Cross-repo requirement stamping — ten declared requirements no repo carries"
+title: "Cross-repo requirement stamping — reconcile declared requirements against sibling evidence"
 ---
 
 # Cross-repo requirement stamping
@@ -46,13 +49,23 @@ Every requirement this repo declares against a sibling repo carries a
 marker in that repo, so the audit can confirm it. The requirements that
 cannot carry a marker say so honestly, in a form the audit can check.
 
+> **Reconciled 2026-12-24.** The original ten-id premise is stale. Two of the
+> ten were stamped on 2026-12-23 (`REQ-MCPTD-004`, `REQ-MCPTD-006`), eight
+> were found to be historical declarations in `.archive/` shipped plans and
+> are not stamped under this plan (Option A), and the audit's global
+> `unstamped_count` is 28 from other active plans. See §4.6 for the evidence
+> and the decisions this reconciliation records.
+
 ## 2. Goals
 
-1. Close the 10-requirement gap between "declared here, implemented
-   there" and "confirmed there".
+1. Close the original 10-requirement gap between "declared here,
+   implemented there" and "confirmed there" — **reconciled 2026-12-24**:
+   two are stamped, eight are historical under Option A (§4.6).
 2. Stop the audit from reporting two different conditions under one
    label.
 3. Write the convention down, so the next declaration follows it.
+4. Reconcile this plan with the current evidence and record why the
+   global gate is deferred (§4.6).
 
 ## 3. Non-Goals
 
@@ -61,10 +74,13 @@ cannot carry a marker say so honestly, in a form the audit can check.
 - Moving requirements between repos. A requirement belongs in the repo
   that *declares* it; `implementation_repo` says where the code lives.
 - Restructuring the fleet's plan set.
+- Stamping a requirement whose only declaration is in an untracked
+  `.archive/` plan, or declaring one in an active plan solely so a sibling
+  marker becomes auditable, without an operator decision (Option B, §4.6).
 
 ## 4. Current Findings
 
-### 4.1 Eleven requirements are declared here and confirmed nowhere
+### 4.1 Eleven requirements are declared here and confirmed nowhere (2026-11-22 baseline)
 
 `scripts/audit_requirements.py` reported 11 requirements in a bucket
 headed *"Unverified External Requirements (sibling repo not available)"*.
@@ -87,8 +103,9 @@ pointed at the wrong fix for every entry in it. The bucket is now split
 (`REQ-XSTAMP-003`, shipped with this plan): **`unverified`** is "the named
 clone is missing" and **`unstamped`** is "the clone is present and does
 not carry the id". Measured on 2026-11-22 after the split:
-**unverified 0, unstamped 11** — and **10** after `REQ-GREENBASE-002` was
-re-anchored (see §4.4).
+**unverified 0, unstamped 11** for this plan's scope — and **10** after
+`REQ-GREENBASE-002` was re-anchored (see §4.4). Those counts were never the
+global baseline; see §4.6 for the 2026-12-24 measurement.
 
 ### 4.2 The convention already exists, and it works
 
@@ -107,17 +124,24 @@ Live examples across two sibling repos:
 | `REQ-GREENBASE-003` | mcp-common, crackerjack | `mcp-common/tests/cli/test_cli_factory.py:29`, `crackerjack/tests/test_mcp_workflow_executor.py:28` |
 | `REQ-GREENBASE-004` | mcp-common | `mcp_common/config/base.py:25` |
 | `REQ-GREENBASE-005` | mcp-common, crackerjack | `mcp_common/websocket/auth.py:24` |
-| `REQ-MCPTD-001` | crackerjack | the one requirement the audit confirmed as external-and-verified |
+| `REQ-MCPTD-001` | crackerjack | confirmed external-and-verified |
+| `REQ-MCPTD-004` | mcp-common | stamped 2026-12-23 (commit `9275ddc`) — `mcp_common/baseline_tools.py:209`, `mcp_common/health/__init__.py:747`, `tests/test_tool_registration_overlap.py:29` |
+| `REQ-MCPTD-006` | akosha | stamped 2026-12-23 (commit `9307c8d`) — `akosha/mcp/tools/akosha_tools.py:713,1125` |
 
-So the mechanism is not broken and the convention is not new. **The 11
-requirements simply never followed it.** Three of the four stamped
-requirements come from
+So the mechanism is not broken and the convention is not new. At the
+2026-11-22 baseline **the 11 requirements simply never followed it.**
+Three of the four stamped requirements came from
 `docs/plans/2026-11-22-fleet-green-baseline-repair.md` — the plan that
 wrote the convention — and its own `REQ-GREENBASE-002` did not follow
 it. That is the shape of the gap: the convention was applied to the
 requirements with an obvious code site and skipped on the one without.
+`REQ-MCPTD-004` and `REQ-MCPTD-006` have since been stamped (§4.6).
 
 ### 4.3 Ten of the eleven have a code site
+
+**Reconciled 2026-12-24:** only `REQ-MCPTD-004` and `REQ-MCPTD-006` were
+stamped under this plan. The eight `REQ-TASKLINK-*` / `REQ-FLEETHOOK-*` ids
+are historical under Option A (§4.6).
 
 | Requirement | Named repo | Code-shaped? |
 |---|---|---|
@@ -131,7 +155,7 @@ requirements with an obvious code site and skipped on the one without.
 | `REQ-FLEETHOOK-004` | bodai | yes — the hook-surface registry |
 | `REQ-FLEETHOOK-005` | session-buddy | yes — the lifecycle hooks |
 | `REQ-FLEETHOOK-006` | session-buddy | yes — the memory-health tools |
-| **`REQ-GREENBASE-002`** | **5 repos** | **no — it is a process rule** — **resolved, see §4.4** |
+| **`REQ-GREENBASE-002`** | **mahavishnu (anchor)** | **no — it is a process rule** — **resolved, see §4.4** |
 
 `REQ-TASKLINK-004` is the sharpest case. The requirement says
 "`workflow_id` is validated against the fleet's canonical pattern" — that
@@ -155,18 +179,16 @@ make the audit green and the requirement unverifiable. That is worse than
 the gap it fixes: a marker asserts "this code implements the
 requirement", and no code does.
 
-> **Resolved 2026-11-22.** `REQ-GREENBASE-002`'s declaration in
-> `docs/plans/2026-11-22-fleet-green-baseline-repair.md` no longer carries
-> an `implementation_repo:` line, and the declaration says why — nothing in
-> the five sibling repos implements "measure one repo at a time". That is
-> Option C of Phase 2, arrived at independently and landed in the tree.
-> The audit now reports **unstamped 10**, and `REQ-GREENBASE-002` is not
-> among them: it no longer claims an implementation in a repo that has
-> none.
+> **Resolved 2026-11-22; anchor confirmed 2026-12-24.** `REQ-GREENBASE-002`'s
+> declaration in `docs/plans/2026-11-22-fleet-green-baseline-repair.md`
+> names `implementation_repo: mahavishnu` and `anchor: scripts/fleet_baseline_verify.py` — the runner that enforces one suite at
+> a time with an exclusive whole-run lock, carrying `# Implements: REQ-GREENBASE-002`. No sibling repo carries a marker, by design: those
+> repos are the rule's subject, not its implementation. The audit checks the
+> anchor, and `tests/unit/test_requirements_traceability.py` pins both the
+> declaration and the lock (REQ-XSTAMP-002).
 >
-> The consequence for this plan: **Phase 2 is done.** The remaining work is
-> Phase 1 (ten markers across four sibling repos), Phase 3 (the gate) and
-> Phase 4 (the contract, also landed).
+> The consequence for this plan: **Phase 2 is done.** Phase 4 is also done;
+> Phase 1 is closed by reconciliation (§4.6); Phase 3 is deferred.
 
 ## 4.5 Requirements
 
@@ -179,12 +201,78 @@ requirement", and no code does.
 - **REQ-XSTAMP-004** — The stamping convention is written down in the
   fleet's contract.
 
+`REQ-XSTAMP-001` remains undeclared in frontmatter (see the frontmatter
+comment): its condition is global and currently false, with 28 unstamped
+declarations from other active plans.
+
+### 4.6 Reconciliation to current evidence (2026-12-24)
+
+Reviews found this plan NOT-READY for blind stamping of the original ten ids
+and recommended a local-only reconciliation slice (Option A). The evidence,
+measured 2026-12-24:
+
+- **Phase 2 is done.** `REQ-GREENBASE-002` declares `implementation_repo: mahavishnu` and `anchor: scripts/fleet_baseline_verify.py` in
+  `docs/plans/2026-11-22-fleet-green-baseline-repair.md`; the anchor carries
+  the id, and `tests/unit/test_requirements_traceability.py` pins the
+  declaration and the lock (REQ-XSTAMP-002). It is not in the unstamped
+  bucket.
+- **Phase 4 is done.** `docs/decisions/wire-up-contract.md` §5 holds the
+  convention, `scripts/audit_requirements.py`'s module docstring cites that
+  section, and `REQ-XSTAMP-004` is pinned in
+  `tests/unit/test_requirements_traceability.py`.
+- **`REQ-MCPTD-004` and `REQ-MCPTD-006` are stamped.** `REQ-MCPTD-004` in
+  mcp-common commit `9275ddc` (markers at
+  `mcp_common/baseline_tools.py:209`, `mcp_common/health/__init__.py:747`,
+  `tests/test_tool_registration_overlap.py:29`); `REQ-MCPTD-006` in akosha
+  commit `9307c8d` (markers at `akosha/mcp/tools/akosha_tools.py:713,1125`),
+  as recorded in `docs/plans/2026-11-07-mcp-tool-disambiguation.md` Phase 7
+  (2026-12-23). The audit reports both under External Requirements.
+- **The remaining eight are historical, not stamped (Option A).**
+  `REQ-TASKLINK-002..005` and `REQ-FLEETHOOK-001`, `-004`, `-005`, `-006`
+  were declared only in `.archive/` shipped plans. The audit deliberately
+  skips `.archive/` (`_collect_plan_paths`), so markers in sibling repos
+  would not be audited unless the ids were redeclared in an active plan.
+  This slice treats them as historical/shipped and adds no markers.
+  `REQ-FLEETHOOK-001` already carries markers in session-buddy
+  (`plugins/session-buddy/scripts/session_start_status.py:412` and
+  `tests/unit/test_session_start_status.py:373,390,405,425`), which are
+  equally invisible to this audit until redeclared. Option B — redeclare
+  them in an active plan and add the sibling markers — needs an operator
+  decision and sibling commits in session-buddy and bodai; it is out of
+  scope for this local-only slice.
+- **The corrected global audit baseline is 28 unstamped, not 1 or 10.**
+  Measured against the sibling clones with `scripts/audit_requirements.py --include-tests --json`: `unstamped_count` is 28, all from other active
+  plans (`REQ-FLEETSTD-*`, `REQ-FLEETMEM-*`, `REQ-ADAPTERNAME-*`,
+  `REQ-FLEETPY315-*`, `REQ-PYAI-*`, `REQ-HOSTINT-*`). Original Phase 1 exit
+  criteria ("only `REQ-GREENBASE-002` remains" / `Unstamped: 1` or `0`) are
+  obsolete and cannot be met in this slice. A worktree checkout without
+  sibling clones beside it reports those as `unverified` instead.
+- **`REQ-XSTAMP-001` stays withheld.** Its condition is global — every
+  requirement declared with `implementation_repo` carries a marker in the
+  named repo — and 28 declarations elsewhere fail it. It is not declared or
+  stamped here.
+- **Phase 3 is deferred, and no gate was added.** With `unstamped_count` 28
+  from unrelated plans, an unstamped gate would fail on arrival. Deferred
+  pending an operator decision on the baseline, allowlist or narrowing of
+  the condition. The marker-placement issue found in review is fixed
+  locally: `REQ-XSTAMP-003`'s only marker sat in an unrelated archive-index
+  test docstring (`tests/integration/test_ci_gates.py`), and is replaced by
+  a real unstamped-bucket test in `tests/unit/test_audit_requirements.py`,
+  with the scanned marker in `tests/unit/test_requirements_traceability.py`.
+
 ## 5. Implementation Phases
 
 ### Phase 1: Stamp the ten code-shaped requirements
 
 **Goal:** every requirement with a code site carries its id in the repo
 that owns the code.
+
+> **Reconciled 2026-12-24 — scope closed.** `REQ-MCPTD-004` and
+> `REQ-MCPTD-006` are stamped (commit evidence in §4.6); the eight
+> session-buddy/bodai ids are historical under Option A and are not stamped
+> under this plan. `REQ-XSTAMP-001` stays withheld because its global
+> condition is false (28 unstamped elsewhere), and task 6's original exit
+> criteria are obsolete.
 
 **Tasks:**
 
@@ -195,22 +283,34 @@ that owns the code.
    - test: a comment on the test that proves it.
      Prefer the **test** site where one exists, because the test is the
      evidence and the source comment is the claim.
-2. `session-buddy` carries 5 of the 10. They belong together:
+     **Done for `REQ-MCPTD-004` and `REQ-MCPTD-006`; not done for the other
+     eight (historical, Option A).**
+2. `session-buddy` carries 7 of the 10. They belong together:
    - `REQ-TASKLINK-002..005` → the `tasks_link_workflow` implementation
      and its tests;
    - `REQ-FLEETHOOK-001`, `REQ-FLEETHOOK-005`, `REQ-FLEETHOOK-006` → the
      session-start hook and the memory-health tools.
+     **Not stamped — Option A.** `REQ-FLEETHOOK-001` already has
+     session-buddy markers that this audit cannot see while its declaration
+     lives only in `.archive/`.
 3. `mcp-common` carries 1 (`REQ-MCPTD-004`) — the collapse of the
    `get_liveness` / `get_readiness` / `health_check_all` overlap between
-   `baseline_tools.py` and `health/__init__.py`.
+   `baseline_tools.py` and `health/__init__.py`. **Done 2026-12-23
+   (`9275ddc`).**
 4. `akosha` carries 1 (`REQ-MCPTD-006`); `bodai` carries 1
-   (`REQ-FLEETHOOK-004`).
-5. Stamp `REQ-XSTAMP-001` on the marker comments themselves.
+   (`REQ-FLEETHOOK-004`). **Done for akosha 2026-12-23 (`9307c8d`); bodai
+   not stamped (Option A).**
+5. Stamp `REQ-XSTAMP-001` on the marker comments themselves. **Withheld —
+   global condition false (§4.6).**
 6. Re-run `python scripts/audit_requirements.py` and confirm the
-   `unstamped` bucket no longer lists any of the 10.
+   `unstamped` bucket no longer lists any of the 10. **Done 2026-12-24;
+   the unstamped bucket is 28 from other active plans.**
 
-**Exit criteria:** the audit's `unstamped` bucket holds only
-`REQ-GREENBASE-002`; the other 10 are reported as `external` (verified).
+**Exit criteria (original, obsolete):** the audit's `unstamped` bucket holds
+only `REQ-GREENBASE-002`; the other 10 are reported as `external`
+(verified). **Current state 2026-12-24:** `REQ-MCPTD-004` and
+`REQ-MCPTD-006` appear under External Requirements; `unstamped_count` is 28
+from other active plans; the eight historical ids are not audited.
 
 #### Integration Contract — the marker comments
 
@@ -220,11 +320,13 @@ that owns the code.
 - **Returns to / updates**: the audit's `external_referenced` map, and
   the `unstamped` / `external` split in
   `scripts/audit_requirements.py`'s report.
-- **Demonstrable by**: `python scripts/audit_requirements.py` reports
-  `Unstamped: 1` (only `REQ-GREENBASE-002`), and the 10 ids appear under
-  `## External Requirements`.
-- **Rollback signal**: the `unstamped` count climbs back above 1 — the
-  report names the id and the repo, so the failing entry is the signal.
+- **Demonstrable by**: `python scripts/audit_requirements.py --json`
+  reports `REQ-MCPTD-004` and `REQ-MCPTD-006` under `external`, and does
+  not list any `REQ-XSTAMP-*` id as an orphan or phantom. The global
+  `unstamped_count` baseline on 2026-12-24 is 28 from other active plans.
+- **Rollback signal**: the unstamped count climbs above the 28 baseline,
+  or one of the two stamped ids leaves `external` — the report names the
+  id and the repo, so the failing entry is the signal.
 - **Observability added**: none new. The audit report is the signal.
 - **Fulfils**: n/a — the phase stamps markers for requirements owned by other plans and for a requirement the frontmatter deliberately withholds until its own markers land (see the frontmatter comment); it delivers no declared requirement of this plan.
 
@@ -232,13 +334,16 @@ that owns the code.
 
 **Goal:** `REQ-GREENBASE-002` names something the audit can check.
 
-> **Landed 2026-11-22 — Option C.** The declaration in
-> `docs/plans/2026-11-22-fleet-green-baseline-repair.md` dropped its
-> `implementation_repo:` line and recorded why. The requirement is now a
-> documented process rule owned by that plan, with the runbook as its
-> evidence, and the audit no longer waits for a marker that will never
-> come. The tasks below are kept as the record of the decision that was
-> available; the chosen one is Option C.
+> **Landed 2026-11-22; anchor confirmed 2026-12-24.** The declaration in
+> `docs/plans/2026-11-22-fleet-green-baseline-repair.md` names
+> `implementation_repo: mahavishnu` and
+> `anchor: scripts/fleet_baseline_verify.py`. The runner carries
+> `# Implements: REQ-GREENBASE-002` and refuses a concurrent run with an
+> exclusive whole-run lock; no sibling repo carries a marker, by design.
+> `tests/unit/test_requirements_traceability.py` pins both the declaration
+> and the lock (REQ-XSTAMP-002). The tasks below are kept as the record of
+> the decision that was available; the chosen one is Option C plus the
+> anchor.
 
 **Tasks:**
 
@@ -260,11 +365,13 @@ that owns the code.
    runs each repo's suite separately, and the rule the requirement
    states ("never concurrently") might already be enforced by the
    runner's shape.
-3. Stamp `REQ-XSTAMP-002` on the chosen anchor's declaration.
+3. **Done** — stamp `REQ-XSTAMP-002` on the chosen anchor's declaration.
+   The marker is in `tests/unit/test_requirements_traceability.py`.
 
 **Exit criteria:** `REQ-GREENBASE-002` is no longer in the `unstamped`
 bucket, and the reason it left is a real verification, not a marker that
-asserts nothing.
+asserts nothing. **Met 2026-12-24** — the audit does not list it in
+`unstamped`.
 
 #### Integration Contract — the process requirement's anchor
 
@@ -272,9 +379,10 @@ asserts nothing.
   check, a script, or the declaration's own `verification:` field.
 - **Returns to / updates**: the declaration of `REQ-GREENBASE-002`, and
   whichever artifact the anchor names.
-- **Demonstrable by**: `python scripts/audit_requirements.py` reports
-  `Unstamped: 0`; and the anchor's own check fails when the rule is
-  violated (for Option B: two repos started concurrently).
+- **Demonstrable by**: `python scripts/audit_requirements.py --json` does
+  not list `REQ-GREENBASE-002` in `unstamped`; and the anchor's own check
+  fails when the rule is violated (`tests/unit/test_requirements_traceability.py`
+  drives `acquire_lock()` twice).
 - **Rollback signal**: the anchor's check stops firing while a
   concurrent fleet run is actually happening — visible as the
   concurrency counter staying at zero across a run that did overlap.
@@ -286,6 +394,14 @@ asserts nothing.
 ### Phase 3: Make the gap a gate
 
 **Goal:** the eleven do not come back.
+
+> **Deferred 2026-12-24 — no gate added.** With `unstamped_count` 28 from
+> unrelated active plans (§4.6), a gate that fails on a non-empty bucket
+> would fail on arrival. Deferred pending an operator decision on a
+> baseline, allowlist, or narrowing of the condition. `REQ-XSTAMP-003` is
+> the audit's two-bucket distinction (shipped 2026-11-22); its marker is
+> now on a real unstamped-bucket test rather than an unrelated
+> archive-index test docstring.
 
 **Tasks:**
 
@@ -301,7 +417,8 @@ asserts nothing.
    the failure message names the count.
 
 **Exit criteria:** adding a new `implementation_repo` declaration without
-a marker in the named repo fails the gate.
+a marker in the named repo fails the gate. **Not met — deferred** (no gate
+added; see callout).
 
 #### Integration Contract — the unstamped gate
 
@@ -323,28 +440,31 @@ a marker in the named repo fails the gate.
 **Goal:** the next declaration follows the convention without having to
 rediscover it.
 
-> **The deliverable landed on 2026-11-22**, alongside this plan:
-> `docs/decisions/wire-up-contract.md` §5 now states the marker shape, the
+> **Complete 2026-12-24.** The deliverable landed on 2026-11-22:
+> `docs/decisions/wire-up-contract.md` §5 states the marker shape, the
 > "marker on the test where one exists" rule, the "no code site, no
-> `implementation_repo`" rule, and the two-bucket distinction. What remains
-> for this phase is the second task below — pointing
-> `scripts/audit_requirements.py`'s module docstring at that section.
+> `implementation_repo`" rule, and the two-bucket distinction.
+> `scripts/audit_requirements.py`'s module docstring now cites §5, and
+> `REQ-XSTAMP-004` is pinned in
+> `tests/unit/test_requirements_traceability.py`. All tasks below are done.
 
 **Tasks:**
 
-1. Add a section to `docs/decisions/wire-up-contract.md` — the contract
-   the plan index and the audit already reference — describing:
+1. **Done** — add a section to `docs/decisions/wire-up-contract.md` — the
+   contract the plan index and the audit already reference — describing:
    - the `implementation_repo` field and what it asserts;
    - the marker shape (`# req: REQ-<NAMESPACE>-<NNN> — statement`);
    - the rule that a marker goes on the **test** where one exists;
    - the rule that a requirement with no code site must not be declared
      with `implementation_repo` at all.
-2. Reference the section from `scripts/audit_requirements.py`'s module
-   docstring, so the script and the contract point at each other.
-3. Stamp `REQ-XSTAMP-004` on the contract section.
+2. **Done** — reference the section from `scripts/audit_requirements.py`'s
+   module docstring, so the script and the contract point at each other.
+3. **Done** — stamp `REQ-XSTAMP-004` on the contract section (pinned in
+   `tests/unit/test_requirements_traceability.py`).
 
 **Exit criteria:** a reader of `wire-up-contract.md` can answer "what do
 I write so this requirement is verifiable?" without opening the script.
+**Met 2026-12-24.**
 
 #### Integration Contract — the contract section
 
@@ -361,55 +481,108 @@ I write so this requirement is verifiable?" without opening the script.
 
 ## 6. Required Code Changes
 
-- [ ] `session-buddy` — 5 markers (`REQ-TASKLINK-002..005`,
-  `REQ-FLEETHOOK-001`, `-005`, `-006`)
-- [ ] `mcp-common` — 1 marker (`REQ-MCPTD-004`)
-- [ ] `akosha` — 1 marker (`REQ-MCPTD-006`)
-- [ ] `bodai` — 1 marker (`REQ-FLEETHOOK-004`)
-- [ ] `mahavishnu` — the `REQ-GREENBASE-002` declaration (Phase 2)
-- [ ] `tests/integration/test_ci_gates.py` — the unstamped gate
-- [ ] `docs/decisions/wire-up-contract.md` — the convention section
+- [x] `docs/decisions/wire-up-contract.md` — the convention section
+  (Phase 4)
+- [x] `scripts/audit_requirements.py` — module docstring cites contract §5
+  (Phase 4)
+- [x] `mcp-common` — 1 marker (`REQ-MCPTD-004`, commit `9275ddc`,
+  2026-12-23)
+- [x] `akosha` — 1 marker (`REQ-MCPTD-006`, commit `9307c8d`, 2026-12-23)
+- [x] `mahavishnu` — the `REQ-GREENBASE-002` anchor
+  (`scripts/fleet_baseline_verify.py`, Phase 2)
+- [x] `tests/unit/test_audit_requirements.py` — unstamped-bucket test;
+  `# req: REQ-XSTAMP-003` is on the new test and the scanned marker is in
+  `tests/unit/test_requirements_traceability.py`
+- [ ] `session-buddy` — 7 markers (`REQ-TASKLINK-002..005`,
+  `REQ-FLEETHOOK-001`, `-005`, `-006`) — not stamped under Option A
+  (historical; `REQ-FLEETHOOK-001` already has session-buddy markers the
+  audit cannot see until redeclared)
+- [ ] `bodai` — 1 marker (`REQ-FLEETHOOK-004`) — not stamped under Option A
+  (historical)
+- [ ] `tests/integration/test_ci_gates.py` — the unstamped gate — deferred
+  (Phase 3; baseline `unstamped_count` 28)
+- [ ] `REQ-XSTAMP-001` declaration and marker — withheld (global condition
+  false; 28 unstamped elsewhere)
 
 ## 7. Validation Matrix
 
 | Tool / command | Expected outcome | Evidence location |
 |---|---|---|
-| `python scripts/audit_requirements.py` | `Unstamped: 0` | stdout |
-| `python scripts/audit_requirements.py --json` | `unstamped_count` is 0 | stdout JSON |
-| `pytest tests/integration/test_ci_gates.py -q` | pass | pytest output |
-| `grep -rn 'REQ-TASKLINK-002' ../session-buddy/` | a marker | stdout |
-| `grep -rn 'REQ-GREENBASE-002' ../oneiric/ ../akosha/ ../crackerjack/ ../mcp-common/ ../session-buddy/` | no marker, by design — see Phase 2 | stdout |
+| `python scripts/audit_requirements.py --include-tests --json` (sibling clones present) | `REQ-XSTAMP-003` declared and referenced; 0 phantoms; 4 pre-existing `REQ-MCP-*` orphans; `unstamped_count` 28 from other active plans (unchanged baseline); exit 1 from the pre-existing orphans | stdout JSON |
+| `python scripts/audit_requirements.py --json` | same declarations; local test markers are not scanned without `--include-tests`; 4 pre-existing orphans remain | stdout JSON |
+| `pytest tests/unit/test_audit_requirements.py tests/unit/test_requirements_traceability.py tests/integration/test_ci_gates.py` | pass (no Phase 3 gate added) | pytest output |
+| `grep -rn 'REQ-MCPTD-004' ../mcp-common/` | markers (commit `9275ddc`) | stdout |
+| `grep -rn 'REQ-MCPTD-006' ../akosha/` | markers (commit `9307c8d`) | stdout |
+| `grep -rn 'REQ-TASKLINK-002' ../session-buddy/` | no marker — Option A historical, not stamped | stdout |
+| `grep -rn 'REQ-GREENBASE-002' ../oneiric/ ../akosha/ ../crackerjack/ ../mcp-common/ ../session-buddy/` | no marker, by design — anchor is `scripts/fleet_baseline_verify.py` (Phase 2) | stdout |
 
 ## 8. Risks
 
 | Risk | Likelihood | Mitigation |
 |---|---|---|
 | A marker is added to satisfy the audit without implementing anything | medium | The marker goes on the test where one exists (Phase 1 task 1), so the test is the evidence. Phase 2 exists because the one requirement with no code site must *not* get a marker |
-| Stamping 7 ids into one sibling repo (`session-buddy`) couples that repo to mahavishnu's plan vocabulary | medium | The convention is fleet-wide already (`REQ-GREENBASE-*` is stamped in two sibling repos). If it proves unwelcome, the alternative is a namespace per declaring repo — a larger change, deferred to a decision of its own |
+| Stamping historical `.archive/` ids under an active plan manufactures traceability | medium | Option A treats them as historical and adds no markers; Option B (redeclare plus sibling markers) requires an operator decision and sibling commits (§4.6) |
+| An unstamped gate fails on arrival because unrelated active plans hold 28 unstamped declarations | high | Phase 3 is deferred pending an operator decision on a baseline, allowlist or narrowing (§4.6); no gate was added |
+| Stamping 7 ids into one sibling repo (`session-buddy`) couples that repo to mahavishnu's plan vocabulary | medium | Not pursued under Option A; the convention is fleet-wide already (`REQ-GREENBASE-*` is stamped in two sibling repos). If Option B is chosen, the alternative is a namespace per declaring repo — a larger change, deferred to a decision of its own |
 | The gate fires on a developer whose clone is missing | low | The gate reads the `unstamped` bucket, which by definition means the clone was present when the audit ran. A missing clone lands in `unverified`, which the gate ignores |
-| Phase 2 turns into a tooling project | medium | Option C (reclassify and drop `implementation_repo`) is a one-line declaration change and is a legitimate outcome. The plan does not require Option B |
+| Phase 2 turns into a tooling project | medium | Option C/anchor (reclassify with an anchor) is a one-line declaration change and is a legitimate outcome. The plan does not require Option B |
 | A marker in a sibling repo goes stale when the code moves | medium | The same staleness the fleet already has elsewhere; the audit's report is what surfaces it — the requirement leaves `external` and returns to `unstamped` |
 
 ## 9. Decision Rule
 
-**Phase 1 ships first and alone.** It is ten comments across four repos,
-it is independently correct, and it clears all ten.
+**Phase 1 is closed by reconciliation (2026-12-24).** Two ids stamped
+(`REQ-MCPTD-004`, `REQ-MCPTD-006`); eight historical under Option A;
+`REQ-XSTAMP-001` stays withheld (§4.6).
 
-**Phase 2 ships second and alone.** It is a decision about one
-requirement, and it does not depend on Phase 1.
+**Phase 2 is done.** `REQ-GREENBASE-002` names an anchor the audit checks.
 
-**Phase 3 ships with Phase 2**, never before: the gate would fail on
-arrival while `REQ-GREENBASE-002` is still unstamped. If Phase 2 is
-cut, the gate ships with that one id named as a known exception — the
-same shape the MCP surface guard uses for oneiric's pending renames.
+**Phase 3 is deferred.** The gate would fail on arrival while the global
+`unstamped_count` is 28 from unrelated active plans; it waits on an
+operator decision about the baseline, allowlist or narrowing (§4.6).
 
-**Phase 4 ships any time.** It is documentation and cannot fail.
+**Phase 4 is done.** The convention and its citation are in the tree.
+
+**Option B is an operator decision.** Redeclaring the eight historical ids
+in an active plan and adding sibling markers in session-buddy/bodai needs
+operator approval and commits in those repos; it is not part of this
+local-only slice.
 
 ## References
 
 - `scripts/audit_requirements.py` — the audit and the split buckets
 - `docs/decisions/wire-up-contract.md` — the contract Phase 4 amends
 - `docs/plans/2026-11-22-fleet-green-baseline-repair.md` — the plan
-  whose requirements established the convention
+  whose requirements established the convention and whose
+  `REQ-GREENBASE-002` names the anchor
 - `docs/plans/2026-11-07-mcp-tool-disambiguation.md` — the plan that
-  declares `REQ-MCPTD-001` (the one confirmed external requirement)
+  declares `REQ-MCPTD-001`, `REQ-MCPTD-004` and `REQ-MCPTD-006` (the last
+  two stamped 2026-12-23, Phase 7)
+
+## Progress Notes
+
+### 2026-12-24 — Reconciled to current evidence (local-only slice)
+
+- Phase 2 and Phase 4 recorded as done with evidence: the
+  `REQ-GREENBASE-002` anchor (`scripts/fleet_baseline_verify.py`) and the
+  `wire-up-contract.md` §5 convention plus audit docstring citation.
+- `REQ-MCPTD-004` (mcp-common `9275ddc`) and `REQ-MCPTD-006` (akosha
+  `9307c8d`) confirmed stamped 2026-12-23 per the MCP tool disambiguation
+  plan; both appear under External Requirements.
+- The other eight (`REQ-TASKLINK-002..005`, `REQ-FLEETHOOK-001/004/005/006`)
+  were declared only in `.archive/` shipped plans, which the audit skips.
+  Chose Option A: treat them as historical/shipped, add no markers. Option B
+  needs an operator decision and sibling commits. `REQ-FLEETHOOK-001`
+  already has session-buddy markers.
+- Corrected the audit baseline to `unstamped_count` 28 from other active
+  plans (not 1/10); original Phase 1 exit criteria are obsolete and cannot
+  be met here. `REQ-XSTAMP-001` stays withheld in frontmatter; not declared
+  or stamped.
+- Phase 3 gate not added: it would fail on arrival with 28 unstamped
+  declarations; deferred pending an operator decision on baseline,
+  allowlist or narrowing.
+- Local traceability fix: removed the misplaced `REQ-XSTAMP-003` marker
+  from `tests/integration/test_ci_gates.py::test_archive_index_is_current`;
+  added an unstamped-bucket test in
+  `tests/unit/test_audit_requirements.py` and a scanned marker test in
+  `tests/unit/test_requirements_traceability.py`.
+- Plan remains `active` for the operator decisions on Option B and Phase 3.

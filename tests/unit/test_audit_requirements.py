@@ -125,7 +125,9 @@ def test_bare_reference_without_declaration_is_informal(tree: Path) -> None:
     """A bare reference to an ID nothing declares is informal, not a phantom."""
     _write(
         tree / "docs" / "plans" / "p.md",
-        _plan("namespaced", requirements="requirements:\n- id: REQ-XYZ-001\n  title: X\n"),
+        _plan(
+            "namespaced", requirements="requirements:\n- id: REQ-XYZ-001\n  title: X\n"
+        ),
     )
     _write(tree / "pkg" / "code.py", "# req: REQ-777\n")
 
@@ -308,6 +310,42 @@ def test_external_requirement_is_verified_when_the_sibling_has_a_marker(
     assert payload["summary"]["unverified_count"] == 0
     assert payload["summary"]["orphan_count"] == 0
     assert payload["external"][0]["requirement_id"] == "REQ-EXT-002"
+
+
+# req: REQ-XSTAMP-003 — the requirements audit distinguishes a missing clone
+# from a missing marker. This file is self-excluded from the audit's scan, so
+# the scanned marker for the same requirement lives in
+# tests/unit/test_requirements_traceability.py.
+@pytest.mark.unit
+def test_external_requirement_is_unstamped_when_the_sibling_has_no_marker(
+    tree: Path,
+) -> None:
+    """A sibling clone that is present but carries no marker is *unstamped*.
+
+    A missing marker is not a missing clone (``unverified``) and not a
+    missing implementation (``orphan``). The report must keep the buckets
+    separate or it points at the wrong fix.
+    """
+    sibling = tree.parent / "sibling"
+    _write(sibling / "mod.py", "x = 1\n")
+    _write(
+        tree / "docs" / "plans" / "p.md",
+        _plan(
+            "external",
+            requirements=(
+                "requirements:\n"
+                "- id: REQ-EXT-003\n"
+                "  title: Missing its marker in the sibling\n"
+                "  implementation_repo: sibling\n"
+            ),
+        ),
+    )
+
+    payload = _run(tree)
+    assert payload["summary"]["unstamped_count"] == 1
+    assert payload["summary"]["unverified_count"] == 0
+    assert payload["summary"]["orphan_count"] == 0
+    assert payload["unstamped"][0]["requirement_id"] == "REQ-EXT-003"
 
 
 @pytest.mark.unit
