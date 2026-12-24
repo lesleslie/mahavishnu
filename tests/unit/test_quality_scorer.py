@@ -412,6 +412,11 @@ class TestDepthSubscores:
         assert _score_reasoning("which means that") == pytest.approx(1.0 / 3.0)
         assert _score_reasoning("which means that " * 10) == pytest.approx(1.0 / 3.0)
 
+    def test_many_repeated_cues_stay_capped_at_one_family(self) -> None:
+        assert _score_reasoning("which is why " * 10_000) == pytest.approx(1.0 / 3.0)
+        assert _score_tradeoffs("downside " * 10_000) == pytest.approx(1.0 / 3.0)
+        assert _score_implications("leads to " * 10_000) == pytest.approx(1.0 / 3.0)
+
     def test_generic_boilerplate_words_do_not_score_implications(self) -> None:
         text = (
             "impact performance costs risks benefits however does not cannot at least"

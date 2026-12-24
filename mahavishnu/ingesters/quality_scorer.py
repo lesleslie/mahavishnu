@@ -266,9 +266,11 @@ _IMPLICATION_PATTERNS = _CONSEQUENCE_PATTERNS + _LIMITATION_PATTERNS
 def _matched_cue_families(text: str, patterns: tuple[str, ...]) -> set[int]:
     """Return indices of cue families matched without overlapping spans.
 
-    Longer patterns are matched first, so a phrase containing another
-    pattern claims the span and the shorter pattern cannot count it
-    again. A repeated phrase maps to the same family index once.
+    One alternation pass scans the text left to right with longer
+    patterns first, so a phrase containing another pattern claims the
+    span and the shorter pattern cannot count it again. A repeated
+    phrase maps to the same family index once, and matching is linear
+    in the number of cue occurrences.
 
     Args:
         text: Content to inspect.
@@ -277,21 +279,20 @@ def _matched_cue_families(text: str, patterns: tuple[str, ...]) -> set[int]:
     Returns:
         The distinct cue-family indices found in the text.
     """
-    claimed: list[tuple[int, int]] = []
-    families: set[int] = set()
+    if not patterns:
+        return set()
     ordered = sorted(
         range(len(patterns)), key=lambda index: len(patterns[index]), reverse=True
     )
-    for index in ordered:
-        for match in re.finditer(patterns[index], text, re.IGNORECASE):
-            start, end = match.span()
-            if any(
-                start < other_end and end > other_start
-                for other_start, other_end in claimed
-            ):
-                continue
-            claimed.append((start, end))
-            families.add(index)
+    group_families = {f"p{position}": index for position, index in enumerate(ordered)}
+    alternation = "|".join(
+        f"(?P<p{position}>{patterns[index]})" for position, index in enumerate(ordered)
+    )
+    families: set[int] = set()
+    for match in re.finditer(alternation, text, re.IGNORECASE):
+        group_name = match.lastgroup
+        if group_name is not None:
+            families.add(group_families[group_name])
     return families
 
 
