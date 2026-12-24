@@ -19,6 +19,7 @@ import asyncio
 import json
 import logging
 from pathlib import Path
+import subprocess
 from typing import Any, Self
 
 import pytest
@@ -30,6 +31,7 @@ from mahavishnu.core.merge_review_dispatcher import (
     POOL_TASK_SHAPE_ERROR,
     REVIEW_DISPATCH_TIMEOUT,
     REVIEW_REPLY_BUDGET_CHARS,
+    SWEEP_LIST_FENCE_START,
     DispatchReply,
     _call_tool_over_http,
     _extract_agent_text,
@@ -37,6 +39,7 @@ from mahavishnu.core.merge_review_dispatcher import (
     _parse_pool_result,
     _pool_failure_message,
     build_review_prompt,
+    build_sweep_list,
     dispatch_review,
     dispatch_review_async,
     ensure_review_pool,
@@ -46,11 +49,13 @@ from mahavishnu.core.merge_review_dispatcher import (
 from mahavishnu.core.merge_to_main import (
     MAX_NOTE_LENGTH,
     REVIEW_MIN_DISPATCH_SECONDS,
+    REVIEW_STATE_SWEEP_LIST_KEY,
     DispatchFailure,
     _default_dispatcher,
     _format_review_costs,
     _is_retryable,
     parse_verdict,
+    record_review_round,
     run_review,
     sanitize_note,
 )
@@ -1026,6 +1031,301 @@ class TestTheRepositoryTokenRoundTrips:
         prompt = build_review_prompt("feat/x", "main", Path("/tmp"))
 
         assert "Repository:" not in prompt
+
+
+def _git_env(tmp_path: Path) -> dict[str, str]:
+    return {
+        "GIT_AUTHOR_NAME": "t",
+        "GIT_AUTHOR_EMAIL": "t@example.com",
+        "GIT_COMMITTER_NAME": "t",
+        "GIT_COMMITTER_EMAIL": "t@example.com",
+        "PATH": "/usr/bin:/bin:/usr/local/bin",
+        "HOME": str(tmp_path),
+    }
+
+
+def _run_git(repo: Path, env: dict[str, str], *args: str) -> str:
+    result = subprocess.run(
+        ["git", *args],
+        cwd=repo,
+        check=True,
+        capture_output=True,
+        text=True,
+        env=env,
+    )
+    return result.stdout.strip()
+
+
+def _make_sweep_repo(tmp_path: Path) -> tuple[Path, dict[str, str]]:
+    """A git repo with a ``feature`` branch changing two files off ``main``."""
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    env = _git_env(tmp_path)
+    _run_git(repo, env, "init", "-q", "-b", "main")
+    (repo / "a.txt").write_text("one\n")
+    _run_git(repo, env, "add", "-A")
+    _run_git(repo, env, "commit", "-q", "-m", "base")
+    _run_git(repo, env, "checkout", "-q", "-b", "feature")
+    (repo / "a.txt").write_text("one\ntwo\n")
+    (repo / "b.txt").write_text("new\n")
+    _run_git(repo, env, "add", "-A")
+    _run_git(repo, env, "commit", "-q", "-m", "work")
+    return repo, env
+
+
+@pytest.mark.req(["REQ-REVECON-003"])
+class TestTheReviewSweepList:
+    """A branch carries a sweep list a reviewer can trust (B5)."""
+
+    def test_the_prompt_builder_writes_a_sweep_list_anchored_to_the_commit(
+        self, tmp_path: Path
+    ) -> None:
+        repo, env = _make_sweep_repo(tmp_path)
+        head = _run_git(repo, env, "rev-parse", "feature")
+
+        prompt = build_review_prompt("feature", "main", repo)
+
+        state = merge_to_main.read_review_state(repo)
+        assert state is not None
+        sweep = state[REVIEW_STATE_SWEEP_LIST_KEY]
+        assert sweep["anchor_commit"] == head
+        assert sweep["base"] == "main"
+        assert sweep["branch"] == "feature"
+        assert "a.txt" in sweep["covered_files"]
+        assert "b.txt" in sweep["covered_files"]
+        assert sweep["created_at"].endswith("Z")
+        assert head in prompt
+        assert "b.txt" in prompt
+        assert SWEEP_LIST_FENCE_START in prompt
+        assert "re-derive the whole diff" in prompt
+
+    def test_build_sweep_list_bounds_covered_files_like_the_diff_summary(
+        self, tmp_path: Path
+    ) -> None:
+        from mahavishnu.core.merge_review_dispatcher import MAX_DIFF_FILES
+
+        repo, env = _make_sweep_repo(tmp_path)
+        for index in range(MAX_DIFF_FILES + 2):
+            (repo / f"extra-{index}.txt").write_text(f"{index}\n")
+        _run_git(repo, env, "add", "-A")
+        _run_git(repo, env, "commit", "-q", "-m", "many files")
+
+        sweep = build_sweep_list("feature", "main", repo)
+
+        assert sweep["truncated"] is True
+        assert sweep["total_files"] > MAX_DIFF_FILES
+        assert len(sweep["covered_files"]) == MAX_DIFF_FILES + 1
+        assert sweep["covered_files"][-1].endswith("more files)")
+
+    def test_a_prompt_renders_the_recorded_truncated_list_without_double_truncating(
+        self, tmp_path: Path
+    ) -> None:
+        from mahavishnu.core.merge_review_dispatcher import MAX_DIFF_FILES
+
+        repo, env = _make_sweep_repo(tmp_path)
+        for index in range(MAX_DIFF_FILES + 2):
+            (repo / f"extra-{index}.txt").write_text(f"{index}\n")
+        _run_git(repo, env, "add", "-A")
+        _run_git(repo, env, "commit", "-q", "-m", "many files")
+        sweep = build_sweep_list("feature", "main", repo)
+        assert sweep["truncated"] is True
+
+        prompt = build_review_prompt("feature", "main", repo, sweep_list=sweep)
+
+        expected = f"... ({sweep['total_files'] - MAX_DIFF_FILES} more files)"
+        assert expected in prompt
+        assert prompt.count("more files)") == 1
+        assert "record of what was already examined" not in prompt
+
+    def test_a_sweep_list_built_for_another_base_is_not_trusted(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from mahavishnu.core import merge_review_dispatcher
+
+        repo, _env = _make_sweep_repo(tmp_path)
+        calls: list[tuple[str, str]] = []
+
+        def fake_diff_context(branch: str, base: str, worktree_root: Path) -> str:
+            calls.append((branch, base))
+            return "DIFF"
+
+        monkeypatch.setattr(
+            merge_review_dispatcher, "collect_diff_context", fake_diff_context
+        )
+        sweep = build_sweep_list("feature", "main", repo)
+        wrong = dict(sweep, base="other-base")
+
+        prompt = build_review_prompt("feature", "main", repo, sweep_list=wrong)
+
+        assert calls == [("feature", "main")]
+        assert "DIFF" in prompt
+
+    def test_a_recorded_sweep_list_for_another_branch_is_not_trusted(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from mahavishnu.core import merge_review_dispatcher
+
+        repo, _env = _make_sweep_repo(tmp_path)
+        sweep = build_sweep_list("feature", "main", repo)
+        merge_to_main.record_review_sweep_list(repo, dict(sweep, branch="other"))
+        calls: list[tuple[str, str]] = []
+
+        def fake_diff_context(branch: str, base: str, worktree_root: Path) -> str:
+            calls.append((branch, base))
+            return "DIFF"
+
+        monkeypatch.setattr(
+            merge_review_dispatcher, "collect_diff_context", fake_diff_context
+        )
+
+        prompt = build_review_prompt("feature", "main", repo)
+
+        assert calls == [("feature", "main")]
+        assert "DIFF" in prompt
+        state = merge_to_main.read_review_state(repo)
+        assert state is not None
+        assert state[REVIEW_STATE_SWEEP_LIST_KEY]["branch"] == "feature"
+
+    def test_a_prompt_handed_a_sweep_list_does_not_re_derive_the_diff(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from mahavishnu.core import merge_review_dispatcher
+
+        repo, env = _make_sweep_repo(tmp_path)
+        head = _run_git(repo, env, "rev-parse", "feature")
+        calls: list[tuple[str, str, Path]] = []
+
+        def fake_diff_context(branch: str, base: str, worktree_root: Path) -> str:
+            calls.append((branch, base, worktree_root))
+            return "SHOULD NOT BE CALLED"
+
+        monkeypatch.setattr(
+            merge_review_dispatcher, "collect_diff_context", fake_diff_context
+        )
+        handed = {
+            "anchor_commit": head,
+            "base": "main",
+            "branch": "feature",
+            "covered_files": ["b.txt"],
+            "created_at": "2026-12-23T00:00:00Z",
+        }
+
+        prompt = build_review_prompt("feature", "main", repo, sweep_list=handed)
+
+        assert calls == []
+        assert head in prompt
+        assert "b.txt" in prompt
+        assert SWEEP_LIST_FENCE_START in prompt
+        assert "re-derive the whole diff" in prompt
+        assert "Diffstat:" not in prompt
+        assert merge_to_main.read_review_state(repo) is None
+
+    def test_a_prompt_with_no_sweep_list_derives_the_diff_as_before(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from mahavishnu.core import merge_review_dispatcher
+
+        repo, env = _make_sweep_repo(tmp_path)
+        head = _run_git(repo, env, "rev-parse", "feature")
+        calls: list[tuple[str, str]] = []
+        original = merge_review_dispatcher.collect_diff_context
+
+        def spy(branch: str, base: str, worktree_root: Path) -> str:
+            calls.append((branch, base))
+            return original(branch, base, worktree_root)
+
+        monkeypatch.setattr(merge_review_dispatcher, "collect_diff_context", spy)
+
+        prompt = build_review_prompt("feature", "main", repo)
+
+        assert calls == [("feature", "main")]
+        assert "Diffstat:" in prompt
+        assert "b.txt" in prompt
+        state = merge_to_main.read_review_state(repo)
+        assert state is not None
+        assert state[REVIEW_STATE_SWEEP_LIST_KEY]["anchor_commit"] == head
+
+    def test_a_second_round_reads_the_sweep_list_the_first_round_wrote(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from mahavishnu.core import merge_review_dispatcher
+
+        repo, env = _make_sweep_repo(tmp_path)
+        head = _run_git(repo, env, "rev-parse", "feature")
+        build_review_prompt("feature", "main", repo)
+        record_review_round(
+            repo,
+            generalist="qa-strategist",
+            ephemeral_branch="feature",
+            base="main",
+            current_stage="stage_2_review",
+            reviewers_invoked=[],
+            verdict="iterate",
+        )
+        state = merge_to_main.read_review_state(repo)
+        assert state is not None
+        assert state[REVIEW_STATE_SWEEP_LIST_KEY]["anchor_commit"] == head
+
+        calls: list[tuple[str, str]] = []
+
+        def fake_diff_context(branch: str, base: str, worktree_root: Path) -> str:
+            calls.append((branch, base))
+            return "SHOULD NOT BE CALLED"
+
+        monkeypatch.setattr(
+            merge_review_dispatcher, "collect_diff_context", fake_diff_context
+        )
+
+        prompt = build_review_prompt("feature", "main", repo)
+
+        assert calls == []
+        assert head in prompt
+        assert "re-derive the whole diff" in prompt
+        assert "Diffstat:" not in prompt
+
+    def test_a_stale_sweep_list_anchor_forces_a_fresh_list(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from mahavishnu.core import merge_review_dispatcher
+
+        repo, env = _make_sweep_repo(tmp_path)
+        old_head = _run_git(repo, env, "rev-parse", "feature")
+        build_review_prompt("feature", "main", repo)
+
+        (repo / "c.txt").write_text("more\n")
+        _run_git(repo, env, "add", "-A")
+        _run_git(repo, env, "commit", "-q", "-m", "more work")
+        new_head = _run_git(repo, env, "rev-parse", "feature")
+        assert new_head != old_head
+        calls: list[tuple[str, str]] = []
+        original = merge_review_dispatcher.collect_diff_context
+
+        def spy(branch: str, base: str, worktree_root: Path) -> str:
+            calls.append((branch, base))
+            return original(branch, base, worktree_root)
+
+        monkeypatch.setattr(merge_review_dispatcher, "collect_diff_context", spy)
+
+        prompt = build_review_prompt("feature", "main", repo)
+
+        assert calls == [("feature", "main")]
+        assert "Diffstat:" in prompt
+        state = merge_to_main.read_review_state(repo)
+        assert state is not None
+        sweep = state[REVIEW_STATE_SWEEP_LIST_KEY]
+        assert sweep["anchor_commit"] == new_head
+        assert sweep["anchor_commit"] != old_head
+        assert "c.txt" in sweep["covered_files"]
+
+    def test_a_non_git_worktree_writes_no_sweep_list_artifact(
+        self, tmp_path: Path
+    ) -> None:
+        prompt = build_review_prompt("feature", "main", tmp_path)
+
+        assert "could not be summarized automatically" in prompt
+        assert SWEEP_LIST_FENCE_START not in prompt
+        assert not (tmp_path / ".review-state.json").exists()
+        assert not (tmp_path / ".review-state.lock").exists()
 
 
 class _PoolClient:
