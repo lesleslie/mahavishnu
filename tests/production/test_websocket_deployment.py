@@ -646,9 +646,12 @@ class TestTLSConnections:
         cert_path, key_path = temp_certificate
 
         # Load certificate
-        with open(cert_path, "rb") as f:
-            cert_data = f.read()
-            cert = x509.load_pem_x509_certificate(cert_data, default_backend())
+        def _read_certificate() -> bytes:
+            with open(cert_path, "rb") as f:
+                return f.read()
+
+        cert_data = await asyncio.to_thread(_read_certificate)
+        cert = x509.load_pem_x509_certificate(cert_data, default_backend())
 
         # Check certificate is not expired
         now = datetime.now(UTC)

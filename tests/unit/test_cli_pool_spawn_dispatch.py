@@ -69,7 +69,7 @@ def captured_post(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
         def __enter__(self) -> _RecordingClient:
             return self
 
-        def __exit__(self, *args: Any) -> bool:
+        def __exit__(self, *args: object) -> bool:
             return False
 
         def post(
@@ -219,7 +219,7 @@ class TestPoolSpawnDispatch:
             def __enter__(self) -> _FailingClient:
                 return self
 
-            def __exit__(self, *args: Any) -> bool:
+            def __exit__(self, *args: object) -> bool:
                 return False
 
             def post(self, *args: Any, **kwargs: Any) -> httpx.Response:

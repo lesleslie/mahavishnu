@@ -350,8 +350,7 @@ class EcosystemBackupManager:
         """
         try:
             # Try to read and parse the SQL dump
-            with open(backup_path) as f:
-                sql_content = f.read()
+            sql_content = await asyncio.to_thread(backup_path.read_text)
 
             # Basic verification: check it's not empty and has SQL statements
             if not sql_content or len(sql_content) < 100:
@@ -430,16 +429,14 @@ class EcosystemBackupManager:
 
             # This would need to import Mahavishnu's workflow manager
             # For now, create placeholder
-            with open(workflows_file, "w") as f:
-                json.dump(
-                    {
-                        "workflows": [],
-                        "timestamp": datetime.now(UTC).isoformat(),
-                        "note": "Workflow state export to be implemented",
-                    },
-                    f,
-                    indent=2,
-                )
+            workflow_states = {
+                "workflows": [],
+                "timestamp": datetime.now(UTC).isoformat(),
+                "note": "Workflow state export to be implemented",
+            }
+            await asyncio.to_thread(
+                workflows_file.write_text, json.dumps(workflow_states, indent=2)
+            )
 
             return "workflows.json"
 
@@ -465,18 +462,20 @@ class EcosystemBackupManager:
 
         # Write metadata to backup directory
         metadata_path = backup_dir / "metadata.json"
-        with open(metadata_path, "w") as f:
-            metadata_dict = {
-                "backup_id": metadata.backup_id,
-                "timestamp": metadata.timestamp.isoformat(),
-                "backup_type": metadata.backup_type.value,
-                "checksum": metadata.checksum,
-                "files_included": metadata.files_included,
-                "databases_backed_up": metadata.databases_backed_up,
-                "retention_tier": metadata.retention_tier.value,
-                "status": metadata.status.value,
-            }
-            json.dump(metadata_dict, f, indent=2, default=str)
+        metadata_dict = {
+            "backup_id": metadata.backup_id,
+            "timestamp": metadata.timestamp.isoformat(),
+            "backup_type": metadata.backup_type.value,
+            "checksum": metadata.checksum,
+            "files_included": metadata.files_included,
+            "databases_backed_up": metadata.databases_backed_up,
+            "retention_tier": metadata.retention_tier.value,
+            "status": metadata.status.value,
+        }
+        await asyncio.to_thread(
+            metadata_path.write_text,
+            json.dumps(metadata_dict, indent=2, default=str),
+        )
 
         # Create tar.gz archive
         with tarfile.open(archive_path, "w:gz") as tar:
@@ -556,11 +555,12 @@ class EcosystemBackupManager:
                         tar.extract(members[0], path=temp_dir)
                         metadata_path = Path(temp_dir) / members[0].name
 
-                        with open(metadata_path) as f:
-                            metadata = json.load(f)
-                            logger.info(
-                                f"Verified backup metadata: {metadata.get('backup_id')}"
-                            )
+                        metadata = json.loads(
+                            await asyncio.to_thread(metadata_path.read_text)
+                        )
+                        logger.info(
+                            f"Verified backup metadata: {metadata.get('backup_id')}"
+                        )
 
             self.stats["last_verification_time"] = datetime.now(UTC).isoformat()
             return True
@@ -801,8 +801,9 @@ class EcosystemBackupManager:
                             tar.extract(members[0], path=temp_dir)
                             metadata_path = Path(temp_dir) / members[0].name
 
-                            with open(metadata_path) as f:
-                                metadata_dict = json.load(f)
+                            metadata_dict = json.loads(
+                                await asyncio.to_thread(metadata_path.read_text)
+                            )
 
                             # Convert to BackupMetadata
                             metadata = BackupMetadata(
