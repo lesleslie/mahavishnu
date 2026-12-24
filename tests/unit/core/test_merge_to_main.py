@@ -2633,6 +2633,7 @@ def test_run_pipeline_isolates_the_reviewers_on_the_branch_under_review(
         worktree: dict[str, Any] | None = None,
         timeout: float | None = None,
         cancel: object = None,
+        steer_dir: Path | None = None,
     ) -> str:
         seen["worktree"] = worktree
         seen["timeout"] = timeout

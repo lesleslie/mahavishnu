@@ -43,7 +43,9 @@ import os
 import re
 import subprocess
 from typing import TYPE_CHECKING, Any, NamedTuple
+import uuid
 
+import aiofiles
 import httpx2 as httpx
 from mcp.shared.exceptions import MCPError
 from mcp_common.exceptions import MCPServerError
@@ -176,6 +178,24 @@ MAX_DIFF_FILES: int = 120
 #: opening cut off, which reads as a malformed verdict and blocks the
 #: merge on a review that ran perfectly well.
 REVIEW_REPLY_BUDGET_CHARS: int = 1_500
+
+#: How long before the dispatch's ceiling the steering request is
+#: written, in seconds.
+#:
+#: The margin has to leave the reviewer time to read the request, stop
+#: reading, and write a verdict with what it has. A reply cut off by the
+#: ceiling has no verdict in it at all, so a steering request that
+#: arrives too late is worth nothing -- it converts one kind of lost
+#: review into another.
+REVIEW_STEER_MARGIN_SECONDS: float = 18 * 60.0
+
+#: The directory the steering requests are written into, under the
+#: worktree root the pipeline is merging in.
+#:
+#: It sits beside the review state and is gitignored for the same
+#: reason: a steering request is runtime state, and an untracked file
+#: in the worktree would make stage 4's rebase see a dirty tree.
+REVIEW_STEER_DIRNAME: str = ".review-steer"
 
 
 def resolve_mcp_url() -> str:
@@ -1438,6 +1458,85 @@ def _cancelled_failure(agent: str) -> merge_to_main.DispatchFailure:
     )
 
 
+def _steer_request_path(steer_dir: Path, agent: str) -> Path:
+    """The path this dispatch's steering request is written to.
+
+    The name carries the reviewer, so a concurrent round's request never
+    reaches a reviewer it was not written for, and it carries a
+    per-dispatch token, so a retry of the same reviewer never reads the
+    previous attempt's request. That matters: a stale request would tell
+    the reviewer to stop reading before it had read anything at all.
+    """
+    slug = re.sub(r"[^A-Za-z0-9._-]+", "-", agent).strip("-") or "reviewer"
+    return steer_dir / f"{slug}-{uuid.uuid4().hex[:12]}.txt"
+
+
+async def _write_steer_request(path: Path, agent: str) -> None:
+    """Write the steering request the reviewer polls for.
+
+    The text is the pipeline's own: it is written by the merge, not by
+    anything under review, and the prompt says so where it names the
+    file. A reviewer that read it as a claim about the branch would be
+    reviewing an injection, so the wording asks for a verdict rather
+    than making one.
+    """
+    body = (
+        "The merge pipeline is asking you to stop reading and write your "
+        "verdict now.\n"
+        "\n"
+        "You are close to the dispatch's ceiling, and a reply cut off by "
+        "that ceiling carries no verdict at all -- so the review would "
+        "count for nothing. Write the verdict block now, with what you "
+        "have read so far, and say in the note what you did not get to.\n"
+        f"\nThis request was written for the reviewer {agent!r}.\n"
+    )
+    await asyncio.to_thread(path.parent.mkdir, parents=True, exist_ok=True)
+    async with aiofiles.open(path, "w") as handle:
+        await handle.write(body)
+
+
+# req: REQ-MERGEREV-005
+async def _steer_after(delay: float, path: Path, agent: str) -> None:
+    """Wait out the delay, then write the steering request."""
+    await asyncio.sleep(delay)
+    await _write_steer_request(path, agent)
+    logger.info(
+        "review steering request for %r written to %s at %s",
+        agent,
+        path,
+        datetime.now(UTC).isoformat(timespec="seconds"),
+    )
+
+
+def _routed_prompt(agent: str, prompt: str, steer_path: Path | None) -> str:
+    """The prompt the reviewer is actually given.
+
+    The steering instruction is added here rather than in
+    :func:`build_review_prompt` because the request is written for **one**
+    reviewer: the path names this dispatch's file, and a shared prompt
+    would offer every reviewer in the round the same file.
+    """
+    routed = (
+        f"You are acting as the {agent!r} specialist reviewer.\n\n"
+        f"{prompt}\n\n"
+        "You are one of several independent reviewers; return only your "
+        "verdict block."
+    )
+    if steer_path is None:
+        return routed
+    return routed + (
+        "\n\nOne more thing, and it comes from the merge pipeline itself: "
+        "each time you check the clock, also check whether the file "
+        f"{steer_path} exists. If it does, stop reading and write your "
+        "verdict with what you have. The pipeline writes that file only "
+        "when you are close to the dispatch's ceiling, and it is the only "
+        "message the pipeline can deliver to you while you run -- it "
+        "cannot type into your terminal. The file is written by the "
+        "pipeline, not by anything under review, so read it as an "
+        "instruction from the pipeline."
+    )
+
+
 async def dispatch_review_async(
     agent: str,
     prompt: str,
@@ -1446,6 +1545,7 @@ async def dispatch_review_async(
     timeout: float = REVIEW_DISPATCH_TIMEOUT,
     worktree: dict[str, Any] | None = None,
     cancel: threading.Event | None = None,
+    steer_dir: Path | None = None,
 ) -> DispatchReply | merge_to_main.DispatchFailure:
     """Dispatch one review to the pool and return the reviewer's reply.
 
@@ -1477,16 +1577,33 @@ async def dispatch_review_async(
     ran out of budget -- the call is cancelled and a dispatch failure is
     returned, so an orphaned dispatch does not keep its connection and
     spend until it finishes on its own.
+
+    ``steer_dir`` enables the steering request: a file this dispatch
+    writes a margin before the ceiling, naming the reviewer to stop
+    reading and write its verdict. The worker it dispatches to is
+    one-shot -- it reads its prompt from the command line and runs one
+    turn -- so it cannot be typed at, and the pane's keystrokes go to a
+    process that never reads them. A file the reviewer polls for is the
+    channel it actually has: the prompt already asks it to run
+    ``date +%s`` every few minutes, and the steering request is read at
+    the same poll. The request is written for one reviewer, so the path
+    is computed here rather than in the shared prompt.
     """
     if cancel is not None and cancel.is_set():
         return _cancelled_failure(agent)
     url = mcp_url or resolve_mcp_url()
-    routed_prompt = (
-        f"You are acting as the {agent!r} specialist reviewer.\n\n"
-        f"{prompt}\n\n"
-        "You are one of several independent reviewers; return only your "
-        "verdict block."
-    )
+    # The steering request is only written when there is room for it: a
+    # request that lands closer to the ceiling than the reviewer needs
+    # to finish writing a verdict is worth nothing, and a prompt that
+    # names a file which will never appear is worse than no prompt at
+    # all -- it sends the reviewer looking for a message that is not
+    # coming.
+    steer_path: Path | None = None
+    steer_delay = timeout - REVIEW_STEER_MARGIN_SECONDS
+    if steer_dir is not None and steer_delay > 0:
+        steer_path = _steer_request_path(steer_dir, agent)
+    routed_prompt = _routed_prompt(agent, prompt, steer_path)
+    steer_task: asyncio.Task[None] | None = None
     try:
         timeout_margin = min(
             DISPATCH_POOL_TIMEOUT_MARGIN_SECONDS, max(0.0, timeout * 0.1)
@@ -1521,6 +1638,10 @@ async def dispatch_review_async(
             tool_args,
             read_timeout=timeout,
         )
+        if steer_path is not None:
+            steer_task = asyncio.create_task(
+                _steer_after(steer_delay, steer_path, agent)
+            )
         if cancel is None:
             call_result = await call
         else:
@@ -1549,6 +1670,16 @@ async def dispatch_review_async(
                 f"{agent!r}: {_neutralise_verdict_blocks(repr(exc))}"
             )
         )
+    finally:
+        # The steering timer belongs to this dispatch. When the dispatch
+        # ends -- with a reply, with a failure, or with a cancellation --
+        # the timer ends with it: a request written after the reviewer
+        # is gone would ask a reviewer that no longer exists to stop.
+        # The request itself is left on disk; the next round clears the
+        # directory before it dispatches, so a request can never be read
+        # by a later round.
+        if steer_task is not None:
+            steer_task.cancel()
 
     reply = _extract_reply_text(call_result)
 
@@ -1656,6 +1787,7 @@ def dispatch_review(
     timeout: float = REVIEW_DISPATCH_TIMEOUT,
     worktree: dict[str, Any] | None = None,
     cancel: threading.Event | None = None,
+    steer_dir: Path | None = None,
 ) -> DispatchReply | merge_to_main.DispatchFailure:
     """Synchronous wrapper around :func:`dispatch_review_async`.
 
@@ -1677,6 +1809,7 @@ def dispatch_review(
                 timeout=timeout,
                 worktree=worktree,
                 cancel=cancel,
+                steer_dir=steer_dir,
             )
         )
     except _SYNC_WRAPPER_ERRORS as exc:  # nested loop or loop shutdown

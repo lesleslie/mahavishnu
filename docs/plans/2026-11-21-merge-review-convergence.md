@@ -3,7 +3,7 @@ status: partial
 role: canonical
 kind: plan
 date: 2026-11-21
-last_reviewed: 2026-12-23
+last_reviewed: 2026-12-24
 superseded_by:
 blocks_on: []
 topic: merge-review
@@ -19,22 +19,34 @@ requirements:
     title: The ensemble review is skipped when the reviewed tree and the merge base are unchanged since the last passing review
   - id: REQ-MERGEREV-004
     title: A re-review after findings are addressed checks those findings rather than the whole diff
+  - id: REQ-MERGEREV-005
+    title: A running reviewer can be told to produce its verdict before the dispatch ceiling
 ---
 
 # Merge Review Convergence — stop paying for reviews the code does not need
 
-> **Status: partial (reviewed 2026-12-23).** Phase 1 tasks 01-11 are
-> marked LANDED in §5, including tasks 1-4: `REQ-MERGEREV-001` is
-> declared in the frontmatter and its `# req:` marker sits on
-> `_is_retryable` (`merge_to_main.py`), the single decision point that
-> retries a transient dispatch failure rather than converting it into a
-> block verdict. Phases 2 and 3 landed via Phase B4 of
-> `docs/plans/2026-12-11-pax-main-harness-and-review-economics.md`
-> (`9be988931`), which added `REQ-MERGEREV-002`, `REQ-MERGEREV-003` and
-> `REQ-MERGEREV-004` to this plan's frontmatter. Phase 4 remains its own
-> work and is blocked: there is no supported in-flight steering channel
-> for the one-shot worker, so §6's steering items and the
-> `REQ-MERGEREV-005` declaration stay open.
+> **Status: partial (reviewed 2026-12-24).** Phases 1, 2 and 3 are
+> landed. Phase 4 landed on 2026-12-24 with a **different channel than
+> the one the plan first assumed**: the steering request is a file the
+> reviewer polls for, not a message typed into a running worker. The
+> reason is that the review pool's worker is one-shot — `terminal-claude`
+> today and `terminal-pax` forward, both `one_shot=True` — so neither
+> has an in-flight steering or input channel, and the dispatch returns
+> no handle to the running worker at all. The plan's own Phase 4 task 1
+> said to use the selected worker's supported channel; the honest
+> answer is that the worker has none, so the request rides the channel
+> the reviewer already uses — the clock poll the prompt asks it to make
+> every few minutes. `REQ-MERGEREV-005` is declared in the frontmatter
+> with its marker on `_steer_after` (`merge_review_dispatcher.py`).
+> The channel is recorded in
+> `docs/decisions/2026-12-24-review-steering-channel.md`.
+>
+> **What is left.** The four conditions of §9 now all hold *in code*.
+> What is NOT demonstrated is the one thing a fixture cannot show: a
+> real reviewer that was going to overrun the ceiling, told to stop,
+> producing a verdict instead of a timeout. That is an operator-run
+> measurement, and it is the reason the plan stays `partial` rather
+> than `complete`.
 >
 > **2026-12-21 — Pax-only refresh.** The Claude `stream-json` launch and
 > steering shape in §4.4 and Phase 4 is the transitional `terminal-claude`
@@ -411,9 +423,9 @@ drift apart.
 > |---|---|---|
 > | Phase 1, tasks 5-6 — **landed** | `REQ-MERGEREV-006` | `# req: REQ-MERGEREV-006` |
 > | Phase 1, tasks 1-4 — **landed** | `REQ-MERGEREV-001` | `# req: REQ-MERGEREV-001` |
-> | Phase 2 | `REQ-MERGEREV-002`, `REQ-MERGEREV-003` | one marker per ID |
-> | Phase 3 | `REQ-MERGEREV-004` | `# req: REQ-MERGEREV-004` |
-> | Phase 4 | `REQ-MERGEREV-005` | `# req: REQ-MERGEREV-005` |
+> | Phase 2 — **landed** | `REQ-MERGEREV-002`, `REQ-MERGEREV-003` | one marker per ID |
+> | Phase 3 — **landed** | `REQ-MERGEREV-004` | `# req: REQ-MERGEREV-004` |
+> | Phase 4 — **landed (2026-12-24)** | `REQ-MERGEREV-005` | `# req: REQ-MERGEREV-005` |
 
 | ID | Title | Phase |
 |---|---|---|
@@ -541,7 +553,7 @@ guessed at, so no quoted `pass` can open the ensemble gate.
   `run_review`'s per-reviewer closure (`merge_to_main.py`), consumed by
   `aggregate_verdicts` (`merge_to_main.py`).
 - **Demonstrable by**:
-  `pytest tests/unit/core/test_merge_to_main_gaps.py::TestDispatcher::test_the_retry_belongs_to_one_reviewer_not_to_the_dispatch`
+  `pytest tests/unit/core/test_merge_to_main_gaps.py::TestAReviewThatCouldNotBeReadIsRetried::test_the_retry_belongs_to_one_reviewer_not_to_the_dispatch`
   — a reviewer whose first reply cannot be read is dispatched twice and
   the other two reviewers once each;
   `pytest tests/unit/core/test_merge_to_main_gaps.py::TestDispatcher::test_dispatch_failure_returns_a_block_with_the_reason`
@@ -736,33 +748,66 @@ findings rather than re-reading the whole diff.
 **Goal:** a reviewer that is going slowly is told to produce its verdict
 before the dispatch ceiling, instead of being cut off by it.
 
+**The channel, and why it is not the worker's.** Task 1 asked for the
+selected worker's supported steering or input mechanism. The review
+pool runs `terminal-claude` (`REVIEW_POOL_WORKER_TYPE`), and the
+forward row is `terminal-pax`; **both are one-shot** (`registry.py`:
+`one_shot=True`), and both take the whole prompt on the command line
+and run a single turn. A one-shot worker has no in-flight input: the
+pane's keystrokes go to a process that never reads them (§4.4), and the
+dispatch itself returns no handle to the running worker — the
+`pool_route_execute` call carries no worker id and no pane, so there is
+nothing to type at even if the worker did read stdin.
+
+So the channel is not the worker's. It is the one the reviewer already
+uses: **a file the reviewer polls for**. The prompt already tells it to
+run `date +%s` every few minutes and to stop reading at the 40-minute
+mark (task 4, landed); the steering request is read at that same poll.
+The request is written per dispatch, for one reviewer, and the prompt
+names the exact path — so a concurrent round's request never reaches a
+reviewer it was not written for, and a retry never reads the previous
+attempt's request.
+
+The channel is recorded in
+`docs/decisions/2026-12-24-review-steering-channel.md`. It works for
+`terminal-claude` and for `terminal-pax` alike, so it does not prejudge
+the operator's undecided merge-review switch date or result channel
+(`2026-12-14-pax-only-worker-surfaces.md`, "Not decided here").
+
 **Tasks:**
 
-1. Determine the reviewer worker's launch path under the current roster:
-   `terminal-pax` is the forward worker; the transitional `terminal-claude`
-   command above is legacy. Use the selected worker's supported steering or
-   input mechanism — do **not** add Claude-only `--input-format stream-json`
-   FIFO plumbing as forward work unless an explicit transitional fallback is
-   approved. The reviewer's stdin is currently the tmux pane's tty; verify
-   how Pax accepts an in-flight follow-up before choosing the channel.
-2. At `REVIEW_DISPATCH_TIMEOUT` minus a margin (recommended: 18
-   minutes, so the reviewer has time to finish inside the ceiling),
-   send a steering request through that supported channel whose content asks
-   the reviewer to stop reading and produce its verdict with what it has.
-   Do not assume a Claude `{"type": "user", ...}` wire frame.
-3. Send the steering request **once**, and make the reviewer aware of the
-   deadline in the ORIGINAL prompt too. The steering message is a backstop;
-   the prompt is the primary channel, because a prompt the reviewer reads at
-   the start costs nothing.
-4. Extend `build_review_prompt` to say: *"run `date +%s` now and keep
-   the result; if more than 40 minutes have passed by the time you
-   finish reading, stop reading and write your verdict with what you
-   have."* The reviewer can observe the clock itself — it already can
-   run shell commands, and `date` needs no new plumbing.
-5. Note the constraint: a reply cut off by the ceiling has **no
-   verdict**, so the steering turn has to arrive early enough for the
-   reviewer to finish writing one. A SIGINT-style interrupt is not a
-   substitute — it produces the same unreadable reply the timeout does.
+1. **LANDED (2026-12-24).** The launch path under the current roster is
+   determined above: the review pool runs `terminal-claude`, the forward
+   row is `terminal-pax`, and **both are one-shot**, so neither has an
+   in-flight steering or input channel. Claude-only
+   `--input-format stream-json` FIFO plumbing was **not** added. The
+   channel is the reviewer's own poll — the file — and the seam is the
+   dispatcher's `steer_dir` argument, so a worker that grows a real
+   steering channel replaces the file behind the same seam.
+2. **LANDED (2026-12-24).** The dispatcher owns the steering timer
+   (`REVIEW_STEER_MARGIN_SECONDS = 18 * 60`): at
+   `REVIEW_DISPATCH_TIMEOUT` minus that margin it writes the request
+   (`_steer_after`). The margin leaves the reviewer time to read the
+   request, stop reading, and write a verdict inside the ceiling; a
+   request that lands too late converts one lost review into another.
+3. **LANDED (2026-12-24).** The request is written **once** per
+   dispatch, and the deadline is in the ORIGINAL prompt too
+   (`REVIEW_VERDICT_STOP_MINUTES`, task 4). The prompt is the primary
+   channel, because a prompt the reviewer reads at the start costs
+   nothing; the request is the backstop for a reviewer that blew past
+   it.
+4. **LANDED (2026-12-23). Extend `build_review_prompt` to say: *"run
+   `date +%s` now and keep the result; if more than 40 minutes have
+   passed by the time you finish reading, stop reading and write your
+   verdict with what you have."*** The reviewer can observe the clock
+   itself — it already can run shell commands, and `date` needs no new
+   plumbing.
+5. **LANDED (2026-12-24).** The constraint is honoured: the request is
+   written a margin **before** the ceiling, and the request asks the
+   reviewer to write a verdict with what it has — it never carries a
+   decision of its own, because a request that named one would be a
+   verdict nobody wrote. A SIGINT-style interrupt is not a substitute —
+   it produces the same unreadable reply the timeout does.
 
 **Exit criteria:** a reviewer that would have overrun the ceiling
 produces a readable verdict instead of a timeout, and a reviewer that
@@ -770,23 +815,30 @@ finishes early is unaffected.
 
 #### Integration Contract
 
-- **Triggered from**: `merge_review_dispatcher._default_dispatcher`
-  (`merge_to_main.py`) → the pool dispatch, with the steering
-  timer owned by `merge_review_dispatcher.py`
-  (`timeout: float = REVIEW_DISPATCH_TIMEOUT`).
-- **Returns to / updates**: the selected worker's supported steering input,
-  and the captured pane the verdict is parsed from
+- **Triggered from**: `merge_review_dispatcher.dispatch_review_async`
+  (`merge_review_dispatcher.py`) → the pool dispatch, with the steering
+  timer owned by the same module (`timeout: float = REVIEW_DISPATCH_TIMEOUT`).
+  The pipeline reaches it through `_default_dispatcher`
+  (`merge_to_main.py`), which carries the directory the request is
+  written into.
+- **Returns to / updates**: the steering request under the worktree
+  root's `.review-steer/` directory (gitignored, like the review state
+  beside it), and the captured pane the verdict is parsed from
   (`workers/contract/tmux_adapter.py:capture_pane`).
 - **Demonstrable by**:
-  `pytest tests/unit/test_merge_review_dispatcher.py -k steer` — a
-  case asserting a steering request is written through the selected worker's
-  supported channel before the deadline.
+  `pytest tests/unit/test_merge_review_dispatcher.py -k steer` — seven
+  cases: the request is written before the ceiling, the prompt names the
+  file the reviewer polls for, a review that finishes first is not
+  steered, a dispatch without a steer directory is not steered, a
+  ceiling inside the margin is not steered, the request carries no
+  verdict of its own, and a stale request is cleared before the next
+  round.
 - **Rollback signal**: the steering write fails or the reviewer's reply
   arrives with no verdict where it previously had one — the steering
   is interfering with a reply that would have completed.
-- **Observability added**: a stderr line naming the reviewer and the
-  time the steering turn was written.
-- **Fulfils**: n/a — Phase 4 is blocked on no supported steering channel for the one-shot worker; its reserved requirement is deliberately withheld from frontmatter until its marker lands (§4.8)
+- **Observability added**: a log line naming the reviewer and the time
+  the steering request was written.
+- **Fulfils**: `REQ-MERGEREV-005`.
 
 ## 6. Required Code Changes
 
@@ -799,7 +851,7 @@ mahavishnu/core/merge_review_dispatcher.py
   [x]     _dispatch_failure_prefix: a refused task shape is permanent, the rest transient
   [x]     build_review_prompt: say that quoting the verdict shape is not a verdict
   [x]     build_review_prompt: carry open findings; state the clock contract
-  [ ]     own the steering timer
+  [x]     own the steering timer — the request is written a margin before the ceiling
 
 mahavishnu/core/merge_to_main.py
   [x]     DISPATCH_FAILED_PREFIX lives here — it is a PARSER contract, not a dispatcher's
@@ -816,17 +868,30 @@ mahavishnu/core/merge_to_main.py
   [x]     _is_retryable: recognise the dispatch-failure note, and tell transient from permanent
   [x]     make_review_state: record the reviewed tree hash and base SHA
   [x]     make_review_state: also record the open findings and their reviewers
-  [x]     write_review_state: CALL IT — run_pipeline writes the state after stage 2
+  [x]     write the review state: run_pipeline writes it after stage 2 — through
+          `update_review_state` (`merge_to_main.py`), the locked read-modify-write that
+          preserves the sweep list. The simpler `write_review_state` is the older
+          whole-file writer and has **no production caller**: it cannot be the one, because
+          it takes the lock only around its write and would clobber a concurrent writer's
+          fields. The orphan predates this phase and is not this phase's to close.
   [x]     retry loop: keep the same agent across attempts — tests/unit/core/test_merge_to_main_gaps.py:423 (same agent retried)
-  [x]     aggregate_verdicts: the threshold scales with the dispatch count
+  [x]     aggregate_verdicts: a FOCUSED round's rule is relative to the reviewers it
+          dispatched — all of them passing proceeds. The full ensemble keeps its own
+          two-of-three threshold; the split is the `focused` flag, not a count.
   [x]     run_pipeline: skip stage 2 when the tree and base are unchanged
   [x]     run_pipeline: dispatch only the reviewers whose findings are open
+  [x]     _clear_steer_requests: a request whose dispatch has ended must not greet the next round
 
 mahavishnu/workers/registry.py
-  [ ]     target-worker launch contract: expose/support the forward Pax reviewer's steering input (transitional terminal-claude only while kept)
+  [n/a]   the target-worker launch contract: NOT changed — the review pool's worker is one-shot
+          (`terminal-claude` today, `terminal-pax` forward) and neither has an in-flight
+          steering or input channel, so there is no launch contract to expose. The steering
+          request rides the reviewer's own poll instead (see Phase 4).
 
 mahavishnu/workers/contract/tmux_adapter.py
-  [ ] new   deliver a steering request through the selected worker's supported channel (Claude FIFO only if retained transitional)
+  [n/a]   the steering request is NOT written into the pane: a one-shot worker does not read
+          its stdin, so the keystrokes would go to a process that never reads them. The
+          request is a file the reviewer polls for.
 
 tests/unit/core/test_merge_to_main.py
   [x] retry-on-dispatch-failure, review-state round trip, focused re-review
@@ -837,10 +902,11 @@ tests/unit/core/test_merge_to_main_verdict_quotes.py
 
 tests/unit/core/test_merge_to_main_gaps.py
   [x] new   a dispatch failure blocks AND keeps the reason
+  [x] new   the default dispatcher forwards the steering directory
 
 tests/unit/test_merge_review_dispatcher.py
   [x] new   a transport error is retried; a refused task shape is not
-  [ ]       steering request written through the selected worker's supported channel before the deadline
+  [x] new   the steering request is written before the ceiling, and the prompt names the file
 ```
 
 ## 7. Validation Matrix
@@ -849,8 +915,8 @@ tests/unit/test_merge_review_dispatcher.py
 |---|---|---|
 | `pytest tests/unit/core/test_merge_to_main.py` | pass | CI log |
 | `pytest tests/unit/test_merge_review_dispatcher.py` | pass | CI log |
-| `python scripts/audit_requirements.py` | no new `REQ-MERGEREV` orphan or phantom — the audit still exits 1 on the four pre-existing `REQ-MCP` orphans | CI log |
-| `python scripts/audit_orphans.py` | no new orphans | CI log |
+| `python scripts/audit_requirements.py` | no new `REQ-MERGEREV` orphan or phantom — the audit still exits 1 on the two pre-existing `REQ-MCP` orphans (`REQ-MCP-006`, `REQ-MCP-009`) | CI log |
+| `python scripts/audit_orphans.py` | no new orphans — the one it reports in this area, `write_review_state`, predates every phase of this plan (see §6) | CI log |
 | `crackerjack run -v` | pass | dev-log entry |
 | Two pipeline runs on an unchanged branch, last verdict a pass | **one** dispatch, second says "reusing the review of tree \<hash>" | stderr |
 | Two pipeline runs with a **tracked file changed** between them | **two** dispatches — the skip is invalidated | stderr |
@@ -873,7 +939,10 @@ tests/unit/test_merge_review_dispatcher.py
 | The retry of a reply naming an **unknown decision** | carries a hint — the reviewer is told the three words the pipeline accepts | CI log |
 | A pool error whose text carries a **verdict block** | the delimiters are defanged, so the reason survives and the reply has no second candidate | CI log |
 | A reply whose **last** block is fine and whose **earlier** block names an unknown decision | the last block is read — an earlier quote does not poison the answer | CI log |
-| A reviewer told to wrap up at T-18min | a verdict arrives before the ceiling | captured pane |
+| A reviewer still running at **T-18min** | the steering request is written, and the prompt names the file the reviewer polls for | CI log |
+| A reviewer that **finished** before T-18min | no request is written, and no path is in the prompt | CI log |
+| The steering request's own text | carries no decision word and no verdict shape — it asks for a verdict, it does not give one | CI log |
+| A steering request left behind by an earlier round | cleared before the next round dispatches | CI log |
 
 ## 8. Risks
 

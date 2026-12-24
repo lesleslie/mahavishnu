@@ -565,3 +565,9 @@ data/ml/quality-labelling-worksheet.md
 # so it must never be committed or shown as working-tree noise.
 .review-state.json
 .review-state.lock
+
+# The steering requests a running reviewer polls for, written at a
+# worktree root (merge_review_dispatcher.py). Untracked runtime state for
+# the same reason as the review state above: a file the worktree does
+# not track must not make stage 4's rebase see a dirty tree.
+.review-steer/

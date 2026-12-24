@@ -15,6 +15,8 @@ from typing import TYPE_CHECKING, Any
 from mahavishnu.core import merge_to_main
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     import pytest
 
 
@@ -63,6 +65,7 @@ class TestTheDispatchTimeoutIsCappedByTheStageBudget:
             worktree: dict[str, Any] | None = None,
             timeout: float | None = None,
             cancel: object = None,
+            steer_dir: Path | None = None,
         ) -> str:
             seen["timeout"] = timeout
             return "<verdict>decision: pass note: ok</verdict>"
@@ -109,6 +112,7 @@ class TestTheDispatchTimeoutIsCappedByTheStageBudget:
             worktree: dict[str, Any] | None = None,
             timeout: float | None = None,
             cancel: object = None,
+            steer_dir: Path | None = None,
         ) -> str:
             seen["timeout"] = timeout
             return "<verdict>decision: pass note: ok</verdict>"

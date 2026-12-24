@@ -517,6 +517,7 @@ class TestDispatcher:
             worktree: dict[str, Any] | None = None,
             timeout: float | None = None,
             cancel: object = None,
+            steer_dir: Path | None = None,
         ) -> str:
             seen["agent"] = agent
             seen["prompt"] = prompt
@@ -551,6 +552,7 @@ class TestDispatcher:
             worktree: dict[str, Any] | None = None,
             timeout: float | None = None,
             cancel: object = None,
+            steer_dir: Path | None = None,
         ) -> str:
             seen["worktree"] = worktree
             seen["timeout"] = timeout
@@ -564,6 +566,39 @@ class TestDispatcher:
         _default_dispatcher("python-pro", "review this", worktree=option)
 
         assert seen["worktree"] == option
+
+    def test_the_default_dispatcher_forwards_the_steer_directory(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        """The steering request has to be written where the reviewer looks.
+
+        The reviewer polls a file the prompt named, and the prompt is
+        built by the dispatcher from the path the pipeline gives it. If
+        the directory did not reach the dispatcher, the reviewer would be
+        told to watch for a request that is written somewhere else.
+        """
+        seen: dict[str, Any] = {}
+
+        def fake_dispatch(
+            agent: str,
+            prompt: str,
+            *,
+            worktree: dict[str, Any] | None = None,
+            timeout: float | None = None,
+            cancel: object = None,
+            steer_dir: Path | None = None,
+        ) -> str:
+            seen["steer_dir"] = steer_dir
+            return "<verdict>decision: pass note: ok</verdict>"
+
+        monkeypatch.setattr(
+            "mahavishnu.core.merge_review_dispatcher.dispatch_review", fake_dispatch
+        )
+
+        steer_dir = tmp_path / ".review-steer"
+        _default_dispatcher("python-pro", "review this", steer_dir=steer_dir)
+
+        assert seen["steer_dir"] == steer_dir
 
     def test_dispatch_failure_returns_a_block_with_the_reason(self) -> None:
         """An unreachable pool must fail loud, not return a synthetic pass.

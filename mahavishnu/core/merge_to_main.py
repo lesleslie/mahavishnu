@@ -20,6 +20,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import signal
 import subprocess
 import sys
@@ -998,7 +999,10 @@ def record_review_round(
 ) -> None:
     """Write the review round's record to the worktree's review state.
 
-    This is the production call site for :func:`write_review_state`.
+    This is the production write of the review state. It goes through
+    :func:`update_review_state` -- the locked read-modify-write -- and
+    not through :func:`write_review_state`, which takes the lock only
+    around its write and would clobber a concurrent writer's fields.
     The round's fields go in through :func:`make_review_state` -- the
     constructor every reader of that file already goes through.
 
@@ -4774,6 +4778,7 @@ def _default_dispatcher(
     *,
     worktree: dict[str, Any] | None = None,
     deadline: float | None = None,
+    steer_dir: Path | None = None,
 ) -> DispatchReply | DispatchFailure:
     """Default stage-2 dispatcher.
 
@@ -4802,6 +4807,11 @@ def _default_dispatcher(
     is the price of the retry loop's rule that a dispatch is not made at
     all once less than the floor remains: a dispatch that cannot be given
     a meaningful timeout is not worth making.
+
+    ``steer_dir`` is where this dispatch's steering request is written.
+    The worker it reaches is one-shot and cannot be typed at, so the
+    request is a file the reviewer polls for; the dispatcher owns that
+    channel, and this pipeline only says where the file goes.
     """
     from .merge_review_dispatcher import REVIEW_DISPATCH_TIMEOUT, dispatch_review
 
@@ -4826,7 +4836,12 @@ def _default_dispatcher(
             min(timeout, deadline - time.monotonic()),
         )
     return dispatch_review(
-        agent, prompt, worktree=worktree, timeout=timeout, cancel=cancel
+        agent,
+        prompt,
+        worktree=worktree,
+        timeout=timeout,
+        cancel=cancel,
+        steer_dir=steer_dir,
     )
 
 
@@ -5246,6 +5261,20 @@ def _record_reused_review(
     )
 
 
+def _clear_steer_requests(steer_dir: Path) -> None:
+    """Remove the steering requests an earlier round left behind.
+
+    The directory holds nothing but the requests: the pipeline writes
+    them, the reviewer reads the one whose path the prompt named, and
+    the next round empties it. A request whose dispatch has ended would
+    otherwise still be there, and a reviewer cannot tell a stale request
+    from a fresh one -- it sees a file at the path it was told to check.
+    """
+    if not steer_dir.is_dir():
+        return
+    shutil.rmtree(steer_dir, ignore_errors=True)
+
+
 def _run_review_stage(
     worktree_root: Path,
     branch: str,
@@ -5286,7 +5315,11 @@ def _run_review_stage(
         _record_reused_review(worktree_root, state, branch, base)
         return None, None, None
 
-    from .merge_review_dispatcher import build_review_prompt, ensure_review_pool
+    from .merge_review_dispatcher import (
+        REVIEW_STEER_DIRNAME,
+        build_review_prompt,
+        ensure_review_pool,
+    )
 
     # The repository the branch belongs to. The pool forks the
     # reviewer's isolated worktree from it, and it resolves that
@@ -5323,6 +5356,13 @@ def _run_review_stage(
     recorded_verdict = (
         state.get(REVIEW_STATE_VERDICT_KEY) if isinstance(state, dict) else None
     )
+    # The steering requests an earlier round left behind are cleared
+    # before this round dispatches. A stale request would tell a
+    # reviewer to stop reading before it had read anything at all, and
+    # the reviewer cannot tell a stale request from a fresh one: it only
+    # sees a file at the path the prompt named.
+    steer_dir = worktree_root / REVIEW_STEER_DIRNAME
+    _clear_steer_requests(steer_dir)
     reviewers = _normalise_focused_reviewers(
         _focused_reviewers(
             open_findings,
@@ -5414,6 +5454,7 @@ def _run_review_stage(
                 _default_dispatcher,
                 worktree=worktree_options,
                 deadline=stage_deadline,
+                steer_dir=steer_dir,
             ),
             deadline=stage_deadline,
             last_generalist=last_generalist,
