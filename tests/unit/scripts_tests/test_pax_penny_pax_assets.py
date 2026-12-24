@@ -1937,6 +1937,63 @@ async def test_continuity_knowledge_task_actions_provenance_and_dedupe(
     )
 
 
+@pytest.mark.req(["REQ-CONTACT-006", "REQ-CONTACT-004"])
+async def test_continuity_knowledge_reminder_actions(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    knowledge = _knowledge_module(monkeypatch, tmp_path)
+    sb_calls: list[tuple[str, dict[str, object] | None]] = []
+
+    async def fake_sb_call(
+        tool: str,
+        args: dict[str, object] | None = None,
+        *,
+        timeout: float | None = None,
+    ) -> object:
+        sb_calls.append((tool, args))
+        if tool == "session_buddy_create_reminder":
+            return '{"reminder_id": "rem-1", "title": "Check build"}'
+        return '{"reminder_id": "rem-1", "cancelled": true}'
+
+    monkeypatch.setattr(knowledge, "_sb_call", fake_sb_call)
+    plugin = knowledge.ContinuityKnowledge(_lifecycle_host(), None)
+
+    out = await plugin._cmd_remind(
+        ["in 30 minutes", "::", "Check build", "::", "After deploy"]
+    )
+    assert out == "Session-Buddy · reminder created (rem-1 · Check build)."
+    assert sb_calls[0] == (
+        "session_buddy_create_reminder",
+        {
+            "title": "Check build",
+            "time_expression": "in 30 minutes",
+            "description": "After deploy",
+            "project_id": "mahavishnu",
+        },
+    )
+    assert (
+        await plugin._cmd_remind(
+            ["in 30 minutes", "::", "Check build", "::", "After deploy"]
+        )
+        == "Session-Buddy · reminder already scheduled (deduped)."
+    )
+    assert len(sb_calls) == 1
+
+    cancelled = await plugin._cmd_unremind(["rem-1"])
+    assert cancelled == "Session-Buddy · reminder rem-1 cancelled."
+    assert sb_calls[1] == ("session_buddy_cancel_reminder", {"reminder_id": "rem-1"})
+    assert await plugin._cmd_unremind(["rem-1"]) == (
+        "Session-Buddy · reminder rem-1 cancel already submitted (deduped)."
+    )
+    assert await plugin._cmd_remind(["in 30 minutes"]) == (
+        "Usage: /remind <when> :: <title> [:: <description>]"
+    )
+    assert await plugin._cmd_unremind([]) == "Usage: /unremind <reminder_id>"
+    assert "possible secret" in await plugin._cmd_remind(
+        ["in 30 minutes", "::", "password=supersecret12345"]
+    )
+
+
 @pytest.mark.req(["REQ-CONTKNOW-004", "REQ-CONTKNOW-005"])
 def test_continuity_knowledge_commands_and_self_containment(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
@@ -1944,7 +2001,16 @@ def test_continuity_knowledge_commands_and_self_containment(
     knowledge = _knowledge_module(monkeypatch, tmp_path)
     plugin = knowledge.ContinuityKnowledge(_lifecycle_host(), None)
     command_names = {command.name for command in plugin.get_commands()}
-    assert command_names == {"candidates", "candidate", "fixes", "fix", "loop", "task"}
+    assert command_names == {
+        "candidates",
+        "candidate",
+        "fixes",
+        "fix",
+        "loop",
+        "task",
+        "remind",
+        "unremind",
+    }
 
     monkeypatch.delenv("PENNY_LAUNCH", raising=False)
     assert plugin.get_commands() == ()

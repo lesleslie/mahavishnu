@@ -36,6 +36,9 @@ self-contained continuity knowledge plugin:
 - `/task add <content>` creates a Session-Buddy task with `pax` tags and
   provenance metadata (`conversation_id`, `project`); `/task done <id>
   [result notes]` completes a task through Session-Buddy.
+- `/remind <when> :: <title> [:: <description>]` creates a Session-Buddy
+  scheduled reminder; `/unremind <id>` cancels one. These remain Session-Buddy
+  scheduler records and never create or alter Kit due-dated loops.
 
 The bridge keeps the existing guard rules (length, secret rejection) and the
 content-addressed idempotency ledger with distinct event names. A failed call
@@ -47,7 +50,8 @@ no action is taken from recall or lifecycle hooks.
 
 - The operator can act on a Kit loop or Session-Buddy task from an explicit
   command without turning either store into a mirror of the other.
-- Reminders, bidirectional sync, automatic Session-Buddy→Kit mirroring, Kit as
-  a model/credential broker, a unified recall service, and a composite policy
-  gate remain deferred or rejected as stated in the ownership map.
+- Bidirectional sync, reminder-to-loop mirroring, automatic Session-Buddy→Kit
+  mirroring, Kit as a model/credential broker, a unified recall service, and a
+  composite policy gate remain deferred or rejected as stated in the ownership
+  map.
 - The shipped task→workflow backlink contract is unchanged.

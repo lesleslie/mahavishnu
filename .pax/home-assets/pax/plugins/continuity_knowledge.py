@@ -13,7 +13,9 @@ drop-in adds explicit, operator-invoked write-assisted commands only:
   content-addressed dedupe ledger.
 - `/loop <id> <close|doing|drop|keep|reopen> [note]` explicitly moves a
   work-scope Kit open loop; `/task add <content>` and `/task done <id>
-  [result notes]` explicitly create or complete a Session-Buddy task.
+  [result notes]` explicitly create or complete a Session-Buddy task;
+  `/remind <when> :: <title> [:: <description>]` and `/unremind <id>`
+  explicitly create or cancel a Session-Buddy scheduled reminder.
 
 The plugin is self-contained (it does not import `penny` or
 `continuity_lifecycle`) and fails open with owner-labelled unavailable text.
@@ -556,6 +558,38 @@ def _format_loop_action(action: str, loop_id: int, data: object) -> str:
     return f"Kit · loop #{loop_id} {action} recorded."
 
 
+def _value_dict(value: object) -> dict[str, object] | None:
+    if isinstance(value, dict):
+        return value
+    if isinstance(value, str):
+        try:
+            parsed = json.loads(value)
+        except ValueError:
+            return None
+        return parsed if isinstance(parsed, dict) else None
+    return None
+
+
+def _format_reminder_created(value: object) -> str:
+    data = _value_dict(value)
+    if data is None or data.get("reminder_id") is None:
+        text = _one_line(value, 160) if value else "no reminder id returned"
+        return f"Session-Buddy · reminder not created ({text})."
+    reminder_id = data.get("reminder_id")
+    title = data.get("title")
+    details = [str(reminder_id)]
+    if isinstance(title, str) and title:
+        details.append(_one_line(title, 80))
+    return f"Session-Buddy · reminder created ({' · '.join(details)})."
+
+
+def _format_reminder_cancelled(value: object, reminder_id: str) -> str:
+    data = _value_dict(value)
+    if data is not None and data.get("cancelled") is False:
+        return f"Session-Buddy · reminder {reminder_id} was not cancelled."
+    return f"Session-Buddy · reminder {reminder_id} cancelled."
+
+
 def _format_task_action(action: str, value: object) -> str:
     if isinstance(value, dict):
         if value.get("success") is False or value.get("status") in ("error", "failed"):
@@ -628,6 +662,20 @@ class ContinuityKnowledge(Plugin):
                 name="task",
                 description="Create or complete a Session-Buddy task (explicit, deduped)",
                 handler=self._cmd_task,
+                live=True,
+                args_during_turn=False,
+            ),
+            Command(
+                name="remind",
+                description="Create a Session-Buddy scheduled reminder (explicit, deduped)",
+                handler=self._cmd_remind,
+                live=True,
+                args_during_turn=False,
+            ),
+            Command(
+                name="unremind",
+                description="Cancel a Session-Buddy scheduled reminder (explicit, deduped)",
+                handler=self._cmd_unremind,
                 live=True,
                 args_during_turn=False,
             ),
@@ -936,6 +984,98 @@ class ContinuityKnowledge(Plugin):
                 return f"Session-Buddy · task done unavailable ({exc.reason})."
             return _format_task_action("done", value)
         return usage
+
+    async def _cmd_remind(self, args: list[str]) -> str:
+        # req: REQ-CONTACT-006
+        usage = "Usage: /remind <when> :: <title> [:: <description>]"
+        text = " ".join(args).strip()
+        if "::" not in text:
+            return usage
+        when, _, rest = text.partition("::")
+        when = when.strip()
+        title, _, description = rest.partition("::")
+        title = title.strip()
+        description = description.strip()
+        if not when or not title:
+            return usage
+        for label, value, limit in (
+            ("when", when, 120),
+            ("title", title, 200),
+            ("description", description, ACTION_MAX_LENGTH),
+        ):
+            if not value:
+                continue
+            reason = _guard_reason(
+                value,
+                min_length=ACTION_MIN_LENGTH,
+                max_length=limit,
+            )
+            if reason is not None:
+                return f"Session-Buddy · reminder refused ({label}: {reason})."
+        identity = self._conversation_identity()
+        conversation_id = self._actual_conversation_id()
+        digest = _content_digest(f"{when}\0{title}\0{description}")
+        key = _event_key(identity, "sb_remind", digest)
+        if not _claim_event(
+            key,
+            {
+                "event": "sb_remind",
+                "conversation_id": conversation_id or "",
+                "content_hash": digest,
+            },
+        ):
+            return "Session-Buddy · reminder already scheduled (deduped)."
+        call_args: dict[str, object] = {
+            "title": title,
+            "time_expression": when,
+        }
+        if description:
+            call_args["description"] = description
+        project = _project_name(self._directory())
+        if project:
+            call_args["project_id"] = project
+        try:
+            value = await _sb_call("session_buddy_create_reminder", call_args)
+        except KnowledgeError as exc:
+            _release_event(key)
+            return f"Session-Buddy · reminder create unavailable ({exc.reason})."
+        return _format_reminder_created(value)
+
+    async def _cmd_unremind(self, args: list[str]) -> str:
+        # req: REQ-CONTACT-006
+        usage = "Usage: /unremind <reminder_id>"
+        if len(args) != 1 or not args[0].strip():
+            return usage
+        reminder_id = args[0].strip()
+        reason = _guard_reason(
+            reminder_id,
+            min_length=1,
+            max_length=120,
+        )
+        if reason is not None:
+            return f"Session-Buddy · reminder cancel refused ({reason})."
+        identity = self._conversation_identity()
+        conversation_id = self._actual_conversation_id()
+        digest = _content_digest(reminder_id)
+        key = _event_key(identity, "sb_unremind", digest)
+        if not _claim_event(
+            key,
+            {
+                "event": "sb_unremind",
+                "conversation_id": conversation_id or "",
+                "content_hash": digest,
+            },
+        ):
+            return f"Session-Buddy · reminder {reminder_id} cancel already submitted (deduped)."
+        try:
+            value = await _sb_call(
+                "session_buddy_cancel_reminder",
+                {"reminder_id": reminder_id},
+            )
+        except KnowledgeError as exc:
+            _release_event(key)
+            return f"Session-Buddy · reminder cancel unavailable ({exc.reason})."
+        return _format_reminder_cancelled(value, reminder_id)
 
     async def _cmd_fixes(self, args: list[str]) -> str:
         # req: REQ-CONTKNOW-003

@@ -25,6 +25,8 @@ requirements:
     title: "Tests for action validation, scope refusal, dedupe, guards, and provider failures"
   - id: REQ-CONTACT-005
     title: "Explicit /loop add creates a work-scope Kit open loop with Pax provenance metadata"
+  - id: REQ-CONTACT-006
+    title: "Explicit /remind and /unremind manage Session-Buddy scheduled reminders with dedupe and guards"
 ---
 
 # Continuity action bridges: explicit Kit loop and Session-Buddy task actions
@@ -57,7 +59,11 @@ results, no automatic synchronization, and no implicit personal-scope action.
     `source`, `conversation_id`, and `project` when available;
   - completes via `session_buddy_tasks_complete`, guards notes, and releases
     ledger keys on failure.
-- No model/credential broker, reminder actions, bidirectional sync, or
+- `/remind <when> :: <title> [:: <description>]` / `/unremind <id>`:
+  - create or cancel a Session-Buddy scheduled reminder with local guards,
+    `project_id` provenance when available, and ledger release on failure;
+  - never create or alter Kit due-dated loops.
+- No model/credential broker, bidirectional sync, reminder-loop mirroring, or
   automatic mirroring are added.
 
 ## 3. Validation
@@ -71,7 +77,7 @@ results, no automatic synchronization, and no implicit personal-scope action.
 
 ## 4. Out of scope
 
-- Reminder action bridges and bidirectional sync.
+- Bidirectional sync and reminder-to-Kit-loop mirroring.
 - Automatic Session-Buddy→Kit reflection mirroring.
 - Kit model/credential brokerage, unified recall service, composite policy
   gate.
