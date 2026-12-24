@@ -3,14 +3,14 @@ status: complete
 role: canonical
 kind: decision
 date: 2026-09-06
-last_reviewed: 2026-11-28
+last_reviewed: 2026-12-24
 reviewed_by: "i10-parallel-reviewer (architecture-council lens) 2026-09-07"
 superseded_by:
 blocks_on: []
 decision_date: 2026-09-06
 topic: mcp-enrichment-posture
-rev: 4
-rev_note: "Closed mcp-common authentication primitives v4+ deferred item (item 3) — auth surface now designed and shipped in mcp-common 0.25.0 (2026-09-07)."
+rev: 5
+rev_note: "Closed the L1 B4 deferred item — the consumer-side aggregation policy amendment landed in docs/decisions/mcp-backend-wiring-discipline.md §7 on 2026-09-06. Named the feature's end-to-end check: scripts/audit_scapy_enrichment.py."
 related_artefacts:
   - "docs/specs/2026-09-06-mcp-common-auth-primitives-design.md (canonical spec, 2026-09-06)"
   - "docs/plans/.archive/2026-09-07-mcp-common-auth-primitives.md (implementation plan, 17 tasks closed)"
@@ -111,7 +111,7 @@ This keeps `pip install flowscape` lean: the scapy-mcp dependency is not pulled 
 
 ## Operational SLOs and Feed Observability
 
-Closes L1 BLOCKER B1 (no feed-state observability) and L5 BLOCKERs B-Op1 through B-Op6. The enrichment surface is a feed per the `docs/decisions/mcp-backend-wiring-discipline.md` policy §3 (extended to consumer-side aggregation in a v2 policy amendment — see `0016-multi-agent-review.md` CB-1 amendment request).
+Closes L1 BLOCKER B1 (no feed-state observability) and L5 BLOCKERs B-Op1 through B-Op6. The enrichment surface is a feed per the `docs/decisions/mcp-backend-wiring-discipline.md` policy §3, **extended to consumer-side aggregation in §7** (the policy amendment landed on 2026-09-06, closing the L1 B4 item this ADR had carried as open since v2).
 
 ### Required feed observability metrics (per wiring discipline §3)
 
@@ -280,9 +280,25 @@ The `extra="forbid"` setting is a structural guard against the wire-format regre
 The following items remain open after the v4 revision. They are tracked in `docs/feature-tracking/scapy-mcp-enrichment.md` and the companion review file:
 
 - **L5 B-Op6 wire-format guard (runtime implementation)**: the regex-based field-name filter over `enrich_batch()` return values is specified in §"Proto contracts" above but the runtime implementation lands with Flowscape Phase 0b (proto codegen). When `proto/flowscape.proto` exists, the runtime guard emits `flowscape.enrichment.wire_format_violation_total` on any hook return value containing a field name matching `(payload|body|raw|bytes_data)` excluding `payload_sha256_prefix`.
-- **L1 B4 wiring-discipline policy amendment for consumer-side aggregation**: the policy at `docs/decisions/mcp-backend-wiring-discipline.md` is scoped to MCP servers only. Consumer-side aggregation (Flowscape calling scapy-mcp) needs an explicit policy amendment to extend coverage. Filed as a `docs/decisions/` follow-up, not an ADR edit.
 - **Remote-host scapy-mcp authorization**: mcp-common now ships authentication primitives (`mcp_common.auth.BearerTokenMiddleware` + `JWTIdentityProvider` + `AnthropicIdentityProvider`). The GDPR posture document §10 (added in this v4 revision) describes the authenticated transport posture. Same-host remains the only endorsed deployment for pre-1.0 internal use; remote-host deployment is now technically possible but requires the v1.x-public-release gate (Article 35 DPIA + consent-gate extension).
 - **v1.x-public-release prerequisites**: when Flowscape ships a v1.0 public release, the following must complete before going live — formal Article 35 DPIA (per GDPR_POSTURE.md §7), consent-gate extension to enrichment activation (per GDPR_POSTURE.md §5.3), and a v3-or-higher ADR 0016 re-review of the controller/processor analysis.
+
+> **The L1 B4 wiring-discipline policy amendment closed on 2026-09-06** and
+> is no longer deferred: `docs/decisions/mcp-backend-wiring-discipline.md`
+> §7 "Consumer-side aggregation" extends the policy to a component that
+> *calls* an MCP server as a dependency, and names this surface's four
+> feed signals, its doctor envelope, its exit codes, and its end-to-end
+> smoke test. This v5 revision corrects the v2/v3/v4 history below, which
+> still carried the amendment as open.
+
+### The end-to-end check (named in v5)
+
+The feature's canonical end-to-end check is
+`scripts/audit_scapy_enrichment.py`. It checks every surface this ADR
+and the wiring-discipline policy §7 name, against the repository that
+owns it, and reports `wired` / `built` / `unknown` — the wire-up
+contract's vocabulary. `--strict` answers the operator's question
+directly: is the enrichment wired yet?
 
 ## Proto contracts (v3 close of CB-5)
 
@@ -414,11 +430,22 @@ class TopNChurnDetail(BaseModel):
   - **CB-3 (GDPR full reframe + posture doc)**: created `docs/legal/GDPR_POSTURE.md` capturing the controller/processor reframing (Article 4(7)+(8)), personal-data scope (heuristic event metadata IS personal data per Recital 30 + CJEU *Breyer*), lawful basis analysis (Article 6(1)(f) legitimate interests + Article 6(1)(a) consent for remote-host), Article 35 DPIA scope and v1.x-public-release prerequisites, Article 32 security baseline inheritance, Articles 44-50 international transfers, and the v1.x-public-release trigger. See ADR §Scope for cross-reference.
   - **CB-4 (phantom APIs in spec)**: spec edits landed. Replaced `oneiric.config.load_app_settings` with `from oneiric.core.config import load_settings`. Replaced `MCPServerSettings.model_config_section(...)` (6 occurrences) with explicit `BaseModel` inheritance. Added `BaseModel` inheritance to `BeaconingSettings`/`PortScanSettings`/`TopNChurnSettings` (which were plain classes — pre-existing bug, now fixed). Replaced `assert` in `LayoutSettings._check_bounds` with `if not ... raise ValueError(...)` per crackerjack B101 production rule. Added new `EnrichmentSettings(BaseModel)` per ADR 0016 v2.
   - **CB-5 (phantom proto types)**: added §"Proto contracts" specifying `GraphEdge`, `GraphEdgeEnrichment`, `HeuristicEvent`, `BeaconingDetail`, `PortScanDetail`, `TopNChurnDetail` as `BaseModel` with `extra="forbid"`. Wire-format invariant preserved (only `payload_sha256_prefix` is payload-derived; new `enrichment` field is opt-in). Round-trip property test specified. Phase 0b proto codegen lands the proto schema; field-for-field parity is required.
-  - **Four items remain open, deferred to v4+**: (1) runtime wire-format guard implementation (L5 B-Op6 — needs proto types which now exist), (2) `docs/decisions/` policy amendment for consumer-side aggregation (L1 B4), (3) mcp-common authentication primitives when designed (ADR 0016 v2 §"Open Questions" #1), (4) v1.x-public-release prerequisites (formal Article 35 DPIA, consent-gate extension, ADR 0016 re-review).
+  - **Four items remain open, deferred to v4+**: (1) runtime wire-format guard implementation (L5 B-Op6 — needs proto types which now exist), (2) `docs/decisions/` policy amendment for consumer-side aggregation (L1 B4) — *closed 2026-09-06; see the v5 revision below*, (3) mcp-common authentication primitives when designed (ADR 0016 v2 §"Open Questions" #1), (4) v1.x-public-release prerequisites (formal Article 35 DPIA, consent-gate extension, ADR 0016 re-review).
 - 2026-09-07 — **v4 revision**. Closes deferred item (3) — mcp-common authentication primitives now designed and shipped.
   - **Closed deferred item (3) — mcp-common authentication primitives**: spec at `docs/specs/2026-09-06-mcp-common-auth-primitives-design.md` (canonical) and implementation plan at `docs/plans/.archive/2026-09-07-mcp-common-auth-primitives.md` (17 tasks, all closed) shipped `mcp_common.auth.*` surface in mcp-common 0.25.0 (2026-09-07). Components: `Principal` model, `IdentityProvider` Protocol, `JWTIdentityProvider` (HS256, algorithms pinned, default-deny issuers, leeway=30), `AnthropicIdentityProvider` (JWKS verification only — OAuth flow deferred to Task 5b follow-up spec), `BearerTokenMiddleware` (FastMCP, uses `get_http_headers()`, bypass set for MCP handshake methods), `AuthErrorTranslationMiddleware` (JSON-RPC `-32001`), `@require_auth` decorator (reads Principal from request-scoped Context), `AuthConfig` Pydantic v2 surface (with `trusted_issuers`, `identity_providers`, `default_provider`, `allow_anonymous_paths`), `AuthHealth` Pydantic model (4-signal wiring-discipline shape, R2-2 redaction default). Sibling servers (scapy-mcp, archive-org-mcp, medium-mcp) wired via `Runtime._build_auth_middleware()` + `_build_auth_health_provider()`. `GDPR_POSTURE.md` §10 added in this revision cycle to document Article 32 alignment.
   - **Open Question #1 (Multi-host scapy-mcp)**: updated to reflect that the auth gate is now open — remote-host deployment is technically possible (bearer + trusted-issuers), but the v1.x-public-release gate (Article 35 DPIA + consent-gate extension, item 4) remains the policy-level barrier for shipping to non-internal users.
-  - **Three items remain open, deferred to v5+**: (1) runtime wire-format guard implementation (L5 B-Op6), (2) `docs/decisions/` policy amendment for consumer-side aggregation (L1 B4), (3) v1.x-public-release prerequisites (formal Article 35 DPIA, consent-gate extension, ADR 0016 re-review).
+  - **Three items remain open, deferred to v5+**: (1) runtime wire-format guard implementation (L5 B-Op6), (2) `docs/decisions/` policy amendment for consumer-side aggregation (L1 B4) — *closed 2026-09-06; see the v5 revision below*, (3) v1.x-public-release prerequisites (formal Article 35 DPIA, consent-gate extension, ADR 0016 re-review).
+- 2026-12-24 — **v5 revision**. A record-keeping revision: the decision is unchanged, and the implementation is still not wired. Two corrections and one addition.
+  - **Closed the L1 B4 deferred item.** The `docs/decisions/` policy amendment for consumer-side aggregation landed on 2026-09-06 as `docs/decisions/mcp-backend-wiring-discipline.md` §7. The v2, v3 and v4 revisions above all still carried it as open; this revision records it as closed. §"Operational SLOs and Feed Observability" now says so in place, and §"Deferred to v5+" no longer lists it.
+  - **Named the end-to-end check.** The feature-tracking record used to say the check "cannot be named until v2 fixes ship" — the v2 and v3 revisions did ship, so it can. It is `scripts/audit_scapy_enrichment.py`: a cross-repository audit that checks every surface this ADR and the wiring-discipline policy §7 name, against the repository that owns it, and reports `wired` / `built` / `unknown`. `--strict` answers the operator's question — is the enrichment wired yet? — and its exit code is what will flip the feature-tracking record to `wired`.
+  - **Named what is still missing.** The audit's baseline
+    (`docs/audit-inventory/scapy-enrichment-baseline.json`) records seven
+    absent surfaces: the Flowscape client provider that would call
+    scapy-mcp's `dissect_bytes`, the four feed signals and the doctor
+    envelope (both implemented on the unmerged Flowscape branch
+    `feature/scapy-enrichment-feed-metrics`, commit `108bfaa`), the
+    runtime wire-format guard, the §7.5 integration test, and the
+    `GraphEdge` / `HeuristicEvent` proto messages.
 
 ______________________________________________________________________
 
