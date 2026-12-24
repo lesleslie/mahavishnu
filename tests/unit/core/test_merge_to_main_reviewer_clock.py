@@ -19,6 +19,8 @@ from mahavishnu.core.merge_to_main import (
 )
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     import pytest
 
 
@@ -98,6 +100,7 @@ class TestReviewerClockBoundsTheRetryLoop:
             worktree: dict[str, object] | None = None,
             timeout: float | None = None,
             cancel: object = None,
+            steer_dir: Path | None = None,
         ) -> str:
             with seen_lock:
                 seen.append(timeout)
@@ -146,6 +149,7 @@ class TestReviewerClockBoundsTheRetryLoop:
             worktree: dict[str, object] | None = None,
             timeout: float,
             cancel: object = None,
+            steer_dir: Path | None = None,
         ) -> str | DispatchFailure:
             with lock:
                 seen = timeouts.setdefault(agent, [])

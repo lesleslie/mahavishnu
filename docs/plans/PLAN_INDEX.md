@@ -144,6 +144,7 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 |---|---|---|---|---|---|---|---|
 | [`docs/decisions/2026-12-24-heal-loop-self-heal-wiring.md`](../../docs/decisions/2026-12-24-heal-loop-self-heal-wiring.md) | 2026-12-24 | `active` | `canonical` | `decision` |  | `heal-loop-self-heal-wiring` | The three-layer self-heal protocol is wired into the heal loop, with a single-attempt inner resilience call |
 | [`docs/decisions/2026-12-24-heal-record-durable-store.md`](../../docs/decisions/2026-12-24-heal-record-durable-store.md) | 2026-12-24 | `active` | `canonical` | `decision` |  | `heal-record-durable-store` | Heal records live in a locked JSON store under STATE_DIR, not the blocked self_heal_audit_log table |
+| [`docs/decisions/2026-12-24-review-steering-channel.md`](../../docs/decisions/2026-12-24-review-steering-channel.md) | 2026-12-24 | `active` | `canonical` | `decision` |  | `merge-review` | A slow reviewer is steered by a file it polls for, not by a message typed into it |
 | [`docs/decisions/2026-12-24-self-heal-cross-repo-reference.md`](../../docs/decisions/2026-12-24-self-heal-cross-repo-reference.md) | 2026-12-24 | `active` | `canonical` | `decision` |  | `self-heal-cross-repo-reference` | Mahavishnu's self-heal package is the reference implementation; crackerjack's duplicate is superseded |
 | [`docs/decisions/2026-12-23-continuity-ownership-map.md`](../../docs/decisions/2026-12-23-continuity-ownership-map.md) | 2026-12-23 | `active` | `canonical` | `decision` |  | `continuity-ownership` | Continuity ownership map: Penny/Pax, Session-Buddy, and Bodai-Kit |
 | [`docs/decisions/2026-12-23-durable-dlq-workflow-state.md`](../../docs/decisions/2026-12-23-durable-dlq-workflow-state.md) | 2026-12-23 | `active` | `canonical` | `decision` |  | `durable-heal-state` | Durable DLQ and workflow-state stores use locked merges, leased claims, and an ordered heal commit |
@@ -507,7 +508,7 @@ Reports on past work (e.g., plan-audit documents). The audit itself is not a wor
 | [`docs/audit-inventory/2026-11-28-doc-contradiction-audit.md`](../../docs/audit-inventory/2026-11-28-doc-contradiction-audit.md) | 2026-11-28 | Documentation contradiction and drift audit — 2026-11-28 |
 | [`docs/plans/2026-11-27-pydantic-ai-fleet-adoption.md`](2026-11-27-pydantic-ai-fleet-adoption.md) | 2026-11-27 | Pydantic AI adoption across the fleet |
 
-### `decision` (102 entries)
+### `decision` (103 entries)
 
 Durable decision records — covers both ADRs in `docs/adr/` and repo-local policies in `docs/decisions/`.
 
@@ -515,6 +516,7 @@ Durable decision records — covers both ADRs in `docs/adr/` and repo-local poli
 |---|---|---|
 | [`docs/decisions/2026-12-24-heal-loop-self-heal-wiring.md`](../../docs/decisions/2026-12-24-heal-loop-self-heal-wiring.md) | 2026-12-24 | The three-layer self-heal protocol is wired into the heal loop, with a single-attempt inner resilience call |
 | [`docs/decisions/2026-12-24-heal-record-durable-store.md`](../../docs/decisions/2026-12-24-heal-record-durable-store.md) | 2026-12-24 | Heal records live in a locked JSON store under STATE_DIR, not the blocked self_heal_audit_log table |
+| [`docs/decisions/2026-12-24-review-steering-channel.md`](../../docs/decisions/2026-12-24-review-steering-channel.md) | 2026-12-24 | A slow reviewer is steered by a file it polls for, not by a message typed into it |
 | [`docs/decisions/2026-12-24-self-heal-cross-repo-reference.md`](../../docs/decisions/2026-12-24-self-heal-cross-repo-reference.md) | 2026-12-24 | Mahavishnu's self-heal package is the reference implementation; crackerjack's duplicate is superseded |
 | [`docs/decisions/2026-12-23-continuity-ownership-map.md`](../../docs/decisions/2026-12-23-continuity-ownership-map.md) | 2026-12-23 | Continuity ownership map: Penny/Pax, Session-Buddy, and Bodai-Kit |
 | [`docs/decisions/2026-12-23-durable-dlq-workflow-state.md`](../../docs/decisions/2026-12-23-durable-dlq-workflow-state.md) | 2026-12-23 | Durable DLQ and workflow-state stores use locked merges, leased claims, and an ordered heal commit |
@@ -628,10 +630,10 @@ Counts of entries per (lifecycle, role) cell across all 10 stores. Useful as a s
 
 | Role \\ Lifecycle | draft | active | partial | shipped | complete | Total |
 |---|---|---|---|---|---|---|
-| `canonical` | 5 | 97 | 4 | 2 | 27 | **135** |
+| `canonical` | 5 | 98 | 4 | 2 | 27 | **136** |
 | `implementation` | 2 | 18 | 2 | 3 | 20 | **45** |
 | `umbrella` | · | · | · | · | · | **0** |
 | `historical` | · | · | · | · | 34 | **34** |
 | `superseded` | · | · | 1 | · | 33 | **34** |
 
-| **Total** | **7** | **115** | **7** | **5** | **114** | **248** |
+| **Total** | **7** | **116** | **7** | **5** | **114** | **249** |

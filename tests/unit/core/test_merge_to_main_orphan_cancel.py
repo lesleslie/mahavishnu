@@ -27,6 +27,8 @@ from mahavishnu.core.merge_to_main import (
 )
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     import pytest
 
 
@@ -44,6 +46,7 @@ class TestTheRoundCancelsTheDispatchesItStoppedAwaiting:
             worktree: dict[str, object] | None = None,
             timeout: float | None = None,
             cancel: threading.Event | None = None,
+            steer_dir: Path | None = None,
         ) -> str | DispatchFailure:
             if agent == "python-pro":
                 return "<verdict>decision: block note: security</verdict>"

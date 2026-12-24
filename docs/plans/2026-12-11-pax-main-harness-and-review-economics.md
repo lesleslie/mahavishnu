@@ -477,9 +477,13 @@ in parallel; a phase names the wave it belongs to.
 **Current handoff (2026-12-14; updated 2026-12-24):** A0/A4, A1, A1b and
 A2 are on local `main` (`b7a1815f`, `7a237706`, `df8deaab`, `a0dd4acc`),
 and B1–B3 landed on local `main` at `292375181`. B4 (convergence
-Phases 2 and 3) landed on local `main` at `9be988931`; convergence Phase
-4 remains blocked (no supported in-flight steering channel for the
-one-shot worker). The worktree smoke verified the local operator model
+Phases 2 and 3) landed on local `main` at `9be988931`. Convergence Phase
+4 landed on 2026-12-24: the steering request is a **file the reviewer
+polls for**, not an in-flight channel, because the review pool's worker
+is one-shot (`terminal-claude` today, `terminal-pax` forward) and the
+dispatch holds no handle to the running worker — see
+`docs/decisions/2026-12-24-review-steering-channel.md` and the
+convergence plan's Phase 4. The worktree smoke verified the local operator model
 and Kit recall for Vishnu, not fleet-wide trust or the service account
 environment. Before B5's value is called measured, verify a readable
 persisted record and a real captured review; fixture coverage is not

@@ -51,6 +51,7 @@ from mahavishnu.core.merge_to_main import (
     REVIEW_MIN_DISPATCH_SECONDS,
     REVIEW_STATE_SWEEP_LIST_KEY,
     DispatchFailure,
+    _clear_steer_requests,
     _default_dispatcher,
     _format_review_costs,
     _is_retryable,
@@ -3079,3 +3080,227 @@ def _release_slot(lease: Any) -> None:
     from mahavishnu.mcp.tools.pool_tools import _release_concurrency_slot
 
     _release_concurrency_slot(lease)
+
+
+@pytest.mark.req(["REQ-MERGEREV-005"])
+class TestTheReviewerCanBeSteeredBeforeTheCeiling:
+    """A reviewer that is going slowly is told to produce its verdict.
+
+    The worker the review dispatches to is one-shot: it reads its prompt
+    from the command line, runs one turn, and exits. It cannot be typed
+    at, and the pane's keystrokes go to a process that never reads them.
+    The channel it does have is the one the prompt already uses -- a
+    shell, and the clock the prompt asks it to read every few minutes.
+
+    So the steering request is a file the reviewer polls for, and the
+    prompt names the file. The request asks the reviewer to write its
+    verdict; it never tells it what to decide, because a request that
+    carried a verdict would be a verdict nobody wrote.
+    """
+
+    @pytest.fixture(autouse=True)
+    def _short_margin(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """A margin small enough for a test to outlast.
+
+        The margin is the time before the ceiling, so the request is
+        written ``timeout - margin`` into the dispatch. The tests below
+        give the dispatch a 0.5 s ceiling and a 0.4 s margin, which puts
+        the request 0.1 s in.
+        """
+        monkeypatch.setattr(
+            "mahavishnu.core.merge_review_dispatcher.REVIEW_STEER_MARGIN_SECONDS",
+            0.4,
+        )
+
+    @staticmethod
+    def _slow_call(
+        seen: dict[str, str],
+        delay: float,
+    ) -> Any:
+        """A dispatch that takes ``delay`` seconds and records its prompt."""
+
+        async def _call(
+            url: str,
+            name: str,
+            arguments: dict[str, Any],
+            *,
+            read_timeout: float,
+        ) -> _CallResult:
+            seen["prompt"] = arguments["prompt"]
+            if delay:
+                await asyncio.sleep(delay)
+            return _CallResult(_envelope(STREAM_FRAGMENT))
+
+        return _call
+
+    async def test_the_steer_request_is_written_before_the_ceiling(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        tmp_path: Path,
+    ) -> None:
+        """A reviewer still running when the margin arrives is told to stop."""
+        seen: dict[str, str] = {}
+        monkeypatch.setattr(
+            "mahavishnu.core.merge_review_dispatcher._call_tool_over_http",
+            self._slow_call(seen, delay=0.3),
+        )
+
+        reply = await dispatch_review_async(
+            "python-pro",
+            "review this",
+            timeout=0.5,
+            steer_dir=tmp_path,
+        )
+
+        assert isinstance(reply, DispatchReply)
+        requests = sorted(tmp_path.glob("*.txt"))
+        assert requests, "the steering request was never written"
+        assert requests[0].name.startswith("python-pro-"), (
+            "the request must be written for the reviewer it is for"
+        )
+        assert "stop reading and write your verdict" in requests[0].read_text()
+
+    async def test_the_prompt_names_the_file_the_reviewer_polls_for(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        tmp_path: Path,
+    ) -> None:
+        """The reviewer can only find the request if the prompt says where."""
+        seen: dict[str, str] = {}
+        monkeypatch.setattr(
+            "mahavishnu.core.merge_review_dispatcher._call_tool_over_http",
+            self._slow_call(seen, delay=0.3),
+        )
+
+        await dispatch_review_async(
+            "python-pro",
+            "review this",
+            timeout=0.5,
+            steer_dir=tmp_path,
+        )
+
+        requests = sorted(tmp_path.glob("*.txt"))
+        assert requests
+        assert str(requests[0]) in seen["prompt"], (
+            "the prompt must name the file the reviewer is told to check"
+        )
+        assert "check whether the file" in seen["prompt"]
+
+    async def test_a_review_that_finishes_first_is_not_steered(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        tmp_path: Path,
+    ) -> None:
+        """A reviewer that finished early is unaffected by the steering."""
+        monkeypatch.setattr(
+            "mahavishnu.core.merge_review_dispatcher._call_tool_over_http",
+            self._slow_call({}, delay=0.0),
+        )
+
+        reply = await dispatch_review_async(
+            "python-pro",
+            "review this",
+            timeout=0.5,
+            steer_dir=tmp_path,
+        )
+
+        assert isinstance(reply, DispatchReply)
+        assert sorted(tmp_path.glob("*.txt")) == [], (
+            "a reviewer that finished before the margin must not be steered"
+        )
+
+    async def test_a_dispatch_without_a_steer_directory_is_not_steered(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """No directory, no request, and no path in the prompt."""
+        seen: dict[str, str] = {}
+        monkeypatch.setattr(
+            "mahavishnu.core.merge_review_dispatcher._call_tool_over_http",
+            self._slow_call(seen, delay=0.3),
+        )
+
+        reply = await dispatch_review_async(
+            "python-pro",
+            "review this",
+            timeout=0.5,
+        )
+
+        assert isinstance(reply, DispatchReply)
+        assert "check whether the file" not in seen["prompt"]
+
+    async def test_a_ceiling_inside_the_margin_is_not_steered(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        tmp_path: Path,
+    ) -> None:
+        """A dispatch that cannot outlast the margin gets no request.
+
+        The margin has to leave the reviewer time to read the request
+        and write a verdict. A dispatch whose whole budget is shorter
+        than the margin has no room for one, and a prompt naming a file
+        that will never appear only sends the reviewer looking.
+        """
+        seen: dict[str, str] = {}
+        monkeypatch.setattr(
+            "mahavishnu.core.merge_review_dispatcher._call_tool_over_http",
+            self._slow_call(seen, delay=0.0),
+        )
+
+        await dispatch_review_async(
+            "python-pro",
+            "review this",
+            timeout=0.01,
+            steer_dir=tmp_path,
+        )
+
+        assert sorted(tmp_path.glob("*.txt")) == []
+        assert "check whether the file" not in seen["prompt"]
+
+    async def test_the_request_asks_for_a_verdict_and_decides_nothing(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        tmp_path: Path,
+    ) -> None:
+        """The request must not carry a verdict of its own.
+
+        A request that named a decision would be a verdict nobody wrote,
+        and the parser reads a reply with more than one candidate as
+        malformed. The request asks the reviewer to decide.
+        """
+        monkeypatch.setattr(
+            "mahavishnu.core.merge_review_dispatcher._call_tool_over_http",
+            self._slow_call({}, delay=0.3),
+        )
+
+        await dispatch_review_async(
+            "python-pro",
+            "review this",
+            timeout=0.5,
+            steer_dir=tmp_path,
+        )
+
+        requests = sorted(tmp_path.glob("*.txt"))
+        assert requests
+        body = requests[0].read_text()
+        assert "decision:" not in body
+        assert "<verdict>" not in body
+
+    def test_a_stale_request_is_cleared_before_the_next_round(
+        self,
+        tmp_path: Path,
+    ) -> None:
+        """A request whose dispatch has ended must not greet the next one.
+
+        The reviewer cannot tell a stale request from a fresh one: it
+        only sees a file at the path the prompt named. So the round
+        empties the directory before it dispatches.
+        """
+        stale = tmp_path / "python-pro-stale.txt"
+        stale.parent.mkdir(parents=True, exist_ok=True)
+        stale.write_text("stop reading\n")
+
+        _clear_steer_requests(tmp_path)
+
+        assert not stale.exists()
+        assert not tmp_path.exists() or not list(tmp_path.glob("*.txt"))
