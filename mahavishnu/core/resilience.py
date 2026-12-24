@@ -531,6 +531,7 @@ def _classify_error_text(error_str: str) -> ErrorCategory:
         for keyword in (
             "connection",
             "timeout",
+            "timed out",
             "network",
             "connectivity",
             "socket",
@@ -602,12 +603,51 @@ def _classify_error_text(error_str: str) -> ErrorCategory:
     return ErrorCategory.PERMANENT
 
 
+_NETWORK_ERROR_TYPES: Final[frozenset[str]] = frozenset(
+    {
+        "TimeoutError",
+        "TimeoutException",
+        "ReadTimeout",
+        "ConnectTimeout",
+        "ConnectError",
+        "ConnectionError",
+        "ConnectionResetError",
+        "ConnectionRefusedError",
+    }
+)
+
+
+def _classify_exception(error: BaseException) -> ErrorCategory:
+    """Classify by exception type/cause/details first, then message keywords."""
+    if isinstance(error, (TimeoutError, ConnectionError)):
+        return ErrorCategory.NETWORK
+    details = getattr(error, "details", None)
+    if isinstance(details, dict):
+        error_type = details.get("error_type")
+        if isinstance(error_type, str) and error_type in _NETWORK_ERROR_TYPES:
+            return ErrorCategory.NETWORK
+        detail_error = details.get("error")
+        if isinstance(detail_error, str) and detail_error:
+            category = _classify_error_text(detail_error)
+            if category is not ErrorCategory.PERMANENT:
+                return category
+    category = _classify_error_text(str(error))
+    if category is not ErrorCategory.PERMANENT:
+        return category
+    cause = error.__cause__ or error.__context__
+    if cause is not None and cause is not error:
+        cause_category = _classify_exception(cause)
+        if cause_category is not ErrorCategory.PERMANENT:
+            return cause_category
+    return category
+
+
 def _heal_retryable(error: BaseException) -> bool:
     """Only transient/network failures may consume the L1 retry budget."""
     retryable = getattr(error, "retryable", None)
     if isinstance(retryable, bool):
         return retryable
-    return _classify_error_text(str(error)) in (
+    return _classify_exception(error) in (
         ErrorCategory.TRANSIENT,
         ErrorCategory.NETWORK,
     )
@@ -705,7 +745,7 @@ class ErrorRecoveryManager:
 
     async def classify_error(self, error: Exception) -> ErrorCategory:
         """Classify an error into a category."""
-        return _classify_error_text(str(error))
+        return _classify_exception(error)
 
     async def execute_with_resilience(
         self,
@@ -768,6 +808,7 @@ class ErrorRecoveryManager:
                     "success": False,
                     "result": None,
                     "error": str(error),
+                    "error_category": error_category.value,
                     "attempts": 1,
                     "execution_time": execution_time,
                     "recovered": False,
@@ -1831,7 +1872,22 @@ class ErrorRecoveryManager:
     ) -> _HealAttemptError:
         """Convert a failed heal result dict into a typed raised error."""
         error_text = str(result.get("error") or "heal attempt failed")
-        retryable = _classify_error_text(error_text) in (
+        raw_category = result.get("error_category")
+        category: ErrorCategory | None = None
+        if isinstance(raw_category, ErrorCategory):
+            category = raw_category
+        elif isinstance(raw_category, str):
+            try:
+                category = ErrorCategory(raw_category)
+            except ValueError:
+                category = None
+        raw_type = result.get("error_type")
+        if category is None and isinstance(raw_type, str):
+            if raw_type in _NETWORK_ERROR_TYPES:
+                category = ErrorCategory.NETWORK
+        if category is None:
+            category = _classify_error_text(error_text)
+        retryable = category in (
             ErrorCategory.TRANSIENT,
             ErrorCategory.NETWORK,
         )
@@ -1896,6 +1952,16 @@ class ErrorRecoveryManager:
             )
         if not result.get("success"):
             raise self._heal_failure_error(workflow_id, result)
+        payload = result.get("result")
+        if isinstance(payload, dict) and payload.get("success") is False:
+            inner_result: dict[str, Any] = {
+                "attempts": result.get("attempts"),
+                "error": str(payload.get("error") or "heal attempt failed"),
+            }
+            for key in ("error_category", "error_type"):
+                if key in payload:
+                    inner_result[key] = payload[key]
+            raise self._heal_failure_error(workflow_id, inner_result)
 
     # Implements: REQ-HEAL-003
     async def _heal_claimed_workflow(

@@ -2626,6 +2626,84 @@ class TestHealLoopSelfHealProtocol:
 
     @pytest.mark.asyncio
     @pytest.mark.req(["REQ-HEAL-003"])
+    async def test_inner_failed_result_dict_is_retried_and_not_marked_healed(self):
+        app = self._single_workflow_app(
+            AsyncMock(return_value={"success": False, "error": "temporary unavailable"})
+        )
+        mgr = ErrorRecoveryManager(app)
+        sleeps: list[float] = []
+        with self._patch_l1_sleeper(sleeps):
+            result = await mgr.monitor_and_heal_workflows()
+
+        assert result["healed"] == 0
+        assert app.execute_workflow.await_count == HEAL_L1_MAX_ATTEMPTS
+        assert result["self_heal"]["attempts"] == HEAL_L1_MAX_ATTEMPTS
+        assert len(mgr.self_heal_rules.records) == 1
+        app.workflow_state_manager.update.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    @pytest.mark.req(["REQ-HEAL-003"])
+    async def test_empty_timeout_error_is_retried_as_network(self):
+        app = self._single_workflow_app(AsyncMock(side_effect=TimeoutError()))
+        mgr = ErrorRecoveryManager(app)
+        sleeps: list[float] = []
+        with self._patch_l1_sleeper(sleeps):
+            result = await mgr.monitor_and_heal_workflows()
+
+        assert result["healed"] == 0
+        assert app.execute_workflow.await_count == HEAL_L1_MAX_ATTEMPTS
+        assert result["self_heal"]["attempts"] == HEAL_L1_MAX_ATTEMPTS
+        assert len(mgr.self_heal_rules.records) == 1
+
+    @pytest.mark.asyncio
+    @pytest.mark.req(["REQ-HEAL-003"])
+    async def test_wrapped_adapter_timeout_is_retried_as_network(self):
+        from mahavishnu.core.errors import AdapterError
+
+        async def wrapped_timeout(*args, **kwargs):
+            try:
+                raise TimeoutError()
+            except TimeoutError as exc:
+                raise AdapterError(
+                    message="Adapter execution failed: ",
+                    details={"error": "", "error_type": "TimeoutError"},
+                ) from exc
+
+        app = self._single_workflow_app(AsyncMock(side_effect=wrapped_timeout))
+        mgr = ErrorRecoveryManager(app)
+        sleeps: list[float] = []
+        with self._patch_l1_sleeper(sleeps):
+            result = await mgr.monitor_and_heal_workflows()
+
+        assert result["healed"] == 0
+        assert app.execute_workflow.await_count == HEAL_L1_MAX_ATTEMPTS
+        assert result["self_heal"]["attempts"] == HEAL_L1_MAX_ATTEMPTS
+        assert len(mgr.self_heal_rules.records) == 1
+
+    @pytest.mark.asyncio
+    @pytest.mark.req(["REQ-HEAL-003"])
+    async def test_inner_failed_result_carries_timeout_error_type(self):
+        app = self._single_workflow_app(
+            AsyncMock(
+                return_value={
+                    "success": False,
+                    "error": "adapter boom",
+                    "error_type": "TimeoutError",
+                }
+            )
+        )
+        mgr = ErrorRecoveryManager(app)
+        sleeps: list[float] = []
+        with self._patch_l1_sleeper(sleeps):
+            result = await mgr.monitor_and_heal_workflows()
+
+        assert result["healed"] == 0
+        assert app.execute_workflow.await_count == HEAL_L1_MAX_ATTEMPTS
+        assert result["self_heal"]["attempts"] == HEAL_L1_MAX_ATTEMPTS
+        assert len(mgr.self_heal_rules.records) == 1
+
+    @pytest.mark.asyncio
+    @pytest.mark.req(["REQ-HEAL-003"])
     async def test_single_attempt_inner_resilience_does_not_retry(self):
         calls = 0
 
