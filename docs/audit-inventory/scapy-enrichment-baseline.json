@@ -1,0 +1,60 @@
+{
+  "findings": [
+    {
+      "key": "enrichment-client-provider",
+      "location": "flowscape/flowscape",
+      "repo": "flowscape",
+      "requirement": "ADR 0016 §'Architecture'",
+      "status": "missing_surface",
+      "surface": "enrichment-client-provider"
+    },
+    {
+      "key": "enrichment-feed-signals",
+      "location": "flowscape/flowscape",
+      "repo": "flowscape",
+      "requirement": "wiring-discipline §7.2 / ADR 0016 review L1 B1",
+      "status": "missing_surface",
+      "surface": "enrichment-feed-signals"
+    },
+    {
+      "key": "doctor-enrichment-envelope",
+      "location": "flowscape/flowscape",
+      "repo": "flowscape",
+      "requirement": "wiring-discipline §7.3 / ADR 0016 review L5 B-Op4",
+      "status": "missing_surface",
+      "surface": "doctor-enrichment-envelope"
+    },
+    {
+      "key": "wire-format-guard",
+      "location": "flowscape/flowscape",
+      "repo": "flowscape",
+      "requirement": "ADR 0016 review L5 B-Op6",
+      "status": "missing_surface",
+      "surface": "wire-format-guard"
+    },
+    {
+      "key": "enrichment-integration-test",
+      "location": "flowscape/tests/**/test_enrichment*.py",
+      "repo": "flowscape",
+      "requirement": "wiring-discipline §7.5",
+      "status": "missing_surface",
+      "surface": "enrichment-integration-test"
+    },
+    {
+      "key": "proto-graph-edge",
+      "location": "flowscape/proto/flowscape.proto:1",
+      "repo": "flowscape",
+      "requirement": "ADR 0016 review CB-5",
+      "status": "missing_marker",
+      "surface": "proto-graph-edge"
+    },
+    {
+      "key": "proto-heuristic-event",
+      "location": "flowscape/proto/flowscape.proto:1",
+      "repo": "flowscape",
+      "requirement": "ADR 0016 review CB-5",
+      "status": "missing_marker",
+      "surface": "proto-heuristic-event"
+    }
+  ]
+}

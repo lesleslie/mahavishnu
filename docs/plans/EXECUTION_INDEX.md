@@ -17,11 +17,11 @@ title: "Execution Index — Advisory ranking for open plans"
 ## Summary
 
 - Scope: docs/plans/ and docs/specs/ and docs/feature-tracking/; kind plan or spec; role canonical, implementation, umbrella; status active, draft, partial
-- Corpus documents: 106
+- Corpus documents: 107
 - Status vocabulary: the feature-tracking store carries its own statuses, mapped onto the plan lifecycle before the class is read (`built` as `partial`, `deferred` as `draft`); the Status column shows the document's own status
 - Excluded from the ranking: 72 (closed status: 62, kind out of scope: 7, role out of scope: 3)
 - Needs evidence: 0
-- Ranked plans: 34
+- Ranked plans: 35
 - Bundles: 1
 
 ## How to read this index
@@ -72,14 +72,15 @@ A document from the feature-tracking store carries that store's own status, whic
 | 24 | [Fresh-session prompt — two follow-ups from the 2026-12-19 session](2026-12-19-fresh-session-handoff.md) | active | analysis | analysis or decomposition before implementation | — | medium | 0 | operator_required | [dependency-respecting] no pending blockers; Priority: medium | priority:medium |
 | 25 | [Oneiric runtime registry, store writers, and truthful substrate feeds](2026-12-20-oneiric-runtime-registry-and-feeds.md) | active | analysis | analysis or decomposition before implementation | — | medium | 0 | not declared | [dependency-respecting] no pending blockers; Priority: medium | priority:medium |
 | 26 | [Pax Constellation Layout Implementation](2026-12-20-pax-constellation-layout.md) | active | analysis | analysis or decomposition before implementation | — | medium | 0 | not declared | [dependency-respecting] no pending blockers; Priority: medium | priority:medium |
-| 27 | [Pax Constellation Layout](../specs/2026-12-20-pax-constellation-layout-design.md) | active | analysis | analysis or decomposition before implementation | — | medium | 0 | not declared | [dependency-respecting] no pending blockers; Priority: medium | priority:medium |
-| 28 | [Penny / Session-Buddy / Bodai-Kit Continuity Contract](../specs/2026-12-23-penny-sb-kit-continuity-contract-design.md) | active | analysis | analysis or decomposition before implementation | — | medium | 0 | not declared | [dependency-respecting] no pending blockers; Priority: medium | priority:medium |
-| 29 | [Tier 2 Parking Lot — Deferred ultracode Integration Ideas](../feature-tracking/2026-07-11-ultracode-tier2-parking-lot.md) | deferred | feature completion | reconsider the deferral, then implement | — | low | 0 | not declared | [dependency-respecting] no pending blockers; Priority: low | priority:low |
-| 30 | [Feature: tier2-math-deferred](../feature-tracking/2026-09-10-tier2-math-deferred.md) | deferred | feature completion | reconsider the deferral, then implement | — | low | 0 | not declared | [dependency-respecting] no pending blockers; Priority: low | priority:low |
-| 31 | [Plan: Zsh Stack Modernization (oh-my-zsh → Sheldon/Starship)](2026-08-31-zsh-modernization.md) | draft | analysis | analysis or decomposition before implementation | — | low | 0 | not declared | [dependency-respecting] no pending blockers; Priority: low | priority:low |
-| 32 | [Spec: Zsh Stack Modernization (oh-my-zsh → Sheldon/Starship)](../specs/2026-08-31-zsh-modernization-design.md) | draft | analysis | analysis or decomposition before implementation | — | low | 0 | not declared | [dependency-respecting] no pending blockers; Priority: low | priority:low |
-| 33 | [Bodai Event-Sourced OTel Architecture](../specs/2026-10-19-bodai-event-sourced-otel-architecture.md) | draft | analysis | analysis or decomposition before implementation | — | low | 0 | not declared | [dependency-respecting] no pending blockers; Priority: low | priority:low |
-| 34 | [Oneiric runtime registry, store writers, and truthful substrate feeds](../specs/2026-12-20-oneiric-runtime-registry-and-feeds-design.md) | draft | analysis | analysis or decomposition before implementation | — | low | 0 | not declared | [dependency-respecting] no pending blockers; Priority: low | priority:low |
+| 27 | [Scapy-mcp enrichment wiring — the gate that names what is missing](2026-12-24-scapy-mcp-enrichment-wiring.md) | active | single-repo implementation | local worker + repo checkout | — | medium | 0 | not declared | [dependency-respecting] no pending blockers; Priority: medium | priority:medium |
+| 28 | [Pax Constellation Layout](../specs/2026-12-20-pax-constellation-layout-design.md) | active | analysis | analysis or decomposition before implementation | — | medium | 0 | not declared | [dependency-respecting] no pending blockers; Priority: medium | priority:medium |
+| 29 | [Penny / Session-Buddy / Bodai-Kit Continuity Contract](../specs/2026-12-23-penny-sb-kit-continuity-contract-design.md) | active | analysis | analysis or decomposition before implementation | — | medium | 0 | not declared | [dependency-respecting] no pending blockers; Priority: medium | priority:medium |
+| 30 | [Tier 2 Parking Lot — Deferred ultracode Integration Ideas](../feature-tracking/2026-07-11-ultracode-tier2-parking-lot.md) | deferred | feature completion | reconsider the deferral, then implement | — | low | 0 | not declared | [dependency-respecting] no pending blockers; Priority: low | priority:low |
+| 31 | [Feature: tier2-math-deferred](../feature-tracking/2026-09-10-tier2-math-deferred.md) | deferred | feature completion | reconsider the deferral, then implement | — | low | 0 | not declared | [dependency-respecting] no pending blockers; Priority: low | priority:low |
+| 32 | [Plan: Zsh Stack Modernization (oh-my-zsh → Sheldon/Starship)](2026-08-31-zsh-modernization.md) | draft | analysis | analysis or decomposition before implementation | — | low | 0 | not declared | [dependency-respecting] no pending blockers; Priority: low | priority:low |
+| 33 | [Spec: Zsh Stack Modernization (oh-my-zsh → Sheldon/Starship)](../specs/2026-08-31-zsh-modernization-design.md) | draft | analysis | analysis or decomposition before implementation | — | low | 0 | not declared | [dependency-respecting] no pending blockers; Priority: low | priority:low |
+| 34 | [Bodai Event-Sourced OTel Architecture](../specs/2026-10-19-bodai-event-sourced-otel-architecture.md) | draft | analysis | analysis or decomposition before implementation | — | low | 0 | not declared | [dependency-respecting] no pending blockers; Priority: low | priority:low |
+| 35 | [Oneiric runtime registry, store writers, and truthful substrate feeds](../specs/2026-12-20-oneiric-runtime-registry-and-feeds-design.md) | draft | analysis | analysis or decomposition before implementation | — | low | 0 | not declared | [dependency-respecting] no pending blockers; Priority: low | priority:low |
 
 ## Bundles
 
