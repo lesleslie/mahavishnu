@@ -3,7 +3,7 @@ status: partial
 role: implementation
 kind: plan
 date: 2026-10-12
-last_reviewed: 2026-12-22
+last_reviewed: 2026-12-24
 superseded_by:
 blocks_on: []
 # `replaces:` is a project-local convention: the predecessor plan
@@ -67,6 +67,19 @@ title: "Ruff Cleanup Post-Regrowth (2026-10-12)"
 > mcp-common 3, crackerjack 0), so the plan stays `status: partial`.
 > The out-of-scope-dir findings named above (`.agents/`, `.claude/`,
 > `.pax/`, `monitoring/`, `scripts/`) are the mahavishnu 14.
+>
+> **Status update 2026-12-24:** Phase 7 closed its remaining mahavishnu
+> sites. `monitoring/backup_system.py` (5 ASYNC230 — file reads/writes now
+> run via `asyncio.to_thread`), `tests/production/test_websocket_deployment.py`
+> (1 ASYNC230), and `tests/unit/test_cli_pool_spawn_dispatch.py` (2 PYI036,
+> sync `__exit__` star-args annotated `object`) now lint clean for
+> ASYNC230/PYI036 across the repo tree. Regression coverage for the
+> offloaded backup I/O is in `tests/unit/test_backup_system_async_io.py`.
+> The plan stays `status: partial`: Phase 1 BLE001 cross-repo findings
+> remain (2026-12-22 note), and the repo root still carries in-scope-rule
+> findings in `tests/` (ASYNC221 77, PLW1510 40, DTZ001 15, S110 13,
+> DTZ005 1, BLE001 2) plus `.pax/` (BLE001 14, S110 2, PLW1510 4),
+> `.claude/` (PLW1510 3) and `.agents/` (PLW1510 1).
 
 ## Why this plan exists
 
@@ -521,7 +534,7 @@ ______________________________________________________________________
 
 **Goal:** ASYNC230 = a blocking `open()` call inside an async function
 (run it through `asyncio.to_thread` or an async file API). PYI036 =
-star-args in `__aexit__` annotated as `Any` instead of `object`.
+star-args in `__aexit__`/`__exit__` annotated as `Any` instead of `object`.
 
 **Tasks:**
 
@@ -537,7 +550,10 @@ star-args in `__aexit__` annotated as `Any` instead of `object`.
 
 - **Triggered from**: developer running `ruff check --select ASYNC230,PYI036`.
 - **Returns to / updates**: `akosha/api/middleware.py` (ASYNC230),
-  `akosha/mcp/tools/ecosystem_skills.py` (PYI036).
+  `akosha/mcp/tools/ecosystem_skills.py` (PYI036); mahavishnu slice:
+  `monitoring/backup_system.py` (ASYNC230),
+  `tests/production/test_websocket_deployment.py` (ASYNC230),
+  `tests/unit/test_cli_pool_spawn_dispatch.py` (PYI036).
 - **Demonstrable by**: ruff exit 0.
 - **Rollback signal**: `git revert <phase-7-commit>`.
 - **Observability added**: none.
