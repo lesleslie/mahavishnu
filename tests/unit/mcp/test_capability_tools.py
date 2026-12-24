@@ -78,6 +78,7 @@ def _worker_entry(
     name: str = "",
     description: str = "",
     provides: list[str] | None = None,
+    one_shot: bool = False,
 ) -> WorkerEntry:
     return WorkerEntry(
         worker_type=worker_type,
@@ -85,6 +86,7 @@ def _worker_entry(
         description=description,
         provides=["worker:bash"] if provides is None else list(provides),
         tags=["shell"],
+        one_shot=one_shot,
     )
 
 
@@ -161,6 +163,22 @@ def test_list_capabilities_is_ungated_and_returns_registrations() -> None:
     assert isinstance(result, dict)
     assert result["status"] == "ok"
     assert isinstance(result["registrations"], list)
+
+
+def test_list_capabilities_reports_capability_state() -> None:
+    settings = _settings(
+        worker_entries=[_worker_entry(provides=["worker:bash"], one_shot=True)],
+    )
+    server = FastMCP("test-list-state")
+    register_capability_tools(server, settings, rbac_manager=_fake_rbac_manager())
+
+    tool = _tool(server, "mahavishnu_list_capabilities")
+    result = asyncio.run(tool.fn())
+
+    reg = next(
+        r for r in result["registrations"] if r["engine_id"] == "terminal-claude"
+    )
+    assert reg["capabilities"] == [{"id": "worker:bash", "state": "stateless"}]
 
 
 # ---------------------------------------------------------------------------
@@ -405,6 +423,22 @@ def test_resolve_capabilities_returns_candidates_when_match() -> None:
     assert result["status"] == "ok"
     assert result["count"] == 1
     assert result["candidates"][0]["engine_id"] == "terminal-claude"
+    assert result["candidates"][0]["state"] == "ephemeral"
+
+
+def test_resolve_capabilities_reports_stateless_one_shot_state() -> None:
+    settings = _settings(
+        capability_scopes=["alice"],
+        worker_entries=[_worker_entry(provides=["worker:bash"], one_shot=True)],
+    )
+    server = FastMCP("test-e2e-resolve-state")
+    register_capability_tools(server, settings, rbac_manager=_fake_rbac_manager())
+    tool = _tool(server, "mahavishnu_resolve_capabilities")
+
+    result = asyncio.run(tool.fn(requires=["worker:bash"], prompt="x", user_id="alice"))
+
+    assert result["status"] == "ok"
+    assert result["candidates"][0]["state"] == "stateless"
 
 
 def test_resolve_capabilities_rejects_unknown_selector() -> None:

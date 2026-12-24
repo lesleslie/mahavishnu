@@ -6,6 +6,9 @@ field constraints.
 
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta, timezone
+from typing import Any
+
 from pydantic import TypeAdapter, ValidationError
 import pytest
 
@@ -14,6 +17,7 @@ from mahavishnu.core.capabilities import (
     CapabilityId,
     CapabilityKind,
     CapabilitySpec,
+    CapabilityState,
     EngineId,
     TraceId,
     TypeSchema,
@@ -74,3 +78,81 @@ def test_engine_id_pattern() -> None:
     _engine_id_t.validate_python("prefect")  # ok
     with pytest.raises(ValidationError):
         _engine_id_t.validate_python("BAD ENGINE")  # space + uppercase
+
+
+def _capability(**kwargs: Any) -> Capability:
+    return Capability(
+        id="worker:bash",
+        kind=CapabilityKind.WORKER,
+        description="",
+        io_in=TypeSchema(),
+        io_out=TypeSchema(),
+        **kwargs,
+    )
+
+
+def test_capability_state_includes_stateless() -> None:
+    assert CapabilityState.STATELESS.value == "stateless"
+    assert {member.value for member in CapabilityState} == {
+        "ephemeral",
+        "durable",
+        "interactive",
+        "stateless",
+    }
+
+
+def test_capability_expiry_fields_default_to_none() -> None:
+    cap = _capability()
+    assert cap.expires_at is None
+    assert cap.deprecated_after is None
+
+
+def test_capability_expiry_fields_require_timezone_and_normalise_to_utc() -> None:
+    aware = datetime(2027, 1, 1, 12, 0, tzinfo=timezone(timedelta(hours=2)))
+    cap = _capability(expires_at=aware, deprecated_after=aware)
+    assert cap.expires_at == datetime(2027, 1, 1, 10, 0, tzinfo=UTC)
+    assert cap.deprecated_after == datetime(2027, 1, 1, 10, 0, tzinfo=UTC)
+    with pytest.raises(ValidationError, match="timezone-aware"):
+        _capability(expires_at=datetime.fromisoformat("2027-01-01T12:00:00"))
+
+
+def test_every_capability_state_is_produced() -> None:
+    """Each CapabilityState member is emitted by a real producer path."""
+    from mahavishnu.core.adapters.worker import WorkerOrchestratorAdapter
+    from mahavishnu.core.capabilities_loader import load_capabilities_from_settings
+    from mahavishnu.core.config import MahavishnuSettings
+    from mahavishnu.engines.hatchet_adapter_impl import HatchetAdapterImpl
+    from mahavishnu.mcp.tools.capability_tools import _worker_engine_registrations
+
+    settings = MahavishnuSettings.model_validate(
+        {
+            "worker_registry": {
+                "entries": [
+                    {
+                        "worker_type": "oneshot-a",
+                        "provides": ["worker:one"],
+                        "one_shot": True,
+                    },
+                    {
+                        "worker_type": "ephemeral-b",
+                        "provides": ["worker:two"],
+                    },
+                ]
+            },
+        }
+    )
+    states = {
+        cap.state
+        for caps in load_capabilities_from_settings(settings).values()
+        for cap in caps
+    }
+    states |= {
+        cap.state
+        for reg in _worker_engine_registrations(settings)
+        for cap in reg.provides
+    }
+    states |= {cap.state for cap in HatchetAdapterImpl().provides}
+    manager: Any = object()
+    worker_adapter = WorkerOrchestratorAdapter(worker_manager=manager)
+    states |= {cap.state for cap in worker_adapter.provides}
+    assert set(CapabilityState) <= states

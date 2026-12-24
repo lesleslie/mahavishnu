@@ -102,7 +102,9 @@ def _build_worker_capability(
         description=entry.description or entry.name or entry.worker_type,
         io_in=TypeSchema(),
         io_out=TypeSchema(),
-        state=CapabilityState.EPHEMERAL,
+        state=(
+            CapabilityState.STATELESS if entry.one_shot else CapabilityState.EPHEMERAL
+        ),
         cost_hint=CostHint(has_side_effects=True),
         tags=list(entry.tags),
     )
@@ -227,6 +229,9 @@ def register_capability_tools(
                     "engine_id": r.engine_id,
                     "enabled": r.enabled,
                     "provides": [c.id for c in r.provides],
+                    "capabilities": [
+                        {"id": c.id, "state": c.state.value} for c in r.provides
+                    ],
                 }
                 for r in regs
             ],
@@ -278,6 +283,7 @@ def register_capability_tools(
                     "engine_id": c.engine_id,
                     "capability_id": c.capability_id,
                     "score": c.score,
+                    "state": c.capability.state.value,
                     "reason": c.reason,
                 }
                 for c in candidates

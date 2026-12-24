@@ -1,6 +1,10 @@
 # tests/unit/test_conductor_planner.py
 from __future__ import annotations
 
+import logging
+
+import pytest
+
 from mahavishnu.core.capabilities import (
     Capability,
     CapabilityId,
@@ -118,12 +122,25 @@ def test_select_candidates_random_picks_from_list() -> None:
         selector=SelectorStrategy.RANDOM,
     )
     picked = select_candidates(candidates, spec_random.selector)
-    assert picked in candidates
     assert picked.engine_id == EngineId("prefect")
+    assert picked.capability_id == CapabilityId("engine:rag-retrieve")
+    assert picked.capability == candidates[0].capability
+    assert picked.strategy == SelectorStrategy.RANDOM
 
 
-def test_select_candidates_least_loaded_falls_back_to_cost_max() -> None:
-    """LEAST_LOADED is unimplemented; falls back to max(cost_hint.estimated_seconds)."""
+@pytest.mark.parametrize(
+    "strategy",
+    [
+        SelectorStrategy.LEAST_LOADED,
+        SelectorStrategy.ROUND_ROBIN,
+        SelectorStrategy.AFFINITY,
+    ],
+)
+def test_select_candidates_degrades_untracked_strategy_to_cost_max(
+    strategy: SelectorStrategy,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """LEAST_LOADED/ROUND_ROBIN/AFFINITY degrade to CAPABILITY_SCORE."""
     caps = [
         _cap("engine:rag-retrieve"),
         _cap("engine:rag-retrieve"),
@@ -133,12 +150,24 @@ def test_select_candidates_least_loaded_falls_back_to_cost_max() -> None:
     regs = [EngineRegistration(engine_id=EngineId("prefect"), provides=caps)]
     candidates = resolve(spec, regs)
 
-    spec_least = CapabilitySpec(
-        requires=[CapabilityId("engine:rag-retrieve")],
-        prompt="x",
-        selector=SelectorStrategy.LEAST_LOADED,
-    )
-    picked = select_candidates(candidates, spec_least.selector)
-    # All caps have identical cost_hint.estimated_seconds=1.0, so max returns
-    # the first one (stable contract for ties).
-    assert picked is candidates[0]
+    with caplog.at_level(logging.WARNING):
+        picked = select_candidates(candidates, strategy)
+    # All caps have identical cost_hint.estimated_seconds=1.0, so max keeps
+    # the first candidate's fields (stable contract for ties).
+    assert picked.engine_id == candidates[0].engine_id
+    assert picked.capability == candidates[0].capability
+    assert picked.strategy == SelectorStrategy.CAPABILITY_SCORE
+    assert candidates[0].strategy is None
+    assert strategy.value in caplog.text
+    assert "degrading to capability_score" in caplog.text
+
+
+def test_select_candidates_capability_score_records_strategy() -> None:
+    spec = CapabilitySpec(requires=[CapabilityId("engine:rag-retrieve")], prompt="x")
+    regs = [
+        EngineRegistration(
+            engine_id=EngineId("prefect"), provides=[_cap("engine:rag-retrieve")]
+        )
+    ]
+    picked = select_candidates(resolve(spec, regs), SelectorStrategy.CAPABILITY_SCORE)
+    assert picked.strategy == SelectorStrategy.CAPABILITY_SCORE

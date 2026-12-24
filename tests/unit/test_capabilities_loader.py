@@ -54,3 +54,21 @@ def test_load_capabilities_includes_kind_and_state() -> None:
     cap = caps["worker:bash"][0]
     assert cap.kind == CapabilityKind.WORKER
     assert cap.state == CapabilityState.EPHEMERAL
+
+
+def test_load_capabilities_marks_one_shot_workers_stateless() -> None:
+    s = MahavishnuSettings.model_validate(
+        {
+            "worker_registry": {
+                "entries": [
+                    {
+                        "worker_type": "a",
+                        "provides": ["worker:oneshot"],
+                        "one_shot": True,
+                    },
+                ]
+            },
+        }
+    )
+    caps = load_capabilities_from_settings(s)
+    assert caps["worker:oneshot"][0].state == CapabilityState.STATELESS

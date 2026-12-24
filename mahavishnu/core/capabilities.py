@@ -14,11 +14,18 @@ Schema rules:
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, TypeAdapter
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    TypeAdapter,
+    field_validator,
+)
 
 # ---------------------------------------------------------------------------
 # ID patterns
@@ -69,10 +76,12 @@ class CapabilityKind(StrEnum):
     ADAPTER = "adapter"
 
 
+# Implements: REQ-CAPSTATE-001 — CapabilityState names every capability state.
 class CapabilityState(StrEnum):
     EPHEMERAL = "ephemeral"
     DURABLE = "durable"
     INTERACTIVE = "interactive"  # added per spec §2
+    STATELESS = "stateless"
 
 
 class HealthStatus(StrEnum):
@@ -139,6 +148,19 @@ class Capability(BaseModel):
     cost_hint: CostHint = Field(default_factory=CostHint)
     tags: list[str] = Field(default_factory=list)
     health_ref: HealthRef | None = None
+    # Implements: REQ-CAPSTATE-004 — expiry deadline and deprecation instant.
+    expires_at: datetime | None = None
+    deprecated_after: datetime | None = None
+
+    @field_validator("expires_at", "deprecated_after")
+    @classmethod
+    def _normalise_to_utc(cls, value: datetime | None) -> datetime | None:
+        """Reject naive timestamps and normalise aware ones to UTC."""
+        if value is None:
+            return None
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError("capability timestamps must be timezone-aware")
+        return value.astimezone(UTC)
 
 
 class EngineRegistration(BaseModel):
@@ -191,6 +213,9 @@ class Candidate(BaseModel):
     # The resolved Capability object, so plan() can populate DAGNode inputs/outputs
     # from the same source. Set by Conductor.resolve(); required.
     capability: Capability
+    # Set by select_candidates(): the strategy actually used, which is
+    # CAPABILITY_SCORE when a telemetry-dependent strategy degraded.
+    strategy: SelectorStrategy | None = None
 
 
 class DAGNode(BaseModel):

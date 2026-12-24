@@ -28,7 +28,9 @@ def load_capabilities_from_settings(
     """Convert ``settings.worker_registry.entries`` into a Capability->[Capability] map.
 
     CapabilityId pattern is enforced at the Pydantic layer (WorkerEntry.provides
-    field_validator), so this function trusts the input.
+    field_validator), so this function trusts the input. A ``one_shot`` worker
+    holds no state between calls and therefore produces ``STATELESS``; other
+    worker entries produce ``EPHEMERAL``.
     """
     grouped: dict[str, list[Capability]] = defaultdict(list)
     for entry in settings.worker_registry.entries:
@@ -39,7 +41,11 @@ def load_capabilities_from_settings(
                 description=entry.description or entry.name,
                 io_in=TypeSchema(),
                 io_out=TypeSchema(),
-                state=CapabilityState.EPHEMERAL,
+                state=(
+                    CapabilityState.STATELESS
+                    if entry.one_shot
+                    else CapabilityState.EPHEMERAL
+                ),
                 cost_hint=CostHint(has_side_effects=True),
                 tags=entry.tags,
             )

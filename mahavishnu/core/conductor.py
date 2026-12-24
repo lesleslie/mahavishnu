@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Awaitable, Callable
+from datetime import UTC, datetime
 import logging
 import random
 from types import ModuleType
@@ -23,6 +24,7 @@ from typing import TYPE_CHECKING
 
 from mahavishnu.core.capabilities import (
     Candidate,
+    Capability,
     CapabilityId,
     CapabilitySpec,
     DAGEdge,
@@ -51,6 +53,18 @@ _EmitNodeFn = Callable[[NodeSpec, "MCPClient"], Awaitable[NodeHandle]]
 _EMIT_NODE_DISPATCH: dict[str, _EmitNodeFn] = {}
 
 
+# Implements: REQ-CAPSTATE-004 — expired or deprecated capabilities are not offered.
+def _retired_capability_reason(cap: Capability, now: datetime) -> str | None:
+    """Return why ``cap`` is no longer selectable, or ``None`` when it is live."""
+    if cap.expires_at is not None and now >= cap.expires_at:
+        return f"capability {cap.id!r} expired at {cap.expires_at.isoformat()}"
+    if cap.deprecated_after is not None and now >= cap.deprecated_after:
+        return (
+            f"capability {cap.id!r} deprecated after {cap.deprecated_after.isoformat()}"
+        )
+    return None
+
+
 def resolve(
     spec: CapabilitySpec,
     engines: list[EngineRegistration],
@@ -60,7 +74,10 @@ def resolve(
     Candidates are returned unsorted; ranking happens in ``select_candidates``.
     The Candidate carries ``capability`` (the resolved Capability object) so
     that ``plan()`` can populate DAGNode inputs/outputs from the same source.
+    Capabilities whose ``expires_at`` has elapsed or whose ``deprecated_after``
+    has passed are skipped with a warning naming the capability and reason.
     """
+    now = datetime.now(UTC)
     out: list[Candidate] = []
     for required_id in spec.requires:
         for engine in engines:
@@ -68,6 +85,10 @@ def resolve(
                 continue
             for cap in engine.provides:
                 if cap.id == required_id:
+                    retired = _retired_capability_reason(cap, now)
+                    if retired is not None:
+                        logger.warning("skipping unavailable capability: %s", retired)
+                        continue
                     out.append(
                         Candidate(
                             engine_id=engine.engine_id,
@@ -80,15 +101,19 @@ def resolve(
     return out
 
 
+# Implements: REQ-CAPSTATE-005 — report the selection strategy actually used.
 def select_candidates(
     candidates: list[Candidate],
     strategy: SelectorStrategy,
 ) -> Candidate:
     """Pick the winning candidate from a list of Candidates for one slot.
 
-    Phase 3a implements CAPABILITY_SCORE (highest cost_hint.estimated_seconds
-    wins) and RANDOM. LEAST_LOADED / ROUND_ROBIN / AFFINITY land in a follow-up
-    plan when pool telemetry is wired into Conductor.
+    ``CAPABILITY_SCORE`` picks the highest ``cost_hint.estimated_seconds`` and
+    ``RANDOM`` picks uniformly. ``LEAST_LOADED``, ``ROUND_ROBIN`` and
+    ``AFFINITY`` need pool telemetry the conductor does not have yet, so they
+    deliberately degrade to ``CAPABILITY_SCORE`` and log a warning. The
+    returned Candidate's ``strategy`` names the strategy actually used, so a
+    degraded selection is visible to callers.
 
     Takes ``list[Candidate]`` (not dict, not Capability) per the v3 reviewer
     note; the ``capability`` field on Candidate is the source of cost_hint.
@@ -98,12 +123,17 @@ def select_candidates(
             "select_candidates called with empty list",
             ErrorCode.RESOURCE_NOT_FOUND,
         )
-    if strategy == SelectorStrategy.CAPABILITY_SCORE:
-        return max(candidates, key=lambda c: c.capability.cost_hint.estimated_seconds)
     if strategy == SelectorStrategy.RANDOM:
-        return random.choice(candidates)
-    # Fallback strategies: TODO when pool telemetry is wired.
-    return max(candidates, key=lambda c: c.capability.cost_hint.estimated_seconds)
+        picked = random.choice(candidates)
+        return picked.model_copy(update={"strategy": SelectorStrategy.RANDOM})
+    if strategy != SelectorStrategy.CAPABILITY_SCORE:
+        logger.warning(
+            "selector strategy %s needs pool telemetry; degrading to %s",
+            strategy.value,
+            SelectorStrategy.CAPABILITY_SCORE.value,
+        )
+    picked = max(candidates, key=lambda c: c.capability.cost_hint.estimated_seconds)
+    return picked.model_copy(update={"strategy": SelectorStrategy.CAPABILITY_SCORE})
 
 
 def plan(
