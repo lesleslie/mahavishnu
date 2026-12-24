@@ -1851,6 +1851,7 @@ FOREIGN_EVENT = json.dumps(
 )
 
 
+@pytest.mark.req(["REQ-REVECON-001"])
 class TestTheDispatchRecordsWhatItCost:
     """A dispatch's record carries its usage, cost, duration and turns.
 
@@ -2418,6 +2419,7 @@ def _limited_gate(limit: int = 4) -> Any:
     )
 
 
+@pytest.mark.req(["REQ-REVECON-004"])
 class TestAHungReviewerCostsOneSlotAndAPartialVerdict:
     """One wedged reviewer no longer silences a round or leaks a slot.
 
@@ -2963,6 +2965,7 @@ class TestAHungReviewerCostsOneSlotAndAPartialVerdict:
         assert merge_to_main.aggregate_verdicts(verdicts) == "proceed"
 
 
+@pytest.mark.req(["REQ-REVECON-004"])
 class TestTheConcurrencySlotIsReleasedOnEveryPath:
     """A slot is given back on the paths that used to leak it."""
 

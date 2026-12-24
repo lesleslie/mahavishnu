@@ -19,6 +19,12 @@ requirements:
     title: A skill's name is its directory's name, so Pax can load it
   - id: REQ-PAXADOPT-002
     title: A Pax run's events reach the Bodai event bus
+  - id: REQ-REVECON-001
+    title: A review dispatch's record carries its token usage, cost, duration and turn count
+  - id: REQ-REVECON-002
+    title: The generalist reviewer is chosen by a recorded rotation, not by chance
+  - id: REQ-REVECON-004
+    title: A hung reviewer costs one concurrency slot and a partial verdict, not the round
   - id: REQ-REVECON-003
     title: A branch carries a sweep list a reviewer can trust instead of re-deriving the diff
   - id: REQ-REVECON-005
@@ -387,13 +393,13 @@ the join.
 > that implements it, in the same commit that adds its `# req:` marker,
 > and not before — the IDs below are RESERVED until their commit lands.
 >
-> **This plan therefore ships with no `requirements:` block at all.** The
-> block is added one ID at a time, by the commit that adds that ID's
-> marker. Declaring all nine up front orphans the eight the first
-> commit does not implement — the audit exempts a plan only while its
-> whole table is unreferenced — so the audit would exit 1 from the
-> first phase onwards, and a phase's own exit criterion ("the audit
-> exits 0") could not be met on its branch. This is the pattern
+> **This plan therefore shipped with no `requirements:` block at all; it now
+> carries the IDs whose markers have landed.** The block is added one ID at a
+> time, by the commit that adds that ID's marker. Declaring all nine up front
+> orphans the eight the first commit does not implement — the audit exempts
+> a plan only while its whole table is unreferenced — so the audit would
+> exit 1 from the first phase onwards, and a phase's own exit criterion
+> ("the audit exits 0") could not be met on its branch. This is the pattern
 > `docs/plans/2026-11-21-merge-review-convergence.md` §4.8 uses: the
 > declaration is per phase, with the table of which commit declares
 > which IDs.
@@ -410,24 +416,24 @@ the join.
 > would read it as a phantom and exit 1, and the phase's own exit
 > criterion ("the audit exits 0") could not be met.
 
-One consequence is visible in the corpus: the execution index's surface
-rule reads a plan with no `requirements:` block as `analysis`
-(`mahavishnu/plan_execution_index/surfaces.py:153-157`), so this plan's
-row in `docs/plans/EXECUTION_INDEX.md` changes from
-`single-repo implementation` to `analysis` while the block is absent.
-That rule is the index's heuristic for "work that has not been
-decomposed yet", and a plan that has not declared its IDs yet reads as
-undecomposed. Correcting the heuristic is separate work; until it is
-corrected, this plan's row understates what it is.
+One consequence was visible in the corpus while the block was absent: the
+execution index's surface rule reads a plan with no `requirements:` block
+as `analysis` (`mahavishnu/plan_execution_index/surfaces.py:153-157`), so
+this plan's row in `docs/plans/EXECUTION_INDEX.md` rendered as `analysis`
+instead of `single-repo implementation`. That rule is the index's
+heuristic for "work that has not been decomposed yet", and a plan that has
+not declared its IDs yet reads as undecomposed. The block is now present,
+so this plan's row again renders as `single-repo implementation`;
+correcting the heuristic is separate work.
 
 | Commit | Declares | Marker added in the same commit |
 |---|---|---|
 | Phase A1 | `REQ-PAXADOPT-001` | `# req: REQ-PAXADOPT-001` |
 | Phase A1b | `REQ-PAXADOPT-003` | `# req: REQ-PAXADOPT-003` on `tests/unit/test_workflow_skills.py`, with the declaration in this plan's frontmatter, in the A1b branch's merge-preparation commit (Phase A1b task 5) |
 | Phase A2 | `REQ-PAXADOPT-002` | `# req: REQ-PAXADOPT-002` |
-| Phase B1 | `REQ-REVECON-001` | `# req: REQ-REVECON-001` |
-| Phase B2 | `REQ-REVECON-004` | `# req: REQ-REVECON-004` |
-| Phase B3 | `REQ-REVECON-002` | `# req: REQ-REVECON-002` |
+| Phase B1 | `REQ-REVECON-001` | `# req: REQ-REVECON-001` on `ReviewCost` and `parse_review_cost` in `mahavishnu/core/merge_review_dispatcher.py` |
+| Phase B2 | `REQ-REVECON-004` | `# req: REQ-REVECON-004` on `ConcurrencyLease` in `mahavishnu/core/concurrency_gate.py` and `_abandoned_record` in `mahavishnu/core/merge_to_main.py` |
+| Phase B3 | `REQ-REVECON-002` | `# req: REQ-REVECON-002` on `read_review_generalist` and `select_generalist` in `mahavishnu/core/merge_to_main.py` |
 | Phase B5 | `REQ-REVECON-003` | `# req: REQ-REVECON-003` |
 | Phase B6 | `REQ-REVECON-005` | `# req: REQ-REVECON-005` |
 | Phase B4 | `REQ-MERGEREV-002`, `REQ-MERGEREV-003`, `REQ-MERGEREV-004` | declared in `docs/plans/2026-11-21-merge-review-convergence.md`'s frontmatter, not this plan's |
@@ -468,7 +474,7 @@ in parallel; a phase names the wave it belongs to.
 
 ### Wave 1 (parallel)
 
-**Current handoff (2026-12-14; updated 2026-12-23):** A0/A4, A1, A1b and
+**Current handoff (2026-12-14; updated 2026-12-24):** A0/A4, A1, A1b and
 A2 are on local `main` (`b7a1815f`, `7a237706`, `df8deaab`, `a0dd4acc`),
 and B1–B3 landed on local `main` at `292375181`. B4 (convergence
 Phases 2 and 3) landed on local `main` at `9be988931`; convergence Phase
@@ -486,11 +492,11 @@ spec changes already landed on `main` via direct commit `0a239c065` and
 merge record `360be9727`; its candidate branches
 (`fix/execution-index-honest-ranking`, `integrate/honest-ranking`) are
 stale and superseded — do not merge, reuse or delete them. Remaining
-plan work is B5's merge and its live measurement (plus the pre-existing
-missing frontmatter declarations for `REQ-REVECON-001`, `002` and
-`004`). The A1/A1b paths in the table below are historical branch
-touches; the current Pax-preferred estate to verify/sync is
-`.agents/agents/` and `.agents/skills/`.
+plan work is B5's merge and its live measurement; the pre-existing
+missing frontmatter declarations and markers for `REQ-REVECON-001`,
+`002` and `004` were added on 2026-12-24. The A1/A1b paths in the
+table below are historical branch touches; the current Pax-preferred
+estate to verify/sync is `.agents/agents/` and `.agents/skills/`.
 
 | Phase | Branch | Touches |
 |---|---|---|
@@ -747,8 +753,8 @@ Tasks:
    "the skills whose `name:` starts with `workflows:`".
 
 5. **The requirement marker and its declaration have a carrier.** This
-   plan declares no requirement ID up front (§4.5 Requirements), and an
-   ID is declared in the frontmatter by the commit that adds its
+   plan started without any requirement ID declared (§4.5 Requirements),
+   and an ID is declared in the frontmatter by the commit that adds its
    `# req:` marker. So the rename commit itself adds neither — but the
    A1b branch's **merge-preparation commit** carries both: the
    `# req: REQ-PAXADOPT-003` marker on
@@ -1120,8 +1126,8 @@ skip and focused re-review read.
 
 **Exit criteria:** the convergence plan's own exit criteria for Phases 2
 and 3; `python scripts/audit_requirements.py` reports no new
-`REQ-MERGEREV` orphan or phantom (it still exits 1 on the four
-pre-existing `REQ-MCP` orphans).
+`REQ-MERGEREV` orphan or phantom (it still exits 1 on the two
+pre-existing `REQ-MCP` orphans, `REQ-MCP-006` and `REQ-MCP-009`).
 
 **Integration Contract**
 
@@ -1275,8 +1281,8 @@ and the index check, and the SessionEnd hook and the
 | `mahavishnu/bodai_hook_bridge.py` | A2 | the four Pax event names in `_EVENT_HANDLERS` (`before_tool`, `after_tool`, `turn_start`, `turn_end`), each reusing its counterpart handler, and `pax` in the `handle()` docstring's vocabulary |
 | `mahavishnu/core/merge_review_dispatcher.py` | B1, B2, B4 | read the result event's usage, cost, duration, turns; scope a focused re-review's prompt. It holds no concurrency slot of its own |
 | `tests/unit/test_merge_review_dispatcher.py` | B1, B2, B5 | the dispatcher's test home: B1's usage and truncated-capture cases, B2's hang and partial-round cases with the gate-level slot fixture, and B5's sweep-list cases |
-| `mahavishnu/mcp/tools/pool_tools.py` | B2 | the slot the review dispatch holds: `_acquire_concurrency_slot`, which takes the slot through `gate.try_acquire`, and `_release_concurrency_slot`, and the dispatch tool's `finally:` that releases on every exit path — including a hang or a cancellation. §4.10 carries the anchors as `main` had them on 2026-12-11; the B branch moves these lines, so they are cited here by name |
-| `mahavishnu/core/concurrency_gate.py` | B2 | the counter the slot is taken from (`try_acquire`, `release`); it is per-process with no lease, so a slot that is never released is gone for the life of the process. On the `feat/review-economics` branch B2 adds `ConcurrencyLease` and `try_acquire_lease` — the lease the release hands back: an idempotent release that a cancellation cannot interrupt (the gate's critical sections are synchronous), and a watchdog that reclaims a lease whose holder never releases |
+| `mahavishnu/mcp/tools/pool_tools.py` | B2 | the slot the review dispatch holds: `_acquire_concurrency_slot`, which takes the slot through `gate.try_acquire`, and `_release_concurrency_slot`, and the dispatch tool's `finally:` that releases on every exit path — including a hang or a cancellation. §4.10 carries the anchors as `main` had them on 2026-12-11; the landed B2 code moved these lines, so they are cited here by name |
+| `mahavishnu/core/concurrency_gate.py` | B2 | the counter the slot is taken from (`try_acquire`, `release`); it is per-process with no lease, so a slot that is never released is gone for the life of the process. With B2 on `main`, `ConcurrencyLease` and `try_acquire_lease` are the lease the release hands back: an idempotent release that a cancellation cannot interrupt (the gate's critical sections are synchronous), and a watchdog that reclaims a lease whose holder never releases |
 | `mahavishnu/core/merge_to_main.py` | B2, B3, B4 | partial-round result; recorded rotation; tree-hash skip |
 | `tests/unit/core/test_merge_to_main.py` | B3 | the generalist rotation's test home: two consecutive selections advance by one entry and wrap, and an explicit single-entry `generalist_pool` still selects that entry |
 | `mahavishnu/plan_execution_index/` | B6 | Class and Blockers columns; envelope gains two fields |
@@ -1298,10 +1304,10 @@ and the index check, and the SessionEnd hook and the
 | A2 | `pytest tests/unit/test_bodai_hook_bridge.py` | pass — including the new `pax` cases: each of Pax's four names resolves to its counterpart handler, and a blocked Pax tool call exits 2. The row **fails on `main` unchanged**, where every Pax name falls to `handle_unknown` and returns 0 |
 | A3 | a Pax run in a repo worktree, read for its repo context and its tool list | no instruction file above the workspace; the `bodai` server in the tool list; a `recall` answered from the Kit, not from a local cache; a model response |
 | B1 | `pytest tests/unit/test_merge_review_dispatcher.py` | pass, including the usage and truncated-capture cases. This is the dispatcher's test home; `tests/unit/core` holds no dispatcher test, so a `-k` selector scoped to that directory selects nothing |
-| B2 | `pytest tests/unit/test_merge_review_dispatcher.py` | pass, including the hang and the partial-round cases, and the gate-level slot assertion B2 adds on the `feat/review-economics` branch (a real `ConcurrencyGate` with a `CODE_GENERATION` limit, and the count back at its starting value) together with the release of the production helper `_release_concurrency_slot` from `mahavishnu/mcp/tools/pool_tools.py` |
+| B2 | `pytest tests/unit/test_merge_review_dispatcher.py` | pass, including the hang and the partial-round cases, and the gate-level slot assertion B2 added (a real `ConcurrencyGate` with a `CODE_GENERATION` limit, and the count back at its starting value) together with the release of the production helper `_release_concurrency_slot` from `mahavishnu/mcp/tools/pool_tools.py` |
 | B2 | `pytest tests/unit/test_merge_review_isolation.py tests/unit/test_merge_review_dispatcher.py tests/unit/core/test_merge_to_main.py tests/unit/core/test_merge_to_main_gaps.py tests/unit/core/test_merge_to_main_dispatch_failure_round9.py` | pass — these are the five files that reference `dispatch_review`, `_default_dispatcher` or `DispatchReply`. `tests/unit/test_merge_review_isolation.py` is named explicitly because it calls `parse_verdict` on the dispatcher's reply, and three of its tests failed when B2 promoted the reply to a record |
 | B3 | `pytest tests/unit/core/test_merge_to_main.py` | pass, including wrap and single-entry pool. The rotation lives in `mahavishnu/core/merge_to_main.py`, whose test home is this file; a `-k generalist` selector matches no test in the tree today |
-| B4 | `python scripts/audit_requirements.py` | no new `REQ-MERGEREV` orphan or phantom (the four pre-existing `REQ-MCP` orphans remain) |
+| B4 | `python scripts/audit_requirements.py` | no new `REQ-MERGEREV` orphan or phantom (the two pre-existing `REQ-MCP` orphans, `REQ-MCP-006` and `REQ-MCP-009`, remain) |
 | B5 | `pytest tests/unit/test_merge_review_dispatcher.py` | pass — the list is written to the branch's review artifacts, anchored to a commit, and read by the next round's reviewer. The sweep list is built by the dispatcher's prompt builder, whose test home is this file; `-k sweep` under `tests/unit/core` selects unrelated task-routing tests |
 | B6 | `python scripts/regenerate_execution_index.py --check` | exit 0 |
 | B6 | `python scripts/regenerate_plan_index.py --check` | exit 0 — the plan index renders the execution index's date stamp, so the two generated documents are coupled and both travel in the direct commit |
@@ -1407,6 +1413,33 @@ stops and says so; it does not implement around a stale finding.
   `docs/decisions/2026-12-12-execution-index-generator-direct-commit.md`
   is superseded now that B6 has landed: its own revisit trigger says the
   exception does not survive the plan.
-- **Still open.** B5, and the pre-existing missing frontmatter
-  declarations for `REQ-REVECON-001`–`004` (not added in this slice).
-  This plan stays `active`.
+- **Addressed since.** The pre-existing missing frontmatter
+  declarations and markers for `REQ-REVECON-001`, `REQ-REVECON-002` and
+  `REQ-REVECON-004` were added on 2026-12-24 (see below);
+  `REQ-REVECON-003` was already declared and marked. **Still open:** B5
+  and its live measurement. This plan stays `active`.
+
+### 2026-12-24 — REQ-REVECON-001/002/004 declared and marked
+
+- **Bookkeeping slice.** Declared `REQ-REVECON-001`, `REQ-REVECON-002`
+  and `REQ-REVECON-004` in this plan's frontmatter, with titles matching
+  §4.5's table. `REQ-REVECON-003` and `REQ-REVECON-005` were already
+  declared and marked.
+- **Production markers.** `# req: REQ-REVECON-001` on `ReviewCost` and
+  `parse_review_cost` in `mahavishnu/core/merge_review_dispatcher.py`;
+  `# req: REQ-REVECON-002` on `read_review_generalist` and
+  `select_generalist` in `mahavishnu/core/merge_to_main.py`;
+  `# req: REQ-REVECON-004` on `ConcurrencyLease` in
+  `mahavishnu/core/concurrency_gate.py` and `_abandoned_record` in
+  `mahavishnu/core/merge_to_main.py`. `@pytest.mark.req` markers were
+  added on the pinning test classes and rotation tests for traceability.
+- **Plan corrections.** Filled the marker-home table for B1/B2/B3,
+  corrected the pre-existing `REQ-MCP` orphan count to two
+  (`REQ-MCP-006`, `REQ-MCP-009`), and updated the requirements-block and
+  `feat/review-economics` wording to describe the current post-merge
+  state.
+- **Audit.** `python scripts/audit_requirements.py --json` reports
+  Declared 347, Orphans 2 (the same `REQ-MCP` pair), Phantoms 0, exit 1;
+  no new `REQ-REVECON` orphan or phantom.
+- **Still open.** B5's live acceptance measurement remains operator-run.
+  The plan stays `active`.

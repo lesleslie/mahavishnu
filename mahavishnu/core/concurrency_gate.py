@@ -56,6 +56,7 @@ if TYPE_CHECKING:
 logger = get_logger(__name__)
 
 
+# req: REQ-REVECON-004
 class ConcurrencyLease:
     """One acquired slot, releasable exactly once from any thread.
 

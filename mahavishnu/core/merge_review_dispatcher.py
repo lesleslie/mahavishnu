@@ -882,6 +882,7 @@ def _last_result_event_text(worker_output: str) -> str | None:
     return found
 
 
+# req: REQ-REVECON-001
 @dataclass(frozen=True)
 class ReviewCost:
     """What a dispatch's final result event says it cost.
@@ -961,6 +962,7 @@ def _event_mapping(event: Mapping[str, Any], key: str) -> dict[str, Any] | None:
     return dict(value)
 
 
+# req: REQ-REVECON-001
 def parse_review_cost(worker_output: str) -> ReviewCost:
     """What the capture's final ``"type": "result"`` event says it cost.
 

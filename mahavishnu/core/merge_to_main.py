@@ -809,6 +809,7 @@ def make_review_state(
     }
 
 
+# req: REQ-REVECON-002
 def read_review_generalist(worktree_root: Path) -> str | None:
     """The generalist the last review round on this worktree used.
 
@@ -1379,6 +1380,7 @@ AGENT_POOL: list[str] = [
 _CODE_QUALITY_AGENT: str = "critical-audit-specialist"
 
 
+# req: REQ-REVECON-002
 def select_generalist(generalist_pool: list[str], last_generalist: str | None) -> str:
     """The next generalist in the pool after the one used last.
 
@@ -1989,6 +1991,7 @@ class _ReviewAttempt:
         return _abandoned_record(self.agent, self.elapsed())
 
 
+# req: REQ-REVECON-004
 def _abandoned_record(agent: str, elapsed: float) -> dict[str, Any]:
     """The record for a reviewer the round stopped waiting for.
 

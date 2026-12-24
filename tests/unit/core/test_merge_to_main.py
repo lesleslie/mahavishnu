@@ -404,6 +404,7 @@ def test_run_review_keeps_a_vetoing_failure_vetoing_across_module_copies() -> No
     assert aggregate_verdicts(results) == "unsafe"
 
 
+@pytest.mark.req(["REQ-REVECON-002"])
 def test_run_review_selects_the_next_entry_after_the_recorded_generalist() -> None:
     """The generalist advances by one entry in the pool — it is not rolled.
 
@@ -467,6 +468,7 @@ def test_run_review_with_a_one_entry_pool_selects_that_entry() -> None:
     assert "pinned-specialist" in dispatched
 
 
+@pytest.mark.req(["REQ-REVECON-002"])
 def test_select_generalist_advances_by_one_and_wraps(tmp_path: Path) -> None:
     """Two consecutive selections advance by one entry and wrap around.
 
@@ -500,6 +502,7 @@ def test_select_generalist_advances_by_one_and_wraps(tmp_path: Path) -> None:
     assert read_review_generalist(tmp_path) == "alpha"
 
 
+@pytest.mark.req(["REQ-REVECON-002"])
 def test_select_generalist_with_an_unknown_last_starts_at_the_head() -> None:
     """A recorded generalist that is not in the pool does not guess.
 
@@ -514,12 +517,14 @@ def test_select_generalist_with_an_unknown_last_starts_at_the_head() -> None:
     assert select_generalist(pool, "beta") == "alpha"
 
 
+@pytest.mark.req(["REQ-REVECON-002"])
 def test_select_generalist_rejects_an_empty_pool() -> None:
     """An empty pool is a programming error, and it says so."""
     with pytest.raises(ValueError, match="empty"):
         select_generalist([], None)
 
 
+@pytest.mark.req(["REQ-REVECON-002"])
 def test_the_review_state_records_the_generalist_the_round_used(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -711,6 +716,7 @@ def test_a_reviewed_worktree_is_still_a_prune_candidate_after_stage_2(
     assert seen["candidates"] == [str(worktree.resolve())]
 
 
+@pytest.mark.req(["REQ-REVECON-002"])
 def test_a_round_that_raises_still_advances_the_rotation(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -754,6 +760,7 @@ def test_a_round_that_raises_still_advances_the_rotation(
     assert AGENT_POOL[0] not in dispatched
 
 
+@pytest.mark.req(["REQ-REVECON-002"])
 def test_an_abandoned_generalist_record_still_names_the_generalist() -> None:
     """A generalist the round stopped waiting for is still on the record.
 
@@ -1329,6 +1336,7 @@ def test_a_focused_review_that_passes_proceeds_through_the_pipeline(
     assert dispatched == ["python-pro"]
 
 
+@pytest.mark.req(["REQ-REVECON-002"])
 def test_a_focused_review_of_a_generalist_finding_keeps_the_rotation(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
