@@ -498,7 +498,7 @@ I write so this requirement is verifiable?" without opening the script.
 - [x] `mahavishnu` — the `REQ-GREENBASE-002` anchor
   (`scripts/fleet_baseline_verify.py`, Phase 2)
 - [x] `tests/unit/test_audit_requirements.py` — unstamped-bucket test;
-  `# req: REQ-XSTAMP-003` is on the new test and the scanned marker is in
+  the scanned `# req: REQ-XSTAMP-003` marker is in
   `tests/unit/test_requirements_traceability.py`
 - [ ] `session-buddy` — 7 markers (`REQ-TASKLINK-002..005`,
   `REQ-FLEETHOOK-001`, `-005`, `-006`) — not stamped under Option A
