@@ -397,6 +397,7 @@ class PoolManager:
         # avoid paying for buckets callers never touch. Defaults (60
         # requests per 60-second window) match the plan's recommended
         # baseline; operators override via settings.caller_quota.
+        # req: REQ-DEAD-002 -- settings.caller_quota and these defaults agree
         self._caller_quota_enabled = True
         self._caller_quota_limit = 60
         self._caller_quota_window_seconds = 60

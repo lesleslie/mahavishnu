@@ -3,7 +3,7 @@ status: active
 role: implementation
 kind: plan
 date: 2026-11-05
-last_reviewed: 2026-12-19
+last_reviewed: 2026-12-23
 superseded_by:
 topic: config-that-nobody-reads
 title: "Config that nobody reads — a settings/ sweep for the dead-knob pattern"
@@ -39,12 +39,44 @@ requirements:
 > This document records the sweep that was never run: **does the same pattern
 > recur elsewhere in `settings/`?** It does — in two whole files and nineteen
 > top-level keys of a third. The audit result is §4; the proposed remediation
-> is §5. **Nothing in §5 is implemented yet** (re-verified 2026-11-07: no
-> dropped-key warning in `core/config.py`; `bifrost.route_qwen_code: true` still
-> live at `settings/mahavishnu.yaml:111-113`; `caller_quota` still `100`/`3600` in
-> YAML against `60`/`60` in `pools/manager.py:114-115`; `settings/embeddings.yaml`
-> and `settings/agno_teams/*.yaml` still present and still unread). The plan is
-> approved and the sweep is open work — status `active`.
+> is §5.
+>
+> **Phases 1–4 landed 2026-12-23 in `e6ebfa9ce`** (merged from
+> `feat/config-sweep-remaining`). Re-verified 2026-12-23 against the
+> post-sweep tree:
+>
+> - **Phase 1 (REQ-DEAD-001):** the loader warns on unknown top-level keys at
+>   `mahavishnu/core/config.py:3862-3868` and on unknown sub-keys at
+>   `mahavishnu/core/config.py:4274-4278`, naming the key and section. Tests:
+>   `tests/unit/test_config.py:623-715` (`test_unknown_top_level_key_warns`,
+>   `test_unknown_subkey_warns_with_section_and_key`,
+>   `test_known_keys_do_not_warn_unknown`,
+>   `test_shipped_config_emits_no_dropped_key_warnings`).
+> - **Phase 2 (REQ-DEAD-003):** `settings/embeddings.yaml` is wired through
+>   `mahavishnu/core/embeddings_oneiric.py` (`_read_yaml_section` reads the
+>   nested `embeddings:` block; `EmbeddingConfig.load()` layers
+>   `mahavishnu.yaml`, `embeddings.yaml`, `local.yaml`). `settings/agno_teams/*.yaml`
+>   is wired through `mahavishnu/cli/team_cli.py` (`team create --config` takes a
+>   YAML path or a bare name under `agno.teams_config_path`).
+> - **Phase 3 (REQ-DEAD-001, REQ-DEAD-002):** dead YAML keys removed from
+>   `settings/mahavishnu.yaml` and `settings/mahavishnu.yaml.example` (including
+>   `bifrost:`, `runpod_pool:`, `worker_contract:`, `pi_pool.default_model`);
+>   `caller_quota` reconciled to `60`/`60` in YAML and read by `pools/manager.py`;
+>   `task_orphan_sweeper` values passed through `mahavishnu/mcp/lifecycle.py`.
+> - **Phase 4 (REQ-DEAD-001):** `docs/CONFIGURATION.md` rewritten to describe
+>   only keys with a consumer.
+>
+> Requirement markers (`# req: REQ-DEAD-001/002/003` comments and
+> `@pytest.mark.req(...)` markers) were added on 2026-12-23 in the close-out
+> change, after the `e6ebfa9ce` landing.
+>
+> **Status remains `active` (2026-12-23).** The §9 Decision Rule is not fully
+> met: tracked `settings/registry_metadata.yaml` still carries six INERT keys
+> (`version`, `schema`, `last_updated`, `sources`, `phase_order`,
+> `requires_python_pin`), and Phase 5 has not been run. `server_name` is live
+> (read via `app.config` in `mcp/server_core.py:224,265,456` and
+> `mcp/tools/health_tools.py:78-85`). Deferred and cross-plan residuals are
+> recorded in §11.
 
 ## 1. Outcome
 
@@ -80,7 +112,10 @@ validation and ecosystem behaviour.
 
 ## 4. Current Findings
 
-Audited 2026-11-05. Method: enumerate every key programmatically
+Audited 2026-11-05 (line references re-anchored 2026-12-23 against the
+post-sweep tree; the verdicts below are the 2026-11-05 audit record, with
+items resolved in `e6ebfa9ce` marked **Resolved**). Method: enumerate every
+key programmatically
 (`yaml.safe_load` + `model_fields` introspection against
 `mahavishnu/core/config.py`), then grep `mahavishnu/`, `scripts/`, `tests/`,
 `docs/` and `config/` for the key name and for the section accessor.
@@ -88,13 +123,14 @@ Audited 2026-11-05. Method: enumerate every key programmatically
 **How `mahavishnu.yaml` and `local.yaml` bind** — the mechanism that makes
 the dead knobs *silent*:
 
-- `mahavishnu/core/config.py:3545-3548` merges oneiric's extras into
+- `mahavishnu/core/config.py:3862-3868` merges oneiric's extras into
   `MahavishnuSettings` **only if the key is a declared field**. A top-level
   YAML key that is not a declared field is dropped before it reaches the
-  settings object at all.
-- `config.py:3560-3563` → `_filter_subconfig_keys()` drops unknown
-  *sub*-keys of declared sections, failing soft.
-- `config.py:2946-2950` — `MahavishnuSettings.model_config` is
+  settings object at all (and, since Phase 1, logged as a WARNING).
+- `config.py:3892-3910` → `_filter_subconfig_keys()` (`config.py:4233-4283`)
+  drops unknown *sub*-keys of declared sections, failing soft (warning at
+  `:4274-4278`).
+- `config.py:3206-3210` — `MahavishnuSettings.model_config` is
   `extra="allow"`, so anything that does reach the constructor is accepted
   without error.
 
@@ -109,7 +145,7 @@ That is the whole mechanism of this failure mode.
 | `settings/agno_teams/code_review.yaml` | tracked | 0 | 0 | 0 | 10 (whole file) |
 | `settings/agno_teams/research.yaml` | tracked | 0 | 0 | 0 | 11 (whole file) |
 | `settings/mahavishnu.yaml` | tracked | 24 (+5 partial) | 0 | 0 | 19 top-level (+7 sub-keys) |
-| `settings/local.yaml` | untracked | 6 | 0 | 0 | 1 (`server_name`) |
+| `settings/local.yaml` | untracked | 7 | 0 | 0 | 0 |
 | `settings/ecosystem.yaml` | untracked | 5 + 10/repo + 4/role | 0 | 1 | 2 + 1/repo |
 | `settings/repos.yaml` | untracked | 6 (fallback only) | 0 | 2 | 1 |
 | `settings/registry_metadata.yaml` | tracked | 9 (tooling) | 0 | 0 | 6 |
@@ -123,89 +159,75 @@ finding against a local copy — `settings/*.example` is the tracked stand-in.
 ### 4.2 Top findings, most severe first
 
 1. **`settings/agno_teams/*.yaml` are never loaded by any production path.**
-   The knob that should point at them, `agno.teams_config_path`
-   (`config.py:460`, default `settings/agno_teams`), has **zero production
-   readers** — only two test assertions. The loader
+   **Resolved in Phase 2 (2026-12-23).** The knob that should point at them,
+   `agno.teams_config_path` (`config.py:496`, default `settings/agno_teams`),
+   had **zero production readers** — only two test assertions. The loader
    `create_team_from_yaml` (`mahavishnu/engines/agno_teams/manager.py:226`)
-   requires an explicit path and is exposed neither as an MCP tool nor
-   through `mahavishnu team create` (`mahavishnu/cli/team_cli.py:217-290`
-   has no YAML option). Production teams are built in code at
-   `mahavishnu/engines/goal_team_factory.py:393`.
-   `docs/CONFIGURATION.md:398` advertises the knob as "team configuration
-   directory".
+   requires an explicit path; `mahavishnu team create --config` now loads a
+   YAML path or a bare name under `agno.teams_config_path`
+   (`mahavishnu/cli/team_cli.py:230-279`). Production goal teams are still
+   built in code at `mahavishnu/engines/goal_team_factory.py:296-320`.
+   `docs/CONFIGURATION.md:409` now describes the knob as the directory
+   `mahavishnu team create --config <name>` loads.
 
-2. **`settings/embeddings.yaml` is never opened by any code.** The only
-   reference is `mahavishnu/core/unified_config.py:24` with an **empty**
-   required-key list — the file is syntax-checked and nothing more.
-   `CLAUDE.md:321` and `docs/CONFIGURATION.md:109` both present it as the
-   live "Embedding model configuration for content ingestion". Compounding
-   it: the live `EmbeddingConfig` loader
-   (`mahavishnu/core/embeddings_oneiric.py:96-99`) parses the YAML **top
-   level**, so the file's nested `embeddings:` block — and the `embeddings:`
-   block in `mahavishnu.yaml` — are both unreachable. Verified at runtime:
-   the loader returns hardcoded defaults.
+2. **`settings/embeddings.yaml` is never opened by any code.**
+   **Resolved in Phase 2 (2026-12-23).** The only reference had been
+   `mahavishnu/core/unified_config.py:34` with an **empty** required-key list
+   — the file was syntax-checked and nothing more. `CLAUDE.md:312` and
+   `docs/CONFIGURATION.md:110` present it as the live embedding model
+   configuration. Compounding it: the `EmbeddingConfig` loader used to parse
+   the YAML **top level**, so the nested `embeddings:` block — and the
+   `embeddings:` block in `mahavishnu.yaml` — were unreachable.
+   `mahavishnu/core/embeddings_oneiric.py:102-130` now reads the nested
+   section and `EmbeddingConfig.load()` layers `mahavishnu.yaml`,
+   `embeddings.yaml`, and `local.yaml`.
 
 3. **`bifrost.route_qwen_code: true` does nothing.**
-   `BifrostConfig` was deleted from `mahavishnu/core/config.py`
-   (see `mahavishnu/core/health.py:1350`), so the `bifrost:` key is no
+   **Resolved (2026-11-28 / Phase 3, 2026-12-23).** `BifrostConfig` was
+   deleted from `mahavishnu/core/config.py`, so the `bifrost:` key was no
    longer a declared field. `MahavishnuSettings` sets `extra="allow"`
-   (`mahavishnu/core/config.py:3040`), so the block is accepted and
-   ignored rather than rejected. The YAML's own comment at
-   `settings/mahavishnu.yaml:103-110` still tells operators to
-   flip it, and `docs/specs/2026-10-15-bifrost-gateway-wiring-design.md:98`
-   still documents it as a live opt-in. The repo's own
-   `docs/plans/2026-10-17-bifrost-oneiric-gateway-adapter.md:36,99` already
-   names this as the "dead flag" anti-pattern.
-   **The remedy is settled (2026-11-29): drop the key.** The gateway was
-   shut down on 2026-11-27 and is deleted outright (decision rule 10), so
-   there is nothing for the flag to revive — `BifrostConfig` does not come
-   back. The `bifrost:` block at `settings/mahavishnu.yaml:111-113` is
-   deleted with the gateway.
+   (`mahavishnu/core/config.py:3209`), so the block was accepted and ignored
+   rather than rejected; the Phase 1 warning now flags any reintroduced
+   unknown key. The `bifrost:` block was deleted from
+   `settings/mahavishnu.yaml` with the gateway. The remedy is settled
+   (2026-11-29): drop the key — the gateway was shut down on 2026-11-27 and
+   is deleted outright (decision rule 10), so there is nothing for the flag
+   to revive.
 
 4. **`caller_quota` is inert, and the YAML disagrees with the code by 60×.**
-   `settings/mahavishnu.yaml:470-473` says `default: 100, window_seconds: 3600`; the enforcing code hardcodes
-   `window_size_seconds = 60, max_per_window = 60`
-   (`mahavishnu/pools/manager.py:107-111`).
-   `docs/CONFIGURATION.md:466-468` documents the YAML numbers as live.
+   **Resolved in Phase 3 (2026-12-23).** `settings/mahavishnu.yaml:425-428`
+   now says `default: 60, window_seconds: 60`, matching the code defaults at
+   `mahavishnu/pools/manager.py:223-224`, and `PoolManager` reads
+   `settings.caller_quota` (`mahavishnu/pools/manager.py:400-408`).
+   `docs/CONFIGURATION.md:498-503` documents the reconciled values.
 
-5. **`docs/CONFIGURATION.md` documents ten blocks that nothing reads** —
-   `verification.*` (:462-465), `caller_quota.*` (:466-468),
-   `feature_flags.use_*` (:469-471), `persistence.*` (:458-461),
-   `worker_contract.*` (:328-336), `worktree_providers.*` (:340-342),
-   `adapter_registry.*` (:415-421), `otel_storage.*` (:204-215),
-   `embeddings.*` (:473-486), `runpod_pool.*` (:488-494). Only
-   `persistence.postgres_url` has a reader
-   (`mahavishnu/cli/metrics_cli.py:53-64`, a direct `yaml.safe_load` of
-   `settings/mahavishnu.yaml` that bypasses the settings model entirely).
-   The doc hedges at `:456` ("compatibility blocks … permits extra YAML
-   keys") but still describes each as a functioning knob with a behavioural
-   description.
+5. **`docs/CONFIGURATION.md` documents ten blocks that nothing reads**
+   **Resolved in Phase 4 (2026-12-23).** At the 2026-11-05 audit the doc
+   described `verification.*`, `caller_quota.*`, `feature_flags.use_*`,
+   `persistence.*`, `worker_contract.*`, `worktree_providers.*`,
+   `adapter_registry.*`, `otel_storage.*`, `embeddings.*`, and
+   `runpod_pool.*`; only `persistence.postgres_url` had a reader
+   (`mahavishnu/cli/metrics_cli.py:53-64`, a direct `yaml.safe_load` that
+   bypasses the settings model). The dead blocks were removed from the doc,
+   and the surviving keys are described in `docs/CONFIGURATION.md:490-503`.
 
-6. **`task_orphan_sweeper:` is a shadow copy of code defaults.** All five
-   values (`enabled`, `stream`, `consumer_group`, `block_ms`, `count`) are
-   duplicated verbatim as constructor defaults at
-   `mahavishnu/mcp/sweepers/task_orphan_sweeper.py:94-113`, and the
-   production wiring (`mahavishnu/mcp/lifecycle.py:129-131`) passes **none**
-   of them. The worst kind of knob: it looks live and the values happen to
-   agree.
+6. **`task_orphan_sweeper:` is a shadow copy of code defaults.**
+   **Resolved (verified 2026-12-19).** The five values (`enabled`, `stream`,
+   `consumer_group`, `block_ms`, `count`) were duplicated as constructor
+   defaults, and the production wiring passed **none** of them.
+   `_load_sweeper_settings()` now reads them (`mahavishnu/mcp/lifecycle.py:215-223`;
+   settings at `settings/mahavishnu.yaml:538-543`).
 
-7. **`worker_contract:` is test-only.** The single reader is
-   `tests/unit/config/test_worker_contract_settings.py:9-16`, which parses
-   the raw YAML. `docs/CONFIGURATION.md:328-336` claims it "enables the
-   worker contract runtime". `docs/CONFIGURATION.md:344-350` similarly
-   documents `worktree_storage.backend_preference` / `.local.base_path` /
-   `.s3.*` / `.gcs.*` — **fields that do not exist** on the current
-   `WorktreeStorageSettings` — as does `idempotency.default_ttl_seconds` /
-   `.pending_timeout_seconds` (:587-599) and `pi_pool.default_model` (:203,
-   explicitly deleted).
+7. **`worker_contract:` is test-only.** **Resolved in Phases 3-4 (2026-12-23).**
+   Its single reader was `tests/unit/config/test_worker_contract_settings.py`
+   (now asserting `worker_contract` is absent, `:6-10`). `docs/CONFIGURATION.md`
+   no longer documents `worker_contract.*`, the non-existent
+   `worktree_storage.*` / `idempotency.*` fields, or `pi_pool.default_model`.
 
 8. **`settings/embeddings.yaml` is a stale, renamed mirror of live
-   sections.** Its `pools_enabled` / `default_pool_type` /
-   `pool_routing_strategy` / `memory_aggregation_enabled` /
-   `memory_sync_interval` / `session_buddy_pool_url` / `akosha_url` are the
-   *old names* of `pools.*` (`config.py:591-651`), and its
-   `adapters: {prefect, llamaindex, agno}` are the old names of
-   `AdapterConfig.prefect_enabled` / `llamaindex_enabled` / `agno_enabled`.
+   sections.** **Resolved in Phase 2 (2026-12-23):** the stale mirror keys
+   were removed; the file now carries only the `embeddings:` fleet block
+   (`model`, `dimensions`, `batch_size`) read by `EmbeddingConfig`.
 
 ### 4.3 Drift risks — declared in YAML *and* hardcoded in Python
 
@@ -217,6 +239,9 @@ finding against a local copy — `settings/*.example` is the tracked stand-in.
 | `agno_teams` team definitions | `settings/agno_teams/*.yaml` (model `MiniMax-M4`) | `engines/agno_teams/config.py:287-373` (model `claude-sonnet-4-6`) | two divergent copies of the same teams; neither is used in production |
 | `embeddings.{provider,model,batch_size,enable_cache}` | `settings/embeddings.yaml:35,45,52,53` | `core/embeddings_oneiric.py:48-80` | two copies; the YAML one is unreachable |
 | `runpod_pool.{default_gpu,default_workers,default_endpoint_name,default_dependencies}` | `mahavishnu.yaml:167-173` | — | the values exist nowhere in Python |
+
+Every row was reconciled, wired, or deleted with the key it describes in
+`e6ebfa9ce`; sites above are the 2026-11-05 audit positions.
 
 ### 4.4 The generalizable lesson
 
@@ -240,15 +265,15 @@ is the cheapest and because it fixes the recurrence, not just the instance.
 knob is visible at startup instead of at audit time.
 
 **Tasks:** in `mahavishnu/core/config.py`, log a WARNING for each top-level
-YAML key dropped at `config.py:3547` and each sub-key dropped at
-`config.py:3560`, naming the key and the section. Add a test asserting the
+YAML key dropped at `config.py:3863` and each sub-key dropped at
+`config.py:4275`, naming the key and the section. Add a test asserting the
 warning fires for an unknown key and does not fire for a known one.
 
 #### Integration Contract
 
-- **Triggered from:** `get_settings()` (`mahavishnu/core/config.py:3455`).
+- **Triggered from:** `get_settings()` (`mahavishnu/core/config.py:3764`).
 - **Returns to / updates:** the logger; no settings state.
-- **Demonstrable by:** `pytest tests/unit/test_config.py -k unknown_key -v`
+- **Demonstrable by:** `pytest tests/unit/test_config.py -k "unknown or known_keys" -v`
   and a startup log line naming the dropped key.
 - **Rollback signal:** the warning volume — a config with many stale keys
   would emit a warning storm; suppress per-section after the first.
@@ -264,7 +289,7 @@ either loaded or gone.
 `docs/CONFIGURATION.md` mentions, or wire the loader. For `agno_teams`,
 wiring means making `agno.teams_config_path` reachable from
 `mahavishnu team create`; for `embeddings.yaml`, wiring means fixing the
-top-level-vs-nested shape mismatch in `embeddings_oneiric.py:96-99` (which
+top-level-vs-nested shape mismatch in `embeddings_oneiric.py:102-130` (which
 also affects the `embeddings:` block in `mahavishnu.yaml`).
 
 #### Integration Contract
@@ -272,7 +297,9 @@ also affects the `embeddings:` block in `mahavishnu.yaml`).
 - **Triggered from:** `mahavishnu team create` / the embeddings loader.
 - **Returns to / updates:** `settings/`, `docs/CONFIGURATION.md`,
   `CLAUDE.md`, `settings/README.md`.
-- **Demonstrable by:** `pytest tests/unit/engines/test_agno_teams.py -v`;
+- **Demonstrable by:** `pytest tests/unit/engines/test_agno_teams.py -v`,
+  `pytest tests/unit/test_team_cli.py -k TestCreateTeamFromConfig -v`,
+  `pytest tests/unit/test_core_embeddings_oneiric.py -v`;
   `mahavishnu team create --config settings/agno_teams/research.yaml` prints
   the team's members.
 - **Rollback signal:** `audit_orphans.py` flags a newly-orphaned loader.
@@ -287,7 +314,7 @@ also affects the `embeddings:` block in `mahavishnu.yaml`).
 **Tasks:** per key, decide. The ones with an obvious intended consumer are
 `caller_quota` (values disagree with the code by 60× — decide which is
 right, then make the other one read it), `task_orphan_sweeper` (pass the
-five values through `mcp/lifecycle.py:159-166`), `bifrost.route_qwen_code`
+five values through `mcp/lifecycle.py:215-223`), `bifrost.route_qwen_code`
 (**drop the key** — settled 2026-11-29: `BifrostConfig` is deleted and the
 gateway is retired, so there is nothing to revive; the `bifrost:` block
 goes with it), and `worker_contract`
@@ -357,17 +384,17 @@ reason. Fix the fields documented but non-existent —
 
 ## 6. Required Code Changes
 
-- [ ] `mahavishnu/core/config.py` — warn on dropped top-level and sub-keys
-- [ ] `mahavishnu/core/config.py` — remove fields whose keys are deleted
-- [x] `mahavishnu/mcp/lifecycle.py` — pass the `task_orphan_sweeper` values — **done (verified 2026-12-19):** `_load_sweeper_settings()` is read and all five values reach `TaskOrphanSweeper` (`mahavishnu/mcp/lifecycle.py:159-166`).
-- [ ] `mahavishnu/core/embeddings_oneiric.py` — fix the top-level parse, or
-  leave the file deleted
-- [ ] `mahavishnu/cli/team_cli.py` — accept a YAML team config, or leave the
-  files deleted
-- [ ] `settings/mahavishnu.yaml`, `settings/embeddings.yaml`,
-  `settings/agno_teams/*.yaml` — delete or complete
-- [ ] `settings/mahavishnu.yaml.example` — track the same removals
-- [ ] `docs/CONFIGURATION.md`, `CLAUDE.md`, `settings/README.md` — correct
+- [x] `mahavishnu/core/config.py` — warn on dropped top-level and sub-keys — **done in `e6ebfa9ce`:** warnings at `config.py:3862-3868` and `:4274-4278`, marked `# req: REQ-DEAD-001`.
+- [x] `mahavishnu/core/config.py` — remove fields whose keys are deleted — **done in `e6ebfa9ce`** (goal-team/worker/jot/pi_pool/otel_storage/worktree_storage/idempotency fields removed; `AdapterRegistryConfig` class retained — owned by the control-plane plan, see §11).
+- [x] `mahavishnu/mcp/lifecycle.py` — pass the `task_orphan_sweeper` values — **done (verified 2026-12-19):** `_load_sweeper_settings()` is read and all five values reach `TaskOrphanSweeper` (`mahavishnu/mcp/lifecycle.py:215-223`).
+- [x] `mahavishnu/core/embeddings_oneiric.py` — fix the top-level parse, or
+  leave the file deleted — **done in `e6ebfa9ce`:** nested `embeddings:` section read (`embeddings_oneiric.py:102-130`).
+- [x] `mahavishnu/cli/team_cli.py` — accept a YAML team config, or leave the
+  files deleted — **done in `e6ebfa9ce`:** `team create --config` (`team_cli.py:230-279`).
+- [x] `settings/mahavishnu.yaml`, `settings/embeddings.yaml`,
+  `settings/agno_teams/*.yaml` — delete or complete — **done in `e6ebfa9ce`:** dead keys removed; embeddings.yaml and agno_teams wired.
+- [x] `settings/mahavishnu.yaml.example` — track the same removals — **done in `e6ebfa9ce`**.
+- [x] `docs/CONFIGURATION.md`, `CLAUDE.md`, `settings/README.md` — correct — **done in `e6ebfa9ce`**.
 
 ## 7. Validation Matrix
 
@@ -376,8 +403,8 @@ reason. Fix the fields documented but non-existent —
 | `pytest tests/unit/test_config.py -q` | pass | pytest output |
 | `pytest tests/unit/engines/test_agno_teams.py -q` | pass | pytest output |
 | `python scripts/audit_orphans.py` | no newly-orphaned settings field | script output |
-| `python scripts/audit_requirements.py` | exit 0 | script output |
-| startup log scan for dropped-key warnings | empty for the shipped config | log output |
+| `python scripts/audit_requirements.py --json` | 0 phantoms, no `REQ-DEAD-*` orphan/unstamped (4 pre-existing `REQ-MCP-*` orphans) | stdout JSON |
+| startup log scan for dropped-key warnings | empty for the shipped config (`test_shipped_config_emits_no_dropped_key_warnings`) | pytest output |
 
 ## 8. Risks
 
@@ -396,6 +423,9 @@ are loaded or gone; and Phase 1's warnings are empty for the shipped config.
 If Phase 1 proves too noisy to ship, cut to Phases 2-4 — deleting the dead
 keys is worth doing even without the warning stream.
 
+**Status 2026-12-23:** not fully met — `settings/registry_metadata.yaml`
+carries six INERT keys, so the plan stays `active`; see §11.
+
 ## 10. Known limitations of this audit
 
 - The sub-key diff inside `settings/mahavishnu.yaml` was exhaustive
@@ -412,3 +442,28 @@ keys is worth doing even without the warning stream.
   only when crackerjack runs with a mahavishnu checkout as its project root
   (`mahavishnu/core/merge_to_main.py:221-244`). If that path is out of band,
   this file is INERT too.
+
+## 11. Residual / deferred (2026-12-23)
+
+- **Phase 5 (sibling-repo sweep) was not performed.** No per-repo verdict
+  table exists for `oneiric`, `akosha`, `session-buddy`, `crackerjack`, or
+  `mcp-common`; the sweep is deferred to a separate cross-repo task. It files
+  no change in this repo and no declared requirement names it.
+- **`settings/registry_metadata.yaml` retains six INERT keys.** Per §4.1 it
+  carries READ 9 (tooling) / INERT 6: `version`, `schema`, `last_updated`,
+  `sources`, `phase_order`, and `requires_python_pin` have no reader in
+  `mahavishnu/`, `scripts/`, or tests (the generator reads other fields and
+  the repo series). Left for a follow-up that wires or deletes them.
+- **`server_name` is live, not inert.** The field is declared at
+  `mahavishnu/core/config.py:3215` and set at `settings/mahavishnu.yaml:9`;
+  production code reads it via `app.config` in
+  `mahavishnu/mcp/server_core.py:224,265,456` and
+  `mahavishnu/mcp/tools/health_tools.py:78-85`, matching
+  `docs/CONFIGURATION.md:156`.
+- **`AdapterRegistryConfig` is a dead class owned by the control-plane
+  plan** (`mahavishnu/core/config.py:2040`; the `adapter_registry` field was
+  removed in `e6ebfa9ce`). Not deleted here — the control plane owns it.
+- **Operator-local `settings/local.yaml` warning is operator-owned.** The
+  untracked local file carries a top-level `bifrost:` key that emits a
+  Phase 1 dropped-key warning; it is not modified here. The tracked config
+  is clean (`test_shipped_config_emits_no_dropped_key_warnings` passes).

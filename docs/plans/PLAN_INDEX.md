@@ -337,7 +337,7 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 
 | Path | Date | Status | Role | Kind | Authorization | Topic | Title |
 |---|---|---|---|---|---|---|---|
-| [`docs/plans/EXECUTION_INDEX.md`](EXECUTION_INDEX.md) | 2026-12-23 | `active` | `canonical` | `reference` |  | `execution-index` | Execution Index — Advisory ranking for open plans |
+| [`docs/plans/EXECUTION_INDEX.md`](EXECUTION_INDEX.md) | 2026-12-24 | `active` | `canonical` | `reference` |  | `execution-index` | Execution Index — Advisory ranking for open plans |
 | [`docs/plans/2026-12-20-oneiric-runtime-registry-and-feeds.md`](2026-12-20-oneiric-runtime-registry-and-feeds.md) | 2026-12-20 | `active` | `implementation` |  |  | `oneiric-runtime-registry` | Oneiric runtime registry, store writers, and truthful substrate feeds Implementation Plan |
 | [`docs/plans/2026-12-20-pax-constellation-layout.md`](2026-12-20-pax-constellation-layout.md) | 2026-12-20 | `active` | `implementation` |  |  | `constellation-tui` | Pax Constellation Layout Implementation |
 | [`docs/plans/2026-12-19-fresh-session-handoff.md`](2026-12-19-fresh-session-handoff.md) | 2026-12-19 | `active` | `canonical` |  | `operator_required` | `fresh-session-handoff` | Fresh-session prompt — two follow-ups from the 2026-12-19 session |
@@ -476,7 +476,7 @@ Index pages or reference docs (README files). Permanent fixtures; never a work i
 
 | Path | Date | Title |
 |---|---|---|
-| [`docs/plans/EXECUTION_INDEX.md`](EXECUTION_INDEX.md) | 2026-12-23 | Execution Index — Advisory ranking for open plans |
+| [`docs/plans/EXECUTION_INDEX.md`](EXECUTION_INDEX.md) | 2026-12-24 | Execution Index — Advisory ranking for open plans |
 | [`docs/feature-tracking/2026-12-05-verified-identity-channel.md`](../../docs/feature-tracking/2026-12-05-verified-identity-channel.md) | 2026-12-05 | Feature: verified-identity-channel |
 | [`docs/plans/2026-11-07-archived-requirements-registry.md`](2026-11-07-archived-requirements-registry.md) | 2026-11-07 | Archived requirements registry — declarations carried forward from retired plans |
 | [`docs/decisions/workflows/README.md`](../../docs/decisions/workflows/README.md) | 2026-10-11 | Workflow decisions |

@@ -580,6 +580,7 @@ class TestCreateTeam:
 # ===========================================================================
 
 
+@pytest.mark.req(["REQ-DEAD-003"])
 class TestCreateTeamFromConfig:
     """``mahavishnu team create --config`` loads a YAML team config."""
 

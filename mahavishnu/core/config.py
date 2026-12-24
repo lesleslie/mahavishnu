@@ -3859,6 +3859,7 @@ def get_settings(project_root: str | Path | None = None) -> MahavishnuSettings:
             # model_dump path above.
             extras = getattr(oneiric_obj, "__pydantic_extra__", None) or {}
             for k, v in extras.items():
+                # req: REQ-DEAD-001 -- a dropped top-level key must be loud
                 if k not in MahavishnuSettings.model_fields:
                     logger.warning(
                         "Ignoring unknown top-level config key %r "
@@ -4270,6 +4271,7 @@ def _filter_subconfig_keys(
     fields = model_cls.model_fields
     filtered: dict[str, Any] = {}
     for k, v in value.items():
+        # req: REQ-DEAD-001 -- a dropped sub-key must be loud too
         if k not in fields:
             if warn and (suppress is None or k not in suppress):
                 where = section or model_cls.__name__

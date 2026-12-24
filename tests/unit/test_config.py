@@ -620,6 +620,7 @@ def _write_project_config(tmp_path: Path, text: str) -> Path:
     return project_root
 
 
+@pytest.mark.req(["REQ-DEAD-001"])
 def test_unknown_top_level_key_warns(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -643,6 +644,7 @@ def test_unknown_top_level_key_warns(
     )
 
 
+@pytest.mark.req(["REQ-DEAD-001"])
 def test_unknown_subkey_warns_with_section_and_key(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -666,6 +668,7 @@ def test_unknown_subkey_warns_with_section_and_key(
     )
 
 
+@pytest.mark.req(["REQ-DEAD-001"])
 def test_known_keys_do_not_warn_unknown(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -688,6 +691,7 @@ def test_known_keys_do_not_warn_unknown(
     assert not any("unknown" in message.lower() for message in messages)
 
 
+@pytest.mark.req(["REQ-DEAD-001", "REQ-DEAD-002"])
 def test_shipped_config_emits_no_dropped_key_warnings(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,

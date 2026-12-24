@@ -57,7 +57,7 @@ Override any settings for local development without affecting committed config. 
 ## Required Environment Variables
 
 - `MAHAVISHNU_AUTH__SECRET` — JWT secret (minimum 32 characters when authentication is enabled). `MAHAVISHNU_AUTH_SECRET` is the legacy single-underscore alias.
-- `RUNPOD_API_KEY` — Required for `runpod_pool` and RunPodPool operations.
+- `RUNPOD_API_KEY` — Required for RunPodPool and RunPod public-pool dispatch.
 - `MINIMAX_API_KEY` — MiniMax cloud-provider API key.
 - `HATCHET_CLIENT_TOKEN` — Required when `adapters.hatchet_enabled: true`.
 
@@ -520,7 +520,7 @@ The quota block is passed into `PoolManager` at boot; the fixed-window state is 
 - `endpoint` — `str`, default `""`; optional external ingestion URL.
 - `dry_run` — `bool`, default `True`; logs envelopes without transmitting them.
 
-\*(Removed 2026-10-14: the legacy state-persistence config block was deleted when the standalone MCP server was retired 2026-09-20. Durability is now provided by Oneiric.)
+*(Removed 2026-10-14: the legacy state-persistence config block was deleted when the standalone MCP server was retired 2026-09-20. Durability is now provided by Oneiric.)*
 
 ### `integrations.*`, `learning.*`, and `distill.*`
 

@@ -98,6 +98,7 @@ class EmbeddingConfig(BaseModel):
         description="Batch size for embedding generation",
     )
 
+    # req: REQ-DEAD-003 -- settings/embeddings.yaml is wired into the loader
     @classmethod
     def _read_yaml_section(
         cls, path: Path, *, allow_flat: bool = True

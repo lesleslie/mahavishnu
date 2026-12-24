@@ -163,6 +163,7 @@ class TestOneiricSettingsWiring:
         settings = EmbeddingConfig().to_openai_settings()
         assert settings.api_key is None
 
+    @pytest.mark.req(["REQ-DEAD-003"])
     def test_committed_embeddings_yaml_declares_fleet_settings(self):
         from pathlib import Path
 
@@ -203,6 +204,7 @@ class TestLoadFromFile:
         # Defaults
         assert cfg.batch_size == 32
 
+    @pytest.mark.req(["REQ-DEAD-003"])
     def test_loads_nested_embeddings_section(self, tmp_path):
         """The canonical files nest settings under an ``embeddings:`` key."""
         yaml_file = tmp_path / "embeddings.yaml"

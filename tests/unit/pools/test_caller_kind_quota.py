@@ -135,6 +135,7 @@ class TestQuotaFirstRequestInitializesState:
         assert isinstance(state, _QuotaState)
         assert state.request_count == 1
 
+    @pytest.mark.req(["REQ-DEAD-002"])
     def test_manager_uses_configured_caller_quota(self) -> None:
         """PoolManager honours settings.caller_quota values."""
         from mahavishnu.core.config import CallerQuotaConfig
@@ -152,6 +153,7 @@ class TestQuotaFirstRequestInitializesState:
         assert state.max_per_window == 2
         assert state.window_size_seconds == 120
 
+    @pytest.mark.req(["REQ-DEAD-002"])
     def test_manager_respects_caller_quota_disabled(self) -> None:
         from mahavishnu.core.config import CallerQuotaConfig
 

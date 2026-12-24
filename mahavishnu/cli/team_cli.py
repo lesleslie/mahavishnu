@@ -226,6 +226,7 @@ def _display_team_config_yaml(config: TeamConfig) -> None:
 _active_teams: dict[str, TeamConfig] = {}
 
 
+# req: REQ-DEAD-003 -- settings/agno_teams/*.yaml is loaded via --config
 def _resolve_team_config_path(config_arg: str) -> Path:
     """Resolve a ``--config`` argument to a YAML file.
 
