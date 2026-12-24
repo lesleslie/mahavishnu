@@ -144,6 +144,7 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 |---|---|---|---|---|---|---|---|
 | [`docs/decisions/2026-12-24-heal-loop-self-heal-wiring.md`](../../docs/decisions/2026-12-24-heal-loop-self-heal-wiring.md) | 2026-12-24 | `active` | `canonical` | `decision` |  | `heal-loop-self-heal-wiring` | The three-layer self-heal protocol is wired into the heal loop, with a single-attempt inner resilience call |
 | [`docs/decisions/2026-12-24-heal-record-durable-store.md`](../../docs/decisions/2026-12-24-heal-record-durable-store.md) | 2026-12-24 | `active` | `canonical` | `decision` |  | `heal-record-durable-store` | Heal records live in a locked JSON store under STATE_DIR, not the blocked self_heal_audit_log table |
+| [`docs/decisions/2026-12-24-self-heal-cross-repo-reference.md`](../../docs/decisions/2026-12-24-self-heal-cross-repo-reference.md) | 2026-12-24 | `active` | `canonical` | `decision` |  | `self-heal-cross-repo-reference` | Mahavishnu's self-heal package is the reference implementation; crackerjack's duplicate is superseded |
 | [`docs/decisions/2026-12-23-continuity-ownership-map.md`](../../docs/decisions/2026-12-23-continuity-ownership-map.md) | 2026-12-23 | `active` | `canonical` | `decision` |  | `continuity-ownership` | Continuity ownership map: Penny/Pax, Session-Buddy, and Bodai-Kit |
 | [`docs/decisions/2026-12-23-durable-dlq-workflow-state.md`](../../docs/decisions/2026-12-23-durable-dlq-workflow-state.md) | 2026-12-23 | `active` | `canonical` | `decision` |  | `durable-heal-state` | Durable DLQ and workflow-state stores use locked merges, leased claims, and an ordered heal commit |
 | [`docs/decisions/2026-12-21-hook-bridge-feed-cross-process-state.md`](../../docs/decisions/2026-12-21-hook-bridge-feed-cross-process-state.md) | 2026-12-21 | `active` | `canonical` | `decision` |  | `hook-bridge-feed` | Hook-bridge feed totals persist cross-process with delta writes |
@@ -365,7 +366,7 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 | [`docs/plans/2026-11-23-private-product-doc-relocation.md`](2026-11-23-private-product-doc-relocation.md) | 2026-11-23 | `active` | `implementation` |  |  | `private-product-doc-relocation` | Private Product Doc Relocation |
 | [`docs/plans/2026-11-22-cross-repo-requirement-stamping.md`](2026-11-22-cross-repo-requirement-stamping.md) | 2026-11-22 | `active` | `implementation` |  |  | `convergence-control-plane` | Cross-repo requirement stamping |
 | [`docs/plans/2026-11-22-fleet-green-baseline-repair.md`](2026-11-22-fleet-green-baseline-repair.md) | 2026-11-22 | `active` | `implementation` |  |  | `fleet-green-baseline` | Fleet Green Baseline Repair |
-| [`docs/plans/2026-11-22-heal-loop-consolidation.md`](2026-11-22-heal-loop-consolidation.md) | 2026-11-22 | `active` | `implementation` |  |  | `routing-composition` | Heal loop consolidation |
+| [`docs/plans/2026-11-22-heal-loop-consolidation.md`](2026-11-22-heal-loop-consolidation.md) | 2026-11-22 | `complete` | `implementation` |  |  | `routing-composition` | Heal loop consolidation |
 | [`docs/plans/2026-11-22-mcp-surface-prefix-consistency.md`](2026-11-22-mcp-surface-prefix-consistency.md) | 2026-11-22 | `complete` | `superseded` |  |  | `mcp-tool-disambiguation` | MCP surface prefix and allowlist consistency |
 | [`docs/plans/2026-11-22-pytest-otel-integration.md`](2026-11-22-pytest-otel-integration.md) | 2026-11-22 | `active` | `implementation` |  |  | `pytest-observability` | Pytest runs emit OpenTelemetry spans into the Bodai substrate |
 | [`docs/plans/2026-11-22-worker-capability-phase4-closure.md`](2026-11-22-worker-capability-phase4-closure.md) | 2026-11-22 | `complete` | `implementation` |  |  | `routing-composition` | Capability Phase 4 closure |
@@ -505,7 +506,7 @@ Reports on past work (e.g., plan-audit documents). The audit itself is not a wor
 | [`docs/audit-inventory/2026-11-28-doc-contradiction-audit.md`](../../docs/audit-inventory/2026-11-28-doc-contradiction-audit.md) | 2026-11-28 | Documentation contradiction and drift audit — 2026-11-28 |
 | [`docs/plans/2026-11-27-pydantic-ai-fleet-adoption.md`](2026-11-27-pydantic-ai-fleet-adoption.md) | 2026-11-27 | Pydantic AI adoption across the fleet |
 
-### `decision` (101 entries)
+### `decision` (102 entries)
 
 Durable decision records — covers both ADRs in `docs/adr/` and repo-local policies in `docs/decisions/`.
 
@@ -513,6 +514,7 @@ Durable decision records — covers both ADRs in `docs/adr/` and repo-local poli
 |---|---|---|
 | [`docs/decisions/2026-12-24-heal-loop-self-heal-wiring.md`](../../docs/decisions/2026-12-24-heal-loop-self-heal-wiring.md) | 2026-12-24 | The three-layer self-heal protocol is wired into the heal loop, with a single-attempt inner resilience call |
 | [`docs/decisions/2026-12-24-heal-record-durable-store.md`](../../docs/decisions/2026-12-24-heal-record-durable-store.md) | 2026-12-24 | Heal records live in a locked JSON store under STATE_DIR, not the blocked self_heal_audit_log table |
+| [`docs/decisions/2026-12-24-self-heal-cross-repo-reference.md`](../../docs/decisions/2026-12-24-self-heal-cross-repo-reference.md) | 2026-12-24 | Mahavishnu's self-heal package is the reference implementation; crackerjack's duplicate is superseded |
 | [`docs/decisions/2026-12-23-continuity-ownership-map.md`](../../docs/decisions/2026-12-23-continuity-ownership-map.md) | 2026-12-23 | Continuity ownership map: Penny/Pax, Session-Buddy, and Bodai-Kit |
 | [`docs/decisions/2026-12-23-durable-dlq-workflow-state.md`](../../docs/decisions/2026-12-23-durable-dlq-workflow-state.md) | 2026-12-23 | Durable DLQ and workflow-state stores use locked merges, leased claims, and an ordered heal commit |
 | [`docs/decisions/2026-12-21-hook-bridge-feed-cross-process-state.md`](../../docs/decisions/2026-12-21-hook-bridge-feed-cross-process-state.md) | 2026-12-21 | Hook-bridge feed totals persist cross-process with delta writes |
@@ -625,10 +627,10 @@ Counts of entries per (lifecycle, role) cell across all 10 stores. Useful as a s
 
 | Role \\ Lifecycle | draft | active | partial | shipped | complete | Total |
 |---|---|---|---|---|---|---|
-| `canonical` | 5 | 95 | 4 | 2 | 27 | **133** |
-| `implementation` | 2 | 19 | 2 | 3 | 19 | **45** |
+| `canonical` | 5 | 96 | 4 | 2 | 27 | **134** |
+| `implementation` | 2 | 18 | 2 | 3 | 20 | **45** |
 | `umbrella` | · | · | · | · | · | **0** |
 | `historical` | · | · | · | · | 34 | **34** |
 | `superseded` | · | · | 1 | · | 33 | **34** |
 
-| **Total** | **7** | **114** | **7** | **5** | **113** | **246** |
+| **Total** | **7** | **114** | **7** | **5** | **114** | **247** |
