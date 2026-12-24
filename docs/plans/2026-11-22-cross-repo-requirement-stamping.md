@@ -491,15 +491,17 @@ I write so this requirement is verifiable?" without opening the script.
 - [x] `docs/decisions/wire-up-contract.md` — the convention section
   (Phase 4)
 - [x] `scripts/audit_requirements.py` — module docstring cites contract §5
-  (Phase 4)
+  (Phase 4); the `--out` markdown report carries the external /
+  unverified / unstamped buckets like the JSON and stdout reports
+  (REQ-XSTAMP-003)
 - [x] `mcp-common` — 1 marker (`REQ-MCPTD-004`, commit `9275ddc`,
   2026-12-23)
 - [x] `akosha` — 1 marker (`REQ-MCPTD-006`, commit `9307c8d`, 2026-12-23)
 - [x] `mahavishnu` — the `REQ-GREENBASE-002` anchor
   (`scripts/fleet_baseline_verify.py`, Phase 2)
-- [x] `tests/unit/test_audit_requirements.py` — unstamped-bucket test;
-  the scanned `# req: REQ-XSTAMP-003` marker is in
-  `tests/unit/test_requirements_traceability.py`
+- [x] `tests/unit/test_audit_requirements.py` — unstamped-bucket test and
+  `--out` markdown-report bucket test; the scanned `# req: REQ-XSTAMP-003`
+  marker is in `tests/unit/test_requirements_traceability.py`
 - [ ] `session-buddy` — 7 markers (`REQ-TASKLINK-002..005`,
   `REQ-FLEETHOOK-001`, `-005`, `-006`) — not stamped under Option A
   (historical; `REQ-FLEETHOOK-001` already has session-buddy markers the
@@ -515,8 +517,8 @@ I write so this requirement is verifiable?" without opening the script.
 
 | Tool / command | Expected outcome | Evidence location |
 |---|---|---|
-| `python scripts/audit_requirements.py --include-tests --json` (sibling clones present) | `REQ-XSTAMP-003` declared and referenced; 0 phantoms; 4 pre-existing `REQ-MCP-*` orphans; `unstamped_count` 28 from other active plans (unchanged baseline); exit 1 from the pre-existing orphans | stdout JSON |
-| `python scripts/audit_requirements.py --json` | same declarations; local test markers are not scanned without `--include-tests`; 4 pre-existing orphans remain | stdout JSON |
+| `python scripts/audit_requirements.py --include-tests --json` (sibling clones present) | `REQ-XSTAMP-003` declared and referenced; 0 phantoms; 2 pre-existing `REQ-MCP-*` orphans (`REQ-MCP-006`, `REQ-MCP-009`); `unstamped_count` 28 from other active plans (unchanged baseline); exit 1 from the pre-existing orphans | stdout JSON |
+| `python scripts/audit_requirements.py --json` | same declarations; local test markers are not scanned without `--include-tests`; 2 pre-existing orphans remain | stdout JSON |
 | `pytest tests/unit/test_audit_requirements.py tests/unit/test_requirements_traceability.py tests/integration/test_ci_gates.py` | pass (no Phase 3 gate added) | pytest output |
 | `grep -rn 'REQ-MCPTD-004' ../mcp-common/` | markers (commit `9275ddc`) | stdout |
 | `grep -rn 'REQ-MCPTD-006' ../akosha/` | markers (commit `9307c8d`) | stdout |
@@ -593,4 +595,13 @@ local-only slice.
   added an unstamped-bucket test in
   `tests/unit/test_audit_requirements.py` and a scanned marker test in
   `tests/unit/test_requirements_traceability.py`.
+- REQ-XSTAMP-003 follow-through (2026-12-24): the audit's `--out` markdown
+  report now prints the external / unverified / unstamped buckets, with a
+  section for each, matching the JSON and stdout reports; a unit test
+  pins the distinct sections and `tests/integration/test_audit_requirements.py`
+  expects the `unstamped` JSON key. Validation-matrix orphan baseline
+  corrected from 4 to 2 (`REQ-MCP-006`, `REQ-MCP-009`); the main-checkout
+  audit confirms `unstamped_count` 28, `external_count` 4,
+  `unverified_count` 3, `phantom_count` 0. No operator-gated item
+  (Option B, Phase 3 gate, REQ-XSTAMP-001) was changed.
 - Plan remains `active` for the operator decisions on Option B and Phase 3.

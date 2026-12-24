@@ -790,6 +790,9 @@ def _write_markdown_report(report: AuditReport, out: Path) -> None:
         f"- Referenced: {len(report.referenced)}",
         f"- Orphans: {len(report.orphans)}",
         f"- Phantoms: {len(report.phantoms)}",
+        f"- External: {len(report.external)}",
+        f"- Unverified: {len(report.unverified)}",
+        f"- Unstamped: {len(report.unstamped)}",
         "",
         "## Orphan Requirements",
         "",
@@ -804,6 +807,42 @@ def _write_markdown_report(report: AuditReport, out: Path) -> None:
             f"- `{r.requirement_id}` — {r.reference_kind} ({r.referencing_path}:{r.line})"
         )
     if not report.phantoms:
+        lines.append("_(none)_")
+    # A missing clone and a missing marker are different failures with
+    # different fixes, so the written report keeps them in separate
+    # sections rather than collapsing them into one list.
+    lines.extend(
+        [
+            "",
+            "## External Requirements (declared here, implemented in a sibling repo)",
+            "",
+        ]
+    )
+    for d in report.external:
+        lines.append(f"- `{d.requirement_id}` — {d.title} (-> {d.implementation_repo})")
+    if not report.external:
+        lines.append("_(none)_")
+    lines.extend(
+        [
+            "",
+            "## Unverified External Requirements (named sibling repo is NOT cloned locally)",
+            "",
+        ]
+    )
+    for d in report.unverified:
+        lines.append(f"- `{d.requirement_id}` — {d.title} (-> {d.implementation_repo})")
+    if not report.unverified:
+        lines.append("_(none)_")
+    lines.extend(
+        [
+            "",
+            "## Unstamped External Requirements (sibling repo IS cloned, but does not carry the REQ id)",
+            "",
+        ]
+    )
+    for d in report.unstamped:
+        lines.append(f"- `{d.requirement_id}` — {d.title} (-> {d.implementation_repo})")
+    if not report.unstamped:
         lines.append("_(none)_")
     out.write_text("\n".join(lines) + "\n", encoding="utf-8")
 

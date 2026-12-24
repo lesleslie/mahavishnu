@@ -348,6 +348,65 @@ def test_external_requirement_is_unstamped_when_the_sibling_has_no_marker(
 
 
 @pytest.mark.unit
+def test_markdown_report_keeps_the_external_buckets_distinct(
+    tree: Path, tmp_path: Path
+) -> None:
+    """The written report must not collapse the two external failures.
+
+    The JSON and stdout reports already separate ``unverified`` (the clone
+    is missing) from ``unstamped`` (the clone is present, the marker is
+    not). A reader of the ``--out`` markdown report would otherwise be
+    sent to clone a repository that is already on disk.
+    """
+    _write(tree.parent / "present" / "mod.py", "x = 1\n")
+    _write(
+        tree / "docs" / "plans" / "p.md",
+        _plan(
+            "external",
+            requirements=(
+                "requirements:\n"
+                "- id: REQ-EXT-101\n"
+                "  title: Sibling present, marker missing\n"
+                "  implementation_repo: present\n"
+                "- id: REQ-EXT-102\n"
+                "  title: Sibling not cloned\n"
+                "  implementation_repo: absent\n"
+            ),
+        ),
+    )
+    report = tmp_path / "report.md"
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(SCRIPT),
+            "--root",
+            str(tree),
+            "--plans",
+            str(tree / "docs" / "plans"),
+            "--out",
+            str(report),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode in (0, 1), result.stderr
+    text = report.read_text(encoding="utf-8")
+    assert "- Unverified: 1" in text
+    assert "- Unstamped: 1" in text
+    unstamped = text.split("## Unstamped External Requirements", 1)[1].split(
+        "\n## ", 1
+    )[0]
+    unverified = text.split("## Unverified External Requirements", 1)[1].split(
+        "\n## ", 1
+    )[0]
+    assert "REQ-EXT-101" in unstamped
+    assert "REQ-EXT-102" not in unstamped
+    assert "REQ-EXT-102" in unverified
+    assert "REQ-EXT-101" not in unverified
+
+
+@pytest.mark.unit
 def test_closed_plan_requirements_are_history_not_drift(tree: Path) -> None:
     """A shipped plan's unimplemented requirements are not orphans."""
     _write(
