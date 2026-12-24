@@ -14,6 +14,7 @@ Architecture:
 from __future__ import annotations
 
 import collections.abc
+from datetime import datetime
 from enum import StrEnum
 import json
 import logging
@@ -45,6 +46,7 @@ from pydantic_settings import (
 
 from ..terminal.config import TerminalSettings
 from .adapters.base import AdapterType
+from .capabilities import require_utc_timestamp
 
 # EvalSettings is the nested model for the model-evaluation feature.
 # Imported at module load time (no cycle: eval.settings imports pydantic
@@ -1913,6 +1915,15 @@ class WorkerEntry(BaseModel):
     runtime_kind: str = "shell"
     one_shot: bool = False
     default_timeout: int = 300
+    capability_expires_at: datetime | None = None
+    capability_deprecated_after: datetime | None = None
+
+    @field_validator("capability_expires_at", "capability_deprecated_after")
+    @classmethod
+    def _normalise_capability_timestamps(
+        cls, value: datetime | None
+    ) -> datetime | None:
+        return require_utc_timestamp(value)
 
     @field_validator("provides")
     @classmethod

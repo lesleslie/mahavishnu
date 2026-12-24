@@ -103,6 +103,15 @@ class SelectorStrategy(StrEnum):
 # ---------------------------------------------------------------------------
 
 
+def require_utc_timestamp(value: datetime | None) -> datetime | None:
+    """Return ``value`` as UTC, rejecting naive datetimes."""
+    if value is None:
+        return None
+    if value.tzinfo is None or value.utcoffset() is None:
+        raise ValueError("capability timestamps must be timezone-aware")
+    return value.astimezone(UTC)
+
+
 class TypeSchema(BaseModel):
     """Typed I/O contract. Empty schema means "any".
 
@@ -156,11 +165,7 @@ class Capability(BaseModel):
     @classmethod
     def _normalise_to_utc(cls, value: datetime | None) -> datetime | None:
         """Reject naive timestamps and normalise aware ones to UTC."""
-        if value is None:
-            return None
-        if value.tzinfo is None or value.utcoffset() is None:
-            raise ValueError("capability timestamps must be timezone-aware")
-        return value.astimezone(UTC)
+        return require_utc_timestamp(value)
 
 
 class EngineRegistration(BaseModel):
@@ -225,6 +230,8 @@ class DAGNode(BaseModel):
     capability_id: CapabilityId
     inputs: TypeSchema
     outputs: TypeSchema
+    # Set by plan() from the selected Candidate: the strategy actually used.
+    strategy: SelectorStrategy | None = None
 
 
 class DAGEdge(BaseModel):
@@ -288,4 +295,5 @@ __all__ = [
     "SelectorStrategy",
     "TraceId",
     "TypeSchema",
+    "require_utc_timestamp",
 ]

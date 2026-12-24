@@ -15,7 +15,7 @@ Three responsibilities:
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from datetime import UTC, datetime
 import logging
 import random
@@ -65,6 +65,45 @@ def _retired_capability_reason(cap: Capability, now: datetime) -> str | None:
     return None
 
 
+def resolve_with_report(
+    spec: CapabilitySpec,
+    engines: list[EngineRegistration],
+) -> tuple[list[Candidate], dict[str, list[str]]]:
+    """Resolve candidates and report why any retired capability was skipped.
+
+    The second element maps each required capability id to the retired
+    reasons (expired / deprecated after) found for its providers, so callers
+    can carry those reasons into errors instead of reporting the capability
+    as unregistered.
+    """
+    now = datetime.now(UTC)
+    out: list[Candidate] = []
+    unavailable: dict[str, list[str]] = {}
+    for required_id in spec.requires:
+        for engine in engines:
+            if not engine.enabled:
+                continue
+            for cap in engine.provides:
+                if cap.id == required_id:
+                    retired = _retired_capability_reason(cap, now)
+                    if retired is not None:
+                        logger.warning("skipping unavailable capability: %s", retired)
+                        reasons = unavailable.setdefault(required_id, [])
+                        if retired not in reasons:
+                            reasons.append(retired)
+                        continue
+                    out.append(
+                        Candidate(
+                            engine_id=engine.engine_id,
+                            capability_id=required_id,
+                            score=1.0,
+                            reason=f"engine {engine.engine_id} provides {required_id}",
+                            capability=cap,
+                        )
+                    )
+    return out, unavailable
+
+
 def resolve(
     spec: CapabilitySpec,
     engines: list[EngineRegistration],
@@ -76,32 +115,28 @@ def resolve(
     that ``plan()`` can populate DAGNode inputs/outputs from the same source.
     Capabilities whose ``expires_at`` has elapsed or whose ``deprecated_after``
     has passed are skipped with a warning naming the capability and reason.
+    Use ``resolve_with_report`` when the caller needs those retire reasons.
     """
-    now = datetime.now(UTC)
-    out: list[Candidate] = []
-    for required_id in spec.requires:
-        for engine in engines:
-            if not engine.enabled:
-                continue
-            for cap in engine.provides:
-                if cap.id == required_id:
-                    retired = _retired_capability_reason(cap, now)
-                    if retired is not None:
-                        logger.warning("skipping unavailable capability: %s", retired)
-                        continue
-                    out.append(
-                        Candidate(
-                            engine_id=engine.engine_id,
-                            capability_id=required_id,
-                            score=1.0,
-                            reason=f"engine {engine.engine_id} provides {required_id}",
-                            capability=cap,
-                        )
-                    )
-    return out
+    candidates, _unavailable = resolve_with_report(spec, engines)
+    return candidates
 
 
 # Implements: REQ-CAPSTATE-005 — report the selection strategy actually used.
+def effective_strategy(strategy: SelectorStrategy) -> SelectorStrategy:
+    """Return the strategy the conductor can actually apply without telemetry.
+
+    ``LEAST_LOADED``, ``ROUND_ROBIN`` and ``AFFINITY`` require pool telemetry
+    the conductor does not have yet, so they degrade to ``CAPABILITY_SCORE``.
+    """
+    if strategy in {
+        SelectorStrategy.LEAST_LOADED,
+        SelectorStrategy.ROUND_ROBIN,
+        SelectorStrategy.AFFINITY,
+    }:
+        return SelectorStrategy.CAPABILITY_SCORE
+    return strategy
+
+
 def select_candidates(
     candidates: list[Candidate],
     strategy: SelectorStrategy,
@@ -123,28 +158,33 @@ def select_candidates(
             "select_candidates called with empty list",
             ErrorCode.RESOURCE_NOT_FOUND,
         )
-    if strategy == SelectorStrategy.RANDOM:
-        picked = random.choice(candidates)
-        return picked.model_copy(update={"strategy": SelectorStrategy.RANDOM})
-    if strategy != SelectorStrategy.CAPABILITY_SCORE:
+    effective = effective_strategy(strategy)
+    if effective != strategy:
         logger.warning(
             "selector strategy %s needs pool telemetry; degrading to %s",
             strategy.value,
-            SelectorStrategy.CAPABILITY_SCORE.value,
+            effective.value,
         )
-    picked = max(candidates, key=lambda c: c.capability.cost_hint.estimated_seconds)
-    return picked.model_copy(update={"strategy": SelectorStrategy.CAPABILITY_SCORE})
+    if effective == SelectorStrategy.RANDOM:
+        picked = random.choice(candidates)
+    else:
+        picked = max(candidates, key=lambda c: c.capability.cost_hint.estimated_seconds)
+    return picked.model_copy(update={"strategy": effective})
 
 
 def plan(
     spec: CapabilitySpec,
     candidates: list[Candidate],
     trace_id: TraceId,
+    *,
+    unavailable: Mapping[str, Sequence[str]] | None = None,
 ) -> ExecutionDAG:
     """Greedy fill: one node per required capability, top candidate wins.
 
     Emits a DAG edge from node A -> node B when B's io_in field is satisfied
-    by A's io_out field (per ``TypeSchema.matches``).
+    by A's io_out field (per ``TypeSchema.matches``). When a required
+    capability has no candidates, ``unavailable`` can name retire reasons so
+    the error says the capability expired or was deprecated.
     """
     by_cap: dict[CapabilityId, list[Candidate]] = {}
     for c in candidates:
@@ -154,6 +194,12 @@ def plan(
     for req in spec.requires:
         winners = by_cap.get(req, [])
         if not winners:
+            retired = list(unavailable.get(req, ())) if unavailable else []
+            if retired:
+                raise MahavishnuError(
+                    f"required capability {req!r} is unavailable: {'; '.join(retired)}",
+                    ErrorCode.RESOURCE_NOT_FOUND,
+                )
             raise MahavishnuError(
                 f"no engine provides required capability {req!r}",
                 ErrorCode.RESOURCE_NOT_FOUND,
@@ -170,6 +216,7 @@ def plan(
                 capability_id=winner.capability_id,
                 inputs=winner.capability.io_in,
                 outputs=winner.capability.io_out,
+                strategy=winner.strategy,
             )
         )
 
@@ -341,9 +388,11 @@ def emit_flow(
 
 
 __all__ = [
+    "effective_strategy",
     "emit_flow",
     "emit_node",
     "plan",
     "resolve",
+    "resolve_with_report",
     "select_candidates",
 ]

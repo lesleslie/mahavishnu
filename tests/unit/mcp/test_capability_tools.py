@@ -17,6 +17,7 @@ The MCP client is mocked; no live storage is required.
 from __future__ import annotations
 
 import asyncio
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
@@ -79,6 +80,8 @@ def _worker_entry(
     description: str = "",
     provides: list[str] | None = None,
     one_shot: bool = False,
+    capability_expires_at: datetime | None = None,
+    capability_deprecated_after: datetime | None = None,
 ) -> WorkerEntry:
     return WorkerEntry(
         worker_type=worker_type,
@@ -87,6 +90,8 @@ def _worker_entry(
         provides=["worker:bash"] if provides is None else list(provides),
         tags=["shell"],
         one_shot=one_shot,
+        capability_expires_at=capability_expires_at,
+        capability_deprecated_after=capability_deprecated_after,
     )
 
 
@@ -141,6 +146,20 @@ def test_all_registrations_skips_worker_entries_with_no_provides() -> None:
     )
     regs = capability_tools_mod._worker_engine_registrations(settings)
     assert regs == []
+
+
+def test_worker_registration_capability_matches_loader_builder() -> None:
+    """Loader and capability tools share one worker-capability builder."""
+    from mahavishnu.core.capabilities_loader import load_capabilities_from_settings
+
+    settings = _settings(
+        worker_entries=[_worker_entry(provides=["worker:bash"], one_shot=True)]
+    )
+    tool_cap = capability_tools_mod._worker_engine_registrations(settings)[0].provides[
+        0
+    ]
+    loader_cap = load_capabilities_from_settings(settings)["worker:bash"][0]
+    assert tool_cap == loader_cap
 
 
 # ---------------------------------------------------------------------------
@@ -374,6 +393,8 @@ def test_plan_capability_returns_execution_dag_shape() -> None:
     assert isinstance(result["nodes"], list)
     assert isinstance(result["edges"], list)
     assert result["nodes"][0]["engine_id"] == "terminal-claude"
+    assert result["nodes"][0]["strategy"] == "capability_score"
+    assert result["effective_selector"] == "capability_score"
 
 
 def test_execute_capability_returns_capability_execution_result_shape() -> None:
@@ -424,6 +445,87 @@ def test_resolve_capabilities_returns_candidates_when_match() -> None:
     assert result["count"] == 1
     assert result["candidates"][0]["engine_id"] == "terminal-claude"
     assert result["candidates"][0]["state"] == "ephemeral"
+    assert result["candidates"][0]["strategy"] == "capability_score"
+    assert result["selector"] == "capability_score"
+    assert result["effective_selector"] == "capability_score"
+    assert result["unavailable"] == {}
+
+
+def test_resolve_capabilities_reports_effective_selector_for_degraded_strategy() -> (
+    None
+):
+    settings = _settings(
+        capability_scopes=["alice"],
+        worker_entries=[_worker_entry(provides=["worker:bash"])],
+    )
+    server = FastMCP("test-e2e-resolve-degraded")
+    register_capability_tools(server, settings, rbac_manager=_fake_rbac_manager())
+    tool = _tool(server, "mahavishnu_resolve_capabilities")
+
+    result = asyncio.run(
+        tool.fn(
+            requires=["worker:bash"],
+            prompt="x",
+            selector="least_loaded",
+            user_id="alice",
+        )
+    )
+
+    assert result["status"] == "ok"
+    assert result["selector"] == "least_loaded"
+    assert result["effective_selector"] == "capability_score"
+    assert result["candidates"][0]["strategy"] == "capability_score"
+
+
+def test_resolve_capabilities_reports_expired_capability_reason() -> None:
+    expired = datetime.now(UTC) - timedelta(seconds=1)
+    settings = _settings(
+        capability_scopes=["alice"],
+        worker_entries=[
+            _worker_entry(
+                provides=["worker:bash"],
+                capability_expires_at=expired,
+            )
+        ],
+    )
+    server = FastMCP("test-e2e-resolve-expired")
+    register_capability_tools(server, settings, rbac_manager=_fake_rbac_manager())
+    tool = _tool(server, "mahavishnu_resolve_capabilities")
+
+    result = asyncio.run(tool.fn(requires=["worker:bash"], prompt="x", user_id="alice"))
+
+    assert result["status"] == "error"
+    assert result["error_code"] == ErrorCode.RESOURCE_NOT_FOUND.value
+    assert "expired" in result["error"]
+    assert "worker:bash" in result["unavailable"]
+
+
+def test_plan_capability_reports_expired_capability_reason() -> None:
+    expired = datetime.now(UTC) - timedelta(seconds=1)
+    settings = _settings(
+        capability_scopes=["alice"],
+        worker_entries=[
+            _worker_entry(
+                provides=["worker:bash"],
+                capability_expires_at=expired,
+            )
+        ],
+    )
+    server = FastMCP("test-e2e-plan-expired")
+    register_capability_tools(server, settings, rbac_manager=_fake_rbac_manager())
+    tool = _tool(server, "mahavishnu_plan_capability")
+
+    result = asyncio.run(
+        tool.fn(
+            requires=["worker:bash"],
+            prompt="x",
+            user_id="alice",
+            trace_id="a" * 32,
+        )
+    )
+
+    assert result["status"] == "error"
+    assert "expired" in result["error"]
 
 
 def test_resolve_capabilities_reports_stateless_one_shot_state() -> None:

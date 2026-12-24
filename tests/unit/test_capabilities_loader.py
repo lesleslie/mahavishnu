@@ -2,6 +2,11 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta, timezone
+
+from pydantic import ValidationError
+import pytest
+
 from mahavishnu.core.capabilities import CapabilityKind, CapabilityState
 from mahavishnu.core.capabilities_loader import load_capabilities_from_settings
 from mahavishnu.core.config import MahavishnuSettings
@@ -72,3 +77,41 @@ def test_load_capabilities_marks_one_shot_workers_stateless() -> None:
     )
     caps = load_capabilities_from_settings(s)
     assert caps["worker:oneshot"][0].state == CapabilityState.STATELESS
+
+
+def test_load_capabilities_propagates_expiry_fields_normalised_to_utc() -> None:
+    aware = datetime(2027, 1, 1, 12, 0, tzinfo=timezone(timedelta(hours=2)))
+    s = MahavishnuSettings.model_validate(
+        {
+            "worker_registry": {
+                "entries": [
+                    {
+                        "worker_type": "aa",
+                        "provides": ["worker:bash"],
+                        "capability_expires_at": aware.isoformat(),
+                        "capability_deprecated_after": aware.isoformat(),
+                    },
+                ]
+            },
+        }
+    )
+    cap = load_capabilities_from_settings(s)["worker:bash"][0]
+    assert cap.expires_at == datetime(2027, 1, 1, 10, 0, tzinfo=UTC)
+    assert cap.deprecated_after == datetime(2027, 1, 1, 10, 0, tzinfo=UTC)
+
+
+def test_worker_entry_rejects_naive_capability_timestamp() -> None:
+    with pytest.raises(ValidationError, match="timezone-aware"):
+        MahavishnuSettings.model_validate(
+            {
+                "worker_registry": {
+                    "entries": [
+                        {
+                            "worker_type": "aa",
+                            "provides": ["worker:bash"],
+                            "capability_expires_at": "2027-01-01T12:00:00",
+                        },
+                    ]
+                },
+            }
+        )

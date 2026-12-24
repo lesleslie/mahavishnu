@@ -2123,7 +2123,7 @@ class TestPoolRoute:
     """Tests for 'pool route' command (migrated to capability conductor in 3a.5)."""
 
     @patch("mahavishnu.core.conductor.plan")
-    @patch("mahavishnu.core.conductor.resolve")
+    @patch("mahavishnu.core.conductor.resolve_with_report")
     @patch("mahavishnu.engines.load_engine_registrations")
     @patch("mahavishnu._main_cli.MahavishnuApp")
     def test_pool_route_plans_capability_dag(
@@ -2135,7 +2135,7 @@ class TestPoolRoute:
         mock_app = _make_mock_app()
         mock_app_cls.return_value = mock_app
         mock_load_engines.return_value = []
-        mock_resolve.return_value = []
+        mock_resolve.return_value = ([], {})
         mock_plan.return_value = ExecutionDAG(trace_id="0" * 32, nodes=[], edges=[])
 
         result = runner.invoke(cli_module.app, ["pool", "route", "-p", "do something"])
@@ -2148,7 +2148,7 @@ class TestPoolRoute:
         mock_plan.assert_called_once()
 
     @patch("mahavishnu.core.conductor.plan")
-    @patch("mahavishnu.core.conductor.resolve")
+    @patch("mahavishnu.core.conductor.resolve_with_report")
     @patch("mahavishnu.engines.load_engine_registrations")
     @patch("mahavishnu._main_cli.MahavishnuApp")
     def test_pool_route_reports_model_per_dispatch(
@@ -2160,7 +2160,7 @@ class TestPoolRoute:
         mock_app = _make_mock_app()
         mock_app_cls.return_value = mock_app
         mock_load_engines.return_value = []
-        mock_resolve.return_value = []
+        mock_resolve.return_value = ([], {})
         mock_plan.return_value = ExecutionDAG(
             trace_id="0" * 32,
             nodes=[
@@ -2179,10 +2179,10 @@ class TestPoolRoute:
             cli_module.app, ["pool", "route", "-p", "write python code"]
         )
         assert result.exit_code == 0
-        assert "model=MiniMax-M3" in result.output
+        assert "model=MiniMax-M4" in result.output
 
     @patch("mahavishnu.core.conductor.plan")
-    @patch("mahavishnu.core.conductor.resolve")
+    @patch("mahavishnu.core.conductor.resolve_with_report")
     @patch("mahavishnu.engines.load_engine_registrations")
     @patch("mahavishnu._main_cli.MahavishnuApp")
     def test_pool_route_no_legacy_pool_manager_used(
@@ -2201,13 +2201,52 @@ class TestPoolRoute:
         mock_app.pool_manager = mock_pm
         mock_app_cls.return_value = mock_app
         mock_load_engines.return_value = []
-        mock_resolve.return_value = []
+        mock_resolve.return_value = ([], {})
         mock_plan.return_value = ExecutionDAG(trace_id="0" * 32, nodes=[], edges=[])
 
         result = runner.invoke(cli_module.app, ["pool", "route", "-p", "do something"])
         assert result.exit_code == 0
         # Legacy path was NOT exercised.
         mock_pm.route_task.assert_not_called()
+
+    @patch("mahavishnu.core.conductor.plan")
+    @patch("mahavishnu.core.conductor.resolve_with_report")
+    @patch("mahavishnu.engines.load_engine_registrations")
+    @patch("mahavishnu._main_cli.MahavishnuApp")
+    def test_pool_route_passes_selector_and_echoes_effective_strategy(
+        self, mock_app_cls, mock_load_engines, mock_resolve, mock_plan
+    ):
+        """--selector is parsed into CapabilitySpec and the echo names the effective strategy."""
+        from mahavishnu.core.capabilities import ExecutionDAG, SelectorStrategy
+
+        mock_app_cls.return_value = _make_mock_app()
+        mock_load_engines.return_value = []
+        mock_resolve.return_value = ([], {})
+        mock_plan.return_value = ExecutionDAG(trace_id="0" * 32, nodes=[], edges=[])
+
+        result = runner.invoke(
+            cli_module.app,
+            ["pool", "route", "-p", "task", "--selector", "least_loaded"],
+        )
+        assert result.exit_code == 0
+        spec = mock_plan.call_args.args[0]
+        assert spec.selector == SelectorStrategy.LEAST_LOADED
+        assert mock_plan.call_args.kwargs["unavailable"] == {}
+        assert "selector=least_loaded" in result.output
+        assert "effective_selector=capability_score" in result.output
+
+    @patch("mahavishnu.engines.load_engine_registrations")
+    @patch("mahavishnu._main_cli.MahavishnuApp")
+    def test_pool_route_rejects_unknown_selector(self, mock_app_cls, mock_load_engines):
+        mock_app_cls.return_value = _make_mock_app()
+        mock_load_engines.return_value = []
+
+        result = runner.invoke(
+            cli_module.app,
+            ["pool", "route", "-p", "task", "--selector", "bogus"],
+        )
+        assert result.exit_code == 1
+        assert "unknown selector" in result.output
 
     @patch("mahavishnu.engines.load_engine_registrations")
     @patch("mahavishnu._main_cli.MahavishnuApp")

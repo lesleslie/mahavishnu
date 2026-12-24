@@ -15,7 +15,7 @@ from mahavishnu.core.capabilities import (
     EngineRegistration,
     TypeSchema,
 )
-from mahavishnu.core.conductor import resolve
+from mahavishnu.core.conductor import resolve, resolve_with_report
 
 if TYPE_CHECKING:
     import pytest
@@ -112,3 +112,16 @@ def test_resolver_keeps_live_capability_with_future_dates() -> None:
     candidates = resolve(spec, [reg])
     assert len(candidates) == 1
     assert candidates[0].capability.expires_at == future
+
+
+def test_resolve_with_report_returns_retire_reason() -> None:
+    expired = datetime.now(UTC) - timedelta(seconds=1)
+    reg = EngineRegistration(
+        engine_id=EngineId("prefect"),
+        provides=[_cap("engine:durable-flow", expires_at=expired)],
+    )
+    spec = CapabilitySpec(requires=[CapabilityId("engine:durable-flow")], prompt="x")
+    candidates, unavailable = resolve_with_report(spec, [reg])
+    assert candidates == []
+    assert len(unavailable["engine:durable-flow"]) == 1
+    assert "expired" in unavailable["engine:durable-flow"][0]

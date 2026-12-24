@@ -42,7 +42,10 @@ behind — with the scopes corrected against the tree on 2026-12-22.
 - The `WorkflowRuntime` ABC. It was part of the deferred phase and is a
   larger refactor of the conductor's execution model than the other items
   here; it is named in §4.1 but it is not this plan's job. See §9.
-- The `PEER_AFFINITY` selector. It exists and is not broken.
+- The pool-layer `PoolSelector.PEER_AFFINITY` selector
+  (`mahavishnu/pools/manager.py`). It exists and is not broken. The
+  capability-level `SelectorStrategy.AFFINITY` is covered by Phase 5's
+  explicit degraded fallback.
 - Per-engine dispatch for engines that already have one; Phase 1 completed
   the set by adding `worker`.
 - Re-authenticating the capability MCP tools. They already enforce
@@ -64,7 +67,7 @@ The archived plan's Phase 4+ items, checked against the tree on
 |---|---|
 | `WorkflowRuntime` ABC | **absent** — 0 references fleet-wide |
 | `CapabilityState` member `STATELESS` | **absent at review** — added in Phase 2 (2026-12-24) with one-shot worker entries as the producer |
-| `CapabilityState` members `UNREACHABLE`, `LLM_SELECT` | **conflated premise** — not `CapabilityState` members. Reachability is a health concern modelled by `HealthStatus` (`mahavishnu/core/capabilities.py:87-90`, members `HEALTHY`, `DEGRADED`, `UNKNOWN`) and `Capability.health_ref` (`HealthRef`, :134-137, field at :150), both **unwired** today. Selection strategy is `SelectorStrategy` (:93-98, members `LEAST_LOADED`, `ROUND_ROBIN`, `CAPABILITY_SCORE`, `RANDOM`, `AFFINITY`); there is no `LLM_SELECT` member today. Neither belongs on `CapabilityState`. |
+| `CapabilityState` members `UNREACHABLE`, `LLM_SELECT` | **conflated premise** — not `CapabilityState` members. Reachability is a health concern modelled by `HealthStatus` (`mahavishnu/core/capabilities.py:87-90`, members `HEALTHY`, `DEGRADED`, `UNKNOWN`) and `Capability.health_ref` (`HealthRef`, :143-146, field at :159), both **unwired** today. Selection strategy is `SelectorStrategy` (:93-98, members `LEAST_LOADED`, `ROUND_ROBIN`, `CAPABILITY_SCORE`, `RANDOM`, `AFFINITY`); there is no `LLM_SELECT` member today. Neither belongs on `CapabilityState`. |
 | `CapabilityState.deprecated_after` | **conflated premise** — `deprecated_after` is a field on `Capability`, not an enum member; added in Phase 4 (2026-12-24) alongside `expires_at` |
 | `MultiAuthHandler` wiring in `capability_tools.py` | **not needed** — capability tools already gate via `@require_mcp_auth` + `RBACManager` (§4.4); `MultiAuthHandler` is HTTP/CLI auth |
 | TTL / sensitivity lifecycle for a capability | **absent at review** — added in Phase 4 (2026-12-24) via `expires_at` / `deprecated_after` on `Capability` |
@@ -89,7 +92,7 @@ Before Phase 1 the conductor's per-engine dispatch table
 (`mahavishnu/engines/emit_node_dispatch.py:336-342`) had five:
 `prefect`, `llamaindex`, `agno`, `hatchet`, `pydantic_ai`. **`worker` had no
 entry.** A DAG node whose `engine_id` was `worker` reached
-`mahavishnu/core/conductor.py:222-231`, inside `emit_node()` (not `plan()`),
+`mahavishnu/core/conductor.py:269-278`, inside `emit_node()` (not `plan()`),
 which is reached from `_dispatch_dag_waves()`:
 
 ```python
@@ -111,42 +114,44 @@ production caller (tests only); Control Plane Phase 6
 (`docs/plans/2026-11-01-control-plane-consolidation.md:2802-2806`) owns
 wiring the registry and live MCP dispatch.
 
-### 4.3 The fallback selector is a TODO, not a decision
+### 4.3 The fallback selector was a TODO, not a decision (resolved)
 
-*(Resolved 2026-12-24 by Phase 5: the TODO is replaced with a documented
-capability-score fallback and the selected `Candidate.strategy` reports the
-strategy actually used.)*
+*(Resolved 2026-12-24 by Phase 5 and its follow-up: the TODO is replaced with
+a documented capability-score fallback, `effective_strategy()` names the
+strategy the conductor can actually apply, `select_candidates()` records it
+on the returned `Candidate`, `plan()` copies it onto `DAGNode.strategy`, and
+the capability MCP tools and `mahavishnu pool route` report both requested
+and effective strategy.)*
 
-`mahavishnu/core/conductor.py:105`:
+Before Phase 5, `mahavishnu/core/conductor.py:105` read:
 
 ```python
 # Fallback strategies: TODO when pool telemetry is wired.
 return max(candidates, key=lambda c: c.capability.cost_hint.estimated_seconds)
 ```
 
-The fallback silently behaves as `CAPABILITY_SCORE`. The TODO covers three
+The fallback silently behaved as `CAPABILITY_SCORE`. The TODO covered three
 strategies that fall through: `LEAST_LOADED`, `ROUND_ROBIN`, `AFFINITY`.
-The comment says why it is unfinished, which is honest, but the behaviour is
-indistinguishable from a deliberate choice — a caller selecting
-`LEAST_LOADED` on a pool with no telemetry gets a capability-score ordering
+The comment said why it was unfinished, which was honest, but the behaviour
+was indistinguishable from a deliberate choice — a caller selecting
+`LEAST_LOADED` on a pool with no telemetry got a capability-score ordering
 and no signal that its selection was ignored. There was no "decision record"
-field on `Candidate` at review; `select_candidates()` returns a `Candidate`
-(`mahavishnu/core/conductor.py:105-139`), and
-`tests/unit/test_conductor_planner.py:131-162` pins the fallback for
-`LEAST_LOADED`, `ROUND_ROBIN` and `AFFINITY` and asserts the reported
-strategy.
+field on `Candidate` at review; now `effective_strategy`
+(`mahavishnu/core/conductor.py:124-138`), `select_candidates()`
+(`:140-172`), `DAGNode.strategy` (`mahavishnu/core/capabilities.py:226-234`),
+and the MCP/CLI payloads surface the effective strategy.
 
 ### 4.4 The capability surface is already authenticated
 
 `mahavishnu/mcp/tools/capability_tools.py` already gates its tools with
 `@require_mcp_auth(rbac_manager=rbac_manager, required_permission=...)`:
-`mahavishnu_resolve_capabilities` at ~:244-247 (`MCPPermission.READ`),
-`mahavishnu_plan_capability` at ~:297-300 (`MCPPermission.WRITE`), and
-`mahavishnu_execute_capability` at ~:365-368 (`MCPPermission.WRITE`). The
+`mahavishnu_resolve_capabilities` at ~:214-217 (`MCPPermission.READ`),
+`mahavishnu_plan_capability` at ~:290-293 (`MCPPermission.WRITE`), and
+`mahavishnu_execute_capability` at ~:367-370 (`MCPPermission.WRITE`). The
 bootstrap's capability registration (`mahavishnu/mcp/bootstrap.py:1008`)
 passes `rbac_manager=getattr(server.app, "rbac_manager", None)`. The
 unauthenticated path is already tested at
-`tests/unit/mcp/test_capability_tools.py:246-262`, which asserts
+`tests/unit/mcp/test_capability_tools.py:265-281`, which asserts
 `AUTH_REQUIRED`.
 
 `MultiAuthHandler` (`mahavishnu/core/subscription_auth.py:150`) is the
@@ -225,12 +230,12 @@ alone does not change `planned` to `queued`.
 
 **Exit criteria:** `pytest tests/unit/core/test_conductor_dispatch.py -q`
 passes with the enum-coverage test; no `AdapterType` member reaches
-`conductor.py:229`.
+`conductor.py:275`.
 
 #### Integration Contract — `emit_worker_node`
 
 - **Fulfils**: `REQ-CAPSTATE-002`
-- **Triggered from**: `mahavishnu/core/conductor.py:222-231` — the
+- **Triggered from**: `mahavishnu/core/conductor.py:269-278` — the
   `_EMIT_NODE_DISPATCH` lookup inside `emit_node()`, reached from
   `_dispatch_dag_waves()` when a node's `engine_id` is `worker`.
 - **Returns to / updates**: the `NodeHandle` the conductor awaits, whose
@@ -244,7 +249,7 @@ passes with the enum-coverage test; no `AdapterType` member reaches
   end-to-end emit flow.
 - **Rollback signal**: the conductor's warning
   `"per-engine emit_node dispatch not registered for engine_id='worker'"`
-  appears in the log — the exact string `conductor.py:225` emits.
+  appears in the log — the exact string `conductor.py:272` emits.
 - **Observability added**: the worker envelope's `io_out` carries one
   entry per worker id (`result_<worker_id>`). The dispatch table's
   coverage is visible in the enum-coverage test.
@@ -262,7 +267,7 @@ in, and the registry produces those states. The scope is `STATELESS` only.
    between calls). Do **not** add `UNREACHABLE` or `LLM_SELECT` to
    `CapabilityState`: reachability belongs to the health vocabulary
    (`HealthStatus` at `mahavishnu/core/capabilities.py:87-90` and
-   `HealthRef` at `mahavishnu/core/capabilities.py:134-137`, both unwired
+   `HealthRef` at `mahavishnu/core/capabilities.py:143-146`, both unwired
    today — wiring them is a separate concern), and model-selection strategy
    belongs to `SelectorStrategy` at `mahavishnu/core/capabilities.py:93-98`.
    `deprecated_after` is a `Capability` field (Phase 4), not an enum member.
@@ -273,7 +278,8 @@ in, and the registry produces those states. The scope is `STATELESS` only.
    `STATELESS` has not added a state, it has added a word. A `WorkerEntry`
    with `one_shot: true` now produces `STATELESS` and other worker entries
    produce `EPHEMERAL`, in both `capabilities_loader.load_capabilities_from_settings`
-   and `capability_tools._build_worker_capability`. The capability MCP
+   `capability_tools._worker_engine_registrations` via the shared
+   `build_worker_capability`. The capability MCP
    payloads report `state` for each capability (`mahavishnu_list_capabilities`
    `capabilities[].state` and `mahavishnu_resolve_capabilities`
    `candidates[].state`).
@@ -317,7 +323,8 @@ tools. REQ-CAPSTATE-003 is withdrawn; no code change is required.
 
 ### Phase 4: Capabilities expire
 
-**Status:** implemented 2026-12-24.
+**Status:** implemented 2026-12-24 (follow-up: expiry fields reachable from
+`WorkerEntry`, retire reasons carried into errors).
 
 **Goal:** a capability carries a TTL and a deprecation date, and the
 conductor honours them.
@@ -326,92 +333,120 @@ conductor honours them.
 
 1. [x] Add `expires_at: datetime | None = None` and
    `deprecated_after: datetime | None = None` to the `Capability` model
-   (`mahavishnu/core/capabilities.py:140-163`) — these are fields, not
+   (`mahavishnu/core/capabilities.py:149-168`) — these are fields, not
    enum members. Both reject naive timestamps and normalise aware values
-   to UTC via a Pydantic field validator, so existing constructors keep
+   to UTC via `require_utc_timestamp`, so existing constructors keep
    working with `None` defaults.
-2. [x] There is no persistent capability registry or refresh path today;
+2. [x] Make the fields reachable from configuration: `WorkerEntry`
+   (`mahavishnu/core/config.py:1901`) carries `capability_expires_at` /
+   `capability_deprecated_after` (`:1918-1919`), validated UTC-aware and
+   propagated by the shared `build_worker_capability` used by both
+   `capabilities_loader.load_capabilities_from_settings` and
+   `capability_tools._worker_engine_registrations`.
+3. [x] There is no persistent capability registry or refresh path today;
    registrations are assembled on demand (e.g. `_all_registrations(settings)`
    in `capability_tools.py`). Interception therefore belongs in
-   `conductor.resolve()` (`mahavishnu/core/conductor.py:68-104`), which builds
-   `Candidate`s, not in a registry refresh loop; `plan()` already raises a
-   descriptive `MahavishnuError` when a slot has no active candidate rather
-   than reaching the empty-list `select_candidates()` path.
-3. [x] `resolve()` drops a capability whose `expires_at` has elapsed or
+   `conductor.resolve_with_report()` (`mahavishnu/core/conductor.py:68-104`),
+   which builds `Candidate`s, not in a registry refresh loop; it returns the
+   retire reasons, `plan()` accepts `unavailable` and raises a descriptive
+   `MahavishnuError` naming expiry/deprecation when the slot has no active
+   candidate rather than reaching the empty-list `select_candidates()` path.
+4. [x] `resolve()` drops a capability whose `expires_at` has elapsed or
    whose `deprecated_after` has passed, logging a warning naming the
    capability id and reason (`_retired_capability_reason`,
-   `mahavishnu/core/conductor.py:56-66`).
-4. [x] Stamp `REQ-CAPSTATE-004` in `mahavishnu/core/capabilities.py:151`
+   `mahavishnu/core/conductor.py:56-65`). The capability resolve/plan/execute
+   tools and the pool route CLI pass the report reasons through so callers
+   see expiry/deprecation instead of "unregistered".
+5. [x] Stamp `REQ-CAPSTATE-004` in `mahavishnu/core/capabilities.py:160`
    and `mahavishnu/core/conductor.py:56`.
 
 **Exit criteria:** a capability with an expired TTL or a passed
 `deprecated_after` is not offered to the router, and the reason is
-reported.
+reported to resolve/plan callers and the CLI.
 
 #### Integration Contract — capability TTL and deprecation
 
-- **Triggered from**: `conductor.resolve()` (candidate construction), plus
-  the capability tools and CLI that call it. There is no persistent
-  registry/refresh path.
+- **Triggered from**: `conductor.resolve()` / `resolve_with_report()`
+  (candidate construction), plus the capability tools and CLI that call
+  them. There is no persistent registry/refresh path.
 - **Returns to / updates**: the `Capability` fields `expires_at` and
-  `deprecated_after`, and the candidate list the selector receives.
+  `deprecated_after`, the shared worker-capability builder, the candidate
+  list, and the `unavailable` reason map carried into `plan()` errors and
+  the resolve payload.
 - **Demonstrable by**: `pytest tests/unit/test_conductor_resolver.py -q`
   shows expired and deprecated capabilities absent from candidates with the
-  warning reported, and live future-dated capabilities still offered;
-  `pytest tests/unit/test_core_capabilities_schema.py -q` covers the field
-  defaults, UTC normalisation and naive-timestamp rejection.
+  warning and reason reported, and live future-dated capabilities still
+  offered; `pytest tests/unit/test_core_capabilities_schema.py -q` and
+  `pytest tests/unit/test_capabilities_loader.py -q` cover the field
+  defaults, UTC normalisation, naive rejection and `WorkerEntry`
+  propagation; `pytest tests/unit/mcp/test_capability_tools.py -q` shows
+  resolve/plan tools returning the expiry reason.
 - **Rollback signal**: the routing candidate list drops to zero for
   capabilities that were selectable before the TTL landed — visible as
   "no candidates" in `resolve()`/the routing decision log.
-- **Observability added**: `expires_at` and `deprecated_after` in the
-  capability model make an expiring capability visible before it expires;
-  `resolve()` warns with the capability id and reason when it skips one.
+- **Observability added**: `expires_at` and `deprecated_after` are settable
+  from `WorkerEntry`, visible in the capability model before expiry;
+  `resolve()` warns and returns the reason when it skips one, and the
+  resolve/plan tools surface it.
 - **Fulfils**: `REQ-CAPSTATE-004`
 
 ### Phase 5: Explain the fallback
 
-**Status:** implemented 2026-12-24.
+**Status:** implemented 2026-12-24 (follow-up: strategy surfaced in MCP
+payloads, plan DAG nodes and the pool route CLI).
 
-**Goal:** the conductor's fallback selection states what it does.
+**Goal:** the conductor's fallback selection states what it does, and every
+production surface reports the strategy actually used.
 
 **Tasks:**
 
-1. [x] Replace the TODO at `mahavishnu/core/conductor.py:105` — it covered
+1. [x] Replace the TODO at `mahavishnu/core/conductor.py` — it covered
    `LEAST_LOADED`, `ROUND_ROBIN` and `AFFINITY`, all of which fell through
    to `max(cost_hint.estimated_seconds)` — with the documented deliberate
-   capability-score fallback for the no-telemetry case (`select_candidates`
-   at `mahavishnu/core/conductor.py:105-139`).
+   capability-score fallback for the no-telemetry case. `effective_strategy`
+   (`mahavishnu/core/conductor.py:124-138`) maps those three to
+   `CAPABILITY_SCORE`, and `select_candidates()` (`:140-172`) logs a warning
+   and records the effective strategy.
 2. [x] Add `strategy: SelectorStrategy | None = None` to `Candidate`
-   (`mahavishnu/core/capabilities.py:207-218`), set via `model_copy` in
-   `select_candidates()`. `CAPABILITY_SCORE` and `RANDOM` report their own
-   strategy; `LEAST_LOADED`, `ROUND_ROBIN` and `AFFINITY` degrade to
-   `CAPABILITY_SCORE` with a warning naming the requested and effective
-   strategy. Updated callers/tests deliberately: the pinned tie test now
-   asserts the first candidate's fields plus `strategy == CAPABILITY_SCORE`
-   (because the returned candidate is a `model_copy`), and the RANDOM test
-   compares identity fields plus `strategy == RANDOM`.
-3. [x] Stamp `REQ-CAPSTATE-005` in `mahavishnu/core/conductor.py:104`.
+   (`mahavishnu/core/capabilities.py:212-223`) and `DAGNode` (`:226-234`),
+   set via `model_copy` in `select_candidates()` and copied from the winner
+   in `plan()`. Surface it in production: `mahavishnu_resolve_capabilities`
+   reports `selector`, `effective_selector`, `candidates[].strategy` and
+   `unavailable`; `mahavishnu_plan_capability` reports `selector`,
+   `effective_selector` and `nodes[].strategy`; `mahavishnu_execute_capability`
+   reports `effective_selector`; `mahavishnu pool route` parses `--selector`
+   into `CapabilitySpec` and echoes both requested and effective strategy
+   (plus node strategy). Invalid selectors are rejected. Updated
+   callers/tests deliberately: the pinned tie test asserts the first
+   candidate's fields plus `strategy == CAPABILITY_SCORE`, and the RANDOM
+   test compares identity fields plus `strategy == RANDOM`.
+3. [x] Stamp `REQ-CAPSTATE-005` in `mahavishnu/core/conductor.py:124`.
 
 **Exit criteria:** no TODO in the selection path; the strategy actually
-used is reported on the returned candidate.
+used is reported on the returned candidate and in the resolve/plan payloads
+and CLI output.
 
 #### Integration Contract — conductor fallback selection
 
-- **Triggered from**: `mahavishnu/core/conductor.py` —
-  `select_candidates()`, reached from `conductor.plan()` on every routing
-  decision.
-- **Returns to / updates**: the chosen `Candidate` with its `strategy`
-  field set to the strategy actually used (`CAPABILITY_SCORE` when a
-  requested strategy degraded).
+- **Triggered from**: `mahavishnu/core/conductor.py` — `select_candidates()`,
+  reached from `conductor.plan()` on every routing decision, plus the
+  capability tools and `mahavishnu pool route`.
+- **Returns to / updates**: the chosen `Candidate.strategy`, the plan's
+  `DAGNode.strategy`, the capability MCP payloads (`selector`,
+  `effective_selector`, per-candidate/per-node `strategy`), and the CLI
+  planned-DAG echo.
 - **Demonstrable by**: `pytest tests/unit/test_conductor_planner.py -q`
-  covers the degraded fallback for `LEAST_LOADED`/`ROUND_ROBIN`/`AFFINITY`
-  and asserts the reported strategy and warning.
+  covers the degraded fallback for `LEAST_LOADED`/`ROUND_ROBIN`/`AFFINITY`,
+  the reported strategy on candidate and DAG node, and the warning;
+  `pytest tests/unit/mcp/test_capability_tools.py -q` asserts the resolve,
+  plan and execute payloads; `pytest tests/unit/test_main_cli.py -k TestPoolRoute -q` asserts `--selector` reaches `CapabilitySpec` and the
+  echo names the effective strategy.
 - **Rollback signal**: the reported strategy changes for routing
   decisions that did not change their input — visible in the candidate
-  diff.
-- **Observability added**: the strategy actually used, reported on the
-  returned candidate and logged as a warning when a telemetry-dependent
-  strategy degrades.
+  diff, the resolve/plan payloads and the CLI echo.
+- **Observability added**: the strategy actually used is reported on the
+  returned candidate, the plan node and the MCP/CLI payloads, and logged as
+  a warning when a telemetry-dependent strategy degrades.
 - **Fulfils**: `REQ-CAPSTATE-005`
 
 ## 6. Required Code Changes
@@ -428,24 +463,31 @@ used is reported on the returned candidate.
   over `AdapterType`, shared-projection test, and real-adapter validation
   plus dict-result tests
 - [x] `mahavishnu/core/capabilities.py` — `CapabilityState.STATELESS`;
-  `expires_at` and `deprecated_after` as UTC-aware `Capability` fields;
-  `Candidate.strategy`
-- [x] `mahavishnu/core/capabilities_loader.py` — one-shot worker entries
-  produce `STATELESS`, other entries `EPHEMERAL`
-- [x] `mahavishnu/mcp/tools/capability_tools.py` — `_build_worker_capability`
-  produces `STATELESS` for one-shot entries; capability payloads report
-  `state`
-- [x] `mahavishnu/core/conductor.py` — expire/deprecate filtering in
-  `resolve()` with a warning naming the capability and reason; degraded
-  capability-score fallback with the effective strategy recorded on the
-  returned `Candidate`
+  `expires_at` and `deprecated_after` as UTC-aware `Capability` fields with
+  shared `require_utc_timestamp`; `Candidate.strategy`; `DAGNode.strategy`
+- [x] `mahavishnu/core/config.py` — `WorkerEntry.capability_expires_at` /
+  `capability_deprecated_after`, UTC-aware validation
+- [x] `mahavishnu/core/capabilities_loader.py` — shared
+  `build_worker_capability` (one-shot -> `STATELESS`, others `EPHEMERAL`,
+  expiry propagation)
+- [x] `mahavishnu/mcp/tools/capability_tools.py` — shared worker builder;
+  capability payloads report `state`, `selector`, `effective_selector`,
+  `strategy` and `unavailable` retire reasons
+- [x] `mahavishnu/core/conductor.py` — `resolve_with_report()`,
+  expire/deprecate filtering with warning and reason map, `plan()`
+  `unavailable` errors, `effective_strategy()` and degraded fallback with
+  effective strategy recorded on `Candidate` and `DAGNode`
+- [x] `mahavishnu/_main_cli.py` — `pool route --selector` parsed into
+  `CapabilitySpec`, effective strategy echoed, invalid selector rejected
 - [x] `tests/unit/test_core_capabilities_schema.py` (and
   `tests/unit/test_capabilities_loader.py`)
 - [x] `tests/unit/test_conductor_planner.py`
 - [x] `tests/unit/test_conductor_resolver.py`
 - [x] `tests/unit/test_conductor_emit_flow.py` (regression coverage for
   the emit flow)
-- [x] `tests/unit/mcp/test_capability_tools.py` (state payload coverage)
+- [x] `tests/unit/mcp/test_capability_tools.py` (state, strategy, expiry
+  reason and shared-builder coverage)
+- [x] `tests/unit/test_main_cli.py` (pool route selector/effective strategy)
 - ~~`mahavishnu/mcp/tools/capability_tools.py` — `MultiAuthHandler`~~
   withdrawn (§4.4); existing auth covered by
   `tests/unit/mcp/test_capability_tools.py`
@@ -461,7 +503,8 @@ used is reported on the returned candidate.
 | `pytest tests/unit/test_conductor_resolver.py -q` | pass | pytest output |
 | `pytest tests/unit/test_capabilities_loader.py -q` | pass | pytest output |
 | `pytest tests/unit/test_core_capabilities_schema.py -q` | pass | pytest output |
-| `pytest tests/unit/mcp/test_capability_tools.py -q` | pass (existing auth coverage) | pytest output |
+| `pytest tests/unit/mcp/test_capability_tools.py -q` | pass (auth, state, strategy and expiry-reason coverage) | pytest output |
+| `pytest tests/unit/test_main_cli.py -k TestPoolRoute -q` | pass (selector passed into `CapabilitySpec`; effective strategy echoed) | pytest output |
 | `python scripts/audit_requirements.py --json` | exits 1: only 2 pre-existing `REQ-MCP-*` orphans (`REQ-MCP-006`, `REQ-MCP-009`) from `2026-11-07-mcp-profile-groups-and-shared-llm-egress.md`; zero `REQ-CAPSTATE-*` orphans and zero phantoms (`REQ-CAPSTATE-001`, `002`, `004`, `005` declared and referenced) | stdout JSON |
 | `python scripts/audit_contract_requirements.py` | exits 0: 0 findings (baseline file deleted; run bare) | stdout |
 | `python scripts/audit_plan_citations.py` | zero findings for this plan; the audit's remaining findings are pre-existing drift in other plans | stdout |
@@ -521,7 +564,7 @@ someone wants it, not a line in this one.
   `MultiAuthHandler` is HTTP/CLI auth (`core/subscription_auth.py`).
 - Corrected Phase 2: only `STATELESS` belongs on `CapabilityState`;
   `UNREACHABLE` is a health concept (`HealthStatus`/`HealthRef` at
-  `capabilities.py:78-81`, :125-141, unwired), `LLM_SELECT` belongs to
+  `capabilities.py:87-90`, :143-146, unwired), `LLM_SELECT` belongs to
   `SelectorStrategy` (:84-89), `deprecated_after` is a `Capability` field,
   and `WorkerCapabilityState` stays separate.
 - Corrected Phase 4: there is no persistent registry/refresh path;
@@ -573,7 +616,7 @@ someone wants it, not a line in this one.
 - Corrected plan citations: the capability bootstrap registration at
   `mahavishnu/mcp/bootstrap.py:1008`, `HealthStatus` at
   `mahavishnu/core/capabilities.py:87-90`, and `HealthRef` at
-  `mahavishnu/core/capabilities.py:134-137`. Updated the four
+  `mahavishnu/core/capabilities.py:143-146`. Updated the four
   `emit_node_dispatch.py` line citations in
   `docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md` after the
   Phase 1 code moved.
@@ -587,7 +630,7 @@ someone wants it, not a line in this one.
 - Phase 2 (`REQ-CAPSTATE-001`): added `CapabilityState.STATELESS` with a real
   producer — a `WorkerEntry` with `one_shot: true` yields `STATELESS`
   (otherwise `EPHEMERAL`) in `mahavishnu/core/capabilities_loader.py` and
-  `mahavishnu/mcp/tools/capability_tools.py::_build_worker_capability`. The
+  `mahavishnu/mcp/tools/capability_tools.py` `_build_worker_capability`. The
   capability MCP payloads expose per-capability `state`
   (`mahavishnu_list_capabilities` `capabilities[].state` and
   `mahavishnu_resolve_capabilities` `candidates[].state`), with tests.
@@ -617,6 +660,50 @@ someone wants it, not a line in this one.
   `mahavishnu/core/conductor.py:56`, `REQ-CAPSTATE-005` at
   `mahavishnu/core/conductor.py:104`; `REQ-CAPSTATE-002` landed with Phase 1.
   The plan's declared requirements and status (`complete`) are updated.
+
+### 2026-12-24 — Merge-review follow-up: strategy and expiry reasons surfaced
+
+Commit `041822314` fixed the merge-review findings:
+
+- **`REQ-CAPSTATE-005` strategy surfaced in production.** Added
+  `effective_strategy()` (`mahavishnu/core/conductor.py:124-138`) used by
+  `select_candidates()`, `plan()` and the capability tools. `plan()` copies
+  the selected `Candidate.strategy` onto `DAGNode.strategy`
+  (`mahavishnu/core/capabilities.py:226-234`).
+  `mahavishnu_resolve_capabilities` reports `selector`,
+  `effective_selector`, `candidates[].strategy` and `unavailable`;
+  `mahavishnu_plan_capability` reports `selector`, `effective_selector` and
+  `nodes[].strategy`; `mahavishnu_execute_capability` reports
+  `effective_selector`.
+- **Pool route CLI honours `--selector`.** `mahavishnu pool route` parses
+  the selector into `CapabilitySpec` (rejecting unknown values), passes the
+  retire report into `plan()`, and echoes both the requested selector and
+  the effective strategy (plus per-node strategy).
+- **`REQ-CAPSTATE-004` expiry reachable and reasons preserved.** `WorkerEntry`
+  (`mahavishnu/core/config.py:1901`) gained UTC-aware
+  `capability_expires_at` / `capability_deprecated_after` (`:1918-1919`),
+  propagated by a shared
+  `build_worker_capability` in `mahavishnu/core/capabilities_loader.py`
+  used by both the loader and the capability tools (removing the drifted
+  private `_build_worker_capability`). `resolve_with_report()` returns the
+  expire/deprecate reasons; `plan(..., unavailable=...)` raises an error
+  naming expiry/deprecation; the resolve/plan/execute tools and pool route
+  CLI carry the report so callers no longer see it as unregistered.
+- **Plan wording corrected.** §3 now distinguishes the pool-layer
+  `PoolSelector.PEER_AFFINITY` from the capability-level
+  `SelectorStrategy.AFFINITY`; §4.3 records the actual production surfaces
+  for the effective strategy.
+- **Test alignment.** Updated the stale `MiniMax-M3` assertion in
+  `test_pool_route_reports_model_per_dispatch` to `MiniMax-M4` to match
+  `settings/models.yaml` after main's M4 routing change.
+- Verification: 202 targeted tests passed across the capability/conductor/
+  capability-tools/CLI files, including new tests for strategy payloads,
+  degraded selector echo, WorkerEntry expiry propagation and retire reasons;
+  `ruff format --check`, `ruff check` and `ty check` clean on changed
+  production files; `python scripts/audit_requirements.py --json` exits 1
+  with only the two pre-existing `REQ-MCP-006` / `REQ-MCP-009` orphans and
+  zero phantoms; `python scripts/audit_contract_requirements.py` exits 0
+  with 0 findings; `PLAN_INDEX.md` and `EXECUTION_INDEX.md` remain current.
 
 ## References
 

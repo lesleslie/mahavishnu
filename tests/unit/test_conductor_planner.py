@@ -1,6 +1,7 @@
 # tests/unit/test_conductor_planner.py
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta
 import logging
 
 import pytest
@@ -18,11 +19,21 @@ from mahavishnu.core.capabilities import (
     TraceId,
     TypeSchema,
 )
-from mahavishnu.core.conductor import plan, resolve, select_candidates
+from mahavishnu.core.conductor import (
+    plan,
+    resolve,
+    resolve_with_report,
+    select_candidates,
+)
+from mahavishnu.core.errors import MahavishnuError
 
 
 def _cap(
-    cap_id: str, io_in: TypeSchema | None = None, io_out: TypeSchema | None = None
+    cap_id: str,
+    io_in: TypeSchema | None = None,
+    io_out: TypeSchema | None = None,
+    *,
+    expires_at: datetime | None = None,
 ) -> Capability:
     return Capability(
         id=CapabilityId(cap_id),
@@ -31,6 +42,7 @@ def _cap(
         io_in=io_in or TypeSchema(),
         io_out=io_out or TypeSchema(),
         state=CapabilityState.DURABLE,
+        expires_at=expires_at,
     )
 
 
@@ -45,6 +57,7 @@ def test_plan_compiles_one_node_per_required_capability() -> None:
     assert isinstance(dag, ExecutionDAG)
     assert len(dag.nodes) == 1
     assert dag.nodes[0].engine_id == EngineId("prefect")
+    assert dag.nodes[0].strategy == SelectorStrategy.CAPABILITY_SCORE
 
 
 def test_plan_emits_edges_when_io_matches() -> None:
@@ -75,10 +88,6 @@ def test_plan_emits_edges_when_io_matches() -> None:
 
 
 def test_plan_raises_when_no_engine_provides_a_required_capability() -> None:
-    import pytest
-
-    from mahavishnu.core.errors import MahavishnuError
-
     spec = CapabilitySpec(
         requires=[CapabilityId("engine:durable-flow"), CapabilityId("engine:nope")],
         prompt="x",
@@ -92,6 +101,39 @@ def test_plan_raises_when_no_engine_provides_a_required_capability() -> None:
     candidates = resolve(spec, regs)
     with pytest.raises(MahavishnuError):
         plan(spec, candidates, trace_id=TraceId("0" * 32))
+
+
+def test_plan_error_names_retire_reason_when_capability_unavailable() -> None:
+    expired = datetime.now(UTC) - timedelta(seconds=1)
+    spec = CapabilitySpec(requires=[CapabilityId("engine:durable-flow")], prompt="x")
+    regs = [
+        EngineRegistration(
+            engine_id=EngineId("prefect"),
+            provides=[_cap("engine:durable-flow", expires_at=expired)],
+        ),
+    ]
+    candidates, unavailable = resolve_with_report(spec, regs)
+    with pytest.raises(MahavishnuError, match="expired"):
+        plan(
+            spec,
+            candidates,
+            trace_id=TraceId("0" * 32),
+            unavailable=unavailable,
+        )
+
+
+def test_plan_records_effective_strategy_for_degraded_selector() -> None:
+    reg = EngineRegistration(
+        engine_id=EngineId("prefect"),
+        provides=[_cap("engine:durable-flow")],
+    )
+    spec = CapabilitySpec(
+        requires=[CapabilityId("engine:durable-flow")],
+        prompt="x",
+        selector=SelectorStrategy.LEAST_LOADED,
+    )
+    dag = plan(spec, resolve(spec, [reg]), trace_id=TraceId("0" * 32))
+    assert dag.nodes[0].strategy == SelectorStrategy.CAPABILITY_SCORE
 
 
 def test_select_candidates_raises_on_empty_list() -> None:

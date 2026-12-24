@@ -21,16 +21,13 @@ from mcp_common.auth.permissions import Permission as MCPPermission
 from ...core.capabilities import (
     _TRACE_ID_ADAPTER,
     CapabilityExecutionResult,
-    CapabilityKind,
     CapabilitySpec,
-    CapabilityState,
-    CostHint,
     EngineRegistration,
     SelectorStrategy,
     TraceId,
-    TypeSchema,
 )
-from ...core.conductor import plan, resolve
+from ...core.capabilities_loader import build_worker_capability
+from ...core.conductor import effective_strategy, plan, resolve_with_report
 from ...core.errors import AuthorizationError, ErrorCode, MahavishnuError
 from ...mcp.auth import require_mcp_auth, resolved_user_id
 
@@ -70,12 +67,7 @@ def _worker_engine_registrations(
         provides: list[Capability] = []
         for entry in entries:
             for cap_id in entry.provides:
-                provides.append(
-                    _build_worker_capability(
-                        cap_id=cap_id,
-                        entry=entry,
-                    )
-                )
+                provides.append(build_worker_capability(cap_id, entry))
         if not provides:
             continue
         regs.append(
@@ -86,28 +78,6 @@ def _worker_engine_registrations(
             )
         )
     return regs
-
-
-def _build_worker_capability(
-    *,
-    cap_id: str,
-    entry: WorkerEntry,
-) -> Capability:
-    """Build a Capability from a WorkerEntry.provides entry."""
-    from ...core.capabilities import Capability
-
-    return Capability(
-        id=cap_id,
-        kind=CapabilityKind.WORKER,
-        description=entry.description or entry.name or entry.worker_type,
-        io_in=TypeSchema(),
-        io_out=TypeSchema(),
-        state=(
-            CapabilityState.STATELESS if entry.one_shot else CapabilityState.EPHEMERAL
-        ),
-        cost_hint=CostHint(has_side_effects=True),
-        tags=list(entry.tags),
-    )
 
 
 def _all_registrations(settings: MahavishnuSettings) -> list[EngineRegistration]:
@@ -255,12 +225,16 @@ def register_capability_tools(
         try:
             _check_capability_feature_flag(settings)
             _check_scope(await resolved_user_id(user_id), settings)
+            selector_strategy = _coerce_selector(selector)
             spec = CapabilitySpec(
                 requires=list(requires),
                 prompt=prompt,
-                selector=_coerce_selector(selector),
+                selector=selector_strategy,
             )
-            candidates = resolve(spec, _all_registrations(settings))
+            candidates, unavailable = resolve_with_report(
+                spec, _all_registrations(settings)
+            )
+            effective = effective_strategy(spec.selector)
         except AuthorizationError as exc:
             return {
                 "status": "error",
@@ -275,19 +249,38 @@ def register_capability_tools(
                 "error_code": exc.error_code.value,
                 "candidates": [],
             }
+        if not candidates and unavailable:
+            reason = "; ".join(
+                item for reasons in unavailable.values() for item in reasons
+            )
+            return {
+                "status": "error",
+                "error": f"no available candidate: {reason}",
+                "error_code": ErrorCode.RESOURCE_NOT_FOUND.value,
+                "candidates": [],
+                "selector": spec.selector.value,
+                "effective_selector": effective.value,
+                "unavailable": unavailable,
+            }
         return {
             "status": "ok",
             "count": len(candidates),
+            "selector": spec.selector.value,
+            "effective_selector": effective.value,
             "candidates": [
                 {
                     "engine_id": c.engine_id,
                     "capability_id": c.capability_id,
                     "score": c.score,
                     "state": c.capability.state.value,
+                    "strategy": (
+                        c.strategy if c.strategy is not None else effective
+                    ).value,
                     "reason": c.reason,
                 }
                 for c in candidates
             ],
+            "unavailable": unavailable,
         }
 
     @server.tool(
@@ -310,14 +303,18 @@ def register_capability_tools(
         try:
             _check_capability_feature_flag(settings)
             _check_scope(await resolved_user_id(user_id), settings)
+            selector_strategy = _coerce_selector(selector)
             spec = CapabilitySpec(
                 requires=list(requires),
                 prompt=prompt,
-                selector=_coerce_selector(selector),
+                selector=selector_strategy,
                 trace_id=tid,
             )
-            candidates = resolve(spec, _all_registrations(settings))
-            dag = plan(spec, candidates, trace_id=tid)
+            candidates, unavailable = resolve_with_report(
+                spec, _all_registrations(settings)
+            )
+            dag = plan(spec, candidates, trace_id=tid, unavailable=unavailable)
+            effective = effective_strategy(spec.selector)
         except AuthorizationError as exc:
             return {
                 "status": "error",
@@ -335,11 +332,16 @@ def register_capability_tools(
         return {
             "status": "ok",
             "trace_id": tid,
+            "selector": spec.selector.value,
+            "effective_selector": effective.value,
             "nodes": [
                 {
                     "node_id": n.node_id,
                     "engine_id": n.engine_id,
                     "capability_id": n.capability_id,
+                    "strategy": (
+                        n.strategy if n.strategy is not None else effective
+                    ).value,
                 }
                 for n in dag.nodes
             ],
@@ -384,14 +386,18 @@ def register_capability_tools(
         try:
             _check_capability_feature_flag(settings)
             _check_scope(await resolved_user_id(user_id), settings)
+            selector_strategy = _coerce_selector(selector)
             spec = CapabilitySpec(
                 requires=list(requires),
                 prompt=prompt,
-                selector=_coerce_selector(selector),
+                selector=selector_strategy,
                 trace_id=tid,
             )
-            candidates = resolve(spec, _all_registrations(settings))
-            dag = plan(spec, candidates, trace_id=tid)
+            candidates, unavailable = resolve_with_report(
+                spec, _all_registrations(settings)
+            )
+            dag = plan(spec, candidates, trace_id=tid, unavailable=unavailable)
+            effective = effective_strategy(spec.selector)
         except AuthorizationError as exc:
             return {
                 "status": "rejected",
@@ -417,6 +423,7 @@ def register_capability_tools(
         return {
             "status": result.status,
             "trace_id": result.trace_id,
+            "effective_selector": effective.value,
             "nodes": len(result.dag.nodes) if result.dag else 0,
             "edges": len(result.dag.edges) if result.dag else 0,
             "error": result.error,

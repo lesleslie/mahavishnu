@@ -2692,22 +2692,40 @@ def pool_route(
     """
 
     async def _route():
-        from mahavishnu.core.capabilities import CapabilitySpec
-        from mahavishnu.core.conductor import plan, resolve
+        from mahavishnu.core.capabilities import CapabilitySpec, SelectorStrategy
+        from mahavishnu.core.conductor import (
+            effective_strategy,
+            plan,
+            resolve_with_report,
+        )
         from mahavishnu.core.model_routing import classify_task, resolve_model_id
         from mahavishnu.engines import load_engine_registrations
 
         maha_app = MahavishnuApp()
 
         try:
+            try:
+                selector_strategy = SelectorStrategy(selector)
+            except ValueError as exc:
+                valid = ", ".join(sorted(s.value for s in SelectorStrategy))
+                raise ValueError(
+                    f"unknown selector {selector!r}; valid: {valid}"
+                ) from exc
             spec = CapabilitySpec(
                 requires=["engine:durable-flow"],
                 prompt=prompt,
+                selector=selector_strategy,
                 trace_id="0" * 32,
             )
             engines = load_engine_registrations(maha_app.config)
-            candidates = resolve(spec, engines)
-            dag = plan(spec, candidates, trace_id=spec.trace_id or "0" * 32)
+            candidates, unavailable = resolve_with_report(spec, engines)
+            dag = plan(
+                spec,
+                candidates,
+                trace_id=spec.trace_id or "0" * 32,
+                unavailable=unavailable,
+            )
+            effective = effective_strategy(selector_strategy)
 
             # Report the model each dispatch is routed to, so an operator
             # can see which model will serve a pool route without reading
@@ -2715,13 +2733,18 @@ def pool_route(
             category = classify_task(prompt)
             model = resolve_model_id(category)
 
-            typer.echo(f"✅ Planned DAG (selector={selector}, timeout={timeout}s)")
+            typer.echo(
+                f"✅ Planned DAG (selector={selector_strategy.value}, "
+                f"effective_selector={effective.value}, timeout={timeout}s)"
+            )
             typer.echo(f"   Nodes: {len(dag.nodes)}")
             typer.echo(f"   Edges: {len(dag.edges)}")
             for n in dag.nodes:
+                node_strategy = n.strategy if n.strategy is not None else effective
                 typer.echo(
                     f"   • {n.node_id} → engine={n.engine_id} "
-                    f"capability={n.capability_id} model={model}"
+                    f"capability={n.capability_id} "
+                    f"strategy={node_strategy.value} model={model}"
                 )
 
         except (

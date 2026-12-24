@@ -19,7 +19,25 @@ from mahavishnu.core.capabilities import (
 )
 
 if TYPE_CHECKING:
-    from mahavishnu.core.config import MahavishnuSettings
+    from mahavishnu.core.config import MahavishnuSettings, WorkerEntry
+
+
+def build_worker_capability(cap_id: str, entry: WorkerEntry) -> Capability:
+    """Build the Capability described by one ``WorkerEntry.provides`` id."""
+    return Capability(
+        id=cap_id,
+        kind=CapabilityKind.WORKER,
+        description=entry.description or entry.name or entry.worker_type,
+        io_in=TypeSchema(),
+        io_out=TypeSchema(),
+        state=(
+            CapabilityState.STATELESS if entry.one_shot else CapabilityState.EPHEMERAL
+        ),
+        cost_hint=CostHint(has_side_effects=True),
+        tags=list(entry.tags),
+        expires_at=entry.capability_expires_at,
+        deprecated_after=entry.capability_deprecated_after,
+    )
 
 
 def load_capabilities_from_settings(
@@ -35,22 +53,8 @@ def load_capabilities_from_settings(
     grouped: dict[str, list[Capability]] = defaultdict(list)
     for entry in settings.worker_registry.entries:
         for cap_id in entry.provides:
-            capability = Capability(
-                id=cap_id,
-                kind=CapabilityKind.WORKER,
-                description=entry.description or entry.name,
-                io_in=TypeSchema(),
-                io_out=TypeSchema(),
-                state=(
-                    CapabilityState.STATELESS
-                    if entry.one_shot
-                    else CapabilityState.EPHEMERAL
-                ),
-                cost_hint=CostHint(has_side_effects=True),
-                tags=entry.tags,
-            )
-            grouped[cap_id].append(capability)
+            grouped[cap_id].append(build_worker_capability(cap_id, entry))
     return dict(grouped)
 
 
-__all__ = ["load_capabilities_from_settings"]
+__all__ = ["build_worker_capability", "load_capabilities_from_settings"]
