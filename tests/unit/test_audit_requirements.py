@@ -126,7 +126,8 @@ def test_bare_reference_without_declaration_is_informal(tree: Path) -> None:
     _write(
         tree / "docs" / "plans" / "p.md",
         _plan(
-            "namespaced", requirements="requirements:\n- id: REQ-XYZ-001\n  title: X\n"
+            "namespaced",
+            requirements="requirements:\n- id: REQ-XYZ-001\n  title: X\n",
         ),
     )
     _write(tree / "pkg" / "code.py", "# req: REQ-777\n")
