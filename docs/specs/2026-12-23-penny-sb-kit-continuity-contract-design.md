@@ -316,9 +316,11 @@ caches (which are cleared at session end).
 - **Phase 3:** reviewed reflection promotion candidate flow, error/fix
   writeback gated and deduped, memory-write guard consideration.
 - **Deferred explicitly:** continuity-side action bridges for Kit
-  loops/reminders and Session-Buddy tasks, bidirectional sync, automatic
-  reflection mirror, Kit model broker, unified recall service, composite policy
-  gate. The shipped
+  loops/reminders and Session-Buddy tasks (the first Kit-loop/Session-Buddy-task
+  slice is governed by `docs/decisions/2026-12-24-continuity-action-bridges.md`;
+  reminders and bidirectional sync remain deferred), bidirectional sync,
+  automatic reflection mirror, Kit model broker, unified recall service,
+  composite policy gate. The shipped
   `docs/specs/2026-10-30-task-workflow-backlink-design.md` task→workflow
   contract stands unchanged. Each new bridge requires its own decision and is
   not authorized by this contract.

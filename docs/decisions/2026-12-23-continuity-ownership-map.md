@@ -143,8 +143,10 @@ implementation planning and review:
 
 Deferred pending a later decision or evidence of need:
 
-- continuity-side action bridges (Kit loops/reminders and Session-Buddy task
-  create/close/complete) and any bidirectional sync — the shipped
+- continuity-side action bridges — the first explicit slice (Kit open-loop
+  actions and Session-Buddy task create/complete) is governed by
+  `docs/decisions/2026-12-24-continuity-action-bridges.md`; reminders and any
+  bidirectional sync remain deferred — the shipped
   `docs/specs/2026-10-30-task-workflow-backlink-design.md` contract for the
   task→workflow link stands unchanged;
 - automatic reflection mirroring into Kit (reviewed promotion remains the

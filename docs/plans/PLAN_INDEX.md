@@ -142,6 +142,7 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 
 | Path | Date | Status | Role | Kind | Authorization | Topic | Title |
 |---|---|---|---|---|---|---|---|
+| [`docs/decisions/2026-12-24-continuity-action-bridges.md`](../../docs/decisions/2026-12-24-continuity-action-bridges.md) | 2026-12-24 | `active` | `canonical` | `decision` |  | `continuity-contract` | Continuity action bridges: explicit Kit loop and Session-Buddy task actions |
 | [`docs/decisions/2026-12-24-heal-loop-self-heal-wiring.md`](../../docs/decisions/2026-12-24-heal-loop-self-heal-wiring.md) | 2026-12-24 | `active` | `canonical` | `decision` |  | `heal-loop-self-heal-wiring` | The three-layer self-heal protocol is wired into the heal loop, with a single-attempt inner resilience call |
 | [`docs/decisions/2026-12-24-heal-record-durable-store.md`](../../docs/decisions/2026-12-24-heal-record-durable-store.md) | 2026-12-24 | `active` | `canonical` | `decision` |  | `heal-record-durable-store` | Heal records live in a locked JSON store under STATE_DIR, not the blocked self_heal_audit_log table |
 | [`docs/decisions/2026-12-24-review-steering-channel.md`](../../docs/decisions/2026-12-24-review-steering-channel.md) | 2026-12-24 | `active` | `canonical` | `decision` |  | `merge-review` | A slow reviewer is steered by a file it polls for, not by a message typed into it |
@@ -342,6 +343,7 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 
 | Path | Date | Status | Role | Kind | Authorization | Topic | Title |
 |---|---|---|---|---|---|---|---|
+| [`docs/plans/2026-12-24-continuity-action-bridges.md`](2026-12-24-continuity-action-bridges.md) | 2026-12-24 | `complete` | `implementation` |  | `authorized` | `continuity-contract` | Continuity action bridges: explicit Kit loop and Session-Buddy task actions |
 | [`docs/plans/2026-12-24-penny-sb-kit-phase3-knowledge.md`](2026-12-24-penny-sb-kit-phase3-knowledge.md) | 2026-12-24 | `complete` | `implementation` |  | `authorized` | `continuity-contract` | Penny / Session-Buddy / Bodai-Kit Phase 3: reviewed candidates and fix writeback |
 | [`docs/plans/2026-12-24-scapy-mcp-enrichment-wiring.md`](2026-12-24-scapy-mcp-enrichment-wiring.md) | 2026-12-24 | `active` | `canonical` |  |  | `scapy-mcp-enrichment-wiring` | Scapy-mcp enrichment wiring — the gate that names what is missing |
 | [`docs/plans/EXECUTION_INDEX.md`](EXECUTION_INDEX.md) | 2026-12-24 | `active` | `canonical` | `reference` |  | `execution-index` | Execution Index — Advisory ranking for open plans |
@@ -508,12 +510,13 @@ Reports on past work (e.g., plan-audit documents). The audit itself is not a wor
 | [`docs/audit-inventory/2026-11-28-doc-contradiction-audit.md`](../../docs/audit-inventory/2026-11-28-doc-contradiction-audit.md) | 2026-11-28 | Documentation contradiction and drift audit — 2026-11-28 |
 | [`docs/plans/2026-11-27-pydantic-ai-fleet-adoption.md`](2026-11-27-pydantic-ai-fleet-adoption.md) | 2026-11-27 | Pydantic AI adoption across the fleet |
 
-### `decision` (103 entries)
+### `decision` (104 entries)
 
 Durable decision records — covers both ADRs in `docs/adr/` and repo-local policies in `docs/decisions/`.
 
 | Path | Date | Title |
 |---|---|---|
+| [`docs/decisions/2026-12-24-continuity-action-bridges.md`](../../docs/decisions/2026-12-24-continuity-action-bridges.md) | 2026-12-24 | Continuity action bridges: explicit Kit loop and Session-Buddy task actions |
 | [`docs/decisions/2026-12-24-heal-loop-self-heal-wiring.md`](../../docs/decisions/2026-12-24-heal-loop-self-heal-wiring.md) | 2026-12-24 | The three-layer self-heal protocol is wired into the heal loop, with a single-attempt inner resilience call |
 | [`docs/decisions/2026-12-24-heal-record-durable-store.md`](../../docs/decisions/2026-12-24-heal-record-durable-store.md) | 2026-12-24 | Heal records live in a locked JSON store under STATE_DIR, not the blocked self_heal_audit_log table |
 | [`docs/decisions/2026-12-24-review-steering-channel.md`](../../docs/decisions/2026-12-24-review-steering-channel.md) | 2026-12-24 | A slow reviewer is steered by a file it polls for, not by a message typed into it |
@@ -618,7 +621,7 @@ Durable decision records — covers both ADRs in `docs/adr/` and repo-local poli
 | [`docs/decisions/technical-debt-roadmap.md`](../../docs/decisions/technical-debt-roadmap.md) | 2026-07-16 | Technical Debt Roadmap |
 | [`docs/decisions/wire-up-contract.md`](../../docs/decisions/wire-up-contract.md) | 2026-07-16 | Wire-up contract |
 
-### `plan` (134 entries)
+### `plan` (135 entries)
 
 Work items. The bulk of the registry — see the per-store tables above for full detail with status/role/topic.
 
@@ -630,10 +633,10 @@ Counts of entries per (lifecycle, role) cell across all 10 stores. Useful as a s
 
 | Role \\ Lifecycle | draft | active | partial | shipped | complete | Total |
 |---|---|---|---|---|---|---|
-| `canonical` | 5 | 98 | 4 | 2 | 27 | **136** |
-| `implementation` | 2 | 18 | 2 | 3 | 20 | **45** |
+| `canonical` | 5 | 99 | 4 | 2 | 27 | **137** |
+| `implementation` | 2 | 18 | 2 | 3 | 21 | **46** |
 | `umbrella` | · | · | · | · | · | **0** |
 | `historical` | · | · | · | · | 34 | **34** |
 | `superseded` | · | · | 1 | · | 33 | **34** |
 
-| **Total** | **7** | **116** | **7** | **5** | **114** | **249** |
+| **Total** | **7** | **117** | **7** | **5** | **115** | **251** |

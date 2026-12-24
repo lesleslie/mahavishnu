@@ -11,6 +11,9 @@ drop-in adds explicit, operator-invoked write-assisted commands only:
 - `/fix <error> :: <fix> [:: <code changes>]` explicitly records a successful
   fix via Session-Buddy, after a narrow local secret/length guard and a
   content-addressed dedupe ledger.
+- `/loop <id> <close|doing|drop|keep|reopen> [note]` explicitly moves a
+  work-scope Kit open loop; `/task add <content>` and `/task done <id>
+  [result notes]` explicitly create or complete a Session-Buddy task.
 
 The plugin is self-contained (it does not import `penny` or
 `continuity_lifecycle`) and fails open with owner-labelled unavailable text.
@@ -49,6 +52,9 @@ CANDIDATE_MIN_LENGTH = 20
 CANDIDATE_MAX_LENGTH = 4000
 FIX_MIN_LENGTH = 8
 FIX_MAX_LENGTH = 2000
+ACTION_MIN_LENGTH = 4
+ACTION_MAX_LENGTH = 2000
+LOOP_ACTIONS = ("close", "doing", "drop", "keep", "reopen")
 LEDGER_TTL_SECONDS = 30 * 24 * 3600
 
 _SECRET_PATTERNS = (
@@ -518,6 +524,38 @@ def _format_similar_errors(value: object) -> str:
     return "\n".join(lines)
 
 
+def _format_loop_action(action: str, loop_id: int, data: object) -> str:
+    if isinstance(data, dict) and (
+        data.get("ok") is False or data.get("status") in ("error", "failed")
+    ):
+        message = data.get("message") or data.get("detail") or "request failed"
+        return f"Kit · loop #{loop_id} {action} failed ({_one_line(message, 120)})."
+    if isinstance(data, dict):
+        title = data.get("title")
+        if isinstance(title, str) and title:
+            return f"Kit · loop #{loop_id} {action} recorded ({_one_line(title, 80)})."
+    return f"Kit · loop #{loop_id} {action} recorded."
+
+
+def _format_task_action(action: str, value: object) -> str:
+    if isinstance(value, dict):
+        if value.get("success") is False or value.get("status") in ("error", "failed"):
+            message = value.get("error") or value.get("message") or "request failed"
+            return f"Session-Buddy · task {action} failed ({_one_line(message, 120)})."
+        task = value.get("task")
+        item = task if isinstance(task, dict) else value
+        task_id = item.get("id") or item.get("task_id") or value.get("task_id")
+        content = item.get("content") or value.get("content")
+        details: list[str] = []
+        if task_id is not None:
+            details.append(f"{task_id}")
+        if isinstance(content, str) and content:
+            details.append(_one_line(content, 90))
+        suffix = f" ({' · '.join(details)})" if details else ""
+        return f"Session-Buddy · task {action} recorded{suffix}."
+    return f"Session-Buddy · task {action} recorded."
+
+
 def _format_fix_record(value: object) -> str:
     if isinstance(value, dict):
         if value.get("success") is False:
@@ -557,6 +595,20 @@ class ContinuityKnowledge(Plugin):
                 name="candidate",
                 description="Submit text or the session excerpt to Kit as reviewable drafts",
                 handler=self._cmd_candidate,
+                live=True,
+                args_during_turn=False,
+            ),
+            Command(
+                name="loop",
+                description="Close or move a work-scope Kit open loop (explicit, deduped)",
+                handler=self._cmd_loop,
+                live=True,
+                args_during_turn=False,
+            ),
+            Command(
+                name="task",
+                description="Create or complete a Session-Buddy task (explicit, deduped)",
+                handler=self._cmd_task,
                 live=True,
                 args_during_turn=False,
             ),
@@ -666,6 +718,142 @@ class ContinuityKnowledge(Plugin):
             _release_event(key)
             return f"Kit · candidate ingest unavailable ({exc.reason})."
         return _format_ingest_result(data)
+
+    async def _cmd_loop(self, args: list[str]) -> str:
+        # req: REQ-CONTACT-001
+        usage = "Usage: /loop <id> <close|doing|drop|keep|reopen> [note]"
+        if (
+            len(args) < 2
+            or not args[0].isdigit()
+            or args[1].lower() not in LOOP_ACTIONS
+        ):
+            return usage
+        loop_id = int(args[0])
+        action = args[1].lower()
+        note = " ".join(args[2:]).strip()
+        if action == "close" and not note:
+            return "Kit · loop close needs an evidence note (<note>)."
+        if note:
+            reason = _guard_reason(
+                note,
+                min_length=ACTION_MIN_LENGTH,
+                max_length=ACTION_MAX_LENGTH,
+            )
+            if reason is not None:
+                return f"Kit · loop action refused (note: {reason})."
+        try:
+            loop = await _kit_get(f"/open-loops/{loop_id}")
+        except KnowledgeError as exc:
+            return f"Kit · loop lookup unavailable ({exc.reason})."
+        if not isinstance(loop, dict):
+            return "Kit · loop lookup returned an unexpected response."
+        if loop.get("scope") == "personal":
+            return "Kit · loop action refused (personal scope is not permitted implicitly)."
+        identity = self._conversation_identity()
+        conversation_id = self._actual_conversation_id()
+        digest = _content_digest(f"{loop_id}:{action}:{note}")
+        key = _event_key(identity, "kit_loop_action", digest)
+        if not _claim_event(
+            key,
+            {
+                "event": "kit_loop_action",
+                "conversation_id": conversation_id or "",
+                "content_hash": digest,
+                "loop_id": loop_id,
+                "action": action,
+            },
+        ):
+            return f"Kit · loop #{loop_id} {action} already submitted (deduped)."
+        payload: dict[str, object] = {"via": "pax"}
+        if action == "close":
+            payload["note"] = note
+        elif note:
+            payload["reason"] = note
+        try:
+            data = await _kit_post(f"/open-loops/{loop_id}/{action}", payload)
+        except KnowledgeError as exc:
+            _release_event(key)
+            return f"Kit · loop {action} unavailable ({exc.reason})."
+        return _format_loop_action(action, loop_id, data)
+
+    async def _cmd_task(self, args: list[str]) -> str:
+        # req: REQ-CONTACT-002
+        usage = "Usage: /task add <content> | /task done <id> [result notes]"
+        if not args:
+            return usage
+        action = args[0].lower()
+        identity = self._conversation_identity()
+        conversation_id = self._actual_conversation_id()
+        if action == "add":
+            content = " ".join(args[1:]).strip()
+            if not content:
+                return "Usage: /task add <content>"
+            reason = _guard_reason(
+                content,
+                min_length=FIX_MIN_LENGTH,
+                max_length=ACTION_MAX_LENGTH,
+            )
+            if reason is not None:
+                return f"Session-Buddy · task add refused ({reason})."
+            digest = _content_digest(content)
+            key = _event_key(identity, "sb_task_add", digest)
+            if not _claim_event(
+                key,
+                {
+                    "event": "sb_task_add",
+                    "conversation_id": conversation_id or "",
+                    "content_hash": digest,
+                },
+            ):
+                return "Session-Buddy · task add already submitted (deduped)."
+            call_args: dict[str, object] = {"content": content, "tags": ["pax"]}
+            metadata: dict[str, object] = {"source": "pax"}
+            if conversation_id:
+                metadata["conversation_id"] = conversation_id
+            project = _project_name(self._directory())
+            if project:
+                metadata["project"] = project
+            call_args["metadata"] = metadata
+            try:
+                value = await _sb_call("session_buddy_tasks_create", call_args)
+            except KnowledgeError as exc:
+                _release_event(key)
+                return f"Session-Buddy · task add unavailable ({exc.reason})."
+            return _format_task_action("add", value)
+        if action in ("done", "complete"):
+            if len(args) < 2:
+                return usage
+            task_id = args[1]
+            notes = " ".join(args[2:]).strip()
+            if notes:
+                reason = _guard_reason(
+                    notes,
+                    min_length=ACTION_MIN_LENGTH,
+                    max_length=ACTION_MAX_LENGTH,
+                )
+                if reason is not None:
+                    return f"Session-Buddy · task done refused (notes: {reason})."
+            digest = _content_digest(f"{task_id}:{notes}")
+            key = _event_key(identity, "sb_task_done", digest)
+            if not _claim_event(
+                key,
+                {
+                    "event": "sb_task_done",
+                    "conversation_id": conversation_id or "",
+                    "content_hash": digest,
+                },
+            ):
+                return f"Session-Buddy · task {task_id} already marked done (deduped)."
+            call_args: dict[str, object] = {"task_id": task_id}
+            if notes:
+                call_args["result_notes"] = notes
+            try:
+                value = await _sb_call("session_buddy_tasks_complete", call_args)
+            except KnowledgeError as exc:
+                _release_event(key)
+                return f"Session-Buddy · task done unavailable ({exc.reason})."
+            return _format_task_action("done", value)
+        return usage
 
     async def _cmd_fixes(self, args: list[str]) -> str:
         # req: REQ-CONTKNOW-003

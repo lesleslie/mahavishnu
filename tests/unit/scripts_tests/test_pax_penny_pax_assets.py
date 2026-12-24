@@ -1785,6 +1785,129 @@ async def test_continuity_knowledge_fix_commands_guard_and_dedupe(
     assert await plugin._cmd_fixes([]) == "Usage: /fixes <error query>"
 
 
+@pytest.mark.req(["REQ-CONTACT-001", "REQ-CONTACT-003", "REQ-CONTACT-004"])
+async def test_continuity_knowledge_loop_actions_preflight_dedupe_and_scope(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    knowledge = _knowledge_module(monkeypatch, tmp_path)
+    kit_posts: list[tuple[str, dict[str, object]]] = []
+    loop_scope = {"scope": "work"}
+
+    async def fake_kit_get(
+        path: str,
+        params: dict[str, object] | None = None,
+        *,
+        timeout: float | None = None,
+    ) -> object:
+        assert path == "/open-loops/12"
+        return {"id": 12, "title": "Send invoice", **loop_scope}
+
+    async def fake_kit_post(
+        path: str,
+        payload: dict[str, object],
+        *,
+        timeout: float | None = None,
+    ) -> object:
+        kit_posts.append((path, payload))
+        return {"status": "ok", "title": "Send invoice"}
+
+    monkeypatch.setattr(knowledge, "_kit_get", fake_kit_get)
+    monkeypatch.setattr(knowledge, "_kit_post", fake_kit_post)
+    plugin = knowledge.ContinuityKnowledge(
+        _lifecycle_host(
+            messages=[_message(_part("user-prompt", "Close the invoice loop"))]
+        ),
+        None,
+    )
+
+    output = await plugin._cmd_loop(["12", "close", "done with receipt"])
+    assert output == "Kit · loop #12 close recorded (Send invoice)."
+    assert kit_posts == [
+        ("/open-loops/12/close", {"via": "pax", "note": "done with receipt"})
+    ]
+    assert await plugin._cmd_loop(["12", "close", "done with receipt"]) == (
+        "Kit · loop #12 close already submitted (deduped)."
+    )
+    assert len(kit_posts) == 1
+
+    assert await plugin._cmd_loop(["12", "close"]) == (
+        "Kit · loop close needs an evidence note (<note>)."
+    )
+    loop_scope["scope"] = "personal"
+    assert "personal scope" in await plugin._cmd_loop(["12", "drop", "retire it"])
+    assert await plugin._cmd_loop(["not-an-id", "close"]) == (
+        "Usage: /loop <id> <close|doing|drop|keep|reopen> [note]"
+    )
+
+
+@pytest.mark.req(["REQ-CONTACT-002", "REQ-CONTACT-003", "REQ-CONTACT-004"])
+async def test_continuity_knowledge_task_actions_provenance_and_dedupe(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    knowledge = _knowledge_module(monkeypatch, tmp_path)
+    sb_calls: list[tuple[str, dict[str, object] | None]] = []
+
+    async def fake_sb_call(
+        tool: str,
+        args: dict[str, object] | None = None,
+        *,
+        timeout: float | None = None,
+    ) -> object:
+        sb_calls.append((tool, args))
+        if tool == "session_buddy_tasks_create":
+            return {
+                "id": "t-1",
+                "content": "Write the continuity notes",
+                "status": "open",
+            }
+        return {"id": "t-1", "status": "done"}
+
+    monkeypatch.setattr(knowledge, "_sb_call", fake_sb_call)
+    plugin = knowledge.ContinuityKnowledge(
+        _lifecycle_host(
+            messages=[_message(_part("user-prompt", "Write the continuity notes"))]
+        ),
+        None,
+    )
+
+    added = await plugin._cmd_task(["add", "Write the continuity notes"])
+    assert added == (
+        "Session-Buddy · task add recorded (t-1 · Write the continuity notes)."
+    )
+    assert sb_calls[0] == (
+        "session_buddy_tasks_create",
+        {
+            "content": "Write the continuity notes",
+            "tags": ["pax"],
+            "metadata": {
+                "source": "pax",
+                "conversation_id": "conv-test-conversation",
+                "project": "mahavishnu",
+            },
+        },
+    )
+    assert await plugin._cmd_task(["add", "Write the continuity notes"]) == (
+        "Session-Buddy · task add already submitted (deduped)."
+    )
+    assert len(sb_calls) == 1
+
+    done = await plugin._cmd_task(["done", "t-1", "verified locally"])
+    assert done == "Session-Buddy · task done recorded (t-1)."
+    assert sb_calls[1] == (
+        "session_buddy_tasks_complete",
+        {"task_id": "t-1", "result_notes": "verified locally"},
+    )
+    assert await plugin._cmd_task(["done", "t-1", "verified locally"]) == (
+        "Session-Buddy · task t-1 already marked done (deduped)."
+    )
+    assert "possible secret" in await plugin._cmd_task(
+        ["add", "password=supersecret12345"]
+    )
+    assert await plugin._cmd_task([]) == (
+        "Usage: /task add <content> | /task done <id> [result notes]"
+    )
+
+
 @pytest.mark.req(["REQ-CONTKNOW-004", "REQ-CONTKNOW-005"])
 def test_continuity_knowledge_commands_and_self_containment(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
@@ -1792,7 +1915,7 @@ def test_continuity_knowledge_commands_and_self_containment(
     knowledge = _knowledge_module(monkeypatch, tmp_path)
     plugin = knowledge.ContinuityKnowledge(_lifecycle_host(), None)
     command_names = {command.name for command in plugin.get_commands()}
-    assert command_names == {"candidates", "candidate", "fixes", "fix"}
+    assert command_names == {"candidates", "candidate", "fixes", "fix", "loop", "task"}
 
     monkeypatch.delenv("PENNY_LAUNCH", raising=False)
     assert plugin.get_commands() == ()
