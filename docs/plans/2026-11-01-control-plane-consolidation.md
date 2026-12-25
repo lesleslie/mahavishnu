@@ -25,6 +25,30 @@ requirements:
   - id: REQ-C02
     title: "One task-envelope shape reaches every adapter"
     description: "The MCP tool, the CLI sweep commands, and the router build the same envelope, so an adapter reads the same keys regardless of which entry point dispatched it."
+  - id: REQ-C04
+    title: "One execution envelope with explicit terminal state and exit code"
+    description: "Every adapter result crosses one execution envelope carrying two ids, an explicit terminal state, a distinguishable exit code and structured payload."
+  - id: REQ-C05
+    title: "The control plane creates the span"
+    description: "The workflow execution engine creates the workflow span and propagates trace context across legs."
+  - id: REQ-C08
+    title: "A settled dispatch's terminal state is final"
+    description: "A pool dispatch record settles once; later marks and stale polls cannot change its terminal state."
+  - id: REQ-C09
+    title: "A dispatch waits for an explicit readiness signal"
+    description: "A worker dispatch reports readiness via its own handshake before it is considered running; timeout fails closed."
+  - id: REQ-C10
+    title: "The prompt the CLI read is verified (delivery fidelity)"
+    description: "Prompt bytes and digest reported by the launcher are compared with the expected prompt and recorded as verified, mismatch or unverified."
+  - id: REQ-C11
+    title: "Every demo routes through the workflow lane"
+    description: "Every demo executes through the workflow lane and reports workflow identity and the standard execution envelope."
+  - id: REQ-C12
+    title: "The demo inventory matches the shipped demo set"
+    description: "The shipped demo implementations, sweep specs, CLI reference and help inventory agree."
+  - id: REQ-C15
+    title: "Every workflow demo has a cookbook recipe, and vice versa"
+    description: "The cookbook and demo registry stay in two-way parity, with matching recipe index rows."
   # REQ-C14 ("The openhands worker speaks the current OpenHands SDK API")
   # is no longer declared. Its only implementation,
   # mahavishnu/workers/openhands.py, was retired with the openhands
@@ -71,11 +95,12 @@ authorization: authorized
 > among the live plans; and the two "frontmatter still says active" sentences
 > no longer claim drift the corpus has already closed.
 
-> **Status: partial** (verified 2026-12-25). Phases 1–3 are complete.
-> Phases 4–8 are implemented and verified on the
-> `feat/control-plane-integration` branch, pending merge gate. The open
-> operator-owned follow-up is the session-buddy checkpoint `workflow_id`
-> contract / `session-buddy>=0.38.0` publish (Phase 8 task 1).
+> **Status: partial** (verified 2026-12-25). Phases 1–8 are complete and
+> landed on `main` (merge `46a311392`); the final fast-hook gate
+> (`crackerjack run -v -f`) passed 19/19 after `9fa0a12ff`. Remaining:
+> the live Prefect + Pax demo run and the operator-owned session-buddy
+> checkpoint `workflow_id` contract / `session-buddy>=0.38.0` publish
+> (Phase 8 task 1).
 > The §6
 > checklist is 0/100 ticked on both branches and is not a usable progress
 > signal. This plan supersedes

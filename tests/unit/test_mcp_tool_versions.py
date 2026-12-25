@@ -76,12 +76,14 @@ class TestToolVersionsRegistry:
 
     def test_the_pool_lane_tools_are_versioned(self):
         """The Phase 5 pool-lane surface has an explicit version contract."""
-        for name in (
-            "mahavishnu_pool_route_execute",
-            "mahavishnu_pool_spawn",
-            "mahavishnu_pool_bootstrap",
-        ):
-            assert TOOL_VERSIONS[name] == "1.0.0"
+        expected = {
+            "mahavishnu_pool_route_execute": "1.1.0",
+            "mahavishnu_pool_monitor": "1.1.0",
+            "mahavishnu_pool_spawn": "1.0.0",
+            "mahavishnu_pool_bootstrap": "1.0.0",
+        }
+        for name, version in expected.items():
+            assert TOOL_VERSIONS[name] == version
 
     def test_known_tools_are_registered(self):
         """Several well-known tools should be present in the registry.

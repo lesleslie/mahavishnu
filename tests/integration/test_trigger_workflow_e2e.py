@@ -45,6 +45,9 @@ class _DirectCircuitBreaker:
     async def call(self, func: Any, *args: Any, **kwargs: Any) -> Any:
         return await func(*args, **kwargs)
 
+    def record_failure(self) -> None:
+        return None
+
 
 class _RecordingStateManager:
     def __init__(self) -> None:
@@ -58,9 +61,14 @@ class _RecordingStateManager:
         self.updates.append(kwargs)
 
     async def add_result(
-        self, workflow_id: str, result: dict[str, Any], persist: bool = True
-    ) -> None:
+        self,
+        workflow_id: str,
+        result: dict[str, Any],
+        progress_total: int | None = None,
+        persist: bool = True,
+    ) -> int:
         self.results.append(result)
+        return len(self.results)
 
     async def get_completed_count(self, workflow_id: str) -> int:
         return len(self.results)

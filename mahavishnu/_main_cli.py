@@ -1758,7 +1758,7 @@ app.add_typer(board_app, name="board")
 # crow, hatchet, terminal-pax, terminal-claude, 4 pool demos,
 # 4 workflow demos) + 1 stub (mock), plus the `all` sweep command.
 #
-# Anti-revert grep:    git grep -n 'DEMO SUB-COMMANDS' mahavishnu/_main_cli.py
+# Anti-revert grep:    git grep -n 'DEMO SUB' mahavishnu/_main_cli.py
 # Anti-revert test:    tests/unit/cli/test_cli_wireup_invariants.py
 # Module docstring:    mahavishnu/cli/demo_cli.py also references this block.
 from .cli.demo_cli import demo_app
