@@ -45,7 +45,7 @@ rather than running it locally.
 - This is **not** a permission to bypass the orchestrator's review. If
   the task is high-stakes (cross-repo refactor, version bump, publish),
   the verification gate still runs.
-- This is **not** a replacement for CLAUDE.md's Tool Preferences. It is
+- This is **not** a replacement for AGENTS.md's Tool Preferences. It is
   a shortcut for users who want to *force* Mahavishnu on a specific task.
 
 ## Examples

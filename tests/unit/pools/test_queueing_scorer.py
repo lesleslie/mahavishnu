@@ -128,7 +128,7 @@ class TestQueueingObservationBuffer:
         # the buffer state should still be recoverable.
         try:
             buf.fit(num_workers=2)
-        except Exception:  # background task — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except Exception:  # noqa: BLE001, S110, RUF100 - fit failure is the path under test
             pass
         # buffer is still usable
         assert len(buf.arrivals) == 2

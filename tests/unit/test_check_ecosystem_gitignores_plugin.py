@@ -132,6 +132,7 @@ def test_audit_script_exits_zero_on_clean_tree() -> None:
         capture_output=True,
         text=True,
         timeout=60,
+        check=False,
     )
     assert result.returncode == 0, (
         f"Audit returned {result.returncode}; the crackerjack hook "

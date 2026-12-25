@@ -193,7 +193,7 @@ def api_paused_at(url: str, key: str, cache: str = "", timeout: float = 0.6):
         # Kit answered, without the switch (an older Kit) or without letting
         # this key ask: it is running, and nothing says capture is paused.
         return False
-    except Exception:
+    except Exception:  # noqa: BLE001 - background_task: pause probe treats any failure as unknown
         return None
     if cache:
         try:

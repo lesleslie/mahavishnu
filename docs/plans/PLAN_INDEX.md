@@ -375,13 +375,13 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 | [`docs/plans/2026-11-25-gpt-6-luna-model-id-update.md`](2026-11-25-gpt-6-luna-model-id-update.md) | 2026-11-25 | `complete` | `superseded` |  |  | `gpt-6-luna-model-id-update` | GPT-6 Luna and fallback alignment — Implementation Plan |
 | [`docs/plans/2026-11-23-oneiric-adapter-naming-convention.md`](2026-11-23-oneiric-adapter-naming-convention.md) | 2026-11-23 | `active` | `canonical` |  | `authorized` | `oneiric-adapter-naming` | Oneiric Adapter Naming Convention |
 | [`docs/plans/2026-11-23-private-product-doc-relocation.md`](2026-11-23-private-product-doc-relocation.md) | 2026-11-23 | `active` | `implementation` |  | `authorized` | `private-product-doc-relocation` | Private Product Doc Relocation |
-| [`docs/plans/2026-11-22-cross-repo-requirement-stamping.md`](2026-11-22-cross-repo-requirement-stamping.md) | 2026-11-22 | `active` | `implementation` |  | `authorized` | `convergence-control-plane` | Cross-repo requirement stamping |
+| [`docs/plans/2026-11-22-cross-repo-requirement-stamping.md`](2026-11-22-cross-repo-requirement-stamping.md) | 2026-11-22 | `complete` | `implementation` |  | `authorized` | `convergence-control-plane` | Cross-repo requirement stamping |
 | [`docs/plans/2026-11-22-fleet-green-baseline-repair.md`](2026-11-22-fleet-green-baseline-repair.md) | 2026-11-22 | `active` | `implementation` |  | `authorized` | `fleet-green-baseline` | Fleet Green Baseline Repair |
 | [`docs/plans/2026-11-22-heal-loop-consolidation.md`](2026-11-22-heal-loop-consolidation.md) | 2026-11-22 | `complete` | `implementation` |  |  | `routing-composition` | Heal loop consolidation |
 | [`docs/plans/2026-11-22-mcp-surface-prefix-consistency.md`](2026-11-22-mcp-surface-prefix-consistency.md) | 2026-11-22 | `complete` | `superseded` |  |  | `mcp-tool-disambiguation` | MCP surface prefix and allowlist consistency |
 | [`docs/plans/2026-11-22-pytest-otel-integration.md`](2026-11-22-pytest-otel-integration.md) | 2026-11-22 | `active` | `implementation` |  | `authorized` | `pytest-observability` | Pytest runs emit OpenTelemetry spans into the Bodai substrate |
 | [`docs/plans/2026-11-22-worker-capability-phase4-closure.md`](2026-11-22-worker-capability-phase4-closure.md) | 2026-11-22 | `complete` | `implementation` |  |  | `routing-composition` | Capability Phase 4 closure |
-| [`docs/plans/2026-11-21-merge-review-convergence.md`](2026-11-21-merge-review-convergence.md) | 2026-11-21 | `partial` | `canonical` |  | `authorized` | `merge-review` | Merge Review Convergence — stop paying for reviews the code does not need |
+| [`docs/plans/2026-11-21-merge-review-convergence.md`](2026-11-21-merge-review-convergence.md) | 2026-11-21 | `complete` | `canonical` |  | `authorized` | `merge-review` | Merge Review Convergence — stop paying for reviews the code does not need |
 | [`docs/plans/2026-11-20-fleet-memory-retrieval-quality.md`](2026-11-20-fleet-memory-retrieval-quality.md) | 2026-11-20 | `active` | `implementation` |  | `authorized` | `fleet-memory-retrieval` | Fleet Memory Retrieval Quality — make the memory layer measurable, then make it good |
 | [`docs/plans/2026-11-19-fleet-standardisation.md`](2026-11-19-fleet-standardisation.md) | 2026-11-19 | `active` | `implementation` |  | `authorized` | `fleet-standardisation` | Fleet Standardisation — getting Akosha, Mahavishnu, Session-Buddy, Oneiric, Crackerjack and mcp-common working as intended |
 | [`docs/plans/2026-11-07-archived-requirements-registry.md`](2026-11-07-archived-requirements-registry.md) | 2026-11-07 | `active` | `canonical` | `reference` |  | `archived-requirements-registry` | Archived requirements registry — declarations carried forward from retired plans |
@@ -399,7 +399,7 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 | [`docs/plans/2026-10-19-bifrost-mcp-skills-aggregation.md`](2026-10-19-bifrost-mcp-skills-aggregation.md) | 2026-10-19 | `complete` | `superseded` |  |  | `bifrost-mcp-skills-aggregation` | Bifrost MCP aggregation + Skills distribution — local single-VK plan |
 | [`docs/plans/2026-10-17-bifrost-oneiric-gateway-adapter.md`](2026-10-17-bifrost-oneiric-gateway-adapter.md) | 2026-10-17 | `complete` | `superseded` |  |  | `bifrost-oneiric-gateway-adapter` | Bifrost gateway as a oneiric LLM router — Bodai LLM call-site consolidation |
 | [`docs/plans/2026-10-15-ble001-triage-and-refactor.md`](2026-10-15-ble001-triage-and-refactor.md) | 2026-10-15 | `complete` | `canonical` |  |  | `lint-coverage-gap` | BLE001 Triage and Per-Site Refactor |
-| [`docs/plans/2026-10-12-ruff-cleanup-post-regrowth.md`](2026-10-12-ruff-cleanup-post-regrowth.md) | 2026-10-12 | `partial` | `implementation` |  | `authorized` | `ruff-cleanup-post-regrowth` | Ruff Cleanup Post-Regrowth (2026-10-12) |
+| [`docs/plans/2026-10-12-ruff-cleanup-post-regrowth.md`](2026-10-12-ruff-cleanup-post-regrowth.md) | 2026-10-12 | `complete` | `implementation` |  | `authorized` | `ruff-cleanup-post-regrowth` | Ruff Cleanup Post-Regrowth (2026-10-12) |
 | [`docs/plans/2026-08-31-zsh-modernization.md`](2026-08-31-zsh-modernization.md) | 2026-08-31 | `draft` | `canonical` |  |  | `config-consolidation` | Plan: Zsh Stack Modernization (oh-my-zsh → Sheldon/Starship) |
 | [`docs/plans/README.md`](README.md) | 2026-07-16 | `active` | `canonical` | `reference` |  | `convergence-control-plane` | Plans README |
 | [`docs/plans/TEMPLATE.md`](TEMPLATE.md) | 2026-07-16 | `active` | `canonical` | `template` |  | `routing-composition` | Plan Template — Integration-Contract Required |
@@ -643,10 +643,10 @@ Counts of entries per (lifecycle, role) cell across all 10 stores. Useful as a s
 
 | Role \\ Lifecycle | draft | active | partial | shipped | complete | Total |
 |---|---|---|---|---|---|---|
-| `canonical` | 5 | 102 | 4 | 2 | 27 | **140** |
-| `implementation` | 2 | 16 | 2 | 3 | 27 | **50** |
+| `canonical` | 5 | 102 | 3 | 2 | 28 | **140** |
+| `implementation` | 2 | 15 | 1 | 3 | 29 | **50** |
 | `umbrella` | · | · | · | · | · | **0** |
 | `historical` | · | · | · | · | 34 | **34** |
 | `superseded` | · | · | 1 | · | 33 | **34** |
 
-| **Total** | **7** | **118** | **7** | **5** | **121** | **258** |
+| **Total** | **7** | **117** | **5** | **5** | **124** | **258** |

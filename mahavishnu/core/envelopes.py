@@ -5,7 +5,7 @@ Each envelope is a CapabilityEnvelope JSON blob keyed by
 before persistence — see MAHAVISHNU_REDACT_FIELDS env var (comma-separated
 field names whose values are scrubbed before mcp.put).
 
-All envelope operations are async (CLAUDE.md "all orchestration-layer I/O
+All envelope operations are async (AGENTS.md "all orchestration-layer I/O
 is async"). MCPClient is at mahavishnu/core/mcp_adapter.py:18; its
 public API is ``async def put(self, key, value, ttl=None)`` plus the
 ``async def call_tool(self, name, arguments: dict[str, Any])`` shim used

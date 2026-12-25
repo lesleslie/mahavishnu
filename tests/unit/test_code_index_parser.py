@@ -61,14 +61,18 @@ def test_filter_changed_files_full_index(tmp_path):
     import subprocess
 
     # Initialize a git repo in tmp_path so git ls-files works
-    subprocess.run(["git", "init"], cwd=tmp_path, capture_output=True)
+    subprocess.run(["git", "init"], cwd=tmp_path, capture_output=True, check=False)
     subprocess.run(
         ["git", "config", "user.email", "test@test.com"],
         cwd=tmp_path,
         capture_output=True,
+        check=False,
     )
     subprocess.run(
-        ["git", "config", "user.name", "Test"], cwd=tmp_path, capture_output=True
+        ["git", "config", "user.name", "Test"],
+        cwd=tmp_path,
+        capture_output=True,
+        check=False,
     )
 
     (tmp_path / "a.py").write_text("a")
@@ -80,7 +84,10 @@ def test_filter_changed_files_full_index(tmp_path):
 
     # Add files to git index
     subprocess.run(
-        ["git", "add", "a.py", "b.py", "c.md"], cwd=tmp_path, capture_output=True
+        ["git", "add", "a.py", "b.py", "c.md"],
+        cwd=tmp_path,
+        capture_output=True,
+        check=False,
     )
 
     result = filter_changed_files(str(tmp_path), None)

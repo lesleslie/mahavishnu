@@ -119,7 +119,7 @@ def run_eval(
                 query_triggers[query] = []
             try:
                 query_triggers[query].append(future.result())
-            except Exception as e:
+            except Exception as e:  # noqa: BLE001 - background_task: one failed eval query is recorded as False
                 print(f"Warning: query failed: {e}", file=sys.stderr)
                 query_triggers[query].append(False)
 

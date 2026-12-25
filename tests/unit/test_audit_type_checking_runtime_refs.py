@@ -801,6 +801,7 @@ def test_cli_module_runs(tmp_path):
         [sys.executable, "scripts/audit_type_checking_runtime_refs.py", str(tmp_path)],
         capture_output=True,
         text=True,
+        check=False,
     )
     assert result.returncode == 1  # violations present
     assert "Bar" in result.stdout
@@ -815,6 +816,7 @@ def test_cli_exits_zero_on_clean_tree(tmp_path):
         [sys.executable, "scripts/audit_type_checking_runtime_refs.py", str(tmp_path)],
         capture_output=True,
         text=True,
+        check=False,
     )
     assert result.returncode == 0
     assert "No violations found" in result.stdout

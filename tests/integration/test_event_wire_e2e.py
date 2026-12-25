@@ -14,7 +14,7 @@ fixtures stand in for the production Redis client (Phase 1 deliberately
 avoids fakeredis). This proves the application boundaries, not the
 server-side Redis pending-entry behavior.
 
-Marker: ``integration`` per ``CLAUDE.md`` Test conventions.
+Marker: ``integration`` per ``AGENTS.md`` Test conventions.
 """
 
 from __future__ import annotations

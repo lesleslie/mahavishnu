@@ -19,7 +19,8 @@ this file was extended to cover:
 from __future__ import annotations
 
 import base64
-from typing import Any, TYPE_CHECKING
+import importlib
+from typing import TYPE_CHECKING, Any
 
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import serialization
@@ -99,7 +100,7 @@ class TestCanonicalizePayload:
             def model_dump(self, *, mode: str = "python") -> dict[str, Any]:
                 if mode == "json":
                     return {"created_at": "2026-09-09T00:00:00Z"}
-                return {"created_at": datetime(2026, 9, 9)}  # would crash json.dumps
+                return {"created_at": datetime(2026, 9, 9)}  # noqa: DTZ001 - naive timestamp intentional in test (would crash json.dumps)
 
         payload = canonicalize_payload(WithDatetime())
         assert b'"created_at":"2026-09-09T00:00:00Z"' in payload
@@ -791,3 +792,20 @@ class TestSignerFeedState:
         empty_state.record_cycle()
         empty_payload = empty_state.as_dict()
         assert empty_payload["ok"] is False
+
+
+def test_reexports_are_identical_to_mcp_common_skills_signer() -> None:
+    """The local package is a shim: every export is the shared mcp-common object."""
+    import mcp_common.skills_signer as shared
+
+    import mahavishnu.skills_signer as local
+
+    assert set(local.__all__) == set(shared.__all__)
+    for name in shared.__all__:
+        assert getattr(local, name) is getattr(shared, name)
+
+    for submodule in ("canonicalize", "errors", "keys", "manifest", "sign", "verify"):
+        local_module = importlib.import_module(f"mahavishnu.skills_signer.{submodule}")
+        shared_module = importlib.import_module(f"mcp_common.skills_signer.{submodule}")
+        for name in getattr(local_module, "__all__", []):
+            assert getattr(local_module, name) is getattr(shared_module, name)

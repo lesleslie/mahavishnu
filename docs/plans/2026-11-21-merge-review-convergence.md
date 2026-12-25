@@ -1,9 +1,9 @@
 ---
-status: partial
+status: complete
 role: canonical
 kind: plan
 date: 2026-11-21
-last_reviewed: 2026-12-24
+last_reviewed: 2026-12-25
 superseded_by:
 blocks_on: []
 authorization: authorized
@@ -26,7 +26,7 @@ requirements:
 
 # Merge Review Convergence — stop paying for reviews the code does not need
 
-> **Status: partial (reviewed 2026-12-24).** Phases 1, 2 and 3 are
+> **Status: complete (reviewed 2026-12-25).** Phases 1, 2 and 3 are
 > landed. Phase 4 landed on 2026-12-24 with a **different channel than
 > the one the plan first assumed**: the steering request is a file the
 > reviewer polls for, not a message typed into a running worker. The
@@ -42,12 +42,17 @@ requirements:
 > The channel is recorded in
 > `docs/decisions/2026-12-24-review-steering-channel.md`.
 >
-> **What is left.** The four conditions of §9 now all hold *in code*.
-> What is NOT demonstrated is the one thing a fixture cannot show: a
-> real reviewer that was going to overrun the ceiling, told to stop,
-> producing a verdict instead of a timeout. That is an operator-run
-> measurement, and it is the reason the plan stays `partial` rather
-> than `complete`.
+> **Real-reviewer steering measurement — complete 2026-12-25.** A live
+> `terminal-pax` reviewer (MiniMax-M3.1-Flash, read-only) was dispatched
+> through `dispatch_review_async` to a real tmux pool with the timing
+> compressed for the measurement: ceiling 480 s and steering margin 150 s
+> (the production constants are 3600 s and 1080 s). The reviewer polled
+> the named steering path with `run_code`/`read_file`; the request was
+> written at +330.6 s (its text carries no decision word), the reviewer
+> stopped and returned a verdict block at +342.3 s (pool status
+> `completed`, exit 0; 96 `read_file` polls), and `parse_verdict` read
+> `decision: pass`. No timeout. This satisfies Decision Rule item 4 and
+> Phase 4's exit criterion; the plan is complete.
 >
 > **2026-12-21 — Pax-only refresh.** The Claude `stream-json` launch and
 > steering shape in §4.4 and Phase 4 is the transitional `terminal-claude`
@@ -812,7 +817,10 @@ the operator's undecided merge-review switch date or result channel
 
 **Exit criteria:** a reviewer that would have overrun the ceiling
 produces a readable verdict instead of a timeout, and a reviewer that
-finishes early is unaffected.
+finishes early is unaffected. **Met 2026-12-25** — the real-reviewer
+measurement in the status block produced a readable `pass` verdict after
+the steering request; the early-finish case is covered by
+`test_a_review_that_finishes_first_is_not_steered`.
 
 #### Integration Contract
 
@@ -944,6 +952,7 @@ tests/unit/test_merge_review_dispatcher.py
 | A reviewer that **finished** before T-18min | no request is written, and no path is in the prompt | CI log |
 | The steering request's own text | carries no decision word and no verdict shape — it asks for a verdict, it does not give one | CI log |
 | A steering request left behind by an earlier round | cleared before the next round dispatches | CI log |
+| Real `terminal-pax` reviewer in a live tmux pool past the steering margin | steering request written, reviewer returns a parseable verdict before the ceiling | 2026-12-25 measurement: steer at +330.6 s, verdict at +342.3 s, `parse_verdict` → `pass`, `completed`/exit 0 |
 
 ## 8. Risks
 
@@ -960,7 +969,7 @@ tests/unit/test_merge_review_dispatcher.py
 
 ## 9. Decision Rule
 
-**This plan is done enough when all four of these hold:**
+**This plan is done enough when all four of these hold — all four hold as of 2026-12-25:**
 
 1. A dispatch that fails to return is retried, and a second failure
    still blocks. A quoted template — or a quote of the prompt's own

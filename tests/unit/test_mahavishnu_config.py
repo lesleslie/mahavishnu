@@ -495,7 +495,7 @@ class TestAgnoToolsConfig:
     def test_default_values(self):
         """Test AgnoToolsConfig defaults."""
         config = AgnoToolsConfig()
-        # 8680 is the orchestrator's own MCP port (see CLAUDE.md port map)
+        # 8680 is the orchestrator's own MCP port (see AGENTS.md port map)
         # — Agno tools default to talking back to the orchestrator when no
         # dedicated MCP server is configured. The test originally pinned
         # 8677 (the legacy Alchemist adapter port) which never matched the

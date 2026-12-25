@@ -14,7 +14,8 @@ if __name__ == "__main__":
             "tests/unit/test_core/test_backup_recovery_comprehensive.py",
             "-v",
             "--tb=short",
-        ]
+        ],
+        check=False,
     )
 
     print(f"Exit code: {result.returncode}")

@@ -1104,7 +1104,7 @@ class TestGracefulDegradation:
         for ws in connections:
             try:
                 await ws.close()
-            except Exception:  # best-effort operation — broad catch is the documented contract  # noqa: BLE001, RUF100
+            except Exception:  # noqa: BLE001, S110, RUF100 - best-effort connection cleanup
                 pass
 
 
@@ -1152,7 +1152,7 @@ class TestPerformance:
         for ws in successful:
             try:
                 await ws.close()
-            except Exception:  # best-effort operation — broad catch is the documented contract  # noqa: BLE001, RUF100
+            except Exception:  # noqa: BLE001, S110, RUF100 - best-effort connection cleanup
                 pass
 
     async def test_broadcast_performance(

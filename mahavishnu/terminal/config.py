@@ -86,7 +86,7 @@ class TerminalSettings(BaseModel):
         le=65535,
         description=(
             "Port for the bundled crow HTTP server (used when crow_enabled is "
-            "true). 8693 is reserved in CLAUDE.md portmap; 8675 is occupied by "
+            "true). 8693 is reserved in AGENTS.md portmap; 8675 is occupied by "
             "Prefect's local uvicorn."
         ),
     )

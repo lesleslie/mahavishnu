@@ -202,20 +202,35 @@ class TestRunCloneRefactorDAG:
         bad = tmp_path / "bad"
         for r in (good1, good2, bad):
             r.mkdir()
-            subprocess.run(["git", "init", str(r)], check=True, capture_output=True)
-            subprocess.run(
+            await asyncio.to_thread(
+                subprocess.run,
+                ["git", "init", str(r)],
+                check=True,
+                capture_output=True,
+            )
+            await asyncio.to_thread(
+                subprocess.run,
                 ["git", "-C", str(r), "config", "user.email", "x@x"],
                 check=True,
                 capture_output=True,
             )
-            subprocess.run(
+            await asyncio.to_thread(
+                subprocess.run,
                 ["git", "-C", str(r), "config", "user.name", "X"],
                 check=True,
                 capture_output=True,
             )
             (r / "c.py").write_text("old\n")
-            subprocess.run(["git", "-C", str(r), "add", "."], check=True)
-            subprocess.run(["git", "-C", str(r), "commit", "-m", "init"], check=True)
+            await asyncio.to_thread(
+                subprocess.run,
+                ["git", "-C", str(r), "add", "."],
+                check=True,
+            )
+            await asyncio.to_thread(
+                subprocess.run,
+                ["git", "-C", str(r), "commit", "-m", "init"],
+                check=True,
+            )
 
         with patch(
             "mahavishnu.workflows.clone_refactor_workflow.detect_cluster_members",
@@ -246,20 +261,35 @@ class TestRunCloneRefactorDAG:
         bad = tmp_path / "bad"
         for r in (good, bad):
             r.mkdir()
-            subprocess.run(["git", "init", str(r)], check=True, capture_output=True)
-            subprocess.run(
+            await asyncio.to_thread(
+                subprocess.run,
+                ["git", "init", str(r)],
+                check=True,
+                capture_output=True,
+            )
+            await asyncio.to_thread(
+                subprocess.run,
                 ["git", "-C", str(r), "config", "user.email", "x@x"],
                 check=True,
                 capture_output=True,
             )
-            subprocess.run(
+            await asyncio.to_thread(
+                subprocess.run,
                 ["git", "-C", str(r), "config", "user.name", "X"],
                 check=True,
                 capture_output=True,
             )
             (r / "c.py").write_text("old\n")
-            subprocess.run(["git", "-C", str(r), "add", "."], check=True)
-            subprocess.run(["git", "-C", str(r), "commit", "-m", "init"], check=True)
+            await asyncio.to_thread(
+                subprocess.run,
+                ["git", "-C", str(r), "add", "."],
+                check=True,
+            )
+            await asyncio.to_thread(
+                subprocess.run,
+                ["git", "-C", str(r), "commit", "-m", "init"],
+                check=True,
+            )
 
         with patch(
             "mahavishnu.workflows.clone_refactor_workflow.detect_cluster_members",
@@ -284,8 +314,12 @@ class TestRunCloneRefactorDAG:
         # `git log --oneline` shows commit messages (refactor-job: ...),
         # NOT file contents. Correct assertion: more than one commit
         # (init + the new refactor-job commit).
-        log = subprocess.run(
-            ["git", "-C", str(good), "log", "--oneline"], capture_output=True, text=True
+        log = await asyncio.to_thread(
+            subprocess.run,
+            ["git", "-C", str(good), "log", "--oneline"],
+            capture_output=True,
+            text=True,
+            check=False,
         )
         commit_lines = [ln for ln in log.stdout.splitlines() if ln.strip()]
         assert len(commit_lines) >= 2, f"expected 2+ commits, got: {commit_lines!r}"
@@ -340,10 +374,12 @@ class TestRunCloneRefactorDAG:
                     str(consumer_repo): CONSUMING_DIFF_FROM_FOO,
                 },
             )
-        log = subprocess.run(
+        log = await asyncio.to_thread(
+            subprocess.run,
             ["git", "-C", str(consumer_repo), "log", "-1", "--format=%B"],
             capture_output=True,
             text=True,
+            check=False,
         )
         assert "refactor-job: 0193f5e2-7c8d-7abc-9def-1234567890ab" in log.stdout
 
@@ -424,20 +460,35 @@ class TestRunCloneRefactorDAG:
         # REQ-CLONE-011: stash pop in finally → working tree clean post-failure
         consumer = tmp_path / "consumer"
         consumer.mkdir()
-        subprocess.run(["git", "init", str(consumer)], check=True, capture_output=True)
-        subprocess.run(
+        await asyncio.to_thread(
+            subprocess.run,
+            ["git", "init", str(consumer)],
+            check=True,
+            capture_output=True,
+        )
+        await asyncio.to_thread(
+            subprocess.run,
             ["git", "-C", str(consumer), "config", "user.email", "x@x"],
             check=True,
             capture_output=True,
         )
-        subprocess.run(
+        await asyncio.to_thread(
+            subprocess.run,
             ["git", "-C", str(consumer), "config", "user.name", "X"],
             check=True,
             capture_output=True,
         )
         (consumer / "c.py").write_text("init\n")
-        subprocess.run(["git", "-C", str(consumer), "add", "."], check=True)
-        subprocess.run(["git", "-C", str(consumer), "commit", "-m", "init"], check=True)
+        await asyncio.to_thread(
+            subprocess.run,
+            ["git", "-C", str(consumer), "add", "."],
+            check=True,
+        )
+        await asyncio.to_thread(
+            subprocess.run,
+            ["git", "-C", str(consumer), "commit", "-m", "init"],
+            check=True,
+        )
 
         from mahavishnu.workflows import _git_ops
 
@@ -471,10 +522,12 @@ class TestRunCloneRefactorDAG:
             _git_ops.git_commit = original_commit
 
         # Verify working tree is clean
-        status = subprocess.run(
+        status = await asyncio.to_thread(
+            subprocess.run,
             ["git", "-C", str(consumer), "status", "--porcelain"],
             capture_output=True,
             text=True,
+            check=False,
         )
         assert status.stdout == ""
 

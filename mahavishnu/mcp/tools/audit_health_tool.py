@@ -19,7 +19,7 @@ Auth: this is a read-only probe — no ``@require_mcp_auth`` gate
 needed. The audit is meant to be runnable from ``mahavishnu mcp
 mahavishnu_audit_health --all-repos`` by any operator or cron job, and the
 5-core list is the canonical source of ports (mirrors
-``CLAUDE.md``'s port table).
+``AGENTS.md``'s port table).
 
 REQ-HC-004 (Phase 2) from
 ``docs/plans/2026-10-09-mcp-health-check-enrichment.md``:
@@ -51,13 +51,13 @@ if TYPE_CHECKING:
 logger = get_logger(__name__)
 
 # ---------------------------------------------------------------------------
-# Bodai core repo port table (mirror CLAUDE.md "Ecosystem Context")
+# Bodai core repo port table (mirror AGENTS.md "Ecosystem Context")
 # ---------------------------------------------------------------------------
 #
 # Oneiric has no MCP server of its own (it's the foundation library
 # the other 4 import from), so its port is ``None`` and the audit
 # skips it with a ``skipped: True`` row. Keep this list and
-# ``CLAUDE.md`` "Ecosystem Context" in sync.
+# ``AGENTS.md`` "Ecosystem Context" in sync.
 
 BODAI_CORE_REPOS: dict[str, dict[str, Any]] = {
     "mahavishnu": {"host": "127.0.0.1", "port": 8680},

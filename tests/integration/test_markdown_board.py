@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import os
 
 import pytest
@@ -235,12 +236,7 @@ class TestWatcherLoop:
             )
             await asyncio.sleep(0.3)
             task.cancel()
-            try:
+            with contextlib.suppress(asyncio.CancelledError, Exception):
                 await task
-            except (
-                asyncio.CancelledError,
-                Exception,  # noqa: BLE001, RUF100  # best-effort operation — broad catch is the documented contract  # best-effort operation — broad catch is the documented contract
-            ):
-                pass
 
         await asyncio.wait_for(run_briefly(), timeout=3.0)

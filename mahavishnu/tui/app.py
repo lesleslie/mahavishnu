@@ -57,7 +57,7 @@ __all__ = ["DashboardApp", "MahavishnuDashboard"]
 _REFRESH_INTERVAL = 30  # seconds
 _COCKPIT_FILES = (
     "README.md",
-    "CLAUDE.md",
+    "AGENTS.md",
     "docs/plans/PLAN_INDEX.md",
     "docs/plans/2026-05-10-bodai-control-plane-convergence-plan.md",
 )

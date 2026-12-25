@@ -30,6 +30,7 @@ def _run_hook(
         text=True,
         timeout=10,
         env={**os.environ, "HOME": str(isolated_home_path)},
+        check=False,
     )
 
 
@@ -72,6 +73,7 @@ class TestSubprocess:
             text=True,
             timeout=10,
             env={**os.environ, "HOME": str(isolated_home)},
+            check=False,
         )
 
         assert result.returncode == 0

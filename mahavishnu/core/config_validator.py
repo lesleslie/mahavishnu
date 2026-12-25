@@ -91,7 +91,7 @@ class ConfigValidator:
         "mcp": str,
     }
 
-    # Valid roles (from CLAUDE.md)
+    # Valid roles (from AGENTS.md)
     VALID_ROLES: ClassVar[set[str]] = {
         "orchestrator",
         "resolver",

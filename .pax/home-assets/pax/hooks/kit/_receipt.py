@@ -78,6 +78,7 @@ under a bare `/usr/bin/python3` with no path into `api/`.
 """
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import os
@@ -288,7 +289,7 @@ def spool(hook, event, outcome, **kwargs) -> str | None:
         os.replace(tmp, final)
         _maybe_ship(directory)
         return final
-    except Exception:
+    except Exception:  # noqa: BLE001 - background_task: receipt write is best-effort and must never fail a hook
         return None
 
 
@@ -329,7 +330,7 @@ def _maybe_ship(directory: str) -> None:
     if not due:
         return
     _touch(marker)
-    try:
+    with contextlib.suppress(OSError):
         subprocess.Popen(
             [sys.executable or "python3", os.path.abspath(__file__), "ship"],
             stdin=subprocess.DEVNULL,
@@ -338,8 +339,6 @@ def _maybe_ship(directory: str) -> None:
             start_new_session=True,
             close_fds=True,
         )
-    except Exception:
-        pass
 
 
 def classify_failure(exc) -> str:
@@ -399,7 +398,7 @@ def _kit_key() -> str | None:
         from _kit_key import host_key
 
         return host_key()
-    except Exception:
+    except Exception:  # noqa: BLE001 - background_task: key lookup falls back to env var on any failure
         return (os.environ.get("KIT_API_KEY") or "").strip() or None
 
 
@@ -561,10 +560,6 @@ def _cli(argv: list[str]) -> int:
 if __name__ == "__main__":
     # A receipt must never be the reason a hook fails, so every way out of
     # here is exit 0, including an argument this parser did not understand.
-    try:
+    with contextlib.suppress(SystemExit, Exception):
         _cli(sys.argv[1:])
-    except SystemExit:
-        pass
-    except Exception:
-        pass
     sys.exit(0)

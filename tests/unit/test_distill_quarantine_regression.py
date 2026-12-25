@@ -193,6 +193,7 @@ class TestCIGuardAcceptsQuarantinedFile:
             capture_output=True,
             text=True,
             timeout=30,
+            check=False,
         )
         # Quarantined + correctly-headed top-level → guard passes (exit 0).
         # If it fails, surface stderr for debugging.
@@ -238,6 +239,7 @@ class TestCIGuardRejectsBadTopLevelFile:
             capture_output=True,
             text=True,
             timeout=30,
+            check=False,
         )
         assert result.returncode != 0, (
             "CI guard accepted a top-level workflow file without headers — "
@@ -278,6 +280,7 @@ class TestCIGuardRejectsBadTopLevelFile:
             capture_output=True,
             text=True,
             timeout=30,
+            check=False,
         )
         assert result.returncode != 0, (
             "CI guard accepted a top-level file named 'distilled_*.py' — "

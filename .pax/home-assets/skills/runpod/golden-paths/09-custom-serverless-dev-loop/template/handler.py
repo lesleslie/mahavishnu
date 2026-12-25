@@ -37,7 +37,7 @@ print(f"mode={MODE_TO_RUN} model={MODEL_SIZE} cache={MODEL_CACHE_DIR}")
 try:
     import torch
     _HAS_CUDA = torch.cuda.is_available()
-except Exception:
+except Exception:  # noqa: BLE001 - background_task: template handler falls back to CPU when torch/CUDA is unavailable
     _HAS_CUDA = False
 
 _DEVICE = "cuda" if _HAS_CUDA else "cpu"

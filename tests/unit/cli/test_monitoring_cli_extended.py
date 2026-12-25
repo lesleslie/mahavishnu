@@ -78,7 +78,7 @@ class _StubMonitoringService:
         self.alert_manager.trigger_alert = AsyncMock(
             return_value=Alert(
                 id="alert_test_999",
-                timestamp=datetime(2026, 9, 5, 12, 0, 0),
+                timestamp=datetime(2026, 9, 5, 12, 0, 0),  # noqa: DTZ001 - naive alert timestamp intentional in test fixture
                 severity=AlertSeverity.MEDIUM,
                 type=AlertType.SYSTEM_HEALTH,
                 title="Test Alert",
@@ -207,7 +207,7 @@ def _make_alert(
 ) -> Alert:
     return Alert(
         id=f"alert_{title}",
-        timestamp=ts or datetime(2026, 9, 5, 10, 0, 0),
+        timestamp=ts or datetime(2026, 9, 5, 10, 0, 0),  # noqa: DTZ001 - naive alert timestamp intentional in test fixture
         severity=sev,
         type=AlertType.SYSTEM_HEALTH,
         title=title,

@@ -1141,7 +1141,7 @@ def _patch_http_app_mounts(
     # the LHS is typed as the bound method's signature (with `self`),
     # the RHS is a standalone callable. Cast to Any to escape; runtime is
     # unchanged because Python does not enforce signature compatibility
-    # on attribute assignment. See CLAUDE.md "no Any in tool inputs"
+    # on attribute assignment. See AGENTS.md "no Any in tool inputs"
     # — this is a framework seam, not a tool input.
     server.server.http_app = cast("Any", _patched_http_app)
 

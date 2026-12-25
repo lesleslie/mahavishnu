@@ -83,7 +83,7 @@ def _validate_detect_until_dry_args(
     """Validate ``detect_until_dry`` arguments; raise ``ValueError`` on bad input.
 
     Extracted from ``detect_until_dry`` to keep its cyclomatic complexity
-    below the project ceiling (see CLAUDE.md hard limits).
+    below the project ceiling (see AGENTS.md hard limits).
     """
     if k_empty_rounds < 1:
         raise ValueError(f"k_empty_rounds must be >= 1, got {k_empty_rounds}")

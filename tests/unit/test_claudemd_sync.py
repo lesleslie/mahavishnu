@@ -1,7 +1,7 @@
-"""CI guards against drift between CLAUDE.md and pyproject.toml.
+"""CI guards against drift between AGENTS.md and pyproject.toml.
 
-If the 'Hard limits' table in `CLAUDE.md` and the live config in
-`pyproject.toml` disagree, contributors reading CLAUDE.md get a wrong
+If the 'Hard limits' table in `AGENTS.md` and the live config in
+`pyproject.toml` disagree, contributors reading AGENTS.md get a wrong
 picture of what the gate enforces. The rules also tell the gate to
 fail on these limits, so a stale doc means a surprise on the next PR.
 
@@ -19,9 +19,9 @@ import pytest
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 PYPROJECT_PATH = PROJECT_ROOT / "pyproject.toml"
-CLAUDE_MD_PATH = PROJECT_ROOT / "CLAUDE.md"
+AGENTS_MD_PATH = PROJECT_ROOT / "AGENTS.md"
 
-# Label in the CLAUDE.md "Hard limits" table → pyproject.toml dotted key.
+# Label in the AGENTS.md "Hard limits" table → pyproject.toml dotted key.
 EXPECTED_LIMITS: dict[str, tuple[str, ...]] = {
     "Line length": ("tool", "ruff", "line-length"),
     "Function args": ("tool", "ruff", "lint", "pylint", "max-args"),
@@ -53,7 +53,7 @@ def _load_coverage_floor() -> int:
 
 
 def _parse_hard_limits_table() -> dict[str, int]:
-    """Extract {label: integer_value} from the 'Hard limits' table in CLAUDE.md.
+    """Extract {label: integer_value} from the 'Hard limits' table in AGENTS.md.
 
     Robust to the value cell containing prose ("55 ceiling — practical
     target 30") by taking the first integer. Robust to column reorder by
@@ -61,7 +61,7 @@ def _parse_hard_limits_table() -> dict[str, int]:
 
     Raises AssertionError if the section or its header row can't be found.
     """
-    text = CLAUDE_MD_PATH.read_text()
+    text = AGENTS_MD_PATH.read_text()
 
     section_match = re.search(
         r"^### Hard limits[^\n]*\n(.*?)(?=^### |\Z)",
@@ -70,7 +70,7 @@ def _parse_hard_limits_table() -> dict[str, int]:
     )
     if not section_match:
         raise AssertionError(
-            "Could not find '### Hard limits' section in CLAUDE.md. "
+            "Could not find '### Hard limits' section in AGENTS.md. "
             "If you renamed the section, update tests/unit/test_claudemd_sync.py."
         )
 
@@ -101,7 +101,7 @@ def _lookup(config: dict, dotted_key: tuple[str, ...]) -> int:
         if not isinstance(cursor, dict) or part not in cursor:
             raise AssertionError(
                 f"pyproject.toml is missing key path '{'.'.join(dotted_key)}'. "
-                f"Either the key moved or CLAUDE.md references a stale location."
+                f"Either the key moved or AGENTS.md references a stale location."
             )
         cursor = cursor[part]
     if not isinstance(cursor, int):
@@ -112,7 +112,7 @@ def _lookup(config: dict, dotted_key: tuple[str, ...]) -> int:
 
 
 class TestHardLimitsSync:
-    """The 'Hard limits' table in CLAUDE.md must match pyproject.toml exactly.
+    """The 'Hard limits' table in AGENTS.md must match pyproject.toml exactly.
 
     If you change a limit in pyproject.toml, update the doc in the same
     commit. If you change the doc, change the config in the same commit.
@@ -124,7 +124,7 @@ class TestHardLimitsSync:
         limits = _parse_hard_limits_table()
         for label in EXPECTED_LIMITS:
             assert label in limits, (
-                f"CLAUDE.md 'Hard limits' table is missing row '{label}'. "
+                f"AGENTS.md 'Hard limits' table is missing row '{label}'. "
                 f"Found rows: {sorted(limits)}"
             )
 
@@ -139,7 +139,7 @@ class TestHardLimitsSync:
         config_value = _lookup(config, dotted_key)
 
         assert doc_value == config_value, (
-            f"Drift on '{label}': CLAUDE.md says {doc_value!r}, "
+            f"Drift on '{label}': AGENTS.md says {doc_value!r}, "
             f"pyproject.toml [{']['.join(dotted_key)}] says {config_value!r}. "
             f"Update the doc and the config together, or this guard fails."
         )
@@ -149,13 +149,13 @@ class TestHardLimitsSync:
         config_value = _load_coverage_floor()
 
         assert doc_value == config_value, (
-            f"Drift on 'Coverage': CLAUDE.md says {doc_value!r}, "
+            f"Drift on 'Coverage': AGENTS.md says {doc_value!r}, "
             f"pyproject.toml --cov-fail-under says {config_value!r}. "
             f"Update the doc and the config together."
         )
 
 
-class TestCLAUDMDSectionPresent:
+class TestAGENTSMDSectionPresent:
     """Sanity checks on the Crackerjack-Compliant Code section structure.
 
     These guard against silent renames that would break the parse in
@@ -164,21 +164,21 @@ class TestCLAUDMDSectionPresent:
     """
 
     def test_section_header_present(self):
-        text = CLAUDE_MD_PATH.read_text()
+        text = AGENTS_MD_PATH.read_text()
         assert "## Crackerjack-Compliant Code" in text, (
-            "Expected `## Crackerjack-Compliant Code` header in CLAUDE.md"
+            "Expected `## Crackerjack-Compliant Code` header in AGENTS.md"
         )
 
     def test_conventions_block_present(self):
-        text = CLAUDE_MD_PATH.read_text()
+        text = AGENTS_MD_PATH.read_text()
         assert "### Conventions" in text, (
             "Expected `### Conventions` subsection under Crackerjack-Compliant Code"
         )
 
     def test_enforcement_gaps_block_present(self):
-        text = CLAUDE_MD_PATH.read_text()
+        text = AGENTS_MD_PATH.read_text()
         assert "### Known enforcement gaps" in text, (
-            "Expected `### Known enforcement gaps` subsection to stay in CLAUDE.md. "
+            "Expected `### Known enforcement gaps` subsection to stay in AGENTS.md. "
             "If a previously-aspirational rule became enforced, drop its line "
             "from this block rather than removing the block."
         )

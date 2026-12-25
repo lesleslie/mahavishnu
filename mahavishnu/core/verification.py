@@ -193,7 +193,7 @@ class Proposal(BaseModel):
     """A typed proposal to verify.
 
     Replaces the bare ``dict`` parameter that violated the project's
-    no-``Any`` rule (per ``CLAUDE.md``). ``proposal_type`` is a closed
+    no-``Any`` rule (per ``AGENTS.md``). ``proposal_type`` is a closed
     Literal so adding new proposal kinds is a deliberate code change.
     """
 

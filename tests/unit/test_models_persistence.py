@@ -26,8 +26,8 @@ def test_workflow_outcome_roundtrip_matches_mcp_shape() -> None:
     outcome = WorkflowOutcome(
         workflow_id="wf-001",
         status="completed",
-        started_at=datetime(2026, 9, 16, 12, 0, 0),
-        finished_at=datetime(2026, 9, 16, 12, 5, 30),
+        started_at=datetime(2026, 9, 16, 12, 0, 0),  # noqa: DTZ001 - naive timestamp intentional to pin msgspec wire format
+        finished_at=datetime(2026, 9, 16, 12, 5, 30),  # noqa: DTZ001 - naive timestamp intentional to pin msgspec wire format
         metadata={"trigger": "manual"},
     )
     dumped = msgspec.to_builtins(outcome)
@@ -49,7 +49,7 @@ def test_approval_log_roundtrip_matches_mcp_shape() -> None:
         approval_id="apr-001",
         actor="les",
         action="approved",
-        at=datetime(2026, 9, 16, 12, 1, 0),
+        at=datetime(2026, 9, 16, 12, 1, 0),  # noqa: DTZ001 - naive timestamp intentional to pin msgspec wire format
         metadata={"reason": "lgtm"},
     )
     dumped = msgspec.to_builtins(entry)
@@ -69,7 +69,7 @@ def test_webhook_ingress_roundtrip_matches_mcp_shape() -> None:
     record = WebhookIngress(
         webhook_id="wh-001",
         source="github",
-        received_at=datetime(2026, 9, 16, 12, 2, 0),
+        received_at=datetime(2026, 9, 16, 12, 2, 0),  # noqa: DTZ001 - naive timestamp intentional to pin msgspec wire format
         payload_hash="sha256:" + "a" * 64,
         metadata={"event": "push"},
     )
@@ -91,8 +91,8 @@ def test_metadata_defaults_to_empty_dict() -> None:
         WorkflowOutcome(
             workflow_id="wf-002",
             status="failed",
-            started_at=datetime(2026, 9, 16),
-            finished_at=datetime(2026, 9, 16, 0, 0, 1),
+            started_at=datetime(2026, 9, 16),  # noqa: DTZ001 - naive timestamp intentional to pin msgspec wire format
+            finished_at=datetime(2026, 9, 16, 0, 0, 1),  # noqa: DTZ001 - naive timestamp intentional to pin msgspec wire format
         ).metadata
         == {}
     )
@@ -101,7 +101,7 @@ def test_metadata_defaults_to_empty_dict() -> None:
             approval_id="apr-002",
             actor="bob",
             action="denied",
-            at=datetime(2026, 9, 16),
+            at=datetime(2026, 9, 16),  # noqa: DTZ001 - naive timestamp intentional to pin msgspec wire format
         ).metadata
         == {}
     )
@@ -109,7 +109,7 @@ def test_metadata_defaults_to_empty_dict() -> None:
         WebhookIngress(
             webhook_id="wh-002",
             source="stripe",
-            received_at=datetime(2026, 9, 16),
+            received_at=datetime(2026, 9, 16),  # noqa: DTZ001 - naive timestamp intentional to pin msgspec wire format
             payload_hash="sha256:" + "b" * 64,
         ).metadata
         == {}

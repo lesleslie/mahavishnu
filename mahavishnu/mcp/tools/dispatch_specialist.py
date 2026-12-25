@@ -31,11 +31,11 @@ Implementation choices:
 - **HTTP cross-MCP client**: each Bodai server has its own MCP
   endpoint. URLs are looked up from settings via the canonical
   ``akosha_url``, ``session_buddy_url``, ``mcp_url``,
-  ``crackerjack_url`` keys (defaulting to the CLAUDE.md port table).
+  ``crackerjack_url`` keys (defaulting to the AGENTS.md port table).
   The HTTP call uses ``httpx.AsyncClient`` with a 1s server timeout
   (matches Phase 4's per-server timeout for federation).
 - **No Any in tool inputs/returns**: every parameter and return
-  field is typed per mahavishnu's CLAUDE.md "no Any" rule. The
+  field is typed per mahavishnu's AGENTS.md "no Any" rule. The
   server/agent URLs are cached as typed dicts.
 """
 
@@ -52,7 +52,7 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
-# Per-server URL lookup. Defaults match the CLAUDE.md port table.
+# Per-server URL lookup. Defaults match the AGENTS.md port table.
 _DEFAULT_SERVER_URLS: dict[str, str] = {
     "akosha": "http://localhost:8682/mcp",
     "mahavishnu": "http://localhost:8680/mcp",

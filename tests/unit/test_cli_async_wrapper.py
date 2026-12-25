@@ -17,7 +17,7 @@ def test_cli_helpers_work_via_local_lock_backend() -> None:
         falsification_criteria=("a",),
         success_criteria=("b",),
         confidence=80,
-        locked_at=datetime.now(),
+        locked_at=datetime.now(),  # noqa: DTZ005 - naive local timestamp intentional in test fixture
     )
     result = asyncio.run(lock.lock(h))
     assert result.lock_id.startswith("L-")

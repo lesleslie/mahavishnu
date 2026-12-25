@@ -71,10 +71,12 @@ authorization: authorized
 > among the live plans; and the two "frontmatter still says active" sentences
 > no longer claim drift the corpus has already closed.
 
-> **Status: partial** (verified 2026-12-24). Phases 1 and 2 of eight phases
+> **Status: partial** (verified 2026-12-25). Phases 1 and 2 of eight phases
 > are complete and **landed in `main`** (Phase 1 by the squash-merge of
 > `feat/control-plane-consolidation`; Phase 2 by the 2026-12-23 and
-> 2026-12-24 progress notes below). Phases 3–8 have not started.
+> 2026-12-24 progress notes below). Phase 3 is in progress: tasks 0–4
+> are on the active `worktree-agent-292bcffd` branch, and task 7 landed
+> on `main` on 2026-12-25; Phases 4–8 have not started.
 > The §6
 > checklist is 0/100 ticked on both branches and is not a usable progress
 > signal. This plan supersedes

@@ -76,6 +76,7 @@ class TestColorContrast:
             ["python", "-c", "import os; os.environ['NO_COLOR']='1'; print('test')"],
             capture_output=True,
             text=True,
+            check=False,
         )
 
         # Should still produce output (just without colors)
@@ -183,6 +184,7 @@ class TestHelpTextClarity:
                     capture_output=True,
                     text=True,
                     timeout=30,
+                    check=False,
                 )
                 # Help should exit 0 and show usage
                 assert result.returncode == 0 or "usage" in result.stdout.lower()

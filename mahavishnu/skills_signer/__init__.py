@@ -1,9 +1,9 @@
 """ed25519 signing infrastructure for Bodai skill/agent distribution.
 
-Part of Phase 1.5 of `docs/plans/2026-09-09-bodai-skill-agent-distribution.md`.
-This package implements the cryptographic layer that gates Phase 2/6
-installer primitives (without signing, the installer is a generic
-RCE primitive — see plan §11 B-1).
+Thin re-export shim. The canonical implementation lives in
+:mod:`mcp_common.skills_signer` (mcp-common 0.38.0+); this package keeps
+the historical ``mahavishnu.skills_signer`` import path working for
+existing callers, tests, and submodule imports.
 
 Public surface:
 
@@ -47,35 +47,30 @@ canonicalized UTF-8 JSON; signatures are over those bytes.
 
 from __future__ import annotations
 
-from mahavishnu.skills_signer.canonicalize import (
-    SIGNATURE_FIELDS_TO_STRIP,
-    canonical_payload_for_signing,
-    canonicalize_payload,
-)
-from mahavishnu.skills_signer.errors import (
-    InvalidManifestAlgorithmError,
-    MalformedManifestError,
-    SkillsSignerError,
-    UnknownKeyIdError,
-)
-from mahavishnu.skills_signer.keys import (
+from mcp_common.skills_signer import (
     KEY_ID_BYTES,
-    Keypair,
-    generate_keypair,
-    load_or_create_keypair,
-    public_key_from_bytes,
-)
-from mahavishnu.skills_signer.manifest import (
+    SIGNATURE_FIELDS_TO_STRIP,
     SUPPORTED_ALGORITHM,
+    InvalidManifestAlgorithmError,
+    Keypair,
+    MalformedManifestError,
     PubkeyManifest,
     PubkeyManifestEntry,
+    SignedPayload,
+    SkillsSigner,
+    SkillsSignerError,
+    UnknownKeyIdError,
     build_pubkey_manifest,
+    canonical_payload_for_signing,
+    canonicalize_payload,
+    generate_keypair,
+    load_or_create_keypair,
     manifest_entry_from_dict,
     manifest_from_dict,
     merge_manifests,
+    public_key_from_bytes,
+    verify_signature,
 )
-from mahavishnu.skills_signer.sign import SignedPayload, SkillsSigner
-from mahavishnu.skills_signer.verify import verify_signature
 
 __all__ = [  # grouped with section comments; alphabetical sort would split them
     # Constants

@@ -690,7 +690,7 @@ class HarnessHooks(Plugin):
                     "pax harness hooks: missed session_end for session "
                     f"{missed['session_id']} (pid {missed['pid']})"
                 )
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - background_task: missed-event check must never break startup
             self.host.warn(f"pax harness hooks missed-event check failed: {exc}")
         try:
             _write_session_marker(self.session_id, Path(self.host.directory))
@@ -704,7 +704,7 @@ class HarnessHooks(Plugin):
             ):
                 pieces, _ = _parse_context(result.stdout)
                 self.add_pending(pieces)
-        except Exception as exc:  # hook failures must never break Pax startup
+        except Exception as exc:  # noqa: BLE001 - background_task: hook failures must never break Pax startup
             self.host.warn(f"pax harness hooks session_start failed: {exc}")
 
     async def on_turn_start(self, event: TurnStart) -> None:
@@ -721,7 +721,7 @@ class HarnessHooks(Plugin):
                     return
                 pieces, _ = _parse_context(result.stdout)
                 self.add_pending(pieces)
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - background_task: hook handler failure must not block the prompt
             self.host.warn(f"pax harness hooks user_prompt_submit failed: {exc}")
 
     def write_transcript(self) -> Path:
@@ -830,7 +830,7 @@ class HarnessHooks(Plugin):
             transcript_path = self.write_transcript()
             payload = self.payload("Stop", transcript_path=str(transcript_path))
             await self._run_event("turn_end", payload)
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - background_task: hook handler failure must not break turn end
             self.host.warn(f"pax harness hooks turn_end failed: {exc}")
 
     async def on_history_replaced(self, event: HistoryReplaced) -> None:
@@ -838,7 +838,7 @@ class HarnessHooks(Plugin):
             transcript_path = self.write_transcript()
             payload = self.payload("PreCompact", transcript_path=str(transcript_path))
             await self._run_event("pre_compact", payload)
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - background_task: hook handler failure must not break compaction
             self.host.warn(f"pax harness hooks pre_compact failed: {exc}")
 
     async def on_session_end(self, event: SessionEnd) -> None:
@@ -853,7 +853,7 @@ class HarnessHooks(Plugin):
                 "SessionEnd", reason=event.reason, transcript_path=str(transcript_path)
             )
             await self._run_event("session_end", payload)
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - background_task: hook handler failure must not break session end
             self.host.warn(f"pax harness hooks session_end failed: {exc}")
         else:
             # Only a completed session_end clears the marker; a kill or failure

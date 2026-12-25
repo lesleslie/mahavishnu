@@ -12,7 +12,7 @@ These tests exercise the hook end-to-end against the actual script
 (with env-var overrides so filesystem isolation is preserved
 per-test) and mock the bus read so no live Redis instance is needed.
 
-Marker: ``integration`` per ``CLAUDE.md`` Test conventions.
+Marker: ``integration`` per ``AGENTS.md`` Test conventions.
 """
 
 from __future__ import annotations
@@ -268,6 +268,7 @@ def test_post_tool_use_hook_cli_exits_zero(
         capture_output=True,
         text=True,
         timeout=10,
+        check=False,
     )
     assert result.returncode == 0, (
         f"hook should exit 0; got {result.returncode}\nstderr={result.stderr}"

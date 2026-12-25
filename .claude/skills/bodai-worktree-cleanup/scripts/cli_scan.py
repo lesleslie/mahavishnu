@@ -15,7 +15,7 @@ import sys
 def main() -> int:
     """Pass through CLI args to the mahavishnu worktree scan subcommand."""
     cmd = [sys.executable, "-m", "mahavishnu.cli.worktree_cli", "scan", *sys.argv[1:]]
-    result = subprocess.run(cmd)
+    result = subprocess.run(cmd, check=False)
     return result.returncode
 
 

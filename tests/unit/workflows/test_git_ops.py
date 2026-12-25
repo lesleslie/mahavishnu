@@ -5,6 +5,7 @@ Implements: REQ-CLONE-011, REQ-CLONE-013
 
 from __future__ import annotations
 
+import asyncio
 import subprocess
 
 import pytest
@@ -49,8 +50,16 @@ class TestGitApply:
     async def test_git_apply_clean(self, git_repo: Path) -> None:
         # Setup: create initial file, commit
         (git_repo / "foo.py").write_text("x = 1\n")
-        subprocess.run(["git", "-C", str(git_repo), "add", "."], check=True)
-        subprocess.run(["git", "-C", str(git_repo), "commit", "-m", "init"], check=True)
+        await asyncio.to_thread(
+            subprocess.run,
+            ["git", "-C", str(git_repo), "add", "."],
+            check=True,
+        )
+        await asyncio.to_thread(
+            subprocess.run,
+            ["git", "-C", str(git_repo), "commit", "-m", "init"],
+            check=True,
+        )
 
         diff = "--- a/foo.py\n+++ b/foo.py\n@@ -1 +1 @@\n-x = 1\n+x = 2\n"
         await git_apply(git_repo, diff)
@@ -60,8 +69,16 @@ class TestGitApply:
         # Initial commit has DIFFERENT content from what the diff expects,
         # so the hunk actually conflicts.
         (git_repo / "foo.py").write_text("y = 99\n")
-        subprocess.run(["git", "-C", str(git_repo), "add", "."], check=True)
-        subprocess.run(["git", "-C", str(git_repo), "commit", "-m", "init"], check=True)
+        await asyncio.to_thread(
+            subprocess.run,
+            ["git", "-C", str(git_repo), "add", "."],
+            check=True,
+        )
+        await asyncio.to_thread(
+            subprocess.run,
+            ["git", "-C", str(git_repo), "commit", "-m", "init"],
+            check=True,
+        )
 
         # Diff that conflicts with the existing file (-x = 1 doesn't match y = 99)
         bad_diff = "--- a/foo.py\n+++ b/foo.py\n@@ -1 +1 @@\n-x = 1\n+x = 999\n"
@@ -77,8 +94,16 @@ class TestGitApply:
         import asyncio
 
         (git_repo / "foo.py").write_text("x = 1\n")
-        subprocess.run(["git", "-C", str(git_repo), "add", "."], check=True)
-        subprocess.run(["git", "-C", str(git_repo), "commit", "-m", "init"], check=True)
+        await asyncio.to_thread(
+            subprocess.run,
+            ["git", "-C", str(git_repo), "add", "."],
+            check=True,
+        )
+        await asyncio.to_thread(
+            subprocess.run,
+            ["git", "-C", str(git_repo), "commit", "-m", "init"],
+            check=True,
+        )
 
         diff = "--- a/foo.py\n+++ b/foo.py\n@@ -1 +1 @@\n-x = 1\n+x = 2\n"
         # If diff was in argv, a malicious diff containing "rm -rf /" would be
@@ -122,7 +147,11 @@ class TestGitApply:
 class TestGitCommit:
     async def test_git_commit_returns_sha(self, git_repo: Path) -> None:
         (git_repo / "foo.py").write_text("x = 1\n")
-        subprocess.run(["git", "-C", str(git_repo), "add", "."], check=True)
+        await asyncio.to_thread(
+            subprocess.run,
+            ["git", "-C", str(git_repo), "add", "."],
+            check=True,
+        )
         sha = await git_commit(git_repo, "test commit")
         assert len(sha) == 40
         assert all(c in "0123456789abcdef" for c in sha)
@@ -204,16 +233,28 @@ class TestGitCommit:
 class TestCurrentHeadSha:
     async def test_returns_latest_sha(self, git_repo: Path) -> None:
         (git_repo / "a").write_text("1")
-        subprocess.run(["git", "-C", str(git_repo), "add", "."], check=True)
-        subprocess.run(
-            ["git", "-C", str(git_repo), "commit", "-m", "first"], check=True
+        await asyncio.to_thread(
+            subprocess.run,
+            ["git", "-C", str(git_repo), "add", "."],
+            check=True,
+        )
+        await asyncio.to_thread(
+            subprocess.run,
+            ["git", "-C", str(git_repo), "commit", "-m", "first"],
+            check=True,
         )
         first_sha = await current_head_sha(git_repo)
 
         (git_repo / "b").write_text("2")
-        subprocess.run(["git", "-C", str(git_repo), "add", "."], check=True)
-        subprocess.run(
-            ["git", "-C", str(git_repo), "commit", "-m", "second"], check=True
+        await asyncio.to_thread(
+            subprocess.run,
+            ["git", "-C", str(git_repo), "add", "."],
+            check=True,
+        )
+        await asyncio.to_thread(
+            subprocess.run,
+            ["git", "-C", str(git_repo), "commit", "-m", "second"],
+            check=True,
         )
         second_sha = await current_head_sha(git_repo)
 
@@ -224,8 +265,16 @@ class TestCurrentHeadSha:
 class TestStashWrap:
     async def test_stash_push_pop_roundtrip(self, git_repo: Path) -> None:
         (git_repo / "foo.py").write_text("original\n")
-        subprocess.run(["git", "-C", str(git_repo), "add", "."], check=True)
-        subprocess.run(["git", "-C", str(git_repo), "commit", "-m", "init"], check=True)
+        await asyncio.to_thread(
+            subprocess.run,
+            ["git", "-C", str(git_repo), "add", "."],
+            check=True,
+        )
+        await asyncio.to_thread(
+            subprocess.run,
+            ["git", "-C", str(git_repo), "commit", "-m", "init"],
+            check=True,
+        )
 
         # Make dirty changes
         (git_repo / "foo.py").write_text("dirty WIP\n")

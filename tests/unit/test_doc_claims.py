@@ -11,7 +11,7 @@ here that **fails when the defect returns**.
 Each test asserts a *specific* claim rather than a blanket absence,
 because a blanket absence over a large corpus produces false positives
 that a reviewer learns to ignore. Where a document legitimately has to
-mention a retired name -- CLAUDE.md explaining why 0.38.0 was rejected --
+mention a retired name -- AGENTS.md explaining why 0.38.0 was rejected --
 the assertion targets the pin, not the string.
 
 The tests read the tree as it is checked out, so they see only tracked
@@ -223,7 +223,9 @@ def test_no_operational_document_names_a_retired_port() -> None:
             for match in re.finditer(pattern, path.read_text(encoding="utf-8")):
                 line = path.read_text(encoding="utf-8").count("\n", 0, match.start())
                 context = path.read_text(encoding="utf-8").splitlines()[line]
-                assert "vacated" in context or "retired" in context or "Prefect" in context, (
+                assert (
+                    "vacated" in context or "retired" in context or "Prefect" in context
+                ), (
                     f"{rel}:{line + 1} names a retired port as a service "
                     f"address: {context.strip()[:120]!r}"
                 )
@@ -353,40 +355,40 @@ def test_the_discover_tools_contract_is_stated_once() -> None:
 def test_root_documents_name_no_deleted_surface() -> None:
     """The guidance every agent loads first must match the code."""
     # req: REQ-DOCDRIFT-006
-    claude_md = _read("CLAUDE.md")
+    agents_md = _read("AGENTS.md")
 
-    assert "session-buddy>=0.38.0" not in claude_md, (
+    assert "session-buddy>=0.38.0" not in agents_md, (
         "the pin must be >=0.38.1: 0.38.0's SessionBuddySettings raised at "
         "import and killed the MCP server before it bound 8680"
     )
-    assert "session-buddy>=0.38.1" in claude_md
+    assert "session-buddy>=0.38.1" in agents_md
 
-    assert "mahavishnu/cli.py" not in claude_md, (
+    assert "mahavishnu/cli.py" not in agents_md, (
         "the entry point is mahavishnu/_main_cli.py"
     )
-    assert "mahavishnu/_main_cli.py" in claude_md
+    assert "mahavishnu/_main_cli.py" in agents_md
 
-    assert "mcpretentious" not in claude_md, (
+    assert "mcpretentious" not in agents_md, (
         "the mcpretentious adapter was removed on 2026-08-12"
     )
-    assert "gpt-5.6-luna" not in claude_md, (
+    assert "gpt-5.6-luna" not in agents_md, (
         "gpt-5.6-luna is retired; the live id is gpt-6-luna"
     )
-    assert "qwen3.5" not in claude_md, (
+    assert "qwen3.5" not in agents_md, (
         "the local provider's model id is qwen3-8b-q4_k_m"
     )
-    assert "mahavishnu-activity-stream.py" not in claude_md, (
+    assert "mahavishnu-activity-stream.py" not in agents_md, (
         "that hook does not exist; the live hook is "
         ".claude/hooks/bodai-activity-post-tool-use.py"
     )
 
     # The type checker: the fleet runs ty.
-    assert "Mypy strict" not in claude_md, (
+    assert "Mypy strict" not in agents_md, (
         "the fleet type-checks with ty; mypy's configuration is a leftover"
     )
 
     # The shipped dependency groups.
-    assert "uv sync --group sandbox" not in claude_md, (
+    assert "uv sync --group sandbox" not in agents_md, (
         "there is no sandbox dependency group"
     )
 
@@ -404,7 +406,7 @@ def test_no_document_labels_an_unbound_service_as_deployed() -> None:
     """
     # req: REQ-DOCDRIFT-007
     for rel_path in (
-        "CLAUDE.md",
+        "AGENTS.md",
         "docs/MONITORING.md",
         "docs/websocket/WEBSOCKET_DEPLOYMENT.md",
     ):
@@ -805,7 +807,9 @@ def test_no_open_plan_carries_retired_bifrost_work() -> None:
             if is_open_task and not any(
                 marker in lowered for marker in retirement_markers
             ):
-                offenders.append(f"{plan.name}:{number} open task: {line.strip()[:90]!r}")
+                offenders.append(
+                    f"{plan.name}:{number} open task: {line.strip()[:90]!r}"
+                )
                 continue
             if _RETIRED_ENV_ASSIGNMENT.search(line) and number not in inert:
                 offenders.append(

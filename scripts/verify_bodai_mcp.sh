@@ -90,7 +90,7 @@ If that prompt returns:
   - Tool counts for all 5 servers  → session registration is fine.
   - "No such tool available" for any → the supervisor's bg worker
     wasn't established for that server's MCP client connection.
-    See CLAUDE.md "Degraded mode" guidance and the bodai-radar skill.
+    See AGENTS.md "Degraded mode" guidance and the bodai-radar skill.
 EOF
 
 echo
