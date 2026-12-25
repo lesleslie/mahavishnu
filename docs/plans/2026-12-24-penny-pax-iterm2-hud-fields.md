@@ -911,3 +911,23 @@ cleanup) here.
   phantoms 0; test files and `fields.json` are tracked; plan and execution
   indexes are current; `publish_home_assets.py --check` shows our iterm2 files
   identical after deployment (only unrelated `pax/penny-pax-launch.py` drift).
+
+### 2026-12-24 — opt-in live iTerm2 check (operator consent: Pax restarted)
+
+- Helper process active, socket `ping` returned `{"ok": true, "message": "pong"}`,
+  and helper log shows `status bar component registered` / listening.
+- Read-only iTerm2 API inspection of this session (`67E60DC5-…`) showed the
+  restarted plugin writing the new variables: `pax_state=working`,
+  `pax_state_since`, `pax_pid`, `pax_unread=0`, `pax_tool=shell`,
+  `pax_tool_count=10`, `pax_git=main↑116 REBASING`,
+  `pax_host=les@les-pro`,
+  `pax_hud_fields=10,11,12,13,14,20,31,40`, `pax_model`,
+  `pax_branch`, `pax_started`.
+- Live `/peek plan` payload (session `ITERM_SESSION_ID`, floating plan pane)
+  opened pane `715C7A45-F631-43A2-98F6-7088CC32E737`; `/peek close` returned
+  `Closed 1 peek pane(s).`; temporary plan file removed and helper still
+  answered ping afterward.
+- Visual/status-bar interactions not directly automatable without UI clicks
+  (rendered HUD glyphs/colors, knob changes, click popover, unread badge,
+  OSC 21337 dot) remain for operator visual confirmation; underlying variables,
+  registration, helper lifecycle, and `/peek` round-trip are verified above.
