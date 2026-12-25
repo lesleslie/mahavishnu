@@ -96,7 +96,7 @@ mahavishnu pool close-all
 ```
 
 Available `--type` values: `mahavishnu`, `session-buddy`, `runpod`,
-`runpod-public`, `pi`, `eval` — the canonical hyphen forms registered in
+`runpod-public`, `eval` — the canonical hyphen forms registered in
 `mahavishnu/pools/_registry.py` and validated against
 `list_pool_types()`. The legacy underscore forms (e.g. `session_buddy`,
 `runpod_public`) are normalized by `canonicalize_pool_type()` and also
@@ -142,19 +142,39 @@ Opinionated one-shot demos that exercise a single substrate or a
 cross-substrate composition. Each demo prints precondition failures
 clearly and exits non-zero if the substrate isn't reachable from your
 shell. Use `--keep` to leave the pool/runner alive for follow-up
-inspection; otherwise the demo tears down on success.
+inspection; otherwise the demo tears down on success. Every demo produces
+a workflow id: engine demos and compositions run through the workflow
+lane (`app.execute_workflow_parallel` / `app.execute_workflow_sequence`),
+and pool-lane demos mint `wf_<hex>_pool_dispatch` and record it under
+`pool-dispatch/v1/{workflow_id}/`.
 
 ### Engine and adapter demos (single substrate)
 
 ```bash
 mahavishnu demo tmux                              # terminal adapter: tmux
-mahavishnu demo prefect    --repos <path>...      # workflow engine: prefect
-mahavishnu demo agno       --repos <path>...      # workflow engine: agno
-mahavishnu demo llamaindex --repos <path>...      # workflow engine: llamaindex
-mahavishnu demo pydantic_ai --repos <path>...     # workflow engine: pydantic_ai
+mahavishnu demo prefect    --repos <path>...      # workflow engine: prefect (via PrefectAdapter)
+mahavishnu demo agno       --repos <path>...      # workflow engine: agno (workflow lane)
+mahavishnu demo llamaindex --repos <path>...      # workflow engine: llamaindex (workflow lane)
+mahavishnu demo pydantic_ai --repos <path>...     # workflow engine: pydantic_ai (workflow lane)
 mahavishnu demo crow       --cmd <shell-cmd>      # terminal adapter: crow
-mahavishnu demo hatchet    --repos <path>...      # workflow engine: hatchet
+mahavishnu demo hatchet    --repos <path>...      # workflow engine: hatchet (workflow lane)
 ```
+
+### Terminal worker demos (one-shot CLI harness)
+
+```bash
+mahavishnu demo terminal-pax    --prompt "Reply with exactly: DISPATCH-OK"
+mahavishnu demo terminal-claude --prompt "Reply with exactly: DISPATCH-OK"  # transitional alias
+```
+
+`terminal-pax` drives a real one-shot pool dispatch on the `terminal-pax`
+worker and asserts the answer through the worker's result contract
+(`metadata.result_contract`, `final_text`). It skips cleanly
+(`Precondition failure(s):`, exit 1) when Pax is missing, its profile is
+not provisioned, it is unauthenticated, or it is usage-limited.
+`terminal-claude` is the transitional alias on the `terminal-claude`
+worker row. Both are excluded from the default `demo all` sweep (see
+below).
 
 ### Pool demos (single substrate, PR #2)
 
@@ -162,7 +182,7 @@ mahavishnu demo hatchet    --repos <path>...      # workflow engine: hatchet
 mahavishnu demo pool-mahavishnu    --min 1 --max 2 --prompt "..."
 mahavishnu demo pool-session-buddy --url http://localhost:8678/mcp --prompt "..."
 mahavishnu demo pool-runpod        --endpoint-id <id> --prompt "..."
-mahavishnu demo pool-pi            --prompt "..."
+mahavishnu demo pool-runpod-public --endpoint-id <id> --prompt "..."
 ```
 
 ### Workflow demos (cross-substrate compositions, PR #3)
@@ -175,20 +195,21 @@ mahavishnu demo workflow-pool-worker-terminal --adapter tmux --prompt "..."
 mahavishnu demo workflow-multi-pool-handoff --source-pool session-buddy --target-pool mahavishnu
 
 # Doc reference: same task run through two terminal adapters back-to-back, side-by-side
-mahavishnu demo workflow-adapter-swap --adapter-a tmux --adapter-b mock
+mahavishnu demo workflow-terminal-adapter-swap --adapter-a tmux --adapter-b mock
 
-# CI smoke: single PiPool, 2-turn cascade (turn 1's result feeds turn 2)
-mahavishnu demo workflow-pi-cascade --prompt "what is 2+2" --followup "explain the answer"
-
-# Doc reference: PiPool (model-agnostic generator) -> MahavishnuPool (local executor) handoff
-mahavishnu demo workflow-pi-then-local --pi-prompt "write a hello-world in Python" --local-prompt "test it"
+# Composition: Prefect engine leg -> terminal-pax worker leg, one workflow id + span tree
+mahavishnu demo workflow-engine-and-worker --engine-adapter prefect --worker-type terminal-pax
 ```
 
 ### Sweeping every demo
 
-`mahavishnu demo all` runs every demo above and prints a verdict
-matrix. Each demo runs in its own subprocess, so one demo's crash,
-timeout, or orphaned subprocess cannot take the sweep down with it.
+`mahavishnu demo all` runs every non-nightly demo above and prints a
+verdict matrix. Each demo runs in its own subprocess, so one demo's crash,
+timeout, or orphaned subprocess cannot take the sweep down with it. The
+two terminal harness demos (`terminal-pax`, `terminal-claude`) launch a
+real CLI session (~115 s for the harness leg alone), so they are
+**nightly/CI** demos: the default sweep skips them. Run them with
+`--include-nightly` or an explicit `--only`.
 
 ```bash
 # Run everything and print the verdict matrix
@@ -196,6 +217,9 @@ mahavishnu demo all
 
 # Only some demos (repeatable), skipping others
 mahavishnu demo all --only prefect --only llamaindex --skip pool-runpod
+
+# Include the nightly terminal harness demos
+mahavishnu demo all --include-nightly
 
 # Override each demo's own --timeout budget, and emit JSON
 mahavishnu demo all --timeout 300 --json

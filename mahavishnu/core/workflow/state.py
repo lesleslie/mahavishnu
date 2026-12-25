@@ -62,6 +62,7 @@ class StateManager:
     """
 
     _DEFAULT_STATE_DIR = get_state_path("workflow_state")
+    _LEGACY_STATE_DIR = Path("data/workflow_state")
 
     def __init__(
         self,
@@ -73,6 +74,7 @@ class StateManager:
             msg = f"max_records must be >= 1, got {max_records}"
             raise ValueError(msg)
         self._workflows: dict[str, dict[str, Any]] = {}
+        self._explicit_state_dir = state_dir is not None
         self._state_dir = Path(state_dir) if state_dir else self._DEFAULT_STATE_DIR
         self._max_records = MAX_WORKFLOW_RECORDS if max_records is None else max_records
         self._mutation_counter = 0
@@ -122,6 +124,12 @@ class StateManager:
 
     def _load(self) -> None:
         path = self._state_file()
+        migrated_from: Path | None = None
+        if not path.is_file() and not self._explicit_state_dir:
+            legacy = self._LEGACY_STATE_DIR / "workflows.json"
+            if legacy.is_file():
+                path = legacy
+                migrated_from = legacy
         if not path.is_file():
             return
         try:
@@ -132,7 +140,17 @@ class StateManager:
         except Exception:  # task router — broad catch keeps state load non-fatal so an empty state survives a corrupt file
             logger.exception("Failed to load workflow state from %s", path)
             return
-        self._state_signature = self._file_signature()
+        if migrated_from is not None:
+            logger.warning(
+                "Migrating legacy workflow state %s to %s",
+                migrated_from,
+                self._state_file(),
+            )
+            for workflow_id in self._workflows:
+                self._mark_dirty_locked(workflow_id)
+            self._persist()
+        else:
+            self._state_signature = self._file_signature()
 
     def _mark_dirty_locked(self, workflow_id: str) -> None:
         """Record an upsert that still needs to reach the state file."""
@@ -508,6 +526,8 @@ class StateManager:
         copied["repos"] = list(record.get("repos", []))
         copied["results"] = list(record.get("results", []))
         copied["errors"] = list(record.get("errors", []))
+        if isinstance(record.get("envelope"), dict):
+            copied["envelope"] = dict(record["envelope"])
         copied["adapter_states"] = {
             str(key): dict(value)
             for key, value in record.get("adapter_states", {}).items()
@@ -566,6 +586,8 @@ class StateManager:
                     str(key): dict(value)
                     for key, value in updates["adapter_states"].items()
                 }
+            if "envelope" in updates and isinstance(updates["envelope"], dict):
+                updates["envelope"] = dict(updates["envelope"])
             record.update(updates)
             self._mark_dirty_locked(workflow_id)
         if persist:

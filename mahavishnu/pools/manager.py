@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import copy
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import Enum, StrEnum
@@ -21,12 +22,14 @@ from monitoring.metrics import pool_workers_active
 
 from ..core._producer_metrics import WORKTREE_ISOLATION_REFUSALS_TOTAL
 from ..core.errors import QueueingModelError, RateLimitError
+from ..core.workflow.pool_dispatch import list_pool_dispatch_records
 from ..mcp.protocols.message_bus import MessageBus
 from ._registry import get_pool_factory, list_pool_types
 
 # These imports trigger the pool-type registration side effect in each module
 # (register_pool_type at module load). The dispatch itself uses the registry
 # (get_pool_factory) rather than these classes directly — see spawn_pool.
+from .dispatch_record import is_settled_summary
 from .peer_routing import DEFAULT_ACL_PROVIDER, PeerRouteResolver
 from .routing_fitness import RoutingFitnessReader
 
@@ -316,6 +319,7 @@ class PoolManager:
         event_publisher: Any = None,
         mcp_state: Any = None,
         caller_quota: Any = None,
+        workflow_state_manager: Any = None,
     ):
         """Initialize pool manager.
 
@@ -325,11 +329,18 @@ class PoolManager:
             message_bus: Optional MessageBus for inter-pool communication
             caller_quota: Optional CallerQuotaConfig controlling the
                 per-caller_kind fixed-window quota.
+            workflow_state_manager: The server's workflow-identity store
+                seam (app.workflow_state_manager, or a future Phase 3
+                WorkflowStore). Pool dispatch records are written per-key
+                through the substrate under ``pool-dispatch/v1/``; this
+                seam is threaded so the workflow lane has one handle on
+                the store it will resolve against.
         """
         self.terminal_manager = terminal_manager
         self.session_buddy_client = session_buddy_client
         self.message_bus = message_bus or MessageBus(event_publisher=event_publisher)
         self._mcp_state = mcp_state
+        self.workflow_state_manager = workflow_state_manager
         # Tier 1 Phase 2: per-pool queueing observation buffer
         # (REQ-MATH-008). Keyed by pool_id. Populated lazily by
         # _record_arrival once queueing is enabled in config.
@@ -373,6 +384,11 @@ class PoolManager:
 
         # Track current worker counts for validation (lazy deletion)
         self._pool_worker_counts: dict[str, int] = {}
+        # Per-pool recent pool-dispatch workflow ids. Bounded so a
+        # long-running server's monitor surface does not grow without
+        # limit; the durable record lives in the substrate under
+        # ``pool-dispatch/v1/{workflow_id}/``.
+        self._recent_dispatches: dict[str, list[dict[str, Any]]] = {}
         # Rotation cursor for the LEAST_LOADED selector. It advances
         # past whichever pool it chose, so that a set of equally-loaded
         # pools is worked through in turn instead of every task going
@@ -408,6 +424,10 @@ class PoolManager:
                 getattr(caller_quota, "window_seconds", 60)
             )
         self._caller_quota: dict[CallerKind, _QuotaState] = {}
+        # Settled dispatch snapshots observed through aggregate_results.
+        # A dispatch that has settled stays settled across later polls and
+        # across pool_monitor: a stale non-terminal view never replaces it.
+        self._settled_dispatches: dict[str, dict[str, Any]] = {}
 
         logger.info(
             "PoolManager initialized with O(log n) heap routing and concurrent collection"
@@ -1185,6 +1205,7 @@ class PoolManager:
         parent_session_id: str | None = None,
         estimated_duration_seconds: float | None = None,
         auto_spawn: bool | None = False,
+        workflow_id: str | None = None,
     ) -> dict[str, Any]:  # req: REQ-MATH-008
         """Route task to best pool based on selector strategy.
 
@@ -1235,6 +1256,10 @@ class PoolManager:
                 routing. Defaults to False to preserve the existing
                 "no pools available" failure mode for callers that
                 have not opted in.
+            workflow_id: Optional opaque workflow correlation id minted by
+                the orchestration layer. It is echoed at the top level of
+                the returned result and remembered per pool so
+                ``aggregate_results`` (``pool_monitor``) can surface it.
 
         Returns:
             Execution result
@@ -1368,8 +1393,8 @@ class PoolManager:
         # the queueing re-rank picks the pool with the lowest predicted
         # wait across the candidate set, and the GPU override prefers a
         # runpod pool. Either can move the decision to a pool that
-        # ignores the directory (SessionBuddyPool, RunPodPool and
-        # PiPool all do), which puts the worker in the shared checkout
+        # ignores the directory (SessionBuddyPool and RunPodPool both do),
+        # which puts the worker in the shared checkout
         # -- the 2026-11-06 failure -- while the isolation check still
         # passes, because the worktree key says a worktree was
         # *created*, not where the worker ran. So the capability
@@ -1441,6 +1466,10 @@ class PoolManager:
             pool_id, task, estimated_duration_seconds=estimated_duration_seconds
         )
         observed_wait_s = time.monotonic() - route_start_mono
+
+        if workflow_id and isinstance(result, dict):
+            result = {**result, "workflow_id": workflow_id}
+            self._remember_dispatch(pool_id, workflow_id, result)
 
         await self._persist_routing_decision(
             task,
@@ -2144,13 +2173,113 @@ class PoolManager:
 
         state.request_count += 1
 
+    #: How many recent dispatch ids one pool's monitor row remembers.
+    _RECENT_DISPATCH_LIMIT = 50
+
+    def _remember_dispatch(
+        self, pool_id: str, workflow_id: str, result: dict[str, Any]
+    ) -> None:
+        """Remember one pool-dispatch workflow id for the monitor surface."""
+        history = self._recent_dispatches.setdefault(pool_id, [])
+        history.append(
+            {
+                "workflow_id": workflow_id,
+                "status": str(result.get("status") or "unknown"),
+            }
+        )
+        if len(history) > self._RECENT_DISPATCH_LIMIT:
+            del history[: -self._RECENT_DISPATCH_LIMIT]
+
+    def _dispatch_surface(
+        self, pool_id: str, records: list[dict[str, Any]]
+    ) -> dict[str, Any]:
+        """The workflow-id fields ``aggregate_results`` adds for one pool.
+
+        Reads the durable ``pool-dispatch/v1/`` records written by the
+        pool lane first, then merges this manager's in-memory recent
+        history so a dispatch is visible even before or without a
+        substrate record. Deduped by ``workflow_id``.
+        """
+        entries: list[dict[str, Any]] = []
+        seen: set[str] = set()
+        for record in records:
+            if record.get("pool_id") != pool_id:
+                continue
+            workflow_id = record.get("workflow_id")
+            if not isinstance(workflow_id, str) or workflow_id in seen:
+                continue
+            seen.add(workflow_id)
+            entries.append(
+                {
+                    "workflow_id": workflow_id,
+                    "status": str(record.get("status") or "unknown"),
+                }
+            )
+        for entry in self._recent_dispatches.get(pool_id, []):
+            workflow_id = entry.get("workflow_id")
+            if not isinstance(workflow_id, str) or workflow_id in seen:
+                continue
+            seen.add(workflow_id)
+            entries.append(dict(entry))
+        surface: dict[str, Any] = {
+            "dispatches": entries,
+            "workflow_ids": [entry["workflow_id"] for entry in entries],
+        }
+        if entries:
+            surface["workflow_id"] = entries[-1]["workflow_id"]
+        return surface
+
+    @staticmethod
+    def _is_settled_dispatch_snapshot(snapshot: dict[str, Any]) -> bool:
+        """Whether a dispatch snapshot is in an absorbing terminal state."""
+        return is_settled_summary(snapshot)
+
+    def _stabilize_dispatches(
+        self, pool_id: str, raw: Any
+    ) -> dict[str, dict[str, Any]]:
+        """Enforce settled-is-final on one pool's per-dispatch snapshots.
+
+        A snapshot that has been observed settled is remembered by the
+        aggregate layer. A later poll returning a non-terminal view for
+        the same dispatch id cannot replace it, and a settled dispatch the
+        pool no longer reports is still surfaced for its pool (so a
+        ``pool_monitor`` poll cannot make a settled dispatch disappear or
+        regress).
+        """
+        if not isinstance(raw, dict):
+            return {}
+        snapshots: dict[str, dict[str, Any]] = {
+            dispatch_id: copy.deepcopy(snapshot)
+            for dispatch_id, snapshot in raw.items()
+            if isinstance(dispatch_id, str) and isinstance(snapshot, dict)
+        }
+        for dispatch_id, snapshot in list(snapshots.items()):
+            stored = self._settled_dispatches.get(dispatch_id)
+            if stored is not None:
+                snapshots[dispatch_id] = copy.deepcopy(stored)
+            elif self._is_settled_dispatch_snapshot(snapshot):
+                self._settled_dispatches[dispatch_id] = copy.deepcopy(snapshot)
+        for dispatch_id, stored in self._settled_dispatches.items():
+            if dispatch_id in snapshots:
+                continue
+            if stored.get("pool_id") == pool_id:
+                snapshots[dispatch_id] = copy.deepcopy(stored)
+        return snapshots
+
     async def aggregate_results(
         self,
         pool_ids: list[str] | None = None,
     ) -> dict[str, dict[str, Any]]:
+        # Implements: REQ-C08 -- settled-is-final is enforced here, at the
+        # aggregate layer pool_monitor reads, not only at the dispatch record.
         """Aggregate results from multiple pools concurrently.
 
         Uses asyncio.gather to collect from all pools in parallel (10x performance improvement).
+
+        Each pool's row also surfaces the workflow ids of its pool
+        dispatches (``workflow_id``, ``workflow_ids``, ``dispatches``) so
+        ``mahavishnu_pool_monitor`` resolves a pool dispatch's workflow
+        identity at the aggregate layer, not only in the dispatch record.
 
         Args:
             pool_ids: List of pool IDs (None = all pools)
@@ -2174,16 +2303,44 @@ class PoolManager:
 
         # Collect from all pools concurrently using asyncio.gather
         async def collect_from_pool(pool_id: str) -> tuple[str, dict[str, Any]]:
-            """Collect memory and status from a single pool."""
+            """Collect memory, status and per-dispatch states from a pool."""
             pool = self._pools.get(pool_id)
             if pool:
                 memory = await _await_if_needed(pool.collect_memory())
                 status = await _await_if_needed(pool.status())
-                return pool_id, {
+                payload: dict[str, Any] = {
                     "memory_count": len(memory),
                     "status": status.value,
+                    **_dispatch_surface(pool_id),
                 }
+                dispatch_reader = getattr(pool, "dispatch_states", None)
+                if callable(dispatch_reader):
+                    try:
+                        raw_dispatches = await _await_if_needed(dispatch_reader())
+                    except Exception as exc:  # noqa: BLE001, RUF100  # advisory read; pool rows still surface
+                        logger.warning(
+                            "Pool dispatch-state read failed for %s: %s",
+                            pool_id,
+                            exc,
+                        )
+                        raw_dispatches = None
+                    if isinstance(raw_dispatches, dict):
+                        payload["dispatches"] = self._stabilize_dispatches(
+                            pool_id, raw_dispatches
+                        )
+                return pool_id, payload
             return pool_id, {"memory_count": 0, "status": "not_found"}
+
+        dispatch_records: list[dict[str, Any]] = []
+        try:
+            dispatch_records = list_pool_dispatch_records()
+        except OSError, RuntimeError, TypeError, ValueError:
+            logger.debug(
+                "aggregate_results: pool dispatch record scan failed", exc_info=True
+            )
+
+        def _dispatch_surface(pool_id: str) -> dict[str, Any]:
+            return self._dispatch_surface(pool_id, dispatch_records)
 
         # Execute all collection tasks concurrently (10x faster!)
         tasks = [collect_from_pool(pid) for pid in pool_ids]

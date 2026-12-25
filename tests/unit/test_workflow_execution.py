@@ -88,15 +88,19 @@ def _make_mock_app(overrides=None):
 
     # Circuit breaker mock
     app.circuit_breaker = MagicMock()
-    app.circuit_breaker.call = AsyncMock(return_value={"status": "ok"})
+    app.circuit_breaker.call = AsyncMock(
+        return_value={"status": "completed", "output": "ok"}
+    )
     app.circuit_breaker.record_failure = MagicMock()
 
     # Observability mock
     app.observability = MagicMock()
     app.observability.record_repo_processing_time = MagicMock()
-    app.observability.start_repo_trace = MagicMock()
-    app.observability.start_repo_trace.return_value.__enter__ = MagicMock()
-    app.observability.start_repo_trace.return_value.__exit__ = MagicMock()
+    app.observability.start_leg_trace = MagicMock()
+    app.observability.start_leg_trace.return_value.__enter__ = MagicMock()
+    app.observability.start_leg_trace.return_value.__exit__ = MagicMock(
+        return_value=False
+    )
     app.observability.create_workflow_counter = MagicMock()
     app.observability.create_repo_counter = MagicMock()
     app.observability.create_error_counter = MagicMock()
@@ -617,11 +621,11 @@ class TestFinalizeWorkflowExecution:
         assert result["execution_time_seconds"] == 2.5
 
     @pytest.mark.asyncio
-    async def test_records_workflow_outcome_with_succeeded_status(
+    async def test_records_workflow_outcome_with_completed_status(
         self,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        """When no errors, record_workflow_outcome is called with status='succeeded'."""
+        """When no errors, record_workflow_outcome is called with the canonical 'completed' status."""
         fake_record = AsyncMock()
         monkeypatch.setattr(
             "mahavishnu.core.workflow_execution.record_workflow_outcome",
@@ -645,7 +649,7 @@ class TestFinalizeWorkflowExecution:
         assert fake_record.call_count == 1
         call_kwargs = fake_record.call_args.kwargs
         assert call_kwargs["workflow_id"] == "wf_123"
-        assert call_kwargs["status"] == "succeeded"
+        assert call_kwargs["status"] == "completed"
         # started_at is derived from finished_at - execution_time
         finished_at = call_kwargs["finished_at"]
         started_at = call_kwargs["started_at"]
@@ -682,11 +686,11 @@ class TestFinalizeWorkflowExecution:
         assert fake_record.call_args.kwargs["workflow_id"] == "wf_456"
 
     @pytest.mark.asyncio
-    async def test_records_workflow_outcome_with_partial_status(
+    async def test_records_workflow_outcome_with_partial_status_for_partial(
         self,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        """When partial (some errors, some successes), status stays 'partial'."""
+        """When partial (some errors, some successes), status maps to 'partial'."""
         fake_record = AsyncMock()
         monkeypatch.setattr(
             "mahavishnu.core.workflow_execution.record_workflow_outcome",
@@ -993,7 +997,13 @@ class TestWorkflowExecutionCoverageAdditions:
             progress_callback=progress_callback,
         )
 
-        assert result == {"status": "ok"}
+        assert result["terminal_state"] == "completed"
+        assert result["adapter"] == "prefect"
+        assert result["execution_id"] == workflow_id
+        assert result["session_id"]
+        assert result["exit_code"] is None
+        assert result["payload"]["status"] == "completed"
+        assert result["permission_mode_opt_in"] is False
         assert progress_calls == [(1, 1, "/repo/a")]
 
         app.circuit_breaker.call = AsyncMock(side_effect=RuntimeError("boom"))

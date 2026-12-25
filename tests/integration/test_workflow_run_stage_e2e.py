@@ -124,7 +124,7 @@ async def test_local_stage_e2e_dispatches_and_reads_back_record(
         user_id="operator-1",
     )
 
-    assert result["status"] == "succeeded"
+    assert result["status"] == "completed"
     assert result["stage"] == "local"
     assert result["pool_id"] == pool.pool_id
     assert result["output"]
@@ -141,7 +141,7 @@ async def test_local_stage_e2e_dispatches_and_reads_back_record(
         workflow_id=result["workflow_id"], user_id="operator-1"
     )
     assert isinstance(outcome, WorkflowOutcome)
-    assert outcome.status == "succeeded"
+    assert outcome.status == "completed"
     assert outcome.metadata["stage"] == "local"
     assert outcome.metadata["input_source"] == "explicit"
     assert outcome.metadata["trigger"] == "on_demand"
@@ -189,7 +189,7 @@ async def test_local_stage_live_shepherd_dispatch(
             user_id="operator-1",
         )
 
-        assert result["status"] == "succeeded"
+        assert result["status"] == "completed"
         assert result["stage"] == "local"
         assert result["worker_type"] == "terminal-shepherd"
 
@@ -197,7 +197,7 @@ async def test_local_stage_live_shepherd_dispatch(
             workflow_id=result["workflow_id"], user_id="operator-1"
         )
         assert isinstance(outcome, WorkflowOutcome)
-        assert outcome.status == "succeeded"
+        assert outcome.status == "completed"
         assert outcome.metadata["stage"] == "local"
         assert outcome.metadata["input_source"] == "explicit"
         assert outcome.metadata["pool_status"] == "completed"

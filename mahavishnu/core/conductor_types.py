@@ -50,6 +50,25 @@ class NodeSpec(BaseModel):
     parent_envelope_ids: tuple[EnvelopeId, ...] = ()
     repos: tuple[str, ...] = ()
     timeout_seconds: int = 300
+    #: Explicit worker type for a worker leg (e.g. ``terminal-pax``). When
+    #: unset, the engine id names the worker type, or the adapter default
+    #: applies.
+    worker_type: str | None = None
+    #: Per-dispatch approval/sandbox mode, already resolved by the control
+    #: plane. Mapped to the selected worker's own CLI vocabulary and
+    #: validated at launch.
+    permission_mode: str | None = None
+    #: Whether a human opted into the mode this derived leg runs with.
+    permission_mode_opt_in: bool = False
+    #: Stage identity within a composed workflow. ``None`` for a standalone
+    #: DAG node.
+    stage_index: int | None = None
+    stage_count: int | None = None
+    #: The control-plane workflow id this stage belongs to (one identity
+    #: across both legs).
+    workflow_id: str | None = None
+    #: Whether the prompt was derived from a prior stage's output.
+    derived_input: bool = False
 
 
 class NodeHandle(BaseModel):
@@ -67,6 +86,37 @@ class NodeHandle(BaseModel):
     status: str  # "completed" | "failed" | "timeout"
     flow_run_id: str | None = None
     error: str | None = None
+    #: The stage's plain-text output, extracted from the adapter response.
+    #: ``None`` or blank means the stage produced no output (a failure for a
+    #: downstream stage and for the sequence).
+    output: str | None = None
+    stage_index: int | None = None
+    stage_count: int | None = None
+    derived_input: bool = False
+    permission_mode: str | None = None
+    permission_mode_opt_in: bool = False
+    workflow_id: str | None = None
 
 
-__all__ = ["NodeHandle", "NodeSpec"]
+class NodeControl(BaseModel):
+    """Per-node controls the conductor's wave dispatcher applies.
+
+    A composition (``core/workflow_sequence.py``) supplies one of these per
+    stage. A standalone DAG node gets the model defaults.
+    """
+
+    model_config = _FROZEN_FORBID
+
+    stage_index: int | None = None
+    stage_count: int | None = None
+    stage_name: str | None = None
+    workflow_id: str | None = None
+    derived_input: bool = False
+    permission_mode: str | None = None
+    permission_mode_opt_in: bool = False
+    worker_type: str | None = None
+    timeout_seconds: int = 300
+    repos: tuple[str, ...] = ()
+
+
+__all__ = ["NodeControl", "NodeHandle", "NodeSpec"]

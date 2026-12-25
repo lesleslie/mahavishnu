@@ -187,6 +187,19 @@ class CapabilityEnvelope(BaseModel):
     trace_id: TraceId
     parent_envelope_ids: list[EnvelopeId] = Field(default_factory=list)
     sensitivity: str = "internal"  # for Phase 4 TTL: public|internal|secret
+    #: Stage identity within a composed workflow. ``stage_index`` and
+    #: ``stage_count`` are part of the envelope's identity so a broken stage
+    #: is attributable from the persisted record alone (plan Phase 6).
+    workflow_id: str | None = None
+    stage_index: int | None = None
+    stage_count: int | None = None
+    #: The effective permission mode this leg ran with, and whether a human
+    #: opted into it.
+    permission_mode: str | None = None
+    permission_mode_opt_in: bool = False
+    #: Whether this leg's input was derived from an upstream leg rather than
+    #: a direct human instruction.
+    derived_input: bool = False
 
 
 class EnvelopeAddress(BaseModel):
@@ -267,10 +280,11 @@ class CapabilityExecutionResult(BaseModel):
     """Return type of ``mahavishnu_execute_capability``. Replaces dict[str, Any] leakage."""
 
     model_config = ConfigDict(extra="forbid")  # mutable — set after construction
-    status: str  # "planned" | "queued" | "rejected"
+    status: str  # "queued" | "failed" | "rejected"
     trace_id: TraceId
     dag: ExecutionDAG | None = None
     error: str | None = None
+    envelope_ids: dict[str, EnvelopeId] = Field(default_factory=dict)
 
 
 __all__ = [

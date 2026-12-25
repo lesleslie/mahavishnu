@@ -1201,14 +1201,14 @@ async def test_cleanup_worktree_unexpected_error_propagates() -> None:
 def test_validate_repo_path_unexpected_error_propagates(
     tmp_path: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from mahavishnu.core.validators import PathValidator
+    from mahavishnu.core import repository_surface
 
     settings = MagicMock(allowed_repo_paths=[str(tmp_path)])
     monkeypatch.setattr(pool_tools, "get_settings", lambda: settings)
 
-    def _boom(self: Any, path: Any, must_exist: bool = False) -> Any:
+    def _boom(path_str: str, allowed_base_paths: list[str] | None = None) -> Any:
         raise ZeroDivisionError("bug")
 
-    monkeypatch.setattr(PathValidator, "validate_path", _boom)
+    monkeypatch.setattr(repository_surface, "validate_path", _boom)
     with pytest.raises(ZeroDivisionError, match="bug"):
         pool_tools._validate_repo_path(tmp_path)

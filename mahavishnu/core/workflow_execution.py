@@ -8,7 +8,8 @@ from __future__ import annotations
 
 import asyncio
 from asyncio import Semaphore
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping, Sequence
+from contextlib import nullcontext
 from datetime import UTC, datetime, timedelta
 import logging
 import time
@@ -19,12 +20,19 @@ import httpx2 as httpx
 from mcp.shared.exceptions import MCPError
 from mcp_common.exceptions import MCPServerError
 
+from mahavishnu.mcp.error_envelope import McpErrorEnvelope
 from monitoring.metrics import (
     mahavishnu_repos_processed_total,
     mahavishnu_workflow_duration_seconds,
+    mahavishnu_workflow_stage_duration_seconds,
+    mahavishnu_workflow_stages_total,
     mahavishnu_workflows_total,
 )
 
+from .adapters.base import ExecutionEnvelope
+from .capabilities import _TRACE_ID_ADAPTER, TraceId
+from .conductor import StageExecutionError, _dispatch_dag_waves
+from .conductor_types import NodeControl, NodeHandle
 from .errors import (
     AdapterError,
     ConfigurationError,
@@ -32,18 +40,69 @@ from .errors import (
     MahavishnuError,
     ValidationError,
 )
-from .metrics_schema import AdapterType
+from .metrics_schema import AdapterType, TaskType
 from .permissions import Permission
 from .repository_surface import validate_path
+from .status import (
+    ExecutionLifecycle,
+    canonical_terminal_state,
+    outcome_status_for,
+)
 from .task_envelope import TaskEnvelope, bounded_routing_type
 from .task_router import RoutingStrategy, TaskRouter
 from .workflow.outcome_writer import (
     _workflow_outcome_v1_enabled,
-    outcome_status_for,
     record_workflow_outcome,
+)
+from .workflow_sequence import (
+    LocalEnvelopeSink,
+    WorkflowSequence,
+    coerce_sequence,
+    compile_sequence_dag,
+    effective_worker_type,
+    resolve_stage_permission,
+    sequence_node_prompts,
+    stage_node_id,
 )
 
 logger = logging.getLogger(__name__)
+
+
+def _workflow_session_id(workflow_id: str) -> str:
+    """The durable session UUID for a workflow, derived from its handle."""
+    return str(uuid.uuid5(uuid.NAMESPACE_URL, f"mahavishnu:workflow:{workflow_id}"))
+
+
+def _set_span_attr(span: Any, key: str, value: Any) -> None:
+    """Best-effort span attribute write (``None`` reads as no value)."""
+    if span is None:
+        return
+    attr_value: Any = "" if value is None else value
+    if not isinstance(attr_value, (str, int, float, bool)):
+        attr_value = str(attr_value)
+    try:
+        span.set_attribute(key, attr_value)
+    except AttributeError, OSError, RuntimeError, TypeError, ValueError:
+        return
+
+
+def _aggregate_exit_codes(results: list[Any]) -> int | None:
+    """The workflow exit code from its leg envelopes, when every leg agrees."""
+    codes: list[int] = []
+    for item in results:
+        if not isinstance(item, Mapping):
+            continue
+        code = item.get("exit_code")
+        if isinstance(code, int) and not isinstance(code, bool):
+            codes.append(code)
+    if not codes:
+        return None
+    nonzero = next((code for code in codes if code != 0), None)
+    if nonzero is not None:
+        return nonzero
+    if results and len(codes) == len(results):
+        return 0
+    return None
 
 
 async def _record_failed_workflow_in_dlq(
@@ -342,84 +401,127 @@ async def process_single_repo(
 ) -> Any:
     async with semaphore:
         start_repo_time = time.time()
-
-        try:
-            # The lane fans the task out across the scope: one dispatch
-            # per repo. A ``count`` on the task was computed against the
-            # whole scope, so honouring it here mints one fleet per repo
-            # -- ``count`` workers for every repo in the scope, and
-            # ``count x repos`` workers for the task. The plan's fan-out
-            # row forbids that ("one worker per task, never per repo x
-            # task"), so the per-repo dispatch pins the count to one.
-            #
-            # The count is absent from the task today (no builder sets
-            # it), which is why the adapter's own default -- one worker,
-            # because the adapter is handed a one-element repo list -- is
-            # what runs. Pinning it here keeps that true for the first
-            # builder that does set a count.
-            result = await app.circuit_breaker.call(
-                adapter.execute,
-                task | {"single_repo": repo_path, "count": 1},
-                [repo_path],
-            )
-
-            manager = app.workflow_state_manager
-            completed_repos = await manager.add_result(
+        permission_mode = (
+            task.get("permission_mode") if isinstance(task, Mapping) else None
+        )
+        permission_mode_opt_in = bool(
+            task.get("permission_mode_opt_in", False)
+            if isinstance(task, Mapping)
+            else False
+        )
+        input_derived = bool(
+            task.get("input_derived", False) if isinstance(task, Mapping) else False
+        )
+        session_id = _workflow_session_id(workflow_id)
+        leg_span_cm = (
+            app.observability.start_leg_trace(
+                repo_path,
                 workflow_id,
-                result,
-                progress_total=total_repos,
-                persist=persist_results,
+                adapter_name,
+                permission_mode=permission_mode,
+                input_derived=input_derived,
             )
-            if not isinstance(completed_repos, int):
-                completed_repos = 0
+            if app.observability
+            else nullcontext(None)
+        )
 
-            repo_processing_time = time.time() - start_repo_time
-
-            if app.observability:
-                app.observability.record_repo_processing_time(
-                    repo_path, workflow_id, repo_processing_time
+        with leg_span_cm as leg_span:
+            try:
+                # The lane fans the task out across the scope: one dispatch
+                # per repo. A ``count`` on the task was computed against the
+                # whole scope, so honouring it here mints one fleet per repo
+                # -- ``count`` workers for every repo in the scope, and
+                # ``count x repos`` workers for the task. The plan's fan-out
+                # row forbids that ("one worker per task, never per repo x
+                # task"), so the per-repo dispatch pins the count to one.
+                #
+                # The count is absent from the task today (no builder sets
+                # it), which is why the adapter's own default -- one worker,
+                # because the adapter is handed a one-element repo list -- is
+                # what runs. Pinning it here keeps that true for the first
+                # builder that does set a count.
+                raw_result = await app.circuit_breaker.call(
+                    adapter.execute,
+                    task | {"single_repo": repo_path, "count": 1},
+                    [repo_path],
                 )
-                with app.observability.start_repo_trace(repo_path, workflow_id):
-                    pass
 
-            if progress_callback:
-                progress_callback(completed_repos, total_repos, repo_path)
+                # Convert at the boundary: the adapters keep their raw
+                # ``dict`` ABI and the converter gives one envelope shape.
+                envelope = ExecutionEnvelope.from_adapter_result(
+                    adapter_name,
+                    raw_result,
+                    execution_id=workflow_id,
+                    session_id=session_id,
+                    permission_mode=permission_mode,
+                    permission_mode_opt_in=permission_mode_opt_in,
+                    input_derived=input_derived,
+                )
+                result = envelope.model_dump(mode="json")
+                _set_span_attr(leg_span, "adapter", envelope.adapter.value)
+                _set_span_attr(
+                    leg_span, "terminal_state", envelope.terminal_state.value
+                )
+                _set_span_attr(leg_span, "exit_code", envelope.exit_code)
 
-            return result
+                manager = app.workflow_state_manager
+                completed_repos = await manager.add_result(
+                    workflow_id,
+                    result,
+                    progress_total=total_repos,
+                    persist=persist_results,
+                )
+                if not isinstance(completed_repos, int):
+                    completed_repos = 0
 
-        except Exception as exc:  # workflow execution — broad catch records any failure into circuit breaker + error envelope
-            app.circuit_breaker.record_failure()
-
-            error_info = {
-                "repo": repo_path,
-                "error": str(exc),
-                "type": type(exc).__name__,
-                "timestamp": time.strftime("%Y-%m-%dT%H:%M:%S"),
-            }
-            await app.workflow_state_manager.add_error(
-                workflow_id, error_info, persist=persist_results
-            )
-
-            if app.observability:
-                error_counter = app.observability.create_error_counter()
-                if error_counter:
-                    error_counter.add(
-                        1,
-                        {
-                            "adapter": adapter_name,
-                            "error_type": type(exc).__name__,
-                            "repo": repo_path,
-                        },
+                repo_processing_time = time.time() - start_repo_time
+                if app.observability:
+                    app.observability.record_repo_processing_time(
+                        repo_path, workflow_id, repo_processing_time
                     )
 
-            await app.opensearch_integration.log_error(
-                workflow_id=workflow_id,
-                error_msg=str(exc),
-                repo_path=repo_path,
-                adapter=adapter_name,
-            )
+                if progress_callback:
+                    progress_callback(completed_repos, total_repos, repo_path)
 
-            raise
+                return result
+
+            except Exception as exc:  # workflow execution — broad catch records any failure into circuit breaker + error envelope
+                _set_span_attr(
+                    leg_span, "terminal_state", ExecutionLifecycle.FAILED.value
+                )
+                _set_span_attr(leg_span, "exit_code", None)
+                app.circuit_breaker.record_failure()
+
+                error_info = {
+                    "repo": repo_path,
+                    "error": str(exc),
+                    "type": type(exc).__name__,
+                    "timestamp": time.strftime("%Y-%m-%dT%H:%M:%S"),
+                }
+                await app.workflow_state_manager.add_error(
+                    workflow_id, error_info, persist=persist_results
+                )
+
+                if app.observability:
+                    error_counter = app.observability.create_error_counter()
+                    if error_counter:
+                        error_counter.add(
+                            1,
+                            {
+                                "adapter": adapter_name,
+                                "error_type": type(exc).__name__,
+                                "repo": repo_path,
+                            },
+                        )
+
+                await app.opensearch_integration.log_error(
+                    workflow_id=workflow_id,
+                    error_msg=str(exc),
+                    repo_path=repo_path,
+                    adapter=adapter_name,
+                )
+
+                raise
 
 
 async def execute_parallel_workflow(
@@ -448,71 +550,76 @@ async def execute_parallel_workflow(
         if repo_counter:
             repo_counter.add(len(validated_repos), {"adapter": adapter_name})
 
-    if app.observability:
-        with app.observability.start_workflow_trace(
-            workflow_id, adapter_name, routing_type
-        ) as workflow_span:
-            _ = workflow_span
-
     semaphore = app.semaphore
     total_repos = len(validated_repos)
-    tasks = [
-        process_single_repo(
-            app=app,
-            adapter=adapter,
-            task=task,
-            adapter_name=adapter_name,
-            workflow_id=workflow_id,
-            repo_path=repo_path,
-            total_repos=total_repos,
-            semaphore=semaphore,
-            progress_callback=progress_callback,
-            persist_results=False,
-        )
-        for repo_path in validated_repos
-    ]
-
-    try:
-        results = await asyncio.gather(*tasks, return_exceptions=True)
-    finally:
-        # One state write commits the whole wave of per-repo results.
-        await app.workflow_state_manager.persist_state()
-    execution_time = time.time() - start_time
-
-    if app.observability:
-        errors_count = sum(1 for r in results if isinstance(r, Exception))
-        successful_count = len(results) - errors_count
-        final_status = (
-            "completed"
-            if errors_count == 0
-            else ("partial" if successful_count > 0 else "failed")
-        )
-        app.observability.end_workflow_trace(workflow_id, final_status)
-
-    errors: list[dict[str, Any]] = []
-    successful_results: list[Any] = []
-    for i, result in enumerate(results):
-        if isinstance(result, Exception):
-            errors.append(
-                {
-                    "repo": validated_repos[i],
-                    "error": str(result),
-                    "type": type(result).__name__,
-                }
+    # The workflow span must cover the fan-out it was opened for: previously
+    # the ``with`` block closed before ``asyncio.gather`` ran, so the legs
+    # had no parent span at all. Opening it around the gather parents each
+    # leg span under the workflow span.
+    span_cm = (
+        app.observability.start_workflow_trace(workflow_id, adapter_name, routing_type)
+        if app.observability
+        else nullcontext(None)
+    )
+    with span_cm as workflow_span:
+        tasks = [
+            process_single_repo(
+                app=app,
+                adapter=adapter,
+                task=task,
+                adapter_name=adapter_name,
+                workflow_id=workflow_id,
+                repo_path=repo_path,
+                total_repos=total_repos,
+                semaphore=semaphore,
+                progress_callback=progress_callback,
+                persist_results=False,
             )
-            if app.observability:
-                error_counter = app.observability.create_error_counter()
-                if error_counter:
-                    error_counter.add(
-                        1,
-                        {
-                            "adapter": adapter_name,
-                            "error_type": type(result).__name__,
-                            "repo": validated_repos[i],
-                        },
-                    )
-        else:
-            successful_results.append(result)
+            for repo_path in validated_repos
+        ]
+
+        try:
+            results = await asyncio.gather(*tasks, return_exceptions=True)
+        finally:
+            # One state write commits the whole wave of per-repo results.
+            await app.workflow_state_manager.persist_state()
+        execution_time = time.time() - start_time
+
+        if app.observability:
+            errors_count = sum(1 for r in results if isinstance(r, Exception))
+            successful_count = len(results) - errors_count
+            final_status = (
+                "completed"
+                if errors_count == 0
+                else ("partial" if successful_count > 0 else "failed")
+            )
+            _set_span_attr(workflow_span, "workflow.status", final_status)
+            app.observability.end_workflow_trace(workflow_id, final_status)
+
+        errors: list[dict[str, Any]] = []
+        successful_results: list[Any] = []
+        for i, result in enumerate(results):
+            if isinstance(result, Exception):
+                errors.append(
+                    {
+                        "repo": validated_repos[i],
+                        "error": str(result),
+                        "type": type(result).__name__,
+                    }
+                )
+                if app.observability:
+                    error_counter = app.observability.create_error_counter()
+                    if error_counter:
+                        error_counter.add(
+                            1,
+                            {
+                                "adapter": adapter_name,
+                                "error_type": type(result).__name__,
+                                "repo": validated_repos[i],
+                            },
+                        )
+            else:
+                successful_results.append(result)
 
     return execution_time, successful_results, errors
 
@@ -527,16 +634,74 @@ async def finalize_workflow_execution(
     successful_results: list[Any],
     errors: list[dict[str, Any]],
     checkpoint_id: str | None,
+    *,
+    force_failed: bool = False,
 ) -> dict[str, Any]:
     logger = logging.getLogger(__name__)
     final_status = (
         "completed" if not errors else ("partial" if successful_results else "failed")
     )
+    if errors and force_failed:
+        # A composed sequence aborts on its first failed stage; earlier
+        # stage successes do not turn the workflow into a partial success.
+        final_status = "failed"
     task_type = bounded_routing_type(task).value
+
+    # One execution envelope for the workflow, persisted with its state
+    # record so get_workflow_status and the outcome writer report the same
+    # canonical terminal state.
+    terminal_state = canonical_terminal_state(final_status)
+    session_id = _workflow_session_id(workflow_id)
+    exit_code = _aggregate_exit_codes(successful_results)
+    permission_mode = task.get("permission_mode") if isinstance(task, Mapping) else None
+    permission_mode_opt_in = bool(
+        task.get("permission_mode_opt_in", False)
+        if isinstance(task, Mapping)
+        else False
+    )
+    input_derived = bool(
+        task.get("input_derived", False) if isinstance(task, Mapping) else False
+    )
+    envelope_error: McpErrorEnvelope | None = None
+    if terminal_state is ExecutionLifecycle.FAILED:
+        failure_message = (
+            "; ".join(str(item.get("error", "workflow failed")) for item in errors)
+            or f"workflow {workflow_id} failed"
+        )
+        envelope_error = McpErrorEnvelope(
+            error_code="WORKFLOW_FAILED",
+            message=failure_message,
+            details={"workflow_id": workflow_id, "adapter": adapter_name},
+        )
+    try:
+        envelope_adapter = AdapterType(adapter_name)
+    except ValueError:
+        envelope_adapter = None
+    envelope = ExecutionEnvelope(
+        execution_id=workflow_id,
+        session_id=session_id,
+        adapter=envelope_adapter,
+        terminal_state=terminal_state,
+        exit_code=exit_code,
+        payload={
+            "task_type": task_type,
+            "adapter": adapter_name,
+            "repos": list(validated_repos),
+            "results": successful_results,
+            "errors": errors,
+        },
+        error=envelope_error,
+        permission_mode=permission_mode,
+        permission_mode_opt_in=permission_mode_opt_in,
+        input_derived=input_derived,
+    )
+    envelope_dict = envelope.model_dump(mode="json")
 
     await app.workflow_state_manager.update(
         workflow_id=workflow_id,
         status=final_status,
+        terminal_state=terminal_state.value,
+        envelope=envelope_dict,
         execution_time_seconds=execution_time,
         completed_at=datetime.now(UTC).isoformat(),
     )
@@ -601,20 +766,26 @@ async def finalize_workflow_execution(
     app._update_workflow_runtime_gauges()
 
     # G6 contract: substrate failures never raise to the producer. The
-    # single mapping table in outcome_writer owns the boundary's final_status
-    # ("completed"/"partial"/"failed") to outcome-status mapping. started_at
-    # is derived from finished_at minus execution_time because the boundary
-    # only carries an elapsed-seconds float.
+    # terminal-state mapping table in core/status.py is the one place the
+    # store, outcome and WorkflowStatus vocabularies meet, so ``partial`` is
+    # persisted as ``partial`` (never corrupted into ``cancelled``).
     finished_at = datetime.now(UTC)
     started_at = finished_at - timedelta(seconds=execution_time)
     if _workflow_outcome_v1_enabled():
         try:
             await record_workflow_outcome(
                 workflow_id=workflow_id,
-                status=outcome_status_for(final_status),
+                status=outcome_status_for(terminal_state),
                 started_at=started_at,
                 finished_at=finished_at,
-                metadata={"adapter": adapter_name, "task_type": task_type},
+                metadata={
+                    "adapter": adapter_name,
+                    "task_type": task_type,
+                    "terminal_state": terminal_state.value,
+                    "execution_id": workflow_id,
+                    "session_id": session_id,
+                    "exit_code": exit_code,
+                },
             )
         except _OUTCOME_WRITE_ERRORS as outcome_err:  # log, keep result
             logger.warning(
@@ -633,6 +804,7 @@ async def finalize_workflow_execution(
         status=final_status,
         outcome={
             "status": final_status,
+            "terminal_state": terminal_state.value,
             "adapter": adapter_name,
             "task_type": task_type,
             "repos_processed": len(validated_repos),
@@ -643,7 +815,7 @@ async def finalize_workflow_execution(
         },
     )
 
-    return {
+    response = {
         "workflow_id": workflow_id,
         "status": final_status,
         "adapter": adapter_name,
@@ -658,6 +830,11 @@ async def finalize_workflow_execution(
         "qc_enabled": app.config.qc.enabled,
         "session_enabled": app.config.session.enabled,
     }
+    # The execution envelope's fields live at the top level, not duplicated
+    # under a nested result key (Phase 4 task 6).
+    response.update(envelope_dict)
+    response["status"] = final_status
+    return response
 
 
 async def handle_workflow_execution_error(
@@ -669,9 +846,34 @@ async def handle_workflow_execution_error(
     error: Exception,
     checkpoint_id: str | None,
 ) -> None:
+    failure_envelope = ExecutionEnvelope(
+        execution_id=workflow_id,
+        session_id=_workflow_session_id(workflow_id),
+        adapter=AdapterType(adapter_name),
+        terminal_state=ExecutionLifecycle.FAILED,
+        payload={"error": str(error), "error_type": type(error).__name__},
+        error=McpErrorEnvelope(
+            error_code="WORKFLOW_FAILED",
+            message=str(error),
+            details={"workflow_id": workflow_id, "adapter": adapter_name},
+        ),
+        permission_mode=(
+            task.get("permission_mode") if isinstance(task, Mapping) else None
+        ),
+        permission_mode_opt_in=bool(
+            task.get("permission_mode_opt_in", False)
+            if isinstance(task, Mapping)
+            else False
+        ),
+        input_derived=bool(
+            task.get("input_derived", False) if isinstance(task, Mapping) else False
+        ),
+    )
     await app.workflow_state_manager.update(
         workflow_id=workflow_id,
         status="failed",
+        terminal_state=ExecutionLifecycle.FAILED.value,
+        envelope=failure_envelope.model_dump(mode="json"),
         error=str(error),
         completed_at=datetime.now(UTC).isoformat(),
     )
@@ -1186,6 +1388,460 @@ async def execute_workflow_batch(
         completed_at=datetime.now(UTC).isoformat(),
     )
     return workflow_id
+
+
+#: Metric/log label for a composed workflow sequence. Bounded constant, never
+#: a caller-supplied string.
+SEQUENCE_ADAPTER_NAME = "sequence"
+
+#: Preview cap for stage records written to the workflow state store.
+_STAGE_OUTPUT_PREVIEW_CHARS = 500
+
+
+def _sequence_trace_id(trace_id: str | TraceId | None) -> TraceId:
+    """Return a validated trace id (one identity for both legs)."""
+    raw = uuid.uuid4().hex if trace_id is None else trace_id
+    return _TRACE_ID_ADAPTER.validate_python(raw)
+
+
+def _sequence_repos(
+    workflow: WorkflowSequence, repos: Sequence[str] | None, app: Any
+) -> list[str]:
+    """Collect and (when policy is concrete) validate the sequence's repos."""
+    collected: list[str] = []
+    if repos is not None:
+        collected.extend(repos)
+    for stage in workflow.stages:
+        for repo in stage.repos:
+            if repo not in collected:
+                collected.append(repo)
+    if not collected:
+        return []
+    config = getattr(app, "config", None)
+    allowed = (
+        getattr(config, "allowed_repo_paths", None) if config is not None else None
+    )
+    if not isinstance(allowed, (list, tuple, set, frozenset)):
+        return collected
+    return [str(validate_path(repo, list(allowed))) for repo in collected]
+
+
+def _resolve_sequence_mcp(app: Any, mcp: Any | None) -> Any:
+    """The envelope sink for a sequence: explicit, app's client, or local."""
+    if mcp is not None:
+        return mcp
+    state = getattr(app, "__dict__", {})
+    if isinstance(state, Mapping):
+        for attr in ("mcp_client", "_mcp_client"):
+            candidate = state.get(attr)
+            if candidate is not None and callable(getattr(candidate, "put", None)):
+                return candidate
+    return LocalEnvelopeSink()
+
+
+def _register_sequence_adapters(app: Any) -> None:
+    """Point the conductor's dispatch table at the app's live adapters."""
+    from mahavishnu.engines import emit_node_dispatch
+
+    adapters = getattr(app, "adapters", None)
+    adapter_map = dict(adapters) if isinstance(adapters, Mapping) else {}
+    emit_node_dispatch.register(adapter_map)
+
+
+def _sequence_workflow_span(app: Any, workflow_id: str) -> Any:
+    """Open the one workflow span that every stage span nests under."""
+    observability = getattr(app, "observability", None)
+    starter = (
+        getattr(observability, "start_workflow_trace", None)
+        if observability is not None
+        else None
+    )
+    if not callable(starter):
+        return nullcontext(None)
+    candidate = starter(workflow_id, SEQUENCE_ADAPTER_NAME, TaskType.WORKFLOW.value)
+    if hasattr(candidate, "__enter__"):
+        return candidate
+    return nullcontext(None)
+
+
+def _sequence_stage_span_factory(
+    app: Any, workflow_id: str, workflow: WorkflowSequence
+) -> Any:
+    """Build the conductor's per-stage span factory from the app tracer."""
+    observability = getattr(app, "observability", None)
+    starter = (
+        getattr(observability, "start_stage_trace", None)
+        if observability is not None
+        else None
+    )
+    if not callable(starter):
+        return None
+
+    def factory(node_id: str, control: NodeControl, prompt: str) -> Any:
+        index = control.stage_index
+        stage = (
+            workflow.stages[index]
+            if index is not None and 0 <= index < len(workflow.stages)
+            else None
+        )
+        result = starter(
+            workflow_id,
+            stage_index=index,
+            stage_count=control.stage_count,
+            stage_name=control.stage_name or (stage.name if stage else node_id),
+            adapter=stage.adapter if stage else node_id,
+            input_bytes=len(prompt.encode("utf-8")),
+            derived_input=control.derived_input,
+            permission_mode=control.permission_mode,
+            permission_mode_opt_in=control.permission_mode_opt_in,
+        )
+        return result if hasattr(result, "__enter__") else None
+
+    return factory
+
+
+def _stage_metric_labels(record: Mapping[str, Any]) -> dict[str, str]:
+    """The bounded metric-label set for one stage."""
+    return {
+        "adapter": str(record.get("adapter") or "unknown"),
+        "derived_input": "true" if record.get("derived_input") else "false",
+        "permission_mode": str(record.get("permission_mode") or "none"),
+        "cost_basis": str(record.get("cost_basis") or "wall_clock"),
+    }
+
+
+def _record_stage_metrics(record: Mapping[str, Any]) -> None:
+    """Count one stage and observe its duration with bounded labels."""
+    labels = _stage_metric_labels(record)
+    mahavishnu_workflow_stages_total.labels(
+        **labels, status=str(record.get("status") or "unknown")
+    ).inc()
+    mahavishnu_workflow_stage_duration_seconds.labels(**labels).observe(
+        float(record.get("duration_seconds") or 0.0)
+    )
+
+
+def _stage_record(
+    *,
+    workflow_id: str,
+    index: int,
+    stage_count: int,
+    stage: Any,
+    handle: NodeHandle | None,
+    control: NodeControl | None,
+    prompt_bytes: int,
+    duration_seconds: float,
+    status: str,
+    error: str | None,
+) -> dict[str, Any]:
+    """Build the state/metric/span record for one settled stage."""
+    output = (handle.output if handle is not None else None) or ""
+    record: dict[str, Any] = {
+        "stage_index": index,
+        "stage_count": stage_count,
+        "stage": stage.name if stage is not None else None,
+        "adapter": stage.adapter if stage is not None else None,
+        "worker_type": effective_worker_type(stage) if stage is not None else None,
+        "status": status,
+        "derived_input": bool(control.derived_input)
+        if control is not None
+        else index > 0,
+        "permission_mode": (control.permission_mode if control is not None else None),
+        "permission_mode_opt_in": (
+            bool(control.permission_mode_opt_in) if control is not None else False
+        ),
+        "input_bytes": prompt_bytes,
+        "output_bytes": len(output.encode("utf-8")),
+        "duration_seconds": round(max(0.0, duration_seconds), 4),
+        "cost_basis": "wall_clock",
+        "envelope_id": handle.envelope_id if handle is not None else None,
+        "workflow_id": workflow_id,
+        "output_preview": output[:_STAGE_OUTPUT_PREVIEW_CHARS],
+    }
+    if error:
+        record["error"] = error
+    return record
+
+
+def _build_span_tree(
+    workflow_id: str,
+    trace_id: TraceId,
+    stage_count: int,
+    records: Sequence[Mapping[str, Any]],
+) -> dict[str, Any]:
+    """The one span tree for a composition: workflow span + stage children."""
+    return {
+        "name": f"workflow.{workflow_id}",
+        "attributes": {
+            "workflow.id": workflow_id,
+            "workflow.adapter": SEQUENCE_ADAPTER_NAME,
+            "workflow.task_type": TaskType.WORKFLOW.value,
+            "workflow.stage_count": stage_count,
+            "workflow.trace_id": str(trace_id),
+        },
+        "children": [
+            {
+                "name": (
+                    f"workflow.{workflow_id}.stage."
+                    f"{record.get('stage_index')}.{record.get('stage')}"
+                ),
+                "attributes": {
+                    "workflow.id": workflow_id,
+                    "stage.index": record.get("stage_index"),
+                    "stage.count": stage_count,
+                    "stage.name": record.get("stage"),
+                    "stage.adapter": record.get("adapter"),
+                    "stage.input_bytes": record.get("input_bytes", 0),
+                    "stage.output_bytes": record.get("output_bytes", 0),
+                    "derived_input": bool(record.get("derived_input")),
+                    "permission_mode": record.get("permission_mode") or "none",
+                    "permission_mode_opt_in": bool(
+                        record.get("permission_mode_opt_in")
+                    ),
+                    "cost.basis": "wall_clock",
+                    "stage.status": record.get("status"),
+                },
+            }
+            for record in records
+        ],
+    }
+
+
+async def execute_workflow_sequence(
+    app: Any,
+    sequence: WorkflowSequence | Sequence[Any],
+    *,
+    repos: Sequence[str] | None = None,
+    trace_id: str | TraceId | None = None,
+    derived_permission_opt_in: bool = False,
+    mcp: Any | None = None,
+    name: str | None = None,
+) -> dict[str, Any]:
+    """Execute a linear workflow sequence through the conductor.
+
+    One workflow id, one trace id, one span tree: every stage compiles into
+    the conductor's linear DAG, dispatches through ``_dispatch_dag_waves``
+    with its explicitly named adapter, and persists its envelope under the
+    shared trace id. The first stage runs with the caller's instruction;
+    each later stage's prompt folds its predecessor's output in as
+    delimited, size-capped quoted data and runs with the reduced permission
+    mode for its worker contract unless ``derived_permission_opt_in``.
+
+    A failed stage aborts the sequence (no later stage runs) and the result
+    names ``stage_index`` and ``stage_count``. The workflow state record and
+    the outcome written by ``finalize_workflow_execution`` are the durable
+    record.
+    """
+    workflow = (
+        sequence
+        if isinstance(sequence, WorkflowSequence)
+        else coerce_sequence(sequence, name=name or "sequence")
+    )
+    tid = _sequence_trace_id(trace_id)
+    stage_count = len(workflow.stages)
+    validated_repos = _sequence_repos(workflow, repos, app)
+    task = {
+        "type": TaskType.WORKFLOW.value,
+        "workflow": workflow.name,
+        "stage_count": stage_count,
+        "stages": [
+            {"index": index, "name": stage.name, "adapter": stage.adapter}
+            for index, stage in enumerate(workflow.stages)
+        ],
+    }
+    workflow_id = await initialize_workflow_state(
+        app, task, SEQUENCE_ADAPTER_NAME, validated_repos
+    )
+    qc_config = getattr(getattr(app, "config", None), "qc", None)
+    if getattr(qc_config, "enabled", False) is True:
+        await validate_pre_execution_qc(app, workflow_id, validated_repos)
+
+    _register_sequence_adapters(app)
+    sequence_mcp = _resolve_sequence_mcp(app, mcp)
+    dag = compile_sequence_dag(workflow, tid)
+    controls: dict[str, NodeControl] = {}
+    for index, stage in enumerate(workflow.stages):
+        derived = index > 0
+        permission_mode, opt_in = resolve_stage_permission(
+            stage, derived=derived, opt_in=derived_permission_opt_in
+        )
+        controls[stage_node_id(index)] = NodeControl(
+            stage_index=index,
+            stage_count=stage_count,
+            stage_name=stage.name,
+            workflow_id=workflow_id,
+            derived_input=derived,
+            permission_mode=permission_mode,
+            permission_mode_opt_in=opt_in,
+            worker_type=stage.worker_type,
+            timeout_seconds=stage.timeout_seconds,
+            repos=tuple(stage.repos) or tuple(validated_repos),
+        )
+
+    stage_records: list[dict[str, Any]] = []
+    envelope_ids: dict[str, str] = {}
+    stage_started: dict[str, float] = {}
+    stage_prompt_bytes: dict[str, int] = {}
+    manager = getattr(app, "workflow_state_manager", None)
+
+    def _on_node_start(node_id: str, control: NodeControl, prompt: str) -> None:
+        stage_started[node_id] = time.monotonic()
+        stage_prompt_bytes[node_id] = len(prompt.encode("utf-8"))
+
+    async def _on_node_complete(
+        node_id: str, handle: NodeHandle, control: NodeControl | None, prompt: str
+    ) -> None:
+        index = (
+            control.stage_index
+            if control is not None and control.stage_index is not None
+            else 0
+        )
+        stage = workflow.stages[index] if 0 <= index < stage_count else None
+        prompt_bytes = stage_prompt_bytes.pop(node_id, len(prompt.encode("utf-8")))
+        started = stage_started.pop(node_id, time.monotonic())
+        record = _stage_record(
+            workflow_id=workflow_id,
+            index=index,
+            stage_count=stage_count,
+            stage=stage,
+            handle=handle,
+            control=control,
+            prompt_bytes=prompt_bytes,
+            duration_seconds=time.monotonic() - started,
+            status=handle.status,
+            error=None,
+        )
+        stage_records.append(record)
+        envelope_ids[node_id] = handle.envelope_id
+        _record_stage_metrics(record)
+        if manager is not None:
+            await_result = manager.add_result(workflow_id, record, persist=False)
+            if hasattr(await_result, "__await__"):
+                await await_result
+
+    span_factory = _sequence_stage_span_factory(app, workflow_id, workflow)
+    started_at = time.monotonic()
+    failed: StageExecutionError | None = None
+    with _sequence_workflow_span(app, workflow_id):
+        try:
+            await _dispatch_dag_waves(
+                dag,
+                trace_id=tid,
+                mcp=sequence_mcp,
+                prompt_for_root=workflow.stages[0].prompt,
+                node_prompts=sequence_node_prompts(workflow),
+                node_controls=controls,
+                on_node_start=_on_node_start,
+                on_node_complete=_on_node_complete,
+                node_span_factory=span_factory,
+            )
+        except StageExecutionError as exc:
+            failed = exc
+
+    errors: list[dict[str, Any]] = []
+    failed_index: int | None = None
+    if failed is not None:
+        failed_index = failed.stage_index
+        failed_node = stage_node_id(failed_index) if failed_index is not None else None
+        control = controls.get(failed_node) if failed_node is not None else None
+        stage = (
+            workflow.stages[failed_index]
+            if failed_index is not None and 0 <= failed_index < stage_count
+            else None
+        )
+        started = (
+            stage_started.pop(failed_node, None) if failed_node is not None else None
+        )
+        prompt_bytes = (
+            stage_prompt_bytes.pop(failed_node, 0) if failed_node is not None else 0
+        )
+        failed_record = _stage_record(
+            workflow_id=workflow_id,
+            index=failed_index if failed_index is not None else 0,
+            stage_count=stage_count,
+            stage=stage,
+            handle=None,
+            control=control,
+            prompt_bytes=prompt_bytes,
+            duration_seconds=(
+                time.monotonic() - started if started is not None else 0.0
+            ),
+            status="failed",
+            error=str(failed),
+        )
+        failed_record["envelope_id"] = failed.envelope_id or failed_record.get(
+            "envelope_id"
+        )
+        if failed_node is not None and failed.envelope_id is not None:
+            envelope_ids[failed_node] = failed.envelope_id
+        stage_records.append(failed_record)
+        _record_stage_metrics(failed_record)
+        if manager is not None:
+            await_result = manager.add_error(workflow_id, failed_record, persist=False)
+            if hasattr(await_result, "__await__"):
+                await await_result
+        errors.append(
+            {
+                "stage_index": failed_index,
+                "stage": failed_record.get("stage"),
+                "adapter": failed_record.get("adapter"),
+                "error": str(failed),
+            }
+        )
+        successful = [
+            r
+            for r in stage_records
+            if r.get("status") in ("completed", "success", "succeeded", "ok")
+        ]
+    else:
+        successful = list(stage_records)
+
+    stage_index = failed_index if failed_index is not None else stage_count - 1
+    span_tree = _build_span_tree(workflow_id, tid, stage_count, stage_records)
+    if manager is not None:
+        await_result = manager.update(
+            workflow_id=workflow_id,
+            stage_count=stage_count,
+            stage_index=stage_index,
+            stages=stage_records,
+            envelope_ids=envelope_ids,
+            span_tree=span_tree,
+        )
+        if hasattr(await_result, "__await__"):
+            await await_result
+
+    execution_time = time.monotonic() - started_at
+    result = await finalize_workflow_execution(
+        app=app,
+        workflow_id=workflow_id,
+        adapter_name=SEQUENCE_ADAPTER_NAME,
+        task=task,
+        validated_repos=validated_repos,
+        execution_time=execution_time,
+        successful_results=successful,
+        errors=errors,
+        checkpoint_id=None,
+        force_failed=failed is not None,
+    )
+    result.update(
+        {
+            "workflow": workflow.name,
+            "trace_id": str(tid),
+            "stage_index": stage_index,
+            "stage_count": stage_count,
+            "stages": stage_records,
+            "envelope_ids": envelope_ids,
+            "span_tree": span_tree,
+        }
+    )
+    if failed is not None:
+        result["error"] = str(failed)
+        result["failed_stage"] = {
+            "stage_index": failed_index,
+            "stage": failed.stage_name,
+            "adapter": failed.adapter,
+        }
+    return result
 
 
 async def get_workflow_status(app: Any, workflow_id: str) -> dict[str, Any]:

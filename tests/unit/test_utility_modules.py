@@ -23,7 +23,7 @@ class TestToolVersions:
         # the registry's own policy ("MAJOR: Breaking change (removed
         # field, changed type, different semantics)") that is MAJOR: a
         # request that used to succeed can now fail.
-        assert get_tool_version("mahavishnu_trigger_workflow") == "2.0.0"
+        assert get_tool_version("mahavishnu_trigger_workflow") == "3.0.0"
 
     def test_get_unknown_tool_returns_none(self):
         from mahavishnu.mcp.tool_versions import get_tool_version

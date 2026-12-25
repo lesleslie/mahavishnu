@@ -2,7 +2,7 @@
 name: mahavishnu-specialist
 description: Use when the user explicitly asks for Mahavishnu-specific orchestration guidance — pool routing, workflow triggers, or cross-repo dispatch — and the picker has surfaced this agent. Do not auto-trigger. Drives mahavishnu_pool_route_execute / mahavishnu_trigger_workflow with the least_loaded selector and surfaces degraded-pool fallbacks to the user before dispatching.
 model: sonnet
-tools: mcp__mahavishnu__mahavishnu_pool_route_execute, mcp__mahavishnu__mahavishnu_pool_health, mcp__mahavishnu__mahavishnu_trigger_workflow, mcp__mahavishnu__mahavishnu_list_workflows, mcp__mahavishnu__mahavishnu_get_workflow_status
+tools: mcp__mahavishnu__mahavishnu_pool_route_execute, mcp__mahavishnu__mahavishnu_pool_health, mcp__mahavishnu__mahavishnu_trigger_workflow, mcp__mahavishnu__mahavishnu_list_adapters, mcp__mahavishnu__mahavishnu_list_workflows, mcp__mahavishnu__mahavishnu_get_workflow_status
 ---
 
 # mahavishnu-specialist
@@ -51,14 +51,30 @@ the task until `mahavishnu_pool_health` recovers.
 `mcp__mahavishnu__mahavishnu_pool_route_execute(prompt, pool_selector, timeout)`
 performs load-balanced single-task dispatch across pools. The agent
 defaults to `least_loaded` but consults `pool-router-agent` when the
-selector is non-trivial (e.g. affinity-pinned or GPU-required).
+selector is non-trivial (e.g. affinity-pinned or GPU-required). Every
+response — accepted, failed, or rejected — carries a top-level
+`workflow_id` (`wf_<hex>_pool_dispatch`); an accepted dispatch wrote its
+record at `pool-dispatch/v1/{workflow_id}/`, so
+`mcp__mahavishnu__mahavishnu_get_workflow_status(workflow_id=...)` resolves
+it, and a dispatch refused before it started reads back as terminal
+`rejected`. Surface that `workflow_id` to the user alongside the
+`pool_id` / `worker_id`.
 
 `mcp__mahavishnu__mahavishnu_trigger_workflow(adapter, task_type, params)` starts a
-durable flow. The agent picks `adapter="prefect"` for tasks that need
-retry + observability, `adapter="agno"` for iterative agent loops, and
-`adapter="llamaindex"` for RAG pipelines. The choice is explained to
-the user before invocation. The result carries the workflow's
-`workflow_id`, which a `workflow-monitor` follow-up polls for status.
+durable flow. The second parameter is `task_type` (not `name`); the
+registered adapters are `prefect`, `llamaindex`, `agno`, `worker`, plus
+opt-in `hatchet` and `pydantic_ai` — call
+`mcp__mahavishnu__mahavishnu_list_adapters` for the runtime truth. The
+agent picks `adapter="prefect"` for tasks that need retry +
+observability, `adapter="agno"` for iterative agent loops,
+`adapter="llamaindex"` for RAG pipelines, and `adapter="worker"` for a
+one-shot agent CLI (Claude Code, Pax). The choice is explained to the
+user before invocation. The response is the standard execution envelope
+at the top level — `workflow_id`, `status`, `execution_id`,
+`session_id`, `adapter`, `terminal_state`, `exit_code`, `payload`,
+`error`, `permission_mode`, `input_derived`, plus `repos_processed`,
+`successful_repos`, `failed_repos` — with no nested `result` key; a
+`workflow-monitor` follow-up polls `workflow_id` for status.
 
 ## Edge cases
 

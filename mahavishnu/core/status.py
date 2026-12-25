@@ -18,6 +18,7 @@ Issue: MHV-008 - Status Enum Consolidation
 """
 
 from enum import StrEnum
+from typing import Literal, cast
 
 # =============================================================================
 # TASK STATUS FAMILY
@@ -296,6 +297,118 @@ def can_transition(current: ExecutionLifecycle, target: ExecutionLifecycle) -> b
     return target in EXECUTION_TRANSITIONS.get(current, frozenset())
 
 
+# =============================================================================
+# TERMINAL-STATE VOCABULARY MAP (Phase 4 task 4)
+# =============================================================================
+#
+# The MCP surface used to speak three terminal-state vocabularies for one
+# workflow: the workflow store's ``completed``/``partial``/``failed``, the
+# persisted ``WorkflowOutcome.status`` ``succeeded``/``failed``/``cancelled``,
+# and ``WorkflowStatus``.  This is the one mapping table for all three.
+# ``ExecutionLifecycle`` (the canonical vocabulary) is the key; every surface
+# value is derived from it and every historical alias resolves into it.
+
+#: The canonical terminal-state strings, as serialized on the wire.
+TerminalState = Literal[
+    "completed",
+    "partial",
+    "failed",
+    "cancelled",
+    "timeout",
+]
+
+#: The legacy aliases each surface vocabulary used for a canonical state.
+TERMINAL_STATE_ALIASES: dict[str, ExecutionLifecycle] = {
+    "completed": ExecutionLifecycle.COMPLETED,
+    "succeeded": ExecutionLifecycle.COMPLETED,
+    "success": ExecutionLifecycle.COMPLETED,
+    "partial": ExecutionLifecycle.PARTIAL,
+    "failed": ExecutionLifecycle.FAILED,
+    "failure": ExecutionLifecycle.FAILED,
+    "error": ExecutionLifecycle.FAILED,
+    "cancelled": ExecutionLifecycle.CANCELLED,
+    "canceled": ExecutionLifecycle.CANCELLED,
+    "timeout": ExecutionLifecycle.TIMEOUT,
+    "timed_out": ExecutionLifecycle.TIMEOUT,
+}
+
+#: canonical terminal state -> the value each speaking surface uses.
+#: ``partial`` stays ``partial`` on the store and outcome surfaces and is
+#: mapped to ``completed`` on the legacy ``WorkflowStatus`` enum, which has
+#: no partial member (a partial run is a finished run with failures, never
+#: cancelled).
+TERMINAL_STATE_MAP: dict[ExecutionLifecycle, dict[str, str]] = {
+    ExecutionLifecycle.COMPLETED: {
+        "store": "completed",
+        "outcome": "completed",
+        "workflow": WorkflowStatus.COMPLETED.value,
+    },
+    ExecutionLifecycle.PARTIAL: {
+        "store": "partial",
+        "outcome": "partial",
+        "workflow": WorkflowStatus.COMPLETED.value,
+    },
+    ExecutionLifecycle.FAILED: {
+        "store": "failed",
+        "outcome": "failed",
+        "workflow": WorkflowStatus.FAILED.value,
+    },
+    ExecutionLifecycle.CANCELLED: {
+        "store": "cancelled",
+        "outcome": "cancelled",
+        "workflow": WorkflowStatus.CANCELLED.value,
+    },
+    ExecutionLifecycle.TIMEOUT: {
+        "store": "timeout",
+        "outcome": "timeout",
+        "workflow": WorkflowStatus.TIMEOUT.value,
+    },
+}
+
+
+def canonical_terminal_state(value: str | ExecutionLifecycle) -> ExecutionLifecycle:
+    """Resolve any terminal-state vocabulary string into the canonical state.
+
+    Raises ``ValueError`` for a non-terminal or unknown value: a state that
+    is not terminal has no terminal-state mapping.
+    """
+    if isinstance(value, ExecutionLifecycle):
+        state = value
+    else:
+        state = TERMINAL_STATE_ALIASES.get(str(value).strip().lower())
+        if state is None:
+            raise ValueError(f"unknown terminal state: {value!r}")
+    if state not in TERMINAL_STATE_MAP:
+        raise ValueError(f"not a terminal execution state: {state.value!r}")
+    return state
+
+
+def terminal_state_value(value: str | ExecutionLifecycle) -> TerminalState:
+    """Return the canonical wire string for a terminal state."""
+    return cast("TerminalState", canonical_terminal_state(value).value)
+
+
+def store_status_for(value: str | ExecutionLifecycle) -> str:
+    """The workflow-state store status for a terminal state."""
+    return TERMINAL_STATE_MAP[canonical_terminal_state(value)]["store"]
+
+
+def outcome_status_for(value: str | ExecutionLifecycle) -> str:
+    """The persisted ``WorkflowOutcome.status`` value for a terminal state.
+
+    ``partial`` stays ``partial`` -- it is no longer corrupted into
+    ``cancelled``.
+    """
+    return TERMINAL_STATE_MAP[canonical_terminal_state(value)]["outcome"]
+
+
+def workflow_status_for(value: str | ExecutionLifecycle) -> WorkflowStatus:
+    """The legacy ``WorkflowStatus`` member for a terminal state."""
+    return WorkflowStatus(
+        TERMINAL_STATE_MAP[canonical_terminal_state(value)]["workflow"]
+    )
+
+
 class PlanStatus(StrEnum):
     """Plan/roadmap status.
 
@@ -455,29 +568,32 @@ class OnboardingStatus(StrEnum):
 # =============================================================================
 
 __all__ = [
+    "TERMINAL_STATE_ALIASES",
+    "TERMINAL_STATE_MAP",
     "BlockingStatus",
     "CoordinationStatus",
     "DatabaseStatus",
-    # Specialized status
     "DeadLetterStatus",
     "DependencyStatus",
     "DeploymentStatus",
     "ExecutionLifecycle",
     "ExecutionStatus",
-    # Health status family
     "HealthStatus",
     "IssueStatus",
     "MigrationStatus",
     "OnboardingStatus",
     "PlanStatus",
-    # Resource status family
     "PoolStatus",
     "ReadinessStatus",
     "SyncStatus",
-    # Task status family
     "TaskStatus",
+    "TerminalState",
     "TodoStatus",
     "WorkerStatus",
-    # Workflow status family
     "WorkflowStatus",
+    "canonical_terminal_state",
+    "outcome_status_for",
+    "store_status_for",
+    "terminal_state_value",
+    "workflow_status_for",
 ]

@@ -80,6 +80,7 @@ class TaskAuditLogger:
         "description",  # May contain internal details, credentials, etc.
         "metadata",  # May contain API keys, tokens, etc.
         "tags",  # May contain sensitive categorization
+        "prompt",  # May contain repo contents, diffs, file bodies
     }
 
     # Keys within nested structures that should be redacted

@@ -3,7 +3,7 @@ status: partial
 role: canonical
 kind: plan
 date: 2026-11-01
-last_reviewed: 2026-12-21
+last_reviewed: 2026-12-25
 superseded_by:
 topic: control-plane-consolidation
 title: "Control-plane consolidation — one registry, one envelope, one workflow lane"
@@ -71,12 +71,11 @@ authorization: authorized
 > among the live plans; and the two "frontmatter still says active" sentences
 > no longer claim drift the corpus has already closed.
 
-> **Status: partial** (verified 2026-12-25). Phases 1 and 2 of eight phases
-> are complete and **landed in `main`** (Phase 1 by the squash-merge of
-> `feat/control-plane-consolidation`; Phase 2 by the 2026-12-23 and
-> 2026-12-24 progress notes below). Phase 3 is in progress: tasks 0–4
-> are on the active `worktree-agent-292bcffd` branch, and task 7 landed
-> on `main` on 2026-12-25; Phases 4–8 have not started.
+> **Status: partial** (verified 2026-12-25). Phases 1–3 are complete.
+> Phases 4–8 are implemented and verified on the
+> `feat/control-plane-integration` branch, pending merge gate. The open
+> operator-owned follow-up is the session-buddy checkpoint `workflow_id`
+> contract / `session-buddy>=0.38.0` publish (Phase 8 task 1).
 > The §6
 > checklist is 0/100 ticked on both branches and is not a usable progress
 > signal. This plan supersedes
@@ -381,6 +380,39 @@ authorization: authorized
 > `WorkflowOutcome.status` now includes `partial`, so a partially
 > successful workflow is no longer persisted as `cancelled`. 143 tests
 > pass; ruff and ty clean.
+
+
+
+> **2026-12-25 — Phases 3–8 integrated on `feat/control-plane-integration`.**
+> Phase 3 tasks 0–9 landed, including task 6b retention and batched reaper,
+> task 8’s worker-wrapper decision, and task 9’s execution-envelope
+> vocabulary; Phases 4–8 are implemented: one execution envelope with owned
+> spans (Phase 4), pool-lane workflow identity, permissions and redaction
+> (Phase 5), conductor composition and `workflow-engine-and-worker`
+> (Phase 6), pool-owned dispatch records, settled-is-final, generated
+> launcher/readiness handshake and the Pax result contract (Phase 7), and
+> workflow-lane demos, cookbook parity and documentation alignment
+> (Phase 8). PiPool and all Pi demos/recipes were removed on 2026-12-25;
+> the feature-tracking record is historical. Verification: the combined
+> integration suite passed **612 tests**; focused envelope/outcome suites
+> passed 254, demo/cookbook 197, and pool tests 443. Pending before the
+> plan can close: merge gate, live Prefect + Pax demo, and the
+> operator-owned session-buddy checkpoint `workflow_id` contract/pin.
+> **2026-12-25 — Durable outcome wiring landed; Phase 4 task 1 started.**
+> Added `core/workflow/outcome_store.py`: a `DurableWorkflowOutcomeStore`
+> over Oneiric's `PostgresDatabaseAdapter` (DSN from env or
+> `~/.config/secrets.env`; `statement_timeout_ms` set so asyncpg
+> statement caching is disabled for pgbouncer). `substrate.aput` writes
+> locally and durably, `substrate.get` falls back to Postgres for
+> `workflow-results/` misses, and `record_workflow_outcome` is async and
+> awaited by both callers. Phase 4 task 1 converts `ExecutionEnvelope`
+> and `ExecutionCost` in `core/adapters/base.py` to strict Pydantic
+> models (zero exit code distinct from no exit code). 154 tests pass;
+> ruff and ty clean. Live-verified against the local `mahavishnu_test`
+> database; the DSN is parsed into Oneiric's settings fields because its
+> default `database="postgres"` otherwise overrides the DSN. A live DSN
+> is still absent from secrets.env, so the host remains on the
+> process-local fallback until one is configured.
 
 > **ADR 020 integration note:** this plan owns the Mahavishnu control-plane
 > portion of the ecosystem memory contract. Its task/result/workflow envelope
@@ -3514,15 +3546,17 @@ system rather than bypass it.
    drop the Prefect mention from the cross-reference or point it at
    Phase 6's `workflow-engine-and-worker`. The first draft of this plan
    targeted the wrong docstring and would have left the lie in place.
-4. **Promote `workflow-pi-then-local`** to use the Phase 6 sequence
-   executor, keeping its behaviour and its recipe.
+4. **Retire the Pi demos and promote the sequence demo instead.**
+   PiPool and the `pool-pi`, `workflow-pi-cascade`, and
+   `workflow-pi-then-local` demos and recipes were removed on 2026-12-25
+   under the Pax-only direction; `workflow-engine-and-worker` is the
+   Phase 6 sequence demo.
 5. **Disambiguate `workflow-adapter-swap`.** It swaps the *terminal*
    adapter (mock ↔ tmux). Rename it (e.g.
    `workflow-terminal-adapter-swap`) or add an engine-adapter variant, so
    the two meanings do not collide.
 6. **Give the pool-lane demos workflow ids** (Phase 5):
-   `workflow-multi-pool-handoff`, `workflow-pi-cascade`, and the five
-   `pool-*` demos.
+   `workflow-multi-pool-handoff`, and the four `pool-*` demos.
 
 **Tasks — add the new demos:**
 
@@ -3572,35 +3606,12 @@ lands `tests/unit/cli/test_cookbook_parity.py` — so this sentence is a
 statement about the *pre-plan* state, not a permanent claim.) That drift is the same failure mode as the
 dark adapters, one layer down, so this phase closes it.
 
-17. **Recipe 1 — PiPool → MahavishnuPool handoff** (`docs/cookbook/workflows.md:27`).
-    Its documented output (`{"workflow": "pi-then-local", "pi": {...}, "local": {...}}`) is a bespoke JSON shape no other demo produces.
-    Update:
+17. **Recipe 1 (PiPool → MahavishnuPool handoff) — retired 2026-12-25.**
+    Removed with PiPool; the cookbook keeps the Pax, engine, and pool recipes
+    (including the `pax-then-local` recipe from the workflow-stage pilot).
 
-    - the "What you'll see" block to the new result shape, including
-      the `workflow_id` that Phase 5 gives the pool lane and the shared
-      envelope fields;
-    - the Notes bullet that tells the reader to look for the
-      `received from pi pool: …` prefix in `~/.mahavishnu/logs/mcp.log`
-      — that prefix is produced by the demo's own prompt assembly
-      (`cli/demo_cli.py:4098`), which Phase 6 replaces with the
-      executor's threading, so the prefix and the note must be
-      re-derived together or both changed;
-    - the Prerequisites, if the Shepherd workspace path moves when the
-      adapter starts wrapping the pool (Phase 3 task 8).
-
-    **Neither existing recipe builds a workflow task envelope** — both
-    are pool-lane demos that dispatch through `PoolManager` — so the
-    Phase 1 envelope change does not otherwise touch them. Recipe 1
-    changes because its *implementation* is promoted onto the Phase 6
-    sequence executor.
-
-18. **Recipe 2 — PiPool 2-turn cascade** (`:122`). Same treatment: it
-    gains the `workflow_id` from Phase 5. This recipe is *already* a
-    sequence — two ordered turns on one pool — so it is a second
-    candidate for the Phase 6 executor alongside Recipe 1. Its closing
-    cross-reference ("For a true multi-pool handoff (source → target),
-    use `workflow-multi-pool-handoff` instead") must also point at the
-    new `workflow-engine-and-worker` recipe.
+18. **Recipe 2 (PiPool 2-turn cascade) — retired 2026-12-25.**
+    Removed with PiPool.
 
 19. **Add a recipe for each new demo** (task 7 and 8 above), following
     the file's existing structure (Goal, Substrates exercised,

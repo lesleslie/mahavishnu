@@ -37,7 +37,7 @@ def _stored(key: str) -> dict[str, Any] | None:
 async def test_record_workflow_outcome_persists_validated_struct() -> None:
     payload = {
         "workflow_id": "wf-123",
-        "status": "succeeded",
+        "status": "completed",
         "started_at": datetime(2026, 8, 10, 12, 0, 0, tzinfo=UTC),
         "finished_at": datetime(2026, 8, 10, 12, 5, 0, tzinfo=UTC),
         "metadata": {"ttl_seconds": 300},
@@ -45,17 +45,17 @@ async def test_record_workflow_outcome_persists_validated_struct() -> None:
     record = await record_workflow_outcome(**payload)
     assert isinstance(record, WorkflowOutcome)
     assert record.workflow_id == "wf-123"
-    assert record.status == "succeeded"
+    assert record.status == "completed"
 
     stored = _stored("workflow-results/wf-123/")
     assert stored is not None
     assert stored["workflow_id"] == "wf-123"
-    assert stored["status"] == "succeeded"
+    assert stored["status"] == "completed"
     assert stored["metadata"] == {"ttl_seconds": 300}
 
 
 async def test_record_workflow_outcome_rejects_invalid_status() -> None:
-    """Literal['succeeded','failed','cancelled'] enforced by the substrate."""
+    """TerminalState ('completed','partial','failed','cancelled','timeout') enforced by the substrate."""
     with pytest.raises(msgspec.ValidationError):
         await record_workflow_outcome(
             workflow_id="wf-123",
@@ -112,7 +112,7 @@ async def test_producer_reports_a_failed_write_as_skipped(
     with capture_logs() as logs:
         await record_workflow_outcome(
             workflow_id="wf-write-fail",
-            status="succeeded",
+            status="completed",
             started_at=datetime(2026, 8, 10, 12, 0, 0, tzinfo=UTC),
             finished_at=datetime(2026, 8, 10, 12, 5, 0, tzinfo=UTC),
         )
@@ -153,7 +153,7 @@ async def test_producer_persists_and_counts_success_when_substrate_bound() -> No
     with capture_logs() as logs:
         record = await record_workflow_outcome(
             workflow_id="wf-bound",
-            status="succeeded",
+            status="completed",
             started_at=datetime(2026, 8, 10, 12, 0, 0, tzinfo=UTC),
             finished_at=datetime(2026, 8, 10, 12, 5, 0, tzinfo=UTC),
         )
@@ -221,7 +221,7 @@ async def test_invalid_workflow_id_is_skipped_without_raising() -> None:
     with capture_logs() as logs:
         record = await record_workflow_outcome(
             workflow_id="../escape",
-            status="succeeded",
+            status="completed",
             started_at=datetime(2026, 8, 10, 12, 0, 0, tzinfo=UTC),
             finished_at=datetime(2026, 8, 10, 12, 5, 0, tzinfo=UTC),
         )
@@ -240,17 +240,3 @@ async def test_invalid_workflow_id_is_skipped_without_raising() -> None:
         for entry in logs
     )
     assert _stored("workflow-results/../escape/") is None
-
-
-def test_outcome_status_mapping_table_is_the_single_source() -> None:
-    from mahavishnu.core.status import ExecutionLifecycle
-    from mahavishnu.core.workflow.outcome_writer import outcome_status_for
-
-    assert outcome_status_for("completed") == "succeeded"
-    assert outcome_status_for(ExecutionLifecycle.COMPLETED) == "succeeded"
-    assert outcome_status_for("partial") == "partial"
-    assert outcome_status_for(ExecutionLifecycle.PARTIAL) == "partial"
-    assert outcome_status_for("failed") == "failed"
-    assert outcome_status_for("cancelled") == "cancelled"
-    assert outcome_status_for("timeout") == "failed"
-    assert outcome_status_for("unknown-status") == "failed"

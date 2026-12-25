@@ -43,7 +43,7 @@ from typing import Any, Literal
 
 import msgspec
 
-WorkflowOutcomeStatus = Literal["succeeded", "failed", "cancelled", "partial"]
+from mahavishnu.core.status import TerminalState
 
 
 class WorkflowOutcome(msgspec.Struct, frozen=True):
@@ -54,7 +54,7 @@ class WorkflowOutcome(msgspec.Struct, frozen=True):
     """
 
     workflow_id: str
-    status: WorkflowOutcomeStatus
+    status: TerminalState
     started_at: datetime
     finished_at: datetime
     metadata: dict[str, Any] = msgspec.field(default_factory=dict)

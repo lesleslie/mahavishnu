@@ -157,6 +157,9 @@ from .workflow_execution import (
     execute_workflow_parallel as _execute_workflow_parallel_helper,
 )
 from .workflow_execution import (
+    execute_workflow_sequence as _execute_workflow_sequence_helper,
+)
+from .workflow_execution import (
     execute_workflow_with_fallback as _execute_workflow_with_fallback_helper,
 )
 from .workflow_execution import (
@@ -1315,6 +1318,35 @@ class MahavishnuApp:
             repos=repos,
             progress_callback=progress_callback,
             user_id=user_id,
+        )
+
+    async def execute_workflow_sequence(
+        self,
+        sequence: Any,
+        *,
+        repos: list[str] | None = None,
+        trace_id: str | None = None,
+        derived_permission_opt_in: bool = False,
+        mcp: Any | None = None,
+        name: str | None = None,
+    ) -> dict[str, Any]:
+        """Execute a linear workflow sequence through the conductor.
+
+        Extends the existing composition executor: one workflow id, one
+        trace id, and one span tree across an engine leg and a worker leg.
+        Each stage names its adapter explicitly; a failed stage aborts the
+        sequence and reports its ``stage_index``. Derived input is quoted,
+        size-capped, and the derived stage runs with a reduced permission
+        mode unless ``derived_permission_opt_in`` is set.
+        """
+        return await _execute_workflow_sequence_helper(
+            self,
+            sequence,
+            repos=repos,
+            trace_id=trace_id,
+            derived_permission_opt_in=derived_permission_opt_in,
+            mcp=mcp,
+            name=name,
         )
 
     async def execute_workflow_with_fallback(

@@ -778,7 +778,7 @@ class PoolConfig(BaseModel):
 class ChangepointConfig(BaseModel):
     """Tier 1 Phase 6/8: change-point detector on observability metrics.
 
-    Top-level ``changepoint:`` block (matches ``pi_pool:``, ``runpod_pool:``,
+    Top-level ``changepoint:`` block (matches ``runpod_pool:``,
     ``caller_quota:``, ``verification:``, ``worktree_providers:`` precedent)
     so the env-var name documented in the runbook
     (``MAHAVISHNU_CHANGEPOINT__<FIELD>``) actually binds.
@@ -893,120 +893,6 @@ class ChangepointConfig(BaseModel):
     )
 
     model_config = ConfigDict(extra="forbid")
-
-
-class PiPoolSettings(BaseModel):
-    """Configuration for the Pi coding-agent pool (D1).
-
-    Mounted as the top-level ``pi_pool`` sibling on :class:`MahavishnuSettings`.
-    Env var override pattern: ``MAHAVISHNU_PI_POOL__<FIELD>``.
-
-    Security: the ``npx_command`` is intentionally narrow — see
-    ``_npx_command_allowlist`` and the docs/feature-tracking entry for
-    the threat model. The runtime env-stripping denylist (in
-    :class:`mahavishnu.pools.pi_pool`) excludes every parent environment
-    key whose name starts with ``MAHAVISHNU_``, ``MINIMAX_``, ``ZAI_``,
-    ``AKOSHA_``, ``SESSION_BUDDY_``, ``BIFROST_``, or
-    ``ONEIRIC_``.
-
-    Req: REQ-PI-001 (npx-command allowlist),
-    REQ-PI-003 (env-stripping contract).
-    """
-
-    npx_command: tuple[str, ...] = Field(
-        default=("npx", "-y", "@earendil-works/pi-coding-agent"),
-        description=(
-            "Literal-constrained. Must contain 'npx' and the "
-            "@earendil-works/pi-coding-agent package. The agent is invoked "
-            "as a one-shot CLI: each execute_task spawns one subprocess "
-            "with the prompt as a positional arg. Override via env var "
-            "MAHAVISHNU_PI_POOL__NPX_COMMAND (comma-separated) to pin a "
-            "specific version (e.g. 'npx,-y,@earendil-works/"
-            "pi-coding-agent@1.3.0')."
-        ),
-    )
-    enabled: bool = Field(
-        default=False,
-        description="Enable Pi pool type. Off by default — opt-in per environment.",
-    )
-    # NOTE (2026-09-27 audit): ``rpc_timeout_seconds``, ``default_model``,
-    # ``probe_timeout_seconds``, ``heartbeat_interval_seconds``,
-    # ``recipe_path``, ``env_allowlist``, and ``pinned_version`` had no
-    # consumer in the Bodai ecosystem — the Pi pool runtime uses
-    # hardcoded constants. Kept ``enabled`` (master toggle) and
-    # ``npx_command`` (consumed by ``_npx_command_allowlist`` validator
-    # and the per-task subprocess launcher). Removed.
-
-    model_config = ConfigDict(extra="forbid")
-
-    # NOTE (2026-09-27 audit): ``_env_allowlist_denylist`` validator was
-    # removed along with the ``env_allowlist`` field — there is no longer
-    # any user-configurable env-stripping knob to validate. The runtime
-    # denylist in ``mahavishnu.pools.pi_pool._FORBIDDEN_ENV_PREFIXES``
-    # still applies (REQ-BIFROST-014).
-
-    @model_validator(mode="after")
-    def _npx_command_allowlist(self) -> PiPoolSettings:
-        """Reject arbitrary-binary NPX invocations.
-
-        Req: REQ-PI-001
-        """  # req: REQ-PI-001
-        cmd = list(self.npx_command)
-        if not cmd:
-            from .errors import ConfigurationError
-
-            raise ConfigurationError(
-                "pi_pool.npx_command must be a non-empty sequence",
-            )
-        if cmd[0] not in {"npx", "/usr/local/bin/npx", "/usr/bin/env"}:
-            from .errors import ConfigurationError
-
-            raise ConfigurationError(
-                f"pi_pool.npx_command[0] must be npx, /usr/bin/env, or "
-                f"/usr/local/bin/npx; got {cmd[0]!r}. "
-                f"Refusing to start PiPool to prevent arbitrary-binary execution."
-            )
-        # /usr/bin/env is only safe when it wraps npx directly — otherwise
-        # ``/usr/bin/env sh -c 'evil' <pkg>`` would bypass the validator
-        # because ``asyncio.create_subprocess_exec`` does not shell-interpret
-        # argv. If env is used, the next argv element must be ``npx``.
-        if cmd[0] == "/usr/bin/env" and len(cmd) >= 2 and cmd[1] != "npx":
-            from .errors import ConfigurationError
-
-            raise ConfigurationError(
-                f"pi_pool.npx_command[1] must be 'npx' when cmd[0] is "
-                f"'/usr/bin/env' (got {cmd[1]!r}). '/usr/bin/env <other>' would "
-                f"spawn <other> directly and bypass the binary allowlist."
-            )
-        # Belt-and-suspenders: reject any argv that contains a shell-interpreter
-        # binary or a shell-flag, even if it slipped through cmd[0]. Catches
-        # ``npx sh -c 'evil'`` style attempts via ``npx_command`` overrides.
-        # We only reject the specific shell-bypass shapes — not arbitrary
-        # ``-flag`` arguments, since npx legitimately takes ``-y``, the
-        # package name, the prompt (positional), etc.
-        _FORBIDDEN_SHELL_BINARIES: frozenset[str] = frozenset(
-            {"sh", "bash", "zsh", "fish", "dash", "ksh", "csh", "tcsh"}
-        )
-        _FORBIDDEN_SHELL_FLAGS: frozenset[str] = frozenset({"-c", "-i"})
-        for idx, arg in enumerate(cmd):
-            if idx == 0:
-                continue
-            base = arg.split("=", 1)[0]
-            if arg in _FORBIDDEN_SHELL_BINARIES or base in _FORBIDDEN_SHELL_FLAGS:
-                from .errors import ConfigurationError
-
-                raise ConfigurationError(
-                    f"pi_pool.npx_command[{idx}] = {arg!r} is a shell-binary or "
-                    f"shell-flag and is not permitted in the argv. Refusing to "
-                    f"start PiPool to prevent shell injection."
-                )
-        if "@earendil-works/pi-coding-agent" not in " ".join(cmd):
-            from .errors import ConfigurationError
-
-            raise ConfigurationError(
-                "pi_pool.npx_command must reference @earendil-works/pi-coding-agent"
-            )
-        return self
 
 
 class OTelStorageConfig(_OneiricOTelStorageSettings):
@@ -1594,7 +1480,7 @@ class ObservabilityConfig(BaseModel):
         ),
     )
     otlp_endpoint: str = Field(
-        default="http://localhost:4318",
+        default="http://127.0.0.1:4318",
         description=(
             "OTLP/HTTP endpoint for TRACES. Points at the substrate "
             "receiver, which persists spans into ``spans_substrate``. "
@@ -3398,7 +3284,7 @@ class MahavishnuSettings(BaseSettings):
     )
 
     # Tier 1 Phase 6/8: change-point detector on observability metrics.
-    # Top-level `changepoint:` block (matches pi_pool:, runpod_pool:,
+    # Top-level `changepoint:` block (matches runpod_pool:,
     # caller_quota:, verification:, worktree_providers: precedent)
     # so the documented env-var name MAHAVISHNU_CHANGEPOINT__<FIELD>
     # actually binds.

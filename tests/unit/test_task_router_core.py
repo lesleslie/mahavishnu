@@ -146,13 +146,12 @@ def test_state_manager_default_state_dir_is_absolute_state_path(
     assert workflow_state.StateManager()._state_dir == expected
 
 
-def test_state_manager_ignores_cwd_relative_legacy_store(
+def test_state_manager_migrates_legacy_cwd_state(
     tmp_path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     legacy_dir = tmp_path / "data" / "workflow_state"
     legacy_dir.mkdir(parents=True)
-    legacy_file = legacy_dir / "workflows.json"
-    legacy_file.write_text(
+    (legacy_dir / "workflows.json").write_text(
         json.dumps({"legacy-wf": {"status": "failed", "task": {"id": "t1"}}}),
         encoding="utf-8",
     )
@@ -162,9 +161,12 @@ def test_state_manager_ignores_cwd_relative_legacy_store(
 
     manager = workflow_state.StateManager()
 
-    assert manager._workflows == {}
-    assert not (new_dir / "workflows.json").exists()
-    assert legacy_file.is_file()
+    record = manager._workflows.get("legacy-wf")
+    assert record is not None
+    assert record["status"] == "failed"
+    assert (new_dir / "workflows.json").is_file()
+    migrated = workflow_state.StateManager()
+    assert migrated._workflows["legacy-wf"]["status"] == "failed"
 
 
 @pytest.mark.asyncio

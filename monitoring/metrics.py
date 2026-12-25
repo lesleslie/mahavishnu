@@ -118,6 +118,19 @@ mahavishnu_repos_processed_total = Counter(
     ["adapter", "task_type", "status"],
 )
 
+mahavishnu_workflow_stages_total = Counter(
+    "mahavishnu_workflow_stages_total",
+    "Composed workflow stages by adapter, derivation, permission mode and cost basis",
+    ["adapter", "derived_input", "permission_mode", "cost_basis", "status"],
+)
+
+mahavishnu_workflow_stage_duration_seconds = Histogram(
+    "mahavishnu_workflow_stage_duration_seconds",
+    "Composed workflow stage duration in seconds",
+    ["adapter", "derived_input", "permission_mode", "cost_basis"],
+    buckets=(0.1, 0.5, 1.0, 2.5, 5.0, 10.0, 30.0, 60.0, 120.0, 300.0, 600.0, 1800.0),
+)
+
 mahavishnu_active_workflows = Gauge(
     "mahavishnu_active_workflows",
     "Number of workflows currently running",

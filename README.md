@@ -160,7 +160,6 @@ Mahavishnu follows a modular, async-first architecture with these core component
 | |  Pools   |         | Workers  |                |Coord    |   |
 | | - Local  |         | - Claude |                |- Issues |   |
 | | - Deleg  |         | - MiniMax|                |- Todos  |   |
-| | - Pi     |         | - Session-Buddy          |- Deps   |   |
 | | - RunPod |         | - OpenClaw               |-Messages|   |
 | +----------+         +----------+                +---------+   |
 |                                                                |
@@ -392,12 +391,6 @@ Mahavishnu uses a role-based taxonomy to organize repositories:
 - Delegates to Session-Buddy instances (3 workers each)
 - Remote execution via MCP protocol
 - Use for: distributed workloads, multi-server deployments
-
-**PiPool** (Pi coding-agent)
-
-- Runs the Pi coding agent through its JSON-RPC subprocess interface
-- Fixed at one worker per pool; spawn additional pools for more capacity
-- Requires the Pi runtime configuration and is disabled by default
 
 **RunPodPool** (GPU Cloud)
 

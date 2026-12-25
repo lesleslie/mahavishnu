@@ -20,16 +20,24 @@ the prompt nor the limit.
 
 from __future__ import annotations
 
+import hashlib
 import pathlib
+import shlex
 
 import pytest
 
 from mahavishnu.workers.registry import (
+    LAUNCH_READY_ENV_VAR,
     PROMPT_ENV_VAR,
     PROMPT_FILE_ENV_VAR,
     WORKER_REGISTRY,
 )
-from mahavishnu.workers.shell_backend import ShellWorker, render_command
+from mahavishnu.workers.shell_backend import (
+    READY_MARKER_PREFIX,
+    ShellWorker,
+    render_command,
+    render_launcher,
+)
 
 pytestmark = pytest.mark.unit
 
@@ -50,6 +58,7 @@ class _RecordingManager:
     async def launch_sessions(self, command, count, worker_type, env_overrides=None):
         self.command = command
         self.env = dict(env_overrides or {})
+        _write_ready_marker(self.env)
         return ["sess-1"]
 
     async def send_command(self, session_id: str, command: str) -> None:
@@ -60,6 +69,25 @@ class _RecordingManager:
 
     async def close_session(self, session_id: str) -> None:
         return None
+
+
+def _write_ready_marker(env: dict[str, str]) -> None:
+    """Simulate the generated launcher's READY record for a fake manager."""
+    prompt_file = env.get(PROMPT_FILE_ENV_VAR)
+    ready_file = env.get(LAUNCH_READY_ENV_VAR)
+    if not prompt_file or not ready_file:
+        return
+    data = pathlib.Path(prompt_file).read_bytes()
+    pathlib.Path(ready_file).write_text(
+        f"{READY_MARKER_PREFIX} prompt_bytes={len(data)} "
+        f"sha256={hashlib.sha256(data).hexdigest()}\n",
+        encoding="utf-8",
+    )
+
+
+def _launcher_path(command: str) -> pathlib.Path:
+    assert command.startswith("sh ")
+    return pathlib.Path(command.split(" ", 1)[1].strip("'"))
 
 
 class TestPromptTravelsInAFile:
@@ -96,7 +124,7 @@ class TestPromptTravelsInAFile:
         assert len(prompt_path) < 200
         assert LARGE_PROMPT not in manager.command
 
-    async def test_the_command_reads_the_file_back_into_the_variable(self) -> None:
+    async def test_the_launcher_reads_the_file_back_into_the_variable(self) -> None:
         manager = _RecordingManager()
         worker = ShellWorker(
             config=WORKER_REGISTRY["terminal-claude"],
@@ -105,11 +133,12 @@ class TestPromptTravelsInAFile:
 
         await worker.start(prompt="do the thing")
 
-        prologue = f'{PROMPT_ENV_VAR}="$(cat "${PROMPT_FILE_ENV_VAR}")"; export {PROMPT_ENV_VAR}; '
-        assert manager.command.startswith(prologue)
+        launcher = _launcher_path(manager.command).read_text()
+        assert f'{PROMPT_ENV_VAR}="$(cat' in launcher
+        assert f"export {PROMPT_ENV_VAR}" in launcher
         # The registry command still refers to the prompt by variable, so
         # the prompt is never shell text.
-        assert f'"${PROMPT_ENV_VAR}"' in manager.command
+        assert f'"${PROMPT_ENV_VAR}"' in launcher
 
     async def test_the_prompt_file_is_removed_when_the_run_finishes(self) -> None:
         manager = _RecordingManager()
@@ -148,12 +177,13 @@ class TestRenderCommand:
         expected = config.command.replace("{permission_mode}", "acceptEdits")
         assert render_command(config, "acceptEdits") == expected
 
-    def test_with_a_prompt_file_the_prologue_precedes_the_command(self) -> None:
+    def test_the_launcher_embeds_the_rendered_registry_command(self) -> None:
         config = WORKER_REGISTRY["terminal-claude"]
         expected = config.command.replace("{permission_mode}", "acceptEdits")
-        rendered = render_command(config, "acceptEdits", prompt_file=True)
-        assert rendered.endswith(expected)
-        assert PROMPT_FILE_ENV_VAR in rendered
+        launcher = render_launcher(config, "acceptEdits")
+        assert f"exec sh -c {shlex.quote(expected)}" in launcher
+        assert PROMPT_FILE_ENV_VAR in launcher
+        assert "{permission_mode}" not in launcher
 
 
 class TestOneShotClicisAreNonInteractive:

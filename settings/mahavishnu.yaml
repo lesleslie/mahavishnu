@@ -219,7 +219,7 @@ resilience:
 # Grafana. Override with MAHAVISHNU_OBSERVABILITY__OTLP_METRICS_ENDPOINT.
 
 # Tier 1 Phase 8: change-point detector on observability metrics.
-# Top-level block (matches pi_pool:, runpod_pool:, caller_quota:,
+# Top-level block (matches runpod_pool:, caller_quota:,
 # verification:, worktree_providers: precedent). REQ-005, REQ-006.
 # Phase 8 flipped `enabled` to `true` after Phase 7 validation
 # passed. Staged rollout: per-environment opt-out via

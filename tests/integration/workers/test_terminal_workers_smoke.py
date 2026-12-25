@@ -32,7 +32,9 @@ marker's detection works, not that a real CLI would print it.
 
 from __future__ import annotations
 
+import hashlib
 import importlib.util
+import pathlib
 import shutil
 from typing import TYPE_CHECKING, Any, ClassVar
 
@@ -49,10 +51,14 @@ from mahavishnu.workers.pax_launch import (
     PAX_WORKER_TYPE,
 )
 from mahavishnu.workers.registry import (
+    LAUNCH_READY_ENV_VAR,
+    PROMPT_FILE_ENV_VAR,
+    RESULT_FILE_ENV_VAR,
     RuntimeKind,
     get_worker_config,
     pool_capable_worker_types,
 )
+from mahavishnu.workers.shell_backend import READY_MARKER_PREFIX
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -96,7 +102,40 @@ class _PoolableMockTerminalAdapter(MockTerminalAdapter):
         worker_type: str = "terminal-claude",
         env_overrides: dict[str, str] | None = None,
     ) -> list[str]:
-        return [await self.launch_session(command) for _ in range(count)]
+        env = dict(env_overrides or {})
+        prompt_file = env.get(PROMPT_FILE_ENV_VAR)
+        ready_file = env.get(LAUNCH_READY_ENV_VAR)
+        if prompt_file and ready_file:
+            data = pathlib.Path(prompt_file).read_bytes()
+            pathlib.Path(ready_file).write_text(
+                f"{READY_MARKER_PREFIX} prompt_bytes={len(data)} "
+                f"sha256={hashlib.sha256(data).hexdigest()}\n",
+                encoding="utf-8",
+            )
+        result_file = env.get(RESULT_FILE_ENV_VAR)
+        if result_file:
+            pathlib.Path(result_file).write_text(
+                '{"status": "completed", "exit_reason": "completed", '
+                '"is_error": false, "final_text": "smoke test prompt"}',
+                encoding="utf-8",
+            )
+        sessions: list[str] = []
+        for _ in range(count):
+            session_id = await self.launch_session(command)
+            buf = self._sessions[session_id]["output_buffer"]
+            # The readiness handshake now rides a file; the pane still needs
+            # the completion marker and, for the transitional Claude row, its
+            # stream-json result frame.
+            if worker_type == "terminal-claude":
+                buf.append(
+                    '{"type":"result","subtype":"success","is_error":false,'
+                    '"result":"smoke test prompt __MAHAVISHNU_DONE__"}'
+                )
+            else:
+                buf.append("smoke test prompt __MAHAVISHNU_DONE__")
+            buf.append("__MAHAVISHNU_DONE__")
+            sessions.append(session_id)
+        return sessions
 
     async def launch_session(
         self,
@@ -105,21 +144,7 @@ class _PoolableMockTerminalAdapter(MockTerminalAdapter):
         rows: int = 24,
         **kwargs: object,
     ) -> str:
-        session_id = await super().launch_session(command, columns, rows, **kwargs)
-        # Inject completion markers into the session's initial output buffer
-        # so the smoke test's `marker in captured` assertion succeeds for
-        # every registered one-shot worker. The parent class already
-        # emitted a "$ {command}" line; append one marker per match.
-        markers: tuple[str, ...] = ()
-        for needle, mks in self._PROMPT_MARKERS.items():
-            if needle in command:
-                markers = mks
-                break
-        if markers:
-            buf = self._sessions[session_id]["output_buffer"]
-            for marker in markers:
-                buf.append(f"{marker}")
-        return session_id
+        return await super().launch_session(command, columns, rows, **kwargs)
 
 
 @pytest.fixture

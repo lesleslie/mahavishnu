@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import os
 import sys
@@ -62,6 +63,12 @@ WORKER_SESSION_BUDDY_TOOLS: frozenset[str] = frozenset(
 
 _SESSION_BUDDY_MARKER = "session_buddy_"
 
+#: Path the worker gives the policy plugin for its structured result file
+#: (final text, usage, exit reason). Unset outside a Mahavishnu dispatch, in
+#: which case the plugin writes no result file and existing behavior is
+#: unchanged.
+RESULT_FILE_ENV_VAR = "MAHAVISHNU_RESULT_FILE"
+
 
 class WorkerPolicy(Plugin[NoSettings, DepsT]):
     """Make permission denials fail the worker, even if the model recovers."""
@@ -75,19 +82,29 @@ class WorkerPolicy(Plugin[NoSettings, DepsT]):
 
     async def on_turn_end(self, event: TurnEnd) -> None:
         if event.outcome != "completed" or event.result is None:
+            if event.outcome == "completed":
+                message = "Vishnu Pax turn completed without a structured result"
+                _write_result(event, "failed", RuntimeError(message))
+                _fail(event, message)
+                return
+            _write_result(event, event.outcome, event.error)
             return
         # Pax reports exceptions in end hooks but carries on, so the turn is
         # marked failed before the history is inspected: a broken inspection
         # fails closed rather than passing a task nobody verified.
-        _mark(event, "failed", "Vishnu could not verify Pax tool outcomes")
         try:
             denied = _denied(event)
         except Exception as exc:
-            _fail(event, f"Vishnu could not verify Pax tool outcomes: {exc}")
+            message = f"Vishnu could not verify Pax tool outcomes: {exc}"
+            _write_result(event, "failed", RuntimeError(message))
+            _fail(event, message)
             return
         if denied:
-            _fail(event, "Vishnu Pax tool permission denied")
+            message = "Vishnu Pax tool permission denied"
+            _write_result(event, "failed", RuntimeError(message))
+            _fail(event, message)
         else:
+            _write_result(event, "completed", None)
             _mark(event, "completed", None)
 
 
@@ -168,6 +185,98 @@ def _denied(event: TurnEnd) -> bool:
         if isinstance(message, ModelRequest)
         for part in message.parts
     )
+
+
+def _write_result(
+    event: TurnEnd,
+    outcome: str,
+    error: BaseException | None,
+) -> None:
+    """Write the plugin's structured result contract when the worker asks.
+
+    The result file is the forward contract (2026-12-15 decision): final
+    text, usage and exit reason, plus an explicit ``is_error`` flag so a
+    process that exits 0 with a failed turn is never read as success.
+    """
+    path = os.environ.get(RESULT_FILE_ENV_VAR)
+    if not path:
+        return
+    payload = {
+        "schema": "mahavishnu.pax-result/1",
+        "worker_type": "terminal-pax",
+        "status": outcome,
+        "subtype": "success" if outcome == "completed" else "error",
+        "exit_reason": outcome,
+        "is_error": outcome != "completed",
+        "final_text": _final_text(event),
+        "output": _final_text(event),
+        "usage": _usage(event),
+        "error": str(error) if error is not None else None,
+    }
+    try:
+        with open(path, "w", encoding="utf-8") as handle:
+            json.dump(payload, handle, ensure_ascii=False, default=str)
+    except OSError as exc:
+        print(
+            f"mahavishnu worker policy could not write result file: {exc}",
+            file=sys.stderr,
+        )
+
+
+def _final_text(event: TurnEnd) -> str:
+    """The turn's final textual output, empty when the turn produced none."""
+    result = event.result
+    if result is None:
+        return ""
+    output = result.output
+    if isinstance(output, str):
+        return output
+    try:
+        return json.dumps(output, ensure_ascii=False, default=str)
+    except TypeError, ValueError:
+        return str(output)
+
+
+def _usage(event: TurnEnd) -> dict[str, object]:
+    """The turn's usage as a JSON-friendly mapping, or ``{}`` when absent."""
+    result = event.result
+    if result is None:
+        return {}
+    try:
+        usage = result.usage
+    except AttributeError:
+        return {}
+    if callable(usage) and not hasattr(usage, "input_tokens"):
+        try:
+            usage = usage()
+        except Exception:
+            return {}
+    if usage is None:
+        return {}
+    model_dump = getattr(usage, "model_dump", None)
+    if callable(model_dump):
+        try:
+            data = model_dump(mode="json")
+        except Exception:
+            data = {}
+    else:
+        data = {}
+    if not data:
+        try:
+            data = dataclasses.asdict(usage)
+        except TypeError:
+            data = {
+                field: getattr(usage, field)
+                for field in (
+                    "input_tokens",
+                    "output_tokens",
+                    "requests",
+                    "total_tokens",
+                    "cost",
+                )
+                if hasattr(usage, field)
+            }
+    return data if isinstance(data, dict) else {}
 
 
 def _fail(event: TurnEnd, message: str) -> None:

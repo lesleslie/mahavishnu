@@ -34,8 +34,10 @@ from ..core.task_envelope import (
     TaskEnvelope,
     TaskParams,
 )
+from ..core.workflow.pool_dispatch import read_pool_dispatch_record
 from .bootstrap import init_terminal_manager as _init_terminal_manager_helper
 from .bootstrap import register_health_endpoint as _register_health_endpoint_helper
+from .error_envelope import wrap_error
 from .identity import MODE_CLAIMED, build_credential_bindings
 from .lifecycle import register_worktree_tools as _register_worktree_tools_helper
 from .lifecycle import start_server as _start_server_helper
@@ -94,6 +96,61 @@ def _unwrap_call_tool_result(call_result: Any) -> Any:
 # health body now carries the canonical mcp-common ``StatusValue``
 # vocabulary directly, and ``core.health_aggregator`` owns the single
 # mapping for every surface.
+
+
+#: Fields flattened from the workflow execution envelope into the
+#: ``trigger_workflow`` / ``get_workflow_status`` responses.
+_ENVELOPE_RESPONSE_FIELDS: tuple[str, ...] = (
+    "execution_id",
+    "session_id",
+    "adapter",
+    "terminal_state",
+    "exit_code",
+    "stdout",
+    "stderr",
+    "output",
+    "payload",
+    "error",
+    "cost",
+    "permission_mode",
+    "permission_mode_opt_in",
+    "input_derived",
+)
+
+
+def _envelope_response_fields(
+    result: dict[str, Any], *, workflow_id: str, adapter: str
+) -> dict[str, Any]:
+    """Flatten the execution envelope fields of ``result`` to the top level.
+
+    The envelope sits at the top level of the tool return; it is never
+    duplicated under a nested ``result`` key (Phase 4 task 6).
+    """
+    from ..core.status import TERMINAL_STATE_ALIASES
+    from ..core.workflow_execution import _workflow_session_id
+
+    status = result.get("status", "unknown")
+    terminal_state = result.get("terminal_state")
+    if terminal_state is None and isinstance(status, str):
+        state = TERMINAL_STATE_ALIASES.get(status.strip().lower())
+        if state is not None:
+            terminal_state = state.value
+    return {
+        "execution_id": result.get("execution_id", workflow_id),
+        "session_id": result.get("session_id") or _workflow_session_id(workflow_id),
+        "adapter": result.get("adapter", adapter),
+        "terminal_state": terminal_state,
+        "exit_code": result.get("exit_code"),
+        "stdout": result.get("stdout"),
+        "stderr": result.get("stderr"),
+        "output": result.get("output"),
+        "payload": result.get("payload", {}),
+        "error": result.get("error"),
+        "cost": result.get("cost"),
+        "permission_mode": result.get("permission_mode"),
+        "permission_mode_opt_in": result.get("permission_mode_opt_in", False),
+        "input_derived": result.get("input_derived", False),
+    }
 
 
 class FastMCPServer:
@@ -597,6 +654,21 @@ class FastMCPServer:
               as omitting the parameter — the deadline is only set when
               the caller named a positive one.
 
+            **Changed in 3.0.0** (the execution envelope sits at the top
+            level; the nested `result` key is gone):
+
+            - `execution_id`, `session_id`, `adapter`, `terminal_state`,
+              `exit_code`, `payload`, `error`, `cost`, `permission_mode`,
+              `permission_mode_opt_in` and `input_derived` are returned
+              at the top level.
+            - `result` is removed, not deprecated: this plan is
+              forward-only, so there is no translation shim and no
+              compatibility window. A caller that read
+              `result["workflow_id"]` reads `workflow_id` directly.
+            - `terminal_state` and `status` report the same canonical
+              terminal vocabulary as `mahavishnu_get_workflow_status` and
+              `mahavishnu_workflow_get_outcome_tool`.
+
             Args:
                 adapter: One of the registered adapters: `prefect`,
                     `llamaindex`, `agno`, `worker`, or opt-in `hatchet`
@@ -611,8 +683,14 @@ class FastMCPServer:
                 user_id: Optional user ID for quota / attribution.
 
             Returns:
-                `{"workflow_id": "...", "status": "queued", "adapter": "..."}`.
-                The workflow runs asynchronously; poll for completion.
+                A workflow envelope at the top level: `workflow_id`,
+                `status`, `execution_id`, `session_id`, `adapter`,
+                `terminal_state`, `exit_code`, `payload`, `error`, `cost`,
+                `permission_mode`, `permission_mode_opt_in`,
+                `input_derived`, plus `repos_processed`, `successful_repos`,
+                `failed_repos`, `execution_time` and `errors`. Runs
+                synchronously within `timeout`; poll
+                `mahavishnu_get_workflow_status` for a background workflow.
 
             Example:
                 ```
@@ -714,16 +792,23 @@ class FastMCPServer:
                 if not isinstance(result, dict):
                     result = {}
 
-                return {
+                response = {
                     "workflow_id": result.get("workflow_id", "unknown"),
                     "status": result.get("status", "unknown"),
-                    "result": result,
                     "repos_processed": result.get("repos_processed", 0),
                     "successful_repos": result.get("successful_repos", 0),
                     "failed_repos": result.get("failed_repos", 0),
                     "execution_time": result.get("execution_time_seconds"),
                     "errors": result.get("errors", []),
                 }
+                response.update(
+                    _envelope_response_fields(
+                        result,
+                        workflow_id=response["workflow_id"],
+                        adapter=adapter,
+                    )
+                )
+                return response
             except TimeoutError:
                 # Create a workflow ID for the timeout case. The suffix is
                 # the BOUNDED routing type: the caller's operation is not
@@ -741,9 +826,25 @@ class FastMCPServer:
                     ),
                     repos=target_repos,
                 )
+                timeout_envelope = _envelope_response_fields(
+                    {
+                        "status": "failed",
+                        "terminal_state": "failed",
+                        "payload": {"error": "Workflow timed out"},
+                        "error": wrap_error(
+                            "WORKFLOW_TIMEOUT",
+                            "Workflow timed out",
+                            retryable=True,
+                        ).model_dump(),
+                    },
+                    workflow_id=timeout_workflow_id,
+                    adapter=adapter,
+                )
                 await self.app.workflow_state_manager.update(
                     workflow_id=timeout_workflow_id,
                     status="failed",
+                    terminal_state="failed",
+                    envelope=timeout_envelope,
                     error="Workflow timed out",
                     completed_at=asyncio.get_event_loop().time(),
                 )
@@ -751,7 +852,6 @@ class FastMCPServer:
                 return {
                     "workflow_id": timeout_workflow_id,
                     "status": "failed",
-                    "result": {"error": "Workflow timed out"},
                     "repos_processed": 0,
                     "successful_repos": 0,
                     "failed_repos": len(target_repos),
@@ -759,6 +859,7 @@ class FastMCPServer:
                     "errors": [
                         {"error": "Operation timed out", "type": "TimeoutError"}
                     ],
+                    **timeout_envelope,
                 }
             except Exception as e:  # noqa: BLE001, RUF100  # mcp_tool_handler: dispatch failures are returned as an error payload
                 # Create a workflow ID for the error case. The suffix is the
@@ -767,6 +868,20 @@ class FastMCPServer:
                 error_workflow_id = f"wf_error_{uuid.uuid4().hex[:8]}_ai_task"
 
                 # Update the workflow state to reflect error
+                error_envelope = _envelope_response_fields(
+                    {
+                        "status": "failed",
+                        "terminal_state": "failed",
+                        "payload": {"error": str(e), "type": type(e).__name__},
+                        "error": wrap_error(
+                            "WORKFLOW_FAILED",
+                            str(e),
+                            details={"error_type": type(e).__name__},
+                        ).model_dump(),
+                    },
+                    workflow_id=error_workflow_id,
+                    adapter=adapter,
+                )
                 with suppress(Exception):
                     # If we can't update the workflow state, continue with the response
                     task_for_state = (
@@ -782,6 +897,8 @@ class FastMCPServer:
                     await self.app.workflow_state_manager.update(
                         workflow_id=error_workflow_id,
                         status="failed",
+                        terminal_state="failed",
+                        envelope=error_envelope,
                         error=str(e),
                         completed_at=asyncio.get_event_loop().time(),
                     )
@@ -789,7 +906,6 @@ class FastMCPServer:
                 return {
                     "workflow_id": error_workflow_id,
                     "status": "failed",
-                    "result": {"error": str(e)},
                     "repos_processed": 0,
                     "successful_repos": 0,
                     "failed_repos": len(target_repos)
@@ -797,15 +913,27 @@ class FastMCPServer:
                     else 0,
                     "execution_time": 0,
                     "errors": [{"error": str(e), "type": type(e).__name__}],
+                    **error_envelope,
                 }
 
         @server.tool()
         async def mahavishnu_get_workflow_status(
             workflow_id: str, user_id: str | None = None
         ) -> dict[str, Any]:
-            """Get status of a workflow execution."""
+            """Get status of a workflow execution.
+
+            Reads the workflow state store first, then falls back to the
+            pool lane's per-dispatch substrate record at
+            ``pool-dispatch/v1/{workflow_id}/``. That fallback is what makes
+            a pool dispatch's workflow id resolvable: its record is one
+            dict insert (never a whole-document state rewrite). The id is
+            validated before it is spliced into the substrate key.
+            """
             try:
                 workflow_state = await self.app.workflow_state_manager.get(workflow_id)
+
+                if workflow_state is None:
+                    workflow_state = await read_pool_dispatch_record(workflow_id)
 
                 if workflow_state is None:
                     return {
@@ -829,9 +957,28 @@ class FastMCPServer:
                             "timestamp": asyncio.get_event_loop().time(),
                         }
 
-                return {
+                envelope_data = workflow_state.get("envelope")
+                if not isinstance(envelope_data, dict):
+                    envelope_data = None
+                record_status = workflow_state.get("status", "unknown")
+                status_value = record_status
+                if envelope_data is not None and isinstance(
+                    envelope_data.get("terminal_state"), str
+                ):
+                    status_value = envelope_data["terminal_state"]
+                else:
+                    from ..core.status import TERMINAL_STATE_ALIASES
+
+                    if isinstance(record_status, str):
+                        mapped = TERMINAL_STATE_ALIASES.get(
+                            record_status.strip().lower()
+                        )
+                        if mapped is not None:
+                            status_value = mapped.value
+
+                response = {
                     "workflow_id": workflow_id,
-                    "status": workflow_state.get("status", "unknown"),
+                    "status": status_value,
                     "progress": workflow_state.get("progress", 0),
                     "repos_processed": len(workflow_state.get("repos", [])),
                     "task_type": workflow_state.get("task", {}).get("type", "unknown"),
@@ -842,6 +989,18 @@ class FastMCPServer:
                     "errors_count": len(workflow_state.get("errors", [])),
                     "execution_time": workflow_state.get("execution_time_seconds"),
                 }
+                if workflow_state.get("reason") is not None:
+                    response["reason"] = workflow_state.get("reason")
+                if workflow_state.get("pool_id") is not None:
+                    response["pool_id"] = workflow_state.get("pool_id")
+                if envelope_data is not None:
+                    response["envelope"] = envelope_data
+                    for field in _ENVELOPE_RESPONSE_FIELDS:
+                        response[field] = envelope_data.get(field)
+                    response["status"] = envelope_data.get(
+                        "terminal_state", status_value
+                    )
+                return response
             except Exception as e:  # noqa: BLE001, RUF100  # mcp_tool_handler: state lookup failures are returned as an error payload
                 return {
                     "workflow_id": workflow_id,

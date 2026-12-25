@@ -1754,8 +1754,9 @@ app.add_typer(board_app, name="board")
 # Re-creates the precedent set by commit 55630b45 (Oct 9 2026, since
 # reverted in an untraceable merge). Each sub-command runs an opinionated
 # scenario for a workflow engine or terminal adapter. Currently ships
-# 16 live implementations (tmux, prefect, agno, llamaindex, pydantic_ai,
-# crow, hatchet, 4 pool demos, 5 workflow demos) + 1 stub (mock).
+# 17 live implementations (tmux, prefect, agno, llamaindex, pydantic_ai,
+# crow, hatchet, terminal-pax, terminal-claude, 4 pool demos,
+# 4 workflow demos) + 1 stub (mock), plus the `all` sweep command.
 #
 # Anti-revert grep:    git grep -n 'DEMO SUB-COMMANDS' mahavishnu/_main_cli.py
 # Anti-revert test:    tests/unit/cli/test_cli_wireup_invariants.py
@@ -2561,6 +2562,7 @@ async def _spawn_transient(
         session_buddy_client=maha_app.session_buddy,
         message_bus=message_bus,
         caller_quota=getattr(maha_app.config, "caller_quota", None),
+        workflow_state_manager=getattr(maha_app, "workflow_state_manager", None),
     )
 
     config = PoolConfig(

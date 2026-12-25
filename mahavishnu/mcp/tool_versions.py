@@ -26,7 +26,7 @@ from __future__ import annotations
 TOOL_VERSIONS: dict[str, str] = {
     # Workflow orchestration
     "mahavishnu_list_repos": "1.0.0",
-    "mahavishnu_trigger_workflow": "2.0.0",
+    "mahavishnu_trigger_workflow": "3.0.0",
     "mahavishnu_get_workflow_status": "1.0.0",
     "mahavishnu_list_workflows": "1.0.0",
     "mahavishnu_cancel_workflow": "1.0.0",
@@ -71,7 +71,7 @@ TOOL_VERSIONS: dict[str, str] = {
     "mahavishnu_pool_close_all": "1.0.0",
     "mahavishnu_pool_list": "1.0.0",
     "mahavishnu_pool_health": "2.0.0",
-    "mahavishnu_pool_monitor": "1.0.0",
+    "mahavishnu_pool_monitor": "1.1.0",
     "mahavishnu_pool_search_memory": "1.0.0",
     # Worker tools (worker_tools.py)
     # Repository messaging tools (repository_messaging_tools.py)
@@ -196,7 +196,7 @@ TOOL_VERSIONS: dict[str, str] = {
     "mahavishnu_worker_status": "1.0.0",
     # Pool tools (pool_tools.py) -- additions
     "mahavishnu_pool_bootstrap": "1.0.0",
-    "mahavishnu_pool_route_execute": "1.0.0",
+    "mahavishnu_pool_route_execute": "1.1.0",
     "mahavishnu_pool_spawn": "1.0.0",
     # Jot inbox tools (jot_tools.py)
     "mahavishnu_jot_add": "1.0.0",

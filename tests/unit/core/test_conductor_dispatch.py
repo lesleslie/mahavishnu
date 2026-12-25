@@ -26,6 +26,7 @@ import pytest
 from mahavishnu.core.adapters.base import AdapterType, OrchestratorAdapter
 from mahavishnu.core.adapters.worker import WorkerOrchestratorAdapter
 from mahavishnu.core.capabilities import (
+    DAGEdge,
     DAGNode,
     TraceId,
     TypeSchema,
@@ -574,3 +575,166 @@ async def test_dispatch_dag_waves_level_by_level(
     # Three envelopes persisted
     keys = [k for k in fake_mcp.store if k.startswith(f"envelopes/{'0' * 32}/")]
     assert len(keys) == 3
+
+
+async def test_emit_worker_node_forwards_worker_type_and_permission_mode(
+    adapters: dict[str, MagicMock],
+    fake_mcp: _FakeMCPClient,
+) -> None:
+    """A node's worker type and permission mode reach the worker projection."""
+    _register(adapters)
+    spec = NodeSpec(
+        node_id="n-worker",
+        engine_id="worker",
+        capability_id="engine:terminal-execution",
+        trace_id=TraceId("0" * 32),
+        prompt="fix the tests",
+        worker_type="terminal-claude",
+        permission_mode="plan",
+        stage_index=1,
+        stage_count=2,
+        derived_input=True,
+        workflow_id="wf_test_workflow",
+    )
+    handle = await emit_node_dispatch.emit_worker_node(spec, fake_mcp)
+    task = adapters["worker"].execute.await_args.kwargs["task"]
+    assert task["worker_type"] == "terminal-claude"
+    assert task["permission_mode"] == "plan"
+    assert handle.stage_index == 1
+    assert handle.stage_count == 2
+    assert handle.derived_input is True
+    assert handle.workflow_id == "wf_test_workflow"
+    persisted = json.loads(
+        fake_mcp.store[f"envelopes/{'0' * 32}/{handle.envelope_id}"].decode()
+    )
+    assert persisted["stage_index"] == 1
+    assert persisted["stage_count"] == 2
+    assert persisted["derived_input"] is True
+    assert persisted["permission_mode"] == "plan"
+    assert persisted["workflow_id"] == "wf_test_workflow"
+
+
+async def test_emit_worker_node_resolves_a_worker_type_engine_id(
+    adapters: dict[str, MagicMock],
+    fake_mcp: _FakeMCPClient,
+) -> None:
+    """A capability node named by worker type dispatches through the worker leg."""
+    _register(adapters)
+    spec = NodeSpec(
+        node_id="n-pax",
+        engine_id="terminal-pax",
+        capability_id="worker:bash",
+        trace_id=TraceId("0" * 32),
+        prompt="say pong",
+    )
+    handle = await emit_node_dispatch.emit_worker_node(spec, fake_mcp)
+    assert handle.engine_id == "terminal-pax"
+    task = adapters["worker"].execute.await_args.kwargs["task"]
+    assert task["worker_type"] == "terminal-pax"
+    assert task["permission_mode"] == "read-only"
+
+
+async def test_dispatch_dag_waves_threads_upstream_output_into_prompt(
+    adapters: dict[str, MagicMock],
+    fake_mcp: _FakeMCPClient,
+) -> None:
+    """A downstream node receives its upstream output as delimited quoted data."""
+    from mahavishnu.core.capabilities import ExecutionDAG
+    from mahavishnu.core.conductor import _dispatch_dag_waves
+    from mahavishnu.core.conductor_types import NodeControl
+
+    adapters["prefect"].execute.return_value = {
+        "status": "completed",
+        "results": [{"status": "completed", "output": "UPSTREAM_OUTPUT"}],
+    }
+    _register(adapters)
+    a = DAGNode(
+        node_id="A",
+        engine_id="prefect",
+        capability_id="engine:durable-flow",
+        inputs=TypeSchema(),
+        outputs=TypeSchema(),
+    )
+    b = DAGNode(
+        node_id="B",
+        engine_id="worker",
+        capability_id="engine:terminal-execution",
+        inputs=TypeSchema(),
+        outputs=TypeSchema(),
+    )
+    dag = ExecutionDAG(
+        nodes=(a, b),
+        edges=(DAGEdge(from_node="A", to_node="B", via_field="output"),),
+        trace_id=TraceId("0" * 32),
+    )
+    controls = {
+        "A": NodeControl(stage_index=0, stage_count=2, stage_name="engine"),
+        "B": NodeControl(
+            stage_index=1,
+            stage_count=2,
+            stage_name="worker",
+            worker_type="terminal-claude",
+            permission_mode="plan",
+        ),
+    }
+    await _dispatch_dag_waves(
+        dag,
+        trace_id=TraceId("0" * 32),
+        mcp=fake_mcp,
+        prompt_for_root="root",
+        node_prompts={"A": "make a task", "B": "carry it out"},
+        node_controls=controls,
+    )
+    worker_task = adapters["worker"].execute.await_args.kwargs["task"]
+    assert "UPSTREAM_OUTPUT" in worker_task["prompt"]
+    assert "carry it out" in worker_task["prompt"]
+    assert worker_task["permission_mode"] == "plan"
+
+
+async def test_dispatch_dag_waves_fails_stage_without_output(
+    adapters: dict[str, MagicMock],
+    fake_mcp: _FakeMCPClient,
+) -> None:
+    """A completed stage with no output fails and its downstream never runs."""
+    from mahavishnu.core.capabilities import ExecutionDAG
+    from mahavishnu.core.conductor import StageExecutionError, _dispatch_dag_waves
+    from mahavishnu.core.conductor_types import NodeControl
+
+    adapters["prefect"].execute.return_value = {
+        "status": "completed",
+        "results": [{"status": "completed"}],
+    }
+    _register(adapters)
+    a = DAGNode(
+        node_id="A",
+        engine_id="prefect",
+        capability_id="engine:durable-flow",
+        inputs=TypeSchema(),
+        outputs=TypeSchema(),
+    )
+    b = DAGNode(
+        node_id="B",
+        engine_id="worker",
+        capability_id="engine:terminal-execution",
+        inputs=TypeSchema(),
+        outputs=TypeSchema(),
+    )
+    dag = ExecutionDAG(
+        nodes=(a, b),
+        edges=(DAGEdge(from_node="A", to_node="B", via_field="output"),),
+        trace_id=TraceId("0" * 32),
+    )
+    with pytest.raises(StageExecutionError) as excinfo:
+        await _dispatch_dag_waves(
+            dag,
+            trace_id=TraceId("0" * 32),
+            mcp=fake_mcp,
+            prompt_for_root="root",
+            node_controls={
+                "A": NodeControl(stage_index=0, stage_count=2, stage_name="engine"),
+                "B": NodeControl(stage_index=1, stage_count=2, stage_name="worker"),
+            },
+        )
+    assert excinfo.value.stage_index == 0
+    assert excinfo.value.stage_count == 2
+    assert adapters["worker"].execute.await_count == 0

@@ -79,9 +79,9 @@ def _decode(raw: str | None) -> Any | None:
         return None
 
 
-def _put_local(key: str, encoded: str) -> bool:
+def _put_local(key: str, encoded: str, ttl: int | None = None) -> bool:
     try:
-        kv_store.put(key, encoded)
+        kv_store.put(key, encoded, ttl=ttl)
     except _SUBSTRATE_WRITE_ERRORS as exc:  # substrate writes are non-authoritative
         logger.warning(
             "substrate_put_failed",
@@ -91,7 +91,7 @@ def _put_local(key: str, encoded: str) -> bool:
     return True
 
 
-def put(key: str, value: Any) -> bool:
+def put(key: str, value: Any, ttl: int | None = None) -> bool:
     """Persist ``value`` under ``key``.
 
     Synchronous by contract — the producers that call it are sync
@@ -107,10 +107,10 @@ def put(key: str, value: Any) -> bool:
         producer alive; returning ``False`` is what keeps the failure
         visible.
     """
-    return _put_local(key, _encode(value))
+    return _put_local(key, _encode(value), ttl=ttl)
 
 
-async def aput(key: str, value: Any) -> bool:
+async def aput(key: str, value: Any, ttl: int | None = None) -> bool:
     """Persist ``value`` locally and, when configured, durably.
 
     The durable backend is the Oneiric Postgres database adapter (see
@@ -120,7 +120,7 @@ async def aput(key: str, value: Any) -> bool:
     counter records the gap.
     """
     encoded = _encode(value)
-    local_ok = _put_local(key, encoded)
+    local_ok = _put_local(key, encoded, ttl=ttl)
     store = _durable_outcome_store()
     if store is None:
         return local_ok

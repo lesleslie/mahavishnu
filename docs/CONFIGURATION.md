@@ -331,7 +331,7 @@ See `docs/decisions/2026-12-04-verified-identity-channel.md`.
 
 - `metrics_enabled` — `bool`, default `False`; enables OpenTelemetry metric **export**. Off by default because export is a deployment choice, not a capability one. OR'd with the top-level `otel_metrics_enabled` — either one turns export on.
 - `tracing_enabled` — `bool`, default `True`; enables distributed tracing.
-- `otlp_endpoint` — `str`, default `http://localhost:4318`; OTLP endpoint for **both** metrics and traces.
+- `otlp_endpoint` — `str`, default `http://127.0.0.1:4318`; OTLP/HTTP endpoint for **traces** (metrics go to `otlp_metrics_endpoint`).
 - `tool_enrichment_enabled` — `bool`, default `False`; enables the local tool-call span enrichment layer.
 - `drift_runbook_url` — `str \| None`, default `None`; URL of the drift-detection runbook.
 

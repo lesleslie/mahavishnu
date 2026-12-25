@@ -19,6 +19,7 @@ because the ``ai`` PEP 735 dependency group is optional
 from __future__ import annotations
 
 from datetime import UTC, datetime
+import json
 import logging
 from typing import TYPE_CHECKING, Any
 import uuid
@@ -93,7 +94,60 @@ def _build_envelope(
         trace_id=spec.trace_id,
         parent_envelope_ids=list(parent_envelope_ids),
         sensitivity="internal",
+        workflow_id=spec.workflow_id,
+        stage_index=spec.stage_index,
+        stage_count=spec.stage_count,
+        permission_mode=spec.permission_mode,
+        permission_mode_opt_in=spec.permission_mode_opt_in,
+        derived_input=spec.derived_input,
     )
+
+
+def _extract_output_text(response: Any) -> str | None:
+    """Extract the stage's plain-text output from an adapter response.
+
+    The adapters report results in three shapes: a top-level ``output``, a
+    list of per-repo result dicts (Prefect) whose ``result`` payload is the
+    engine's output, and a mapping of worker-id -> result dict whose
+    ``output`` is the worker's answer. A response with none of those has no
+    output, and a stage with no output is a failed stage (never a silent
+    empty string folded into the next stage).
+    """
+    if not isinstance(response, dict):
+        return None
+    direct = response.get("output")
+    if isinstance(direct, str) and direct.strip():
+        return direct
+    results = response.get("results")
+    if isinstance(results, dict):
+        items: list[Any] = list(results.values())
+    elif isinstance(results, list):
+        items = results
+    else:
+        items = []
+    pieces: list[str] = []
+    for item in items:
+        if isinstance(item, dict):
+            output = item.get("output")
+            if isinstance(output, str) and output.strip():
+                pieces.append(output)
+                continue
+            nested = item.get("result")
+            if isinstance(nested, dict):
+                nested_output = nested.get("output")
+                if isinstance(nested_output, str) and nested_output.strip():
+                    pieces.append(nested_output)
+                else:
+                    pieces.append(json.dumps(nested, default=str))
+        elif isinstance(item, str) and item.strip():
+            pieces.append(item)
+    if pieces:
+        return "\n".join(pieces)
+    for key in ("message", "detail"):
+        value = response.get(key)
+        if isinstance(value, str) and value.strip():
+            return value
+    return None
 
 
 def _redact_response_io(results: list[Any] | dict[str, Any]) -> dict[str, str]:
@@ -152,6 +206,12 @@ async def _dispatch_with_envelope(
             trace_id=spec.trace_id,
             parent_envelope_ids=list(spec.parent_envelope_ids),
             sensitivity="internal",
+            workflow_id=spec.workflow_id,
+            stage_index=spec.stage_index,
+            stage_count=spec.stage_count,
+            permission_mode=spec.permission_mode,
+            permission_mode_opt_in=spec.permission_mode_opt_in,
+            derived_input=spec.derived_input,
         )
         await write_envelope(envelope, mcp=mcp)
         return NodeHandle(
@@ -160,6 +220,13 @@ async def _dispatch_with_envelope(
             status="failed",
             flow_run_id=None,
             error=str(exc),
+            output=None,
+            stage_index=spec.stage_index,
+            stage_count=spec.stage_count,
+            derived_input=spec.derived_input,
+            permission_mode=spec.permission_mode,
+            permission_mode_opt_in=spec.permission_mode_opt_in,
+            workflow_id=spec.workflow_id,
         )
 
     status = (
@@ -170,6 +237,9 @@ async def _dispatch_with_envelope(
         io_out = _redact_response_io(raw_results)
     else:
         io_out = {}
+    output_text = _extract_output_text(response)
+    if output_text is not None:
+        io_out["output"] = output_text
     error = response.get("error") if isinstance(response, dict) else None
 
     envelope = _build_envelope(
@@ -191,6 +261,13 @@ async def _dispatch_with_envelope(
         status=status,
         flow_run_id=flow_run_id,
         error=str(error) if error else None,
+        output=output_text,
+        stage_index=spec.stage_index,
+        stage_count=spec.stage_count,
+        derived_input=spec.derived_input,
+        permission_mode=spec.permission_mode,
+        permission_mode_opt_in=spec.permission_mode_opt_in,
+        workflow_id=spec.workflow_id,
     )
 
 
@@ -324,6 +401,13 @@ async def emit_pydanticai_node(spec: NodeSpec, mcp: MCPClient) -> NodeHandle:
                 "pydantic-ai dependency group not installed; run `uv sync --group ai`"
                 f" (cause: {exc})"
             ),
+            output=None,
+            stage_index=spec.stage_index,
+            stage_count=spec.stage_count,
+            derived_input=spec.derived_input,
+            permission_mode=spec.permission_mode,
+            permission_mode_opt_in=spec.permission_mode_opt_in,
+            workflow_id=spec.workflow_id,
         )
 
     # Register the live adapter if caller hasn't done so already — this keeps
@@ -362,15 +446,23 @@ async def emit_worker_node(spec: NodeSpec, mcp: MCPClient) -> NodeHandle:
     would be 0 and raise ``ValueError``.
     """
     # Implements: REQ-CAPSTATE-002
-    adapter = _lookup(spec.engine_id)
+    adapter = _lookup(spec.engine_id) or _lookup("worker")
     if adapter is None:
         raise NotImplementedError(
             f"per-engine emit_node dispatch registered but no adapter instance wired for engine_id={spec.engine_id!r}"
         )
+    resolved_worker_type = spec.worker_type
+    if resolved_worker_type is None and spec.engine_id != "worker":
+        from mahavishnu.workers.registry import get_worker_config
+
+        if get_worker_config(spec.engine_id) is not None:
+            resolved_worker_type = spec.engine_id
     task = worker_task_projection(
         spec.prompt,
         repos=spec.repos,
         timeout=spec.timeout_seconds,
+        worker_type=resolved_worker_type,
+        permission_mode=spec.permission_mode,
     )
     return await _dispatch_with_envelope(
         spec,

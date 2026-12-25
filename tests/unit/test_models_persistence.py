@@ -25,7 +25,7 @@ def test_workflow_outcome_roundtrip_matches_mcp_shape() -> None:
     """Round-trip a WorkflowOutcome through msgspec.to_builtins."""
     outcome = WorkflowOutcome(
         workflow_id="wf-001",
-        status="succeeded",
+        status="completed",
         started_at=datetime(2026, 9, 16, 12, 0, 0),  # noqa: DTZ001 - naive timestamp intentional to pin msgspec wire format
         finished_at=datetime(2026, 9, 16, 12, 5, 30),  # noqa: DTZ001 - naive timestamp intentional to pin msgspec wire format
         metadata={"trigger": "manual"},
@@ -33,7 +33,7 @@ def test_workflow_outcome_roundtrip_matches_mcp_shape() -> None:
     dumped = msgspec.to_builtins(outcome)
     assert dumped == {
         "workflow_id": "wf-001",
-        "status": "succeeded",
+        "status": "completed",
         "started_at": "2026-09-16T12:00:00",
         "finished_at": "2026-09-16T12:05:30",
         "metadata": {"trigger": "manual"},

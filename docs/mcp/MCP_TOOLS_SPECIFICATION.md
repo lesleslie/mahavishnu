@@ -95,11 +95,25 @@ _6 tool(s)_
 
 #### `trigger_workflow`
 
-**Signature:** `async def trigger_workflow(adapter: str, task_type: str, params: dict[str, Any] | None, tag: str | None, repos: list[str] | None, timeout: int | None, user_id: str | None)`
+**Signature:** `async def trigger_workflow(adapter: str, task_type: str, params: dict[str, Any] | None = None, tag: str | None = None, repos: list[str] | None = None, timeout: int | None = None, user_id: str | None = None)`
 
-**Source:** `mahavishnu/mcp/server_core.py:273`
+**Source:** `mahavishnu/mcp/server_core.py:579`
 
 **Description:** Trigger a durable workflow execution through a named adapter
+
+**Adapters:** `prefect`, `llamaindex`, `agno`, `worker`, plus opt-in `hatchet`
+and `pydantic_ai` — call `mahavishnu_list_adapters` for the runtime truth of
+what the server registered.
+
+**Response shape (3.0.0 envelope):** the standard execution envelope sits at
+the top level — `workflow_id`, `status`, `execution_id`, `session_id`,
+`adapter`, `terminal_state`, `exit_code`, `payload`, `error`, `cost`,
+`permission_mode`, `permission_mode_opt_in`, `input_derived` — plus
+`repos_processed`, `successful_repos`, `failed_repos`, `execution_time` and
+`errors`. There is no nested `result` key (forward-only change; a caller that
+read `result["workflow_id"]` reads `workflow_id` directly). The second
+parameter is `task_type`, not `name`. Poll
+`mahavishnu_get_workflow_status(workflow_id=...)` for the persisted record.
 
 #### `get_workflow_status`
 
@@ -143,21 +157,67 @@ _6 tool(s)_
 
 ### 3. Pool Management
 
-_8 tool(s)_
+_11 tool(s)_
 
 #### `pool_list`
 
 **Signature:** `async def pool_list()`
 
-**Source:** `mahavishnu/mcp/tools/pool_tools.py:55`
+**Source:** `mahavishnu/mcp/tools/pool_tools.py:1636`
 
 **Description:** List all active pools.
+
+#### `pool_spawn`
+
+**Signature:** `async def pool_spawn(name: str, pool_type: str = "mahavishnu", min_workers: int | None = None, max_workers: int | None = None, worker_type: str = "terminal-shepherd")`
+
+**Source:** `mahavishnu/mcp/tools/pool_tools.py:1645`
+
+**Description:** Spawn a new worker pool (idempotent on `name`). `pool_type` is
+one of the registry-registered types (`mahavishnu`, `session-buddy`, `runpod`,
+`runpod-public`); `worker_type` is validated against
+`pool_capable_worker_types()`. Returns `{"status": "spawned" | "exists" |
+"warning" | "failed", ...}` — the tool never raises.
+
+#### `pool_bootstrap`
+
+**Signature:** `async def pool_bootstrap()`
+
+**Source:** `mahavishnu/mcp/tools/pool_tools.py:1807`
+
+**Description:** SessionStart bootstrap: when no pool is active, spawn a
+default pool from `pools.auto_spawn_*`. Returns a structured status dict and
+never raises, so SessionStart hooks cannot be blocked by an MCP error.
+
+#### `pool_route_execute`
+
+**Signature:** `async def pool_route_execute(prompt: str, pool_selector: str = "least_loaded", timeout: float | None = None, pool_affinity: str | None = None, caller_kind: str = "claude_code", parent_session_id: str | None = None, estimated_duration_seconds: float | None = None, auto_spawn: bool | None = None, idempotency: IdempotencyOptions | None = None, worktree: WorktreeOptions | None = None, user_id: str | None = None)`
+
+**Source:** `mahavishnu/mcp/tools/pool_tools.py:2172`
+
+**Description:** Load-balanced single-task dispatch across registered worker
+pools — the primary entry point for ad-hoc dispatch.
+
+**Workflow identity:** every response carries a top-level `workflow_id`
+(`wf_<hex>_pool_dispatch`), minted before the selector gate. An accepted
+dispatch writes one record at `pool-dispatch/v1/{workflow_id}/` carrying a
+redacted summary (prompt length, digest, task class, caller kind — never the
+prompt), and `mahavishnu_get_workflow_status(workflow_id=...)` resolves it. A
+dispatch rejected before it started records a terminal `rejected` marker
+rather than reading as `not_found`. The result dict also carries `pool_id`,
+`status`, `worker_id`, `dispatch_id`, `dispatch_state`, `delivery_fidelity`
+and the worker output.
+
+**Policy:** a prompt naming a repository (`Repository:` line) crosses the
+engine lane's chain (nickname → path → `validate_path(allowed_repo_paths)` →
+`Permission.EXECUTE_WORKFLOW`). `caller_pool_allowlist` is set server-side,
+never by a wire caller.
 
 #### `pool_monitor`
 
 **Signature:** `async def pool_monitor(pool_ids: list[str] | None)`
 
-**Source:** `mahavishnu/mcp/tools/pool_tools.py:64`
+**Source:** `mahavishnu/mcp/tools/pool_tools.py:1942`
 
 **Description:** Monitor pool status and metrics.
 
@@ -165,7 +225,7 @@ _8 tool(s)_
 
 **Signature:** `async def pool_scale(pool_id: str, target_workers: int)`
 
-**Source:** `mahavishnu/mcp/tools/pool_tools.py:75`
+**Source:** `mahavishnu/mcp/tools/pool_tools.py:1958`
 
 **Description:** Scale pool to target worker count.
 
@@ -173,7 +233,7 @@ _8 tool(s)_
 
 **Signature:** `async def pool_close(pool_id: str)`
 
-**Source:** `mahavishnu/mcp/tools/pool_tools.py:112`
+**Source:** `mahavishnu/mcp/tools/pool_tools.py:1995`
 
 **Description:** Close a specific pool.
 
@@ -181,7 +241,7 @@ _8 tool(s)_
 
 **Signature:** `async def pool_close_all()`
 
-**Source:** `mahavishnu/mcp/tools/pool_tools.py:132`
+**Source:** `mahavishnu/mcp/tools/pool_tools.py:2015`
 
 **Description:** Close all active pools.
 
@@ -189,7 +249,7 @@ _8 tool(s)_
 
 **Signature:** `async def pool_health()`
 
-**Source:** `mahavishnu/mcp/tools/pool_tools.py:153`
+**Source:** `mahavishnu/mcp/tools/pool_tools.py:2036`
 
 **Description:** Get health status of all pools.
 
@@ -246,7 +306,7 @@ reported as an empty one.
 
 **Signature:** `async def pool_search_memory(query: str, limit: int)`
 
-**Source:** `mahavishnu/mcp/tools/pool_tools.py:165`
+**Source:** `mahavishnu/mcp/tools/pool_tools.py:2149`
 
 **Description:** Search memory across all pools.
 
@@ -254,7 +314,7 @@ reported as an empty one.
 
 **Signature:** `async def budget_enforce(workflow_id: str, budget_tokens: int | None, budget_turns: int | None, budget_wallclock_seconds: float | None, declared_by: str | None)`
 
-**Source:** `mahavishnu/mcp/tools/pool_tools.py:188`
+**Source:** `mahavishnu/mcp/tools/budget_tools.py:41`
 
 **Description:** Declare a per-workflow budget; the watchdog enforces it.
 

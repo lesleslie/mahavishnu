@@ -314,7 +314,9 @@ async def process_repository(
 
 @flow(name="mahavishnu-repo-processing-flow")
 async def process_repositories_flow(
-    repos: list[str], task_spec: dict[str, Any]
+    repos: list[str],
+    task_spec: dict[str, Any],
+    trace_context: dict[str, str] | None = None,
 ) -> list[dict[str, Any]]:
     """Prefect flow to process multiple repositories.
 
@@ -329,9 +331,12 @@ async def process_repositories_flow(
         List of results from each repository processing task
     """
     # Process all repositories in parallel using Prefect's task scheduling
-    results = await asyncio.gather(
-        *[process_repository.fn(repo, task_spec) for repo in repos]
-    )
+    from mahavishnu.core.observability import trace_context_scope
+
+    with trace_context_scope(trace_context):
+        results = await asyncio.gather(
+            *[process_repository.fn(repo, task_spec) for repo in repos]
+        )
 
     return results
 
@@ -981,11 +986,17 @@ class PrefectAdapter(OrchestratorAdapter):
         try:
             async with self._get_client_context() as client:
                 # Deploy and run the Prefect flow
+                from mahavishnu.core.observability import inject_trace_context
+
+                flow_parameters: dict[str, Any] = {"repos": repos, "task_spec": task}
+                trace_context = inject_trace_context()
+                if trace_context:
+                    flow_parameters["trace_context"] = trace_context
                 flow_run = await _invoke_client_method(
                     client,
                     "create_flow_run",
                     flow=process_repositories_flow,
-                    parameters={"repos": repos, "task_spec": task},
+                    parameters=flow_parameters,
                     name=f"mahavishnu-task-{task.get('id', 'unknown')}",
                     fallback="create_run",
                 )

@@ -286,7 +286,7 @@ class TestTriggerWorkflow:
 
         assert result["status"] == "failed"
         assert result["workflow_id"].startswith("wf_error_")
-        assert result["result"]["error"] == "adapter exploded"
+        assert result["error"]["message"] == "adapter exploded"
         assert result["failed_repos"] == 1
         assert result["errors"][0]["type"] == "RuntimeError"
         mock_app.workflow_state_manager.update.assert_awaited_once()
@@ -307,7 +307,7 @@ class TestTriggerWorkflow:
         result = await fn(adapter="agno", task_type="ingest")
 
         assert result["status"] == "failed"
-        assert result["result"]["error"] == "adapter exploded"
+        assert result["error"]["message"] == "adapter exploded"
 
     async def test_defaults_params_to_empty_dict(
         self, server: FastMCPServer, tool: Callable[[str], Any], mock_app: MagicMock
