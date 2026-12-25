@@ -240,7 +240,7 @@ async def test_parent_workflow_id_is_metadata_only_and_existing_record_is_untouc
 ):
     """A stage run never modifies a record written under parent_workflow_id."""
     parent_id = "parent-workflow-1"
-    record_workflow_outcome(
+    await record_workflow_outcome(
         workflow_id=parent_id,
         status="succeeded",
         started_at=datetime(2026, 12, 1, 10, 0, tzinfo=UTC),

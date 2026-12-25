@@ -34,7 +34,7 @@ def _stored(key: str) -> dict[str, Any] | None:
     return json.loads(raw)
 
 
-def test_record_workflow_outcome_persists_validated_struct() -> None:
+async def test_record_workflow_outcome_persists_validated_struct() -> None:
     payload = {
         "workflow_id": "wf-123",
         "status": "succeeded",
@@ -42,7 +42,7 @@ def test_record_workflow_outcome_persists_validated_struct() -> None:
         "finished_at": datetime(2026, 8, 10, 12, 5, 0, tzinfo=UTC),
         "metadata": {"ttl_seconds": 300},
     }
-    record = record_workflow_outcome(**payload)
+    record = await record_workflow_outcome(**payload)
     assert isinstance(record, WorkflowOutcome)
     assert record.workflow_id == "wf-123"
     assert record.status == "succeeded"
@@ -54,10 +54,10 @@ def test_record_workflow_outcome_persists_validated_struct() -> None:
     assert stored["metadata"] == {"ttl_seconds": 300}
 
 
-def test_record_workflow_outcome_rejects_invalid_status() -> None:
+async def test_record_workflow_outcome_rejects_invalid_status() -> None:
     """Literal['succeeded','failed','cancelled'] enforced by the substrate."""
     with pytest.raises(msgspec.ValidationError):
-        record_workflow_outcome(
+        await record_workflow_outcome(
             workflow_id="wf-123",
             status="unknown",
             started_at=datetime.now(UTC),
@@ -87,7 +87,7 @@ def test_flag_helper_explicit_false(monkeypatch: pytest.MonkeyPatch) -> None:
     assert outcome_writer._workflow_outcome_v1_enabled() is False
 
 
-def test_producer_reports_a_failed_write_as_skipped(
+async def test_producer_reports_a_failed_write_as_skipped(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """A write that did not land is reported as skipped, never as succeeded.
@@ -100,16 +100,17 @@ def test_producer_reports_a_failed_write_as_skipped(
     """
     import mahavishnu.core.workflow.outcome_writer as ow_mod
 
-    monkeypatch.setattr(
-        ow_mod, "substrate", SimpleNamespace(put=lambda *_a, **_k: False)
-    )
+    async def _fail(*_args: Any, **_kwargs: Any) -> bool:
+        return False
+
+    monkeypatch.setattr(ow_mod, "substrate", SimpleNamespace(aput=_fail))
 
     attempted_before = COUNTERS.attempted.labels(producer=_PRODUCER)._value.get()
     succeeded_before = COUNTERS.succeeded.labels(producer=_PRODUCER)._value.get()
     skipped_before = COUNTERS.skipped.labels(producer=_PRODUCER)._value.get()
 
     with capture_logs() as logs:
-        record_workflow_outcome(
+        await record_workflow_outcome(
             workflow_id="wf-write-fail",
             status="succeeded",
             started_at=datetime(2026, 8, 10, 12, 0, 0, tzinfo=UTC),
@@ -136,7 +137,7 @@ def test_producer_reports_a_failed_write_as_skipped(
     assert _stored("workflow-results/wf-write-fail/") is None
 
 
-def test_producer_persists_and_counts_success_when_substrate_bound() -> None:
+async def test_producer_persists_and_counts_success_when_substrate_bound() -> None:
     """The substrate is always bound: the write lands and the counters say so.
 
     The writer used to resolve ``mcp.put`` through a dynamic module lookup
@@ -150,7 +151,7 @@ def test_producer_persists_and_counts_success_when_substrate_bound() -> None:
     skipped_before = COUNTERS.skipped.labels(producer=_PRODUCER)._value.get()
 
     with capture_logs() as logs:
-        record = record_workflow_outcome(
+        record = await record_workflow_outcome(
             workflow_id="wf-bound",
             status="succeeded",
             started_at=datetime(2026, 8, 10, 12, 0, 0, tzinfo=UTC),
@@ -212,13 +213,13 @@ def test_call_site_skips_persistence_when_flag_disabled(
     # the call site in workflow_execution.py owns the wrapping behavior.
 
 
-def test_invalid_workflow_id_is_skipped_without_raising() -> None:
+async def test_invalid_workflow_id_is_skipped_without_raising() -> None:
     """An invalid id is rejected at the writer: skipped counter, no raise."""
     attempted_before = COUNTERS.attempted.labels(producer=_PRODUCER)._value.get()
     skipped_before = COUNTERS.skipped.labels(producer=_PRODUCER)._value.get()
 
     with capture_logs() as logs:
-        record = record_workflow_outcome(
+        record = await record_workflow_outcome(
             workflow_id="../escape",
             status="succeeded",
             started_at=datetime(2026, 8, 10, 12, 0, 0, tzinfo=UTC),

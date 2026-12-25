@@ -363,7 +363,7 @@ async def _dispatch_and_record(
         output_preview=output_preview,
         dispatch_error=dispatch_error,
     )
-    record_workflow_outcome(
+    await record_workflow_outcome(
         workflow_id=attempt_id,
         status="succeeded" if succeeded else "failed",
         started_at=started_at,

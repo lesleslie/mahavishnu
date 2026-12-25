@@ -69,7 +69,14 @@ site (`core/workflow/id_guard.py` holds the one guard).
 
 ## Consequences
 
-- Outcomes survive a process restart once the Postgres backend is wired;
-  today they still live only in the process-local KV.
-- Wiring the Postgres-backed substrate requires a reachable database and
-  the secret file; tests keep the substrate monkeypatched.
+- Wired in `core/workflow/outcome_store.py`: `substrate.aput` writes
+  both the local store and the Oneiric adapter when a DSN is resolved,
+  the `workflow_outcomes` table is created on first use, and
+  `substrate.get` falls back to the durable store for
+  `workflow-results/` misses. `record_workflow_outcome` is async and
+  awaited by both callers.
+- With no DSN configured (env vars first, then `~/.config/secrets.env`)
+  the seam stays on the process-local KV fallback, so outcomes do not
+  survive a restart until the operator provides a credential.
+- Unit tests inject fake adapters and never require a live database; a
+  live Postgres verification needs a reachable database and a DSN.

@@ -4,12 +4,12 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from enum import StrEnum
-from typing import TYPE_CHECKING, Any, Final, TypedDict
+from typing import Any, Final
 
 from oneiric.adapters.metadata import AdapterMetadata
+from pydantic import BaseModel, ConfigDict
 
-if TYPE_CHECKING:
-    from mahavishnu.core.status import ExecutionLifecycle
+from mahavishnu.core.status import ExecutionLifecycle
 
 
 class AdapterType(StrEnum):
@@ -53,7 +53,7 @@ class ExecutionCostBasis(StrEnum):
     TOKENS = "tokens"
 
 
-class ExecutionCost(TypedDict):
+class ExecutionCost(BaseModel):
     """Cost for one execution leg, nested with an explicit basis.
 
     A worker leg's real cost is wall-clock time; a flat ``usd`` field would
@@ -61,41 +61,46 @@ class ExecutionCost(TypedDict):
     the same basis and reports ``usd`` as ``None`` for mixed bases.
     """
 
+    model_config = ConfigDict(extra="forbid")
+
     basis: ExecutionCostBasis
-    usd: float | None
-    duration_seconds: float | None
-    tokens: dict[str, int] | None
+    usd: float | None = None
+    duration_seconds: float | None = None
+    tokens: dict[str, int] | None = None
 
 
-class ExecutionEnvelope(TypedDict):
-    """Field list and vocabulary for one execution envelope (task 9).
+class ExecutionEnvelope(BaseModel):
+    """One execution envelope — the substrate-independent result shape.
 
-    Phase 4 implements this as a Pydantic model and migrates the adapters;
-    this declaration is the single home for the field names and vocabulary.
-    The envelope composes the MCP error envelope at the MCP layer and
-    ``WorkflowOutcome`` at the substrate layer; it replaces neither.
+    Carries the fields every worker-side protocol converges on: two ids
+    (the short handle and the durable session UUID), an explicit terminal
+    state, an exit code, and a structured payload. The envelope composes
+    the MCP error envelope at the MCP layer and ``WorkflowOutcome`` at the
+    substrate layer; it replaces neither.
 
     ``exit_code`` is ``None`` when an engine cannot report one; a zero exit
     code is distinct from no exit code. ``terminal_state`` uses the
     consolidated :class:`ExecutionLifecycle` vocabulary.
     """
 
+    model_config = ConfigDict(extra="forbid")
+
     execution_id: str
     session_id: str
     adapter: str
     terminal_state: ExecutionLifecycle
-    exit_code: int | None
-    payload: dict[str, Any] | None
-    error: dict[str, Any] | None
-    cost: ExecutionCost | None
-    permission_mode: str | None
-    permission_mode_opt_in: bool
-    input_derived: bool
+    exit_code: int | None = None
+    payload: dict[str, Any] | None = None
+    error: dict[str, Any] | None = None
+    cost: ExecutionCost | None = None
+    permission_mode: str | None = None
+    permission_mode_opt_in: bool = False
+    input_derived: bool = False
 
 
 #: The frozen field list of :class:`ExecutionEnvelope`.
 EXECUTION_ENVELOPE_FIELDS: Final[frozenset[str]] = frozenset(
-    ExecutionEnvelope.__annotations__
+    ExecutionEnvelope.model_fields
 )
 
 

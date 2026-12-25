@@ -48,7 +48,7 @@ async def test_round_trip_succeeded_outcome_round_trips() -> None:
     finished_at = datetime(2026, 8, 10, 12, 5, 0, tzinfo=UTC)
     metadata = {"ttl_seconds": 300, "retries": 0}
 
-    written = record_workflow_outcome(
+    written = await record_workflow_outcome(
         workflow_id=workflow_id,
         status="succeeded",
         started_at=started_at,
@@ -84,7 +84,7 @@ async def test_round_trip_failed_outcome_round_trips() -> None:
     started_at = datetime(2026, 8, 10, 13, 0, 0, tzinfo=UTC)
     finished_at = datetime(2026, 8, 10, 13, 0, 42, tzinfo=UTC)
 
-    written = record_workflow_outcome(
+    written = await record_workflow_outcome(
         workflow_id=workflow_id,
         status="failed",
         started_at=started_at,
@@ -105,7 +105,7 @@ async def test_round_trip_cancelled_outcome_round_trips() -> None:
     started_at = datetime(2026, 8, 10, 14, 0, 0, tzinfo=UTC)
     finished_at = datetime(2026, 8, 10, 14, 1, 0, tzinfo=UTC)
 
-    written = record_workflow_outcome(
+    written = await record_workflow_outcome(
         workflow_id=workflow_id,
         status="cancelled",
         started_at=started_at,
@@ -126,7 +126,7 @@ async def test_round_trip_default_metadata_round_trips() -> None:
     started_at = datetime(2026, 8, 10, 15, 0, 0, tzinfo=UTC)
     finished_at = datetime(2026, 8, 10, 15, 0, 5, tzinfo=UTC)
 
-    written = record_workflow_outcome(
+    written = await record_workflow_outcome(
         workflow_id=workflow_id,
         status="succeeded",
         started_at=started_at,

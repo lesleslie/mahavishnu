@@ -352,6 +352,22 @@ authorization: authorized
 > cost-basis nesting, and the permission/derived fields; Phase 4 task 1
 > implements the Pydantic model. 49 tests pass; ruff and ty clean.
 
+> **2026-12-25 — Durable outcome wiring landed; Phase 4 task 1 started.**
+> Added `core/workflow/outcome_store.py`: a `DurableWorkflowOutcomeStore`
+> over Oneiric's `PostgresDatabaseAdapter` (DSN from env or
+> `~/.config/secrets.env`; `statement_timeout_ms` set so asyncpg
+> statement caching is disabled for pgbouncer). `substrate.aput` writes
+> locally and durably, `substrate.get` falls back to Postgres for
+> `workflow-results/` misses, and `record_workflow_outcome` is async and
+> awaited by both callers. Phase 4 task 1 converts `ExecutionEnvelope`
+> and `ExecutionCost` in `core/adapters/base.py` to strict Pydantic
+> models (zero exit code distinct from no exit code). 154 tests pass;
+> ruff and ty clean. Live-verified against the local `mahavishnu_test`
+> database; the DSN is parsed into Oneiric's settings fields because its
+> default `database="postgres"` otherwise overrides the DSN. A live DSN
+> is still absent from secrets.env, so the host remains on the
+> process-local fallback until one is configured.
+
 > **ADR 020 integration note:** this plan owns the Mahavishnu control-plane
 > portion of the ecosystem memory contract. Its task/result/workflow envelope
 > is the first implementation boundary for shared provenance; it must carry
