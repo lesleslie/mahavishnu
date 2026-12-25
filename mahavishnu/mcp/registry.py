@@ -84,6 +84,26 @@ class HealthSpec(BaseModel):
         return self
 
 
+class LauncherSpec(BaseModel):
+    """Launchd launcher metadata for one http server."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    module: str
+    priority: int = Field(default=3, ge=1, le=3)
+    process_type: Literal["Background", "Standard"] = "Background"
+    service: str | None = None
+    checkout: str | None = None
+
+    @model_validator(mode="after")
+    def _validate_names(self) -> LauncherSpec:
+        if not self.module.strip():
+            raise ValueError("launcher.module must not be empty")
+        if self.service is not None and not self.service.strip():
+            raise ValueError("launcher.service must not be empty")
+        return self
+
+
 class McpServer(BaseModel):
     """One MCP server entry in the registry."""
 
@@ -99,6 +119,7 @@ class McpServer(BaseModel):
     enabled_by_default: bool = True
     health: HealthSpec | None = None
     harnesses: list[str] = Field(default_factory=list)
+    launcher: LauncherSpec | None = None
 
     @model_validator(mode="after")
     def _validate_transport_fields(self) -> McpServer:
@@ -110,6 +131,11 @@ class McpServer(BaseModel):
             if self.command is not None:
                 raise ValueError(f"http server {self.name!r} must not set 'command'")
             _validate_http_url(self.url, field_name="url")
+            if self.launcher is not None and self.launcher_port is None:
+                raise ValueError(
+                    f"launcher server {self.name!r} requires a url with an "
+                    "explicit port"
+                )
         else:
             if self.command is None or not self.command.strip():
                 raise ValueError(f"stdio server {self.name!r} requires 'command'")
@@ -117,6 +143,8 @@ class McpServer(BaseModel):
                 raise ValueError(f"stdio server {self.name!r} must not set 'url'")
             if self.health is not None:
                 raise ValueError(f"stdio server {self.name!r} must not set 'health'")
+            if self.launcher is not None:
+                raise ValueError(f"stdio server {self.name!r} must not set 'launcher'")
         return self
 
     @property
@@ -140,6 +168,31 @@ class McpServer(BaseModel):
         if not self.harnesses:
             return True
         return "*" in self.harnesses or harness in self.harnesses
+
+    @property
+    def launcher_service(self) -> str:
+        """Service key used by the launcher: ``launcher.service`` or the name."""
+        if self.launcher is not None and self.launcher.service is not None:
+            return self.launcher.service
+        return self.name
+
+    @property
+    def launcher_port(self) -> int | None:
+        """Explicit port from the server URL, or ``None`` when absent/invalid."""
+        if self.transport != "http" or not self.url:
+            return None
+        try:
+            return urlparse(self.url).port
+        except ValueError:
+            return None
+
+    @property
+    def tool_profile(self) -> str | None:
+        """Value of the first ``*_TOOL_PROFILE`` env entry, if any."""
+        for key, value in self.env.items():
+            if key.endswith("_TOOL_PROFILE"):
+                return value
+        return None
 
 
 class McpProfile(BaseModel):

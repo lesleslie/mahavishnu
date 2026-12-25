@@ -64,7 +64,7 @@ def test_checked_in_registry_loads_and_logs() -> None:
     with capture_logs() as logs:
         registry = load_registry()
 
-    assert len(registry.servers) == 21
+    assert len(registry.servers) == 30
     assert set(registry.profiles) == {"bodai-full", "web-dev"}
     bodai = {server.name for server in registry.servers_in_profile("bodai-full")}
     assert bodai == {
@@ -78,13 +78,69 @@ def test_checked_in_registry_loads_and_logs() -> None:
     assert web_dev == {"chrome-devtools", "playwright", "fetch"}
     loaded = [entry for entry in logs if entry.get("event") == "registry.loaded"]
     assert len(loaded) == 1
-    assert loaded[0]["servers"] == 21
+    assert loaded[0]["servers"] == 30
     assert loaded[0]["profiles"] == 2
     assert loaded[0]["log_level"] == "info"
 
 
-def test_checked_in_registry_covers_dot_mcp_json_once() -> None:
-    dot_mcp = json.loads((REPO_ROOT / ".mcp.json").read_text(encoding="utf-8"))
+def test_checked_in_registry_launcher_and_tool_profiles() -> None:
+    registry = load_registry()
+
+    for name in ("mahavishnu", "session-buddy", "crackerjack", "akosha"):
+        assert registry.servers[name].tool_profile == "standard"
+
+    launcher_names = {
+        name for name, server in registry.servers.items() if server.launcher
+    }
+    assert len(launcher_names) == 23
+    assert {
+        "mermaid",
+        "n8n",
+        "opera-cloud",
+        "porkbun-dns",
+        "porkbun-domain",
+        "raindropio",
+        "synxis-crs",
+        "synxis-pms",
+        "unifi",
+    } <= launcher_names
+    non_launcher = {
+        "crow",
+        "minimax-coding-plan",
+        "pycharm",
+        "tavily",
+        "chrome-devtools",
+        "playwright",
+        "fetch",
+    }
+    assert launcher_names.isdisjoint(non_launcher)
+
+    mailgun = registry.servers["mailgun-mcp"]
+    assert mailgun.launcher is not None
+    assert mailgun.launcher_service == "mailgun"
+    assert mailgun.launcher.module == "mailgun_mcp"
+    assert mailgun.launcher.checkout == "mailgun-mcp"
+    assert mailgun.launcher_port == 3039
+
+    oneiric = registry.servers["oneiric"]
+    assert oneiric.launcher is not None
+    assert oneiric.launcher.priority == 1
+    assert oneiric.launcher.process_type == "Standard"
+
+    raindropio = registry.servers["raindropio"]
+    assert raindropio.launcher is not None
+    assert raindropio.launcher.process_type == "Standard"
+    assert raindropio.launcher_port == 3034
+
+    mermaid = registry.servers["mermaid"]
+    assert mermaid.url == "http://localhost:3033/mcp"
+    assert mermaid.health is None
+    assert mermaid.launcher is not None
+    assert mermaid.launcher.module == "mermaid_mcp"
+
+
+def test_checked_in_registry_covers_dot_mcp_json_sample_once() -> None:
+    dot_mcp = json.loads((REPO_ROOT / ".mcp.json.sample").read_text(encoding="utf-8"))
     expected = set(dot_mcp["mcpServers"])
     raw = yaml.safe_load(
         (REPO_ROOT / "config" / "mcp" / "servers.yaml").read_text(encoding="utf-8")
@@ -214,6 +270,114 @@ def test_duplicate_server_name_raises_validation_error(tmp_path: Path) -> None:
     ],
 )
 def test_server_schema_rejections(tmp_path: Path, entry: str) -> None:
+    servers_path, profiles_path = _paths(
+        tmp_path,
+        "servers:\n" + entry,
+        "profiles:\n  core:\n    servers: [bad]\n",
+    )
+    with pytest.raises(ValidationError):
+        load_registry(servers_path, profiles_path)
+
+
+def test_launcher_defaults_and_server_properties(tmp_path: Path) -> None:
+    servers = """
+servers:
+  - name: alpha
+    transport: http
+    url: http://localhost:9001/mcp
+    env:
+      ALPHA_TOOL_PROFILE: standard
+    launcher:
+      module: alpha_mcp
+  - name: beta
+    transport: stdio
+    command: beta-mcp
+  - name: gamma
+    transport: http
+    url: http://127.0.0.1:9002/mcp
+    launcher:
+      service: gamma-svc
+      module: gamma_mcp
+      priority: 1
+      process_type: Standard
+      checkout: gamma
+"""
+    servers_path, profiles_path = _paths(tmp_path, servers, _minimal_profiles_yaml())
+    registry = load_registry(servers_path, profiles_path)
+
+    alpha = registry.servers["alpha"]
+    assert alpha.launcher is not None
+    assert alpha.launcher.priority == 3
+    assert alpha.launcher.process_type == "Background"
+    assert alpha.launcher.service is None
+    assert alpha.launcher.checkout is None
+    assert alpha.launcher_service == "alpha"
+    assert alpha.launcher_port == 9001
+    assert alpha.tool_profile == "standard"
+
+    beta = registry.servers["beta"]
+    assert beta.launcher is None
+    assert beta.launcher_service == "beta"
+    assert beta.launcher_port is None
+    assert beta.tool_profile is None
+
+    gamma = registry.servers["gamma"]
+    assert gamma.launcher is not None
+    assert gamma.launcher_service == "gamma-svc"
+    assert gamma.launcher_port == 9002
+    assert gamma.tool_profile is None
+
+
+@pytest.mark.parametrize(
+    "entry",
+    [
+        (
+            "  - name: bad\n    transport: stdio\n    command: ok\n"
+            "    launcher:\n      module: bad_mcp\n"
+        ),
+        (
+            "  - name: bad\n    transport: http\n    url: http://localhost/mcp\n"
+            "    launcher:\n      module: bad_mcp\n"
+        ),
+        (
+            "  - name: bad\n    transport: http\n"
+            "    url: http://localhost:notaport/mcp\n"
+            "    launcher:\n      module: bad_mcp\n"
+        ),
+        (
+            "  - name: bad\n    transport: http\n"
+            "    url: http://localhost:9100/mcp\n"
+            "    launcher:\n      module: ' '\n"
+        ),
+        (
+            "  - name: bad\n    transport: http\n"
+            "    url: http://localhost:9100/mcp\n"
+            "    launcher:\n      priority: 2\n"
+        ),
+        (
+            "  - name: bad\n    transport: http\n"
+            "    url: http://localhost:9100/mcp\n"
+            "    launcher:\n      module: bad_mcp\n      service: ' '\n"
+        ),
+        (
+            "  - name: bad\n    transport: http\n"
+            "    url: http://localhost:9100/mcp\n"
+            "    launcher:\n      module: bad_mcp\n      priority: 4\n"
+        ),
+        (
+            "  - name: bad\n    transport: http\n"
+            "    url: http://localhost:9100/mcp\n"
+            "    launcher:\n      module: bad_mcp\n"
+            "      process_type: Interactive\n"
+        ),
+        (
+            "  - name: bad\n    transport: http\n"
+            "    url: http://localhost:9100/mcp\n"
+            "    launcher:\n      module: bad_mcp\n      extra: nope\n"
+        ),
+    ],
+)
+def test_launcher_schema_rejections(tmp_path: Path, entry: str) -> None:
     servers_path, profiles_path = _paths(
         tmp_path,
         "servers:\n" + entry,

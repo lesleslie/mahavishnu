@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 from pathlib import Path
+import re
 from typing import Self
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -20,6 +21,7 @@ from mahavishnu.cli.mcp_cli import (
     echo_registry_status,
     mcp_app,
     probe_registry,
+    probe_tool_counts,
 )
 from mahavishnu.core import paths as core_paths
 from mahavishnu.core.errors import ValidationError
@@ -41,6 +43,8 @@ servers:
     health:
       url: http://localhost:9911/health
       expect_status: 200
+    env:
+      ALPHA_TOOL_PROFILE: standard
   - name: beta
     transport: stdio
     command: beta-mcp
@@ -133,6 +137,201 @@ def test_mcp_list_exits_nonzero_on_registry_failure(monkeypatch) -> None:
     assert "broken registry" in result.output
 
 
+def test_mcp_list_prints_tool_profile_column(monkeypatch) -> None:
+    monkeypatch.setattr(
+        mcp_cli,
+        "detect_pax_config",
+        lambda **_: PaxConfigState((), (), frozenset({"mahavishnu"})),
+    )
+    result = runner.invoke(mcp_app, ["list"])
+    assert result.exit_code == 0, result.output
+    lines = result.output.splitlines()
+    header = next(line for line in lines if line.startswith("NAME"))
+    assert "TOOL_PROFILE" in header
+    assert header.split()[-1] == "PAX"
+    mahavishnu_line = next(line for line in lines if line.startswith("mahavishnu"))
+    crow_line = next(line for line in lines if line.startswith("crow "))
+    assert mahavishnu_line.split()[-2] == "standard"
+    assert mahavishnu_line.split()[-1] == "yes"
+    assert crow_line.split()[-2] == "-"
+    assert crow_line.split()[-1] == "no"
+
+
+def test_mcp_list_tools_probes_and_renders_column(monkeypatch) -> None:
+    monkeypatch.setattr(
+        mcp_cli,
+        "detect_pax_config",
+        lambda **_: PaxConfigState((), (), frozenset({"mahavishnu"})),
+    )
+    calls: list[tuple[str, ...]] = []
+
+    async def _fake_counts(registry, *, timeout=2.0):
+        del timeout
+        calls.append(tuple(registry.servers))
+        return {
+            name: (109 if name == "mahavishnu" else None) for name in registry.servers
+        }
+
+    monkeypatch.setattr(mcp_cli, "probe_tool_counts", _fake_counts)
+    result = runner.invoke(mcp_app, ["list", "--tools"])
+    assert result.exit_code == 0, result.output
+    assert calls == [tuple(load_registry().servers)]
+    lines = result.output.splitlines()
+    header = next(line for line in lines if line.startswith("NAME"))
+    header_fields = header.split()
+    assert "TOOLS" in header_fields
+    assert header_fields[-1] == "PAX"
+    assert header_fields.index("TOOLS") < header_fields.index("PAX")
+    mahavishnu_line = next(line for line in lines if line.startswith("mahavishnu"))
+    crow_line = next(line for line in lines if line.startswith("crow "))
+    assert mahavishnu_line.split()[-3:] == ["standard", "109", "yes"]
+    assert crow_line.split()[-2:] == ["-", "no"]
+
+
+def test_probe_tool_counts_probes_http_and_logs_failure(
+    tmp_path: Path, monkeypatch
+) -> None:
+    registry = _tmp_registry(tmp_path)
+
+    async def _fake_list(url: str) -> int:
+        if url == "http://localhost:9911/mcp":
+            return 42
+        raise OSError("connection refused")
+
+    monkeypatch.setattr(mcp_cli, "_list_tool_count", _fake_list)
+    with capture_logs() as logs:
+        counts = asyncio.run(probe_tool_counts(registry))
+
+    assert counts == {"alpha": 42, "beta": None, "gamma": None}
+    failures = [
+        entry for entry in logs if entry.get("event") == "mcp.tools.probe_failed"
+    ]
+    assert any(entry["server"] == "gamma" for entry in failures)
+    assert not any(entry["server"] == "beta" for entry in failures)
+
+
+def _launcher_registry(tmp_path: Path) -> object:
+    servers = tmp_path / "launcher_servers.yaml"
+    servers.write_text(
+        """
+servers:
+  - name: alpha
+    transport: http
+    url: http://localhost:9911/mcp
+    env:
+      ALPHA_TOOL_PROFILE: standard
+    launcher:
+      module: alpha_mcp
+      priority: 2
+      process_type: Standard
+  - name: beta
+    transport: http
+    url: http://127.0.0.1:9912/mcp
+    env:
+      BETA_TOKEN: x
+    launcher:
+      service: beta-svc
+      module: beta_mcp
+      checkout: beta-checkout
+  - name: gamma
+    transport: stdio
+    command: gamma-mcp
+    env:
+      GAMMA_TOKEN: secret
+""",
+        encoding="utf-8",
+    )
+    profiles = tmp_path / "launcher_profiles.yaml"
+    profiles.write_text(
+        """
+profiles:
+  core:
+    servers: [alpha]
+""",
+        encoding="utf-8",
+    )
+    return load_registry(servers, profiles)
+
+
+def test_mcp_launcher_views_and_env(tmp_path: Path, monkeypatch) -> None:
+    registry = _launcher_registry(tmp_path)
+    monkeypatch.setattr(mcp_cli, "load_registry", lambda *_a, **_k: registry)
+
+    ctl = runner.invoke(mcp_app, ["launcher", "--view", "ctl"])
+    assert ctl.exit_code == 0, ctl.output
+    ctl_lines = ctl.output.splitlines()
+    assert "alpha:alpha_mcp:9911:2:Standard:" in ctl_lines
+    assert "beta-svc:beta_mcp:9912:3:Background:beta-checkout" in ctl_lines
+    assert not any(line.startswith("gamma") for line in ctl_lines)
+
+    default_view = runner.invoke(mcp_app, ["launcher"])
+    assert default_view.exit_code == 0, default_view.output
+    assert "alpha:alpha_mcp:9911:2:Standard:" in default_view.output.splitlines()
+
+    supervisor = runner.invoke(mcp_app, ["launcher", "--view", "supervisor"])
+    assert supervisor.exit_code == 0, supervisor.output
+    sup_lines = supervisor.output.splitlines()
+    assert "alpha:9911:2:standard" in sup_lines
+    assert "beta-svc:9912:3:-" in sup_lines
+    assert not any(line.startswith("gamma") for line in sup_lines)
+
+    by_name = runner.invoke(mcp_app, ["launcher", "--view", "env", "--server", "gamma"])
+    assert by_name.exit_code == 0, by_name.output
+    assert by_name.output.strip() == "GAMMA_TOKEN=secret"
+
+    by_service = runner.invoke(
+        mcp_app, ["launcher", "--view", "env", "--server", "beta-svc"]
+    )
+    assert by_service.exit_code == 0, by_service.output
+    assert by_service.output.strip() == "BETA_TOKEN=x"
+
+
+def test_mcp_launcher_views_write_only_contract_rows_to_stdout() -> None:
+    ctl = runner.invoke(mcp_app, ["launcher", "--view", "ctl"])
+    assert ctl.exit_code == 0, ctl.output
+    ctl_lines = ctl.stdout.splitlines()
+    assert ctl_lines
+    for line in ctl_lines:
+        assert re.fullmatch(
+            r"[^:\s]+:[^:\s]+:\d+:[1-3]:(Background|Standard):\S*", line
+        ), line
+    assert "mahavishnu:mahavishnu:8680:2:Standard:" in ctl_lines
+
+    supervisor = runner.invoke(mcp_app, ["launcher", "--view", "supervisor"])
+    assert supervisor.exit_code == 0, supervisor.output
+    sup_lines = supervisor.stdout.splitlines()
+    assert sup_lines
+    for line in sup_lines:
+        assert re.fullmatch(r"[^:\s]+:\d+:[1-3]:\S+", line), line
+    assert "mahavishnu:8680:2:standard" in sup_lines
+
+    env = runner.invoke(
+        mcp_app, ["launcher", "--view", "env", "--server", "mahavishnu"]
+    )
+    assert env.exit_code == 0, env.output
+    env_lines = env.stdout.splitlines()
+    assert env_lines == ["MAHAVISHNU_TOOL_PROFILE=standard"]
+    for line in env_lines:
+        assert re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=.*", line), line
+
+
+def test_mcp_launcher_env_errors_and_invalid_view(tmp_path: Path, monkeypatch) -> None:
+    registry = _launcher_registry(tmp_path)
+    monkeypatch.setattr(mcp_cli, "load_registry", lambda *_a, **_k: registry)
+
+    missing = runner.invoke(mcp_app, ["launcher", "--view", "env"])
+    assert missing.exit_code == 1
+    assert "--server" in missing.output
+
+    unknown = runner.invoke(mcp_app, ["launcher", "--view", "env", "--server", "nope"])
+    assert unknown.exit_code == 1
+    assert "Unknown launcher server" in unknown.output
+
+    invalid = runner.invoke(mcp_app, ["launcher", "--view", "other"])
+    assert invalid.exit_code == 1
+    assert "Unknown launcher view" in invalid.output
+
+
 # ---------------------------------------------------------------------------
 # status probe
 # ---------------------------------------------------------------------------
@@ -182,8 +381,10 @@ def test_probe_registry_reports_reachability_and_logs(
     by_name = {result.server: result for result in results}
     assert by_name["alpha"].reachable is True
     assert by_name["alpha"].detail == "HTTP 200"
+    assert by_name["alpha"].tool_profile == "standard"
     assert by_name["beta"].reachable is True
     assert by_name["beta"].detail == "/usr/bin/beta-mcp"
+    assert by_name["beta"].tool_profile is None
     assert by_name["gamma"].reachable is False
     probes = [entry for entry in logs if entry.get("event") == "mcp.status.probe"]
     assert len(probes) == 3
@@ -191,6 +392,9 @@ def test_probe_registry_reports_reachability_and_logs(
     for entry in probes:
         assert "reachable" in entry
         assert "latency_ms" in entry
+        assert "tool_profile" in entry
+    alpha_probe = next(entry for entry in probes if entry["server"] == "alpha")
+    assert alpha_probe["tool_profile"] == "standard"
 
 
 def test_probe_registry_handles_http_error_and_missing_command(

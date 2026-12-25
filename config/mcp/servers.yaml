@@ -11,7 +11,11 @@ servers:
       url: http://localhost:8682/health
       expect_status: 200
     env:
-      AKOSHA_TOOL_PROFILE: full
+      AKOSHA_TOOL_PROFILE: standard
+    launcher:
+      module: akosha
+      priority: 2
+      process_type: Standard
   - name: crackerjack
     transport: http
     url: http://localhost:8676/mcp
@@ -20,7 +24,11 @@ servers:
       url: http://localhost:8676/health
       expect_status: 200
     env:
-      CRACKERJACK_TOOL_PROFILE: full
+      CRACKERJACK_TOOL_PROFILE: standard
+    launcher:
+      module: crackerjack
+      priority: 1
+      process_type: Standard
   - name: mahavishnu
     transport: http
     url: http://localhost:8680/mcp
@@ -29,7 +37,11 @@ servers:
       url: http://localhost:8680/health
       expect_status: 200
     env:
-      MAHAVISHNU_TOOL_PROFILE: full
+      MAHAVISHNU_TOOL_PROFILE: standard
+    launcher:
+      module: mahavishnu
+      priority: 2
+      process_type: Standard
   - name: oneiric
     transport: http
     url: http://localhost:8681/mcp
@@ -37,6 +49,10 @@ servers:
     health:
       url: http://localhost:8681/health
       expect_status: 200
+    launcher:
+      module: oneiric
+      priority: 1
+      process_type: Standard
   - name: session-buddy
     transport: http
     url: http://localhost:8678/mcp
@@ -45,12 +61,20 @@ servers:
       url: http://localhost:8678/health
       expect_status: 200
     env:
-      SESSION_BUDDY_TOOL_PROFILE: full
+      SESSION_BUDDY_TOOL_PROFILE: standard
+    launcher:
+      module: session_buddy
+      priority: 1
+      process_type: Standard
   # --- Non-Bodai servers from .mcp.json ------------------------------------
   - name: chart-antv
     transport: http
     url: http://localhost:3036/mcp
     enabled_by_default: true
+    launcher:
+      module: chart_antv_mcp
+      priority: 3
+      process_type: Background
   - name: crow
     transport: stdio
     command: crow-mcp
@@ -59,26 +83,60 @@ servers:
     transport: http
     url: http://localhost:3050/mcp
     enabled_by_default: true
+    launcher:
+      module: css_mcp
+      priority: 3
+      process_type: Standard
   - name: excalidraw
     transport: http
     url: http://localhost:3032/mcp
     enabled_by_default: true
+    launcher:
+      module: excalidraw_mcp
+      priority: 3
+      process_type: Background
   - name: grafana
     transport: http
     url: http://127.0.0.1:3035/mcp
     enabled_by_default: true
+    launcher:
+      module: grafana_mcp
+      priority: 3
+      process_type: Background
   - name: graphics
     transport: http
     url: http://localhost:3040/mcp
     enabled_by_default: true
+    launcher:
+      module: graphics_mcp
+      priority: 3
+      process_type: Background
   - name: langsmith
     transport: http
     url: http://localhost:3048/mcp
     enabled_by_default: true
+    launcher:
+      module: langsmith_mcp
+      priority: 3
+      process_type: Background
   - name: mailgun-mcp
     transport: http
     url: http://127.0.0.1:3039/mcp
     enabled_by_default: true
+    launcher:
+      service: mailgun
+      module: mailgun_mcp
+      priority: 3
+      process_type: Background
+      checkout: mailgun-mcp
+  - name: mermaid
+    transport: http
+    url: http://localhost:3033/mcp
+    enabled_by_default: true
+    launcher:
+      module: mermaid_mcp
+      priority: 3
+      process_type: Background
   - name: minimax-coding-plan
     transport: stdio
     command: uvx
@@ -96,20 +154,84 @@ servers:
       MINIMAX_API_HOST: https://api.minimax.io
       MINIMAX_API_KEY: "${MINIMAX_API_KEY}"
     enabled_by_default: true
+  - name: n8n
+    transport: http
+    url: http://localhost:3044/mcp
+    enabled_by_default: true
+    launcher:
+      module: n8n_mcp
+      priority: 3
+      process_type: Background
   - name: neo4j
     transport: http
     url: http://localhost:3045/mcp
     enabled_by_default: true
+    launcher:
+      module: neo4j_mcp
+      priority: 3
+      process_type: Background
+  - name: opera-cloud
+    transport: http
+    url: http://localhost:3037/mcp
+    enabled_by_default: true
+    launcher:
+      module: opera_cloud_mcp
+      priority: 3
+      process_type: Background
   - name: penpot-api
     transport: http
     url: http://localhost:3051/mcp
     enabled_by_default: true
+    launcher:
+      module: penpot_api_mcp
+      priority: 3
+      process_type: Background
+  - name: porkbun-dns
+    transport: http
+    url: http://localhost:3042/mcp
+    enabled_by_default: true
+    launcher:
+      module: porkbun_dns_mcp
+      priority: 3
+      process_type: Background
+  - name: porkbun-domain
+    transport: http
+    url: http://localhost:3043/mcp
+    enabled_by_default: true
+    launcher:
+      module: porkbun_domain_mcp
+      priority: 3
+      process_type: Background
   - name: pycharm
     transport: http
     url: http://127.0.0.1:64462/stream
     headers:
       IJ_MCP_SERVER_PROJECT_PATH: "${CLAUDE_PROJECT_DIR:-.}"
     enabled_by_default: true
+  - name: raindropio
+    transport: http
+    url: http://localhost:3034/mcp
+    enabled_by_default: true
+    launcher:
+      module: raindropio_mcp
+      priority: 3
+      process_type: Standard
+  - name: synxis-crs
+    transport: http
+    url: http://localhost:3046/mcp
+    enabled_by_default: true
+    launcher:
+      module: synxis_crs_mcp
+      priority: 3
+      process_type: Background
+  - name: synxis-pms
+    transport: http
+    url: http://localhost:3047/mcp
+    enabled_by_default: true
+    launcher:
+      module: synxis_pms_mcp
+      priority: 3
+      process_type: Background
   - name: tavily
     transport: stdio
     command: npx
@@ -119,6 +241,14 @@ servers:
     env:
       TAVILY_API_KEY: "${TAVILY_API_KEY}"
     enabled_by_default: true
+  - name: unifi
+    transport: http
+    url: http://localhost:3038/mcp
+    enabled_by_default: true
+    launcher:
+      module: unifi_mcp
+      priority: 3
+      process_type: Background
   # --- Web-dev profile servers ---------------------------------------------
   - name: chrome-devtools
     transport: stdio

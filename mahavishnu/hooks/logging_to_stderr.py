@@ -27,6 +27,31 @@ leaves the existing factory in place.
 from __future__ import annotations
 
 import sys
+from typing import TYPE_CHECKING, Any, cast
+
+if TYPE_CHECKING:
+    from typing import TextIO
+
+
+class _StderrStream:
+    """File-like proxy that resolves ``sys.stderr`` at write time.
+
+    ``PrintLoggerFactory`` stores the stream it is handed. Handing it
+    ``sys.stderr`` directly captures whichever stream was current at pin
+    time -- under ``CliRunner`` that is a capture buffer Click closes when
+    the invocation ends, so a later log call in the same process raises
+    ``ValueError: I/O operation on closed file``. Resolving ``sys.stderr``
+    on each write keeps the sink pointed at the live stream.
+    """
+
+    def write(self, text: str) -> int:
+        stderr: Any = sys.stderr
+        result: int = stderr.write(text)
+        return result
+
+    def flush(self) -> None:
+        stderr: Any = sys.stderr
+        stderr.flush()
 
 
 def pin_logging_to_stderr() -> None:
@@ -34,6 +59,8 @@ def pin_logging_to_stderr() -> None:
     import structlog
 
     structlog.configure(
-        logger_factory=structlog.PrintLoggerFactory(file=sys.stderr),
+        logger_factory=structlog.PrintLoggerFactory(
+            file=cast("TextIO", _StderrStream())
+        ),
         cache_logger_on_first_use=True,
     )

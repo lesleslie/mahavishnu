@@ -61,13 +61,17 @@ mahavishnu mcp health   # Health probe
 Registry and Pax profile commands:
 
 ```bash
-mahavishnu mcp list                  # Registry servers with profile membership and Pax state
+mahavishnu mcp list                  # Registry servers with profile membership, tool profile, and Pax state
+mahavishnu mcp list --tools          # Also probe live tools/list count per http server
 mahavishnu mcp profile list          # Available named profiles
 mahavishnu mcp profile show web-dev  # Member servers of one profile
 mahavishnu mcp use web-dev           # Write profile into Pax project config (.pax/mcp_servers.json)
 mahavishnu mcp use web-dev --dry-run # Print entry-level diff; write nothing
 mahavishnu mcp use web-dev --scope user   # Opt-in: pydantic-ai-pax/mcp.json
 mahavishnu mcp sync                  # Re-apply the recorded active profile idempotently
+mahavishnu mcp launcher --view ctl   # Registry-derived launcher row per launchd server
+mahavishnu mcp launcher --view supervisor  # service:port:priority:tool_profile rows
+mahavishnu mcp launcher --view env --server <name>  # Print one server's env entries
 ```
 
 `mahavishnu mcp use` and `mahavishnu mcp sync` write Pax's MCP config only

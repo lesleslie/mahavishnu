@@ -8,7 +8,9 @@ groups those servers into task-shaped profiles.
 (`mcp-ctl.sh`, `mcp-supervisor.sh`, repo `.mcp.json`, installed plists) are
 views derived from this registry, not independent sources of truth. Add or
 change a server here first; a server that is not in `servers.yaml` is not
-part of the fleet.
+part of the fleet. Every launchd-managed server carries `launcher:` metadata
+(including launchd-only servers such as `mermaid` and `porkbun-dns`), so the
+launcher and supervisor rows come from one place.
 
 A working `.mcp.json` at the repo root is machine-local and gitignored
 (ports and extra servers vary per developer/harness). Copy
@@ -28,10 +30,26 @@ servers:
       url: http://localhost:8680/health
       expect_status: 200        # optional; omit to accept any HTTP < 500
     env:                        # optional environment (tool profile, secrets)
-      MAHAVISHNU_TOOL_PROFILE: full
+      MAHAVISHNU_TOOL_PROFILE: standard
     headers: {}                 # optional HTTP headers for http servers
     harnesses: []               # optional allow-list; empty means all harnesses
+    launcher:                   # optional launchd launcher metadata (http only)
+      module: mahavishnu        # required; Python module the plist launches
+      priority: 2               # optional, 1..3 (default 3)
+      process_type: Standard    # optional, Background or Standard (default Background)
+      service: my-service       # optional launcher service key (default: name)
+      checkout: my-checkout     # optional checkout directory name
 ```
+
+`launcher` is accepted only on `http` servers whose `url` carries an explicit
+port; its `module` (and `service`, when set) must be non-empty, and unknown
+keys are rejected. `launcher_service` resolves to `service` or the server
+`name`, and `launcher_port` to the port parsed from `url`.
+
+The `*_TOOL_PROFILE` env value is the server's tool profile. The four Bodai
+servers that set it (`mahavishnu`, `session-buddy`, `crackerjack`, `akosha`)
+ship at `standard`; set a value back to `full` here to widen that server's
+tool surface.
 
 For `transport: stdio` the entry carries `command` (the executable) plus
 optional `args`, `env`, and `headers` instead of `url`. Example:
@@ -77,18 +95,37 @@ and emits one structured INFO log line (`registry.loaded`, with `servers`
 and `profiles` counts).
 
 ```text
-mahavishnu mcp list                  # URL, transport, profiles, Pax configured state
+mahavishnu mcp list                  # URL, transport, profiles, tool profile, Pax state
+mahavishnu mcp list --tools          # also probe live tools/list count per http server
 mahavishnu mcp profile list          # available profiles
 mahavishnu mcp profile show web-dev  # members of one profile
-mahavishnu mcp status                # per-server health probe with latency and Pax state
+mahavishnu mcp status                # per-server health probe with latency, tool profile, Pax state
 mahavishnu mcp use web-dev           # write web-dev into Pax project config
 mahavishnu mcp use web-dev --scope user
 mahavishnu mcp use web-dev --dry-run # print entry-level diff, write nothing
 mahavishnu mcp sync                  # re-apply the active profile idempotently
+mahavishnu mcp launcher --view ctl   # service:module:port:priority:process_type:checkout
+mahavishnu mcp launcher --view supervisor  # service:port:priority:tool_profile
+mahavishnu mcp launcher --view env --server mahavishnu  # KEY=VALUE env lines
 ```
 
+`mcp list` prints the `TOOL_PROFILE` column (`-` when no `*_TOOL_PROFILE` env
+entry); with `--tools` it adds a `TOOLS` column before `PAX`. Live counts are
+probed concurrently over streamable HTTP via MCP `initialize` + `tools/list`;
+stdio servers, unreachable servers, and errors show `-`, and failures log
+`mcp.tools.probe_failed`.
+
+`mcp launcher` emits registry-derived rows for the launchd tooling:
+`--view ctl` renders `service:module:port:priority:process_type:checkout`
+(empty checkout when unset), `--view supervisor` renders
+`service:port:priority:tool_profile` (`-` when unset), and `--view env`
+requires `--server` matching a registry server name or `launcher_service` and
+prints each env entry as `KEY=VALUE`. Missing `--server` or an unknown name
+exits non-zero.
+
 `mahavishnu mcp status` also keeps the legacy local-server status block for
-the `mahavishnu` MCP server lifecycle (`start`/`stop`/`restart`/`health`).
+the `mahavishnu` MCP server lifecycle (`start`/`stop`/`restart`/`health`), and
+its probe log (`mcp.status.probe`) carries the server's `tool_profile`.
 
 ## Pax-only config writing
 

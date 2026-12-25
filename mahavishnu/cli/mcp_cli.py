@@ -28,6 +28,7 @@ from oneiric.core.logging import get_logger
 import typer
 
 from mahavishnu.core.errors import MahavishnuError
+from mahavishnu.hooks.logging_to_stderr import pin_logging_to_stderr
 from mahavishnu.mcp.pax_config import (
     PAX_CLIENT,
     VALID_SCOPES,
@@ -72,6 +73,7 @@ class ProbeResult:
     reachable: bool
     latency_ms: float
     detail: str
+    tool_profile: str | None = None
 
 
 def _pax_config_sources(
@@ -180,6 +182,7 @@ async def _probe_server(
         server=server.name,
         reachable=reachable,
         latency_ms=latency_ms,
+        tool_profile=server.tool_profile,
     )
     return ProbeResult(
         server=server.name,
@@ -188,6 +191,7 @@ async def _probe_server(
         reachable=reachable,
         latency_ms=latency_ms,
         detail=detail,
+        tool_profile=server.tool_profile,
     )
 
 
@@ -206,6 +210,50 @@ async def probe_registry(
     return list(results)
 
 
+async def _list_tool_count(url: str) -> int:
+    from mcp.client.session import ClientSession
+    from mcp.client.streamable_http import streamable_http_client
+
+    async with (
+        streamable_http_client(url) as (read_stream, write_stream),
+        ClientSession(read_stream, write_stream) as session,
+    ):
+        await session.initialize()
+        result = await session.list_tools()
+        return len(result.tools)
+
+
+async def _probe_tool_count(
+    server: McpServer, *, timeout: float = _DEFAULT_PROBE_TIMEOUT
+) -> int | None:
+    if server.transport != "http" or not server.url:
+        return None
+    try:
+        return await asyncio.wait_for(_list_tool_count(server.url), timeout=timeout)
+    except Exception as exc:  # noqa: BLE001  # one server's failure stays local
+        logger.warning(
+            "mcp.tools.probe_failed",
+            server=server.name,
+            url=server.url,
+            error=str(exc),
+        )
+        return None
+
+
+async def probe_tool_counts(
+    registry: McpRegistry, *, timeout: float = _DEFAULT_PROBE_TIMEOUT
+) -> dict[str, int | None]:
+    """Probe live ``tools/list`` counts per server; None when unavailable."""
+    names = list(registry.servers)
+    counts = await asyncio.gather(
+        *(
+            _probe_tool_count(server, timeout=timeout)
+            for server in registry.servers.values()
+        )
+    )
+    return dict(zip(names, counts, strict=True))
+
+
 def _load_registry_or_exit() -> McpRegistry:
     try:
         return load_registry()
@@ -220,18 +268,101 @@ def _pax_state_label(server: McpServer, pax_state: PaxConfigState) -> str:
 
 
 @mcp_app.command("list")
-def mcp_list() -> None:
-    """List registry MCP servers with URL, transport, profiles, and Pax state."""
+def mcp_list(
+    tools: bool = typer.Option(
+        False, "--tools", help="Probe each http server's live tools/list count"
+    ),
+) -> None:
+    """List registry servers with URL, transport, profiles, tool profile, and Pax."""
     registry = _load_registry_or_exit()
     pax_state = detect_pax_config()
-    typer.echo(f"{'NAME':<22} {'TRANSPORT':<9} {'TARGET':<44} {'PROFILES':<20} PAX")
+    tool_counts: dict[str, int | None] = {}
+    if tools:
+        tool_counts = asyncio.run(probe_tool_counts(registry))
+    header = (
+        f"{'NAME':<22} {'TRANSPORT':<9} {'TARGET':<44} {'PROFILES':<20} "
+        f"{'TOOL_PROFILE':<13} "
+    )
+    if tools:
+        header += f"{'TOOLS':<6} "
+    header += "PAX"
+    typer.echo(header)
     for server in registry.servers.values():
         profiles = ",".join(registry.profiles_for_server(server.name)) or "-"
-        typer.echo(
+        profile = server.tool_profile or "-"
+        line = (
             f"{server.name:<22} {server.transport:<9} "
-            f"{_server_target(server):<44} {profiles:<20} "
-            f"{_pax_state_label(server, pax_state)}"
+            f"{_server_target(server):<44} {profiles:<20} {profile:<13} "
         )
+        if tools:
+            count = tool_counts.get(server.name)
+            count_text = "-" if count is None else str(count)
+            line += f"{count_text:<6} "
+        line += _pax_state_label(server, pax_state)
+        typer.echo(line)
+
+
+@mcp_app.command("launcher")
+def mcp_launcher(
+    view: str = typer.Option(
+        "ctl", "--view", help="Launcher view: ctl, supervisor, or env"
+    ),
+    server: str | None = typer.Option(
+        None,
+        "--server",
+        help="Server name or launcher service for the env view",
+    ),
+) -> None:
+    """Emit registry-derived launcher rows for mcp-ctl, the supervisor, or env."""
+    pin_logging_to_stderr()
+    if view not in {"ctl", "supervisor", "env"}:
+        typer.echo(
+            f"ERROR: Unknown launcher view {view!r}; expected one of: "
+            "ctl, supervisor, env",
+            err=True,
+        )
+        raise typer.Exit(code=1)
+    registry = _load_registry_or_exit()
+    if view == "env":
+        _render_launcher_env(registry, server)
+        return
+    for entry in registry.servers.values():
+        launcher = entry.launcher
+        if launcher is None:
+            continue
+        if view == "ctl":
+            typer.echo(
+                f"{entry.launcher_service}:{launcher.module}:"
+                f"{entry.launcher_port}:{launcher.priority}:"
+                f"{launcher.process_type}:{launcher.checkout or ''}"
+            )
+        else:
+            typer.echo(
+                f"{entry.launcher_service}:{entry.launcher_port}:"
+                f"{launcher.priority}:{entry.tool_profile or '-'}"
+            )
+
+
+def _resolve_launcher_server(registry: McpRegistry, name: str) -> McpServer | None:
+    direct = registry.servers.get(name)
+    if direct is not None:
+        return direct
+    for entry in registry.servers.values():
+        if entry.launcher is not None and entry.launcher_service == name:
+            return entry
+    return None
+
+
+def _render_launcher_env(registry: McpRegistry, server: str | None) -> None:
+    if server is None:
+        typer.echo("ERROR: --server is required for launcher view 'env'.", err=True)
+        raise typer.Exit(code=1)
+    entry = _resolve_launcher_server(registry, server)
+    if entry is None:
+        typer.echo(f"ERROR: Unknown launcher server: {server}", err=True)
+        raise typer.Exit(code=1)
+    for key, value in entry.env.items():
+        typer.echo(f"{key}={value}")
 
 
 @profile_app.command("list")
@@ -375,14 +506,15 @@ def _render_probe_table(
     typer.echo("MCP registry health:")
     typer.echo(
         f"{'SERVER':<22} {'REACHABLE':<10} {'LATENCY_MS':<11} "
-        f"{'TRANSPORT':<9} {'DETAIL':<24} PAX"
+        f"{'TRANSPORT':<9} {'TOOL_PROFILE':<13} {'DETAIL':<24} PAX"
     )
     for result in results:
         server = registry.servers[result.server]
         reachable_text = "yes" if result.reachable else "no"
+        profile = result.tool_profile or server.tool_profile or "-"
         typer.echo(
             f"{result.server:<22} {reachable_text:<10} {result.latency_ms:<11.1f} "
-            f"{result.transport:<9} {result.detail:<24} "
+            f"{result.transport:<9} {profile:<13} {result.detail:<24} "
             f"{_pax_state_label(server, pax_state)}"
         )
     reachable_count = sum(1 for result in results if result.reachable)
@@ -408,5 +540,6 @@ __all__ = [
     "echo_registry_status",
     "mcp_app",
     "probe_registry",
+    "probe_tool_counts",
     "profile_app",
 ]
