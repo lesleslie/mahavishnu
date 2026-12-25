@@ -9,7 +9,9 @@ Phase 6 of the Bodai Skill/Agent Distribution Plan (`~/Projects/mahavishnu/docs/
 
 This Skill is the **client-side install seam** that fetches the
 agent catalog from running Bodai MCP servers and materializes
-chosen agents at `~/.agents/agents/<server>-<name>.md`.
+chosen agents at `~/.agents/agents/<server>-<name>.md`. While Claude
+Code is still a host, user-global installs are also copied to
+`~/.claude/agents/<server>-<name>.md`.
 
 > **Auto-trigger guard**: The frontmatter `description` deliberately
 > begins with "Use ONLY when the user explicitly types" to bias Claude
@@ -113,6 +115,16 @@ frontmatter rendering) lives in `scripts/installer.py`.
 there (project-local). Else falls back to `~/.agents/agents/`
 (user-global). The user can override with `--global` (force
 user-global) or `--project` (force project-local).
+
+## Host mirror (`~/.claude/agents`)
+
+While Claude Code is still a host, a **user-global** install under
+`~/.agents/agents/` is atomically copied to the sibling
+`~/.claude/agents/` root: install, upgrade, no-op repair, and uninstall
+all keep the two roots in sync. The mirror is a copy, never a symlink,
+matching the installers' atomic-write and manifest safety.
+Project-local `<cwd>/.agents/agents/` installs are not mirrored, and the
+`.agents` root remains the manifest source of truth.
 
 ## Hash-based upgrade (M-3)
 

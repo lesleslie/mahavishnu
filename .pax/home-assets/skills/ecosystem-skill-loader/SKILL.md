@@ -9,7 +9,9 @@ Phase 2 of the Bodai Skill/Agent Distribution Plan (`~/Projects/mahavishnu/docs/
 
 This Skill is the **client-side install seam** that fetches the
 federated skill catalog from running Bodai MCP servers and materializes
-chosen skills at `~/.agents/skills/<server>-<name>/SKILL.md`.
+chosen skills at `~/.agents/skills/<server>-<name>/SKILL.md`. While
+Claude Code is still a host, user-global installs are also copied to
+`~/.claude/skills/<server>-<name>/SKILL.md`.
 
 > **Auto-trigger guard**: The frontmatter `description` deliberately
 > begins with "Use ONLY when the user explicitly types" to bias Claude
@@ -92,6 +94,16 @@ The Skill body is a thin shell that drives this flow:
 there (project-local). Else falls back to `~/.agents/skills/`
 (user-global). The user can override with `--global` (force
 user-global) or `--project` (force project-local).
+
+## Host mirror (`~/.claude/skills`)
+
+While Claude Code is still a host, a **user-global** install under
+`~/.agents/skills/` is atomically copied to the sibling
+`~/.claude/skills/` root: install, upgrade (`SKILL.md.new`), no-op
+repair, and uninstall all keep the two roots in sync. The mirror is a
+copy, never a symlink, matching the installers' atomic-write and
+manifest safety. Project-local `<cwd>/.agents/skills/` installs are not
+mirrored, and the `.agents` root remains the manifest source of truth.
 
 ## Hash-based upgrade (M-3)
 

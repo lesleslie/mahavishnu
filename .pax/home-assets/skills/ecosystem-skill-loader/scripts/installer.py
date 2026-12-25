@@ -38,6 +38,11 @@ Key invariants (per plan §11):
 - **M-2 manifest + audit log**: ``.install-manifest.json`` +
   ``.install-log.jsonl`` live next to installed skills; the audit log
   lives under ``~/.agents/audit/`` (NOT next to the Skills).
+- **Host mirror**: user-global installs under ``~/.agents/skills/`` are
+  atomically copied to ``~/.claude/skills/`` while Claude Code is still
+  a host. The mirror is a copy, never a symlink, and is removed on
+  uninstall. Project-local ``<cwd>/.agents/skills/`` installs are not
+  mirrored.
 
 This module is stdlib-only (hashlib, json, re, os, pathlib, hmac) so it
 runs in Pax's Python environment without a virtualenv. The
@@ -49,17 +54,19 @@ inject an ed25519 verifier via :class:`SkillInstaller`'s constructor.
 from __future__ import annotations
 
 import argparse
+from dataclasses import asdict, dataclass, field
 import hashlib
 import hmac
 import json
 import os
+from pathlib import Path
 import re
 import sys
 import time
-from collections.abc import Callable
-from dataclasses import asdict, dataclass, field
-from pathlib import Path
-from typing import Any, Protocol
+from typing import TYPE_CHECKING, Any, Protocol
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 # ---------------------------------------------------------------------------
 # Public type definitions (typed end-to-end; no Any)
@@ -113,6 +120,7 @@ _ALLOWED_FRONTMATTER_KEYS: frozenset[str] = frozenset(
 # Default root locations (M-1). The installer resolves ``install_root``
 # at runtime; this constant is the fallback path.
 DEFAULT_USER_ROOT: Path = Path.home() / ".agents" / "skills"
+DEFAULT_CLAUDE_MIRROR_ROOT: Path = Path.home() / ".claude" / "skills"
 DEFAULT_AUDIT_DIR: Path = Path.home() / ".agents" / "audit"
 DEFAULT_MANIFEST_NAME: str = ".install-manifest.json"
 DEFAULT_LOG_NAME: str = ".install-log.jsonl"
@@ -311,7 +319,9 @@ class HmacSha256Verifier:
             signature_bytes = base64.b64decode(signature_b64, validate=True)
         except (ValueError, TypeError) as exc:
             raise ValueError(f"signature_b64 is not valid base64: {exc}") from exc
-        expected = hmac.new(entry.public_key_bytes, canonical_payload, hashlib.sha256).digest()
+        expected = hmac.new(
+            entry.public_key_bytes, canonical_payload, hashlib.sha256
+        ).digest()
         if not hmac.compare_digest(expected, signature_bytes):
             raise ValueError("HMAC-SHA256 signature mismatch")
         return True
@@ -433,9 +443,7 @@ def verify_signature(
             "SkillMetadata has no server_pubkey_id; signature cannot be verified"
         )
     if metadata.signature is None:
-        raise ValueError(
-            "SkillMetadata has no signature; signature cannot be verified"
-        )
+        raise ValueError("SkillMetadata has no signature; signature cannot be verified")
     entry = manifest.get(metadata.server_pubkey_id)
     if entry is None:
         raise ValueError(
@@ -535,12 +543,16 @@ def validate_audit_chain(audit_log_path: Path) -> tuple[bool, str | None]:
             if prev != expected_prev:
                 return (
                     False,
-                    (f"line {line_no}: prev_hash mismatch "
-                    f"(expected {expected_prev[:12]}..., got {prev[:12]}...)"),
+                    (
+                        f"line {line_no}: prev_hash mismatch "
+                        f"(expected {expected_prev[:12]}..., got {prev[:12]}...)"
+                    ),
                 )
             # Recompute hash to detect tampering of any other field.
             payload_for_hash = {k: v for k, v in record.items() if k != "hash"}
-            canonical = json.dumps(payload_for_hash, sort_keys=True, separators=(",", ":"))
+            canonical = json.dumps(
+                payload_for_hash, sort_keys=True, separators=(",", ":")
+            )
             computed = _hash_line(canonical)
             if record.get("hash") != computed:
                 return False, f"line {line_no}: hash mismatch (record was modified)"
@@ -599,25 +611,23 @@ def validate_frontmatter(body: str) -> dict[str, Any]:
 
     unknown_keys = set(frontmatter.keys()) - _ALLOWED_FRONTMATTER_KEYS
     if unknown_keys:
-        raise ValueError(
-            f"frontmatter has unknown keys: {sorted(unknown_keys)}"
-        )
+        raise ValueError(f"frontmatter has unknown keys: {sorted(unknown_keys)}")
 
     # Path-traversal allowlist on ``name`` and ``server`` when present.
     for key in ("name", "server"):
         if key in frontmatter:
             value = frontmatter[key]
             if not isinstance(value, str):
-                raise ValueError(f"frontmatter {key!r} must be str, not {type(value).__name__}")
+                raise ValueError(
+                    f"frontmatter {key!r} must be str, not {type(value).__name__}"
+                )
             validate_name_or_server(value)
 
     # LLM-injection patterns. Apply to the FULL body (not just
     # frontmatter) because injection may appear anywhere.
     for pattern in _LLM_INJECTION_PATTERNS:
         if pattern.search(body):
-            raise ValueError(
-                f"body matches LLM-injection pattern {pattern.pattern!r}"
-            )
+            raise ValueError(f"body matches LLM-injection pattern {pattern.pattern!r}")
 
     return frontmatter
 
@@ -732,6 +742,28 @@ def _write_to_pending(
     return pending_file
 
 
+def _atomic_copy(source: Path, destination: Path) -> None:
+    """Atomically copy ``source`` to ``destination`` as a regular file.
+
+    The mirror is a copy, never a symlink: a copy cannot dangle after the
+    primary path is removed or rewritten, and host scanners that refuse
+    symlinks still read it. The temporary file lives beside
+    ``destination`` so ``os.replace`` stays on one filesystem.
+    """
+    if destination == source:
+        return
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path = destination.with_name(
+        f".{destination.name}.{os.getpid()}.{time.time_ns()}.tmp"
+    )
+    try:
+        tmp_path.write_bytes(source.read_bytes())
+        _atomic_write(tmp_path, destination)
+    except BaseException:
+        tmp_path.unlink(missing_ok=True)
+        raise
+
+
 # ---------------------------------------------------------------------------
 # Project-vs-global root resolution (M-1)
 # ---------------------------------------------------------------------------
@@ -747,7 +779,8 @@ def resolve_install_root(
 
     Returns:
         ``(install_root, mode)`` where ``mode`` is ``"project"`` or
-        ``"global"``.
+        ``"global"``. Only ``"global"`` installs are mirrored to the
+        Claude host root.
     """
     if force_global:
         return user_root, "global"
@@ -756,6 +789,81 @@ def resolve_install_root(
     if _is_writable(project_root):
         return project_root, "project"
     return user_root, "global"
+
+
+def resolve_mirror_root(
+    *,
+    user_root: Path = DEFAULT_USER_ROOT,
+    mirror_root: Path | None = None,
+) -> Path | None:
+    """Return the Claude host mirror root for user-global installs.
+
+    An explicit ``mirror_root`` always wins. Otherwise the mirror is
+    derived only for the canonical ``<prefix>/.agents/skills`` layout:
+    its sibling is ``<prefix>/.claude/skills``. A non-standard root stays
+    single-root unless the caller opts into a mirror explicitly, which
+    keeps tests and custom roots from writing to ``~/.claude``.
+    """
+    if mirror_root is not None:
+        return mirror_root
+    if user_root == DEFAULT_USER_ROOT:
+        return DEFAULT_CLAUDE_MIRROR_ROOT
+    if user_root.parent.name == ".agents":
+        return user_root.parent.parent / ".claude" / user_root.name
+    return None
+
+
+def _sync_skill_mirror(
+    mirror_root: Path | None,
+    entry_key: str,
+    live_dir: Path,
+) -> Path | None:
+    """Copy the installer-owned Skill files into the Claude mirror root.
+
+    Copies only ``SKILL.md`` and the upgrade draft ``SKILL.md.new``; the
+    ``.pending`` directory and operator extras are never mirrored. A
+    symlink at the mirror entry is replaced by a real directory so the
+    mirror stays a copy.
+    """
+    if mirror_root is None:
+        return None
+    mirror_dir = mirror_root / entry_key
+    if mirror_dir.is_symlink():
+        mirror_dir.unlink()
+    source_live = live_dir / "SKILL.md"
+    if source_live.exists():
+        _atomic_copy(source_live, mirror_dir / "SKILL.md")
+    source_new = live_dir / "SKILL.md.new"
+    mirror_new = mirror_dir / "SKILL.md.new"
+    if source_new.exists():
+        _atomic_copy(source_new, mirror_new)
+    else:
+        mirror_new.unlink(missing_ok=True)
+    mirrored_live = mirror_dir / "SKILL.md"
+    return mirrored_live if mirrored_live.exists() else None
+
+
+def _remove_skill_mirror(mirror_root: Path | None, entry_key: str) -> None:
+    """Remove one mirrored Skill entry, never following a symlink.
+
+    Removes the files the installer owns and then the directory only when
+    it is empty, leaving any operator-owned extras in place.
+    """
+    if mirror_root is None:
+        return
+    mirror_dir = mirror_root / entry_key
+    if mirror_dir.is_symlink():
+        mirror_dir.unlink()
+        return
+    if not mirror_dir.exists():
+        return
+    for name in ("SKILL.md", "SKILL.md.new"):
+        (mirror_dir / name).unlink(missing_ok=True)
+    try:
+        mirror_dir.rmdir()
+    except OSError:
+        # Operator-owned extras remain; the installer's copy is gone.
+        pass
 
 
 def _is_writable(path: Path) -> bool:
@@ -806,7 +914,7 @@ def load_manifest(install_root: Path) -> dict[str, InstalledSkill]:
                 install_mode=entry["install_mode"],
                 signature_ok=bool(entry.get("signature_ok", False)),
             )
-        except (KeyError, TypeError, ValueError):
+        except KeyError, TypeError, ValueError:
             continue
     return result
 
@@ -819,7 +927,10 @@ def save_manifest(
     install_root.mkdir(parents=True, exist_ok=True)
     manifest_path = install_root / DEFAULT_MANIFEST_NAME
     tmp_path = manifest_path.with_suffix(".json.tmp")
-    raw = {key: {**asdict(entry), "install_path": str(entry.install_path)} for key, entry in manifest.items()}
+    raw = {
+        key: {**asdict(entry), "install_path": str(entry.install_path)}
+        for key, entry in manifest.items()
+    }
     tmp_path.write_text(json.dumps(raw, indent=2, sort_keys=True), encoding="utf-8")
     _atomic_write(tmp_path, manifest_path)
 
@@ -883,7 +994,7 @@ def _score_skill(
     desc_lower = skill.description.lower()
     name_lower = skill.name.lower()
     server_lower = skill.server.lower()
-    desc_tokens = {token for token in re.findall(r"\w+", desc_lower)}
+    desc_tokens = set(re.findall(r"\w+", desc_lower))
     overlap = len(query_tokens & desc_tokens)
     substring_bonus = 0.0
     if query_lower in desc_lower:
@@ -925,9 +1036,19 @@ class SkillInstaller:
 
     cwd: Path = field(default_factory=Path.cwd)
     user_root: Path = DEFAULT_USER_ROOT
+    claude_mirror_root: Path | None = None
     audit_dir: Path = DEFAULT_AUDIT_DIR
     verifier: SignatureVerifier = field(default_factory=HmacSha256Verifier)
     clock: Callable[[], float] = field(default=time.time)
+
+    def _mirror_root(self, mode: str) -> Path | None:
+        """Return the Claude mirror root for a user-global install."""
+        if mode != "global":
+            return None
+        return resolve_mirror_root(
+            user_root=self.user_root,
+            mirror_root=self.claude_mirror_root,
+        )
 
     # ----- core install entry point -----
 
@@ -1023,7 +1144,8 @@ class SkillInstaller:
             )
 
         # Idempotency / upgrade check (M-3).
-        existing = load_manifest(install_root).get(f"{chosen.server}-{chosen.name}")
+        entry_key = f"{chosen.server}-{chosen.name}"
+        existing = load_manifest(install_root).get(entry_key)
         upgraded = False
         no_op = False
         if existing is not None:
@@ -1042,6 +1164,10 @@ class SkillInstaller:
         if not no_op and not upgraded:
             _atomic_write(pending_file, live_path)
 
+        # Mirror user-global installs to the Claude host root. Also runs
+        # on no-op/upgrade so an earlier install is healed into the mirror.
+        _sync_skill_mirror(self._mirror_root(mode), entry_key, live_path.parent)
+
         # Step 10: manifest + audit log entry.
         installed_skill = InstalledSkill(
             server=chosen.server,
@@ -1053,7 +1179,6 @@ class SkillInstaller:
             install_mode=mode,
             signature_ok=True,
         )
-        entry_key = f"{chosen.server}-{chosen.name}"
         update_manifest_entry(install_root, entry_key, installed_skill)
 
         audit_log_path = self.audit_dir / DEFAULT_AUDIT_LOG_NAME
@@ -1118,7 +1243,7 @@ class SkillInstaller:
         """Remove an installed Skill. Returns True on success."""
         validate_name_or_server(server)
         validate_name_or_server(name)
-        install_root, _mode = resolve_install_root(
+        install_root, mode = resolve_install_root(
             cwd=self.cwd,
             force_global=force_global,
             user_root=self.user_root,
@@ -1131,6 +1256,7 @@ class SkillInstaller:
         skill_md.unlink(missing_ok=True)
         skill_dir.rmdir()
         remove_manifest_entry(install_root, f"{server}-{name}")
+        _remove_skill_mirror(self._mirror_root(mode), f"{server}-{name}")
 
         audit_log_path = self.audit_dir / DEFAULT_AUDIT_LOG_NAME
         append_audit_entry(
@@ -1287,7 +1413,11 @@ def _build_argparser() -> argparse.ArgumentParser:
         "--user-root",
         type=Path,
         default=DEFAULT_USER_ROOT,
-        help="User-global Skills root (default ~/.agents/skills).",
+        help=(
+            "User-global Skills root (default ~/.agents/skills). "
+            "User-global installs are also copied to the sibling "
+            "~/.claude/skills mirror while Claude Code is a host."
+        ),
     )
     parser.add_argument(
         "--audit-dir",

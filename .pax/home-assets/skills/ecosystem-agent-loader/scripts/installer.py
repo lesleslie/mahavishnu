@@ -4,7 +4,9 @@ Implements the 10-step install flow documented in plan §5 Phase 6
 (``docs/plans/2026-09-09-bodai-skill-agent-distribution.md``). This
 module is the trust boundary between the federated agent catalog
 (published by running Bodai MCP servers via ``list_agents`` /
-``get_agent``) and the user's local ``~/.agents/agents/`` directory.
+``get_agent``) and the user's local ``~/.agents/agents/`` directory,
+with a copy mirror at ``~/.claude/agents/`` for user-global installs
+while Claude Code is still a host.
 
 10-step install flow (B-2 + B-3 + B-6):
     1. Take user search query.
@@ -52,6 +54,11 @@ Key invariants (per plan §11):
 - **M-2 manifest + audit log**: ``.install-manifest.json`` +
   ``.install-log.jsonl`` live next to installed agents; the audit log
   lives under ``~/.agents/audit/`` (NOT next to the agents).
+- **Host mirror**: user-global installs under ``~/.agents/agents/`` are
+  atomically copied to ``~/.claude/agents/`` while Claude Code is still
+  a host. The mirror is a copy, never a symlink, and is removed on
+  uninstall. Project-local ``<cwd>/.agents/agents/`` installs are not
+  mirrored.
 - **M-10 list + doctor modes**: ``list`` returns installed agents table;
   ``doctor`` scans for orphans / stale ``.pending`` / schema mismatches
   / duplicates.
@@ -66,17 +73,19 @@ inject an ed25519 verifier via :class:`AgentInstaller`'s constructor.
 from __future__ import annotations
 
 import argparse
+from dataclasses import asdict, dataclass, field
 import hashlib
 import hmac
 import json
 import os
+from pathlib import Path
 import re
 import sys
 import time
-from collections.abc import Callable
-from dataclasses import asdict, dataclass, field
-from pathlib import Path
-from typing import Any, Protocol
+from typing import TYPE_CHECKING, Any, Protocol
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 # ---------------------------------------------------------------------------
 # Public type definitions (typed end-to-end; no Any)
@@ -139,13 +148,12 @@ _ALLOWED_FRONTMATTER_KEYS: frozenset[str] = frozenset(
 # Required frontmatter keys for an installed agent (B-6).
 # Even if the server-published metadata carries them, the rendered
 # frontmatter MUST carry them; the installer validates the final file.
-_REQUIRED_FRONTMATTER_KEYS: frozenset[str] = frozenset(
-    {"name", "description", "model"}
-)
+_REQUIRED_FRONTMATTER_KEYS: frozenset[str] = frozenset({"name", "description", "model"})
 
 # Default root locations (M-1). The installer resolves ``install_root``
 # at runtime; this constant is the fallback path.
 DEFAULT_USER_ROOT: Path = Path.home() / ".agents" / "agents"
+DEFAULT_CLAUDE_MIRROR_ROOT: Path = Path.home() / ".claude" / "agents"
 DEFAULT_AUDIT_DIR: Path = Path.home() / ".agents" / "audit"
 DEFAULT_MANIFEST_NAME: str = ".install-manifest.json"
 DEFAULT_LOG_NAME: str = ".install-log.jsonl"
@@ -367,7 +375,9 @@ class HmacSha256Verifier:
             signature_bytes = base64.b64decode(signature_b64, validate=True)
         except (ValueError, TypeError) as exc:
             raise ValueError(f"signature_b64 is not valid base64: {exc}") from exc
-        expected = hmac.new(entry.public_key_bytes, canonical_payload, hashlib.sha256).digest()
+        expected = hmac.new(
+            entry.public_key_bytes, canonical_payload, hashlib.sha256
+        ).digest()
         if not hmac.compare_digest(expected, signature_bytes):
             raise ValueError("HMAC-SHA256 signature mismatch")
         return True
@@ -497,9 +507,7 @@ def verify_signature(
             "AgentMetadata has no server_pubkey_id; signature cannot be verified"
         )
     if metadata.signature is None:
-        raise ValueError(
-            "AgentMetadata has no signature; signature cannot be verified"
-        )
+        raise ValueError("AgentMetadata has no signature; signature cannot be verified")
     entry = manifest.get(metadata.server_pubkey_id)
     if entry is None:
         raise ValueError(
@@ -599,12 +607,16 @@ def validate_audit_chain(audit_log_path: Path) -> tuple[bool, str | None]:
             if prev != expected_prev:
                 return (
                     False,
-                    (f"line {line_no}: prev_hash mismatch "
-                    f"(expected {expected_prev[:12]}..., got {prev[:12]}...)"),
+                    (
+                        f"line {line_no}: prev_hash mismatch "
+                        f"(expected {expected_prev[:12]}..., got {prev[:12]}...)"
+                    ),
                 )
             # Recompute hash to detect tampering of any other field.
             payload_for_hash = {k: v for k, v in record.items() if k != "hash"}
-            canonical = json.dumps(payload_for_hash, sort_keys=True, separators=(",", ":"))
+            canonical = json.dumps(
+                payload_for_hash, sort_keys=True, separators=(",", ":")
+            )
             computed = _hash_line(canonical)
             if record.get("hash") != computed:
                 return False, f"line {line_no}: hash mismatch (record was modified)"
@@ -665,31 +677,27 @@ def validate_frontmatter(body: str) -> dict[str, Any]:
     # Required keys (B-6).
     missing = _REQUIRED_FRONTMATTER_KEYS - set(frontmatter.keys())
     if missing:
-        raise ValueError(
-            f"frontmatter missing required keys: {sorted(missing)}"
-        )
+        raise ValueError(f"frontmatter missing required keys: {sorted(missing)}")
 
     unknown_keys = set(frontmatter.keys()) - _ALLOWED_FRONTMATTER_KEYS
     if unknown_keys:
-        raise ValueError(
-            f"frontmatter has unknown keys: {sorted(unknown_keys)}"
-        )
+        raise ValueError(f"frontmatter has unknown keys: {sorted(unknown_keys)}")
 
     # Path-traversal allowlist on ``name`` and ``server_key`` when present.
     for key in ("name", "server_key"):
         if key in frontmatter:
             value = frontmatter[key]
             if not isinstance(value, str):
-                raise ValueError(f"frontmatter {key!r} must be str, not {type(value).__name__}")
+                raise ValueError(
+                    f"frontmatter {key!r} must be str, not {type(value).__name__}"
+                )
             validate_name_or_server(value)
 
     # LLM-injection patterns. Apply to the FULL body (not just
     # frontmatter) because injection may appear anywhere.
     for pattern in _LLM_INJECTION_PATTERNS:
         if pattern.search(body):
-            raise ValueError(
-                f"body matches LLM-injection pattern {pattern.pattern!r}"
-            )
+            raise ValueError(f"body matches LLM-injection pattern {pattern.pattern!r}")
 
     return frontmatter
 
@@ -788,6 +796,28 @@ def _atomic_write(
     os.replace(source, destination)
 
 
+def _atomic_copy(source: Path, destination: Path) -> None:
+    """Atomically copy ``source`` to ``destination`` as a regular file.
+
+    The mirror is a copy, never a symlink: a copy cannot dangle after the
+    primary path is removed or rewritten, and host scanners that refuse
+    symlinks still read it. The temporary file lives beside
+    ``destination`` so ``os.replace`` stays on one filesystem.
+    """
+    if destination == source:
+        return
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path = destination.with_name(
+        f".{destination.name}.{os.getpid()}.{time.time_ns()}.tmp"
+    )
+    try:
+        tmp_path.write_bytes(source.read_bytes())
+        _atomic_write(tmp_path, destination)
+    except BaseException:
+        tmp_path.unlink(missing_ok=True)
+        raise
+
+
 def _write_to_pending(
     pending_dir: Path,
     body: str,
@@ -823,7 +853,8 @@ def resolve_install_root(
 
     Returns:
         ``(install_root, mode)`` where ``mode`` is ``"project"`` or
-        ``"global"``.
+        ``"global"``. Only ``"global"`` installs are mirrored to the
+        Claude host root.
     """
     if force_global:
         return user_root, "global"
@@ -832,6 +863,44 @@ def resolve_install_root(
     if _is_writable(project_root):
         return project_root, "project"
     return user_root, "global"
+
+
+def resolve_mirror_root(
+    *,
+    user_root: Path = DEFAULT_USER_ROOT,
+    mirror_root: Path | None = None,
+) -> Path | None:
+    """Return the Claude host mirror root for user-global installs.
+
+    An explicit ``mirror_root`` always wins. Otherwise the mirror is
+    derived only for the canonical ``<prefix>/.agents/agents`` layout:
+    its sibling is ``<prefix>/.claude/agents``. A non-standard root stays
+    single-root unless the caller opts into a mirror explicitly, which
+    keeps tests and custom roots from writing to ``~/.claude``.
+    """
+    if mirror_root is not None:
+        return mirror_root
+    if user_root == DEFAULT_USER_ROOT:
+        return DEFAULT_CLAUDE_MIRROR_ROOT
+    if user_root.parent.name == ".agents":
+        return user_root.parent.parent / ".claude" / user_root.name
+    return None
+
+
+def _sync_agent_mirror(mirror_root: Path | None, live_path: Path) -> Path | None:
+    """Copy one installed Agent file into the Claude mirror root."""
+    if mirror_root is None:
+        return None
+    destination = mirror_root / live_path.name
+    _atomic_copy(live_path, destination)
+    return destination
+
+
+def _remove_agent_mirror(mirror_root: Path | None, live_path: Path) -> None:
+    """Remove one Agent file from the Claude mirror root."""
+    if mirror_root is None:
+        return
+    (mirror_root / live_path.name).unlink(missing_ok=True)
 
 
 def _is_writable(path: Path) -> bool:
@@ -883,7 +952,7 @@ def load_manifest(install_root: Path) -> dict[str, InstalledAgent]:
                 install_mode=entry["install_mode"],
                 signature_ok=bool(entry.get("signature_ok", False)),
             )
-        except (KeyError, TypeError, ValueError):
+        except KeyError, TypeError, ValueError:
             continue
     return result
 
@@ -896,7 +965,10 @@ def save_manifest(
     install_root.mkdir(parents=True, exist_ok=True)
     manifest_path = install_root / DEFAULT_MANIFEST_NAME
     tmp_path = manifest_path.with_suffix(".json.tmp")
-    raw = {key: {**asdict(entry), "install_path": str(entry.install_path)} for key, entry in manifest.items()}
+    raw = {
+        key: {**asdict(entry), "install_path": str(entry.install_path)}
+        for key, entry in manifest.items()
+    }
     tmp_path.write_text(json.dumps(raw, indent=2, sort_keys=True), encoding="utf-8")
     _atomic_write(tmp_path, manifest_path)
 
@@ -960,7 +1032,7 @@ def _score_agent(
     desc_lower = agent.description.lower()
     name_lower = agent.name.lower()
     server_lower = agent.server_key.lower()
-    desc_tokens = {token for token in re.findall(r"\w+", desc_lower)}
+    desc_tokens = set(re.findall(r"\w+", desc_lower))
     overlap = len(query_tokens & desc_tokens)
     substring_bonus = 0.0
     if query_lower in desc_lower:
@@ -1101,9 +1173,19 @@ class AgentInstaller:
 
     cwd: Path = field(default_factory=Path.cwd)
     user_root: Path = DEFAULT_USER_ROOT
+    claude_mirror_root: Path | None = None
     audit_dir: Path = DEFAULT_AUDIT_DIR
     verifier: SignatureVerifier = field(default_factory=HmacSha256Verifier)
     clock: Callable[[], float] = field(default=time.time)
+
+    def _mirror_root(self, mode: str) -> Path | None:
+        """Return the Claude mirror root for a user-global install."""
+        if mode != "global":
+            return None
+        return resolve_mirror_root(
+            user_root=self.user_root,
+            mirror_root=self.claude_mirror_root,
+        )
 
     # ----- core install entry point -----
 
@@ -1161,6 +1243,7 @@ class AgentInstaller:
             force_global=force_global,
             user_root=self.user_root,
         )
+        mirror_root = self._mirror_root(mode)
 
         # Steps 8-9: validate frontmatter, write to .pending/, hash-pin,
         # atomic rename. Agents are flat ``<server_key>-<name>.md``
@@ -1199,7 +1282,9 @@ class AgentInstaller:
             and existing.content_hash == chosen.content_hash
             and live_path.exists()
         ):
-            # Idempotent no-op; record in audit log with no change.
+            # Idempotent no-op; still heal the Claude mirror copy.
+            _sync_agent_mirror(mirror_root, live_path)
+            # Record in audit log with no change.
             append_audit_entry(
                 self.audit_log_path(),
                 {
@@ -1244,6 +1329,9 @@ class AgentInstaller:
         # Atomic rename to the live path.
         _atomic_write(pending_path, live_path)
         upgraded = existing is not None  # re-install counts as an upgrade
+
+        # Mirror user-global installs to the Claude host root.
+        _sync_agent_mirror(mirror_root, live_path)
 
         # Step 10: append the audit-log entry with hash-chain link.
         append_audit_entry(
@@ -1348,7 +1436,7 @@ class AgentInstaller:
                 report.orphans.append(path)
 
         # Schema mismatches: required frontmatter keys missing.
-        for path, entry in manifest.items():
+        for entry in manifest.values():
             entry_path = entry.install_path
             if not entry_path.exists():
                 continue
@@ -1362,7 +1450,7 @@ class AgentInstaller:
         pending_dir = root / PENDING_DIRNAME
         if pending_dir.exists():
             cutoff = time.time() - stale_pending_seconds
-            for path in pending_dir.glob(f"*"):
+            for path in pending_dir.glob("*"):
                 try:
                     mtime = path.stat().st_mtime
                 except OSError:
@@ -1410,6 +1498,7 @@ class AgentInstaller:
             return False
         live_path.unlink()
         remove_manifest_entry(install_root, entry_key)
+        _remove_agent_mirror(self._mirror_root(mode), live_path)
         append_audit_entry(
             self.audit_log_path(),
             {
@@ -1478,7 +1567,11 @@ def _build_arg_parser() -> argparse.ArgumentParser:
         "--global",
         dest="force_global",
         action="store_true",
-        help="Force install to user-global root, not the project-local one.",
+        help=(
+            "Force install to the user-global root (~/.agents/agents, "
+            "mirrored to ~/.claude/agents while Claude Code is a host), "
+            "not the project-local one."
+        ),
     )
     parser.add_argument(
         "--audit-log",
