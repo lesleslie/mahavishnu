@@ -528,9 +528,13 @@ class TestPrefectConfigValidation:
 
 
 class TestIntegrationConfigDefaults:
-    def test_defaults(self):
+    def test_pydantic_ai_flag_moved_to_adapter_config(self):
+        """The pydantic_ai flag lives on AdapterConfig after Phase 2 task 1."""
+        from mahavishnu.core.config import AdapterConfig
+
         cfg = IntegrationConfig()
-        assert cfg.pydantic_ai_enabled is False
+        assert not hasattr(cfg, "pydantic_ai_enabled")
+        assert AdapterConfig().pydantic_ai_enabled is False
 
 
 class TestAdapterRegistryConfigDefaults:

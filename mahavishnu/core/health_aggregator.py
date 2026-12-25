@@ -167,22 +167,20 @@ def _resolve_settings(
 def _enabled_adapter_count(config: MahavishnuSettings) -> int:
     """Count the adapter enable flags in the resolved settings.
 
-    This is configuration-level truth: the same five flags
+    This is configuration-level truth: the same six flags
     ``core/bootstrap._collect_adapter_classes`` checks before it
     imports an adapter (``prefect``, ``llamaindex``, ``agno``,
-    ``hatchet``, and ``workers.enabled`` for ``worker``). An adapter
-    whose optional dependency fails to import still counts here; that
-    failure surfaces as a bootstrap warning, not in this feed.
-    ``integrations.pydantic_ai_enabled`` is deliberately excluded: no
-    ``pydantic_ai`` registration path exists in
-    ``core/bootstrap._collect_adapter_classes`` yet (control-plane
-    Phase 2 task 1). Add it here when that registration lands.
+    ``hatchet``, ``pydantic_ai``, and ``workers.enabled`` for
+    ``worker``). An adapter whose optional dependency fails to import
+    still counts here; that failure surfaces as a bootstrap warning,
+    not in this feed.
     """
     flags = (
         config.adapters.prefect_enabled,
         config.adapters.llamaindex_enabled,
         config.adapters.agno_enabled,
         config.adapters.hatchet_enabled,
+        config.adapters.pydantic_ai_enabled,
         config.workers.enabled,
     )
     return sum(bool(flag) for flag in flags)

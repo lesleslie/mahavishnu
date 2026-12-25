@@ -537,16 +537,19 @@ class FastMCPServer:
             builds from the resolved settings. The adapters that can be
             resolved today are `prefect`, `llamaindex`, `agno` and `worker`
             (when `workers.enabled` is true), plus `hatchet` only when
-            `adapters.hatchet_enabled` is opt-in enabled. Call
+            `adapters.hatchet_enabled` is opt-in enabled, and `pydantic_ai`
+            only when `adapters.pydantic_ai_enabled` is true and the
+            optional `ai` dependency group is installed. Call
             `mahavishnu_list_adapters` for the runtime truth of which
             adapters this server registered and whether they are healthy.
 
             Each adapter runs its own kind of work: `prefect` is the
             durable flow engine, `llamaindex` runs RAG pipelines, `agno`
             runs agent loops, `worker` spawns one-shot agent CLIs
-            (Claude Code, Pax), and `hatchet` is an opt-in durable
-            substrate. The adapter you name determines what the workflow
-            runs.
+            (Claude Code, Pax), `hatchet` is an opt-in durable
+            substrate, and `pydantic_ai` runs Pydantic AI agent calls
+            with structured outputs. The adapter you name determines what
+            the workflow runs.
 
             For ad-hoc single-task dispatch, prefer `mahavishnu_pool_route_execute` instead —
             it's lighter weight and goes through the pool manager. Use
@@ -561,6 +564,8 @@ class FastMCPServer:
             - `worker` — one-shot agent CLIs (Claude Code, Pax)
             - `hatchet` — opt-in durable event-driven engine, registered
               only when `adapters.hatchet_enabled` is true
+            - `pydantic_ai` — Pydantic AI agents with structured outputs,
+              registered only when `adapters.pydantic_ai_enabled` is true
 
             Returns a `workflow_id` immediately (C-NEW-5: fire-and-forget).
             Poll `mahavishnu_get_workflow_status(workflow_id=...)` for results.
@@ -594,9 +599,9 @@ class FastMCPServer:
 
             Args:
                 adapter: One of the registered adapters: `prefect`,
-                    `llamaindex`, `agno`, `worker`, or opt-in `hatchet`.
-                    Call `mahavishnu_list_adapters` for what this server
-                    has registered.
+                    `llamaindex`, `agno`, `worker`, or opt-in `hatchet`
+                    or `pydantic_ai`. Call `mahavishnu_list_adapters` for
+                    what this server has registered.
                 task_type: Workflow task type (e.g., `code_review`, `ingest`,
                     `deploy`). Adapter-specific.
                 params: Optional workflow parameters. Allowlisted keys only.

@@ -406,6 +406,10 @@ def _import_adapter_class(name: str) -> type | None:
             from ..engines.hatchet_adapter_impl import HatchetAdapterImpl
 
             return HatchetAdapterImpl
+        if name == "pydantic_ai":
+            from ..adapters.ai.pydantic_ai_adapter import PydanticAIAdapter
+
+            return PydanticAIAdapter
         if name == "worker":
             from .adapters.worker import WorkerOrchestratorAdapter
 
@@ -421,6 +425,7 @@ def _collect_adapter_classes(app: Any, logger: Any) -> dict[str, type]:
         ("llamaindex", app.config.adapters.llamaindex_enabled),
         ("agno", app.config.adapters.agno_enabled),
         ("hatchet", app.config.adapters.hatchet_enabled),
+        ("pydantic_ai", app.config.adapters.pydantic_ai_enabled),
         ("worker", getattr(app.config.workers, "enabled", True)),
     ]
     adapter_classes: dict[str, type] = {}
@@ -440,7 +445,14 @@ def _instantiate_adapters(
 ) -> None:
     for adapter_name, adapter_class in adapter_classes.items():
         try:
-            config_arg = app.config.hatchet if adapter_name == "hatchet" else app.config
+            if adapter_name == "hatchet":
+                config_arg = app.config.hatchet
+            elif adapter_name == "pydantic_ai":
+                from ..adapters.ai.pydantic_ai_adapter import PydanticAISettings
+
+                config_arg = PydanticAISettings()
+            else:
+                config_arg = app.config
             app.adapters[adapter_name] = adapter_class(config_arg)
         except ImportError as exc:
             logger.warning(

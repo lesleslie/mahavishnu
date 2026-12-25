@@ -1981,6 +1981,13 @@ class AdapterConfig(BaseModel):
         default=False,
         description="Enable Hatchet adapter for durable event-driven agent loops",
     )
+    pydantic_ai_enabled: bool = Field(
+        default=False,
+        description=(
+            "Enable the Pydantic AI adapter for structured agent outputs "
+            "(requires the optional ai dependency group)"
+        ),
+    )
     routing_disabled: list[AdapterType] = Field(
         default_factory=list,
         description=(
@@ -2625,26 +2632,14 @@ class MCPStatePersistenceConfig(BaseModel):
 
 
 class IntegrationConfig(BaseModel):
-    """Feature flags for external platform integrations.
+    """Placeholder for external platform integration flags.
 
-    These flags control whether specific integration features are enabled,
-    allowing for safe rollout and easy rollback without code changes.
-
-    Example YAML:
-        integrations:
-          pydantic_ai_enabled: true
-
-    Example Environment Variables:
-        MAHAVISHNU_INTEGRATIONS__PYDANTIC_AI_ENABLED=true
-
-    Created: 2026-04-02
-    Related: docs/plans/PRE_IMPLEMENTATION_CHECKLIST.md (P1-8)
+    The sole flag this block carried, ``pydantic_ai_enabled``, moved to
+    ``adapters.pydantic_ai_enabled`` (control-plane Phase 2 task 1) so the
+    adapter's enable flag lives beside the other adapter flags. The block
+    stays an ``extra="forbid"`` object so an unknown sub-key still fails
+    validation rather than being silently accepted.
     """
-
-    pydantic_ai_enabled: bool = Field(
-        default=False,
-        description="Enable Pydantic AI integration for structured agent outputs",
-    )
 
     model_config = ConfigDict(extra="forbid")
 

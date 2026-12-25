@@ -255,6 +255,7 @@ def test_initialize_adapters_skips_hatchet_when_disabled():
     app.config.adapters.llamaindex_enabled = False
     app.config.adapters.agno_enabled = False
     app.config.adapters.hatchet_enabled = False
+    app.config.adapters.pydantic_ai_enabled = False
     app.config.workers.enabled = False
 
     app._initialize_adapters()

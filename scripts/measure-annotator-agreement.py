@@ -6,6 +6,10 @@ above, with at least two annotators on a portion of the samples. This
 is the tool that reports it: it reads the corpus and a file of second
 annotations, and puts the two sets side by side.
 
+It also reports the correlation between the shipped scorer's metric and
+the corpus's label, per annotator kind, so the kappa and the
+metric-vs-label figure are read from the same place instead of two.
+
 It writes nothing. It is the tool that re-derives the figures quoted in
 ``data/ml/CORPUS_STATE.md``, so an agreement claim can be checked
 rather than taken on trust.
@@ -16,10 +20,19 @@ Usage:
 
 from __future__ import annotations
 
+from collections.abc import Callable, Mapping
 import json
+import math
 from pathlib import Path
 import sys
 from typing import Any
+
+from mahavishnu.ingesters.quality_scorer import (
+    score_completeness,
+    score_readability,
+    score_relevance,
+    score_technical_depth,
+)
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
@@ -31,6 +44,17 @@ DIMENSIONS = ("readability", "depth", "completeness", "accuracy", "relevance")
 
 #: The scale each dimension is scored on.
 SCALE = range(1, 6)
+
+#: The rubric's dimensions the shipped scorer produces, and the function
+#: for each. ``depth`` is the rubric's name for the scorer's
+#: ``technical_depth``; ``accuracy`` has no scorer and is measured only
+#: by agreement.
+METRIC_SCORERS: dict[str, Callable[[str], float]] = {
+    "readability": score_readability,
+    "depth": score_technical_depth,
+    "completeness": score_completeness,
+    "relevance": score_relevance,
+}
 
 
 def load_records(path: Path) -> list[dict[str, Any]]:
@@ -141,9 +165,11 @@ def dimension_pairs(
     pairs: dict[str, list[tuple[int, int]]] = {d: [] for d in DIMENSIONS}
     for a, b in shared(first, second):
         for dimension in DIMENSIONS:
-            pairs[dimension].append(
-                (int(a["scores"][dimension]), int(b["scores"][dimension]))
-            )
+            a_score = a.get("scores", {}).get(dimension)
+            b_score = b.get("scores", {}).get(dimension)
+            if a_score is None or b_score is None:
+                continue
+            pairs[dimension].append((int(a_score), int(b_score)))
     return pairs
 
 
@@ -163,9 +189,11 @@ def pairwise_dimension_pairs(
         for second in groups[index + 1 :]:
             for a, b in shared(first, second):
                 for dimension in DIMENSIONS:
-                    pairs[dimension].append(
-                        (int(a["scores"][dimension]), int(b["scores"][dimension]))
-                    )
+                    a_score = a.get("scores", {}).get(dimension)
+                    b_score = b.get("scores", {}).get(dimension)
+                    if a_score is None or b_score is None:
+                        continue
+                    pairs[dimension].append((int(a_score), int(b_score)))
     return pairs
 
 
@@ -183,13 +211,27 @@ def label_pairs(
     """
     pairs: list[tuple[str, str]] = []
     for a, b in shared(first, second):
-        pairs.append(
-            (
-                a.get("label") or aggregate_label(a.get("scores", {})),
-                b.get("label") or aggregate_label(b.get("scores", {})),
-            )
-        )
+        a_label = _aggregate_label_or_none(a)
+        b_label = _aggregate_label_or_none(b)
+        if a_label is None or b_label is None:
+            continue
+        pairs.append((a_label, b_label))
     return pairs
+
+
+def _aggregate_label_or_none(record: dict[str, Any]) -> str | None:
+    """The record's aggregate label, or None when its scores are partial.
+
+    A record labelled on fewer than the five dimensions has no aggregate
+    label, and is skipped rather than scored on a guess.
+    """
+    label = record.get("label")
+    if label:
+        return str(label)
+    scores = record.get("scores") or {}
+    if any(dimension not in scores for dimension in DIMENSIONS):
+        return None
+    return aggregate_label(scores)
 
 
 def print_agreement_table(
@@ -206,6 +248,8 @@ def print_agreement_table(
     print("-" * 49)
     for dimension in DIMENSIONS:
         scores = pairs[dimension]
+        if not scores:
+            continue
         exact = sum(1 for a, b in scores if a == b)
         near = sum(1 for a, b in scores if abs(a - b) <= 1)
         print(
@@ -232,6 +276,173 @@ def group_by_annotator(
     for record in records:
         groups.setdefault(str(record.get("annotator", "")), []).append(record)
     return groups
+
+
+def annotator_kind(record: dict[str, Any]) -> str:
+    """The kind of annotator behind a record's label.
+
+    The annotator field names the annotator ("human", "human:les",
+    "synthetic:claude"); the kind is the part before the colon, because
+    the name after it says who, not how.
+
+    Args:
+        record: One corpus sample.
+
+    Returns:
+        The kind of annotator, or ``"unattributed"`` for a record that
+        names none.
+    """
+    raw = str(record.get("annotator") or "").strip()
+    if not raw:
+        return "unattributed"
+    return raw.split(":", 1)[0].strip() or "unattributed"
+
+
+def group_by_annotator_kind(
+    records: list[dict[str, Any]],
+) -> dict[str, list[dict[str, Any]]]:
+    """The records, grouped by the kind of annotator behind their labels.
+
+    Args:
+        records: The records to group.
+
+    Returns:
+        Each kind of annotator, with the records it labelled.
+    """
+    groups: dict[str, list[dict[str, Any]]] = {}
+    for record in records:
+        groups.setdefault(annotator_kind(record), []).append(record)
+    return groups
+
+
+def pearson(xs: list[float], ys: list[float]) -> float:
+    """Pearson correlation, or 0.0 when either series has no spread."""
+    n = len(xs)
+    if n < 2:
+        return 0.0
+    mean_x = sum(xs) / n
+    mean_y = sum(ys) / n
+    numerator = sum((x - mean_x) * (y - mean_y) for x, y in zip(xs, ys, strict=True))
+    spread_x = math.sqrt(sum((x - mean_x) ** 2 for x in xs))
+    spread_y = math.sqrt(sum((y - mean_y) ** 2 for y in ys))
+    if not spread_x or not spread_y:
+        return 0.0
+    return numerator / (spread_x * spread_y)
+
+
+def pearson_ci(xs: list[float], ys: list[float]) -> tuple[float, float]:
+    """The 95% confidence interval for Pearson correlation, via Fisher z.
+
+    Returns ``(0.0, 0.0)`` when there are fewer than four points or
+    either series has no spread, because no interval can be computed.
+    """
+    n = len(xs)
+    if n < 4 or len(set(xs)) < 2 or len(set(ys)) < 2:
+        return (0.0, 0.0)
+    r = max(min(pearson(xs, ys), 0.999999), -0.999999)
+    z = math.atanh(r)
+    spread = 1.959963984540054 / math.sqrt(n - 3)
+    return (math.tanh(z - spread), math.tanh(z + spread))
+
+
+def _correlation_rows(
+    group: list[dict[str, Any]],
+    scorers: Mapping[str, Callable[[str], float]],
+    texts: Mapping[str, str] | None = None,
+) -> list[tuple[str, float, int, float, float]]:
+    """One (dimension, correlation, n, ci_low, ci_high) row per dimension."""
+    rows: list[tuple[str, float, int, float, float]] = []
+    for dimension, function in scorers.items():
+        xs: list[float] = []
+        ys: list[float] = []
+        for record in group:
+            label = (record.get("scores") or {}).get(dimension)
+            if label is None:
+                continue
+            if texts is None:
+                text = str(record.get("content", ""))
+            else:
+                text = texts.get(str(record.get("id")), "")
+            xs.append(float(function(text)))
+            ys.append(float(label))
+        low, high = pearson_ci(xs, ys)
+        rows.append((dimension, pearson(xs, ys), len(xs), low, high))
+    return rows
+
+
+def correlation_by_kind(
+    records: list[dict[str, Any]],
+    scorers: Mapping[str, Callable[[str], float]] | None = None,
+) -> dict[str, list[tuple[str, float, int, float, float]]]:
+    """The scorer's metric against the label, per annotator kind.
+
+    A correlation measured across two kinds of annotator is a number
+    about neither, so each kind is correlated with its own labels.
+    A record whose label for a dimension is missing contributes to
+    neither series for that dimension.
+
+    Args:
+        records: The corpus records.
+        scorers: Each dimension name, with the function that scores it.
+            Defaults to the shipped scorer's functions.
+
+    Returns:
+        Each kind of annotator, with one (dimension, correlation, n,
+        95% CI low, 95% CI high) row per dimension the scorer produces.
+    """
+    if scorers is None:
+        scorers = METRIC_SCORERS
+    return {
+        kind: _correlation_rows(group, scorers)
+        for kind, group in sorted(group_by_annotator_kind(records).items())
+    }
+
+
+def correlation_by_annotator(
+    records: list[dict[str, Any]],
+    corpus: list[dict[str, Any]],
+    scorers: Mapping[str, Callable[[str], float]] | None = None,
+) -> dict[str, list[tuple[str, float, int, float, float]]]:
+    """The scorer's metric against each second annotator's labels.
+
+    A second annotator's file carries labels, not the document text, so
+    the text to score is looked up by record id in the corpus.
+
+    Args:
+        records: The second annotator's records.
+        corpus: The corpus records that carry the document content.
+        scorers: Each dimension name, with the function that scores it.
+            Defaults to the shipped scorer's functions.
+
+    Returns:
+        Each annotator, with its dimension rows.
+    """
+    if scorers is None:
+        scorers = METRIC_SCORERS
+    texts = {str(record.get("id")): str(record.get("content", "")) for record in corpus}
+    return {
+        annotator: _correlation_rows(group, scorers, texts)
+        for annotator, group in sorted(group_by_annotator(records).items())
+    }
+
+
+def print_correlation_table(
+    rows_by_kind: dict[str, list[tuple[str, float, int, float, float]]], heading: str
+) -> None:
+    """Print the metric-vs-label correlation for each annotator group.
+
+    Args:
+        rows_by_kind: Each annotator group, with its dimension rows.
+        heading: What this table's correlations are.
+    """
+    print(heading)
+    for kind, rows in rows_by_kind.items():
+        print(f"{kind}:")
+        print(f"  {'dimension':<16}{'correlation':>13}{'95% CI':>22}{'n':>5}")
+        for dimension, correlation, count, low, high in rows:
+            interval = f"[{low:.3f}, {high:.3f}]" if count >= 4 else "n/a"
+            print(f"  {dimension:<16}{correlation:>13.3f}{interval:>22}{count:>5}")
+    print()
 
 
 def main(argv: list[str]) -> int:
@@ -285,6 +496,15 @@ def main(argv: list[str]) -> int:
             f"({100 * same / len(labels_against_corpus):.0f}%)"
         )
     print()
+
+    print_correlation_table(
+        correlation_by_kind(corpus),
+        "The shipped scorer's metric against the corpus's labels, by annotator kind",
+    )
+    print_correlation_table(
+        correlation_by_annotator(second, corpus),
+        "The shipped scorer's metric against the second annotators' labels",
+    )
     print(
         "A kappa on a handful of documents is a direction, not a "
         "calibration. A kappa of 0 beside high exact agreement means "

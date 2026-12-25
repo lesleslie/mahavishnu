@@ -92,9 +92,9 @@ FIELD_PROBES: list[tuple[str, str, str, str]] = [
     ),
     ("learning", "enabled", "LEARNING__ENABLED", "true"),
     (
-        "integrations",
+        "adapters",
         "pydantic_ai_enabled",
-        "INTEGRATIONS__PYDANTIC_AI_ENABLED",
+        "ADAPTERS__PYDANTIC_AI_ENABLED",
         "true",
     ),
 ]

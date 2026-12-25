@@ -167,8 +167,10 @@ Measured on 2026-12-24 after Phase 2 by
 `scripts/measure-quality-signals.py`, which reports the bucketed
 correlation (converting the scorer's 0–1 values to the rubric's 1–5
 scale the way the evaluation harness does) and the raw 0.0–1.0
-correlation. The report is split by the kind of annotator behind the
-label, because the two kinds are not the same evidence:
+correlation. `scripts/measure-annotator-agreement.py` prints the same
+per-kind correlations beside its kappa tables. The report is split by
+the kind of annotator behind the label, because the two kinds are not
+the same evidence:
 
 | Dimension | human (n=10) | synthetic (n=44) |
 |---|---|---|
@@ -180,6 +182,14 @@ label, because the two kinds are not the same evidence:
 The raw 0–1 depth correlation is **+0.802** on the human samples and
 **+0.728** on the synthetic ones (mixed **+0.716**), up from the
 pre-Phase-2 bucketed 0.153 and 0.180.
+
+95% confidence intervals on the raw 0.0–1.0 correlations, computed via
+Fisher z by `scripts/measure-annotator-agreement.py`: human readability
+0.626 [−0.006, 0.901], depth 0.802 [0.348, 0.951], completeness 0.332
+[−0.376, 0.795], relevance 0.789 [0.316, 0.948]; synthetic readability
+−0.085 [−0.373, 0.217], depth 0.728 [0.549, 0.843], completeness 0.406
+[0.124, 0.627], relevance 0.492 [0.228, 0.688]. The human readability
+interval includes zero, so its sign is not established.
 
 The harness's aggregate agreement with the label is **5/10 (50%)** on
 the human samples and **16/44 (36%)** on the machine-drafted ones, so
@@ -305,6 +315,26 @@ acceptable, and that is exactly what happened: on the Python
 corpus and the other judges said 3 — moving the mean from 4.0 to 3.8
 and the label from good to acceptable. The aggregate is the corpus's
 own weakest measurement.
+
+## The readability slice
+
+On 2026-12-24 a ten-document slice of the machine-labelled samples was
+labelled for readability only by an independent machine annotator
+(`synthetic:linden-keel`), following the rubric's five bands, and stored
+in `data/ml/content-quality-readability-labels.jsonl`. It is a machine
+slice, not human ground truth, and it is kept out of
+`content-quality-verification-labels.jsonl` so the five-document
+verification pass keeps its quoted kappas.
+
+The ten documents span the pool's readability bands and source types
+(3×6, 4×2, 5×2). Against the corpus's readability labels the slice
+agrees 8/10 exactly and 9/10 within one point (kappa 0.688), so
+readability is labelable at the spec's 0.6 target. Against the shipped
+`score_readability` the slice correlates +0.113 raw (95% CI
+[−0.556, 0.694]). For comparison: the human ten +0.626 [−0.006, 0.901],
+the synthetic forty-four −0.085 [−0.373, 0.217]. Every interval includes
+zero, so the sign of the metric's correlation with readability labels is
+not established on any slice.
 
 ## Adding a sample
 

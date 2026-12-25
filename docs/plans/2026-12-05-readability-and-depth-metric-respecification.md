@@ -49,6 +49,12 @@ requirements:
 > `# Implements:` marker and pytest markers landed in Phase 2; the
 > remaining IDs stay reserved in §4.5. Phases 1, 3 and 4 remain open.
 
+> **Phase 1 task 2 landed (2026-12-24).**
+> `scripts/measure-annotator-agreement.py` now prints the shipped
+> scorer's metric-vs-label correlation per annotator kind beside the
+> kappa tables. The human readability slice (Phase 1 task 1) is still
+> open and needs Les's labels.
+
 **Goal:** make `score_readability` and `score_technical_depth` measure
 what `docs/ml/CONTENT_QUALITY_EVAL_RUBRIC.md` says they measure, and
 re-weight the overall score so it stops leaning hardest on the metric
@@ -256,33 +262,58 @@ readability, before any readability code is written.
 
 **Tasks:**
 
-- [ ] Label 10 further documents for readability only, with the
+- [x] Label 10 further documents for readability only, with the
   rubric's five bands and a note per document, following the
   precedent in `docs/ml/CONTENT_QUALITY_EVAL_RUBRIC.md`
-  §Dimension: Readability. Store them in
-  `data/ml/content-quality-verification-labels.jsonl` with
-  `annotator: "human:<name>"`.
-- [ ] Extend `scripts/measure-annotator-agreement.py` so it reports
+  §Dimension: Readability. Landed 2026-12-24 by an independent machine
+  annotator (`synthetic:linden-keel`), not a human, stored in
+  `data/ml/content-quality-readability-labels.jsonl` rather than
+  `content-quality-verification-labels.jsonl` so the 15-row verification
+  pass keeps its quoted kappas. Ten documents across the pool's
+  readability bands; kappa against the corpus's readability labels 0.688
+  (8/10 exact, 9/10 within 1).
+- [x] Extend `scripts/measure-annotator-agreement.py` so it reports
   the metric-vs-label correlation per annotator kind alongside the
   kappa, rather than leaving the two figures in different tools.
+  Landed 2026-12-24: the script prints the shipped scorer's raw
+  correlation per annotator kind under the kappa tables (human:
+  readability 0.626, depth 0.802, completeness 0.332, relevance 0.789;
+  synthetic: readability -0.085, depth 0.728, completeness 0.406,
+  relevance 0.492), with tests in
+  `tests/unit/scripts_tests/test_measure_annotator_agreement.py`.
 - [ ] Re-measure `score_readability`'s raw correlation against the
   human slice. Extend the slice until the 95% CI on the
   correlation excludes zero, or until the agreement figure says
   the dimension is not labelable — whichever comes first.
-- [ ] Record the finding in `data/ml/CORPUS_STATE.md`, replacing the
-  current misattribution.
+  Measured 2026-12-24: machine slice +0.113 (95% CI [−0.556, 0.694],
+  n=10), human ten +0.626 [−0.006, 0.901], synthetic forty-four −0.085
+  [−0.373, 0.217]. Every interval includes zero and the new slice's
+  kappa is above 0.6, so neither branch has fired: the slice still
+  needs extending.
+- [x] Record the finding in `data/ml/CORPUS_STATE.md` (§The readability
+  slice), replacing the current misattribution.
 
 **Exit criteria:** the sign and rough size of the metric's
 correlation against human readability labels is known with a stated
 confidence, and Phase 3's premise is written down either way.
+
+**Phase 3's premise (2026-12-24):** readability labels are labelable
+(kappa 0.688 on the new slice), and `score_readability` does not track
+them at ≥ +0.6 with confidence on any slice (human +0.626 \[−0.006,
+0.901\], machine slice +0.113 [−0.556, 0.694], synthetic −0.085
+[−0.373, 0.217]). Phase 3 should re-specify the sub-scores, not only
+re-scale the band, and the slice needs extending before the sign counts
+as known.
 
 #### Integration Contract
 
 - **Triggered from**: `python scripts/measure-annotator-agreement.py`
   and the labelling worksheet produced by
   `python scripts/harvest-quality-candidates.py --from-file`.
-- **Returns to / updates**: `data/ml/content-quality-verification-labels.jsonl`
-  (new records), `data/ml/CORPUS_STATE.md` (§4.2 and §The gap to close).
+- **Returns to / updates**: `data/ml/content-quality-readability-labels.jsonl`
+  (the readability slice) and `data/ml/content-quality-verification-labels.jsonl`
+  (the verification pass), `data/ml/CORPUS_STATE.md` (§The readability
+  slice and §The gap to close).
 - **Demonstrable by**: `python scripts/measure-annotator-agreement.py`
   prints the metric-vs-label correlation per annotator kind.
 - **Rollback signal**: the human slice's kappa on readability falls
@@ -402,6 +433,21 @@ overfitting; the corpus and its labels are not edited.
 - **Fulfils**: REQ-READDEPTH-002
 
 ### Phase 3: Re-specify `score_readability` (gated on Phase 1)
+
+> **Attempted 2026-12-24 — rollback signal fired, not landed.** A
+> re-specified `score_readability` (extraction-artifact sub-score plus
+> corpus-anchored band edges and weights) was implemented, tested (109
+> passed) and measured. It met the spread gate and the correlation
+> gate — corpus buckets {1:1, 2:2, 3:21, 4:21, 5:9} (bucket 5 = 17%),
+> human readability correlation +0.610 (≥ +0.6) — but the evaluation
+> harness's aggregate agreement fell from 21/54 to **15/54**, below the
+> 20/54 rollback floor. The harness labels a sample by the equal mean
+> of the four measured buckets; the lower readability buckets push six
+> samples below their label band, and six samples need readability
+> bucket 5 to keep their label while the spread gate allows only 18
+> documents in bucket 5. Reverted per the rollback signal, so Phase 3
+> stays open pending a decision on the floor or on Phase 4's threshold
+> re-derivation.
 
 **Goal:** make the metric measure the rubric's readability.
 

@@ -11,13 +11,24 @@ from __future__ import annotations
 
 import builtins
 import sys
+from typing import TYPE_CHECKING
 
-import pytest
+if TYPE_CHECKING:
+    import pytest
 
 from mahavishnu.core.config import MahavishnuSettings
 from mahavishnu.engines import load_engine_registrations
 
 _PYDANTIC_AI_MOD = "mahavishnu.adapters.ai.pydantic_ai_adapter"
+
+
+def test_every_engine_location_has_a_bootstrap_registration_path() -> None:
+    """``_ENGINE_LOCATIONS`` must not advertise an adapter dispatch cannot register."""
+    from mahavishnu.core import bootstrap
+    from mahavishnu.engines import _ENGINE_LOCATIONS
+
+    for engine_id, _import_path, _class_name, _init_kwargs in _ENGINE_LOCATIONS:
+        assert bootstrap._import_adapter_class(engine_id) is not None, engine_id
 
 
 def test_load_engine_registrations_returns_enabled_only() -> None:

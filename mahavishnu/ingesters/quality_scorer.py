@@ -566,6 +566,9 @@ def _count_copular_assertions(tags: list[tuple[str, str]]) -> int:
 def score_relevance(text: str) -> float:
     """Compute retrievability score (0.0–1.0).
 
+    # Implements: REQ-RELEVANCE-001
+    # Implements: REQ-RELEVANCE-002
+
     The rubric defines RELEVANCE as "alignment with the knowledge base's
     target domains and utility for downstream RAG retrieval"
     (``docs/ml/CONTENT_QUALITY_EVAL_RUBRIC.md``). Domain alignment needs

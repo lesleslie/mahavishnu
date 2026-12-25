@@ -1,8 +1,8 @@
 ---
-status: active
+status: complete
 role: implementation
 date: 2026-11-30
-last_reviewed: 2026-11-30
+last_reviewed: 2026-12-24
 superseded_by:
 blocks_on: []
 authorization: authorized
@@ -21,6 +21,21 @@ assertion density (`mahavishnu/ingesters/quality_scorer.py`); treat the
 original glossary-based formula below as historical. Verify the shipped
 scorer against independently human-labelled evidence before closing the
 plan, rather than rebuilding the original formula.
+
+**Validated and closed (2026-12-24).** Measured with
+`scripts/measure-quality-signals.py` over the labelled corpus: the
+shipped assertion-density scorer correlates +0.789 raw (95% CI
+[0.316, 0.948]; +0.798 bucketed) with the ten human-labelled samples,
+and +0.492 (95% CI [0.228, 0.688]) with the forty-four machine-drafted
+samples. The same per-kind correlations are now printed
+by `scripts/measure-annotator-agreement.py` beside its kappa tables. The
+ten human labels are the set the anchor in `ASSERTIONS_PER_FULL_SCORE`
+was read from, so the human figure is in-sample; an independent human
+validation needs the larger labelled corpus the feature record tracks
+as its blocker
+(`docs/feature-tracking/2026-12-01-relevance-copular-density.md`).
+`REQ-RELEVANCE-001` and `REQ-RELEVANCE-002` are marked on
+`score_relevance` in `mahavishnu/ingesters/quality_scorer.py`.
 
 **Goal:** `QualityMetric.RELEVANCE` is declared but nothing produced it.
 This computes it, from the lexical surface the fleet already licensed

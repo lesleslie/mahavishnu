@@ -24,9 +24,10 @@ from mahavishnu.core import (
 from mahavishnu.core.config import MahavishnuSettings
 from mahavishnu.core.metrics_schema import AdapterType, TaskType
 
-#: AdapterType members with a registration path in
-#: ``core/bootstrap._collect_adapter_classes``. ``pydantic_ai`` has no
-#: registration path yet (Phase 2 task 1, deferred).
+#: AdapterType members that must appear in both routing tables. ``pydantic_ai``
+#: now has a bootstrap registration path, gated by
+#: ``adapters.pydantic_ai_enabled``, but no routing entry yet: its entry-point
+#: decision belongs to the pydantic-ai adoption plan, Phase J task 12.
 REGISTERED_ADAPTERS = frozenset(
     {
         AdapterType.PREFECT,
@@ -144,6 +145,26 @@ def test_registration_follows_enable_flags(monkeypatch: pytest.MonkeyPatch) -> N
     worker_app = SimpleNamespace(config=worker_only, adapters={})
     worker_classes = bootstrap._collect_adapter_classes(worker_app, logger)
     assert set(worker_classes) == {"worker"}
+
+
+@pytest.mark.req(["REQ-C01"])
+def test_pydantic_ai_registers_only_when_enabled(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """``adapters.pydantic_ai_enabled`` gates bootstrap registration."""
+
+    class _StubAdapter:
+        def __init__(self, config: object) -> None:
+            self.config = config
+
+    monkeypatch.setattr(bootstrap, "_import_adapter_class", lambda name: _StubAdapter)
+    logger = logging.getLogger(__name__)
+
+    off_app = SimpleNamespace(config=_settings(pydantic_ai_enabled=False), adapters={})
+    assert "pydantic_ai" not in bootstrap._collect_adapter_classes(off_app, logger)
+
+    on_app = SimpleNamespace(config=_settings(pydantic_ai_enabled=True), adapters={})
+    assert "pydantic_ai" in bootstrap._collect_adapter_classes(on_app, logger)
 
 
 @pytest.mark.req(["REQ-C01"])

@@ -17,6 +17,7 @@ adapters:
   llamaindex_enabled: true
   agno_enabled: true
   hatchet_enabled: false
+  pydantic_ai_enabled: false
 
 # Quality control (off by default)
 qc:
@@ -526,7 +527,7 @@ The quota block is passed into `PoolManager` at boot; the fixed-window state is 
 
 **`integrations`**:
 
-- `pydantic_ai_enabled` — `bool`, default `False`; enables Pydantic AI integration. Pre-1.0 was the only survivor of an audit that removed three dead config fields (`openclaw_webhooks_enabled`, `omo_enabled`, `cross_platform_memory_enabled`) — none had any runtime reader.
+- Empty since 2026-12-24 (control-plane Phase 2 task 1): its only flag, `pydantic_ai_enabled`, was renamed to `adapters.pydantic_ai_enabled` (`MAHAVISHNU_ADAPTERS__PYDANTIC_AI_ENABLED`). The block stays `extra="forbid"`, so the old key fails validation instead of being silently dropped.
 
 **`learning`**:
 

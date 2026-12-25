@@ -520,6 +520,10 @@ class TestBootstrapDeepHelpers:
                 "mahavishnu.engines.hatchet_adapter_impl",
                 "HatchetAdapterImpl",
             ),
+            "pydantic_ai": (
+                "mahavishnu.adapters.ai.pydantic_ai_adapter",
+                "PydanticAIAdapter",
+            ),
             "worker": ("mahavishnu.core.adapters.worker", "WorkerOrchestratorAdapter"),
         }
 
@@ -560,6 +564,7 @@ class TestBootstrapDeepHelpers:
                     llamaindex_enabled=False,
                     agno_enabled=True,
                     hatchet_enabled=False,
+                    pydantic_ai_enabled=False,
                 ),
                 workers=SimpleNamespace(enabled=True),
                 hatchet=SimpleNamespace(name="hatchet-config"),
@@ -596,6 +601,26 @@ class TestBootstrapDeepHelpers:
         assert received[1][0] == "hatchet"
         assert received[1][1] is app.config.hatchet
         assert "prefect" in app.adapters and "hatchet" in app.adapters
+
+    def test_instantiate_pydantic_ai_passes_its_own_settings(self):
+        from mahavishnu.adapters.ai.pydantic_ai_adapter import PydanticAISettings
+
+        received = []
+
+        class _PydanticAIInstance:
+            def __init__(self, config):
+                received.append(config)
+
+        app = SimpleNamespace(config=SimpleNamespace(), adapters={})
+        bootstrap._instantiate_adapters(
+            app,
+            {"pydantic_ai": _PydanticAIInstance},
+            logging.getLogger(__name__),
+        )
+
+        assert len(received) == 1
+        assert isinstance(received[0], PydanticAISettings)
+        assert "pydantic_ai" in app.adapters
 
     def test_instantiate_adapters_error_and_importerror_paths(
         self, monkeypatch, caplog

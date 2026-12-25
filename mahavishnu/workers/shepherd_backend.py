@@ -590,9 +590,7 @@ class ShepherdBackendWorker(BaseWorker):
                 else 0
             )
             succeeded = command_exit_code == 0
-            self._status = (
-                WorkerStatus.COMPLETED if succeeded else WorkerStatus.FAILED
-            )
+            self._status = WorkerStatus.COMPLETED if succeeded else WorkerStatus.FAILED
             result = WorkerResult(
                 worker_id=worker_id,
                 status=self._status,
@@ -682,7 +680,9 @@ class ShepherdBackendWorker(BaseWorker):
                         break
                 except OSError:
                     logger.debug(
-                        "Could not read Shepherd result file %s", candidate, exc_info=True
+                        "Could not read Shepherd result file %s",
+                        candidate,
+                        exc_info=True,
                     )
         if text is None:
             return None

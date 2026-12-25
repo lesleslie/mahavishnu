@@ -1281,7 +1281,7 @@ def _check_pydantic_ai_preconditions(
 
     - ``pydantic_ai`` importable (the minimal public surface the
       adapter actually uses; lives in the ``[ai]`` optional group).
-    - ``settings.integrations.pydantic_ai_enabled`` is True (the
+    - ``settings.adapters.pydantic_ai_enabled`` is True (the
       feature flag the engine dispatch checks before constructing
       the adapter).
     - At least one provider is reachable — either the local
@@ -1312,12 +1312,12 @@ def _check_pydantic_ai_preconditions(
         return failures
 
     enabled = bool(
-        getattr(getattr(settings, "integrations", None), "pydantic_ai_enabled", False)
+        getattr(getattr(settings, "adapters", None), "pydantic_ai_enabled", False)
     )
     if not enabled:
         failures.append(
-            "settings.integrations.pydantic_ai_enabled is False "
-            "(set MAHAVISHNU_INTEGRATIONS__PYDANTIC_AI_ENABLED=true)"
+            "settings.adapters.pydantic_ai_enabled is False "
+            "(set MAHAVISHNU_ADAPTERS__PYDANTIC_AI_ENABLED=true)"
         )
 
     # At least one provider must be reachable. Local llama_server wins

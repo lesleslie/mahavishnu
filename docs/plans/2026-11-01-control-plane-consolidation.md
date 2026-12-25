@@ -71,9 +71,10 @@ authorization: authorized
 > among the live plans; and the two "frontmatter still says active" sentences
 > no longer claim drift the corpus has already closed.
 
-> **Status: partial** (verified 2026-11-13). Phase 1 of eight phases is
-> complete and **landed in `main`** by the squash-merge of
-> `feat/control-plane-consolidation` (subject: `merge: feat/control-plane-consolidation -> main`). Phases 2–8 have not started.
+> **Status: partial** (verified 2026-12-24). Phases 1 and 2 of eight phases
+> are complete and **landed in `main`** (Phase 1 by the squash-merge of
+> `feat/control-plane-consolidation`; Phase 2 by the 2026-12-23 and
+> 2026-12-24 progress notes below). Phases 3–8 have not started.
 > The §6
 > checklist is 0/100 ticked on both branches and is not a usable progress
 > signal. This plan supersedes
@@ -157,6 +158,41 @@ authorization: authorized
 > task 5 and the `pydantic_ai` parts of task 3 remain open pending
 > reconciliation with the active 2026-11-28 pydantic-ai adoption-surface
 > plan.
+
+> **2026-12-24 — Phase 2 tasks 1 and 5 landed.** Task 1 registers
+> `pydantic_ai` in the dispatch layer: `bootstrap._import_adapter_class` has
+> a `pydantic_ai` branch (an absent `ai` dependency group returns `None`
+> through the existing `ImportError` catch), `_collect_adapter_classes`
+> gates it on the new `adapters.pydantic_ai_enabled` flag, and
+> `_instantiate_adapters` gives it its own `PydanticAISettings()`, as
+> `hatchet` gets `app.config.hatchet`. `integrations.pydantic_ai_enabled` is
+> deleted by rename; its consumer `cli/demo_cli.py` and the `adapters`
+> health feed now read `adapters.pydantic_ai_enabled`, and the health feed
+> counts it among the six registration flags. Reconciliation with
+> `2026-11-28-pydantic-ai-adoption-surface-completion` Phase J task 10: the
+> adoption plan's gate fix now targets the renamed flag; the emitter-path
+> gate and Phase J's other adapter fixes remain that plan's work. Task 5
+> reconciles the listings: `app.adapters` stays the only dispatch registry,
+> the capability layer's `_ENGINE_LOCATIONS` listing stays,
+> `AdapterManager` remains Phase 3's deletion, and a regression test pins
+> that every `_ENGINE_LOCATIONS` engine has a bootstrap registration path
+> (the `pydantic_ai` entry that task 1 made true). `pydantic_ai` still has
+> no routing-chain entry; Phase J task 12 owns that entry-point decision.
+> Phase 2 remains **partial**: the `pydantic_ai` part of task 3 remains open
+> pending that reconciliation.
+
+> **2026-12-24 — Phase 2 task 3 completed; Phase 2 is complete.** The
+> remaining `pydantic_ai` part of task 3 now names `pydantic_ai` in
+> `mahavishnu_trigger_workflow`'s docstring: among the resolved adapters,
+> its `adapters.pydantic_ai_enabled` opt-in (with the optional `ai`
+> dependency group) and its own adapter-selection entry, still pointing at
+> `mahavishnu_list_adapters` for the runtime truth. The checked-in
+> `tests/fixtures/mcp_surface/tools_list.json` description was refreshed
+> to match. `pydantic_ai` is selectable by explicit name through
+> `trigger_workflow` when enabled, but has no routing-chain entry:
+> `2026-11-28-pydantic-ai-adoption-surface-completion` Phase J task 12
+> owns that entry-point decision. With tasks 0–7 landed, Phase 2 is
+> complete; the plan stays `status: partial` until the later phases land.
 
 > **ADR 020 integration note:** this plan owns the Mahavishnu control-plane
 > portion of the ecosystem memory contract. Its task/result/workflow envelope
