@@ -141,23 +141,28 @@ implementation planning and review:
 - capture-pause indicator and Kit read-state `/noticed` command;
 - read-only `close-the-loop` suggestions (no writes).
 
-Deferred pending a later decision or evidence of need:
+Subsequent decisions refine the remaining list:
 
 - continuity-side action bridges — the first explicit slice (Kit open-loop
   actions, Session-Buddy task create/complete, and Session-Buddy reminder
   create/cancel) is governed by
-  `docs/decisions/2026-12-24-continuity-action-bridges.md`; bidirectional sync
-  and reminder-to-loop mirroring remain deferred — the shipped
+  `docs/decisions/2026-12-24-continuity-action-bridges.md`; the shipped
   `docs/specs/2026-10-30-task-workflow-backlink-design.md` contract for the
   task→workflow link stands unchanged;
-- automatic reflection mirroring into Kit (reviewed promotion remains the
-  path; retrieval quality is owned by the fleet-memory plan);
-- Kit as Pax model/credential broker;
-- a unified recall service (keep federated recall as a skill first);
-- composite policy gate — the narrow explicit reflection-aware lint preflight
-  for `/candidate` is governed by
-  `docs/decisions/2026-12-24-continuity-policy-guard.md` and remains a single
-  owner-layer check, not a composite gate.
+- automatic reflection mirroring into Kit remains rejected (reviewed promotion
+  remains the path; retrieval quality is owned by the fleet-memory plan);
+- Kit model integration is read-only model list/status only; Kit as Pax
+  model/credential broker remains deferred — see
+  `docs/decisions/2026-12-24-continuity-scope-closure.md`;
+- unified recall is the read-only `/recall-all` command, not a new service —
+  see `docs/decisions/2026-12-24-continuity-scope-closure.md`;
+- composite policy gate remains not authorized; the narrow explicit
+  reflection-aware lint preflights for `/candidate` and `/loop add` are
+  governed by `docs/decisions/2026-12-24-continuity-policy-guard.md` and remain
+  single owner-layer checks.
+
+Bidirectional sync is closed and removed from further implementation (see
+`docs/decisions/2026-12-24-continuity-scope-closure.md`).
 
 ## Consequences
 

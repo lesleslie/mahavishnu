@@ -1002,6 +1002,67 @@ async def test_session_buddy_commands_pass_project_and_degrade(
     )
 
 
+@pytest.mark.req(["REQ-CONTRECALL-001", "REQ-CONTRECALL-002", "REQ-CONTRECALL-003"])
+async def test_recall_all_federates_owner_labelled_results(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _install_pax_stubs(monkeypatch)
+    penny = _load_module(_PENNY, "pax_penny_plugin_test")
+    plugin = penny.Penny(types.SimpleNamespace(directory=Path("/tmp/mahavishnu")), None)
+    calls: list[tuple[str, object]] = []
+
+    async def fake_kit_get(
+        path: str, params: object = None, **kwargs: object
+    ) -> object:
+        calls.append((path, params))
+        return [
+            {
+                "memory": {
+                    "id": 11,
+                    "title": "Work memory",
+                    "scope": "work",
+                    "project": "mahavishnu",
+                    "source_session": "session-abc",
+                }
+            },
+            {
+                "memory": {
+                    "id": 22,
+                    "title": "Private memory",
+                    "scope": "personal",
+                }
+            },
+        ]
+
+    async def fake_sb_call(tool: str, args: object = None, **kwargs: object) -> object:
+        calls.append((tool, args))
+        return "Session-Buddy conversation hit"
+
+    monkeypatch.setattr(penny, "_kit_get", fake_kit_get)
+    monkeypatch.setattr(penny, "_sb_call", fake_sb_call)
+
+    assert await plugin._cmd_recall_all([]) == "Usage: /recall-all <query>"
+    output = await plugin._cmd_recall_all(["continuity"])
+    assert "Kit · recall 'continuity'" in output
+    assert "m#11" in output
+    assert "source session-abc" in output
+    assert "Private memory" not in output
+    assert "Session-Buddy · conversations" in output
+    assert "Session-Buddy conversation hit" in output
+    assert calls[0] == ("/memories/search", {"query": "continuity", "limit": 5})
+    assert calls[1][0] == "session_buddy_search_conversations"
+    assert isinstance(calls[1][1], dict)
+    assert calls[1][1]["project"] == "mahavishnu"
+
+    async def failing_kit(*args: object, **kwargs: object) -> object:
+        raise penny.ContinuityReadError("Kit", "timeout")
+
+    monkeypatch.setattr(penny, "_kit_get", failing_kit)
+    partial = await plugin._cmd_recall_all(["continuity"])
+    assert "Kit · recall unavailable (timeout)." in partial
+    assert "Session-Buddy conversation hit" in partial
+
+
 @pytest.mark.req(["REQ-CONT-005", "REQ-CONT-007"])
 async def test_continuity_view_is_owner_labelled_and_partial(
     monkeypatch: pytest.MonkeyPatch,
@@ -1090,6 +1151,7 @@ async def test_continuity_commands_only_use_read_paths(
     names = {command.name for command in plugin.get_commands()}
     assert {
         "recall",
+        "recall-all",
         "stand",
         "noticed",
         "errors",
@@ -1120,6 +1182,7 @@ async def test_continuity_commands_only_use_read_paths(
 
     for handler, args in (
         (plugin._cmd_recall, ["query"]),
+        (plugin._cmd_recall_all, ["query"]),
         (plugin._cmd_stand, []),
         (plugin._cmd_noticed, []),
         (plugin._cmd_errors, ["query"]),

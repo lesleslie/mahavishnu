@@ -315,16 +315,19 @@ caches (which are cleared at session end).
   live presence registration, session-end checkpoint candidate.
 - **Phase 3:** reviewed reflection promotion candidate flow, error/fix
   writeback gated and deduped, memory-write guard consideration.
-- **Deferred explicitly:** continuity-side action bridges for Kit
+- **Deferred or closed explicitly:** continuity-side action bridges for Kit
   loops/reminders and Session-Buddy tasks (the first slice — Kit open-loop
   actions, Session-Buddy task create/complete, and Session-Buddy reminder
   create/cancel — is governed by
-  `docs/decisions/2026-12-24-continuity-action-bridges.md`; bidirectional sync
-  and reminder-to-loop mirroring remain deferred), bidirectional sync,
-  automatic reflection mirror, Kit model broker, unified recall service,
-  composite policy gate (the narrow explicit reflection-aware lint preflight
-  for `/candidate` is governed by
-  `docs/decisions/2026-12-24-continuity-policy-guard.md`). The shipped
+  `docs/decisions/2026-12-24-continuity-action-bridges.md`); automatic
+  reflection mirror remains rejected; Kit model integration is read-only
+  model list/status only with credential brokerage deferred; unified recall is
+  the read-only `/recall-all` command; composite policy gate remains not
+  authorized (the narrow explicit reflection-aware lint preflights for
+  `/candidate` and `/loop add` are governed by
+  `docs/decisions/2026-12-24-continuity-policy-guard.md`). Bidirectional sync
+  is closed and not planned. See
+  `docs/decisions/2026-12-24-continuity-scope-closure.md`. The shipped
   `docs/specs/2026-10-30-task-workflow-backlink-design.md` task→workflow
   contract stands unchanged. Each new bridge requires its own decision and is
   not authorized by this contract.

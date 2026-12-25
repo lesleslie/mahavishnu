@@ -144,6 +144,7 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 |---|---|---|---|---|---|---|---|
 | [`docs/decisions/2026-12-24-continuity-action-bridges.md`](../../docs/decisions/2026-12-24-continuity-action-bridges.md) | 2026-12-24 | `active` | `canonical` | `decision` |  | `continuity-contract` | Continuity action bridges: explicit Kit loop and Session-Buddy task actions |
 | [`docs/decisions/2026-12-24-continuity-policy-guard.md`](../../docs/decisions/2026-12-24-continuity-policy-guard.md) | 2026-12-24 | `active` | `canonical` | `decision` |  | `continuity-contract` | Continuity policy guard: explicit Session-Buddy lint preflight for Kit candidates |
+| [`docs/decisions/2026-12-24-continuity-scope-closure.md`](../../docs/decisions/2026-12-24-continuity-scope-closure.md) | 2026-12-24 | `active` | `canonical` | `decision` |  | `continuity-contract` | Continuity remaining scope: sync closure, read-only models, recall-all, and independent policy layers |
 | [`docs/decisions/2026-12-24-heal-loop-self-heal-wiring.md`](../../docs/decisions/2026-12-24-heal-loop-self-heal-wiring.md) | 2026-12-24 | `active` | `canonical` | `decision` |  | `heal-loop-self-heal-wiring` | The three-layer self-heal protocol is wired into the heal loop, with a single-attempt inner resilience call |
 | [`docs/decisions/2026-12-24-heal-record-durable-store.md`](../../docs/decisions/2026-12-24-heal-record-durable-store.md) | 2026-12-24 | `active` | `canonical` | `decision` |  | `heal-record-durable-store` | Heal records live in a locked JSON store under STATE_DIR, not the blocked self_heal_audit_log table |
 | [`docs/decisions/2026-12-24-review-steering-channel.md`](../../docs/decisions/2026-12-24-review-steering-channel.md) | 2026-12-24 | `active` | `canonical` | `decision` |  | `merge-review` | A slow reviewer is steered by a file it polls for, not by a message typed into it |
@@ -344,11 +345,12 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 
 | Path | Date | Status | Role | Kind | Authorization | Topic | Title |
 |---|---|---|---|---|---|---|---|
+| [`docs/plans/EXECUTION_INDEX.md`](EXECUTION_INDEX.md) | 2026-12-25 | `active` | `canonical` | `reference` |  | `execution-index` | Execution Index — Advisory ranking for open plans |
 | [`docs/plans/2026-12-24-continuity-action-bridges.md`](2026-12-24-continuity-action-bridges.md) | 2026-12-24 | `complete` | `implementation` |  | `authorized` | `continuity-contract` | Continuity action bridges: explicit Kit loop and Session-Buddy task actions |
 | [`docs/plans/2026-12-24-continuity-policy-guard.md`](2026-12-24-continuity-policy-guard.md) | 2026-12-24 | `complete` | `implementation` |  | `authorized` | `continuity-contract` | Continuity policy guard: explicit Session-Buddy lint preflight for Kit candidates |
+| [`docs/plans/2026-12-24-continuity-recall-all.md`](2026-12-24-continuity-recall-all.md) | 2026-12-24 | `complete` | `implementation` |  | `authorized` | `continuity-contract` | Continuity recall-all: read-only federated Kit and Session-Buddy recall |
 | [`docs/plans/2026-12-24-penny-sb-kit-phase3-knowledge.md`](2026-12-24-penny-sb-kit-phase3-knowledge.md) | 2026-12-24 | `complete` | `implementation` |  | `authorized` | `continuity-contract` | Penny / Session-Buddy / Bodai-Kit Phase 3: reviewed candidates and fix writeback |
 | [`docs/plans/2026-12-24-scapy-mcp-enrichment-wiring.md`](2026-12-24-scapy-mcp-enrichment-wiring.md) | 2026-12-24 | `active` | `canonical` |  |  | `scapy-mcp-enrichment-wiring` | Scapy-mcp enrichment wiring — the gate that names what is missing |
-| [`docs/plans/EXECUTION_INDEX.md`](EXECUTION_INDEX.md) | 2026-12-24 | `active` | `canonical` | `reference` |  | `execution-index` | Execution Index — Advisory ranking for open plans |
 | [`docs/plans/2026-12-23-penny-sb-kit-phase1-readonly.md`](2026-12-23-penny-sb-kit-phase1-readonly.md) | 2026-12-23 | `complete` | `implementation` |  | `authorized` | `continuity-contract` | Penny / Session-Buddy / Bodai-Kit Phase 1: read-only surface and skills |
 | [`docs/plans/2026-12-23-penny-sb-kit-phase2-lifecycle.md`](2026-12-23-penny-sb-kit-phase2-lifecycle.md) | 2026-12-23 | `complete` | `implementation` |  | `authorized` | `continuity-contract` | Penny / Session-Buddy / Bodai-Kit Phase 2: lifecycle and capture |
 | [`docs/plans/2026-12-20-oneiric-runtime-registry-and-feeds.md`](2026-12-20-oneiric-runtime-registry-and-feeds.md) | 2026-12-20 | `active` | `implementation` |  |  | `oneiric-runtime-registry` | Oneiric runtime registry, store writers, and truthful substrate feeds Implementation Plan |
@@ -491,7 +493,7 @@ Index pages or reference docs (README files). Permanent fixtures; never a work i
 
 | Path | Date | Title |
 |---|---|---|
-| [`docs/plans/EXECUTION_INDEX.md`](EXECUTION_INDEX.md) | 2026-12-24 | Execution Index — Advisory ranking for open plans |
+| [`docs/plans/EXECUTION_INDEX.md`](EXECUTION_INDEX.md) | 2026-12-25 | Execution Index — Advisory ranking for open plans |
 | [`docs/feature-tracking/2026-12-05-verified-identity-channel.md`](../../docs/feature-tracking/2026-12-05-verified-identity-channel.md) | 2026-12-05 | Feature: verified-identity-channel |
 | [`docs/plans/2026-11-07-archived-requirements-registry.md`](2026-11-07-archived-requirements-registry.md) | 2026-11-07 | Archived requirements registry — declarations carried forward from retired plans |
 | [`docs/decisions/workflows/README.md`](../../docs/decisions/workflows/README.md) | 2026-10-11 | Workflow decisions |
@@ -512,7 +514,7 @@ Reports on past work (e.g., plan-audit documents). The audit itself is not a wor
 | [`docs/audit-inventory/2026-11-28-doc-contradiction-audit.md`](../../docs/audit-inventory/2026-11-28-doc-contradiction-audit.md) | 2026-11-28 | Documentation contradiction and drift audit — 2026-11-28 |
 | [`docs/plans/2026-11-27-pydantic-ai-fleet-adoption.md`](2026-11-27-pydantic-ai-fleet-adoption.md) | 2026-11-27 | Pydantic AI adoption across the fleet |
 
-### `decision` (105 entries)
+### `decision` (106 entries)
 
 Durable decision records — covers both ADRs in `docs/adr/` and repo-local policies in `docs/decisions/`.
 
@@ -520,6 +522,7 @@ Durable decision records — covers both ADRs in `docs/adr/` and repo-local poli
 |---|---|---|
 | [`docs/decisions/2026-12-24-continuity-action-bridges.md`](../../docs/decisions/2026-12-24-continuity-action-bridges.md) | 2026-12-24 | Continuity action bridges: explicit Kit loop and Session-Buddy task actions |
 | [`docs/decisions/2026-12-24-continuity-policy-guard.md`](../../docs/decisions/2026-12-24-continuity-policy-guard.md) | 2026-12-24 | Continuity policy guard: explicit Session-Buddy lint preflight for Kit candidates |
+| [`docs/decisions/2026-12-24-continuity-scope-closure.md`](../../docs/decisions/2026-12-24-continuity-scope-closure.md) | 2026-12-24 | Continuity remaining scope: sync closure, read-only models, recall-all, and independent policy layers |
 | [`docs/decisions/2026-12-24-heal-loop-self-heal-wiring.md`](../../docs/decisions/2026-12-24-heal-loop-self-heal-wiring.md) | 2026-12-24 | The three-layer self-heal protocol is wired into the heal loop, with a single-attempt inner resilience call |
 | [`docs/decisions/2026-12-24-heal-record-durable-store.md`](../../docs/decisions/2026-12-24-heal-record-durable-store.md) | 2026-12-24 | Heal records live in a locked JSON store under STATE_DIR, not the blocked self_heal_audit_log table |
 | [`docs/decisions/2026-12-24-review-steering-channel.md`](../../docs/decisions/2026-12-24-review-steering-channel.md) | 2026-12-24 | A slow reviewer is steered by a file it polls for, not by a message typed into it |
@@ -624,7 +627,7 @@ Durable decision records — covers both ADRs in `docs/adr/` and repo-local poli
 | [`docs/decisions/technical-debt-roadmap.md`](../../docs/decisions/technical-debt-roadmap.md) | 2026-07-16 | Technical Debt Roadmap |
 | [`docs/decisions/wire-up-contract.md`](../../docs/decisions/wire-up-contract.md) | 2026-07-16 | Wire-up contract |
 
-### `plan` (136 entries)
+### `plan` (137 entries)
 
 Work items. The bulk of the registry — see the per-store tables above for full detail with status/role/topic.
 
@@ -636,10 +639,10 @@ Counts of entries per (lifecycle, role) cell across all 10 stores. Useful as a s
 
 | Role \\ Lifecycle | draft | active | partial | shipped | complete | Total |
 |---|---|---|---|---|---|---|
-| `canonical` | 5 | 100 | 4 | 2 | 27 | **138** |
-| `implementation` | 2 | 18 | 2 | 3 | 22 | **47** |
+| `canonical` | 5 | 101 | 4 | 2 | 27 | **139** |
+| `implementation` | 2 | 18 | 2 | 3 | 23 | **48** |
 | `umbrella` | · | · | · | · | · | **0** |
 | `historical` | · | · | · | · | 34 | **34** |
 | `superseded` | · | · | 1 | · | 33 | **34** |
 
-| **Total** | **7** | **118** | **7** | **5** | **116** | **253** |
+| **Total** | **7** | **119** | **7** | **5** | **117** | **255** |

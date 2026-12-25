@@ -1589,6 +1589,16 @@ class Penny(Plugin):
                 args_during_turn=True,
             ),
             Command(
+                name="recall-all",
+                description=(
+                    "Recall work-scope Kit memories and Session-Buddy evidence (read-only)"
+                ),
+                handler=self._cmd_recall_all,
+                live=True,
+                during_turn=True,
+                args_during_turn=True,
+            ),
+            Command(
                 name="stand",
                 description="Show where things stand from Bodai-Kit (read-only)",
                 handler=self._cmd_stand,
@@ -1734,6 +1744,42 @@ class Penny(Plugin):
         except ContinuityReadError as exc:
             return f"Kit · recall unavailable ({exc.reason})."
         return _format_recall(data, query)
+
+    async def _cmd_recall_all(self, args: list[str]) -> str:
+        # req: REQ-CONTRECALL-001 REQ-CONTRECALL-002
+        query = " ".join(args).strip()
+        if not query:
+            return "Usage: /recall-all <query>"
+        sb_args: dict[str, object] = {"query": query, "limit": 5}
+        project = self._project()
+        if project:
+            sb_args["project"] = project
+        kit_result, sb_result = await asyncio.gather(
+            _kit_get(
+                "/memories/search",
+                {"query": query, "limit": 5},
+                session_id=self._kit_session_id,
+            ),
+            _sb_call("session_buddy_search_conversations", sb_args),
+            return_exceptions=True,
+        )
+        lines: list[str] = []
+        if isinstance(kit_result, ContinuityReadError):
+            lines.append(f"Kit · recall unavailable ({kit_result.reason}).")
+        elif isinstance(kit_result, BaseException):
+            lines.append("Kit · recall unavailable.")
+        else:
+            lines.append(_format_recall(kit_result, query))
+        if isinstance(sb_result, ContinuityReadError):
+            lines.append(
+                f"Session-Buddy · conversations unavailable ({sb_result.reason})."
+            )
+        elif isinstance(sb_result, BaseException):
+            lines.append("Session-Buddy · conversations unavailable.")
+        else:
+            lines.append("Session-Buddy · conversations")
+            lines.append(_result_text(sb_result) or "No result.")
+        return "\n".join(lines)
 
     async def _cmd_stand(self, args: list[str]) -> str:
         # req: REQ-CONT-002

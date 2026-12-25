@@ -2,8 +2,8 @@
 status: active
 role: canonical
 kind: reference
-date: 2026-12-24
-last_reviewed: 2026-12-24
+date: 2026-12-25
+last_reviewed: 2026-12-25
 superseded_by:
 blocks_on: []
 topic: execution-index
@@ -17,9 +17,9 @@ title: "Execution Index — Advisory ranking for open plans"
 ## Summary
 
 - Scope: docs/plans/ and docs/specs/ and docs/feature-tracking/; kind plan or spec; role canonical, implementation, umbrella; status active, draft, partial
-- Corpus documents: 109
+- Corpus documents: 110
 - Status vocabulary: the feature-tracking store carries its own statuses, mapped onto the plan lifecycle before the class is read (`built` as `partial`, `deferred` as `draft`); the Status column shows the document's own status
-- Excluded from the ranking: 75 (closed status: 65, kind out of scope: 7, role out of scope: 3)
+- Excluded from the ranking: 76 (closed status: 66, kind out of scope: 7, role out of scope: 3)
 - Needs evidence: 0
 - Ranked plans: 34
 - Bundles: 1

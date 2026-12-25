@@ -50,8 +50,10 @@ no action is taken from recall or lifecycle hooks.
 
 - The operator can act on a Kit loop or Session-Buddy task from an explicit
   command without turning either store into a mirror of the other.
-- Bidirectional sync, reminder-to-loop mirroring, automatic Session-Buddy→Kit
-  mirroring, Kit as a model/credential broker, a unified recall service, and a
-  composite policy gate remain deferred or rejected as stated in the ownership
-  map.
+- Bidirectional sync is closed and removed from further implementation;
+  reminder-to-loop mirroring and automatic Session-Buddy→Kit mirroring remain
+  rejected; Kit as a model/credential broker remains deferred; unified recall
+  is the read-only `/recall-all` command; a composite policy gate remains not
+  authorized — see `docs/decisions/2026-12-24-continuity-scope-closure.md` and
+  the ownership map.
 - The shipped task→workflow backlink contract is unchanged.
