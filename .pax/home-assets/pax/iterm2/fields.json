@@ -1,28 +1,138 @@
 {
-  "version": 1,
-  "default_fields": ["10", "11", "12", "13", "14", "20", "31", "40"],
-  "presets": {
-    "standard": ["10", "11", "12", "13", "14", "20", "31", "40"],
-    "minimal": ["10", "11", "13"],
-    "attention": ["10", "11", "12", "13", "14", "16"],
-    "fleet": ["40", "62", "63", "64", "70"],
-    "none": []
-  },
+  "default_fields": [
+    "10",
+    "11",
+    "12",
+    "13",
+    "14",
+    "20",
+    "31",
+    "40"
+  ],
   "fields": [
-    {"code": "10", "label": "Blocked on", "group": "attention", "order": 10},
-    {"code": "11", "label": "Pending count", "group": "attention", "order": 11},
-    {"code": "12", "label": "Unread indicator", "group": "attention", "order": 12},
-    {"code": "13", "label": "Waiting duration", "group": "attention", "order": 13},
-    {"code": "14", "label": "Turn elapsed / idle age", "group": "attention", "order": 14},
-    {"code": "16", "label": "Cross-tab attention", "group": "attention", "order": 16},
-    {"code": "20", "label": "Current tool", "group": "activity", "order": 20},
-    {"code": "22", "label": "Tool count and errors", "group": "activity", "order": 22},
-    {"code": "31", "label": "Plan shape", "group": "plan", "order": 31},
-    {"code": "32", "label": "Running tasks", "group": "plan", "order": 32},
-    {"code": "40", "label": "Git state", "group": "repo", "order": 40},
-    {"code": "62", "label": "Fleet health", "group": "fleet", "order": 62},
-    {"code": "63", "label": "Pool capacity", "group": "fleet", "order": 63},
-    {"code": "64", "label": "MCP connectivity", "group": "fleet", "order": 64},
-    {"code": "70", "label": "Host and SSH", "group": "host", "order": 70}
-  ]
+    {
+      "code": "10",
+      "group": "attention",
+      "label": "Blocked on",
+      "order": 10
+    },
+    {
+      "code": "11",
+      "group": "attention",
+      "label": "Pending count",
+      "order": 11
+    },
+    {
+      "code": "12",
+      "group": "attention",
+      "label": "Unread indicator",
+      "order": 12
+    },
+    {
+      "code": "13",
+      "group": "attention",
+      "label": "Waiting duration",
+      "order": 13
+    },
+    {
+      "code": "14",
+      "group": "attention",
+      "label": "Turn elapsed / idle age",
+      "order": 14
+    },
+    {
+      "code": "16",
+      "group": "attention",
+      "label": "Cross-tab attention",
+      "order": 16
+    },
+    {
+      "code": "20",
+      "group": "activity",
+      "label": "Current tool",
+      "order": 20
+    },
+    {
+      "code": "22",
+      "group": "activity",
+      "label": "Tool count and errors",
+      "order": 22
+    },
+    {
+      "code": "31",
+      "group": "plan",
+      "label": "Plan shape",
+      "order": 31
+    },
+    {
+      "code": "32",
+      "group": "plan",
+      "label": "Running tasks",
+      "order": 32
+    },
+    {
+      "code": "40",
+      "group": "repo",
+      "label": "Git state",
+      "order": 40
+    },
+    {
+      "code": "62",
+      "group": "fleet",
+      "label": "Fleet health",
+      "order": 62
+    },
+    {
+      "code": "63",
+      "group": "fleet",
+      "label": "Pool capacity",
+      "order": 63
+    },
+    {
+      "code": "64",
+      "group": "fleet",
+      "label": "MCP connectivity",
+      "order": 64
+    },
+    {
+      "code": "70",
+      "group": "host",
+      "label": "Host and SSH",
+      "order": 70
+    }
+  ],
+  "presets": {
+    "attention": [
+      "10",
+      "11",
+      "12",
+      "13",
+      "14",
+      "16"
+    ],
+    "fleet": [
+      "40",
+      "62",
+      "63",
+      "64",
+      "70"
+    ],
+    "minimal": [
+      "10",
+      "11",
+      "13"
+    ],
+    "none": [],
+    "standard": [
+      "10",
+      "11",
+      "12",
+      "13",
+      "14",
+      "20",
+      "31",
+      "40"
+    ]
+  },
+  "version": 1
 }

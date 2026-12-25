@@ -58,8 +58,7 @@ When this plan ships:
 - The HUD renders an **attention-first** compact line, with full details in the
   click popover. Default visible fields are compact:
   `10, 11, 12, 13, 14, 20, 31, 40`.
-- All 15 selected V1 data codes are available: `10, 11, 12, 13, 14, 16, 20,
-  22, 31, 32, 40, 62, 63, 64, 70`.
+- All 15 selected V1 data codes are available: `10, 11, 12, 13, 14, 16, 20, 22, 31, 32, 40, 62, 63, 64, 70`.
 - Presentation behaviours retained: `80` (component knob), `81` (popover), `82`
   (width-adaptive variants), `84` (leave tab title to Pax), `85` (state/tool dot
   colour semantics). `83` (badge alternatives) is **deferred/dropped** because
@@ -125,15 +124,13 @@ network work never runs inside the status-bar RPC callback.
   - `STATE_VARS` currently holds `pax_state`, `pax_model`, `pax_branch`,
     `pax_dir`, `pax_title`, `pax_plan`, `pax_started`; helper `STATE_KEYS`
     mirrors it.
-- Existing helper `hud_variants(state, model, branch, directory, title, plan,
-  started)` takes seven positional arguments; `_fmt_elapsed` formats `12s`,
+- Existing helper `hud_variants(state, model, branch, directory, title, plan, started)` takes seven positional arguments; `_fmt_elapsed` formats `12s`,
   `1m00`, `1h00`; existing golden tests in
   `tests/unit/scripts_tests/test_pax_iterm2_helper.py` assert
   `pax working · 12s · gpt-6.2-sol · main · plan 2/5` and `["pax idle"]`, and
   the helper test stub lacks `StringKnob`/recording `StatusBarComponent`
   methods. Those tests can remain valid through the explicit legacy path below.
-- Helper lifecycle: `main()` calls `connection.run(True, _serve_connection,
-  False)`, which blocks for the life of the connection and then runs `main()`'s
+- Helper lifecycle: `main()` calls `connection.run(True, _serve_connection, False)`, which blocks for the life of the connection and then runs `main()`'s
   existing `finally` before reconnecting. `_serve_connection` registers the
   status bar, starts the Unix server, and returns immediately; teardown (close
   server, cancel poller/unread tasks, reset `_connection`) belongs in
@@ -145,9 +142,7 @@ network work never runs inside the status-bar RPC callback.
   adding `fields.json` under `pax/iterm2` is automatically included in the
   published tree. `scripts/publish_home_assets.py` exists with
   `--check` (default), `--dry-run`, and `--publish`. Other validation CLIs
-  verified: `audit_doc_frontmatter.py --repo-root`, `audit_plan_citations.py
-  --repo-root`, `verify_plan_blocks.py <plan>`, `audit_requirements.py --plans
-  ... --include-tests`, `regenerate_plan_index.py --check`, and
+  verified: `audit_doc_frontmatter.py --repo-root`, `audit_plan_citations.py --repo-root`, `verify_plan_blocks.py <plan>`, `audit_requirements.py --plans ... --include-tests`, `regenerate_plan_index.py --check`, and
   `crackerjack run -v -f`.
 - Verified installed APIs (parent inspection, 2026-12-24):
   - `Plugin.settings_menu` and `Plugin.on_task_progress` exist;
@@ -227,8 +222,7 @@ or unknown `version` (log once and use fallback; do not fail plugin load):
 }
 ```
 
-`fields` declares the selectable V1 data codes `10,11,12,13,14,16,20,22,31,32,
-40,62,63,64,70`. Selection values outside this set are ignored with a debug log
+`fields` declares the selectable V1 data codes `10,11,12,13,14,16,20,22,31,32, 40,62,63,64,70`. Selection values outside this set are ignored with a debug log
 by the helper and normalized on plugin load (filter unknown codes, dedupe,
 warn; one bad setting value must never disable `/peek` or the dot). Code `12`
 is a native iTerm2 indicator, not a text fragment. Rendering order is registry
@@ -256,9 +250,9 @@ unassigned/reserved and are not valid selections.
   rejected; `34` queued background jobs — rejected; `35` files changed this turn
   — deferred; `36` delegation health — rejected.
 - **4x repo/git/PR:** `40` richer git state — selected; `41` worktree name/repo
-  + branch — rejected; `42` working-tree stats — rejected; `43` open PR + CI —
-  rejected; `44` last commit summary — rejected; `45` upstream divergence —
-  rejected; `46` repo identity color — rejected.
+  - branch — rejected; `42` working-tree stats — rejected; `43` open PR + CI —
+    rejected; `44` last commit summary — rejected; `45` upstream divergence —
+    rejected; `46` repo identity color — rejected.
 - **5x session/model/config:** `50` conversation title — rejected; `51` session
   short ID — rejected; `52` session uptime — rejected; `53` model chain/fallback
   — deferred; `54` reasoning effort/thinking/fast — deferred; `55` permission
@@ -287,7 +281,7 @@ unassigned/reserved and are not valid selections.
 | **12** | Native iTerm2 unread count on the component; never rendered as text | `pax_unread` (integer string; V1 = pending approvals + questions, plus sign_in as 1) | Helper background poller only (not statusbar RPC), gated on field `12`: while selected, call `component.async_set_unread_count(session_id, count)` wrapped in suppress for sessions carrying `pax_*` vars, clearing to 0 on resolution/reconnect; when `12` is deselected, clear unread to 0 and stop sync | Fake component records set/clear; deselected clears/stops sync; helper tests for foreign sessions untouched; opt-in live API check; completion-while-unfocused extension deferred until focus signal verified |
 | **13** | Waiting duration while blocked: `waiting 3m00` using existing `_fmt_elapsed` style | `pax_blocked_since` | Set when first blocker opens; do not reset on approval↔question transitions; cleared on resolve; helper computes from epoch | Frozen-clock helper tests; approval→question does not reset duration |
 | **14** | Working elapsed using `pax_started`; idle/done/error age using `pax_state_since` (cap idle at `24h+`); suppressed while `approval`/`question`/`sign_in`; format `12s`, `2m14`, `1h00` | `pax_started`, `pax_state_since` | Plugin sets epochs; helper computes per tick; legacy path omits idle age and keeps existing golden strings | Frozen-clock tests for working/idle/done/error and blocked suppression; no per-second variable chatter from Pax; existing legacy tests pass |
-| **16** | Cross-tab count from helper: `1 pax needs input` / `2 pax need input`; popover lists session/tab names and wait ages; no click-to-focus | Helper cache from `user.pax_state`, `user.pax_blocked_since`/`pax_state_since`, `pax_pid` across live iTerm2 sessions | Helper poller (2s interval; started in `_serve_connection`, cancelled in `main()`'s `finally`) scans live sessions present in the app model; ignores sessions whose `pax_pid` process is not alive (injected liveness seam); excludes current session at render time via RPC `_session_id`; missing/unparseable timestamp or missing `pax_pid` shows `age unknown` but is still counted; sessions no longer in app model disappear; no arbitrary 3600s drop; cache cleared on disconnect | Fake-app tests for count, pluralization, exclusion, dead-pid ignore, unknown age, popover HTML escaping; reconnect/poller cancellation test |
+| **16** | Cross-tab count from helper: `1 pax needs input` / `2 pax need input`; popover lists session/tab names and wait ages; no click-to-focus | Helper cache from `user.pax_state`, `user.pax_blocked_since`/`pax_state_since`, `pax_pid` across live iTerm2 sessions | Helper poller (2s interval; started in `_serve_connection`, cancelled in `main()`'s `finally`) scans live sessions present in the app model; ignores sessions whose `pax_pid` process is not alive (injected liveness seam); excludes current session at render time via RPC `_session_id`; missing/unparsable timestamp or missing `pax_pid` shows `age unknown` but is still counted; sessions no longer in app model disappear; no arbitrary 3600s drop; cache cleared on disconnect | Fake-app tests for count, pluralization, exclusion, dead-pid ignore, unknown age, popover HTML escaping; reconnect/poller cancellation test |
 | **20** | Current tool + elapsed: `shell 42s` | `pax_tool`, `pax_tool_started` | Reuse existing `_ToolTracker`/`_active_tools` (already tracks open calls by name/id for dot color); sanitize tool name; clear on turn end | Nested/parallel/orphan call tests; elapsed frozen-clock test; null-tool empty display |
 | **22** | Turn tool count/errors: `7 tools (1 failed)` | `pax_tool_count`, `pax_tool_errors` | Tool tracker increments on call start; failure signal from verified `ToolReturnPart.outcome`/`retry` (or retry-prompt event) recorded in Phase 0/4 notes; if classification is verified unreliable, defer only the failed count and keep tool count | Fixture tests for success/failure/retry/orphan/parallel events; reset on new turn; parent/child count |
 | **31** | Plan shape: `2/5 done (1 blocked)` and popover next/active step; `pax_plan` remains `done/total` | `pax_plan` (existing), `pax_plan_blocked`, `pax_plan_next` | Existing `_PlanTracker` plan items; helper formats shape; next/active label sanitized; tab title remains Pax's active-step title | Plan fixtures pending/in_progress/completed/blocked/cancelled/delete/all-cancelled; helper format/truncation tests |
@@ -334,14 +328,13 @@ unassigned/reserved and are not valid selections.
     or idle/done/error age from `pax_state_since` (cap idle display at `24h+`);
     legacy path omits idle age. Format groups with parentheses, not inner `·`
     (e.g. `7 tools (1 failed)`, `2/5 done (1 blocked)`); delimiter between
-    top-level fragments remains ` · `.
+    top-level fragments remains `·`.
   - Width variants: pure `compose_hud(..., now, attention_count, session_id)`
     builds full → medium → short → baseline variants, dropping from lowest
     priority tier first (tier 1: baseline/attention; tier 2: current tool,
     plan, tasks; tier 3: git, fleet/pool/MCP, host; tier 4: auxiliary counts);
     preserve attention fragment and baseline state in every variant.
-  - Existing helper signature `hud_variants(state, model, branch, directory,
-    title, plan, started)` stays callable with its seven positional args for
+  - Existing helper signature `hud_variants(state, model, branch, directory, title, plan, started)` stays callable with its seven positional args for
     legacy compatibility and existing tests. New rendering is a separate
     pure helper (`compose_hud`) with explicit keyword inputs; helper tests get
     golden strings for default/selected/attention/width variants.
@@ -353,8 +346,7 @@ unassigned/reserved and are not valid selections.
     field-12 selection rule above.
   - `82` width-adaptive always-on; `84` leave tab title to Pax; `85` keeps
     existing state/tool OSC 21337 dot-color semantics (extended with `sign_in`);
-    `80` knob: `iterm2.StringKnob(name="Fields",
-    placeholder="10,11,20,40", default_value="", key="fields")`. The knob is
+    `80` knob: `iterm2.StringKnob(name="Fields", placeholder="10,11,20,40", default_value="", key="fields")`. The knob is
     iTerm2 component-global (not session-scoped); non-empty valid knob overrides
     plugin `pax_hud_fields` for all sessions using the component; empty follows
     plugin selection; invalid knob values log and follow plugin selection.
@@ -374,19 +366,19 @@ class Iterm2Settings(BaseModel):
     fleet_probe_seconds: int = Field(default=60, ge=15, le=300)
 ```
 
-  - `hud_fields` is normalized tolerantly on load (filter to registry codes,
-    dedupe, preserve registry order; invalid persisted entries log a warning
-    and never block plugin load/`/peek`/dot). Menu writes use a custom
-    `FieldSource`/`ModelFieldSource` mapping that coerces `"true"/"false"` and
-    numeric strings to bool/int for the strict model; tests cover round-trip.
-  - Settings menu via `Plugin.settings_menu()`: boolean rows for `hud`,
-    `dot_color`, `attention`, `fleet_probe`; choice row for `fleet_probe_seconds`;
-    one boolean row per selectable field code (`field.10` … `field.70`) and
-    preset rows (`standard`, `minimal`, `attention`, `fleet`, `none`), with
-    `allow_custom=False` on bool/choice rows and a `note` showing preset
-    effects; `hud_fields` remains the single stored source of truth (custom
-    source maps row keys onto it). Settings changes publish `pax_hud_fields` on
-    next session start/reload; `on_session_end` clears all STATE_VARS.
+- `hud_fields` is normalized tolerantly on load (filter to registry codes,
+  dedupe, preserve registry order; invalid persisted entries log a warning
+  and never block plugin load/`/peek`/dot). Menu writes use a custom
+  `FieldSource`/`ModelFieldSource` mapping that coerces `"true"/"false"` and
+  numeric strings to bool/int for the strict model; tests cover round-trip.
+- Settings menu via `Plugin.settings_menu()`: boolean rows for `hud`,
+  `dot_color`, `attention`, `fleet_probe`; choice row for `fleet_probe_seconds`;
+  one boolean row per selectable field code (`field.10` … `field.70`) and
+  preset rows (`standard`, `minimal`, `attention`, `fleet`, `none`), with
+  `allow_custom=False` on bool/choice rows and a `note` showing preset
+  effects; `hud_fields` remains the single stored source of truth (custom
+  source maps row keys onto it). Settings changes publish `pax_hud_fields` on
+  next session start/reload; `on_session_end` clears all STATE_VARS.
 
 ## 5.1 Implementation Phases
 
@@ -396,6 +388,7 @@ class Iterm2Settings(BaseModel):
 before code changes.
 
 **Tasks:**
+
 - Record module:line citations in `## 11. Progress Notes` of this plan for:
   `Plugin.settings_menu`, `Plugin.on_task_progress`, `TaskProgress`,
   `AskUserRequestedEvent`/`AskUserAnsweredEvent`,
@@ -443,6 +436,7 @@ conventions agreed; no unknown blocking factual assumption remains.
 helper behavior.
 
 **Tasks:**
+
 - Add `.pax/home-assets/pax/iterm2/fields.json` (§5 schema) and loaders in plugin
   and helper with fallback/version handling; ensure the existing manifest tree
   publishes it and `fields.json` matches source under `--check`.
@@ -478,13 +472,10 @@ single-instance helper lock test in a temp `PENNY_ITERM2_DIR`.
 #### Integration Contract
 
 - **Triggered from:** `Iterm2.on_session_start`/`settings_menu`,
-  `helper._serve_connection` component registration, `/plugins configure
-  iterm2`, and iTerm2's *Configure Status Bar*.
+  `helper._serve_connection` component registration, `/plugins configure iterm2`, and iTerm2's *Configure Status Bar*.
 - **Returns to / updates:** persisted `Iterm2Settings`; `user.pax_hud_fields`
   plus existing variables; status-bar RPC output; helper server lifecycle.
-- **Demonstrable by:** `uv run pytest
-  tests/unit/scripts_tests/test_pax_iterm2_helper.py
-  tests/unit/scripts_tests/test_pax_iterm2_plugin.py -q --no-cov` and a helper
+- **Demonstrable by:** `uv run pytest tests/unit/scripts_tests/test_pax_iterm2_helper.py tests/unit/scripts_tests/test_pax_iterm2_plugin.py -q --no-cov` and a helper
   socket ping test in a temp `PENNY_ITERM2_DIR`.
 - **Rollback signal:** plugin load fails on old settings, existing golden tests
   fail without explicit legacy path, or helper status-bar registration throws.
@@ -498,6 +489,7 @@ single-instance helper lock test in a temp `PENNY_ITERM2_DIR`.
 coherent.
 
 **Tasks:**
+
 - Extend wait/attention capability: record approval tool names (via
   `permission_requests`), question text (sanitized/capped), sign-in wait via
   `handled_session().waiting_for == SIGNING_IN`; add `sign_in` to `_state()` and
@@ -505,8 +497,7 @@ coherent.
   `pax_blocked_since`, `pax_unread`; reset on answers/turn end/session end;
   trigger Dock attention once per state transition or new blocker count.
 - Extend helper background poller (single module-level task, cancelled in
-  `main()`'s `finally`) to sync `pax_unread` via `async_set_unread_count(session_id,
-  count)` under `suppress(Exception)`, only while field `12` is selected and only
+  `main()`'s `finally`) to sync `pax_unread` via `async_set_unread_count(session_id, count)` under `suppress(Exception)`, only while field `12` is selected and only
   for sessions with `pax_*`; when `12` is deselected clear unread to 0 and stop
   sync; clear on resolution; reconcile on reconnect; no unread work in
   status-bar RPC.
@@ -543,12 +534,13 @@ and `main()` `finally` teardown; legacy `pax idle` test remains valid.
 stale-session false positives.
 
 **Tasks:**
+
 - Add helper poller (2s interval; started in `_serve_connection`, cancelled in
   `main()`'s `finally`) that reads `user.pax_state`, `pax_pid`, and blocker
   timestamps across live sessions from `iterm2.async_get_app(connection)`; cache
   live blocked sessions only; ignore sessions whose `pax_pid` process is not
   alive via an injected liveness seam; exclude current session at render time
-  using RPC `_session_id`; sessions with missing/unparseable timestamps or
+  using RPC `_session_id`; sessions with missing/unparsable timestamps or
   missing `pax_pid` count with `age unknown` (no arbitrary 3600s drop); sessions
   no longer in the app model disappear; clear cache on disconnect/reconnect.
 - Render `1 pax needs input` / `N pax need input` fragments and popover list
@@ -581,6 +573,7 @@ latency growth.
 **Goal:** Show current activity and plan/task progress with bounded strings.
 
 **Tasks:**
+
 - Extend existing `_ToolTracker`/`_active_tools`: emit `pax_tool`,
   `pax_tool_started`, `pax_tool_count`, `pax_tool_errors`; handle nested,
   parallel, and orphan calls by `tool_call_id`; classify failures from verified
@@ -623,6 +616,7 @@ formatting/elapsed tests pass; no per-delta variable update storm.
 blocking turns or duplicating probes per frame.
 
 **Tasks:**
+
 - Implement git state (`pax_git`) from local commands (status porcelain/branch,
   markers for merges/rebase/cherry-pick, worktree-aware) in a tracked/coalesced
   task using `subprocess.run(..., timeout=...)` inside `asyncio.to_thread`
@@ -674,6 +668,7 @@ constants; helper popover escaping/age tests.
 leave the plan/index consistent.
 
 **Tasks:**
+
 - Update `.pax/home-assets/pax/README.md` for: selected/rejected/deferred code
   list and dispositions; `dot_color`/OSC 21337 semantics (no badge); field
   settings/presets/knob; status-bar setup; helper lifecycle/troubleshooting;
@@ -711,40 +706,40 @@ approval.
 ## 6. Required Code Changes
 
 - [ ] `.pax/home-assets/pax/iterm2/fields.json` — new versioned field registry
-      (codes, labels, groups, order, compact defaults, presets including none).
+  (codes, labels, groups, order, compact defaults, presets including none).
 - [ ] `.pax/home-assets/pax/plugins/iterm2.py` — registry loader/fallback;
-      preserve `dot_color`, add `hud_fields`, `fleet_probe`,
-      `fleet_probe_seconds`; settings menu coercion/presets; wait/tool/plan/task
-      state; new `STATE_VARS` and `pax_hud_fields`; sign_in state/dot color;
-      git/host/fleet producers; tracked/coalesced/cancelled tasks; `# Implements`
-      markers.
+  preserve `dot_color`, add `hud_fields`, `fleet_probe`,
+  `fleet_probe_seconds`; settings menu coercion/presets; wait/tool/plan/task
+  state; new `STATE_VARS` and `pax_hud_fields`; sign_in state/dot color;
+  git/host/fleet producers; tracked/coalesced/cancelled tasks; `# Implements`
+  markers.
 - [ ] `.pax/home-assets/pax/iterm2/helper.py` — registry/knob parsing; legacy
-      `hud_variants` path + pure `compose_hud`; attention-first/width variants;
-      new Reference args; 2s poller for cross-tab attention and unread sync;
-      teardown in `main()`'s `finally` (server close/poller cancel/connection
-      reset/socket removal); extended popover with escaping/age; updated
-      component exemplar/description.
+  `hud_variants` path + pure `compose_hud`; attention-first/width variants;
+  new Reference args; 2s poller for cross-tab attention and unread sync;
+  teardown in `main()`'s `finally` (server close/poller cancel/connection
+  reset/socket removal); extended popover with escaping/age; updated
+  component exemplar/description.
 - [ ] `.pax/home-assets/pax/README.md` — field codes, settings/knobs, dot
-      semantics, setup, troubleshooting, deferred/rejected list.
+  semantics, setup, troubleshooting, deferred/rejected list.
 - [ ] `.pax/home-assets/manifest.json` — verify existing `pax-iterm2` tree
-      covers `fields.json` (no new entry needed unless tree changes); record
-      publish-check evidence in tests/notes.
+  covers `fields.json` (no new entry needed unless tree changes); record
+  publish-check evidence in tests/notes.
 - [ ] `tests/unit/scripts_tests/test_pax_iterm2_helper.py` — extend stub with
-      `StringKnob`/recording component/async registration; preserve legacy
-      golden tests; add pure renderer/field selection/attention/legacy/
-      invalid/knob/sanitization/unread/poller/popover/stale/escaping tests;
-      helper lifecycle ping/teardown/reconnect, single-instance lock in temp
-      `PENNY_ITERM2_DIR`, and no-real-connection guard tests.
+  `StringKnob`/recording component/async registration; preserve legacy
+  golden tests; add pure renderer/field selection/attention/legacy/
+  invalid/knob/sanitization/unread/poller/popover/stale/escaping tests;
+  helper lifecycle ping/teardown/reconnect, single-instance lock in temp
+  `PENNY_ITERM2_DIR`, and no-real-connection guard tests.
 - [ ] `tests/unit/scripts_tests/test_pax_iterm2_plugin.py` — new fake-host/
-      console tests for settings normalization/menu coercion, state/dot vars,
-      wait/tool/plan/task fixtures, git (including worktree)/host, mocked fleet
-      probes/gating/cancel, requirement markers, and no-real-subprocess/httpx
-      isolation guard.
+  console tests for settings normalization/menu coercion, state/dot vars,
+  wait/tool/plan/task fixtures, git (including worktree)/host, mocked fleet
+  probes/gating/cancel, requirement markers, and no-real-subprocess/httpx
+  isolation guard.
 - [ ] `scripts/publish_home_assets.py` — existing; add/confirm `--check`
-      validation and deployed byte-identity check for `fields.json` (no script
-      edit expected unless check lacks tree coverage).
+  validation and deployed byte-identity check for `fields.json` (no script
+  edit expected unless check lacks tree coverage).
 - [ ] No Pax site-packages, Mahavishnu app code, or new dependencies; `fastmcp`
-      and `httpx` verified in Pax interpreter; helper venv keeps `iterm2`.
+  and `httpx` verified in Pax interpreter; helper venv keeps `iterm2`.
 
 ## 7. Validation Matrix
 
@@ -883,10 +878,8 @@ cleanup) here.
   producers, and updated README.
 - Focused validation: `uv run ruff check` and `ruff format --check` pass for
   the changed plugin/helper/test files;
-  `uv run pytest tests/unit/scripts_tests/test_pax_iterm2_plugin.py
-  tests/unit/scripts_tests/test_pax_iterm2_helper.py -q --no-cov -n 0` →
-  21 passed. Deployed copies updated in `~/.config/pydantic-ai-pax/{plugins,
-  iterm2}`; helper restarted, registered the status bar component, and answered
+  `uv run pytest tests/unit/scripts_tests/test_pax_iterm2_plugin.py tests/unit/scripts_tests/test_pax_iterm2_helper.py -q --no-cov -n 0` →
+  21 passed. Deployed copies updated in `~/.config/pydantic-ai-pax/{plugins, iterm2}`; helper restarted, registered the status bar component, and answered
   a socket ping.
 - Opt-in live visual check (status bar layout/knob/popover/unread/pane) remains
   for the operator after restarting Pax; no consenting live desktop mutation

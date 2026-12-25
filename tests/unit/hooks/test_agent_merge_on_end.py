@@ -1,13 +1,12 @@
-"""Unit tests for ``.claude/hooks/agent-merge-on-end.py``.
+"""Unit tests for the shared merge trigger ``mahavishnu.core.merge_hook``.
 
-Loads the hook as a module via ``importlib.util.spec_from_file_location``
-(mirrors the pattern in
-``tests/unit/test_worktree_session_isolation_hook.py``).
+REQ-HOSTINT-001: the merge logic moved out of the host hook copies into
+one host-neutral module; the Claude Code and Pax ``agent-merge-on-end.py``
+files are thin adapters over ``python -m mahavishnu.core.merge_hook``.
 
-Per spec §4.2 the SessionEnd hook's primary skip condition (after the
+Per spec §4.2 the trigger's primary skip condition (after the
 ``MAHAVISHNU_AUTO_MERGE`` env-var gate and the ``is_worktree`` check)
-is the sticky-failure marker in ``.review-state.json``. These two
-tests cover that branch:
+is the sticky-failure marker in ``.review-state.json``:
 
 - ``test_is_sticky_failed_true_when_stage_failed_set`` — writes a
   review-state JSON with a non-null ``stage_failed`` and asserts the
@@ -15,43 +14,38 @@ tests cover that branch:
 - ``test_is_sticky_failed_false_when_marker_absent_or_clean`` — same
   fixture with the field absent (clean state) and asserts False.
 
-Two more pin the push policy (2026-11-30): the hook's argv carries
+Two more pin the push policy (2026-11-30): the trigger's argv carries
 ``--no-push``, so an unattended session end merges onto the local
 ``main`` and stops, and no force-push flag may ever appear in it.
 
-Both tests exercise the helper directly rather than the end-to-end
-``run_hook`` lifecycle (per the multi-agent review of 2026-07-20 on
-the sister hook's test suite — helpers, not lifecycle paths).
+The adapter tests prove the two host shims reach the shared module and
+propagate its exit code, and that they stay thin (no merge logic).
 
-The last test does drive ``run_hook``, because the skip it pins only
-became reachable in production when the generalist rotation landed the
-first writer of ``.review-state.json``: it runs the real stage-2 write
-and the real marker writer against a real worktree and asserts the
-hook invokes the pipeline for the first and not for the second.
+The last test drives ``run_hook``, because the skip it pins only became
+reachable in production when the generalist rotation landed the first
+writer of ``.review-state.json``: it runs the real stage-2 write and the
+real marker writer against a real worktree and asserts the trigger
+invokes the pipeline for the first and not for the second.
 """
 
 from __future__ import annotations
 
-import importlib.util
 import json
+import os
 from pathlib import Path
 import subprocess
+import sys
 from typing import Any, Protocol, cast
 
 import pytest
 
-_HOOK_PATH = (
-    Path(__file__).resolve().parents[3] / ".claude" / "hooks" / "agent-merge-on-end.py"
-)
-_HOOKS_DIR = _HOOK_PATH.parent
+_ROOT = Path(__file__).resolve().parents[3]
+_CLAUDE_ADAPTER = _ROOT / ".claude" / "hooks" / "agent-merge-on-end.py"
+_PAX_ADAPTER = _ROOT / ".pax" / "hooks" / "agent-merge-on-end.py"
 
 
 class MergeHook(Protocol):
-    """The hook surface these tests use.
-
-    The hook is a script, loaded by path, so its attributes are not
-    statically visible. A protocol says which of them are expected.
-    """
+    """The trigger surface these tests use."""
 
     def is_sticky_failed(self, worktree_path: str) -> bool: ...
 
@@ -62,28 +56,12 @@ class MergeHook(Protocol):
     subprocess: Any
 
 
-@pytest.fixture(autouse=True)
-def _add_hooks_to_syspath() -> None:
-    """``.claude/hooks/_hook_io.py`` is not a package — add its dir to sys.path.
-
-    Mirrors the fixture in ``test_worktree_session_isolation_hook.py``.
-    """
-    import sys
-
-    p = str(_HOOKS_DIR)
-    if p not in sys.path:
-        sys.path.insert(0, p)
-
-
 @pytest.fixture
 def hook_module() -> MergeHook:
-    """Import the hook script as a module via importlib."""
-    spec = importlib.util.spec_from_file_location("agent_merge_on_end_hook", _HOOK_PATH)
-    assert spec is not None
-    assert spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return cast("MergeHook", module)
+    """Return the shared merge trigger module."""
+    from mahavishnu.core import merge_hook
+
+    return cast("MergeHook", merge_hook)
 
 
 def _write_review_state(
@@ -273,3 +251,47 @@ def test_the_hook_skips_a_worktree_only_once_the_marker_is_written(
     assert hook_module.is_sticky_failed(str(worktree)) is True
     assert hook_module.run_hook(worktree_path=str(worktree), payload={}) == 0
     assert len(shim.invoked) == 1, "a sticky-failed worktree must not be retried"
+
+
+# ── thin host adapters over the shared module ─────────────────────────
+
+
+@pytest.mark.parametrize("adapter", [_CLAUDE_ADAPTER, _PAX_ADAPTER])
+def test_adapter_forwards_payload_to_shared_trigger(adapter: Path) -> None:
+    """Each host shim pipes stdin to merge_hook and returns its exit code."""
+    env = {**os.environ, "MAHAVISHNU_AUTO_MERGE": "0"}
+    result = subprocess.run(
+        [sys.executable, str(adapter)],
+        input=json.dumps({"cwd": "/tmp/does-not-matter", "session_id": "s1"}),
+        capture_output=True,
+        text=True,
+        check=False,
+        env=env,
+        timeout=60,
+    )
+
+    assert result.returncode == 0
+    assert "auto-merge disabled" in result.stderr
+
+
+@pytest.mark.parametrize("adapter", [_CLAUDE_ADAPTER, _PAX_ADAPTER])
+def test_adapter_stays_thin(adapter: Path) -> None:
+    """The adapters carry no merge logic: fewer than 30 lines each."""
+    assert len(adapter.read_text(encoding="utf-8").splitlines()) < 30
+
+
+def test_module_entry_point_reads_stdin() -> None:
+    """``python -m mahavishnu.core.merge_hook`` reads the payload on stdin."""
+    env = {**os.environ, "MAHAVISHNU_AUTO_MERGE": "0"}
+    result = subprocess.run(
+        [sys.executable, "-m", "mahavishnu.core.merge_hook"],
+        input=json.dumps({"cwd": "/tmp/does-not-matter"}),
+        capture_output=True,
+        text=True,
+        check=False,
+        env=env,
+        timeout=60,
+    )
+
+    assert result.returncode == 0
+    assert "auto-merge disabled" in result.stderr

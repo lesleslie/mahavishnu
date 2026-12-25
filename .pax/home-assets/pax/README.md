@@ -183,8 +183,7 @@ the dog, and `PENNY_CAT_SEED` repeats the walks.
 - **iterm2.py** — when running inside iTerm2, uses the native animated tab
   outline from `terminal_status` (OSC 9;4), colours the tab-status dot by the
   active state/tool, updates the `user.pax_*` variables, and bounces the Dock
-  once when approval or input is needed. It adds `/peek [plan|diff [--stat]
-  [path]| file <path>|image <path>|close]` (floating pane, falling back to a
+  once when approval or input is needed. It adds `/peek [plan|diff [--stat] [path]| file <path>|image <path>|close]` (floating pane, falling back to a
   split, running `less -R` or `imgcat`). Settings are `dot_color`, `attention`,
   `hud`, `hud_fields` (selected codes), `fleet_probe`, and
   `fleet_probe_seconds`; the settings menu exposes per-field toggles and the
