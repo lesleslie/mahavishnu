@@ -42,9 +42,9 @@ share a name. Two packages implement the three-layer protocol:
   helpers with different signatures. Both packages carry the L2 marker
   `noop_recovery`; the marker is the only shared constant.
 - Crackerjack's own shipped plan
-  `docs/plans/2026-11-14-remove-dead-module-cluster.md` in the crackerjack
-  repository classifies `core/self_heal/` as category A pure dead code and
-  includes `self_heal` plus its three modules in Phase 4's
+  `crackerjack/docs/plans/2026-11-14-remove-dead-module-cluster.md` in the
+  crackerjack repository classifies `core/self_heal/` as category A pure dead
+  code and includes `self_heal` plus its three modules in Phase 4's
   `crackerjack.core` deletion cluster. The local crackerjack checkout
   still tracks the package and its test, so that deletion is open in the
   sibling repo.

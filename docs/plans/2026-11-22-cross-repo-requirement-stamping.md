@@ -247,9 +247,9 @@ measured 2026-12-24:
   This slice treats them as historical/shipped and adds no markers.
   `REQ-FLEETHOOK-001` already carries markers in session-buddy
   (`plugins/session-buddy/scripts/session_start_status.py:412` and
-  `tests/unit/test_session_start_status.py:373,390,405,425`), which are
-  equally invisible to this audit until redeclared. Option B — redeclare
-  them in an active plan and add the sibling markers — needs an operator
+  `session-buddy/tests/unit/test_session_start_status.py:373,390,405,425`),
+  which are equally invisible to this audit until redeclared. Option B —
+  redeclare them in an active plan and add the sibling markers — needs an operator
   decision and sibling commits in session-buddy and bodai; it is out of
   scope for this local-only slice.
 - **The corrected global audit baseline is 28 unstamped, not 1 or 10.**

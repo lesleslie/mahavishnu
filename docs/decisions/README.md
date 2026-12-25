@@ -2,7 +2,7 @@
 status: active
 role: canonical
 date: 2026-07-26
-last_reviewed: 2026-12-24
+last_reviewed: 2026-12-25
 backfilled: 2026-10-14 (2026-10-14-decision-adapter-category, 2026-10-14-fast-hooks-vs-comprehensive)
 topic: decision-index
 ---
@@ -45,6 +45,8 @@ decision states a rule; add the file to the list either way.
 | `tool-description-rubric.md` | The six-criterion rubric a tool description must satisfy before it is accepted. | Active. |
 | `frontmatter-tool-restriction-convention.md` | How the fleet's agent frontmatter is spelled: **one line per key** (no folded block, no value that continues on the next line), a description that cannot be a plain scalar is **singly quoted**, and both `tools` and `allowed-tools` are read by the harness — so the fleet keeps the spelling it has (14 of the 61 agent definition files the validator checks use `tools:`, none uses `allowed-tools:`) until the operator confirms the rename. 47 of those 61 files declare no tool restriction: a **report**, not an error. | Active — decided 2026-12-11; the 56 folded agent descriptions were converted the same day, and `scripts/tool_frontmatter_validator.py` now fails on the form. |
 | `technical-debt-roadmap.md` | The technical-debt roadmap for the fleet. | Active. |
+| `2026-12-25-worker-wrapper-boundary.md` | The worker adapter wraps `WorkerManager` as the leaf substrate, not a pool: pool selection, scaling, per-`CallerKind` quota, fitness-aware routing and queueing stay in `PoolManager`, workflow identity arrives as an opaque correlation id, and keeping `WorkerManager` preserves the nine worker MCP tools and the `workers_running` gauge. | Active — canonical; decided 2026-12-25. |
+| `2026-12-25-workflow-outcome-durable-seam.md` | Workflow outcomes stay on the substrate facade (`mahavishnu/core/workflow/outcome_writer.py` → `mahavishnu/core/substrate.py`); the durable seam is an awaited async PostgreSQL write through Oneiric's `PostgresDatabaseAdapter` using the canonical secret file, with `record_workflow_outcome` made async and awaited by its two callers, and the process-local backend remaining the fallback. | Active — canonical; decided 2026-12-25. |
 
 The table carries a summary for every decision that states a **rule** a
 reader would otherwise have to find by reading the file. It is ordered by
@@ -227,6 +229,10 @@ Sorted oldest-first by filename.
 - `2026-12-24-review-steering-channel.md`
 
 - `2026-12-23-continuity-ownership-map.md`
+
+- `2026-12-25-worker-wrapper-boundary.md`
+
+- `2026-12-25-workflow-outcome-durable-seam.md`
 
 - `README.md`
 

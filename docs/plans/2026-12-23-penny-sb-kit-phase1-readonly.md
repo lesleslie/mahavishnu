@@ -195,8 +195,8 @@ skills; no state mutation in Kit or Session-Buddy.
   tests and read-only guard.
 - [x] `docs/decisions/README.md` — index the ownership decision.
 - [x] `.pax/home-assets/pax/README.md` — document the read-only surface.
-- [ ] `docs/specs/...continuity-contract-design.md`,
-  `docs/decisions/...continuity-ownership-map.md`, and this plan.
+- [ ] `docs/specs/2026-12-23-penny-sb-kit-continuity-contract-design.md`,
+  `docs/decisions/2026-12-23-continuity-ownership-map.md`, and this plan.
 
 ## 7. Validation Matrix
 
