@@ -14,6 +14,13 @@ Capability-driven lookup (added in Task 2.5):
   supplied the capability-driven registry is used; otherwise the legacy
   ``WORKER_REGISTRY`` dict is consulted (preserving the ``category=``
   filter for back-compat).
+
+Two registries with separate jobs (Phase 3 task 4): the legacy
+``WORKER_REGISTRY`` dict is the dispatch source of truth (43 entries,
+unconditionally populated, including codes the settings YAML does not
+carry); the settings ``worker_registry.entries`` block is capability
+metadata and validation. Collapsing them into one source is a larger
+project.
 """
 
 from __future__ import annotations
@@ -90,7 +97,6 @@ class WorkerConfig:
         stream_format: Output format ("json", "text", "line-delimited")
         supports_interactive: Whether worker supports interactive mode
         default_timeout: Default timeout in seconds
-        env_vars: Environment variables to set
         requires_tool: External tool that must be installed
         mcp_server: Optional MCP server name for application workers
         complete_on_valid_json: Stop when the stream yields valid JSON
@@ -117,7 +123,6 @@ class WorkerConfig:
     stream_format: str = "text"
     supports_interactive: bool = True
     default_timeout: int = 300
-    env_vars: dict[str, str] = field(default_factory=dict)
     requires_tool: str | None = None
     mcp_server: str | None = None
     complete_on_valid_json: bool = False
@@ -597,6 +602,22 @@ def get_worker_entry(
     )
 
 
+def _command_argv_from_legacy(command: str) -> list[str]:
+    """Project a legacy command string into the YAML ``command_argv`` shape.
+
+    The settings YAML spells shell commands as ``["sh", "-lc", "<script>"]``;
+    the legacy registry stores some commands as an already-wrapped
+    ``sh -lc '<script>'`` string. Unwrap that form so both registries
+    agree on a three-element argv.
+    """
+    if not command:
+        return []
+    prefix = "sh -lc '"
+    if command.startswith(prefix) and command.endswith("'"):
+        command = command[len(prefix) : -1]
+    return ["sh", "-lc", command]
+
+
 def _legacy_config_to_entry(cfg: WorkerConfig) -> WorkerEntry:
     """Project a legacy :class:`WorkerConfig` into a :class:`WorkerEntry`.
 
@@ -612,7 +633,7 @@ def _legacy_config_to_entry(cfg: WorkerConfig) -> WorkerEntry:
         worker_type=cfg.worker_type,
         name=cfg.name,
         description=cfg.description,
-        command_argv=[cfg.command] if cfg.command else [],
+        command_argv=_command_argv_from_legacy(cfg.command),
         completion_markers=list(cfg.completion_markers),
         requires_tool=cfg.requires_tool,
         required_env=list(cfg.required_env),

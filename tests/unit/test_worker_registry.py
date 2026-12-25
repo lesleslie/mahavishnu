@@ -71,7 +71,6 @@ class TestWorkerConfig:
         assert cfg.stream_format == "text"
         assert cfg.supports_interactive is True
         assert cfg.default_timeout == 300
-        assert cfg.env_vars == {}
         assert cfg.requires_tool is None
         assert cfg.mcp_server is None
         assert cfg.complete_on_valid_json is False
@@ -88,7 +87,6 @@ class TestWorkerConfig:
             stream_format="json",
             supports_interactive=False,
             default_timeout=600,
-            env_vars={"KEY": "VAL"},
             requires_tool="docker",
             mcp_server="my-mcp",
             complete_on_valid_json=True,
@@ -99,7 +97,6 @@ class TestWorkerConfig:
         assert cfg.stream_format == "json"
         assert cfg.supports_interactive is False
         assert cfg.default_timeout == 600
-        assert cfg.env_vars == {"KEY": "VAL"}
         assert cfg.requires_tool == "docker"
         assert cfg.mcp_server == "my-mcp"
         assert cfg.complete_on_valid_json is True

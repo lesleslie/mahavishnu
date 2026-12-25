@@ -160,7 +160,6 @@ class TestWorkerConfig:
         assert cfg.stream_format == "text"
         assert cfg.supports_interactive is True
         assert cfg.default_timeout == 300
-        assert cfg.env_vars == {}
         assert cfg.requires_tool is None
         assert cfg.mcp_server is None
         assert cfg.complete_on_valid_json is False
@@ -177,7 +176,6 @@ class TestWorkerConfig:
             stream_format="json",
             supports_interactive=False,
             default_timeout=120,
-            env_vars={"K": "V"},
             requires_tool="tool",
             mcp_server="srv",
             complete_on_valid_json=True,
@@ -187,7 +185,6 @@ class TestWorkerConfig:
         assert cfg.stream_format == "json"
         assert cfg.supports_interactive is False
         assert cfg.default_timeout == 120
-        assert cfg.env_vars == {"K": "V"}
         assert cfg.requires_tool == "tool"
         assert cfg.mcp_server == "srv"
         assert cfg.complete_on_valid_json is True
@@ -212,16 +209,6 @@ class TestWorkerConfig:
         )
         a.completion_markers.append("x")
         assert b.completion_markers == []
-
-    def test_env_vars_default_factory_unique(self) -> None:
-        a = WorkerConfig(
-            name="a", worker_type="a", command="c", category=WorkerCategory.SHELL
-        )
-        b = WorkerConfig(
-            name="b", worker_type="b", command="c", category=WorkerCategory.SHELL
-        )
-        a.env_vars["X"] = "Y"
-        assert b.env_vars == {}
 
 
 # ---------------------------------------------------------------------------

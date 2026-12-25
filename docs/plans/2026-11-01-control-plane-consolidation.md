@@ -255,6 +255,16 @@ authorization: authorized
 > `test_workflow_execution.py`. 213 tests pass; one failure is the
 > worktree's missing gitignored `settings/ecosystem.yaml`.
 
+> **2026-12-25 — Phase 3 task 4 landed (worker registry split recorded).**
+> `WORKER_REGISTRY` stays the dispatch source of truth and the settings
+> `worker_registry.entries` block stays capability metadata and
+> validation; the split is recorded in the module docstring, with a
+> single source left as a larger project. The legacy projection now
+> produces the YAML `["sh", "-lc", script]` argv shape instead of a
+> one-element list, and the unused `WorkerConfig.env_vars` field is
+> removed with its tests. 508 worker tests pass; one unrelated cloud
+> worker default-model test fails on main (MiniMax-M4 vs M3).
+
 > **ADR 020 integration note:** this plan owns the Mahavishnu control-plane
 > portion of the ecosystem memory contract. Its task/result/workflow envelope
 > is the first implementation boundary for shared provenance; it must carry

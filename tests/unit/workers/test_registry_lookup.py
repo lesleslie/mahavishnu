@@ -153,3 +153,34 @@ def test_no_yaml_command_interpolates_the_prompt() -> None:
         f"{offenders} pass the prompt as shell text; it must arrive as "
         f"${PROMPT_ENV_VAR}"
     )
+
+
+def test_legacy_projection_uses_the_yaml_shell_argv_shape() -> None:
+    """The legacy fallback projects commands as ``["sh", "-lc", script]``."""
+    settings = MahavishnuSettings()
+
+    claude_entry = get_worker_entry("terminal-claude", settings=settings)
+    claude_cfg = WORKER_REGISTRY["terminal-claude"]
+    assert claude_entry.command_argv == [
+        "sh",
+        "-lc",
+        _inner_shell_command(claude_cfg.command),
+    ]
+
+    pax_entry = get_worker_entry("terminal-pax", settings=settings)
+    pax_cfg = WORKER_REGISTRY["terminal-pax"]
+    assert pax_entry.command_argv == ["sh", "-lc", pax_cfg.command]
+
+
+def test_legacy_projection_empty_command_has_empty_argv() -> None:
+    from mahavishnu.workers.registry import WorkerCategory, WorkerConfig
+
+    empty = WorkerConfig(
+        name="Empty",
+        worker_type="empty",
+        command="",
+        category=WorkerCategory.SHELL,
+    )
+    from mahavishnu.workers.registry import _legacy_config_to_entry
+
+    assert _legacy_config_to_entry(empty).command_argv == []
