@@ -220,6 +220,25 @@ class WorkerManager:
         """Return IDs of all currently registered workers."""
         return list(self._workers.keys())
 
+    def set_worker_dispatch_observer(
+        self,
+        worker_id: str,
+        observer: Any | None,
+    ) -> bool:
+        """Attach a pool-owned dispatch observer to ``worker_id``'s worker.
+
+        The pool owns the dispatch record; a SHELL worker only reports its
+        READY handshake through this callback so the pool can move the
+        dispatch from ``starting`` to ``running`` while the CLI runs.
+        Workers that do not support a dispatch observer return ``False``.
+        """
+        worker = self._workers.get(worker_id)
+        setter = getattr(worker, "set_dispatch_observer", None)
+        if not callable(setter):
+            return False
+        setter(observer)
+        return True
+
     def _require_ready(self, worker_type: str) -> None:
         """Evaluate capabilities and raise if the worker is not READY.
 

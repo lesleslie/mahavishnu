@@ -254,3 +254,13 @@ class BasePool(ABC):
             Current PoolStatus
         """
         return self._status
+
+    def dispatch_states(self) -> dict[str, dict[str, Any]]:
+        """Return per-dispatch state snapshots, keyed by dispatch id.
+
+        Pools that own dispatch records (``MahavishnuPool``) override this
+        so ``aggregate_results`` can surface each dispatch's state and
+        enforce settled-is-final. Pools without dispatch records return an
+        empty mapping.
+        """
+        return {}

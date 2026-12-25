@@ -14,11 +14,14 @@ not delegate to PoolManager.route_task" for the full rationale.
 
 from __future__ import annotations
 
+import hashlib
 import logging
 from pathlib import Path
 import time
 from typing import TYPE_CHECKING, Any
+from uuid import uuid4
 
+from ..core.status import ExecutionLifecycle, WorkerStatus
 from ..workers import validate_command
 from ..workers.manager import WorkerManager
 from ..workers.pax_launch import (
@@ -29,8 +32,13 @@ from ..workers.pax_launch import (
 )
 from ..workers.registry import RuntimeKind, get_worker_config
 from .base import BasePool, PoolConfig, PoolMetrics, PoolStatus
+from .dispatch_record import DispatchRecord
+
+# Implements: REQ-C08 -- pool-owned dispatch records; settled is final.
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from ..terminal.manager import TerminalManager
 
 logger = logging.getLogger(__name__)
@@ -59,6 +67,35 @@ _SETTINGS_LOAD_ERRORS: tuple[type[Exception], ...] = (
     TypeError,
     ValueError,
 )
+
+#: Map a worker's own reported outcome onto the consolidated Phase 3
+#: execution vocabulary (the dispatch record never defines a second enum).
+_WORKER_TO_EXECUTION_STATE: dict[WorkerStatus, ExecutionLifecycle] = {
+    WorkerStatus.PENDING: ExecutionLifecycle.PENDING,
+    WorkerStatus.STARTING: ExecutionLifecycle.STARTING,
+    WorkerStatus.RUNNING: ExecutionLifecycle.RUNNING,
+    WorkerStatus.COMPLETED: ExecutionLifecycle.COMPLETED,
+    WorkerStatus.FAILED: ExecutionLifecycle.FAILED,
+    WorkerStatus.TIMEOUT: ExecutionLifecycle.TIMEOUT,
+    WorkerStatus.CANCELLED: ExecutionLifecycle.CANCELLED,
+    WorkerStatus.DEGRADED: ExecutionLifecycle.DEGRADED,
+}
+
+#: Bound on retained dispatch records per pool; settled records are pruned
+#: oldest-first when the bound is exceeded.
+_MAX_DISPATCH_RECORDS = 1024
+
+
+def _terminal_state_for(status: WorkerStatus) -> ExecutionLifecycle:
+    """Return the terminal lifecycle state for a worker's final status."""
+    mapped = _WORKER_TO_EXECUTION_STATE.get(status, ExecutionLifecycle.FAILED)
+    if mapped is ExecutionLifecycle.PENDING or mapped is ExecutionLifecycle.RUNNING:
+        return ExecutionLifecycle.FAILED
+    if mapped is ExecutionLifecycle.STARTING:
+        return ExecutionLifecycle.FAILED
+    if mapped is ExecutionLifecycle.DEGRADED:
+        return ExecutionLifecycle.FAILED
+    return mapped
 
 
 def _initialize_shepherd_workspace(path: Path) -> bool:
@@ -311,6 +348,9 @@ class MahavishnuPool(BasePool):
         self._tasks_completed = 0
         self._tasks_failed = 0
         self._task_durations: list[float] = []
+        # Pool-owned dispatch records, keyed by dispatch_id. The pool is the
+        # single writer of a dispatch's state; a settled record is final.
+        self._dispatches: dict[str, DispatchRecord] = {}
 
     def _workspace_is_empty(self) -> bool:
         """Whether the workspace directory holds nothing.
@@ -471,6 +511,142 @@ class MahavishnuPool(BasePool):
             ) from exc
         return {**task, "command": command}
 
+    def _new_dispatch(self, task: dict[str, Any]) -> DispatchRecord:
+        """Create and remember the pool-owned dispatch record for ``task``."""
+        prompt = task.get("prompt")
+        prompt_bytes: int | None = None
+        prompt_sha256: str | None = None
+        if isinstance(prompt, str):
+            encoded = prompt.encode("utf-8")
+            prompt_bytes = len(encoded)
+            prompt_sha256 = hashlib.sha256(encoded).hexdigest()
+        workflow_id = task.get("workflow_id")
+        dispatch = DispatchRecord(
+            dispatch_id=f"disp_{uuid4().hex[:16]}",
+            pool_id=self.pool_id,
+            workflow_id=workflow_id if isinstance(workflow_id, str) else None,
+            prompt_bytes=prompt_bytes,
+            prompt_sha256=prompt_sha256,
+            metadata={
+                "task_class": str(
+                    task.get("category") or task.get("type") or "unknown"
+                ),
+            },
+        )
+        dispatch.mark_dispatched()
+        self._dispatches[dispatch.dispatch_id] = dispatch
+        while len(self._dispatches) > _MAX_DISPATCH_RECORDS:
+            oldest = next(
+                (key for key, rec in self._dispatches.items() if rec.settled),
+                None,
+            )
+            if oldest is None:
+                break
+            del self._dispatches[oldest]
+        return dispatch
+
+    def _dispatch_observer(
+        self, dispatch: DispatchRecord
+    ) -> Callable[[str, dict[str, Any]], None]:
+        """Build the callback a worker uses to report readiness events."""
+
+        def observer(event: str, payload: dict[str, Any]) -> None:
+            if event == "ready":
+                dispatch.mark_ready(
+                    prompt_bytes=payload.get("expected_prompt_bytes"),
+                    ready_latency_seconds=payload.get("ready_latency_seconds"),
+                    prompt_sha256=payload.get("prompt_sha256"),
+                    launcher_prompt_bytes=payload.get(
+                        "launcher_prompt_bytes", payload.get("prompt_bytes")
+                    ),
+                    launcher_prompt_sha256=payload.get("launcher_prompt_sha256"),
+                    delivery_fidelity=payload.get("delivery_fidelity"),
+                )
+            elif event == "fidelity":
+                dispatch.record_fidelity(
+                    prompt_bytes=payload.get("prompt_bytes"),
+                    prompt_sha256=payload.get("prompt_sha256"),
+                    launcher_prompt_bytes=payload.get("launcher_prompt_bytes"),
+                    launcher_prompt_sha256=payload.get("launcher_prompt_sha256"),
+                    delivery_fidelity=payload.get("delivery_fidelity"),
+                )
+
+        return observer
+
+    def _settle_dispatch(
+        self,
+        dispatch: DispatchRecord,
+        result: Any,
+        duration_seconds: float,
+    ) -> ExecutionLifecycle:
+        """Settle ``dispatch`` from a WorkerResult; settled stays final."""
+        terminal = _terminal_state_for(result.status)
+        metadata = result.metadata if isinstance(result.metadata, dict) else {}
+        fidelity = metadata.get("delivery_fidelity")
+        if isinstance(fidelity, str) or metadata.get("prompt_sha256") is not None:
+            dispatch.record_fidelity(
+                prompt_bytes=(
+                    metadata.get("prompt_bytes")
+                    if isinstance(metadata.get("prompt_bytes"), int)
+                    else None
+                ),
+                prompt_sha256=(
+                    metadata.get("prompt_sha256")
+                    if isinstance(metadata.get("prompt_sha256"), str)
+                    else None
+                ),
+                launcher_prompt_bytes=(
+                    metadata.get("launcher_prompt_bytes")
+                    if isinstance(metadata.get("launcher_prompt_bytes"), int)
+                    else None
+                ),
+                launcher_prompt_sha256=(
+                    metadata.get("launcher_prompt_sha256")
+                    if isinstance(metadata.get("launcher_prompt_sha256"), str)
+                    else None
+                ),
+                delivery_fidelity=fidelity if isinstance(fidelity, str) else None,
+            )
+        readiness_error = bool(metadata.get("readiness_error"))
+        if not dispatch.settled and not readiness_error and dispatch.ready_at is None:
+            # A worker without a readiness callback (pre-spawned or a test
+            # double) still gets its ready event before settling, so the
+            # observability rule "settled implies ready was observed" holds.
+            dispatch.mark_ready(
+                prompt_bytes=dispatch.prompt_bytes,
+                ready_latency_seconds=(
+                    metadata.get("ready_latency_seconds")
+                    if isinstance(metadata.get("ready_latency_seconds"), int | float)
+                    else 0.0
+                ),
+                prompt_sha256=dispatch.prompt_sha256,
+                launcher_prompt_bytes=dispatch.launcher_prompt_bytes,
+                launcher_prompt_sha256=dispatch.launcher_prompt_sha256,
+                delivery_fidelity=dispatch.delivery_fidelity or "unverified",
+            )
+        dispatch.settle(
+            terminal,
+            exit_code=result.exit_code,
+            duration_seconds=duration_seconds,
+            error=result.error,
+            metadata={
+                "task_class": dispatch.metadata.get("task_class"),
+                "result_status": result.status.value,
+            },
+        )
+        return terminal
+
+    def dispatch_states(self) -> dict[str, dict[str, Any]]:
+        """Return a snapshot of every retained dispatch record."""
+        return {
+            dispatch_id: record.summary()
+            for dispatch_id, record in self._dispatches.items()
+        }
+
+    def dispatch_record(self, dispatch_id: str) -> DispatchRecord | None:
+        """Return one retained dispatch record by id, or ``None``."""
+        return self._dispatches.get(dispatch_id)
+
     async def execute_task(self, task: dict[str, Any]) -> dict[str, Any]:
         """Execute task on available worker (auto-select).
 
@@ -503,11 +679,32 @@ class MahavishnuPool(BasePool):
 
         worker_id = next(iter(self._workers.keys()))
 
-        start_time = time.time()
-        result = await self.worker_manager.execute_task(
-            worker_id, self._adapt_task_for_worker(task)
+        dispatch = self._new_dispatch(task)
+        dispatch.worker_id = worker_id
+        # A pre-spawned session has no launcher handshake: its prompt is
+        # typed into a live session, so the dispatch is running as soon as
+        # execute begins and delivery fidelity is honestly unverified.
+        dispatch.mark_ready(
+            prompt_bytes=dispatch.prompt_bytes,
+            ready_latency_seconds=0.0,
+            prompt_sha256=dispatch.prompt_sha256,
+            delivery_fidelity="unverified",
         )
+        start_time = time.time()
+        try:
+            result = await self.worker_manager.execute_task(
+                worker_id, self._adapt_task_for_worker(task)
+            )
+        except BaseException as exc:
+            duration = time.time() - start_time
+            dispatch.settle(
+                ExecutionLifecycle.FAILED,
+                duration_seconds=duration,
+                error=str(exc),
+            )
+            raise
         duration = time.time() - start_time
+        terminal = self._settle_dispatch(dispatch, result, duration)
 
         # Track statistics
         if result.status.value == "completed":
@@ -523,6 +720,11 @@ class MahavishnuPool(BasePool):
             "output": result.output,
             "error": result.error,
             "duration": duration,
+            "exit_code": result.exit_code,
+            "dispatch_id": dispatch.dispatch_id,
+            "dispatch_state": terminal.value,
+            "delivery_fidelity": dispatch.delivery_fidelity,
+            "metadata": result.metadata,
         }
 
     async def _execute_one_shot_task(self, task: dict[str, Any]) -> dict[str, Any]:
@@ -549,6 +751,7 @@ class MahavishnuPool(BasePool):
                 f"{self.config.worker_type!r}, which needs a non-empty 'prompt'."
             )
 
+        dispatch = self._new_dispatch(task)
         start_time = time.time()
         # The dispatch may name the directory the worker must run in — the
         # worktree isolation path sets task["cwd"]. It is applied when the
@@ -561,30 +764,57 @@ class MahavishnuPool(BasePool):
             runtime_kwargs["model"] = resolve_pax_model(
                 prompt, task.get("model"), self._pax_model_resolver
             )
-        if runtime_kwargs:
-            worker_ids = await self.worker_manager.submit_workers(
-                self.config.worker_type,
-                [prompt],
-                runtime_kwargs=runtime_kwargs,
-            )
-        else:
-            worker_ids = await self.worker_manager.submit_workers(
-                self.config.worker_type,
-                [prompt],
-            )
-        worker_id = worker_ids[0]
         try:
-            results = await self.worker_manager.execute_batch(worker_ids, [task])
-        finally:
-            await self.worker_manager.close_worker(worker_id)
+            if runtime_kwargs:
+                worker_ids = await self.worker_manager.submit_workers(
+                    self.config.worker_type,
+                    [prompt],
+                    runtime_kwargs=runtime_kwargs,
+                )
+            else:
+                worker_ids = await self.worker_manager.submit_workers(
+                    self.config.worker_type,
+                    [prompt],
+                )
+        except BaseException as exc:
+            dispatch.settle(
+                ExecutionLifecycle.FAILED,
+                duration_seconds=time.time() - start_time,
+                error=str(exc),
+            )
+            raise
+        worker_id = worker_ids[0]
+        dispatch.worker_id = worker_id
+        observer_setter = getattr(
+            self.worker_manager, "set_worker_dispatch_observer", None
+        )
+        if callable(observer_setter):
+            observer_setter(worker_id, self._dispatch_observer(dispatch))
+        try:
+            try:
+                results = await self.worker_manager.execute_batch(worker_ids, [task])
+            finally:
+                await self.worker_manager.close_worker(worker_id)
+        except BaseException as exc:
+            dispatch.settle(
+                ExecutionLifecycle.FAILED,
+                duration_seconds=time.time() - start_time,
+                error=str(exc),
+            )
+            raise
 
         result = results.get(worker_id)
         if result is None:
-            raise RuntimeError(
-                f"Pool {self.pool_id!r}: worker {worker_id} produced no result"
+            error = f"Pool {self.pool_id!r}: worker {worker_id} produced no result"
+            dispatch.settle(
+                ExecutionLifecycle.FAILED,
+                duration_seconds=time.time() - start_time,
+                error=error,
             )
+            raise RuntimeError(error)
 
         duration = time.time() - start_time
+        terminal = self._settle_dispatch(dispatch, result, duration)
         if result.status.value == "completed":
             self._tasks_completed += 1
         else:
@@ -599,6 +829,12 @@ class MahavishnuPool(BasePool):
             "error": result.error,
             "exit_code": result.exit_code,
             "duration": duration,
+            "dispatch_id": dispatch.dispatch_id,
+            "dispatch_state": terminal.value,
+            "delivery_fidelity": dispatch.delivery_fidelity,
+            "prompt_sha256": dispatch.prompt_sha256,
+            "prompt_bytes": dispatch.prompt_bytes,
+            "metadata": result.metadata,
         }
 
     async def execute_batch(
