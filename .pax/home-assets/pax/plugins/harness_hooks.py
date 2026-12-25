@@ -9,7 +9,12 @@ additionalContext back to the model, and Pax has no settings hook for
 session start/end. This drop-in runs the manifests as a session-scoped plugin:
 
 - `session_start` / `session_end` -> Plugin.on_session_start / on_session_end
-  (session_end work runs only on a real close, not on reload/unload).
+  (session_end work runs once, only on a real close, not on reload/unload).
+  Each live session leaves a marker under the hook state directory; when a
+  later session start finds a marker whose process is gone (a killed Pax),
+  the missed-event detector records that missed session_end. Hook state lives
+  under `~/.config/pydantic-ai-pax/hooks/state` unless
+  `PAX_HARNESS_HOOKS_STATE_DIR` overrides it.
 - `user_prompt_submit` -> Plugin.on_turn_start (skipped for automated turns;
   exit 2 cancels the turn).
 - `before_tool` -> capability `before_tool_execute` (exit 2 blocks the call
@@ -28,6 +33,7 @@ from __future__ import annotations
 
 import asyncio
 from dataclasses import dataclass, field, replace
+from datetime import UTC, datetime
 import fnmatch
 import inspect
 import json
@@ -64,6 +70,131 @@ DEBUG = bool(os.environ.get("PAX_HARNESS_HOOKS_DEBUG"))
 HOME = Path.home()
 USER_CONFIG = HOME / ".config" / "pydantic-ai-pax"
 HOME_MANIFEST = USER_CONFIG / "hooks" / "hooks.json"
+_REAL_CLOSE_MODULE = "pydantic_ai_pax.plugins.loader"
+_SESSION_MARKER_DIR = "sessions"
+_MISSED_EVENTS_FILE = "missed_session_ends.jsonl"
+
+
+def _state_dir() -> Path:
+    """Directory for hook state (transcripts, session markers, missed events)."""
+    override = os.environ.get("PAX_HARNESS_HOOKS_STATE_DIR")
+    if override:
+        return Path(override).expanduser()
+    return USER_CONFIG / "hooks" / "state"
+
+
+def _safe_session_key(session_id: str) -> str:
+    return "".join(ch if ch.isalnum() or ch in "-_" else "_" for ch in session_id)
+
+
+def _session_markers_dir() -> Path:
+    return _state_dir() / _SESSION_MARKER_DIR
+
+
+def _session_marker_path(session_id: str) -> Path:
+    return _session_markers_dir() / f"{_safe_session_key(session_id)}.json"
+
+
+def _write_session_marker(session_id: str, directory: Path) -> Path:
+    """Record that this session is live so a killed process can be noticed."""
+    path = _session_marker_path(session_id)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    payload = {
+        "session_id": session_id,
+        "pid": os.getpid(),
+        "directory": str(directory),
+        "started_at": datetime.now(UTC).isoformat(),
+    }
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    tmp.write_text(
+        json.dumps(payload, ensure_ascii=False, separators=(",", ":")),
+        encoding="utf-8",
+    )
+    tmp.replace(path)
+    return path
+
+
+def _clear_session_marker(session_id: str) -> None:
+    try:
+        _session_marker_path(session_id).unlink()
+    except OSError:
+        pass
+
+
+def _pid_alive(pid: int) -> bool:
+    # A reused PID reads as alive and keeps its stale marker for later; that is
+    # a known limitation of pid liveness without a process start-time check.
+    if pid <= 0:
+        return False
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    except OSError:
+        return False
+    return True
+
+
+def _record_missed_session_end(entry: dict[str, Any]) -> bool:
+    path = _state_dir() / _MISSED_EVENTS_FILE
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("a", encoding="utf-8") as handle:
+            handle.write(
+                json.dumps(entry, ensure_ascii=False, separators=(",", ":")) + "\n"
+            )
+    except OSError:
+        return False
+    return True
+
+
+def detect_missed_session_ends() -> list[dict[str, Any]]:
+    """Record session markers whose process ended without a session_end.
+
+    A Pax killed before ``on_session_end`` never removes its marker. The next
+    session start calls this, and each dead-process marker becomes one line in
+    ``missed_session_ends.jsonl`` (the missed-event exception) and is removed.
+    """
+    directory = _session_markers_dir()
+    if not directory.is_dir():
+        return []
+    detected_at = datetime.now(UTC).isoformat()
+    missed: list[dict[str, Any]] = []
+    for path in sorted(directory.glob("*.json")):
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except OSError, ValueError:
+            continue
+        if not isinstance(data, dict):
+            continue
+        pid = data.get("pid")
+        if not isinstance(pid, int) or isinstance(pid, bool):
+            continue
+        if pid == os.getpid() or _pid_alive(pid):
+            continue
+        # Claim the dead marker so two starts at once cannot both record it.
+        claim = path.with_name(f".{path.name}.detecting.{os.getpid()}")
+        try:
+            path.replace(claim)
+        except OSError:
+            continue
+        entry = {
+            "session_id": str(data.get("session_id") or path.stem),
+            "pid": pid,
+            "directory": data.get("directory"),
+            "started_at": data.get("started_at"),
+            "detected_at": detected_at,
+            "reason": "missing_session_end",
+        }
+        if not _record_missed_session_end(entry):
+            claim.replace(path)
+            continue
+        missed.append(entry)
+        claim.unlink(missing_ok=True)
+    return missed
+
 
 BUILTIN_TOOLS = {
     "shell": "Bash",
@@ -92,7 +223,7 @@ def _mcp_server_names(project_root: Path) -> list[str]:
     def collect(path: Path, *keys: str) -> None:
         try:
             data = json.loads(path.read_text())
-        except (OSError, ValueError):
+        except OSError, ValueError:
             return
         if not isinstance(data, dict):
             return
@@ -119,7 +250,7 @@ def _translate_tool_name(tool: str, servers: list[str]) -> str:
     for server in servers:
         prefix = f"{server}_"
         if tool.startswith(prefix):
-            return f"mcp__{server}__{tool[len(prefix):]}"
+            return f"mcp__{server}__{tool[len(prefix) :]}"
     return tool
 
 
@@ -152,7 +283,7 @@ def _project_root(start: Path) -> Path:
 def _load_manifest(path: Path, root: Path) -> list[dict[str, Any]]:
     try:
         data = json.loads(path.read_text())
-    except (OSError, ValueError):
+    except OSError, ValueError:
         return []
     hooks = data.get("hooks") if isinstance(data, dict) else None
     if not isinstance(hooks, list):
@@ -236,7 +367,14 @@ class HookResult:
     timed_out: bool = False
 
 
-async def _run_process(command: list[str], payload: dict[str, Any], *, cwd: str, timeout: float, project_root: Path) -> HookResult:
+async def _run_process(
+    command: list[str],
+    payload: dict[str, Any],
+    *,
+    cwd: str,
+    timeout: float,
+    project_root: Path,
+) -> HookResult:
     env = dict(os.environ)
     env["PAX_HARNESS"] = "pax"
     env["PAX_PROJECT_DIR"] = str(project_root)
@@ -296,7 +434,9 @@ class HookRunner:
             return
         self.__init__(directory)
 
-    def matching(self, event: str, claude_tool: str | None = None) -> list[dict[str, Any]]:
+    def matching(
+        self, event: str, claude_tool: str | None = None
+    ) -> list[dict[str, Any]]:
         found = []
         for entry in self.entries:
             if entry["event"] != event:
@@ -308,7 +448,9 @@ class HookRunner:
             found.append(entry)
         return found
 
-    async def run(self, entry: dict[str, Any], payload: dict[str, Any], cwd: str) -> HookResult:
+    async def run(
+        self, entry: dict[str, Any], payload: dict[str, Any], cwd: str
+    ) -> HookResult:
         return await _run_process(
             _resolve_command(entry),
             payload,
@@ -319,11 +461,31 @@ class HookRunner:
 
 
 def _is_real_close() -> bool:
-    """True when on_session_end was reached through a session/plugin close."""
-    for frame in inspect.stack()[2:]:
-        if frame.function in ("close", "_close"):
-            return True
-    return False
+    """True when on_session_end was reached through Pax's session close.
+
+    Pax also fires ``on_session_end`` when a plugin is unloaded or reloaded,
+    and an unload's default reason is ``'exit'`` -- indistinguishable from a
+    real close by reason. Only ``SessionPlugins.close`` in Pax's plugin loader
+    ends the session, so require that frame rather than any frame named close.
+    A close deferred by an in-flight turn fires from ``hold()`` without the
+    ``close`` frame; that session keeps its marker, so the next start records
+    it as a missed session_end.
+    """
+    frame = inspect.currentframe()
+    try:
+        if frame is None:
+            return False
+        frame = frame.f_back
+        while frame is not None:
+            if (
+                frame.f_code.co_name == "close"
+                and frame.f_globals.get("__name__") == _REAL_CLOSE_MODULE
+            ):
+                return True
+            frame = frame.f_back
+        return False
+    finally:
+        del frame
 
 
 @dataclass(kw_only=True)
@@ -355,7 +517,9 @@ class HookContextCapability(AbstractCapability[object]):
     ) -> Any:
         claude_tool = self.plugin.claude_tool(call.tool_name)
         payload = self.plugin.payload(
-            "PreToolUse", tool_name=claude_tool, tool_input=self.plugin.claude_args(claude_tool, args)
+            "PreToolUse",
+            tool_name=claude_tool,
+            tool_input=self.plugin.claude_args(claude_tool, args),
         )
         for entry in self.plugin.runner.matching("before_tool", claude_tool):
             result = await self.plugin.runner.run(
@@ -438,6 +602,7 @@ class HarnessHooks(Plugin):
         self._pending: list[str] = []
         self._session_key = host.session_id or f"pax-{uuid.uuid4()}"
         self._runner: HookRunner | None = None
+        self._session_end_handled = False
 
     @property
     def runner(self) -> HookRunner:
@@ -515,6 +680,18 @@ class HarnessHooks(Plugin):
     async def on_session_start(self, event: SessionStart) -> None:
         try:
             self.runner.set_workspace(Path(self.host.directory))
+            for missed in detect_missed_session_ends():
+                self.host.warn(
+                    "pax harness hooks: missed session_end for session "
+                    f"{missed['session_id']} (pid {missed['pid']})"
+                )
+        except Exception as exc:
+            self.host.warn(f"pax harness hooks missed-event check failed: {exc}")
+        try:
+            _write_session_marker(self.session_id, Path(self.host.directory))
+        except OSError as exc:
+            self.host.warn(f"pax harness hooks session marker failed: {exc}")
+        try:
             source = "startup" if event.reason == "startup" else "resume"
             payload = self.payload("SessionStart", source=source)
             for result in await self._run_event(
@@ -532,7 +709,9 @@ class HarnessHooks(Plugin):
             payload = self.payload("UserPromptSubmit", prompt=event.text)
             for result in await self._run_event("user_prompt_submit", payload):
                 if result.returncode == 2:
-                    reason = (result.stderr or result.stdout).strip() or "blocked by hook"
+                    reason = (
+                        result.stderr or result.stdout
+                    ).strip() or "blocked by hook"
                     event.cancel(reason)
                     return
                 pieces, _ = _parse_context(result.stdout)
@@ -599,7 +778,11 @@ class HarnessHooks(Plugin):
                     if isinstance(part, TextPart) and part.content.strip():
                         content.append({"type": "text", "text": part.content})
                     elif isinstance(part, ToolCallPart):
-                        args = part.args if isinstance(part.args, dict) else {"value": part.args}
+                        args = (
+                            part.args
+                            if isinstance(part.args, dict)
+                            else {"value": part.args}
+                        )
                         content.append(
                             {
                                 "type": "tool_use",
@@ -626,15 +809,12 @@ class HarnessHooks(Plugin):
                     row["timestamp"] = stamp
                 rows.append(row)
 
-        directory = USER_CONFIG / "hooks" / "state" / "transcripts"
+        directory = _state_dir() / "transcripts"
         directory.mkdir(parents=True, exist_ok=True)
-        safe = "".join(
-            ch if ch.isalnum() or ch in "-_" else "_"
-            for ch in self.session_id
-        )
-        path = directory / f"{safe}.jsonl"
+        path = directory / f"{_safe_session_key(self.session_id)}.jsonl"
         lines = [
-            json.dumps(row, ensure_ascii=False, separators=(",", ":"), default=str) + "\n"
+            json.dumps(row, ensure_ascii=False, separators=(",", ":"), default=str)
+            + "\n"
             for row in rows
         ]
         path.write_text("".join(lines), encoding="utf-8")
@@ -659,6 +839,9 @@ class HarnessHooks(Plugin):
     async def on_session_end(self, event: SessionEnd) -> None:
         if not _is_real_close():
             return
+        if self._session_end_handled:
+            return
+        self._session_end_handled = True
         try:
             transcript_path = self.write_transcript()
             payload = self.payload(
@@ -667,3 +850,7 @@ class HarnessHooks(Plugin):
             await self._run_event("session_end", payload)
         except Exception as exc:
             self.host.warn(f"pax harness hooks session_end failed: {exc}")
+        else:
+            # Only a completed session_end clears the marker; a kill or failure
+            # during the merge trigger leaves it for the missed-event detector.
+            _clear_session_marker(self.session_id)
