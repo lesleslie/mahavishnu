@@ -76,7 +76,9 @@ dependencies = [
     # server is built, so a component inherits one it does not own -- the
     # ownership distinction is what keeps it from closing an exporter
     # that belongs to someone else.
-    "mcp-common>=0.36.0",
+    # 0.38.0+ required for the canonical `mcp_common.skills_signer` package:
+    # `mahavishnu.skills_signer` is now a thin re-export shim over it.
+    "mcp-common>=0.38.0",
     # Fast JSON serialization for the canonical event wire
     "msgspec>=0.21.1,<0.22",
     # MCP server

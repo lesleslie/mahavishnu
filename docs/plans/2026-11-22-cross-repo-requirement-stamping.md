@@ -636,9 +636,7 @@ non-zero.
   `summary.unstamped_count`, and fails when the count exceeds the baseline,
   naming the count and offending requirement ids. A missing clone lands in
   `unverified`, so the gate does not fire for an absent sibling clone.
-- Verified with `uv run pytest tests/integration/test_ci_gates.py -q --no-cov
-  -k 'unstamped or audit_requirements_includes'` (2 passed), `uv run ruff
-  check`, and `uv run ruff format --check` (clean).
+- Verified with `uv run pytest tests/integration/test_ci_gates.py -q --no-cov -k 'unstamped or audit_requirements_includes'` (2 passed), `uv run ruff check`, and `uv run ruff format --check` (clean).
 - Phases 1–4 are closed; Option A retained and `REQ-XSTAMP-001` stays
   withheld while the global `unstamped_count` is non-zero. Plan marked
   complete.
