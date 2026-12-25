@@ -1,5 +1,5 @@
 ---
-status: active
+status: complete
 role: implementation
 kind: plan
 date: 2026-12-24
@@ -924,3 +924,15 @@ cleanup) here.
   (rendered HUD glyphs/colors, knob changes, click popover, unread badge,
   OSC 21337 dot) remain for operator visual confirmation; underlying variables,
   registration, helper lifecycle, and `/peek` round-trip are verified above.
+
+### 2026-12-24 — merge gate and closeout
+
+- `crackerjack run -v -f` passed 19/19 fast hooks (exit 0, 494.88s); the three
+  unrelated working-tree edits owned by the parallel session were snapshotted
+  before the run and verified byte-unchanged afterward.
+- Atlas visual verification was attempted and then stopped at operator request;
+  helper-side Automation permission prevented the iTerm2 Python API cookie and
+  the captured status bar was inconclusive. Atlas jobs/apps and copied helper
+  files were cleaned up; no repository changes came from that attempt.
+- Plan closed as `complete`; remaining visual confirmation is operator-owned as
+  noted above.

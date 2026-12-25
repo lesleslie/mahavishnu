@@ -350,7 +350,7 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 | [`docs/plans/2026-12-24-continuity-model-list.md`](2026-12-24-continuity-model-list.md) | 2026-12-24 | `complete` | `implementation` |  | `authorized` | `continuity-contract` | Continuity model list: read-only Kit model registry display |
 | [`docs/plans/2026-12-24-continuity-policy-guard.md`](2026-12-24-continuity-policy-guard.md) | 2026-12-24 | `complete` | `implementation` |  | `authorized` | `continuity-contract` | Continuity policy guard: explicit Session-Buddy lint preflight for Kit candidates |
 | [`docs/plans/2026-12-24-continuity-recall-all.md`](2026-12-24-continuity-recall-all.md) | 2026-12-24 | `complete` | `implementation` |  | `authorized` | `continuity-contract` | Continuity recall-all: read-only federated Kit and Session-Buddy recall |
-| [`docs/plans/2026-12-24-penny-pax-iterm2-hud-fields.md`](2026-12-24-penny-pax-iterm2-hud-fields.md) | 2026-12-24 | `active` | `implementation` |  | `authorized` | `pax-adoption` | Penny Pax iTerm2 HUD field system |
+| [`docs/plans/2026-12-24-penny-pax-iterm2-hud-fields.md`](2026-12-24-penny-pax-iterm2-hud-fields.md) | 2026-12-24 | `complete` | `implementation` |  | `authorized` | `pax-adoption` | Penny Pax iTerm2 HUD field system |
 | [`docs/plans/2026-12-24-penny-sb-kit-phase3-knowledge.md`](2026-12-24-penny-sb-kit-phase3-knowledge.md) | 2026-12-24 | `complete` | `implementation` |  | `authorized` | `continuity-contract` | Penny / Session-Buddy / Bodai-Kit Phase 3: reviewed candidates and fix writeback |
 | [`docs/plans/2026-12-24-scapy-mcp-enrichment-wiring.md`](2026-12-24-scapy-mcp-enrichment-wiring.md) | 2026-12-24 | `active` | `canonical` |  |  | `scapy-mcp-enrichment-wiring` | Scapy-mcp enrichment wiring — the gate that names what is missing |
 | [`docs/plans/2026-12-23-penny-sb-kit-phase1-readonly.md`](2026-12-23-penny-sb-kit-phase1-readonly.md) | 2026-12-23 | `complete` | `implementation` |  | `authorized` | `continuity-contract` | Penny / Session-Buddy / Bodai-Kit Phase 1: read-only surface and skills |
@@ -642,9 +642,9 @@ Counts of entries per (lifecycle, role) cell across all 10 stores. Useful as a s
 | Role \\ Lifecycle | draft | active | partial | shipped | complete | Total |
 |---|---|---|---|---|---|---|
 | `canonical` | 5 | 101 | 4 | 2 | 27 | **139** |
-| `implementation` | 2 | 19 | 2 | 3 | 24 | **50** |
+| `implementation` | 2 | 18 | 2 | 3 | 25 | **50** |
 | `umbrella` | · | · | · | · | · | **0** |
 | `historical` | · | · | · | · | 34 | **34** |
 | `superseded` | · | · | 1 | · | 33 | **34** |
 
-| **Total** | **7** | **120** | **7** | **5** | **118** | **257** |
+| **Total** | **7** | **119** | **7** | **5** | **119** | **257** |
