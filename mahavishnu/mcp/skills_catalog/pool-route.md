@@ -93,7 +93,13 @@ the call until health recovers.
 ## Outputs the Skill returns
 
 A short prose summary of what was dispatched, the pool_id that won the
-selector, the worker_id that picked up the call, and the inline result
-if the dispatch was synchronous. For async dispatches, the Skill
-returns the workflow_id so the user can poll
+selector, the worker_id that picked up the call, the top-level
+`workflow_id` (`wf_<hex>_pool_dispatch`) every response carries, and the
+inline result if the dispatch was synchronous. The workflow id is minted
+before the selector gate, so even a rejected dispatch carries one; an
+accepted dispatch wrote a record at
+`pool-dispatch/v1/{workflow_id}/` that
+`mcp__mahavishnu__mahavishnu_get_workflow_status(workflow_id=...)` resolves
+(terminal status, or `rejected` when it never started). For async
+dispatches, the Skill returns the workflow_id so the user can poll
 `mcp__mahavishnu__mahavishnu_get_workflow_status` for results.

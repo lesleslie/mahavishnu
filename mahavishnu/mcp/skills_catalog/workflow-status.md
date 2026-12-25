@@ -63,9 +63,16 @@ returned `task.adapter` field and applies the matching cadence.
 
 ## When NOT to use
 
-- For a synchronous single-task dispatch that has already returned,
-  use `mcp__mahavishnu__mahavishnu_pool_route_execute` directly — there is no
-  workflow_id to poll.
+- For a synchronous single-task dispatch that has already returned, the
+  `mcp__mahavishnu__mahavishnu_pool_route_execute` response already carries
+  the answer **and** a top-level `workflow_id`
+  (`wf_<hex>_pool_dispatch`). You do not need to poll for the result itself,
+  but the id is real: the dispatch wrote a record at
+  `pool-dispatch/v1/{workflow_id}/`, so
+  `mcp__mahavishnu__mahavishnu_get_workflow_status(workflow_id=...)` resolves
+  its terminal state (or a terminal `rejected` marker when the dispatch was
+  refused before it started). Use this Skill to poll it when the dispatch is
+  still running or you need the persisted record.
 - For ad-hoc health checks, use `mcp__mahavishnu__get_health`.
 - For workflow cancellation, use `mcp__mahavishnu__mahavishnu_cancel_workflow`
   (this Skill does not cancel; it only polls).
