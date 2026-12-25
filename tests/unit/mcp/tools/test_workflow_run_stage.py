@@ -784,6 +784,7 @@ def test_pool_manager_static_registration_listing_skips_live_probe() -> None:
             "min_workers": 1,
             "max_workers": 10,
             "supports_working_directory": False,
+            "one_shot": False,
             "worker_type": "terminal-shepherd",
         }
     ]

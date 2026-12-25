@@ -65,6 +65,7 @@ from pydantic_ai_pax.plugins import (
     TurnEnd,
     TurnStart,
 )
+from pydantic_core import to_jsonable_python
 
 DEBUG = bool(os.environ.get("PAX_HARNESS_HOOKS_DEBUG"))
 HOME = Path.home()
@@ -620,7 +621,11 @@ class HarnessHooks(Plugin):
         return _translate_tool_name(tool, self.runner.servers)
 
     def claude_args(self, claude_tool: str, args: dict[str, Any]) -> dict[str, Any]:
-        return _translate_args(claude_tool, args)
+        # Validated tool args may hold Pydantic models (ask_user_question's
+        # Question list, for example); the hook payload is JSON.
+        return to_jsonable_python(
+            _translate_args(claude_tool, args), serialize_unknown=True
+        )
 
     def payload(self, event_name: str, **fields: Any) -> dict[str, Any]:
         data: dict[str, Any] = {

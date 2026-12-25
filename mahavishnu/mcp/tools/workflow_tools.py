@@ -132,15 +132,19 @@ def _pool_matches_stage(pool: dict[str, Any], stage: StageSpec) -> bool:
 
 
 def _pool_is_live(pool: dict[str, Any]) -> bool:
-    """Whether a pool row reports an active status with a worker."""
+    """Whether a pool row can accept a stage dispatch now.
+
+    A pre-spawned pool needs at least one worker. A one-shot SHELL pool
+    (e.g. ``terminal-pax``) launches its worker per task and reports zero
+    pre-spawned workers by design, so its active status is enough.
+    """
     status = pool.get("status")
     workers = pool.get("workers")
-    return (
-        isinstance(status, str)
-        and status in _ACTIVE_POOL_STATUSES
-        and isinstance(workers, int)
-        and workers > 0
-    )
+    if not (isinstance(status, str) and status in _ACTIVE_POOL_STATUSES):
+        return False
+    if pool.get("one_shot") is True:
+        return True
+    return isinstance(workers, int) and workers > 0
 
 
 def _select_stage_pool(

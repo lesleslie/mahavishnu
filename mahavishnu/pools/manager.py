@@ -2286,6 +2286,7 @@ class PoolManager:
                     "supports_working_directory": bool(
                         getattr(pool, "supports_working_directory", False)
                     ),
+                    "one_shot": bool(getattr(pool, "_is_one_shot", False)),
                     "worker_type": str(getattr(pool.config, "worker_type", "") or ""),
                 }
             )

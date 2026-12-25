@@ -54,7 +54,7 @@ import sys
 import time
 from typing import TYPE_CHECKING, Any, Final
 
-from mahavishnu.workers._shell_task import run_shell_command, set_command
+from mahavishnu.workers._shell_task import RESULT_FILENAME, run_shell_command
 
 from ..core.errors import ErrorCode, MahavishnuError
 from . import _exec_guard
@@ -86,8 +86,8 @@ else:
         EffectNotPermitted = None
 
 
-#: Serialises the staged-command handoff in ``_shell_task``. Process-wide
-#: because that staging slot is process-wide; see the comment at the lock
+#: Serialises shell-command dispatches so one worker never runs two shell
+#: tasks over the same workspace at once. See the comment at the lock
 #: acquisition in :meth:`ShepherdBackendWorker.execute`.
 _SHELL_COMMAND_LOCK: Final = asyncio.Lock()
 
@@ -375,18 +375,23 @@ class ShepherdBackendWorker(BaseWorker):
 
         if command is not None:
             _exec_guard.validate_command(command)
-            command = _exec_guard.sanitize_command(command)
 
-        # The shell path stages its command in a module global (see
-        # ``_shell_task``) because Shepherd keys a registered task by import
-        # path -- every shell dispatch resolves to the same callable, so the
-        # command cannot travel in a closure. That global is process-wide, so
-        # without this lock two concurrent dispatches interleave: A stages its
-        # command, B overwrites it, and A's run executes B's command
-        # (CWE-362). Held across both the staging and the run, so the
-        # handoff is atomic from the substrate's point of view. First-class
-        # ``task_ref`` bodies carry their own closure and need no lock.
+        # The shell path passes its command as a task argument, not through a
+        # module global: the confined task runs in a separate subprocess, so
+        # process-global state never crosses the boundary. The lock still
+        # serialises two concurrent shell dispatches on one worker so they do
+        # not race over the same workspace. First-class ``task_ref`` bodies
+        # carry their own arguments and need no lock.
         lock = _SHELL_COMMAND_LOCK if command is not None else nullcontext()
+        task_args: dict[str, Any] = (
+            {"command": command}
+            if command is not None
+            else {
+                key: value
+                for key, value in task.items()
+                if key not in {"task_ref", "command", "timeout"}
+            }
+        )
 
         start_time = time.time()
         try:
@@ -399,7 +404,9 @@ class ShepherdBackendWorker(BaseWorker):
                     # pass-through.
                     task_ref = self._wrap_command(command)
                 repo = self._build_writable_binding()
-                workspace_run = await self._invoke_task(task_ref, repo=repo)
+                workspace_run = await self._invoke_task(
+                    task_ref, repo=repo, task_args=task_args
+                )
             duration = time.time() - start_time
             return self._build_result(
                 command=command,
@@ -426,7 +433,13 @@ class ShepherdBackendWorker(BaseWorker):
                 },
             )
 
-    async def _invoke_task(self, task_ref: Any, *, repo: Any) -> Any:
+    async def _invoke_task(
+        self,
+        task_ref: Any,
+        *,
+        repo: Any,
+        task_args: dict[str, Any] | None = None,
+    ) -> Any:
         """Register ``task_ref`` and invoke ``workspace.run``.
 
         Shepherd's substrate requires explicit task registration before
@@ -466,6 +479,7 @@ class ShepherdBackendWorker(BaseWorker):
             repo=repo,
             placement=placement,
             runtime=None,
+            args=dict(task_args) if task_args else None,
         )
         # Substrate's WorkspaceRun is awaitable (it schedules the body
         # onto the local scheduler). On the copy / clonefile carrier it
@@ -555,13 +569,43 @@ class ShepherdBackendWorker(BaseWorker):
             logger.exception("Shepherd changeset read failed for %s", worker_id)
 
         if is_success:
-            self._status = WorkerStatus.COMPLETED
+            command_result = (
+                self._read_command_result(workspace_run)
+                if command is not None
+                else None
+            )
+            stdout = (
+                str(command_result.get("stdout", ""))
+                if command_result is not None
+                else None
+            )
+            stderr = (
+                str(command_result.get("stderr", ""))
+                if command_result is not None
+                else ""
+            )
+            command_exit_code = (
+                int(command_result.get("exit_code", 0))
+                if command_result is not None
+                else 0
+            )
+            succeeded = command_exit_code == 0
+            self._status = (
+                WorkerStatus.COMPLETED if succeeded else WorkerStatus.FAILED
+            )
             result = WorkerResult(
                 worker_id=worker_id,
-                status=WorkerStatus.COMPLETED,
-                output=None,
-                error=None,
-                exit_code=0,
+                status=self._status,
+                output=stdout,
+                error=(
+                    None
+                    if succeeded
+                    else (
+                        stderr.strip()
+                        or f"Command exited with code {command_exit_code}"
+                    )
+                ),
+                exit_code=command_exit_code,
                 duration_seconds=duration,
                 metadata={
                     "runtime": "shepherd",
@@ -573,6 +617,7 @@ class ShepherdBackendWorker(BaseWorker):
                     "changeset": changeset_stat,
                     "run_status": status_value,
                     "body_status": body_status,
+                    **({"stderr": stderr} if stderr else {}),
                 },
             )
         else:
@@ -608,6 +653,45 @@ class ShepherdBackendWorker(BaseWorker):
         if loop is not None and loop.is_running():
             loop.create_task(self._store_result(result))
         return result
+
+    def _read_command_result(self, workspace_run: Any) -> dict[str, Any] | None:
+        """Read the shell task's recorded result from the run output.
+
+        The confined task writes ``RESULT_FILENAME`` into its workspace
+        output; read it from the retained output first, then fall back to the
+        workspace on disk for in-process carriers. Returns ``None`` when the
+        task did not record a result (e.g. a ``task_ref`` run or a host whose
+        substrate offers no output view).
+        """
+        text: str | None = None
+        output_reader = getattr(workspace_run, "output", None)
+        if callable(output_reader):
+            try:
+                text = output_reader().read_text(RESULT_FILENAME)
+            except Exception:
+                logger.debug(
+                    "Shepherd run output has no recorded command result",
+                    exc_info=True,
+                )
+        if text is None:
+            for root in (self.workspace_cwd, self.writable_root):
+                candidate = root / RESULT_FILENAME
+                try:
+                    if candidate.exists():
+                        text = candidate.read_text(encoding="utf-8")
+                        break
+                except OSError:
+                    logger.debug(
+                        "Could not read Shepherd result file %s", candidate, exc_info=True
+                    )
+        if text is None:
+            return None
+        try:
+            payload = json.loads(text)
+        except json.JSONDecodeError:
+            logger.warning("Shepherd command result was not valid JSON")
+            return None
+        return payload if isinstance(payload, dict) else None
 
     async def _store_result(self, result: WorkerResult) -> None:
         """Persist the result to Session-Buddy when a client is configured."""
@@ -707,21 +791,16 @@ __all__ = [
 ]
 
 
-#: Command staged for the next shell dispatch.
-#:
-#: The ``command`` shortcut originally built a fresh closure per call. That
-#: cannot work: Shepherd's ``TaskLibrary.register`` rejects a body that is not
-#: introspectable, and additionally rejects any defining module containing a
-#: relative import -- which ``shepherd_backend`` is full of. The task
-#: therefore lives in :mod:`mahavishnu.workers._shell_task`, a module with no
-#: imports at all, and stages its input through module state.
 def _compose_shell_task(command: str) -> Any:
-    """Stage ``command`` and return the shared, registerable task callable.
+    """Return the shared, registerable shell-task callable.
+
+    ``command`` is retained in the signature for the existing call shape
+    and test doubles; the actual command travels as a task argument.
 
     Returns the raw callable rather than a decorator's wrapper because
     :func:`coerce_task_ref` derives the task identity from the callable's own
     ``__module__`` / ``__qualname__``; handing it a wrapper object would
     surface an identity Shepherd cannot resolve.
     """
-    set_command(command)
+    del command
     return run_shell_command

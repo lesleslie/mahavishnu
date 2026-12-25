@@ -16,15 +16,16 @@ can never be registered::
     'mahavishnu.workers.shepherd_backend:_run_shell_command'
     uses relative import at line 55; register an explicit task bundle instead
 
-The task body here needs nothing from the package -- it returns a staged
-string -- so the module declares no imports whatsoever. That is the whole
-reason it is separate, and it should stay that way: adding an import here
-silently breaks command dispatch again.
+The command is passed as a task argument, not captured in a closure or a
+module global: Shepherd keys a registered task by import path, so every
+dispatch resolves to the same callable, and the confined task runs in a
+separate subprocess where process-global state is not shared with the
+caller.
 
-The command is staged here rather than captured in a closure because the
-task is registered once and reused. Shepherd keys a registered task by its
-import path, so every dispatch must resolve to the same callable; only the
-staged value varies.
+The task body runs the command inside the Shepherd jail and writes its
+stdout, stderr and exit code to ``RESULT_FILENAME`` through the workspace
+grant, so the parent worker can map the command outcome into a
+:class:`~mahavishnu.workers.base.WorkerResult`.
 """
 
 from __future__ import annotations
@@ -36,26 +37,38 @@ from __future__ import annotations
 # annotation.
 from shepherd import GitRepo  # noqa: TC002, RUF100
 
-#: Command staged for the next shell dispatch.
-_PENDING_COMMAND: dict[str, str] = {"value": ""}
+#: Workspace-relative file the task writes its command result into. The
+#: parent reads it from the retained run output (or the workspace on disk);
+#: it remains part of the run's published workspace output.
+RESULT_FILENAME = ".mahavishnu-shepherd-result.json"
 
 
-def set_command(value: str) -> None:
-    """Stage the command the next :func:`run_shell_command` will return."""
-    _PENDING_COMMAND["value"] = value
+def run_shell_command(repo: GitRepo, command: str) -> str:
+    """Execute ``command`` inside the jail and record its result.
 
+    ``repo`` is the workspace grant the substrate binds. It declares the
+    confinement contract -- Shepherd refuses a run whose signature carries
+    no ``GitRepo`` handle -- and is also the write surface this body uses
+    to record the command outcome in the workspace.
 
-def run_shell_command(repo: GitRepo) -> str:
-    """Return the staged command.
-
-    ``repo`` is the workspace grant the substrate binds. It is declared purely
-    for the confinement contract -- Shepherd refuses a run whose signature
-    carries no ``GitRepo`` handle, and it is what compiles the set of
-    resources this task is permitted to touch. The parameter is unused here
-    because the task's body is a single staged string.
-
-    The substrate consumes this string as the command to execute. Callers are
-    responsible for validating it first -- ``_exec_guard`` runs at the
+    Callers validate the command first: ``_exec_guard`` runs at the
     ``execute`` boundary, before the command reaches here.
     """
-    return _PENDING_COMMAND["value"]
+    import json
+    import subprocess
+
+    completed = subprocess.run(
+        command,
+        shell=True,
+        executable="/bin/sh",
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    payload = {
+        "stdout": completed.stdout,
+        "stderr": completed.stderr,
+        "exit_code": completed.returncode,
+    }
+    repo.write(RESULT_FILENAME, json.dumps(payload).encode("utf-8"))
+    return completed.stdout

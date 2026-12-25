@@ -25,6 +25,7 @@ import types
 from types import FunctionType, SimpleNamespace
 from typing import Any, ClassVar
 
+from pydantic import BaseModel
 import pytest
 
 pytestmark = pytest.mark.unit
@@ -208,6 +209,8 @@ class _Runner:
         del cwd
         if entry["_name"] == self._fail_on:
             raise RuntimeError("hook blew up")
+        # Mirror HookRunner._run_process: the payload sent to a hook is JSON.
+        json.dumps(payload)
         self.calls.append((entry["_name"], payload))
         return self._result_type(self._returncode, "", "")
 
@@ -531,6 +534,38 @@ def test_project_manifest_registers_merge_trigger_on_session_end() -> None:
         any("agent-merge-on-end.py" in token for token in command)
         for command in session_end_commands
     )
+
+
+class _QuestionLike(BaseModel):
+    header: str
+    options: list[dict[str, str]]
+
+
+@pytest.mark.req(["REQ-HOSTINT-002"])
+async def test_before_tool_hook_payload_serializes_validated_models(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    module = _harness_module(monkeypatch, tmp_path)
+    runner = _Runner([("before-tool-hook", "before_tool")], module.HookResult)
+    host = _Host(tmp_path, "sess-jsonable")
+    plugin = module.HarnessHooks(host, None)
+    plugin._runner = runner
+    capability = module.HookContextCapability(plugin=plugin)
+    question = _QuestionLike(header="pick", options=[{"label": "one"}])
+
+    await capability.before_tool_execute(
+        None,
+        call=SimpleNamespace(tool_name="ask_user_question"),
+        tool_def=None,
+        args={"questions": [question]},
+    )
+
+    assert len(runner.calls) == 1
+    _name, payload = runner.calls[0]
+    assert payload["tool_name"] == "ask_user_question"
+    assert payload["tool_input"] == {
+        "questions": [{"header": "pick", "options": [{"label": "one"}]}]
+    }
 
 
 @pytest.mark.req(["REQ-HOSTINT-002"])
