@@ -18,8 +18,9 @@ from .config import (
     _mahavishnu_env_overlay,
     _merge_env_overlay,
 )
-from .errors import ConfigurationError
+from .errors import ConfigurationError, ValidationError
 from .mcp_adapter import DEFAULT_SUBSTRATE_MCP_URL
+from .repository_surface import validate_path
 from .self_heal import HealRecordStore
 from .self_heal.record_store import HEAL_RECORD_STATE_PATH
 
@@ -212,52 +213,6 @@ def load_config() -> MahavishnuSettings:
         ) from exc
 
 
-def _validate_path(path_str: str, allowed_base_paths: list[str] | None = None) -> Path:
-    path = Path(path_str)
-    normalized_path = str(path_str).replace("\\", "/")
-    if (
-        ".." in path.parts
-        or normalized_path.startswith("../")
-        or "/../" in normalized_path
-        or normalized_path.endswith("/..")
-        or "..\\" in path_str
-        or "\\.." in path_str
-    ):
-        raise ConfigurationError(
-            message=f"Invalid path contains directory traversal: {path_str}",
-            details={
-                "path": path_str,
-                "suggestion": "Remove any '..' sequences from path",
-            },
-        )
-
-    abs_path = path.expanduser().resolve()
-    allowed_paths = allowed_base_paths or [
-        str(Path.cwd()),
-        __import__("tempfile").gettempdir(),
-    ]
-    is_allowed = False
-    for allowed_base in allowed_paths:
-        try:
-            abs_path.relative_to(Path(allowed_base).expanduser().resolve())
-            is_allowed = True
-            break
-        except ValueError:
-            continue
-
-    if not is_allowed:
-        raise ConfigurationError(
-            message=f"Path is outside allowed directory: {path_str}",
-            details={
-                "path": path_str,
-                "allowed_paths": allowed_paths,
-                "suggestion": "Ensure path is within allowed boundaries",
-            },
-        )
-
-    return abs_path
-
-
 def _resolve_repos_path(app: Any) -> Path:
     """Resolve the canonical repository manifest path.
 
@@ -267,7 +222,7 @@ def _resolve_repos_path(app: Any) -> Path:
 
     # Implements: REQ-FLEETREG-001
     """
-    primary_path = _validate_path(app.config.repos_path).expanduser()
+    primary_path = validate_path(app.config.repos_path).expanduser()
 
     if primary_path.exists():
         return primary_path
@@ -833,11 +788,16 @@ def _init_worktree_coordinator(app: Any) -> None:
     logger = logging.getLogger(__name__)
     app.worktree_coordinator = None
     try:
-        repos_path = _validate_path(app.config.repos_path).expanduser()
+        repos_path = validate_path(app.config.repos_path).expanduser()
         app.repository_manager = RepositoryManager(repos_path)
         app.coordination_manager = CoordinationManager(str(repos_path))
         logger.info("WorktreeCoordinator components initialized")
-    except (ConfigurationError, OSError, ValueError) as exc:  # app runs without it
+    except (
+        ConfigurationError,
+        OSError,
+        ValidationError,
+        ValueError,
+    ) as exc:  # app runs without it
         logger.warning("Failed to initialize WorktreeCoordinator: %s", exc)
 
 

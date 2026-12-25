@@ -38,7 +38,12 @@ _PERMISSION_CHECK_ERRORS: tuple[type[Exception], ...] = (
 
 
 def validate_path(path_str: str, allowed_base_paths: list[str] | None = None) -> Path:
-    """Validate a path to prevent directory traversal attacks."""
+    """Validate a path to prevent directory traversal attacks.
+
+    ``allowed_base_paths=None`` applies the fail-closed default: the running
+    process's working directory only, never ``$HOME``. An explicit empty list
+    denies every path.
+    """
     path = Path(path_str)
     normalized_path = str(path_str).replace("\\", "/")
 
@@ -59,7 +64,9 @@ def validate_path(path_str: str, allowed_base_paths: list[str] | None = None) ->
         )
 
     abs_path = path.expanduser().resolve()
-    allowed_paths = allowed_base_paths or [str(Path.cwd()), Path().home().as_posix()]
+    allowed_paths = (
+        [str(Path.cwd())] if allowed_base_paths is None else list(allowed_base_paths)
+    )
     is_allowed = False
     for allowed_base in allowed_paths:
         try:

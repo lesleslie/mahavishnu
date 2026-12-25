@@ -15,21 +15,11 @@ from __future__ import annotations
 import logging
 import os
 from pathlib import Path
-import tempfile
 from typing import Any
 
 from agno.tools import tool
 
 from mahavishnu.core.errors import AgnoError, ErrorCode
-
-#: The projects root -- the directory that holds the fleet checkouts.
-#: This package is wheel-installable, so it cannot import the repo-local
-#: ``scripts`` package to resolve this path.
-PROJECTS_ROOT = (
-    Path(os.environ.get("BODAI_PROJECTS_ROOT", Path.home() / "Projects"))
-    .expanduser()
-    .resolve()
-)
 
 logger = logging.getLogger(__name__)
 
@@ -136,41 +126,29 @@ BLOCKED_PATHS = {
     ".ruff_cache",
 }
 
-# Default allowed base directories - can be overridden via configuration
-DEFAULT_ALLOWED_BASE_DIRS = [
-    Path(PROJECTS_ROOT),
-    Path(tempfile.gettempdir()),
-    Path.cwd(),  # Current working directory
-]
-
 
 def _get_allowed_base_dirs() -> list[Path]:
-    """Get list of allowed base directories from configuration.
+    """Get the allowed base directories from resolved configuration.
+
+    Reads ``get_settings()`` so settings YAML and environment overrides take
+    effect. Any failure to resolve the allowlist denies every path (an empty
+    list), so a broken configuration cannot widen the boundary.
 
     Returns:
         List of resolved Path objects for allowed base directories.
     """
     try:
-        from mahavishnu.core.config import MahavishnuSettings
+        from mahavishnu.core.config import get_settings
 
-        settings = MahavishnuSettings()
-        if settings.allowed_repo_paths:
-            allowed = [
-                Path(p).expanduser().resolve() for p in settings.allowed_repo_paths
-            ]
-            allowed.extend(
-                [
-                    Path(tempfile.gettempdir()).resolve(),
-                    Path.cwd().resolve(),
-                ]
-            )
-            return list(dict.fromkeys(allowed))
+        settings = get_settings()
+        allowed = [Path(p).expanduser().resolve() for p in settings.allowed_repo_paths]
     except _ALLOWED_DIR_CONFIG_ERRORS:
         logger.debug(
-            "Could not load allowed_repo_paths from configuration, using defaults"
+            "Could not load allowed_repo_paths from configuration; denying all paths"
         )
+        return []
 
-    return [p.resolve() for p in DEFAULT_ALLOWED_BASE_DIRS]
+    return list(dict.fromkeys(allowed))
 
 
 def _validate_path_within_allowed(

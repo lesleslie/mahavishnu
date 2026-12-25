@@ -37,9 +37,13 @@ from mahavishnu.engines.agno_tools.file_tools import (
 
 
 @pytest.fixture
-def temp_dir() -> Path:
-    """Create a temporary directory for testing."""
+def temp_dir(monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Create a temporary directory and allowlist it for testing."""
     with tempfile.TemporaryDirectory() as tmpdir:
+        monkeypatch.setattr(
+            "mahavishnu.engines.agno_tools.file_tools._get_allowed_base_dirs",
+            lambda: [Path(tmpdir).resolve()],
+        )
         yield Path(tmpdir)
 
 

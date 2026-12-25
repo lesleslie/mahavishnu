@@ -16,10 +16,10 @@ from mahavishnu.core import bootstrap
 from mahavishnu.core.bootstrap import (
     _load_raw_yaml,
     _resolve_repos_path,
-    _validate_path,
     load_config,
 )
-from mahavishnu.core.errors import ConfigurationError
+from mahavishnu.core.errors import ConfigurationError, ValidationError
+from mahavishnu.core.repository_surface import validate_path as _validate_path
 
 # =============================================================================
 # Tests for _validate_path
@@ -73,32 +73,32 @@ class TestValidatePathDirectoryTraversal:
 
     def test_rejects_parent_directory_windows(self, tmp_path):
         """Rejects .. path component (Windows style)."""
-        with pytest.raises(ConfigurationError, match="directory traversal"):
+        with pytest.raises(ValidationError, match="directory traversal"):
             _validate_path("..\\sneaky")
 
     def test_rejects_parent_directory_unix(self, tmp_path):
         """Rejects ../ path component (Unix style)."""
-        with pytest.raises(ConfigurationError, match="directory traversal"):
+        with pytest.raises(ValidationError, match="directory traversal"):
             _validate_path("../sneaky")
 
     def test_rejects_embedded_parent_traversal(self, tmp_path):
         """Rejects /../ embedded in path."""
-        with pytest.raises(ConfigurationError, match="directory traversal"):
+        with pytest.raises(ValidationError, match="directory traversal"):
             _validate_path("/a/../b")
 
     def test_rejects_parent_at_end(self, tmp_path):
         """Rejects /.. at end of path."""
-        with pytest.raises(ConfigurationError, match="directory traversal"):
+        with pytest.raises(ValidationError, match="directory traversal"):
             _validate_path("/some/path/..")
 
     def test_rejects_backslash_parent_sequence(self, tmp_path):
         """Rejects ..\\ in path string."""
-        with pytest.raises(ConfigurationError, match="directory traversal"):
+        with pytest.raises(ValidationError, match="directory traversal"):
             _validate_path("C:\\users\\..\\secret")
 
     def test_rejects_dotdot_in_parts(self, tmp_path):
         """Rejects .. appearing in path parts."""
-        with pytest.raises(ConfigurationError, match="directory traversal"):
+        with pytest.raises(ValidationError, match="directory traversal"):
             _validate_path("safe/../dangerous")
 
 
@@ -108,7 +108,7 @@ class TestValidatePathOutsideAllowed:
     def test_rejects_path_outside_allowed_base(self, tmp_path):
         """Raises when path is not under any allowed_base_paths."""
         # Use a completely different base
-        with pytest.raises(ConfigurationError, match="outside allowed directory"):
+        with pytest.raises(ValidationError, match="outside allowed directory"):
             _validate_path(
                 "/usr/local/other_project", allowed_base_paths=[str(tmp_path)]
             )
@@ -117,7 +117,7 @@ class TestValidatePathOutsideAllowed:
         """Raises when path is not under allowed base even with custom bases."""
         allowed_base = str(tmp_path)
         outside_path = "/tmp/completely_different"
-        with pytest.raises(ConfigurationError, match="outside allowed directory"):
+        with pytest.raises(ValidationError, match="outside allowed directory"):
             _validate_path(outside_path, allowed_base_paths=[allowed_base])
 
 
@@ -269,6 +269,7 @@ class TestResolveReposPath:
 
     def test_returns_primary_path_when_exists(self, tmp_path, monkeypatch):
         """Returns primary path when it exists."""
+        monkeypatch.chdir(tmp_path)
         # Create primary file
         primary = tmp_path / "ecosystem.yaml"
         primary.write_text("repos: []\n")
@@ -1177,7 +1178,7 @@ class TestBootstrapDeepHelpers:
         monkeypatch.setattr(
             bootstrap, "_register_component_endpoint", lambda *args, **kwargs: None
         )
-        monkeypatch.setattr(bootstrap, "_validate_path", lambda path: Path(tmp_path))
+        monkeypatch.setattr(bootstrap, "validate_path", lambda path: Path(tmp_path))
 
         app = SimpleNamespace(
             config=SimpleNamespace(
@@ -1285,7 +1286,7 @@ class TestBootstrapDeepHelpers:
         monkeypatch.setattr(
             bootstrap, "_register_component_endpoint", lambda *args, **kwargs: None
         )
-        monkeypatch.setattr(bootstrap, "_validate_path", lambda path: Path(tmp_path))
+        monkeypatch.setattr(bootstrap, "validate_path", lambda path: Path(tmp_path))
 
         app = SimpleNamespace(
             config=SimpleNamespace(
@@ -1440,7 +1441,7 @@ class TestBootstrapDlqWiring:
         monkeypatch.setattr(
             bootstrap, "_register_component_endpoint", lambda *args, **kwargs: None
         )
-        monkeypatch.setattr(bootstrap, "_validate_path", lambda path: Path(tmp_path))
+        monkeypatch.setattr(bootstrap, "validate_path", lambda path: Path(tmp_path))
         state_path = tmp_path / "tasks.json"
         monkeypatch.setattr(dlq_integration_module, "DLQ_STATE_PATH", state_path)
         app = self._make_app(tmp_path)
@@ -1464,7 +1465,7 @@ class TestBootstrapDlqWiring:
         monkeypatch.setattr(
             bootstrap, "_register_component_endpoint", lambda *args, **kwargs: None
         )
-        monkeypatch.setattr(bootstrap, "_validate_path", lambda path: Path(tmp_path))
+        monkeypatch.setattr(bootstrap, "validate_path", lambda path: Path(tmp_path))
 
         def _boom(app: object) -> None:
             raise ValueError("dlq config invalid")

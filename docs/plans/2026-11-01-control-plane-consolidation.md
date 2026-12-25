@@ -229,6 +229,19 @@ authorization: authorized
 > `core/workflow_execution.py`, `agents/mahavishnu_agent.py`,
 > `webhooks/router.py` and the tests import from `core.task_router`.
 
+> **2026-12-24 — Phase 3 task 3a landed (one repository allowlist).**
+> `repository_surface.validate_path` is now the one validator and fails
+> closed: `None` allows only the process working directory, an explicit
+> `[]` denies every path (never widening to `$HOME`), and
+> `config.allowed_repo_paths` is the single source (its default is
+> already the working directory). `bootstrap._validate_path` is deleted;
+> its two call sites use `validate_path`, and the worktree coordinator
+> catches `ValidationError` to keep degrading. agno file tools read
+> resolved settings via `get_settings()`, drop `DEFAULT_ALLOWED_BASE_DIRS`
+> and the personal `PROJECTS_ROOT`, and deny when config loading fails.
+> Tests updated; 358 pass across the allowlist suites, plus 65 adjacent
+> app and pool-tool tests.
+
 > **ADR 020 integration note:** this plan owns the Mahavishnu control-plane
 > portion of the ecosystem memory contract. Its task/result/workflow envelope
 > is the first implementation boundary for shared provenance; it must carry
