@@ -90,7 +90,11 @@ DEFAULT_WORKER_TYPE: Final[str] = "terminal-claude"
 #: Worker types a caller may select: one-shot agent CLIs only. Everything
 #: else — interactive shells, database clients with credential-shaped
 #: command templates — stays unreachable from a caller-supplied envelope.
-WORKER_TYPE_ALLOWLIST: Final[frozenset[str]] = frozenset({"terminal-claude"})
+#: ``terminal-pax`` is the forward one-shot CLI (opt-in until the pilot);
+#: ``terminal-claude`` stays as the transitional default.
+WORKER_TYPE_ALLOWLIST: Final[frozenset[str]] = frozenset(
+    {"terminal-claude", "terminal-pax"}
+)
 
 #: Adapter-control keys. ``TaskParams`` preserves unknown keys, so these
 #: must be dropped explicitly or a caller reaches the substrate's
@@ -120,10 +124,12 @@ PARAM_ALLOWLIST: Final[frozenset[str]] = frozenset(
     }
 )
 
-#: The server-derived permission mode per allowlisted worker type. It
-#: matches the registry default for ``terminal-claude``.
+#: The server-derived permission mode per allowlisted worker type. A
+#: caller never inherits a permissive default: Pax's profile enforces
+#: read-only, and Claude's default matches its registry row.
 DEFAULT_PERMISSION_MODES: Final[dict[str, str]] = {
     "terminal-claude": "acceptEdits",
+    "terminal-pax": "read-only",
 }
 
 #: Server-derived adapter controls: the dispatch target a substrate reads
