@@ -273,10 +273,16 @@ class HatchetAdapterImpl(OrchestratorAdapter):
             # has ``run`` uses it, and a 1.43+ client (which has no
             # ``run`` at all) falls through to ``runs.aio_create``.
             legacy_run = getattr(self._client, "run", None)
+            from mahavishnu.core.observability import inject_trace_context
+
+            run_input: dict[str, Any] = {"prompt": prompt, "repos": repos}
+            trace_context = inject_trace_context()
+            if trace_context:
+                run_input["trace_context"] = trace_context
             if callable(legacy_run):
                 coro_or_ref = legacy_run(
                     workflow_name,
-                    input={"prompt": prompt, "repos": repos},
+                    input=run_input,
                 )
             else:
                 runs_client = getattr(self._client, "runs", None)
@@ -289,7 +295,7 @@ class HatchetAdapterImpl(OrchestratorAdapter):
                     )
                 coro_or_ref = aio_create(
                     workflow_name,
-                    input={"prompt": prompt, "repos": repos},
+                    input=run_input,
                 )
             if asyncio.iscoroutine(coro_or_ref):
                 awaitable = coro_or_ref

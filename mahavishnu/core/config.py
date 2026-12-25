@@ -1594,7 +1594,7 @@ class ObservabilityConfig(BaseModel):
         ),
     )
     otlp_endpoint: str = Field(
-        default="http://localhost:4318",
+        default="http://127.0.0.1:4318",
         description=(
             "OTLP/HTTP endpoint for TRACES. Points at the substrate "
             "receiver, which persists spans into ``spans_substrate``. "

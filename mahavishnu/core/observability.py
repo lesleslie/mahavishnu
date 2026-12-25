@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import Enum
@@ -13,6 +14,8 @@ import time
 from typing import TYPE_CHECKING, Any, cast
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator, Mapping
+
     from mahavishnu.observability.sampler import MetricSampler
 
     from ..core.config import MahavishnuSettings
@@ -55,6 +58,15 @@ _METRICS_PATH = "/v1/metrics"
 #: to ``float``/``int``/``str``/``bool`` (``TypeError``/``ValueError``).
 #: Pydantic ``ValidationError`` is a ``ValueError`` subclass.
 _CONFIG_ERRORS: tuple[type[Exception], ...] = (AttributeError, TypeError, ValueError)
+
+#: Failures in context propagation helpers (OTel propagation / context attach).
+_OTEL_CONTEXT_ERRORS: tuple[type[Exception], ...] = (
+    ImportError,
+    AttributeError,
+    RuntimeError,
+    TypeError,
+    ValueError,
+)
 
 #: Failures initializing OpenTelemetry or flushing/shutting down its providers:
 #: a partial or broken install (``ImportError`` from the lazy exporter import),
@@ -197,6 +209,71 @@ except ImportError:
 # path raised ``NameError: name 'MockTracer' is not defined`` instead of
 # falling back. It also tied the core OTel availability to an unrelated
 # optional package.
+def inject_trace_context(carrier: dict[str, str] | None = None) -> dict[str, str]:
+    """Inject the current span context as W3C ``traceparent``/``tracestate``.
+
+    Returns the carrier dictionary (lower-case W3C keys), or the untouched
+    empty carrier when OTel is unavailable or no span is recording.
+    """
+    target: dict[str, str] = {} if carrier is None else carrier
+    if not OTEL_AVAILABLE:
+        return target
+    try:
+        from opentelemetry.propagate import inject as _inject
+
+        _inject(target)
+    except _OTEL_CONTEXT_ERRORS:  # propagation is best-effort
+        pass
+    return target
+
+
+def current_trace_env() -> dict[str, str]:
+    """Return ``TRACEPARENT``/``TRACESTATE`` for a child process environment.
+
+    Used by the worker launch environment (``workers/shell_backend.py``) so
+    the worker's own spans join the control plane's span tree.
+    """
+    carrier = inject_trace_context()
+    env: dict[str, str] = {}
+    traceparent = carrier.get("traceparent")
+    if traceparent:
+        env["TRACEPARENT"] = traceparent
+    tracestate = carrier.get("tracestate")
+    if tracestate:
+        env["TRACESTATE"] = tracestate
+    return env
+
+
+@contextmanager
+def trace_context_scope(carrier: Mapping[str, str] | None) -> Iterator[None]:
+    """Run a block with the span context in ``carrier`` as current.
+
+    An engine submission path that carries a W3C carrier (Prefect flow
+    parameters, Hatchet input, an Agno call) enters this scope so its own
+    tracer parents under the control plane's workflow span. Empty or
+    unavailable context is a no-op.
+    """
+    if not carrier or not OTEL_AVAILABLE:
+        yield
+        return
+    normalized = {str(key).lower(): value for key, value in carrier.items()}
+    try:
+        from opentelemetry import context as otel_context
+        from opentelemetry.propagate import extract as _extract
+
+        token = otel_context.attach(_extract(normalized))
+    except _OTEL_CONTEXT_ERRORS:  # propagation is best-effort
+        yield
+        return
+    try:
+        yield
+    finally:
+        try:
+            otel_context.detach(token)
+        except _OTEL_CONTEXT_ERRORS:  # detach best-effort after a failed scope
+            pass
+
+
 class MockCounter:
     def add(self, amount: int, attributes: dict[str, str] | None = None):
         pass
@@ -214,8 +291,13 @@ class MockUpDownCounter:
 
 class MockTracer:
     def start_as_current_span(
-        self, name: str, attributes: dict[str, str] | None = None
+        self,
+        name: str,
+        attributes: dict[str, str] | None = None,
+        context: Any = None,
     ):
+        del context  # mock tracer ignores an explicit parent context
+
         class MockSpan:
             def __enter__(self):
                 return self
@@ -223,7 +305,7 @@ class MockTracer:
             def __exit__(self, *args):
                 pass
 
-            def set_attribute(self, key: str, value: str):
+            def set_attribute(self, key: str, value: Any):
                 pass
 
         return MockSpan()
@@ -647,8 +729,22 @@ class ObservabilityManager:
         """Log a critical message."""
         self.log(LogLevel.CRITICAL, message, attributes, trace_id)
 
-    def start_workflow_trace(self, workflow_id: str, adapter: str, task_type: str):
-        """Start a trace for a workflow execution."""
+    # req: REQ-C05
+    def start_workflow_trace(
+        self,
+        workflow_id: str,
+        adapter: str,
+        task_type: str,
+        *,
+        context: Any = None,
+    ):
+        """Start a trace for a workflow execution.
+
+        ``context`` is an optional parent OTel context extracted from a
+        carrier, so an incoming ``traceparent`` parents the workflow span.
+
+        Implements: REQ-C05
+        """
         span_attributes = {
             "workflow.id": workflow_id,
             "workflow.adapter": adapter,
@@ -657,7 +753,7 @@ class ObservabilityManager:
         }
 
         span = self.tracer.start_as_current_span(
-            f"workflow.{workflow_id}", attributes=span_attributes
+            f"workflow.{workflow_id}", attributes=span_attributes, context=context
         )
 
         # Track performance
@@ -697,14 +793,33 @@ class ObservabilityManager:
             # Clean up
             del self.workflow_performance[workflow_id]
 
-    def start_repo_trace(self, repo_path: str, workflow_id: str):
-        """Start a trace for repository processing."""
-        span_attributes = {"repo.path": repo_path, "workflow.id": workflow_id}
+    def start_leg_trace(
+        self,
+        repo_path: str,
+        workflow_id: str,
+        adapter: str,
+        *,
+        permission_mode: str | None = None,
+        input_derived: bool = False,
+    ):
+        """Start the child span for one execution leg.
 
+        Opened around the leg's ``adapter.execute`` call -- inside the
+        workflow span -- so the fan-out has real child coverage. The caller
+        sets ``terminal_state`` and ``exit_code`` once the leg settles.
+        """
+        span_attributes = {
+            "repo.path": repo_path,
+            "workflow.id": workflow_id,
+            "workflow.adapter": adapter,
+            "adapter": adapter,
+            "input_derived": input_derived,
+        }
+        if permission_mode is not None:
+            span_attributes["permission_mode"] = permission_mode
         span = self.tracer.start_as_current_span(
             f"repo.process.{repo_path.split('/')[-1]}", attributes=span_attributes
         )
-
         return span
 
     def record_repo_processing_time(

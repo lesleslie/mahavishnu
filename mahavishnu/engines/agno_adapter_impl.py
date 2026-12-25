@@ -1842,9 +1842,17 @@ class AgnoAdapter(OrchestratorAdapter):
         )
 
         try:
-            # Run agent with timeout
+            # Run agent with timeout. Carry the control plane's trace context
+            # into the engine's own submission point so its tracer parents
+            # under the workflow span.
+            from mahavishnu.core.observability import (
+                inject_trace_context,
+                trace_context_scope,
+            )
+
             async with asyncio.timeout(self.agno_config.default_timeout_seconds):
-                response: RunOutput = await agent.arun(message)
+                with trace_context_scope(inject_trace_context()):
+                    response: RunOutput = await agent.arun(message)
 
             latency_ms = (time.monotonic() - start_time) * 1000
 
