@@ -141,6 +141,161 @@ class ExecutionStatus(StrEnum):
     CANCELLED = "cancelled"
 
 
+# =============================================================================
+# EXECUTION LIFECYCLE (consolidated, Phase 3 task 5)
+# =============================================================================
+
+
+class ExecutionLifecycle(StrEnum):
+    """One execution lifecycle vocabulary.
+
+    Carries the union of :class:`WorkflowStatus`, :class:`WorkerStatus`,
+    :class:`ExecutionStatus`, :class:`mahavishnu.core.progress_tracker.ProgressState`
+    and :class:`mahavishnu.core.repositories.runs.RunStatus`, plus the
+    worker-only ``INPUT_REQUIRED`` and ``BLOCKED`` states.
+
+    The workflow store's exact-string vocabulary is :data:`STORE_STATUSES`.
+    ``SUCCESS``, ``FAILURE`` and ``PARTIAL`` are outcome-trail vocabulary
+    whose persistence mapping is owned by Phase 4 task 4's mapping table.
+    Terminal states in :data:`TERMINAL_EXECUTION_STATES` are absorbing.
+    """
+
+    PENDING = "pending"
+    STARTING = "starting"
+    RUNNING = "running"
+    DEGRADED = "degraded"
+    INPUT_REQUIRED = "input_required"
+    BLOCKED = "blocked"
+    COMPLETED = "completed"
+    FAILED = "failed"
+    TIMEOUT = "timeout"
+    CANCELLED = "cancelled"
+    SUCCESS = "success"
+    FAILURE = "failure"
+    PARTIAL = "partial"
+
+
+# The four surviving store strings: filters match these by exact string
+# equality, so a record written as "completed" is never matched by "success".
+STORE_STATUSES: tuple[ExecutionLifecycle, ...] = (
+    ExecutionLifecycle.PENDING,
+    ExecutionLifecycle.RUNNING,
+    ExecutionLifecycle.COMPLETED,
+    ExecutionLifecycle.FAILED,
+)
+
+# Outcome-trail vocabulary; Phase 4 task 4 owns its mapping to the store and
+# outcome formats.
+OUTCOME_TRAIL_STATUSES: frozenset[ExecutionLifecycle] = frozenset(
+    {
+        ExecutionLifecycle.SUCCESS,
+        ExecutionLifecycle.FAILURE,
+        ExecutionLifecycle.PARTIAL,
+    }
+)
+
+# Terminal states are absorbing: no outbound edge in EXECUTION_TRANSITIONS.
+TERMINAL_EXECUTION_STATES: frozenset[ExecutionLifecycle] = frozenset(
+    {
+        ExecutionLifecycle.COMPLETED,
+        ExecutionLifecycle.FAILED,
+        ExecutionLifecycle.TIMEOUT,
+        ExecutionLifecycle.CANCELLED,
+        ExecutionLifecycle.SUCCESS,
+        ExecutionLifecycle.FAILURE,
+        ExecutionLifecycle.PARTIAL,
+    }
+)
+
+EXECUTION_TRANSITIONS: dict[ExecutionLifecycle, frozenset[ExecutionLifecycle]] = {
+    ExecutionLifecycle.PENDING: frozenset(
+        {
+            ExecutionLifecycle.STARTING,
+            ExecutionLifecycle.RUNNING,
+            ExecutionLifecycle.INPUT_REQUIRED,
+            ExecutionLifecycle.BLOCKED,
+            ExecutionLifecycle.COMPLETED,
+            ExecutionLifecycle.FAILED,
+            ExecutionLifecycle.TIMEOUT,
+            ExecutionLifecycle.CANCELLED,
+        }
+    ),
+    ExecutionLifecycle.STARTING: frozenset(
+        {
+            ExecutionLifecycle.RUNNING,
+            ExecutionLifecycle.DEGRADED,
+            ExecutionLifecycle.INPUT_REQUIRED,
+            ExecutionLifecycle.BLOCKED,
+            ExecutionLifecycle.COMPLETED,
+            ExecutionLifecycle.FAILED,
+            ExecutionLifecycle.TIMEOUT,
+            ExecutionLifecycle.CANCELLED,
+        }
+    ),
+    ExecutionLifecycle.RUNNING: frozenset(
+        {
+            ExecutionLifecycle.DEGRADED,
+            ExecutionLifecycle.INPUT_REQUIRED,
+            ExecutionLifecycle.BLOCKED,
+            ExecutionLifecycle.COMPLETED,
+            ExecutionLifecycle.FAILED,
+            ExecutionLifecycle.TIMEOUT,
+            ExecutionLifecycle.CANCELLED,
+        }
+    ),
+    ExecutionLifecycle.DEGRADED: frozenset(
+        {
+            ExecutionLifecycle.RUNNING,
+            ExecutionLifecycle.INPUT_REQUIRED,
+            ExecutionLifecycle.BLOCKED,
+            ExecutionLifecycle.COMPLETED,
+            ExecutionLifecycle.FAILED,
+            ExecutionLifecycle.TIMEOUT,
+            ExecutionLifecycle.CANCELLED,
+        }
+    ),
+    ExecutionLifecycle.INPUT_REQUIRED: frozenset(
+        {
+            ExecutionLifecycle.RUNNING,
+            ExecutionLifecycle.BLOCKED,
+            ExecutionLifecycle.COMPLETED,
+            ExecutionLifecycle.FAILED,
+            ExecutionLifecycle.TIMEOUT,
+            ExecutionLifecycle.CANCELLED,
+        }
+    ),
+    ExecutionLifecycle.BLOCKED: frozenset(
+        {
+            ExecutionLifecycle.RUNNING,
+            ExecutionLifecycle.INPUT_REQUIRED,
+            ExecutionLifecycle.COMPLETED,
+            ExecutionLifecycle.FAILED,
+            ExecutionLifecycle.TIMEOUT,
+            ExecutionLifecycle.CANCELLED,
+        }
+    ),
+    ExecutionLifecycle.COMPLETED: frozenset(),
+    ExecutionLifecycle.FAILED: frozenset(),
+    ExecutionLifecycle.TIMEOUT: frozenset(),
+    ExecutionLifecycle.CANCELLED: frozenset(),
+    ExecutionLifecycle.SUCCESS: frozenset(),
+    ExecutionLifecycle.FAILURE: frozenset(),
+    ExecutionLifecycle.PARTIAL: frozenset(),
+}
+
+
+def is_terminal(state: ExecutionLifecycle) -> bool:
+    """Return whether ``state`` is a terminal execution state."""
+    return state in TERMINAL_EXECUTION_STATES
+
+
+def can_transition(current: ExecutionLifecycle, target: ExecutionLifecycle) -> bool:
+    """Return whether ``current -> target`` is a legal lifecycle edge."""
+    if current in TERMINAL_EXECUTION_STATES:
+        return False
+    return target in EXECUTION_TRANSITIONS.get(current, frozenset())
+
+
 class PlanStatus(StrEnum):
     """Plan/roadmap status.
 
@@ -307,6 +462,7 @@ __all__ = [
     "DeadLetterStatus",
     "DependencyStatus",
     "DeploymentStatus",
+    "ExecutionLifecycle",
     "ExecutionStatus",
     # Health status family
     "HealthStatus",

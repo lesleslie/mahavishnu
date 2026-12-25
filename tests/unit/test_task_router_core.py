@@ -20,7 +20,7 @@ from mahavishnu.core.adapters.base import (
 )
 from mahavishnu.core.errors import ConfigurationError
 from mahavishnu.core.paths import get_state_path
-from mahavishnu.core.status import WorkflowStatus
+from mahavishnu.core.status import ExecutionLifecycle, WorkflowStatus
 import mahavishnu.core.task_router as tr
 from mahavishnu.core.workflow import state as workflow_state
 
@@ -118,6 +118,21 @@ async def test_adapter_lookup_and_state_manager_basics(tmp_path) -> None:
     assert await state_mgr.get_workflow_state("missing") is None
     await state_mgr.delete("w1")
     assert await state_mgr.get("w1") is None
+
+
+@pytest.mark.asyncio
+async def test_state_manager_filters_with_execution_lifecycle(tmp_path) -> None:
+    state_mgr = workflow_state.StateManager(state_dir=tmp_path / "workflow_state")
+    await state_mgr.create("w-done", {"task_type": "workflow"}, ["repo-a"])
+    await state_mgr.update("w-done", status=ExecutionLifecycle.COMPLETED)
+    await state_mgr.create("w-run", {"task_type": "workflow"}, ["repo-a"])
+    await state_mgr.update("w-run", status=ExecutionLifecycle.RUNNING)
+
+    completed = await state_mgr.list_workflows(status=ExecutionLifecycle.COMPLETED)
+    assert [record["workflow_id"] for record in completed] == ["w-done"]
+    # The store vocabulary is pinned: "success" is outcome-trail, not a
+    # store string, so filtering by it matches no "completed" record.
+    assert await state_mgr.list_workflows(status=ExecutionLifecycle.SUCCESS) == []
 
 
 def test_state_manager_default_state_dir_is_absolute_state_path(

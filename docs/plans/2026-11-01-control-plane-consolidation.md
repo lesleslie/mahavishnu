@@ -265,6 +265,25 @@ authorization: authorized
 > removed with its tests. 508 worker tests pass; one unrelated cloud
 > worker default-model test fails on main (MiniMax-M4 vs M3).
 
+> **2026-12-25 — Phase 3 task 5 landed (one execution lifecycle).**
+> `core/status.py` now defines `ExecutionLifecycle`, the union of
+> `WorkflowStatus`, `WorkerStatus`, `ExecutionStatus`, `ProgressState` and
+> `RunStatus`, plus `partial`, `input_required` and `blocked`. The store
+> vocabulary is pinned to the four surviving strings (`STORE_STATUSES`:
+> pending, running, completed, failed); `OUTCOME_TRAIL_STATUSES` (success,
+> failure, partial) is left to Phase 4 task 4's mapping table.
+> `TERMINAL_EXECUTION_STATES` is absorbing through `EXECUTION_TRANSITIONS`,
+> `is_terminal` and `can_transition`. `ProgressState`
+> (`core/progress_tracker.py`) and `RunStatus` (`core/repositories/runs.py`)
+> are repointed at `ExecutionLifecycle`; `list_workflows` now takes
+> `ExecutionLifecycle`, monitoring counts the store statuses, and the MCP
+> list-workflows filter coerces to it. The deprecated
+> `core/workflow_state.py` re-export is already absent and its former
+> importers already read `WorkflowStatus` from `core/status.py`.
+> `WorkerLifecycleState`, `PoolStatus`, `PlanStatus`,
+> `WorkerCapabilityState` and `SettleState` stay separate. 616 tests pass;
+> ruff and ty clean.
+
 > **ADR 020 integration note:** this plan owns the Mahavishnu control-plane
 > portion of the ecosystem memory contract. Its task/result/workflow envelope
 > is the first implementation boundary for shared provenance; it must carry

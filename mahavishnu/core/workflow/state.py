@@ -22,7 +22,7 @@ from mahavishnu.core.locked_state_store import (
     state_file_signature,
 )
 from mahavishnu.core.paths import get_state_path
-from mahavishnu.core.status import WorkflowStatus
+from mahavishnu.core.status import ExecutionLifecycle, WorkflowStatus
 
 logger = logging.getLogger(__name__)
 
@@ -415,7 +415,7 @@ class StateManager:
     def _normalize_status(value: Any | None) -> str | None:
         if value is None:
             return None
-        if isinstance(value, WorkflowStatus):
+        if isinstance(value, (ExecutionLifecycle, WorkflowStatus)):
             return value.value
         return str(value)
 
@@ -526,10 +526,14 @@ class StateManager:
 
     async def list_workflows(
         self,
-        status: WorkflowStatus | None = None,
+        status: ExecutionLifecycle | None = None,
         limit: int | None = 100,
     ) -> list[dict[str, Any]]:
         """List workflow records, optionally filtered by status.
+
+        ``status`` is the consolidated :class:`ExecutionLifecycle`; the
+        filter matches the stored string exactly (see ``STORE_STATUSES``
+        in :mod:`mahavishnu.core.status` for the store's vocabulary).
 
         ``limit=None`` returns every matching record so callers that report
         their own remaining/truncated counts do not inherit a silent cap.

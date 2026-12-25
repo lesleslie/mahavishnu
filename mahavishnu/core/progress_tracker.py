@@ -25,25 +25,16 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from enum import StrEnum
 import logging
 from typing import TYPE_CHECKING, Any, ClassVar
 import uuid
+
+from mahavishnu.core.status import ExecutionLifecycle as ProgressState
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Coroutine
 
 logger = logging.getLogger(__name__)
-
-
-class ProgressState(StrEnum):
-    """State of a progress task."""
-
-    PENDING = "pending"
-    RUNNING = "running"
-    COMPLETED = "completed"
-    FAILED = "failed"
-    CANCELLED = "cancelled"
 
 
 @dataclass

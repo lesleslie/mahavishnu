@@ -873,7 +873,7 @@ class FastMCPServer:
             Side effect: none.
             """
             try:
-                from ..core.status import WorkflowStatus
+                from ..core.status import ExecutionLifecycle
 
                 # Check if user has permission to list workflows
                 if user_id:
@@ -894,11 +894,11 @@ class FastMCPServer:
                 status_enum = None
                 if status:
                     try:
-                        status_enum = WorkflowStatus(status)
+                        status_enum = ExecutionLifecycle(status)
                     except ValueError:
                         return {
                             "status": "error",
-                            "error": f"Invalid status: {status}. Valid statuses: {[s.value for s in WorkflowStatus]}",
+                            "error": f"Invalid status: {status}. Valid statuses: {[s.value for s in ExecutionLifecycle]}",
                             "workflows": [],
                             "total_count": 0,
                         }

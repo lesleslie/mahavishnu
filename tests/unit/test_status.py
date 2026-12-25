@@ -8,13 +8,20 @@ Tests cover:
 - __all__ exports completeness
 """
 
+from enum import StrEnum
+
 from mahavishnu.core.status import (
+    EXECUTION_TRANSITIONS,
+    OUTCOME_TRAIL_STATUSES,
+    STORE_STATUSES,
+    TERMINAL_EXECUTION_STATES,
     BlockingStatus,
     CoordinationStatus,
     DatabaseStatus,
     DeadLetterStatus,
     DependencyStatus,
     DeploymentStatus,
+    ExecutionLifecycle,
     ExecutionStatus,
     HealthStatus,
     IssueStatus,
@@ -29,6 +36,8 @@ from mahavishnu.core.status import (
     WorkerStatus,
     WorkflowStatus,
     __all__,
+    can_transition,
+    is_terminal,
 )
 
 # ============================================================================
@@ -136,6 +145,104 @@ class TestExecutionStatus:
 
     def test_member_count(self):
         assert len(ExecutionStatus) == 4
+
+
+class TestExecutionLifecycle:
+    def test_carries_union_of_five_execution_enums(self):
+        from mahavishnu.core.progress_tracker import ProgressState
+        from mahavishnu.core.repositories.runs import RunStatus
+
+        sources = (
+            WorkflowStatus,
+            WorkerStatus,
+            ExecutionStatus,
+            ProgressState,
+            RunStatus,
+        )
+        values = {member.value for member in ExecutionLifecycle}
+        for enum_cls in sources:
+            assert {member.value for member in enum_cls} <= values
+
+    def test_worker_only_and_partial_members(self):
+        for member in (
+            "input_required",
+            "blocked",
+            "partial",
+            "timeout",
+            "cancelled",
+        ):
+            assert member in ExecutionLifecycle
+
+    def test_progress_and_run_status_are_the_consolidated_enum(self):
+        from mahavishnu.core.progress_tracker import ProgressState
+        from mahavishnu.core.repositories.runs import RunStatus
+
+        assert ProgressState is ExecutionLifecycle
+        assert RunStatus is ExecutionLifecycle
+
+    def test_store_vocabulary_is_pinned_to_four_strings(self):
+        assert tuple(s.value for s in STORE_STATUSES) == (
+            "pending",
+            "running",
+            "completed",
+            "failed",
+        )
+        assert {s.value for s in OUTCOME_TRAIL_STATUSES} == {
+            "success",
+            "failure",
+            "partial",
+        }
+        assert set(STORE_STATUSES).isdisjoint(OUTCOME_TRAIL_STATUSES)
+
+    def test_terminal_states_are_absorbing(self):
+        for state in (
+            ExecutionLifecycle.COMPLETED,
+            ExecutionLifecycle.FAILED,
+            ExecutionLifecycle.TIMEOUT,
+            ExecutionLifecycle.CANCELLED,
+        ):
+            assert is_terminal(state)
+        assert TERMINAL_EXECUTION_STATES
+        for state in TERMINAL_EXECUTION_STATES:
+            assert EXECUTION_TRANSITIONS[state] == frozenset()
+            for target in ExecutionLifecycle:
+                assert not can_transition(state, target)
+
+    def test_running_reaches_worker_only_states_and_terminals(self):
+        assert can_transition(ExecutionLifecycle.PENDING, ExecutionLifecycle.RUNNING)
+        assert can_transition(
+            ExecutionLifecycle.RUNNING, ExecutionLifecycle.INPUT_REQUIRED
+        )
+        assert can_transition(
+            ExecutionLifecycle.INPUT_REQUIRED, ExecutionLifecycle.RUNNING
+        )
+        assert can_transition(ExecutionLifecycle.RUNNING, ExecutionLifecycle.BLOCKED)
+        assert can_transition(ExecutionLifecycle.RUNNING, ExecutionLifecycle.COMPLETED)
+        assert not can_transition(
+            ExecutionLifecycle.COMPLETED, ExecutionLifecycle.RUNNING
+        )
+
+    def test_worker_instance_lifecycle_stays_separate_and_intact(self):
+        from mahavishnu.workers.contract.state import (
+            WorkerLifecycleState,
+        )
+        from mahavishnu.workers.contract.state import (
+            can_transition as worker_can_transition,
+        )
+
+        assert WorkerLifecycleState is not ExecutionLifecycle
+        assert worker_can_transition(
+            WorkerLifecycleState.COMPLETED, WorkerLifecycleState.READY
+        )
+
+    def test_non_execution_lifecycles_stay_separate(self):
+        from mahavishnu.settle.state_machine import SettleState
+        from mahavishnu.workers.capabilities._states import WorkerCapabilityState
+
+        assert PoolStatus is not ExecutionLifecycle
+        assert PlanStatus is not ExecutionLifecycle
+        assert WorkerCapabilityState is not ExecutionLifecycle
+        assert SettleState is not ExecutionLifecycle
 
 
 class TestPlanStatus:
@@ -291,6 +398,7 @@ class TestEnumBehavior:
             WorkerStatus,
             WorkflowStatus,
             ExecutionStatus,
+            ExecutionLifecycle,
             PlanStatus,
             PoolStatus,
             DeploymentStatus,
@@ -319,6 +427,8 @@ class TestEnumBehavior:
 
         for name in enums:
             enum_cls = getattr(mod, name)
+            if not (isinstance(enum_cls, type) and issubclass(enum_cls, StrEnum)):
+                continue
             for member in enum_cls:
                 assert member.value == member.value.lower(), (
                     f"{name}.{member.name} value '{member.value}' is not lowercase"
@@ -344,7 +454,7 @@ class TestAllExports:
     """Test __all__ completeness."""
 
     def test_all_exports_count(self):
-        assert len(__all__) == 19
+        assert len(__all__) == 20
 
     def test_all_exports_importable(self):
         import mahavishnu.core.status as mod
@@ -354,7 +464,7 @@ class TestAllExports:
             assert hasattr(getattr(mod, name), "__members__"), f"{name} is not an enum"
 
     def test_total_enum_count(self):
-        """Should have exactly 19 enum classes (18 in __all__)."""
+        """Should have exactly 20 enum classes (all in __all__)."""
         from enum import StrEnum
 
         import mahavishnu.core.status as mod
@@ -366,4 +476,4 @@ class TestAllExports:
             and issubclass(getattr(mod, name), StrEnum)
             and getattr(mod, name) is not StrEnum
         )
-        assert enum_count == 19
+        assert enum_count == 20
