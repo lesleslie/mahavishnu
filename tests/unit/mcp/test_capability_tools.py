@@ -397,13 +397,28 @@ def test_plan_capability_returns_execution_dag_shape() -> None:
     assert result["effective_selector"] == "capability_score"
 
 
-def test_execute_capability_returns_capability_execution_result_shape() -> None:
+def test_execute_capability_dispatches_nodes_and_returns_envelope_ids() -> None:
     settings = _settings(
         capability_scopes=["alice"],
         worker_entries=[_worker_entry(provides=["worker:bash"])],
     )
+    adapter = MagicMock()
+    adapter.execute = AsyncMock(
+        return_value={
+            "status": "completed",
+            "results": {"w0": {"status": "completed", "output": "done"}},
+        }
+    )
+    mcp = MagicMock()
+    mcp.put = AsyncMock(return_value=None)
     server = FastMCP("test-e2e-exec")
-    register_capability_tools(server, settings, rbac_manager=_fake_rbac_manager())
+    register_capability_tools(
+        server,
+        settings,
+        rbac_manager=_fake_rbac_manager(),
+        adapters_provider=lambda: {"worker": adapter},
+        mcp_client_provider=lambda: mcp,
+    )
     tool = _tool(server, "mahavishnu_execute_capability")
 
     result = asyncio.run(
@@ -416,11 +431,45 @@ def test_execute_capability_returns_capability_execution_result_shape() -> None:
     )
 
     assert isinstance(result, dict)
-    assert result["status"] == "planned"
+    assert result["status"] == "queued"
     assert result["trace_id"] == "b" * 32
     assert result["nodes"] == 1
     assert result["edges"] == 0
     assert result["error"] is None
+    assert set(result["envelope_ids"]) == {"n0"}
+    adapter.execute.assert_awaited_once()
+    mcp.put.assert_awaited_once()
+    key = mcp.put.await_args.args[0]
+    assert key.startswith(f"envelopes/{'b' * 32}/")
+
+
+def test_execute_capability_without_wired_adapters_fails_honestly() -> None:
+    settings = _settings(
+        capability_scopes=["alice"],
+        worker_entries=[_worker_entry(provides=["worker:bash"])],
+    )
+    server = FastMCP("test-e2e-exec-unwired")
+    register_capability_tools(
+        server,
+        settings,
+        rbac_manager=_fake_rbac_manager(),
+        adapters_provider=dict,
+        mcp_client_provider=lambda: MagicMock(),
+    )
+    tool = _tool(server, "mahavishnu_execute_capability")
+
+    result = asyncio.run(
+        tool.fn(
+            requires=["worker:bash"],
+            prompt="x",
+            trace_id="c" * 32,
+            user_id="alice",
+        )
+    )
+
+    assert result["status"] == "failed"
+    assert result["error_code"] == ErrorCode.CONFIGURATION_ERROR.value
+    assert result["envelope_ids"] == {}
 
 
 def test_resolve_capabilities_returns_candidates_when_match() -> None:
