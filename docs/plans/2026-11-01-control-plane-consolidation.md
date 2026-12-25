@@ -306,9 +306,10 @@ authorization: authorized
 > and back-compat aliases deleted, importers repointed); the outcome
 > writer rejects an invalid id with a `skipped` increment and no raise.
 > The durable outcome seam is recorded in
-> `docs/decisions/2026-12-25-workflow-outcome-durable-seam.md` (PostgreSQL
-> `EventStore`, `~/.config/secrets.env`, asyncpg, async awaited writer);
-> wiring it requires the database and secret file, so outcomes remain
+> `docs/decisions/2026-12-25-workflow-outcome-durable-seam.md` (Oneiric
+> `PostgresDatabaseAdapter`, `~/.config/secrets.env`, asyncpg, async
+> awaited writer); wiring it requires the database and secret file, so
+> outcomes remain
 > process-local until it lands. 382 tests pass; ruff and ty clean.
 
 > **ADR 020 integration note:** this plan owns the Mahavishnu control-plane

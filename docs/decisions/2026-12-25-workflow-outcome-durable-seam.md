@@ -29,18 +29,32 @@ either changing that contract or adding an acknowledgement path.
 
 The outcome writer **stays on the substrate facade**. The durable seam is:
 
-- **Backend:** PostgreSQL through the repo's existing `EventStore`
-  database pool (`mahavishnu/core/database.py`, `core/event_store.py`),
-  not the MCP self-call in `core/state_backends/mcp.py` (process-local,
-  fire-and-forget).
+- **Backend:** Oneiric's `PostgresDatabaseAdapter`
+  (`oneiric.adapters.database.postgres`, configured with
+  `PostgresDatabaseSettings`), per ADR 017's rule that Oneiric is the
+  persistence substrate. Not the MCP self-call in
+  `core/state_backends/mcp.py` (process-local, fire-and-forget) and not
+  the legacy `core/database.py` pool for this new seam.
 - **Credential source:** the repo's canonical secret file
   `~/.config/secrets.env` (`DATABASE_URL` /
-  `MAHAVISHNU_PERSISTENCE__POSTGRES_URL`); no credential is embedded in
-  settings.
-- **Transport:** an asyncpg connection pool (same process, direct
-  Postgres connection), not an HTTP round-trip to the MCP server.
+  `MAHAVISHNU_PERSISTENCE__POSTGRES_URL`) feeding the adapter's `dsn`;
+  no credential is embedded in settings.
+- **Transport:** the asyncpg pool the Oneiric adapter constructs, owned
+  and initialised through the adapter lifecycle (`init()`/`cleanup()`),
+  not an HTTP round-trip to the MCP server.
 - **Authentication:** the PostgreSQL role from that credential source,
-  scoped to the workflow-results table/schema only.
+  scoped to the workflow-outcomes table/schema only.
+- **Adapter compatibility (checked 2026-12-25):** the installed
+  `PostgresDatabaseAdapter` exposes `execute`, `fetch_one`, `fetch_all`,
+  `health`, `init` and `cleanup`; it is sufficient for a single-statement
+  outcome upsert. It does not expose a transaction context manager, a
+  raw pool accessor, or asyncpg's JSONB codec, so the write is one
+  upsert with a JSON string (or `$n::jsonb`), and multi-statement
+  transactions would need an adapter extension. Mahavishnu's existing
+  `core/database.py` pool (JSONB codec, transactions, health/metrics,
+  used by `EventStore`, repositories, migrator and search) stays in
+  place for those callers; the outcome seam is the first Oneiric
+  database consumer.
 - **Contract change:** `record_workflow_outcome` becomes **async and
   awaited** by its two callers (`finalize_workflow_execution` and
   `_dispatch_and_record`), which are already async. Finalization awaits
