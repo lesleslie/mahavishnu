@@ -4292,6 +4292,235 @@ def demo_workflow_pi_then_local(
     typer.echo(json.dumps(result, indent=2, default=str))
 
 
+# ----------------------------------------------------------------------------
+# workflow-engine-and-worker — Phase 6 composition (engine leg -> worker leg)
+# ----------------------------------------------------------------------------
+
+#: The forward one-shot worker for the worker leg; transitional Claude Code is
+#: the configured fallback until the pilot agrees on Pax.
+DEFAULT_ENGINE_WORKER_WORKER_TYPE = "terminal-pax"
+
+#: Worker type -> the CLI binary that must be on PATH for it to launch.
+_ENGINE_WORKER_BINARIES: dict[str, str] = {
+    "terminal-pax": "pydantic-ai-pax",
+    "terminal-claude": "claude",
+}
+
+#: Engine adapters the composition demo can use for its first leg.
+_ENGINE_WORKER_ENGINE_ADAPTERS = ("prefect",)
+
+
+def _check_workflow_engine_and_worker_preconditions(
+    *,
+    engine_adapter: str = "prefect",
+    worker_type: str = DEFAULT_ENGINE_WORKER_WORKER_TYPE,
+    settings_getter: Callable[[], Any] | None = None,
+    http_probe: Callable[..., Any] | None = None,
+    post_probe: Callable[..., Any] | None = None,
+    which: Callable[[str], str | None] | None = None,
+    timeout: float = DEFAULT_PRECONDITION_TIMEOUT,
+) -> list[str]:
+    """Return human-readable precondition failures (empty list = pass).
+
+    Probes (injectable for tests):
+
+    - ``tmux`` on PATH (the worker leg's terminal manager);
+    - the worker CLI binary for ``worker_type`` (Pax or transitional Claude);
+    - for the Prefect engine leg, the Prefect preconditions (server +
+      work pool).
+    """
+    which = which or shutil.which
+    failures: list[str] = []
+    if not which("tmux"):
+        failures.append(
+            "tmux binary not on PATH (required by the worker terminal manager)"
+        )
+    binary = _ENGINE_WORKER_BINARIES.get(worker_type)
+    if binary is None:
+        failures.append(
+            f"worker_type {worker_type!r} is not supported. "
+            f"Supported: {sorted(_ENGINE_WORKER_BINARIES)}"
+        )
+    elif not which(binary):
+        failures.append(
+            f"{binary} binary not on PATH (required for worker_type={worker_type!r})"
+        )
+    if engine_adapter not in _ENGINE_WORKER_ENGINE_ADAPTERS:
+        failures.append(
+            f"engine_adapter {engine_adapter!r} is not supported. "
+            f"Supported: {list(_ENGINE_WORKER_ENGINE_ADAPTERS)}"
+        )
+    elif engine_adapter == "prefect":
+        failures.extend(
+            _check_prefect_preconditions(
+                settings_getter=settings_getter,
+                http_probe=http_probe,
+                post_probe=post_probe,
+                which=which,
+                timeout=timeout,
+            )
+        )
+    return failures
+
+
+async def _run_workflow_engine_and_worker_demo(
+    *,
+    engine_prompt: str,
+    worker_prompt: str,
+    engine_adapter: str = "prefect",
+    worker_type: str = DEFAULT_ENGINE_WORKER_WORKER_TYPE,
+    repos: Sequence[str] = (),
+    derived_permission_opt_in: bool = False,
+    app: Any | None = None,
+    timeout_seconds: int = 300,
+) -> dict[str, object]:
+    """Run an engine leg then a worker leg under one workflow identity.
+
+    Both legs are stages of one :class:`WorkflowSequence` executed by
+    ``app.execute_workflow_sequence``: the engine leg (Prefect by default)
+    produces output, the worker leg (``terminal-pax`` forward, or
+    transitional ``terminal-claude``) receives it as delimited, quoted,
+    size-capped derived input, and both persist envelopes under the same
+    workflow id, trace id, and span tree.
+    """
+    from mahavishnu.core.workflow_sequence import SequenceStage, WorkflowSequence
+
+    if app is None:
+        from mahavishnu.core.app import MahavishnuApp
+
+        app = MahavishnuApp()
+
+    sequence = WorkflowSequence(
+        name="engine-and-worker",
+        stages=(
+            SequenceStage(
+                name="engine",
+                adapter=engine_adapter,
+                prompt=engine_prompt,
+                timeout_seconds=timeout_seconds,
+            ),
+            SequenceStage(
+                name="worker",
+                adapter="worker",
+                worker_type=worker_type,
+                prompt=worker_prompt,
+                timeout_seconds=timeout_seconds,
+            ),
+        ),
+    )
+    effective_repos = list(repos) or _default_demo_repos()
+    result = await app.execute_workflow_sequence(
+        sequence,
+        repos=effective_repos,
+        derived_permission_opt_in=derived_permission_opt_in,
+    )
+    total = int(result.get("stage_count") or len(sequence.stages))
+    for stage in result.get("stages", []):
+        _emit_workflow_stage(
+            int(stage.get("stage_index") or 0) + 1,
+            total,
+            f"stage {stage.get('stage')} ({stage.get('adapter')}) "
+            f"status={stage.get('status')} derived={stage.get('derived_input')} "
+            f"permission={stage.get('permission_mode') or 'default'}",
+        )
+    return {
+        "workflow": "engine-and-worker",
+        "workflow_id": result.get("workflow_id"),
+        "status": result.get("status"),
+        "trace_id": result.get("trace_id"),
+        "stage_index": result.get("stage_index"),
+        "stage_count": total,
+        "stages": result.get("stages"),
+        "span_tree": result.get("span_tree"),
+        "error": result.get("error"),
+    }
+
+
+@demo_app.command("workflow-engine-and-worker")
+def demo_workflow_engine_and_worker(
+    engine_prompt: str = typer.Option(
+        "Produce a concise implementation task for the worker.",
+        "--engine-prompt",
+        help="Prompt dispatched to the engine leg (the 'produce a task' step).",
+    ),
+    worker_prompt: str = typer.Option(
+        "Carry out the task described in the quoted input.",
+        "--worker-prompt",
+        help="Instruction for the worker leg; the engine leg's output is folded in as quoted data.",
+    ),
+    engine_adapter: str = typer.Option(
+        "prefect",
+        "--engine-adapter",
+        help="Engine adapter for the first leg (supported: prefect).",
+    ),
+    worker_type: str = typer.Option(
+        DEFAULT_ENGINE_WORKER_WORKER_TYPE,
+        "--worker-type",
+        help="Worker type for the second leg (terminal-pax|terminal-claude).",
+    ),
+    repos: list[str] = typer.Option(
+        [],
+        "--repos",
+        help="Repos to pass to the composition. Defaults to the Mahavishnu repo itself.",
+    ),
+    derived_permission_opt_in: bool = typer.Option(
+        False,
+        "--derived-permission-opt-in",
+        help=(
+            "Run the derived worker leg with its non-reduced permission mode. "
+            "The opt-in is recorded on the stage and its envelope."
+        ),
+    ),
+    timeout: int = typer.Option(
+        300,
+        "--timeout",
+        help="Max seconds for the composition runner's outer guard.",
+    ),
+) -> None:
+    """Run an engine leg and a worker leg as one composed workflow.
+
+    One execution id, one span tree, one envelope namespace across both
+    legs: the engine leg (Prefect by default) produces a task, and the
+    worker leg (``terminal-pax`` or transitional ``terminal-claude``) runs
+    it with the engine leg's output folded in as delimited, size-capped
+    quoted input. The derived leg runs with a reduced permission mode
+    unless ``--derived-permission-opt-in`` is given.
+    """
+    failures = _check_workflow_engine_and_worker_preconditions(
+        engine_adapter=engine_adapter, worker_type=worker_type
+    )
+    if failures:
+        typer.echo("Precondition failure(s):", err=True)
+        for failure in failures:
+            typer.echo(f"  - {failure}", err=True)
+        raise typer.Exit(code=1)
+
+    typer.echo(f"Workflow: {engine_adapter} engine -> {worker_type} worker")
+    typer.echo(f"Engine prompt: {engine_prompt}")
+    typer.echo(f"Worker prompt: {worker_prompt}")
+
+    try:
+        result = run_sync(
+            asyncio.wait_for(
+                _run_workflow_engine_and_worker_demo(
+                    engine_prompt=engine_prompt,
+                    worker_prompt=worker_prompt,
+                    engine_adapter=engine_adapter,
+                    worker_type=worker_type,
+                    repos=repos,
+                    derived_permission_opt_in=derived_permission_opt_in,
+                ),
+                timeout=timeout,
+            )
+        )
+    except TimeoutError:
+        typer.echo(f"Timed out after {timeout}s", err=True)
+        raise typer.Exit(code=2) from None
+
+    typer.echo("\nWorkflow result:")
+    typer.echo(json.dumps(result, indent=2, default=str))
+
+
 # ============================================================================
 # Stubs — 1 mock terminal adapter remains (agno + llamaindex + pydantic_ai
 # + crow + hatchet promoted to live implementations above; 4 pool demos
@@ -4392,6 +4621,7 @@ DEMO_SWEEP_SPECS: tuple[DemoSweepSpec, ...] = (
     DemoSweepSpec("workflow-adapter-swap", 360),
     DemoSweepSpec("workflow-pi-cascade", 420),
     DemoSweepSpec("workflow-pi-then-local", 420),
+    DemoSweepSpec("workflow-engine-and-worker", 420),
 )
 
 # Verdicts. ``PRECONDITION`` means the substrate was missing, not that

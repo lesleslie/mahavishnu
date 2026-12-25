@@ -10,12 +10,6 @@ real substrate.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
-
-if TYPE_CHECKING:
-    pass
-
-
 # ---------------------------------------------------------------------------
 # workflow-pool-worker-terminal
 # ---------------------------------------------------------------------------
@@ -230,7 +224,6 @@ def test_workflow_adapter_swap_preconditions_fail_when_shepherd_workspace_uninit
     ``.vcscore`` marker is reported missing, the precondition surfaces
     two remediation lines so the operator can ``sp init`` each.
     """
-    from pathlib import Path
 
     from mahavishnu.cli.demo_cli import _check_workflow_adapter_swap_preconditions
 
@@ -357,3 +350,62 @@ def test_workflow_pi_then_local_preconditions_fail_with_both_messages() -> None:
     )
     assert any("npx" in f for f in failures)
     assert any("Shepherd" in f for f in failures)
+
+
+# ---------------------------------------------------------------------------
+# workflow-engine-and-worker (Phase 6) — engine leg + worker leg
+# ---------------------------------------------------------------------------
+
+
+def test_workflow_engine_and_worker_preconditions_pass_when_available(
+    monkeypatch,
+) -> None:
+    from mahavishnu.cli import demo_cli
+
+    monkeypatch.setattr(demo_cli, "_check_prefect_preconditions", lambda **kwargs: [])
+    failures = demo_cli._check_workflow_engine_and_worker_preconditions(
+        engine_adapter="prefect",
+        worker_type="terminal-pax",
+        which=lambda _: "/usr/bin/tool",
+    )
+    assert failures == []
+
+
+def test_workflow_engine_and_worker_preconditions_fail_when_tmux_missing(
+    monkeypatch,
+) -> None:
+    from mahavishnu.cli import demo_cli
+
+    monkeypatch.setattr(demo_cli, "_check_prefect_preconditions", lambda **kwargs: [])
+    failures = demo_cli._check_workflow_engine_and_worker_preconditions(
+        engine_adapter="prefect",
+        worker_type="terminal-pax",
+        which=lambda name: None if name == "tmux" else "/usr/bin/tool",
+    )
+    assert any("tmux" in failure for failure in failures)
+
+
+def test_workflow_engine_and_worker_preconditions_fail_when_worker_binary_missing(
+    monkeypatch,
+) -> None:
+    from mahavishnu.cli import demo_cli
+
+    monkeypatch.setattr(demo_cli, "_check_prefect_preconditions", lambda **kwargs: [])
+    failures = demo_cli._check_workflow_engine_and_worker_preconditions(
+        engine_adapter="prefect",
+        worker_type="terminal-pax",
+        which=lambda name: None if name == "pydantic-ai-pax" else "/usr/bin/tool",
+    )
+    assert any("pydantic-ai-pax" in failure for failure in failures)
+
+
+def test_workflow_engine_and_worker_preconditions_reject_unsupported_types() -> None:
+    from mahavishnu.cli import demo_cli
+
+    failures = demo_cli._check_workflow_engine_and_worker_preconditions(
+        engine_adapter="agno",
+        worker_type="terminal-crow",
+        which=lambda _: "/usr/bin/tool",
+    )
+    assert any("worker_type" in failure for failure in failures)
+    assert any("engine_adapter" in failure for failure in failures)

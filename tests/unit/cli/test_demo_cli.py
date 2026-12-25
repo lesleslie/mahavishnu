@@ -410,8 +410,9 @@ def test_demo_app_exposes_expected_commands() -> None:
         "pool-runpod",
         "pool-runpod-public",
         "pool-session-buddy",
-        # Workflow demos (5).
+        # Workflow demos (6).
         "workflow-adapter-swap",
+        "workflow-engine-and-worker",
         "workflow-multi-pool-handoff",
         "workflow-pi-cascade",
         "workflow-pi-then-local",

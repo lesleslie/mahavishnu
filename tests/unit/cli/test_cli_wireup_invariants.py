@@ -625,6 +625,28 @@ def test_demo_stub_loop_no_longer_registers_workflow_pi_then_local() -> None:
     )
 
 
+def test_demo_workflow_engine_and_worker_is_live_implementation() -> None:
+    """``mahavishnu demo workflow-engine-and-worker`` must be a live command."""
+    from click.testing import CliRunner
+
+    from mahavishnu._main_cli import app
+
+    runner = CliRunner()
+    result = runner.invoke(app, ["demo", "workflow-engine-and-worker", "--help"])
+    assert result.exit_code == 0, result.output
+    assert "--engine-prompt" in result.output
+    assert "--worker-type" in result.output
+    assert "--derived-permission-opt-in" in result.output
+
+
+def test_demo_stub_loop_no_longer_registers_workflow_engine_and_worker() -> None:
+    """The stub registration loop must not include workflow-engine-and-worker."""
+    from mahavishnu.cli import demo_cli
+
+    stub_names = set(demo_cli._STUB_COSTS.keys())
+    assert "workflow-engine-and-worker" not in stub_names
+
+
 def test_bifrost_cache_sweep_command_is_registered() -> None:
     """``mahavishnu bifrost cache-sweep`` must be reachable.
 
