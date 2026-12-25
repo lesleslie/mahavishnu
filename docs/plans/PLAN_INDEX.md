@@ -380,7 +380,7 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 | [`docs/plans/2026-11-22-mcp-surface-prefix-consistency.md`](2026-11-22-mcp-surface-prefix-consistency.md) | 2026-11-22 | `complete` | `superseded` |  |  | `mcp-tool-disambiguation` | MCP surface prefix and allowlist consistency |
 | [`docs/plans/2026-11-22-pytest-otel-integration.md`](2026-11-22-pytest-otel-integration.md) | 2026-11-22 | `active` | `implementation` |  | `authorized` | `pytest-observability` | Pytest runs emit OpenTelemetry spans into the Bodai substrate |
 | [`docs/plans/2026-11-22-worker-capability-phase4-closure.md`](2026-11-22-worker-capability-phase4-closure.md) | 2026-11-22 | `complete` | `implementation` |  |  | `routing-composition` | Capability Phase 4 closure |
-| [`docs/plans/2026-11-21-merge-review-convergence.md`](2026-11-21-merge-review-convergence.md) | 2026-11-21 | `partial` | `canonical` |  | `authorized` | `merge-review` | Merge Review Convergence — stop paying for reviews the code does not need |
+| [`docs/plans/2026-11-21-merge-review-convergence.md`](2026-11-21-merge-review-convergence.md) | 2026-11-21 | `complete` | `canonical` |  | `authorized` | `merge-review` | Merge Review Convergence — stop paying for reviews the code does not need |
 | [`docs/plans/2026-11-20-fleet-memory-retrieval-quality.md`](2026-11-20-fleet-memory-retrieval-quality.md) | 2026-11-20 | `active` | `implementation` |  | `authorized` | `fleet-memory-retrieval` | Fleet Memory Retrieval Quality — make the memory layer measurable, then make it good |
 | [`docs/plans/2026-11-19-fleet-standardisation.md`](2026-11-19-fleet-standardisation.md) | 2026-11-19 | `active` | `implementation` |  | `authorized` | `fleet-standardisation` | Fleet Standardisation — getting Akosha, Mahavishnu, Session-Buddy, Oneiric, Crackerjack and mcp-common working as intended |
 | [`docs/plans/2026-11-07-archived-requirements-registry.md`](2026-11-07-archived-requirements-registry.md) | 2026-11-07 | `active` | `canonical` | `reference` |  | `archived-requirements-registry` | Archived requirements registry — declarations carried forward from retired plans |
@@ -641,10 +641,10 @@ Counts of entries per (lifecycle, role) cell across all 10 stores. Useful as a s
 
 | Role \\ Lifecycle | draft | active | partial | shipped | complete | Total |
 |---|---|---|---|---|---|---|
-| `canonical` | 5 | 101 | 4 | 2 | 27 | **139** |
+| `canonical` | 5 | 101 | 3 | 2 | 28 | **139** |
 | `implementation` | 2 | 15 | 2 | 3 | 28 | **50** |
 | `umbrella` | · | · | · | · | · | **0** |
 | `historical` | · | · | · | · | 34 | **34** |
 | `superseded` | · | · | 1 | · | 33 | **34** |
 
-| **Total** | **7** | **116** | **7** | **5** | **122** | **257** |
+| **Total** | **7** | **116** | **6** | **5** | **123** | **257** |
