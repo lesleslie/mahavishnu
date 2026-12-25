@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+import asyncio
 import importlib.util
+import json
+import os
 from pathlib import Path
 import sys
+import tempfile
 import types
 
 import pytest
@@ -24,11 +28,36 @@ _HELPER = (
 def _load_helper(monkeypatch: pytest.MonkeyPatch) -> types.ModuleType:
     """Import helper.py without requiring the ``iterm2`` package."""
     fake = types.ModuleType("iterm2")
-    fake.Reference = lambda name: f"ref:{name}"  # type: ignore[attr-defined]
+    fake.Reference = lambda name: name  # type: ignore[attr-defined]
     fake.Connection = type("Connection", (), {})  # type: ignore[attr-defined]
-    fake.StatusBarComponent = type("StatusBarComponent", (), {})  # type: ignore[attr-defined]
-    fake.Size = tuple  # type: ignore[attr-defined]
+
+    class FakeComponent:
+        def __init__(self, **kwargs: object) -> None:
+            self.kwargs = kwargs
+            self.rpc: object | None = None
+            self.onclick: object | None = None
+            self.unread: list[tuple[str, int]] = []
+            self.popover: tuple[object, ...] | None = None
+
+        async def async_register(self, connection, rpc, onclick=None):
+            self.rpc = rpc
+            self.onclick = onclick
+
+        async def async_set_unread_count(self, session_id, count):
+            self.unread.append((session_id, count))
+
+        async def async_open_popover(self, session_id, html, size):
+            self.popover = (session_id, html, size)
+
+    fake.StatusBarComponent = FakeComponent  # type: ignore[attr-defined]
+    fake.StringKnob = lambda **kwargs: kwargs  # type: ignore[attr-defined]
+    fake.Size = lambda width, height: (width, height)  # type: ignore[attr-defined]
     fake.StatusBarRPC = lambda func: func  # type: ignore[attr-defined]
+
+    async def empty_app(connection):  # type: ignore[attr-defined]
+        return types.SimpleNamespace(windows=())
+
+    fake.async_get_app = empty_app  # type: ignore[attr-defined]
     monkeypatch.setitem(sys.modules, "iterm2", fake)
     spec = importlib.util.spec_from_file_location("pax_iterm2_helper_test", _HELPER)
     assert spec is not None and spec.loader is not None
@@ -37,6 +66,7 @@ def _load_helper(monkeypatch: pytest.MonkeyPatch) -> types.ModuleType:
     return module
 
 
+@pytest.mark.req(["REQ-ITERM2HUD-008"])
 def test_hud_variants_longest_first(monkeypatch: pytest.MonkeyPatch) -> None:
     helper = _load_helper(monkeypatch)
     monkeypatch.setattr(helper.time, "time", lambda: 1000.0)
@@ -57,16 +87,19 @@ def test_hud_variants_longest_first(monkeypatch: pytest.MonkeyPatch) -> None:
     ]
 
 
+@pytest.mark.req(["REQ-ITERM2HUD-008"])
 def test_hud_empty_state_is_blank(monkeypatch: pytest.MonkeyPatch) -> None:
     helper = _load_helper(monkeypatch)
     assert helper.hud_variants("", "model", "main", "dir", "title", "1/2", "988") == ""
 
 
+@pytest.mark.req(["REQ-ITERM2HUD-002", "REQ-ITERM2HUD-008"])
 def test_hud_idle_omits_elapsed(monkeypatch: pytest.MonkeyPatch) -> None:
     helper = _load_helper(monkeypatch)
     assert helper.hud_variants("idle", "", "", "", "", "", "") == ["pax idle"]
 
 
+@pytest.mark.req(["REQ-ITERM2HUD-002"])
 def test_fmt_elapsed_boundaries(monkeypatch: pytest.MonkeyPatch) -> None:
     helper = _load_helper(monkeypatch)
     monkeypatch.setattr(helper.time, "time", lambda: 10000.0)
@@ -77,6 +110,7 @@ def test_fmt_elapsed_boundaries(monkeypatch: pytest.MonkeyPatch) -> None:
     assert helper._fmt_elapsed("not-a-timestamp") == ""
 
 
+@pytest.mark.req(["REQ-ITERM2HUD-008"])
 def test_popover_html_escapes_values(monkeypatch: pytest.MonkeyPatch) -> None:
     helper = _load_helper(monkeypatch)
     html = helper._popover_html(
@@ -93,6 +127,7 @@ def test_popover_html_escapes_values(monkeypatch: pytest.MonkeyPatch) -> None:
     assert "<b>State:</b> working" in html
 
 
+@pytest.mark.req(["REQ-ITERM2HUD-009"])
 def test_config_dir_honours_override(monkeypatch: pytest.MonkeyPatch) -> None:
     helper = _load_helper(monkeypatch)
     monkeypatch.setenv("PENNY_ITERM2_DIR", "/tmp/pax-iterm2-test")
@@ -100,6 +135,7 @@ def test_config_dir_honours_override(monkeypatch: pytest.MonkeyPatch) -> None:
     assert helper.socket_path() == Path("/tmp/pax-iterm2-test/helper.sock")
 
 
+@pytest.mark.req(["REQ-ITERM2HUD-001"])
 def test_resolve_fields_legacy_none_and_knob(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -112,6 +148,9 @@ def test_resolve_fields_legacy_none_and_knob(
     assert helper._resolve_fields("10,11", "bogus") == ["10", "11"]
 
 
+@pytest.mark.req(
+    ["REQ-ITERM2HUD-002", "REQ-ITERM2HUD-005", "REQ-ITERM2HUD-006", "REQ-ITERM2HUD-007"]
+)
 def test_compose_hud_selected_and_attention_rules(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -149,6 +188,7 @@ def test_compose_hud_selected_and_attention_rules(
     ) == ["pax approval needed"]
 
 
+@pytest.mark.req(["REQ-ITERM2HUD-003", "REQ-ITERM2HUD-008"])
 def test_sanitize_and_pid_liveness(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -161,6 +201,7 @@ def test_sanitize_and_pid_liveness(
     assert helper._pid_alive(str(999_999_999)) is False
 
 
+@pytest.mark.req(["REQ-ITERM2HUD-003", "REQ-ITERM2HUD-008"])
 def test_popover_html_escapes_attention(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -176,3 +217,270 @@ def test_popover_html_escapes_attention(
     assert "&lt;tab&amp;&gt;" in html
     assert "<tab&>" not in html
     assert "approval" in html
+
+
+@pytest.mark.req(
+    [
+        "REQ-ITERM2HUD-002",
+        "REQ-ITERM2HUD-005",
+        "REQ-ITERM2HUD-006",
+        "REQ-ITERM2HUD-007",
+        "REQ-ITERM2HUD-008",
+    ]
+)
+def test_compose_hud_full_fields_and_width_variants(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    helper = _load_helper(monkeypatch)
+    monkeypatch.setenv("PENNY_ITERM2_DIR", str(tmp_path))
+    fields = [
+        "10",
+        "11",
+        "12",
+        "13",
+        "14",
+        "16",
+        "20",
+        "22",
+        "31",
+        "32",
+        "40",
+        "62",
+        "63",
+        "64",
+        "70",
+    ]
+    variants = helper.compose_hud(
+        {
+            "pax_state": "working",
+            "pax_state_since": "990",
+            "pax_started": "990",
+            "pax_tool": "shell",
+            "pax_tool_started": "995",
+            "pax_tool_count": "2",
+            "pax_tool_errors": "1",
+            "pax_plan": "2/3",
+            "pax_plan_blocked": "1",
+            "pax_tasks_count": "1",
+            "pax_tasks_label": "Explore",
+            "pax_tasks_started": "995",
+            "pax_git": "main*↑2↓1",
+            "pax_fleet": "fleet 6/6",
+            "pax_pool": "pool 3 workers",
+            "pax_mcp": "mcp 5/5",
+            "pax_host": "ssh: mac",
+        },
+        fields=fields,
+        now=1000.0,
+        attention_count=2,
+    )
+    assert variants[0] == (
+        "pax working · 10s · 2 pax need input · shell 5s · "
+        "2 tools (1 failed) · 2/3 done (1 blocked) · "
+        "1 task (Explore 5s) · main*↑2↓1 · fleet 6/6 · "
+        "pool 3 workers · mcp 5/5 · ssh: mac"
+    )
+    assert len(variants) == 4
+    assert "need input" not in variants[1]
+    assert "main*↑2↓1" not in variants[2]
+    assert "shell 5s" in variants[2]
+    assert variants[-1] == "pax working · 10s"
+
+
+@pytest.mark.req(["REQ-ITERM2HUD-003", "REQ-ITERM2HUD-008"])
+async def test_status_bar_rpc_excludes_current_session_from_attention(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    helper = _load_helper(monkeypatch)
+    monkeypatch.setenv("PENNY_ITERM2_DIR", str(tmp_path))
+    monkeypatch.setattr(
+        helper,
+        "_attention_cache",
+        [
+            {"session_id": "other", "name": "Other", "state": "question", "age": "2s"},
+            {"session_id": "third", "name": "Third", "state": "approval", "age": "1s"},
+        ],
+    )
+    component = await helper._register_status_bar(object())
+    assert component.kwargs["identifier"] == "com.bodai.penny-pax.hud"
+    assert component.kwargs["knobs"][0]["key"] == "fields"
+    rpc = component.rpc
+    assert rpc is not None
+    own = await rpc(
+        {"fields": ""}, state="working", hud_fields="16", _session_id="self"
+    )
+    other = await rpc(
+        {"fields": ""}, state="working", hud_fields="16", _session_id="other"
+    )
+    assert own[0] == "pax working · 2 pax need input"
+    assert other[0] == "pax working · 1 pax needs input"
+
+
+@pytest.mark.req(["REQ-ITERM2HUD-002", "REQ-ITERM2HUD-003"])
+async def test_poll_once_aggregates_live_attention_and_unread(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    helper = _load_helper(monkeypatch)
+    monkeypatch.setenv("PENNY_ITERM2_DIR", str(tmp_path))
+    live_pid = str(os.getpid())
+
+    class FakeSession:
+        def __init__(self, sid: str, name: str, values: dict[str, str]) -> None:
+            self.session_id = sid
+            self.name = name
+            self._values = values
+
+        async def async_get_variable(self, key: str) -> str | None:
+            return self._values.get(key)
+
+    sessions = [
+        FakeSession(
+            "s1",
+            "Main",
+            {
+                "user.pax_state": "approval",
+                "user.pax_pid": live_pid,
+                "user.pax_blocked_since": "980",
+                "user.pax_hud_fields": "12,16",
+                "user.pax_unread": "3",
+            },
+        ),
+        FakeSession(
+            "s2",
+            "Work",
+            {
+                "user.pax_state": "working",
+                "user.pax_pid": live_pid,
+                "user.pax_hud_fields": "12",
+                "user.pax_unread": "2",
+            },
+        ),
+        FakeSession(
+            "s3",
+            "Dead",
+            {
+                "user.pax_state": "question",
+                "user.pax_pid": "999999999",
+                "user.pax_blocked_since": "970",
+                "user.pax_hud_fields": "12",
+                "user.pax_unread": "1",
+            },
+        ),
+    ]
+    app = types.SimpleNamespace(
+        windows=[
+            types.SimpleNamespace(
+                tabs=[types.SimpleNamespace(sessions=sessions, floating_sessions=())]
+            )
+        ]
+    )
+
+    async def fake_get_app(connection):
+        return app
+
+    monkeypatch.setattr(helper.iterm2, "async_get_app", fake_get_app)
+
+    class FakeComponent:
+        def __init__(self) -> None:
+            self.unread: list[tuple[str, int]] = []
+
+        async def async_set_unread_count(self, session_id: str, count: int) -> None:
+            self.unread.append((session_id, count))
+
+    component = FakeComponent()
+    monkeypatch.setattr(helper, "_component", component)
+    await helper._poll_once(object(), now=1000.0)
+    assert helper._attention_cache == [
+        {
+            "session_id": "s1",
+            "name": "Main",
+            "state": "approval",
+            "age": "20s",
+        }
+    ]
+    assert sorted(component.unread) == [("s1", 3), ("s2", 2), ("s3", 1)]
+
+
+@pytest.mark.req(["REQ-ITERM2HUD-009"])
+async def test_helper_lifecycle_ping_and_shutdown(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    helper = _load_helper(monkeypatch)
+    with tempfile.TemporaryDirectory(prefix="paxh-", dir="/tmp") as short_dir:
+        monkeypatch.setenv("PENNY_ITERM2_DIR", short_dir)
+        await helper._serve_connection(object())
+        path = Path(short_dir) / "helper.sock"
+        assert path.exists()
+        reader, writer = await asyncio.open_unix_connection(str(path))
+        writer.write(b'{"action":"ping"}\n')
+        await writer.drain()
+        payload = await asyncio.wait_for(reader.readline(), timeout=2)
+        assert json.loads(payload) == {"ok": True, "message": "pong"}
+        writer.close()
+        await writer.wait_closed()
+        poller = helper._poller_task
+        assert poller is not None
+        helper._shutdown()
+        helper._remove_socket()
+        assert not path.exists()
+        try:
+            await poller
+        except asyncio.CancelledError:
+            pass
+        assert poller.done()
+        assert helper._server is None
+        assert helper._poller_task is None
+        assert helper._connection is None
+        assert helper._component is None
+        assert helper._attention_cache == []
+
+
+@pytest.mark.req(["REQ-ITERM2HUD-009"])
+def test_main_teardown_and_reconnect(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    helper = _load_helper(monkeypatch)
+    monkeypatch.setenv("PENNY_ITERM2_DIR", str(tmp_path))
+    calls: list[tuple[object, str, object]] = []
+
+    class FakeConnection:
+        def run(self, retry: object, coro: object, debug: object) -> None:
+            calls.append((retry, getattr(coro, "__name__", ""), debug))
+            if len(calls) == 1:
+                raise RuntimeError("connection dropped")
+            raise SystemExit(0)
+
+    monkeypatch.setattr(helper.iterm2, "Connection", FakeConnection)
+    monkeypatch.setattr(helper, "_acquire_lock", lambda: None)
+    monkeypatch.setattr(helper.time, "sleep", lambda _seconds: None)
+    stale = tmp_path / "helper.sock"
+    stale.write_text("stale")
+    with pytest.raises(SystemExit) as exc:
+        helper.main()
+    assert exc.value.code == 0
+    assert len(calls) == 2
+    assert calls[0] == (True, "_serve_connection", False)
+    assert not stale.exists()
+    assert helper._server is None
+    assert helper._poller_task is None
+    assert helper._connection is None
+    assert helper._component is None
+
+
+@pytest.mark.req(["REQ-ITERM2HUD-009"])
+def test_single_instance_lock_in_temp_dir(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    helper = _load_helper(monkeypatch)
+    monkeypatch.setenv("PENNY_ITERM2_DIR", str(tmp_path))
+    helper._acquire_lock()
+    try:
+        assert (tmp_path / "helper.lock").exists()
+        with pytest.raises(SystemExit) as exc:
+            helper._acquire_lock()
+        assert exc.value.code == 0
+    finally:
+        fd = getattr(helper, "_lock_fd", None)
+        if fd is not None:
+            os.close(fd)
+            helper._lock_fd = None

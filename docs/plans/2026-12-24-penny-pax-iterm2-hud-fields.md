@@ -757,7 +757,7 @@ approval.
 | `uv run python scripts/audit_doc_frontmatter.py --repo-root .` | OK | command output |
 | `uv run python scripts/audit_plan_citations.py --repo-root .` | no new citation violations | command output |
 | `uv run python scripts/verify_plan_blocks.py docs/plans/2026-12-24-penny-pax-iterm2-hud-fields.md` | plan blocks valid | command output |
-| `uv run python scripts/audit_requirements.py --plans docs/plans/2026-12-24-penny-pax-iterm2-hud-fields.md --include-tests` | declared requirement IDs resolve/no phantom IDs; markers found | command output |
+| `uv run python scripts/audit_requirements.py --plans docs/plans --include-tests` (script walks a directory; a plan file path yields `declared_count: 0`; scoped run used a temp dir containing this plan) | declared requirement IDs resolve/no phantom IDs; markers found | declared 9, orphans 0, ITERM2HUD phantoms 0 (repo-wide phantoms are pre-existing) |
 | `uv run python scripts/publish_home_assets.py --check` | no unexplained drift; `iterm2/fields.json`, `helper.py`, `iterm2.py` match source | command output |
 | Helper lifecycle unit test (in-process, stubbed `iterm2`, temp `PENNY_ITERM2_DIR`): server startup, socket `{"action":"ping"}` -> pong, `main()` `finally` teardown (server close, poller cancel, socket unlink), reconnect; no real iTerm2 connection | pong; socket removed; poller cancelled; no real iTerm2/network access | pytest summary/output |
 | Opt-in live checklist (separate from pytest, explicit operator consent): restart Pax, configure status bar + knob, switch working/blocked/idle, inspect popover/unread/OSC 21337 dot, `/peek plan`, `/peek close`; any manual helper.py launch uses temp `PENNY_ITERM2_DIR`, backgrounding, bounded timeout, kill/cleanup | selected fields, attention line, dot, popover, pane behavior verified | operator notes |
@@ -891,3 +891,23 @@ cleanup) here.
 - Opt-in live visual check (status bar layout/knob/popover/unread/pane) remains
   for the operator after restarting Pax; no consenting live desktop mutation
   was performed by tests.
+
+### 2026-12-24 — remaining audit pass
+
+- Added `# Implements: REQ-ITERM2HUD-NNN` markers in the plugin and helper, and
+  `@pytest.mark.req([...])` coverage markers on the plugin/helper tests.
+- Added helper coverage for full selected-field composition/width truncation,
+  status-bar RPC current-session exclusion, poller attention/unread aggregation
+  (live PID filtering), helper lifecycle ping + `main()` finally teardown,
+  reconnect-after-failure cleanup, and the single-instance lock in a temp
+  `PENNY_ITERM2_DIR`. Added plugin coverage for tool error counts/call-id
+  matching, delegated-task summary, fleet probe gating, mocked fleet summary,
+  and `_cancel_fleet`.
+- Focused validation: `ruff check`/`format --check` pass; both test files pass
+  (`29 passed`, `--no-cov -n 0`); `audit_doc_frontmatter.py --repo-root .` OK;
+  `verify_plan_blocks.py` 0 findings; `audit_plan_citations.py` reports no
+  entries for this plan (repo exit 1 is pre-existing citations in other plans);
+  scoped `audit_requirements.py` reports declared 9 / orphans 0 / ITERM2HUD
+  phantoms 0; test files and `fields.json` are tracked; plan and execution
+  indexes are current; `publish_home_assets.py --check` shows our iterm2 files
+  identical after deployment (only unrelated `pax/penny-pax-launch.py` drift).

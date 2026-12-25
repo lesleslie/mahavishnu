@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
+import asyncio
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from enum import Enum
 import importlib.util
+import json
 from pathlib import Path
 import sys
 import types
-from typing import Any
+from typing import Any, Self
 
 import pytest
 
@@ -253,6 +256,7 @@ class _Host:
         return "test-model"
 
 
+@pytest.mark.req(["REQ-ITERM2HUD-004"])
 def test_tool_color_matches_palette_and_families(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -266,12 +270,14 @@ def test_tool_color_matches_palette_and_families(
     assert plugin._tool_color("mcp__unknown") == "6B93FF"
 
 
+@pytest.mark.req(["REQ-ITERM2HUD-002"])
 def test_tab_indicator_sequence(monkeypatch: pytest.MonkeyPatch) -> None:
     plugin, _ = _load_plugin(monkeypatch)
     assert plugin._set_tab_indicator("A06BFF") == "\x1b]21337;indicator=#A06BFF\x1b\\"
     assert plugin._set_tab_indicator("") == "\x1b]21337;indicator=\x1b\\"
 
 
+@pytest.mark.req(["REQ-ITERM2HUD-002"])
 def test_report_uses_outline_not_static_tab_color(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -284,6 +290,7 @@ def test_report_uses_outline_not_static_tab_color(
     assert "\x1b]21337;indicator=#00D75F\x1b\\" in data
 
 
+@pytest.mark.req(["REQ-ITERM2HUD-004"])
 def test_active_tool_colors_dot_and_restores_working_color(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -303,6 +310,7 @@ def test_active_tool_colors_dot_and_restores_working_color(
     assert "1337;SetColors=tab=" not in second
 
 
+@pytest.mark.req(["REQ-ITERM2HUD-002"])
 def test_clear_resets_legacy_tint_and_dot(monkeypatch: pytest.MonkeyPatch) -> None:
     plugin, writes = _load_plugin(monkeypatch)
     instance = plugin.Iterm2(_Host(), plugin.Iterm2Settings())
@@ -313,6 +321,7 @@ def test_clear_resets_legacy_tint_and_dot(monkeypatch: pytest.MonkeyPatch) -> No
     assert "\x1b]21337;indicator=\x1b\\" in data
 
 
+@pytest.mark.req(["REQ-ITERM2HUD-004"])
 def test_get_capabilities_includes_tool_tracker(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -323,6 +332,7 @@ def test_get_capabilities_includes_tool_tracker(
     assert any(isinstance(cap, plugin._WaitTracker) for cap in capabilities)
 
 
+@pytest.mark.req(["REQ-ITERM2HUD-001"])
 def test_settings_preserve_dot_color_and_normalize_fields(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -334,6 +344,7 @@ def test_settings_preserve_dot_color_and_normalize_fields(
     assert normalized.hud_fields == ["10", "40"]
 
 
+@pytest.mark.req(["REQ-ITERM2HUD-001", "REQ-ITERM2HUD-008"])
 def test_settings_menu_toggles_fields_and_presets(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -361,6 +372,7 @@ def test_settings_menu_toggles_fields_and_presets(
     assert host.current.hud_fields == ["10", "11", "13"]
 
 
+@pytest.mark.req(["REQ-ITERM2HUD-002", "REQ-ITERM2HUD-005"])
 def test_blocked_detail_and_plan_shape_vars(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -403,6 +415,7 @@ def test_blocked_detail_and_plan_shape_vars(
     assert values["pax_pid"]
 
 
+@pytest.mark.req(["REQ-ITERM2HUD-006", "REQ-ITERM2HUD-007"])
 def test_host_label_ssh_and_pool_summary(
     monkeypatch: pytest.MonkeyPatch, tmp_path: object
 ) -> None:
@@ -413,9 +426,107 @@ def test_host_label_ssh_and_pool_summary(
     assert plugin._summarize_pool({"status": "degraded"}) == "pool degraded"
 
 
+@pytest.mark.req(["REQ-ITERM2HUD-006"])
 def test_sanitize_and_git_state_non_repo(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     plugin, _ = _load_plugin(monkeypatch)
     assert plugin._sanitize(" a\x1b[31m\nb ", 40) == "a[31m b"
     assert plugin._compute_git_state(Path("/tmp/pax-not-a-repo")) == ""
+
+
+@pytest.mark.req(["REQ-ITERM2HUD-004", "REQ-ITERM2HUD-005"])
+def test_tool_tracking_errors_and_task_summary(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    plugin, _ = _load_plugin(monkeypatch)
+
+    class RunningTask:
+        status = "running"
+        agent = "Explore"
+        activity = "reading"
+        started_at = datetime(2026, 1, 1, 12, 0, 0, tzinfo=UTC)
+
+    class Tasks:
+        def listing(self) -> list[object]:
+            return [RunningTask(), types.SimpleNamespace(status="completed")]
+
+    class TaskHost(_Host):
+        tasks = Tasks()
+
+    instance = plugin.Iterm2(TaskHost(), plugin.Iterm2Settings())
+    instance._set_active_tool("shell", "call-1")
+    instance._set_active_tool("read_file", "call-2")
+    instance._clear_active_tool(
+        "shell", "call-1", types.SimpleNamespace(outcome="error")
+    )
+    assert [item[1] for item in instance._active_tools] == ["read_file"]
+    assert instance._tool_count == 2
+    assert instance._tool_errors == 1
+    instance._refresh_tasks()
+    values = instance._desired_vars("working")
+    assert values["pax_tool"] == "read_file"
+    assert values["pax_tool_count"] == "2"
+    assert values["pax_tool_errors"] == "1"
+    assert values["pax_tasks_count"] == "1"
+    assert values["pax_tasks_label"] == "Explore"
+    assert values["pax_tasks_started"] == str(
+        int(datetime(2026, 1, 1, 12, 0, 0, tzinfo=UTC).timestamp())
+    )
+
+
+@pytest.mark.req(["REQ-ITERM2HUD-007"])
+async def test_fleet_probe_gating_and_cancellation(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    plugin, _ = _load_plugin(monkeypatch)
+
+    class Response:
+        status_code = 200
+
+    class FakeClient:
+        def __init__(self, *args: object, **kwargs: object) -> None:
+            pass
+
+        async def __aenter__(self) -> Self:
+            return self
+
+        async def __aexit__(self, *args: object) -> bool:
+            return False
+
+        async def get(self, url: str) -> Response:
+            return Response()
+
+    fake_httpx = types.ModuleType("httpx")
+    fake_httpx.AsyncClient = FakeClient  # type: ignore[attr-defined]
+    fake_httpx.Timeout = object  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "httpx", fake_httpx)
+
+    async def fake_pool() -> str:
+        return "pool 3 workers"
+
+    monkeypatch.setattr(plugin, "_probe_pool", fake_pool)
+    disabled = plugin.Iterm2(_Host(), plugin.Iterm2Settings(hud_fields=["10"]))
+    disabled._iterm = True
+    assert disabled._should_probe_fleet() is False
+    no_probe = plugin.Iterm2(
+        _Host(), plugin.Iterm2Settings(hud_fields=["62"], fleet_probe=False)
+    )
+    no_probe._iterm = True
+    assert no_probe._should_probe_fleet() is False
+    enabled = plugin.Iterm2(_Host(), plugin.Iterm2Settings(hud_fields=["62"]))
+    enabled._iterm = True
+    assert enabled._should_probe_fleet() is True
+    data = await plugin._probe_fleet()
+    assert data["fleet"] == "fleet 6/6"
+    assert data["mcp"] == "mcp 5/5"
+    assert data["pool"] == "pool 3 workers"
+    detail = json.loads(data["detail"])
+    assert detail["services"]["mahavishnu"] == "ok"
+    assert len(detail["services"]) == 6
+    task = asyncio.create_task(asyncio.sleep(60))
+    enabled._fleet_task = task
+    enabled._cancel_fleet()
+    assert enabled._fleet_task is None
+    with pytest.raises(asyncio.CancelledError):
+        await task

@@ -12,6 +12,7 @@ The plugin spawns this helper when needed; it reconnects if iTerm2 restarts.
 
 from __future__ import annotations
 
+# Implements: REQ-ITERM2HUD-001, REQ-ITERM2HUD-002, REQ-ITERM2HUD-003, REQ-ITERM2HUD-005, REQ-ITERM2HUD-006, REQ-ITERM2HUD-007, REQ-ITERM2HUD-008
 import asyncio
 from contextlib import suppress
 import fcntl

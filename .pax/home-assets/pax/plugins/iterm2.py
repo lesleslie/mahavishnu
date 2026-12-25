@@ -9,6 +9,7 @@ serves ``/peek`` pane requests over a Unix socket.
 
 from __future__ import annotations
 
+# Implements: REQ-ITERM2HUD-001, REQ-ITERM2HUD-002, REQ-ITERM2HUD-004, REQ-ITERM2HUD-005, REQ-ITERM2HUD-006, REQ-ITERM2HUD-007, REQ-ITERM2HUD-008
 import asyncio
 import base64
 from contextlib import suppress
