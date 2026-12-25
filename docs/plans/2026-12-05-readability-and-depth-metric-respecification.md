@@ -6,6 +6,7 @@ date: 2026-12-05
 last_reviewed: 2026-12-24
 superseded_by:
 blocks_on: []
+authorization: authorized
 topic: content-ingestion
 # Incremental declarations: only REQ IDs whose markers have landed are
 # declared here. REQ-READDEPTH-001, -003 and -004 are reserved in §4.5

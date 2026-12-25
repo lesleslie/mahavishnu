@@ -6,6 +6,7 @@ date: 2026-10-12
 last_reviewed: 2026-12-24
 superseded_by:
 blocks_on: []
+authorization: authorized
 # `replaces:` is a project-local convention: the predecessor plan
 # (`docs/plans/2026-07-29-ruff-cleanup-waves.md`) is the referent this
 # plan supersedes for the 8 in-scope rules. The PLAN_INDEX sync script

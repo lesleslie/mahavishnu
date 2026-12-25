@@ -6,6 +6,7 @@ date: 2026-11-28
 last_reviewed: 2026-12-21
 superseded_by:
 blocks_on: []
+authorization: authorized
 requirements:
   - id: REQ-PYAI-010
     title: "A pydantic-ai run's gen_ai.* attributes land in Akosha's span columns"

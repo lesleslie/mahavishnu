@@ -6,6 +6,7 @@ date: 2026-12-14
 last_reviewed: 2026-12-23
 superseded_by:
 blocks_on: []
+authorization: authorized
 topic: control-plane-consolidation
 title: "Run one workflow stage on demand — pilot"
 related:

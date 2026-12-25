@@ -9,6 +9,7 @@ scope: mahavishnu — the gate that names what the scapy-mcp enrichment wiring s
 requirements:
   - id: REQ-SCAPYENRICH-001
     title: "The scapy-mcp enrichment wiring is auditable across the three repositories it spans"
+authorization: authorized
 ---
 
 # Scapy-mcp enrichment wiring — the gate that names what is missing

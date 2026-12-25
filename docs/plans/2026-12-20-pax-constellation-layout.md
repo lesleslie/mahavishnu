@@ -6,6 +6,7 @@ date: 2026-12-20
 last_reviewed: 2026-12-21
 superseded_by:
 blocks_on: []
+authorization: authorized
 topic: constellation-tui
 title: "Pax Constellation Layout Implementation"
 related:

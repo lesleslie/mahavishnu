@@ -5,6 +5,7 @@ date: 2026-11-22
 last_reviewed: 2026-12-24
 topic: pytest-observability
 title: "Pytest runs emit OpenTelemetry spans into the Bodai substrate"
+authorization: authorized
 ---
 
 # Pytest runs emit OpenTelemetry spans into the Bodai substrate

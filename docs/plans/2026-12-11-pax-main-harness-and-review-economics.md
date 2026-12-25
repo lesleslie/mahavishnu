@@ -6,6 +6,7 @@ date: 2026-12-11
 last_reviewed: 2026-12-23
 superseded_by:
 blocks_on: []
+authorization: authorized
 topic: pax-adoption
 title: "Pax as the main harness, and the review economics that pay for it"
 related:

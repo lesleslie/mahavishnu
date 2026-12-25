@@ -6,6 +6,7 @@ date: 2026-11-29
 last_reviewed: 2026-11-29
 superseded_by:
 blocks_on: []
+authorization: authorized
 topic: dependency-management
 title: "Fleet-wide Python 3.15 rollout -- 37 repos, the six-core dependency-aware sequence, venv rebuilds, dependency sweep"
 related_plans:
@@ -45,6 +46,13 @@ have been restarted onto their rebuilt venvs and report healthy.
 **Success is measured**, not asserted: 37 of 37 repos report
 `sys.version_info[:2] == (3, 15)` from their own venv, `uv lock --check`
 passes in every repo, and `mcp-ctl health` is green for every server.
+
+> **Operator decision 2026-12-24.** Authorization granted
+> (`authorization: authorized`). The `zstandard`/`nanoarrow` strategy is
+> **build from sdist** on 3.15 — record the strategy under Phase 3, after
+> compile-verifying `llama-cpp-python` on 3.15. Start now with the four
+> unaffected repos (`mcp-common` first, sequence per §4.13); the two
+> holdouts proceed on the recorded source-build strategy.
 
 ## 2. Goals
 

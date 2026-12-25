@@ -6,6 +6,7 @@ date: 2026-11-07
 last_reviewed: 2026-12-23
 superseded_by:
 blocks_on: []
+authorization: authorized
 related:
   - docs/plans/2026-10-19-bifrost-mcp-skills-aggregation.md
   - docs/specs/2026-10-15-bifrost-gateway-wiring-design.md

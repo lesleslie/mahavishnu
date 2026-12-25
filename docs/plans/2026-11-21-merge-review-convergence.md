@@ -6,6 +6,7 @@ date: 2026-11-21
 last_reviewed: 2026-12-24
 superseded_by:
 blocks_on: []
+authorization: authorized
 topic: merge-review
 title: "Merge Review Convergence — stop paying for reviews the code does not need"
 requirements:

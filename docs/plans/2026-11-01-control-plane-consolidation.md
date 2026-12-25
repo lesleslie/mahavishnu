@@ -31,6 +31,7 @@ requirements:
   # registry row on 2026-12-16
   # (docs/decisions/2026-12-14-pax-only-worker-surfaces.md). The body
   # below keeps the requirement's history.
+authorization: authorized
 ---
 
 > **Concurrent edits to `mahavishnu/workers/registry.py`.** This plan

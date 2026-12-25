@@ -29,6 +29,7 @@ requirements:
   - id: REQ-PRIVSCRUB-008
     title: "The IPC client library hardcodes no path belonging to a one-machine application"
     implementation_repo: private-product
+authorization: authorized
 ---
 
 # Private Product Doc Relocation

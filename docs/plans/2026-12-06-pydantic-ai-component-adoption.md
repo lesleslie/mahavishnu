@@ -14,6 +14,7 @@ related:
   - docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md
   - docs/plans/2026-11-19-fleet-standardisation.md
   - docs/plans/2026-11-28-native-llm-routing-service-implementation.md
+authorization: authorized
 ---
 
 # Pydantic AI in the components: typed extraction, the legacy provider deletion, and the Oneiric seams adoption needs
@@ -25,6 +26,13 @@ record left open were answered: the floor is `~=2.79`, Phase 4 deletes
 `base.py` and `security.py` with the providers, Phase 6 deletes the fixer,
 and each requirement id is minted with its phase. Phases 1, 2, 4 and 6 wait
 on nothing; starting one is the operator's word.
+
+> **Operator decision 2026-12-24.** Authorization granted
+> (`authorization: authorized`): Phases 1, 2, 4 and 6 may start; Phase 3
+> remains gated on Phase 2's finding, and Phase 5 on its first consumer.
+> Re-evaluate each phase's framing against the 2026-12-19 Pax-only focus
+> decision before starting.
+
 **Spec:** `docs/decisions/2026-12-06-pydantic-ai-posture.md`. This plan argues
 from it; an executor reads both.
 

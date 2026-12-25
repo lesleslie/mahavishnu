@@ -7,6 +7,7 @@ last_reviewed: 2026-12-21
 topic: fleet-standardisation
 plan_kind: implementation
 blocks_on: []
+authorization: authorized
 related_plans:
   - akosha/docs/plans/2026-11-17-unified-pgvector-warm-tier.md
   - session-buddy/docs/plans/2026-11-06-fleet-embedding-width-768.md

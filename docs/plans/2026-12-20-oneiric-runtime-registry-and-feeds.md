@@ -6,6 +6,7 @@ date: 2026-12-20
 last_reviewed: 2026-12-21
 superseded_by:
 blocks_on: []
+authorization: authorized
 topic: oneiric-runtime-registry
 title: "Oneiric runtime registry, store writers, and truthful substrate feeds"
 related:

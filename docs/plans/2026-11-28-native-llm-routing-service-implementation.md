@@ -6,6 +6,7 @@ date: 2026-11-28
 last_reviewed: 2026-12-21
 superseded_by:
 blocks_on: []
+authorization: authorized
 topic: llm-routing
 title: "Native LLM routing service — implementation plan"
 related:

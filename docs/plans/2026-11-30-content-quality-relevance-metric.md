@@ -5,6 +5,7 @@ date: 2026-11-30
 last_reviewed: 2026-11-30
 superseded_by:
 blocks_on: []
+authorization: authorized
 topic: content-ingestion
 requirements:
   - id: REQ-RELEVANCE-001

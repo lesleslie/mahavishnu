@@ -6,7 +6,7 @@ topic: fresh-session-handoff
 date: 2026-12-19
 last_reviewed: 2026-12-19
 owner: operator
-authorization: operator_required
+authorization: authorized
 scope: mahavishnu — a gate-formatter drift pre-flight, the two unpushed repos, and the two Session-Buddy storage bugs
 ---
 

@@ -6,6 +6,7 @@ date: 2026-12-18
 last_reviewed: 2026-12-19
 owner: operator
 scope: mahavishnu — the co-located worktree cohort, and the pre-push consolidation gate that reads it
+authorization: authorized
 ---
 
 # Consolidate the co-located worktree cohort, and fix the gate's false positives
@@ -26,6 +27,14 @@ scope: mahavishnu — the co-located worktree cohort, and the pre-push consolida
 > (`docs/plans/2026-12-19-fresh-session-handoff.md`). Run
 > `git worktree list` and `git log origin/main..main` before acting on
 > the table.
+>
+> **Operator decision 2026-12-24.** Authorization granted
+> (`authorization: authorized`) after a fresh worktree re-scan: fix the
+> gate's false positives, execute the proposed order in §6, and prune
+> merged worktrees as they land. Integration branch #1
+> (`integration/fanout-2026-12-18-1-mergeable`, with the two branches it
+> carries) is **held** for a separate operator decision and is not covered
+> by this authorization.
 
 ## 1. Outcome
 

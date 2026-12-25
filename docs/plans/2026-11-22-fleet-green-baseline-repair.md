@@ -5,6 +5,7 @@ date: 2026-11-22
 last_reviewed: 2026-12-19
 superseded_by:
 blocks_on: []
+authorization: authorized
 topic: fleet-green-baseline
 title: "Fleet Green Baseline Repair — six Bodai core repos to a genuinely green, low-noise test baseline"
 requirements:

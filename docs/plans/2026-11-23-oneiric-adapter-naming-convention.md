@@ -31,6 +31,7 @@ requirements:
   - id: REQ-ADAPTERNAME-008
     title: "The checker gates the fleet once the residue is cleared"
     implementation_repo: mahavishnu
+authorization: authorized
 ---
 
 # Oneiric Adapter Naming Convention

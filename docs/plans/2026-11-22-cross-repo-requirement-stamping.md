@@ -6,6 +6,7 @@ date: 2026-11-22
 last_reviewed: 2026-12-24
 superseded_by:
 blocks_on: []
+authorization: authorized
 topic: convergence-control-plane
 related_plans:
   - docs/plans/2026-11-07-mcp-tool-disambiguation.md
@@ -55,6 +56,13 @@ cannot carry a marker say so honestly, in a form the audit can check.
 > are not stamped under this plan (Option A), and the audit's global
 > `unstamped_count` is 28 from other active plans. See §4.6 for the evidence
 > and the decisions this reconciliation records.
+
+> **Operator decision 2026-12-24.** Authorization granted
+> (`authorization: authorized`). The eight historical ids stay under Option A
+> (not stamped; no sibling commits). Phase 3's gate uses a **baseline**: the
+> 28 unstamped declarations measured 2026-12-24 are the snapshot, and the
+> gate fails only when the count rises above it. `REQ-XSTAMP-001` stays
+> withheld while the global condition is false.
 
 ## 2. Goals
 
