@@ -13,7 +13,7 @@ These tests pin that the value now flows through.
 from __future__ import annotations
 
 from typing import Any
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -68,7 +68,7 @@ class TestDispatchInternalTimeout:
         await _dispatch_internal(
             prompt="do the thing",
             pool_selector=MagicMock(),
-            execution_id="exec-1",
+            workflow_id="wf_12345678_pool_dispatch",
             pool_affinity=None,
             coerced_kind=None,
             parent_session_id=None,
@@ -79,6 +79,7 @@ class TestDispatchInternalTimeout:
 
         assert manager.task is not None
         assert manager.task["timeout"] == 1800
+        assert manager.task["type"] == "pool_dispatch"
 
     @pytest.mark.asyncio
     async def test_timeout_omitted_when_none(self) -> None:
@@ -88,7 +89,7 @@ class TestDispatchInternalTimeout:
         await _dispatch_internal(
             prompt="do the thing",
             pool_selector=MagicMock(),
-            execution_id="exec-2",
+            workflow_id="wf_12345678_pool_dispatch",
             pool_affinity=None,
             coerced_kind=None,
             parent_session_id=None,
@@ -107,7 +108,7 @@ class TestDispatchInternalTimeout:
         await _dispatch_internal(
             prompt="the prompt body",
             pool_selector=MagicMock(),
-            execution_id="exec-3",
+            workflow_id="wf_12345678_pool_dispatch",
             pool_affinity=None,
             coerced_kind=None,
             parent_session_id=None,

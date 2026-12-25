@@ -749,7 +749,13 @@ def _register_pool_block(server: FastMCPServer) -> None:
         return
     from ..mcp.tools.pool_tools import register_pool_tools
 
-    register_pool_tools(server.server, pool_manager, server=server)
+    register_pool_tools(
+        server.server,
+        pool_manager,
+        server=server,
+        app=server.app,
+        workflow_state_manager=getattr(server.app, "workflow_state_manager", None),
+    )
     logger.info("Registered 10 pool management tools with MCP server")
 
 
@@ -1614,7 +1620,13 @@ def _register_pool_tools(server: FastMCPServer) -> None:
         return
     from ..mcp.tools.pool_tools import register_pool_tools
 
-    register_pool_tools(server.server, pool_manager, server=server)
+    register_pool_tools(
+        server.server,
+        pool_manager,
+        server=server,
+        app=server.app,
+        workflow_state_manager=getattr(server.app, "workflow_state_manager", None),
+    )
     logger.info("Registered 10 pool management tools with MCP server")
 
 

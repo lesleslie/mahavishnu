@@ -11,6 +11,9 @@ The module exposes:
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 import pytest
 
 from mahavishnu.mcp.tool_versions import (
@@ -45,6 +48,40 @@ class TestToolVersionsRegistry:
             assert len(parts) == 3, f"{name} has invalid version {version!r}"
             for p in parts:
                 assert p.isdigit(), f"{name} version part {p!r} is not numeric"
+
+    def test_every_tool_on_the_registered_full_surface_is_versioned(self):
+        """Registry parity: a registered tool with no TOOL_VERSIONS entry fails.
+
+        ``tests/fixtures/full/tool_names.json`` is the checked-in registered
+        FULL surface. Nine tools were previously registered without a version
+        (``mahavishnu_pool_route_execute``, ``mahavishnu_pool_spawn``,
+        ``mahavishnu_pool_bootstrap``, ``mahavishnu_tasks_handoff_to_workflow``,
+        ``mahavishnu_audit_health``, ``mahavishnu_cross_repo_search``,
+        ``mahavishnu_dispatch_specialist``, ``mahavishnu_list_specialists``
+        and ``mahavishnu_get_publish_url``); this test stops the class from
+        growing again.
+        """
+        fixture = (
+            Path(__file__).resolve().parents[2]
+            / "tests"
+            / "fixtures"
+            / "full"
+            / "tool_names.json"
+        )
+        registered = set(json.loads(fixture.read_text(encoding="utf-8")))
+
+        missing = sorted(registered - set(TOOL_VERSIONS))
+
+        assert not missing, f"Registered tools have no TOOL_VERSIONS entry: {missing}"
+
+    def test_the_pool_lane_tools_are_versioned(self):
+        """The Phase 5 pool-lane surface has an explicit version contract."""
+        for name in (
+            "mahavishnu_pool_route_execute",
+            "mahavishnu_pool_spawn",
+            "mahavishnu_pool_bootstrap",
+        ):
+            assert TOOL_VERSIONS[name] == "1.0.0"
 
     def test_known_tools_are_registered(self):
         """Several well-known tools should be present in the registry.

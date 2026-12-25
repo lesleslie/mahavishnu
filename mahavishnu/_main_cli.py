@@ -2561,6 +2561,7 @@ async def _spawn_transient(
         session_buddy_client=maha_app.session_buddy,
         message_bus=message_bus,
         caller_quota=getattr(maha_app.config, "caller_quota", None),
+        workflow_state_manager=getattr(maha_app, "workflow_state_manager", None),
     )
 
     config = PoolConfig(

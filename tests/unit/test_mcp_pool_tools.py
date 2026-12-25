@@ -482,10 +482,17 @@ class TestPoolRouteExecuteTool:
 
         result = await execute(prompt="write a haiku")
 
-        assert result == {"pool_id": "pool_test_id", "status": "completed"}
+        assert result["pool_id"] == "pool_test_id"
+        assert result["status"] == "completed"
+        assert result["workflow_id"].startswith("wf_")
+        assert result["workflow_id"].endswith("_pool_dispatch")
         mock_pool_manager.route_task.assert_awaited_once()
         call_kwargs = mock_pool_manager.route_task.await_args.kwargs
-        assert call_kwargs["task"] == {"prompt": "write a haiku"}
+        assert call_kwargs["task"] == {
+            "prompt": "write a haiku",
+            "type": "pool_dispatch",
+        }
+        assert call_kwargs["workflow_id"] == result["workflow_id"]
         assert call_kwargs["pool_affinity"] is None
         assert call_kwargs["auto_spawn"] is False
 
@@ -527,7 +534,8 @@ class TestPoolRouteExecuteTool:
         execute = _capture_pool_route_execute(mock_pool_manager)
         result = await execute(prompt="hi")
 
-        assert result == {"status": "timeout"}
+        assert result["status"] == "timeout"
+        assert result["workflow_id"].startswith("wf_")
 
     @pytest.mark.asyncio
     async def test_pool_route_execute_invalid_selector_envelope(
