@@ -922,6 +922,7 @@ COW_MOO_GAP = (2.2, 4.0)
 CRITTER_ARRIVE_SECONDS = (0.7, 1.8)
 CRITTER_STEP_SECONDS = (0.12, 0.2)
 CRITTER_GRAB_SECONDS = 0.45
+CRITTER_RETURN_CHANCE = 0.35
 UFO_STEP = 2
 UFO_FLY_SECONDS = (0.05, 0.12)
 UFO_START_SECONDS = (0.1, 0.4)
@@ -1479,6 +1480,9 @@ def _advance_mushroom(state: _PetsState, now: float, width: int) -> bool:
             state.critter_pause_until = 0.0
             state.critter_carrying = True
             state.mushroom_x = None
+            if state.rng.random() < CRITTER_RETURN_CHANCE:
+                # Sometimes the picker turns back and exits the way it came in.
+                state.critter_direction = -state.critter_direction
             state.critter_next_step = now + 0.08
         return True
     if now < state.critter_next_step:

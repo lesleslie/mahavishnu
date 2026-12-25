@@ -273,6 +273,44 @@ def test_mushroom_picker_pool_includes_an_alien() -> None:
     assert {"🧙", "🐻", "🧚"} <= set(launcher.CRITTER_GLYPHS)
 
 
+def _mushroom_state(launcher: types.ModuleType, roll: float) -> types.SimpleNamespace:
+    state = launcher._PetsState()
+    state.scene = "mushroom"
+    state.mushroom_x = 10
+    state.critter_x = 7
+    state.critter_direction = 1
+    state.critter_carrying = False
+    state.critter_pause_until = 5.0
+    state.rng = types.SimpleNamespace(
+        random=lambda: roll, uniform=lambda low, high: low
+    )
+    return state
+
+
+def test_mushroom_picker_sometimes_turns_back_after_picking() -> None:
+    launcher = _load_module(_LAUNCHER, "pax_penny_pax_launcher_test")
+
+    state = _mushroom_state(launcher, roll=0.0)
+    assert launcher._advance_mushroom(state, 6.0, 40) is True
+    assert state.critter_carrying is True
+    assert state.mushroom_x is None
+    assert state.critter_direction == -1
+    now = 6.0
+    while launcher._advance_mushroom(state, now, 40):
+        now += 1.0
+        assert state.critter_x is None or state.critter_x <= 7
+    assert state.critter_x is None
+
+
+def test_mushroom_picker_keeps_walking_when_it_does_not_turn_back() -> None:
+    launcher = _load_module(_LAUNCHER, "pax_penny_pax_launcher_test")
+
+    state = _mushroom_state(launcher, roll=0.99)
+    assert launcher._advance_mushroom(state, 6.0, 40) is True
+    assert state.critter_carrying is True
+    assert state.critter_direction == 1
+
+
 def test_iterm2_plugin_does_not_set_a_badge(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
