@@ -314,6 +314,17 @@ authorization: authorized
 > outcomes remain
 > process-local until it lands. 382 tests pass; ruff and ty clean.
 
+> **2026-12-25 — Phase 3 task 6b landed (store pruned, reaper batched).**
+> The live production store was backed up (`workflows.json.bak-20261225-072031`)
+> and pruned under the cross-process lock from 797 records / 5.9 MB to 45
+> recent completed records / 210 KB: 161 stale running, 146 invalid or
+> fixture ids, and 445 terminal records older than 30 days (including the
+> eight ~390 KB ingest blobs) were removed. `StateManager` retention gains the
+> 30-day terminal TTL alongside the 500-record cap. `resilience.py` now uses
+> `ExecutionLifecycle` for its store filters, and `_check_stuck_workflows`
+> batches all stuck-record updates with `persist=False` and one
+> `persist_state()` call. 374 tests pass; ruff and ty clean.
+
 > **ADR 020 integration note:** this plan owns the Mahavishnu control-plane
 > portion of the ecosystem memory contract. Its task/result/workflow envelope
 > is the first implementation boundary for shared provenance; it must carry

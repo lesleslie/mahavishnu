@@ -99,5 +99,13 @@ class WorkflowStore(Protocol):
         """Append an error entry."""
         ...
 
+    async def persist_state(self) -> bool:
+        """Commit mutations made with ``persist=False`` in one write.
+
+        Batched writers (the fan-out result wave and the reaper) call
+        ``update``/``add_result`` with ``persist=False`` and commit once.
+        """
+        ...
+
 
 __all__ = ["WorkflowStore"]

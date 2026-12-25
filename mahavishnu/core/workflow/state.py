@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import copy
+from datetime import UTC, datetime
 import json
 import logging
 from pathlib import Path
@@ -33,6 +34,9 @@ logger = logging.getLogger(__name__)
 #: Steady-state bound on records held by the workflow store. Oldest terminal
 #: records are evicted first after this many records.
 MAX_WORKFLOW_RECORDS = 500
+#: Terminal records older than this age are evicted regardless of count, so
+#: a few large historical records cannot keep the whole-file rewrite costly.
+MAX_WORKFLOW_RECORD_AGE_DAYS = 30
 _TERMINAL_STATUS_VALUES = frozenset(
     status.value for status in TERMINAL_EXECUTION_STATES
 )
@@ -257,13 +261,35 @@ class StateManager:
         self._state_signature = None
 
     def _apply_retention_locked(self) -> None:
-        """Evict the oldest records once the store exceeds its bound.
+        """Evict expired terminal records, then the oldest records over cap.
 
-        Terminal records are evicted before non-terminal ones; ties break by
-        ``updated_at`` (then workflow id) so the oldest records go first.
-        Evicted ids are marked removed so the next merged write deletes them
-        from disk too.
+        Terminal records older than ``MAX_WORKFLOW_RECORD_AGE_DAYS`` are
+        evicted first; then if the store still exceeds ``max_records`` the
+        oldest terminal records go before non-terminal ones (ties break by
+        ``updated_at`` then workflow id). Evicted ids are marked removed so
+        the next merged write deletes them from disk too.
         """
+        now = datetime.now(UTC)
+        expired: list[str] = []
+        for workflow_id, record in self._workflows.items():
+            status = str(record.get("status") or "")
+            if status not in _TERMINAL_STATUS_VALUES:
+                continue
+            stamp = record.get("updated_at") or record.get("created_at")
+            if not isinstance(stamp, str):
+                continue
+            try:
+                updated = datetime.fromisoformat(stamp)
+            except ValueError:
+                continue
+            if updated.tzinfo is None:
+                updated = updated.replace(tzinfo=UTC)
+            if (now - updated).days >= MAX_WORKFLOW_RECORD_AGE_DAYS:
+                expired.append(workflow_id)
+        for workflow_id in expired:
+            self._workflows.pop(workflow_id, None)
+            self._mark_removed_locked(workflow_id)
+
         excess = len(self._workflows) - self._max_records
         if excess <= 0:
             return
@@ -469,8 +495,6 @@ class StateManager:
 
     @staticmethod
     def _now_iso() -> str:
-        from datetime import UTC, datetime
-
         return datetime.now(UTC).isoformat()
 
     def _default_record(self, workflow_id: str) -> dict[str, Any]:

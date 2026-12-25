@@ -23,6 +23,7 @@ def test_state_manager_satisfies_workflow_store_protocol(tmp_path) -> None:
         "get_completed_count",
         "add_result",
         "add_error",
+        "persist_state",
     ):
         assert hasattr(manager, name)
 
@@ -73,6 +74,26 @@ async def test_retention_evicts_oldest_terminal_first(tmp_path) -> None:
         record["workflow_id"] for record in await reloaded.list_workflows()
     }
     assert persisted_ids == {"w-active", "w-new"}
+
+
+@pytest.mark.asyncio
+async def test_retention_evicts_terminal_records_past_ttl(tmp_path) -> None:
+    manager = StateManager(state_dir=tmp_path / "workflow_state", max_records=100)
+    await manager.create("old-done", {}, [])
+    await manager.update(
+        "old-done",
+        status=ExecutionLifecycle.COMPLETED,
+        updated_at="2020-01-01T00:00:00+00:00",
+    )
+    assert await manager.get("old-done") is None
+
+    await manager.create("old-running", {}, [])
+    await manager.update(
+        "old-running",
+        status=ExecutionLifecycle.RUNNING,
+        updated_at="2020-01-01T00:00:00+00:00",
+    )
+    assert await manager.get("old-running") is not None
 
 
 @pytest.mark.asyncio
