@@ -13,6 +13,10 @@ Plan: ``~/.claude/plans/dazzling-waddling-ullman.md``
 
 from __future__ import annotations
 
+import pathlib
+
+import pytest
+
 
 def test_demo_subcommands_wired_in_main_cli() -> None:
     """``mahavishnu demo <engine|adapter>`` must register on the root CLI.
@@ -511,8 +515,8 @@ def test_demo_stub_loop_no_longer_registers_workflow_multi_pool_handoff() -> Non
     )
 
 
-def test_demo_workflow_adapter_swap_is_live_implementation() -> None:
-    """``mahavishnu demo workflow-adapter-swap`` must be a live implementation.
+def test_demo_workflow_terminal_adapter_swap_is_live_implementation() -> None:
+    """``mahavishnu demo workflow-terminal-adapter-swap`` must be a live implementation.
 
     The live path exposes ``--adapter-a`` and ``--adapter-b`` (the two
     terminal adapters compared side-by-side); the stub path only exposes
@@ -524,23 +528,23 @@ def test_demo_workflow_adapter_swap_is_live_implementation() -> None:
     from mahavishnu._main_cli import app
 
     runner = CliRunner()
-    result = runner.invoke(app, ["demo", "workflow-adapter-swap", "--help"])
+    result = runner.invoke(app, ["demo", "workflow-terminal-adapter-swap", "--help"])
     assert result.exit_code == 0, result.output
     assert "--adapter-a" in result.output, (
-        "demo workflow-adapter-swap is showing stub-style --help "
+        "demo workflow-terminal-adapter-swap is showing stub-style --help "
         '(missing --adapter-a). The live @demo_app.command("workflow-'
         'adapter-swap") callback was likely replaced by the stub '
         "registration loop."
     )
 
 
-def test_demo_stub_loop_no_longer_registers_workflow_adapter_swap() -> None:
-    """The stub registration loop must not include ``workflow-adapter-swap``."""
+def test_demo_stub_loop_no_longer_registers_workflow_terminal_adapter_swap() -> None:
+    """The stub registration loop must not include ``workflow-terminal-adapter-swap``."""
     from mahavishnu.cli import demo_cli
 
     stub_names = set(demo_cli._STUB_COSTS.keys())
-    assert "workflow-adapter-swap" not in stub_names, (
-        "workflow-adapter-swap is in _STUB_COSTS — the stub registration "
+    assert "workflow-terminal-adapter-swap" not in stub_names, (
+        "workflow-terminal-adapter-swap is in _STUB_COSTS — the stub registration "
         "loop will shadow the live callback. Remove the entry from "
         "_STUB_COSTS and from the registration loop tuple."
     )
@@ -668,3 +672,146 @@ def test_bifrost_cache_sweep_command_is_registered() -> None:
         "bifrost cache-sweep is missing --dry-run; the operator can no "
         "longer inspect the backlog without deleting it."
     )
+
+
+# ============================================================================
+# Phase 8 (REQ-C11 / REQ-C12) — new demos and the inventory that moves with them
+# ============================================================================
+
+
+@pytest.mark.req(["REQ-C12"])
+def test_demo_pool_runpod_public_is_live_implementation() -> None:
+    """``mahavishnu demo pool-runpod-public`` must be a live implementation.
+
+    The pool demo was registered and swept but appeared in no documentation
+    and had no live-implementation pin. The live path exposes
+    ``--endpoint-id`` (the RunPod Public Endpoint id).
+    """
+    from click.testing import CliRunner
+
+    from mahavishnu._main_cli import app
+
+    runner = CliRunner()
+    result = runner.invoke(app, ["demo", "pool-runpod-public", "--help"])
+    assert result.exit_code == 0, result.output
+    assert "--endpoint-id" in result.output
+
+
+def test_demo_stub_loop_no_longer_registers_pool_runpod_public() -> None:
+    from mahavishnu.cli import demo_cli
+
+    assert "pool-runpod-public" not in set(demo_cli._STUB_COSTS.keys())
+
+
+@pytest.mark.req(["REQ-C11"])
+def test_demo_terminal_pax_is_live_implementation() -> None:
+    """``mahavishnu demo terminal-pax`` is the forward one-shot harness demo."""
+    from click.testing import CliRunner
+
+    from mahavishnu._main_cli import app
+
+    runner = CliRunner()
+    result = runner.invoke(app, ["demo", "terminal-pax", "--help"])
+    assert result.exit_code == 0, result.output
+    assert "--prompt" in result.output
+    assert "--timeout" in result.output
+
+
+def test_demo_stub_loop_no_longer_registers_terminal_pax() -> None:
+    from mahavishnu.cli import demo_cli
+
+    assert "terminal-pax" not in set(demo_cli._STUB_COSTS.keys())
+
+
+@pytest.mark.req(["REQ-C11"])
+def test_demo_terminal_claude_is_live_transitional_alias() -> None:
+    """``mahavishnu demo terminal-claude`` stays as the transitional alias."""
+    from click.testing import CliRunner
+
+    from mahavishnu._main_cli import app
+
+    runner = CliRunner()
+    result = runner.invoke(app, ["demo", "terminal-claude", "--help"])
+    assert result.exit_code == 0, result.output
+    assert "--prompt" in result.output
+
+
+def test_demo_stub_loop_no_longer_registers_terminal_claude() -> None:
+    from mahavishnu.cli import demo_cli
+
+    assert "terminal-claude" not in set(demo_cli._STUB_COSTS.keys())
+
+
+@pytest.mark.req(["REQ-C12"])
+def test_demo_help_lists_every_demo_exactly_once() -> None:
+    """``mahavishnu demo --help`` lists every registered demo exactly once."""
+    from click.testing import CliRunner
+
+    from mahavishnu._main_cli import app
+    from mahavishnu.cli.demo_cli import demo_app
+
+    runner = CliRunner()
+    result = runner.invoke(app, ["demo", "--help"])
+    assert result.exit_code == 0, result.output
+    names = [cmd.name for cmd in demo_app.registered_commands]
+    assert len(names) == len(set(names)), f"duplicate demo command: {names}"
+    for name in names:
+        assert name in result.output, f"{name} missing from `demo --help`"
+        help_result = runner.invoke(app, ["demo", name, "--help"])
+        assert help_result.exit_code == 0, help_result.output
+
+
+@pytest.mark.req(["REQ-C12"])
+def test_demo_inventory_block_count_matches_shipped_demos() -> None:
+    """The ``DEMO SUB-COMMANDS`` block count matches the shipped demo set.
+
+    req: REQ-C12
+
+    The block in ``_main_cli.py`` is the operator-facing inventory; when it
+    disagrees with ``demo_app`` the docs have drifted from the shipped set.
+    """
+    import re
+
+    from mahavishnu.cli import demo_cli
+    from mahavishnu.cli.demo_cli import demo_app
+
+    main_cli = pathlib.Path(demo_cli.__file__).resolve().parents[1] / "_main_cli.py"
+    text_main = main_cli.read_text()
+    marker = "=== DEMO SUB-COMMANDS"
+    assert marker in text_main
+    block = text_main.split(marker, 1)[1].split(
+        "from .cli.demo_cli import demo_app", 1
+    )[0]
+    match = re.search(r"#\s*(\d+) live implementations", block)
+    assert match is not None, block
+    declared = int(match.group(1))
+    registered = {cmd.name for cmd in demo_app.registered_commands}
+    live = registered - set(demo_cli._STUB_COSTS) - {"all"}
+    assert declared == len(live), (declared, sorted(live))
+
+
+@pytest.mark.req(["REQ-C11"])
+def test_workflow_demos_mint_or_receive_a_workflow_id() -> None:
+    """Every workflow/pool-lane demo references a workflow id (REQ-C11)."""
+    import inspect
+
+    from mahavishnu.cli import demo_cli
+
+    source = inspect.getsource(demo_cli)
+    for runner_name in (
+        "_run_pool_mahavishnu_demo",
+        "_run_pool_session_buddy_demo",
+        "_run_pool_runpod_demo",
+        "_run_pool_runpod_public_demo",
+        "_run_pool_pi_demo",
+        "_run_workflow_pool_worker_terminal_demo",
+        "_run_workflow_multi_pool_handoff_demo",
+        "_run_workflow_pi_cascade_demo",
+        "_run_workflow_terminal_adapter_swap_demo",
+        "_run_workflow_pi_then_local_demo",
+        "_run_terminal_worker_demo",
+    ):
+        fn = getattr(demo_cli, runner_name)
+        body = inspect.getsource(fn)
+        assert "workflow_id" in body, f"{runner_name} does not produce a workflow id"
+    assert "execute_workflow_sequence" in source or "workflow_sequence" in source

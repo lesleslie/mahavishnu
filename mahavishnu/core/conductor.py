@@ -350,6 +350,7 @@ async def dispatch_node(
         permission_mode_opt_in=ctl.permission_mode_opt_in,
         stage_index=ctl.stage_index,
         stage_count=ctl.stage_count,
+        stage_name=ctl.stage_name,
         workflow_id=ctl.workflow_id,
         derived_input=ctl.derived_input,
     )

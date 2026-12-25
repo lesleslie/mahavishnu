@@ -31,7 +31,6 @@ from mahavishnu.cli.demo_cli import (
     _check_hatchet_server_reachable,
     _classify_sweep_output,
     _default_demo_repos,
-    _deployment_entrypoint,
     _effective_prefect_api_url,
     _extract_demo_payload,
     _extract_demo_status,
@@ -169,8 +168,24 @@ def test_extract_payload_returns_none_without_result_header() -> None:
 # ============================================================================
 
 
-def test_select_sweep_specs_defaults_to_all() -> None:
-    assert _select_sweep_specs([], []) == list(DEMO_SWEEP_SPECS)
+def test_select_sweep_specs_defaults_to_all_except_nightly() -> None:
+    selected = _select_sweep_specs([], [])
+    assert selected == [spec for spec in DEMO_SWEEP_SPECS if not spec.nightly]
+    names = {spec.name for spec in selected}
+    assert "terminal-pax" not in names
+    assert "terminal-claude" not in names
+
+
+def test_select_sweep_specs_only_runs_a_named_nightly_demo() -> None:
+    selected = _select_sweep_specs(["terminal-pax"], [])
+    assert [spec.name for spec in selected] == ["terminal-pax"]
+
+
+def test_select_sweep_specs_include_nightly_adds_the_harness_demos() -> None:
+    selected = _select_sweep_specs([], [], include_nightly=True)
+    assert selected == list(DEMO_SWEEP_SPECS)
+    names = {spec.name for spec in selected}
+    assert {"terminal-pax", "terminal-claude"} <= names
 
 
 def test_select_sweep_specs_only_filters() -> None:
@@ -182,7 +197,7 @@ def test_select_sweep_specs_skip_filters() -> None:
     selected = _select_sweep_specs([], ["tmux", "mock"])
     assert "tmux" not in {spec.name for spec in selected}
     assert "mock" not in {spec.name for spec in selected}
-    assert len(selected) == len(DEMO_SWEEP_SPECS) - 2
+    assert len(selected) == len(_select_sweep_specs([], [])) - 2
 
 
 def test_select_sweep_specs_rejects_unknown_name() -> None:
@@ -245,21 +260,8 @@ def test_task_payload_prompt_pools_use_prompt_key() -> None:
 
 
 # ============================================================================
-# Prefect entrypoint + API URL
+# Prefect API URL
 # ============================================================================
-
-
-def test_deployment_entrypoint_is_colon_free() -> None:
-    """A colon selects Prefect's FILE_PATH branch, which loads the file
-    outside its package and breaks relative imports."""
-    entrypoint = _deployment_entrypoint(
-        "mahavishnu.engines.prefect_adapter_impl", "process_repositories_flow"
-    )
-    assert (
-        entrypoint
-        == "mahavishnu.engines.prefect_adapter_impl.process_repositories_flow"
-    )
-    assert ":" not in entrypoint
 
 
 def test_effective_prefect_api_url_appends_api_suffix(monkeypatch) -> None:

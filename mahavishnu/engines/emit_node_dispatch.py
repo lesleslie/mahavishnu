@@ -1,10 +1,11 @@
 """Per-engine ``emit_node`` dispatch tables.
 
-Six engines — Prefect, LlamaIndex, Agno, Hatchet, pydantic_ai, worker — each
-with a thin dispatcher function ``emit_<engine>_node(spec, mcp) -> NodeHandle``.
-The dispatchers share ``_dispatch_with_envelope`` so the body that persists the
-``CapabilityEnvelope`` is written once (the only per-engine difference is the
-``task`` dict shape and the ``flow_run_id`` field name).
+Six engines — Prefect, LlamaIndex, Agno, Hatchet, pydantic_ai, worker — plus
+the pool-lane engines (``pi``, ``mahavishnu``), each with a thin dispatcher
+function ``emit_<engine>_node(spec, mcp) -> NodeHandle``. The dispatchers share
+``_dispatch_with_envelope`` so the body that persists the ``CapabilityEnvelope``
+is written once (the only per-engine difference is the ``task`` dict shape and
+the ``flow_run_id`` field name).
 
 The dispatch table is registered into ``mahavishnu.core.conductor._EMIT_NODE_DISPATCH``
 on import. Tests pass a fresh adapter registry to ``register(...)`` per test
@@ -21,7 +22,8 @@ from __future__ import annotations
 from datetime import UTC, datetime
 import json
 import logging
-from typing import TYPE_CHECKING, Any
+import shlex
+from typing import TYPE_CHECKING, Any, Protocol
 import uuid
 
 from mahavishnu.core.capabilities import (
@@ -59,6 +61,22 @@ _WORKER_ADAPTER_EXECUTE_ERRORS: tuple[type[Exception], ...] = (
 # Registry of live OrchestratorAdapter instances — populated by ``register()``.
 # Tests inject mocks; production code calls ``register()`` from the wiring site.
 _REGISTRY: dict[str, OrchestratorAdapter] = {}
+
+
+class _ExecutableAdapter(Protocol):
+    """What ``_dispatch_with_envelope`` needs: an object with ``execute``."""
+
+    async def execute(
+        self, task: dict[str, Any], repos: list[str]
+    ) -> dict[str, Any]: ...
+
+
+#: Pool-lane engines a sequence stage may name explicitly. Each maps to the
+#: canonical pool type the dispatcher builds; the router is never consulted.
+_POOL_ENGINE_TYPES: dict[str, str] = {
+    "mahavishnu": "mahavishnu",
+    "pi": "pi",
+}
 
 
 def _lookup(engine_id: str) -> OrchestratorAdapter | None:
@@ -178,7 +196,7 @@ async def _dispatch_with_envelope(
     spec: NodeSpec,
     *,
     mcp: MCPClient,
-    adapter: OrchestratorAdapter,
+    adapter: _ExecutableAdapter,
     task: dict[str, Any],
     flow_run_id_field: str | None = None,
     execute_errors: tuple[type[Exception], ...] = _ADAPTER_EXECUTE_ERRORS,
@@ -473,6 +491,96 @@ async def emit_worker_node(spec: NodeSpec, mcp: MCPClient) -> NodeHandle:
     )
 
 
+def _pool_payload(engine_id: str, spec: NodeSpec) -> dict[str, Any]:
+    """Build the single task payload a pool-lane stage accepts.
+
+    ``pi`` is prompt-shaped; ``mahavishnu`` runs the Shepherd backend, whose
+    contract is a shell command (``task_ref`` XOR ``command``). The prompt
+    reaches the command through an allowlisted ``echo`` with
+    ``shlex.quote`` — the same delivery ``demo workflow-pi-then-local`` used —
+    so folded derived input is data, never shell syntax.
+    """
+    payload: dict[str, Any] = {"timeout": spec.timeout_seconds}
+    if engine_id == "mahavishnu":
+        payload["command"] = f"echo {shlex.quote(spec.prompt)}"
+    else:
+        payload["prompt"] = spec.prompt
+    return payload
+
+
+def _build_pool(engine_id: str, *, name: str) -> Any:
+    """Construct the pool for a pool-lane stage (one worker, stopped after)."""
+    from mahavishnu.pools import PoolConfig
+
+    if engine_id == "mahavishnu":
+        from mahavishnu.pools.mahavishnu_pool import MahavishnuPool
+        from mahavishnu.terminal.adapters import _build_tmux_adapter
+        from mahavishnu.terminal.manager import TerminalManager
+
+        return MahavishnuPool(
+            config=PoolConfig(
+                name=name, pool_type="mahavishnu", min_workers=1, max_workers=1
+            ),
+            terminal_manager=TerminalManager(adapter=_build_tmux_adapter()),
+        )
+    if engine_id == "pi":
+        from mahavishnu.pools.pi_pool import PiPool
+
+        return PiPool(
+            config=PoolConfig(name=name, pool_type="pi", min_workers=1, max_workers=1)
+        )
+    raise NotImplementedError(f"no pool for engine_id={engine_id!r}")
+
+
+class _PoolStageAdapter:
+    """Run one pool-lane stage in its own pool, started and stopped around it."""
+
+    def __init__(self, engine_id: str, pool_name: str) -> None:
+        self._engine_id = engine_id
+        self._pool_name = pool_name
+
+    async def execute(self, task: dict[str, Any], repos: list[str]) -> dict[str, Any]:
+        pool = _build_pool(self._engine_id, name=self._pool_name)
+        if self._engine_id == "pi":
+            from mahavishnu.pools.pi_pool import pi_scratch_workspace
+
+            with pi_scratch_workspace(self._pool_name):
+                return await self._run(pool, task)
+        return await self._run(pool, task)
+
+    async def _run(self, pool: Any, task: dict[str, Any]) -> dict[str, Any]:
+        pool_id = await pool.start()
+        try:
+            result = await pool.execute_task(task)
+        finally:
+            await pool.stop()
+        if isinstance(result, dict) and not result.get("pool_id"):
+            return {**result, "pool_id": pool_id}
+        return result
+
+
+async def emit_pool_node(spec: NodeSpec, mcp: MCPClient) -> NodeHandle:
+    """Dispatch a pool-lane node (``pi`` or ``mahavishnu``).
+
+    A sequence stage names the pool engine explicitly
+    (``SequenceStage(adapter="pi", ...)``); the dispatcher builds the
+    payload the pool accepts and runs one task in a pool started and
+    stopped around the stage. The envelope is persisted through the same
+    ``_dispatch_with_envelope`` body the engine dispatchers use.
+    """
+    engine_id = spec.engine_id
+    if engine_id not in _POOL_ENGINE_TYPES:
+        raise NotImplementedError(
+            f"emit_pool_node has no pool for engine_id={engine_id!r}"
+        )
+    stage_name = spec.stage_name or spec.node_id
+    pool_name = f"seq-{stage_name}-{engine_id}"
+    adapter = _PoolStageAdapter(engine_id, pool_name)
+    return await _dispatch_with_envelope(
+        spec, mcp=mcp, adapter=adapter, task=_pool_payload(engine_id, spec)
+    )
+
+
 # ---------------------------------------------------------------------------
 # Dispatch table + registration
 # ---------------------------------------------------------------------------
@@ -485,6 +593,8 @@ _EMIT_TABLE: dict[str, Any] = {
     "hatchet": emit_hatchet_node,
     "pydantic_ai": emit_pydanticai_node,
     "worker": emit_worker_node,
+    "pi": emit_pool_node,
+    "mahavishnu": emit_pool_node,
 }
 
 
@@ -514,6 +624,7 @@ __all__ = [
     "emit_agno_node",
     "emit_hatchet_node",
     "emit_llamaindex_node",
+    "emit_pool_node",
     "emit_prefect_node",
     "emit_pydanticai_node",
     "emit_worker_node",

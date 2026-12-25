@@ -54,7 +54,9 @@ captured to ``PIPE``.
 from __future__ import annotations
 
 import asyncio
+from contextlib import contextmanager
 import os
+from pathlib import Path
 import time
 from typing import TYPE_CHECKING, Any, ClassVar, Protocol
 import uuid
@@ -69,7 +71,50 @@ from . import pi_observability
 from .base import BasePool, PoolConfig, PoolMetrics, PoolStatus
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Iterator
+
+#: ``PiPool`` has no per-task working-directory contract: the
+#: ``pi-coding-agent`` subprocess inherits the process's cwd, and it is a
+#: *coding* agent that writes files. The sequence executor and the demos
+#: therefore give it a scratch directory instead of the operator's checkout.
+
+
+@contextmanager
+def pi_scratch_workspace(pool_name: str) -> Iterator[Path]:
+    """Run a PiPool agent inside an isolated scratch directory.
+
+    The ``pi-coding-agent`` subprocess inherits the parent's working
+    directory, and it is a *coding* agent -- it writes files. Spawning
+    it from the repository root therefore lets a run drop files straight
+    into the operator's checkout: the demo sweep left
+    ``examples/hello_world.py`` and ``tests/unit/test_hello_world.py``
+    behind in the repo after a ``workflow-pi-then-local`` run.
+
+    Giving the agent a scratch directory keeps its writes out of the
+    repo while still exercising the real substrate. The path follows the
+    same convention as ``MahavishnuPool``'s workspace
+    (``~/.local/state/mahavishnu/worktrees/<pool>/...``).
+
+    Yields:
+        The scratch directory the agent runs in.
+    """
+    workspace = (
+        Path.home()
+        / ".local"
+        / "state"
+        / "mahavishnu"
+        / "worktrees"
+        / pool_name
+        / "pi-workspace"
+    )
+    workspace.mkdir(parents=True, exist_ok=True)
+    previous = Path.cwd()
+    os.chdir(workspace)
+    try:
+        yield workspace
+    finally:
+        os.chdir(previous)
+
 
 logger = get_logger(__name__)
 
@@ -856,4 +901,5 @@ __all__ = [
     "_build_subprocess_env",
     "_default_subprocess_runner",
     "_looks_like_error_output",
+    "pi_scratch_workspace",
 ]

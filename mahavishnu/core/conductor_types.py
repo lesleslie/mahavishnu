@@ -64,6 +64,9 @@ class NodeSpec(BaseModel):
     #: DAG node.
     stage_index: int | None = None
     stage_count: int | None = None
+    #: The stage's name within its composed sequence; gives a pool-lane
+    #: stage a deterministic pool name (and so a deterministic workspace).
+    stage_name: str | None = None
     #: The control-plane workflow id this stage belongs to (one identity
     #: across both legs).
     workflow_id: str | None = None
