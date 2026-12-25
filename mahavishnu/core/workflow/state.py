@@ -502,6 +502,8 @@ class StateManager:
         copied["repos"] = list(record.get("repos", []))
         copied["results"] = list(record.get("results", []))
         copied["errors"] = list(record.get("errors", []))
+        if isinstance(record.get("envelope"), dict):
+            copied["envelope"] = dict(record["envelope"])
         copied["adapter_states"] = {
             str(key): dict(value)
             for key, value in record.get("adapter_states", {}).items()
@@ -560,6 +562,8 @@ class StateManager:
                     str(key): dict(value)
                     for key, value in updates["adapter_states"].items()
                 }
+            if "envelope" in updates and isinstance(updates["envelope"], dict):
+                updates["envelope"] = dict(updates["envelope"])
             record.update(updates)
             self._mark_dirty_locked(workflow_id)
         if persist:

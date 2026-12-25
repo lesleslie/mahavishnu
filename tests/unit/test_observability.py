@@ -60,8 +60,12 @@ class _RaisingAttr:
 
 class _Tracer:
     def start_as_current_span(
-        self, name: str, attributes: dict[str, str] | None = None
+        self,
+        name: str,
+        attributes: dict[str, str] | None = None,
+        context: object = None,
     ):
+        del context
         class _Span:
             def __enter__(self):
                 return self
@@ -361,7 +365,7 @@ def test_repo_trace_and_processing_metric_record() -> None:
     histogram = _Histogram()
     manager.repo_processing_duration_histogram = histogram
 
-    span = manager.start_repo_trace("/tmp/myrepo", "wf-2")
+    span = manager.start_leg_trace("/tmp/myrepo", "wf-2", "agno")
     assert span is not None
 
     manager.record_repo_processing_time("/tmp/myrepo", "wf-2", 4.5)

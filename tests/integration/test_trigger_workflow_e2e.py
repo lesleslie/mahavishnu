@@ -185,13 +185,18 @@ async def test_trigger_workflow_resolves_newly_reachable_adapter(
     result = _unwrap_tool_result(raw_result)
 
     assert result["status"] == "completed"
+    assert result["terminal_state"] == "completed"
     assert result["workflow_id"].startswith("wf_")
-    assert result["result"]["adapter"] == adapter_name
+    assert result["adapter"] == adapter_name
+    assert result["execution_id"] == result["workflow_id"]
+    assert result["session_id"]
+    assert result["exit_code"] is None
+    assert "result" not in result
     assert result["repos_processed"] == 1
     assert result["successful_repos"] == 1
     assert result["failed_repos"] == 0
     assert not result["errors"]
-    assert result["result"]["results"][0]["adapter"] == adapter_name
+    assert result["payload"]["results"][0]["adapter"] == adapter_name
     assert len(adapter.calls) == 1
     assert adapter.calls[0]["type"] == "code_sweep"
     assert app.workflow_state_manager.results[0]["adapter"] == adapter_name

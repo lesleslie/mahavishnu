@@ -454,14 +454,43 @@ class TestAllExports:
     """Test __all__ completeness."""
 
     def test_all_exports_count(self):
-        assert len(__all__) == 20
+        import mahavishnu.core.status as mod
+
+        enum_exports = [
+            name
+            for name in __all__
+            if isinstance(getattr(mod, name), type)
+            and issubclass(getattr(mod, name), StrEnum)
+        ]
+        assert len(enum_exports) == 20
+        # Phase 4 task 4 adds the terminal-state mapping table and helpers.
+        assert len(__all__) == 28
 
     def test_all_exports_importable(self):
         import mahavishnu.core.status as mod
 
         for name in __all__:
             assert hasattr(mod, name), f"{name} in __all__ but not importable"
-            assert hasattr(getattr(mod, name), "__members__"), f"{name} is not an enum"
+            value = getattr(mod, name)
+            if isinstance(value, type):
+                assert hasattr(value, "__members__"), f"{name} is not an enum"
+
+    def test_terminal_state_mapping_table_is_one_place(self):
+        from mahavishnu.core.status import (
+            TERMINAL_STATE_MAP,
+            canonical_terminal_state,
+            outcome_status_for,
+            store_status_for,
+        )
+
+        for state in TERMINAL_STATE_MAP:
+            assert canonical_terminal_state(state.value) is state
+        # partial is persisted as partial on both surfaces, never cancelled.
+        assert outcome_status_for("partial") == "partial"
+        assert store_status_for("partial") == "partial"
+        assert outcome_status_for("completed") == "completed"
+        assert outcome_status_for("succeeded") == "completed"
+        assert outcome_status_for("failed") == "failed"
 
     def test_total_enum_count(self):
         """Should have exactly 20 enum classes (all in __all__)."""

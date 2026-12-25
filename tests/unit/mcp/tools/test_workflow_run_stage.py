@@ -159,7 +159,7 @@ async def test_local_stage_dispatches_once_and_reads_back_through_mcp_tool() -> 
         user_id="operator-1",
     )
 
-    assert result["status"] == "succeeded"
+    assert result["status"] == "completed"
     assert result["stage"] == "local"
     assert result["stage_index"] == 1
     assert result["stage_count"] == 2
@@ -185,7 +185,7 @@ async def test_local_stage_dispatches_once_and_reads_back_through_mcp_tool() -> 
     _assert_fresh_key_only(workflow_id)
     outcome = await read_tool.fn(workflow_id=workflow_id, user_id="operator-1")
     assert isinstance(outcome, WorkflowOutcome)
-    assert outcome.status == "succeeded"
+    assert outcome.status == "completed"
     assert outcome.metadata["workflow"] == "pax-then-local"
     assert outcome.metadata["stage"] == "local"
     assert outcome.metadata["stage_index"] == 1
@@ -213,7 +213,7 @@ async def test_pax_stage_dispatches_once_to_terminal_pax_with_prompt() -> None:
         "pax-then-local", "pax", "hello pax", pool_manager=manager
     )
 
-    assert result["status"] == "succeeded"
+    assert result["status"] == "completed"
     assert result["stage"] == "pax"
     assert result["stage_index"] == 0
     assert result["output"] == "pax answer"
@@ -242,7 +242,7 @@ async def test_parent_workflow_id_is_metadata_only_and_existing_record_is_untouc
     parent_id = "parent-workflow-1"
     record_workflow_outcome(
         workflow_id=parent_id,
-        status="succeeded",
+        status="completed",
         started_at=datetime(2026, 12, 1, 10, 0, tzinfo=UTC),
         finished_at=datetime(2026, 12, 1, 10, 5, tzinfo=UTC),
         metadata={"stage": "local", "marker": "original"},
@@ -259,7 +259,7 @@ async def test_parent_workflow_id_is_metadata_only_and_existing_record_is_untouc
         parent_workflow_id=parent_id,
     )
 
-    assert result["status"] == "succeeded"
+    assert result["status"] == "completed"
     assert result["workflow_id"] != parent_id
     assert kv_store.get(f"workflow-results/{parent_id}/") == before
     assert _recorded_keys() == sorted(
@@ -515,7 +515,7 @@ async def test_healthy_pool_is_preferred_over_degraded_and_zero_worker_siblings(
         "pax-then-local", "local", "stage pilot", pool_manager=manager
     )
 
-    assert result["status"] == "succeeded"
+    assert result["status"] == "completed"
     assert result["pool_id"] == "pool-live"
     assert manager.route_calls[0]["pool_affinity"] == "pool-live"
 
@@ -580,7 +580,7 @@ async def test_policy_allows_only_named_pools_and_filters_candidates() -> None:
         "pax-then-local", "local", "stage pilot", pool_manager=manager
     )
 
-    assert result["status"] == "succeeded"
+    assert result["status"] == "completed"
     assert result["pool_id"] == "pool-allowed"
     assert manager.route_calls[0]["pool_affinity"] == "pool-allowed"
     assert manager.policy_calls == ["pool-disallowed", "pool-allowed"]
@@ -622,7 +622,7 @@ async def test_pool_info_with_error_code_key_is_not_mistaken_for_error() -> None
         "pax-then-local", "local", "stage pilot", pool_manager=manager
     )
 
-    assert result["status"] == "succeeded"
+    assert result["status"] == "completed"
     assert len(manager.route_calls) == 1
 
 
@@ -732,7 +732,7 @@ async def test_pool_manager_provider_resolves_late_initialized_manager() -> None
         input="stage pilot",
         user_id="operator-1",
     )
-    assert result["status"] == "succeeded"
+    assert result["status"] == "completed"
     assert len(manager.route_calls) == 1
 
 

@@ -396,6 +396,12 @@ class ShellWorker(BaseWorker):
         # big is ordinary, and the failure it produced named neither the
         # prompt nor the limit.
         env_overrides: dict[str, str] = {}
+        # Propagate the control plane's span context into the worker's
+        # process environment so the worker's own spans join the tree.
+        # No current span -> the helper returns an empty mapping.
+        from mahavishnu.core.observability import current_trace_env
+
+        env_overrides.update(current_trace_env())
         if self.worker_type == PAX_WORKER_TYPE:
             env_overrides["MAHAVISHNU_PAX_MODEL"] = resolve_pax_model(
                 prompt or "", self._model, self._pax_model_resolver

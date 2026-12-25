@@ -41,8 +41,8 @@ pytestmark = pytest.mark.unit
 
 
 @pytest.mark.asyncio
-async def test_round_trip_succeeded_outcome_round_trips() -> None:
-    """Write a 'succeeded' outcome, read it back, assert struct equality."""
+async def test_round_trip_completed_outcome_round_trips() -> None:
+    """Write a 'completed' outcome, read it back, assert struct equality."""
     workflow_id = "wf-round-trip-success"
     started_at = datetime(2026, 8, 10, 12, 0, 0, tzinfo=UTC)
     finished_at = datetime(2026, 8, 10, 12, 5, 0, tzinfo=UTC)
@@ -50,7 +50,7 @@ async def test_round_trip_succeeded_outcome_round_trips() -> None:
 
     written = record_workflow_outcome(
         workflow_id=workflow_id,
-        status="succeeded",
+        status="completed",
         started_at=started_at,
         finished_at=finished_at,
         metadata=metadata,
@@ -58,7 +58,7 @@ async def test_round_trip_succeeded_outcome_round_trips() -> None:
 
     assert isinstance(written, WorkflowOutcome)
     assert written.workflow_id == workflow_id
-    assert written.status == "succeeded"
+    assert written.status == "completed"
     assert written.started_at == started_at
     assert written.finished_at == finished_at
     assert written.metadata == metadata
@@ -128,7 +128,7 @@ async def test_round_trip_default_metadata_round_trips() -> None:
 
     written = record_workflow_outcome(
         workflow_id=workflow_id,
-        status="succeeded",
+        status="completed",
         started_at=started_at,
         finished_at=finished_at,
     )

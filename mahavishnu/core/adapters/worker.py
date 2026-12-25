@@ -293,6 +293,18 @@ class WorkerOrchestratorAdapter(OrchestratorAdapter):
         total_duration = time.time() - start_time
         successful = sum(1 for r in results.values() if r.is_success())
         failed = len(results) - successful
+        exit_codes = [
+            code
+            for code in (getattr(r, "exit_code", None) for r in results.values())
+            if code is not None
+        ]
+        nonzero_exit = next((code for code in exit_codes if code != 0), None)
+        if nonzero_exit is not None:
+            aggregate_exit_code: int | None = nonzero_exit
+        elif results and len(exit_codes) == len(results):
+            aggregate_exit_code = 0
+        else:
+            aggregate_exit_code = None
 
         logger.info(
             f"Task execution complete: {successful} successful, {failed} failed, "
@@ -306,10 +318,12 @@ class WorkerOrchestratorAdapter(OrchestratorAdapter):
             "resolved_worker_type": worker_type,
             "successful": successful,
             "failed": failed,
+            "exit_code": aggregate_exit_code,
             "total_duration": total_duration,
             "results": {
                 wid: {
                     "status": result.status.value,
+                    "exit_code": getattr(result, "exit_code", None),
                     "output": result.output[:200] + "..."
                     if result.output and len(result.output) > 200
                     else result.output,

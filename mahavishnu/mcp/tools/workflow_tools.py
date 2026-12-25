@@ -12,6 +12,7 @@ from oneiric.core.logging import get_logger
 from mahavishnu.core import substrate  # req: REQ-SUBSTR-001
 from mahavishnu.core.models.persistence import WorkflowOutcome
 from mahavishnu.core.permissions import Permission
+from mahavishnu.core.status import ExecutionLifecycle, outcome_status_for
 from mahavishnu.core.workflow.id_guard import validate_workflow_id
 from mahavishnu.core.workflow.outcome_writer import record_workflow_outcome
 from mahavishnu.core.workflow.stages import (
@@ -363,15 +364,18 @@ async def _dispatch_and_record(
         output_preview=output_preview,
         dispatch_error=dispatch_error,
     )
+    stage_state = (
+        ExecutionLifecycle.COMPLETED if succeeded else ExecutionLifecycle.FAILED
+    )
     record_workflow_outcome(
         workflow_id=attempt_id,
-        status="succeeded" if succeeded else "failed",
+        status=outcome_status_for(stage_state),
         started_at=started_at,
         finished_at=finished_at,
         metadata=metadata,
     )
     response: dict[str, Any] = {
-        "status": "succeeded" if succeeded else "failed",
+        "status": outcome_status_for(stage_state),
         "workflow_id": attempt_id,
         "workflow": workflow,
         "stage": stage.name,
