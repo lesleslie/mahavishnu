@@ -326,8 +326,9 @@ class ExecutionEnvelope(BaseModel):
     execution_id: str = Field(min_length=1)
     #: Durable session UUID minted by the dispatcher.
     session_id: str = Field(min_length=1)
-    #: Which adapter (substrate) ran the execution.
-    adapter: AdapterType
+    #: Which adapter (substrate) ran the execution. ``None`` for a composite
+    #: sequence that spans more than one substrate.
+    adapter: AdapterType | None = None
     #: Explicit terminal state from the canonical lifecycle vocabulary.
     terminal_state: ExecutionLifecycle
     #: Process exit code; ``0`` and ``None`` mean different things.

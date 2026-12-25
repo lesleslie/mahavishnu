@@ -673,10 +673,14 @@ async def finalize_workflow_execution(
             message=failure_message,
             details={"workflow_id": workflow_id, "adapter": adapter_name},
         )
+    try:
+        envelope_adapter = AdapterType(adapter_name)
+    except ValueError:
+        envelope_adapter = None
     envelope = ExecutionEnvelope(
         execution_id=workflow_id,
         session_id=session_id,
-        adapter=AdapterType(adapter_name),
+        adapter=envelope_adapter,
         terminal_state=terminal_state,
         exit_code=exit_code,
         payload={
