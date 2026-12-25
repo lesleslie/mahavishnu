@@ -32,7 +32,7 @@ class PoolConfig:
             may write to. When None, ``MahavishnuPool.__init__`` falls
             back to a sensible default under
             ``~/.local/state/mahavishnu/worktrees/<pool_name>/workspace``
-            (matches the worktree preference in CLAUDE.md). Operators
+            (matches the worktree preference in AGENTS.md). Operators
             running ephemeral / serverless workers can set this to a
             ``/tmp/...`` path; the value must be a single filesystem
             path (the ShepherdBackendWorker only accepts one

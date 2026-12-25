@@ -292,7 +292,7 @@ def test_active_profile_default_is_full() -> None:
 
     Pins the contract that omitting the env var does NOT accidentally
     land on MINIMAL/STANDARD. Operators rely on FULL as the zero-config
-    default (CLAUDE.md "Tool Profile System" -> "Default: FULL").
+    default (AGENTS.md "Tool Profile System" -> "Default: FULL").
     """
     import os
 
@@ -306,7 +306,7 @@ def test_active_profile_default_is_full() -> None:
     assert result == ToolProfile.FULL, (
         f"ToolProfile.from_env returned {result!r} when "
         "MAHAVISHNU_TOOL_PROFILE was unset; FULL is the pinned default "
-        "for backward compatibility. See CLAUDE.md Tool Profile System "
+        "for backward compatibility. See AGENTS.md Tool Profile System "
         "and MEMORY_ARCHITECTURE.md Section 5 (Contract 5.x)."
     )
 

@@ -13,7 +13,7 @@ and test-coverage-review rule on shared mutable state.
 
 Lazy import of :mod:`mahavishnu.adapters.ai.pydantic_ai_adapter` is required
 because the ``ai`` PEP 735 dependency group is optional
-(see CLAUDE.md "Optional Dependency Groups (PEP 735)").
+(see AGENTS.md "Optional Dependency Groups (PEP 735)").
 """
 
 from __future__ import annotations
@@ -299,7 +299,7 @@ async def emit_pydanticai_node(spec: NodeSpec, mcp: MCPClient) -> NodeHandle:
     """Dispatch a pydantic_ai node.
 
     The pydantic_ai adapter lives behind the optional ``ai`` PEP 735 dependency
-    group (see CLAUDE.md "Optional Dependency Groups"). We lazy-import the
+    group (see AGENTS.md "Optional Dependency Groups"). We lazy-import the
     class on dispatch to preserve that property — if the group isn't installed
     we still return a ``failed`` ``NodeHandle`` AFTER persisting an envelope
     whose ``io_out`` carries the error, so the failure is observable via the

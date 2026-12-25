@@ -279,7 +279,7 @@ class MCPStateBackend:
         reserved-attribute set so caller-supplied keys like {"message": "x"}
         do not raise KeyError/AttributeError out of logger.warning().
         CR-m1: _record_failure failures are logged at WARNING (not DEBUG)
-        per CLAUDE.md style — operators running at INFO must see this.
+        per AGENTS.md style — operators running at INFO must see this.
         """
         try:
             if not self._config.enabled or self._circuit_is_open():
@@ -298,7 +298,7 @@ class MCPStateBackend:
             # SF-M1 + CR-m1: wrap _record_failure() in try/except so a
             # metrics-sink failure cannot suppress the structured log
             # line. Log the _record_failure failure at WARNING (not DEBUG)
-            # per CLAUDE.md style.
+            # per AGENTS.md style.
             try:
                 self._record_failure()
             except _LOG_EMIT_ERRORS as record_exc:  # never suppress the log line

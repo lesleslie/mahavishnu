@@ -43,7 +43,7 @@ async def capture_production(output_path: Path) -> None:
     - ``full/`` — the canonical surface (``build_mahavishnu_mcp_server``)
     - ``full_production/`` — what the running server exposes
 
-    README.md and CLAUDE.md quote the production surface, because that is
+    README.md and AGENTS.md quote the production surface, because that is
     what a user of the server can call.
     """
     os.environ["MAHAVISHNU_TOOL_PROFILE"] = "full"

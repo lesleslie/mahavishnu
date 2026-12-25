@@ -120,6 +120,7 @@ KEEP_FILES = {
     "RELEASE_NOTES.md",
     "CONTRIBUTING.md",
     "RULES.md",
+    "AGENTS.md",
     "CLAUDE.md",
     "ARCHITECTURE.md",
     "SECURITY_CHECKLIST.md",

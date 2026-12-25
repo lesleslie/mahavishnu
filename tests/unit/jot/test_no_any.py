@@ -1,4 +1,4 @@
-"""Static check: no Any in MCP tool I/O (TD-B1, CLAUDE.md hard limit)."""
+"""Static check: no Any in MCP tool I/O (TD-B1, AGENTS.md hard limit)."""
 
 from __future__ import annotations
 

@@ -92,8 +92,8 @@ title: "Ruff Cleanup Post-Regrowth (2026-10-12)"
 >
 > **Status update 2026-12-25 (completion):** All **307** remaining
 > findings across the six roots are cleared; the Cross-cutting Acceptance
-> command (`ruff check mahavishnu/ oneiric/ session-buddy/ akosha/
-> crackerjack/ mcp-common/ --select ...`) exits 0 with `All checks passed!`.
+> command (`ruff check mahavishnu/ oneiric/ session-buddy/ akosha/ crackerjack/ mcp-common/ --select ...`) exits 0 with `All checks passed!`.
+>
 > - **mahavishnu 125 → 0:** ASYNC221 77 wrapped via
 >   `asyncio.to_thread(subprocess.run, ...)` in six async test files;
 >   DTZ001 15 + DTZ005 1 line-level justified test noqa (naive timestamps
@@ -101,8 +101,7 @@ title: "Ruff Cleanup Post-Regrowth (2026-10-12)"
 >   `contextlib.suppress` or justified line noqa, including the tracked
 >   `.pax` copies.
 > - **akosha 118 BLE001 → 0:** 11 catches narrowed to concrete exception
->   types; 107 boundary handlers carry `# noqa: BLE001, RUF100 - <contract>:
->   <reason>` (RUF100-aware because akosha does not enable BLE001).
+>   types; 107 boundary handlers carry `# noqa: BLE001, RUF100 - <contract>: <reason>` (RUF100-aware because akosha does not enable BLE001).
 > - **session-buddy 51 → 0:** BLE001 40, PLW1510 8, S110 3.
 > - **oneiric 10 → 0** (BLE001 9, PLW1510 1); **mcp-common 3 → 0**
 >   (BLE001 3); **crackerjack 0**.

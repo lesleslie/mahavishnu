@@ -1,6 +1,6 @@
 """Static check: no ``Any`` in the event-bus tool's I/O.
 
-The "No ``Any``" rule in ``CLAUDE.md`` is aimed at *tool inputs and
+The "No ``Any``" rule in ``AGENTS.md`` is aimed at *tool inputs and
 orchestration state*: an untyped parameter or return makes the JSON shape
 invisible to static analysis, so a missing or extra key is only found at
 runtime.

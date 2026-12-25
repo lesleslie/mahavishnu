@@ -1,4 +1,4 @@
-"""Ratchet tests for MCP tool-inventory claims in README.md and CLAUDE.md.
+"""Ratchet tests for MCP tool-inventory claims in README.md and AGENTS.md.
 
 These tests pin the documented tool count and profile-group count to the
 actual code so that narrative drift between docs and source gets caught at
@@ -37,9 +37,11 @@ import pytest
 REPO_ROOT = Path(__file__).resolve().parents[2]
 MCP_DIR = REPO_ROOT / "mahavishnu" / "mcp"
 PROFILES_FILE = MCP_DIR / "tools" / "profiles.py"
-REGISTERED_TOOLS_FIXTURE = REPO_ROOT / "tests" / "fixtures" / "full_production" / "tool_names.json"
+REGISTERED_TOOLS_FIXTURE = (
+    REPO_ROOT / "tests" / "fixtures" / "full_production" / "tool_names.json"
+)
 README_FILE = REPO_ROOT / "README.md"
-CLAUDE_FILE = REPO_ROOT / "CLAUDE.md"
+AGENTS_FILE = REPO_ROOT / "AGENTS.md"
 
 TOOL_HEADROOM = 0
 TOOL_DECORATOR_RE = re.compile(
@@ -117,7 +119,7 @@ def _extract_group_claim(text: str) -> int | None:
 
 
 class TestMCPToolInventory:
-    """Guard README/CLAUDE tool-count claims against decorator-scan reality."""
+    """Guard README/AGENTS tool-count claims against decorator-scan reality."""
 
     def test_decorator_scan_runs(self):
         """Sanity: the decorator scan should find tool definitions in this repo."""
@@ -137,7 +139,7 @@ class TestMCPToolInventory:
         "doc_path",
         [
             pytest.param(README_FILE, id="README.md"),
-            pytest.param(CLAUDE_FILE, id="CLAUDE.md"),
+            pytest.param(AGENTS_FILE, id="AGENTS.md"),
         ],
     )
     def test_readme_tool_claim_within_headroom(self, doc_path: Path):
@@ -157,7 +159,7 @@ class TestMCPToolInventory:
         "doc_path",
         [
             pytest.param(README_FILE, id="README.md"),
-            pytest.param(CLAUDE_FILE, id="CLAUDE.md"),
+            pytest.param(AGENTS_FILE, id="AGENTS.md"),
         ],
     )
     def test_readme_group_claim_matches_profile(self, doc_path: Path):
@@ -180,5 +182,5 @@ class TestMCPToolInventory:
         """
         assert _count_full_profile_groups() >= 14, (
             "FULL_REGISTRATIONS shrank below the documented floor; "
-            "update README.md/CLAUDE.md or investigate dropped groups"
+            "update README.md/AGENTS.md or investigate dropped groups"
         )

@@ -97,7 +97,7 @@ def test_healthy_statuses_frozenset():
 
 
 def test_bodai_core_repos_table_shape():
-    """The 5-core table mirrors CLAUDE.md "Ecosystem Context" port map."""
+    """The 5-core table mirrors AGENTS.md "Ecosystem Context" port map."""
     assert set(BODAI_CORE_REPOS.keys()) == {
         "mahavishnu",
         "akosha",
@@ -107,7 +107,7 @@ def test_bodai_core_repos_table_shape():
     }
     # Oneiric is the foundation library — no MCP server, port is None.
     assert BODAI_CORE_REPOS["oneiric"]["port"] is None
-    # The other 4 have ports from CLAUDE.md.
+    # The other 4 have ports from AGENTS.md.
     assert BODAI_CORE_REPOS["mahavishnu"]["port"] == 8680
     assert BODAI_CORE_REPOS["akosha"]["port"] == 8682
     assert BODAI_CORE_REPOS["crackerjack"]["port"] == 8676

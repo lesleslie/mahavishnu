@@ -229,7 +229,7 @@ def get_worktree_base_path() -> Path:
 
     To skip the ``platformdirs`` version subdir (e.g. ``0.3.0``) that
     ``STATE_DIR`` includes by default, set ``MAHAVISHNU_WORKTREE_BASE_PATH``
-    in your shell (the convention the per-repo ``CLAUDE.md`` files document).
+    in your shell (the convention the per-repo ``AGENTS.md`` files document).
 
     Returns:
         Resolved, absolute Path to the worktree base directory.

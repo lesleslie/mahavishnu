@@ -46,7 +46,7 @@ observability:
 # registered, and `terminal_switch_adapter` (MCP tool) or a local.yaml
 # override of `adapter_preference` can flip between them at runtime.
 # Crow needs the bundled crow-mcp HTTP server reachable on
-# 127.0.0.1:8693 (CLAUDE.md portmap — 8693 was moved off 8675 to
+# 127.0.0.1:8693 (AGENTS.md portmap — 8693 was moved off 8675 to
 # avoid colliding with Prefect's local uvicorn).
 # Env-var overrides: MAHAVISHNU_TERMINAL__CROW_ENABLED, MAHAVISHNU_CROW_HTTP_HOST, MAHAVISHNU_CROW_HTTP_PORT.
 # See: docs/runbooks/crow-adapter-mcp-client.md

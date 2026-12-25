@@ -46,9 +46,6 @@ import sys
 
 # Shared helper lives in the same .claude/hooks directory.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _hook_io import (
-    read_session_payload,
-)
 
 # Map the CLI mode (`session-start` / `session-end`) that this hook
 # is invoked with to the canonical Claude Code event name. The plan
@@ -125,7 +122,7 @@ def _worktree_base_path() -> Path:
     honors ``XDG_STATE_HOME``. To skip the ``0.3.0`` version subdir,
     set ``MAHAVISHNU_WORKTREE_BASE_PATH`` explicitly in the shell —
     that is the convention documented in the user-level and per-repo
-    ``CLAUDE.md`` files.
+    ``AGENTS.md`` files.
     """
     from platformdirs import (
         PlatformDirs,

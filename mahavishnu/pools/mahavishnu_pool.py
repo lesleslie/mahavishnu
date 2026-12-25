@@ -230,7 +230,7 @@ class MahavishnuPool(BasePool):
         # Resolution order (first existing/writable wins):
         #   1. config.writable_root (if set on PoolConfig)
         #   2. ~/.local/state/mahavishnu/worktrees/<pool_name>/workspace
-        #      (matches the worktree preference in CLAUDE.md; persistent
+        #      (matches the worktree preference in AGENTS.md; persistent
         #      across reboots)
         #   3. user_data_dir/mahavishnu/pools/<pool_name>/workspace
         #      (XDG-style; per-OS default)

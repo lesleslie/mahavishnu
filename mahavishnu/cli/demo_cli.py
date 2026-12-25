@@ -1464,7 +1464,7 @@ def _resolve_demo_pydantic_ai_model_config() -> tuple[Any, dict[str, str]]:
 
     Provider order is **cloud first, local last**:
     ``minimax → anthropic → openai → llama_server``. That matches the
-    project's MiniMax-first posture (see ``CLAUDE.md``) and the Agno
+    project's MiniMax-first posture (see ``AGENTS.md``) and the Agno
     adapter's provider chain, and it matters in practice: the local
     ``llama_server`` is a CPU-only 8B model on this host, so a
     paragraph of prose from it takes *minutes* -- long enough that the

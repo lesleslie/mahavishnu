@@ -6,8 +6,8 @@ Verifies:
 - read_envelope round-trips JSON through call_tool('get', ...)
 - list_envelopes filters by trace_id prefix even when storage returns extras
 
-Per CLAUDE.md "all orchestration-layer I/O is async", every code path is async.
-Per CLAUDE.md "no Any in tool inputs or orchestration state", the trace_id
+Per AGENTS.md "all orchestration-layer I/O is async", every code path is async.
+Per AGENTS.md "no Any in tool inputs or orchestration state", the trace_id
 parameter is a TraceId newtype (not Any).
 """
 
