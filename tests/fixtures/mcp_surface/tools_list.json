@@ -703,7 +703,7 @@
           "signature": "service_id:\"string\"*|user_id:null"
         },
         {
-          "description": "Return the signed metadata + body for one skill.\n\nValidates ``name`` against the B-4 allowlist BEFORE constructing\nthe metadata. Signs the metadata via the lifespan-owned\n:class:`SkillsSigner`. The body is the raw markdown text from\n``skills_catalog/<name>.md`` — the client (Phase 2 installer)\nwrites this verbatim to\n``~/.claude/skills/mahavishnu-<name>/SKILL.md``.",
+          "description": "Return one published skill's signed metadata and body.\n\n``name`` must appear in this server's skill allowlist. On\nsuccess the result is ``{\"success\": True, \"metadata\": <signed>,\n\"body\": <body>}``; on failure it is\n``{\"success\": False, \"error\": \"...\"}``.",
           "name": "mahavishnu_get_skill",
           "signature": "name:\"string\"*"
         },
@@ -903,7 +903,7 @@
           "signature": "capability:null|service_type:null|status:null|user_id:null"
         },
         {
-          "description": "Return metadata for skills this server publishes.\n\nReturns at least 3 entries (one per static skill in\n``_STATIC_SKILLS``). The ``signature`` and ``server_pubkey_id``\nfields are ``None`` here — those are populated by\n``mahavishnu_get_skill`` since the signature is over the\ncanonical payload WITHOUT the signing fields themselves.",
+          "description": "List the skills this server publishes, with unsigned metadata.\n\nThe metadata's ``content_hash`` is computed from the stripped\nbody bytes; the body itself is not inlined — use ``get_skill``\nfor that. The ``signature`` and ``server_pubkey_id`` fields are\n``None`` here — ``get_skill`` fills them in, since the\nsignature covers the canonical payload without the signing\nfields themselves.",
           "name": "mahavishnu_list_skills",
           "signature": ""
         },
