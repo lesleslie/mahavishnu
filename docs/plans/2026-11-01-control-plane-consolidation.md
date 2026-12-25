@@ -368,6 +368,20 @@ authorization: authorized
 > is still absent from secrets.env, so the host remains on the
 > process-local fallback until one is configured.
 
+> **2026-12-25 — Phase 4 tasks 2 and 4 landed.** Added the boundary
+> converter `ExecutionEnvelope.from_adapter_result(adapter_type, raw)`
+> mapping all six adapter status vocabularies onto `ExecutionLifecycle`,
+> converting a success subtype with no structured payload to `failed`,
+> carrying worker exit codes through the worker adapter (`exit_code` on
+> each worker result and `permission_mode` at the top level), and leaving
+> `exit_code` as `None` for the five engines that cannot report one.
+> Unknown adapters and statuses raise rather than guessing. Replaced the
+> finalization-only status map with the single `OUTCOME_STATUS_MAP` /
+> `outcome_status_for` table in `core/workflow/outcome_writer.py`;
+> `WorkflowOutcome.status` now includes `partial`, so a partially
+> successful workflow is no longer persisted as `cancelled`. 143 tests
+> pass; ruff and ty clean.
+
 > **ADR 020 integration note:** this plan owns the Mahavishnu control-plane
 > portion of the ecosystem memory contract. Its task/result/workflow envelope
 > is the first implementation boundary for shared provenance; it must carry

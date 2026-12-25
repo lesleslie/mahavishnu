@@ -39,6 +39,7 @@ from .task_envelope import TaskEnvelope, bounded_routing_type
 from .task_router import RoutingStrategy, TaskRouter
 from .workflow.outcome_writer import (
     _workflow_outcome_v1_enabled,
+    outcome_status_for,
     record_workflow_outcome,
 )
 
@@ -599,19 +600,18 @@ async def finalize_workflow_execution(
     app.active_workflows.discard(workflow_id)
     app._update_workflow_runtime_gauges()
 
-    # G6 contract: substrate failures never raise to the producer. Map the
-    # boundary's final_status ("completed"/"partial"/"failed") to the substrate
-    # literal ("succeeded"/"cancelled"/"failed"). started_at is derived from
-    # finished_at minus execution_time because the boundary only carries an
-    # elapsed-seconds float.
-    _OUTCOME_STATUS_MAP = {"completed": "succeeded", "partial": "cancelled"}
+    # G6 contract: substrate failures never raise to the producer. The
+    # single mapping table in outcome_writer owns the boundary's final_status
+    # ("completed"/"partial"/"failed") to outcome-status mapping. started_at
+    # is derived from finished_at minus execution_time because the boundary
+    # only carries an elapsed-seconds float.
     finished_at = datetime.now(UTC)
     started_at = finished_at - timedelta(seconds=execution_time)
     if _workflow_outcome_v1_enabled():
         try:
             await record_workflow_outcome(
                 workflow_id=workflow_id,
-                status=_OUTCOME_STATUS_MAP.get(final_status, "failed"),
+                status=outcome_status_for(final_status),
                 started_at=started_at,
                 finished_at=finished_at,
                 metadata={"adapter": adapter_name, "task_type": task_type},

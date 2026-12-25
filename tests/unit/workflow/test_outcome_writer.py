@@ -240,3 +240,17 @@ async def test_invalid_workflow_id_is_skipped_without_raising() -> None:
         for entry in logs
     )
     assert _stored("workflow-results/../escape/") is None
+
+
+def test_outcome_status_mapping_table_is_the_single_source() -> None:
+    from mahavishnu.core.status import ExecutionLifecycle
+    from mahavishnu.core.workflow.outcome_writer import outcome_status_for
+
+    assert outcome_status_for("completed") == "succeeded"
+    assert outcome_status_for(ExecutionLifecycle.COMPLETED) == "succeeded"
+    assert outcome_status_for("partial") == "partial"
+    assert outcome_status_for(ExecutionLifecycle.PARTIAL) == "partial"
+    assert outcome_status_for("failed") == "failed"
+    assert outcome_status_for("cancelled") == "cancelled"
+    assert outcome_status_for("timeout") == "failed"
+    assert outcome_status_for("unknown-status") == "failed"

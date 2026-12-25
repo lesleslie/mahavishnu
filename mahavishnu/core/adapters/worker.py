@@ -304,6 +304,7 @@ class WorkerOrchestratorAdapter(OrchestratorAdapter):
             "worker_count": len(worker_ids),
             "requested_worker_type": requested_worker_type,
             "resolved_worker_type": worker_type,
+            "permission_mode": permission_mode,
             "successful": successful,
             "failed": failed,
             "total_duration": total_duration,
@@ -315,6 +316,7 @@ class WorkerOrchestratorAdapter(OrchestratorAdapter):
                     else result.output,
                     "duration": result.duration_seconds,
                     "has_output": result.has_output(),
+                    "exit_code": getattr(result, "exit_code", None),
                 }
                 for wid, result in results.items()
             },

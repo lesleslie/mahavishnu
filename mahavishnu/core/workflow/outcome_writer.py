@@ -22,14 +22,15 @@ back to the legacy non-durable completion path.
 from __future__ import annotations
 
 import os
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Final
 
 import msgspec
 from oneiric.core.logging import get_logger
 
 from mahavishnu.core import substrate  # req: REQ-SUBSTR-001
 from mahavishnu.core._producer_metrics import COUNTERS
-from mahavishnu.core.models.persistence import WorkflowOutcome
+from mahavishnu.core.models.persistence import WorkflowOutcome, WorkflowOutcomeStatus
+from mahavishnu.core.status import ExecutionLifecycle
 from mahavishnu.core.workflow.id_guard import validate_workflow_id
 
 if TYPE_CHECKING:
@@ -39,6 +40,32 @@ if TYPE_CHECKING:
 _PRODUCER_NAME = "workflow_outcome_writer"
 
 logger = get_logger(__name__)
+
+#: The one terminal-state mapping table (Phase 4 task 4): the store's
+#: lifecycle status maps to the persisted outcome status. ``partial`` is
+#: preserved as ``partial`` instead of being corrupted to ``cancelled``.
+OUTCOME_STATUS_MAP: Final[dict[ExecutionLifecycle, WorkflowOutcomeStatus]] = {
+    ExecutionLifecycle.COMPLETED: "succeeded",
+    ExecutionLifecycle.PARTIAL: "partial",
+    ExecutionLifecycle.FAILED: "failed",
+    ExecutionLifecycle.TIMEOUT: "failed",
+    ExecutionLifecycle.CANCELLED: "cancelled",
+    ExecutionLifecycle.SUCCESS: "succeeded",
+    ExecutionLifecycle.FAILURE: "failed",
+}
+
+
+def outcome_status_for(final_status: ExecutionLifecycle | str) -> WorkflowOutcomeStatus:
+    """Map a store lifecycle status to the persisted outcome status."""
+    try:
+        state = (
+            final_status
+            if isinstance(final_status, ExecutionLifecycle)
+            else ExecutionLifecycle(str(final_status))
+        )
+    except ValueError:
+        return "failed"
+    return OUTCOME_STATUS_MAP.get(state, "failed")
 
 
 def _workflow_outcome_v1_enabled() -> bool:

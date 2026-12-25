@@ -682,11 +682,11 @@ class TestFinalizeWorkflowExecution:
         assert fake_record.call_args.kwargs["workflow_id"] == "wf_456"
 
     @pytest.mark.asyncio
-    async def test_records_workflow_outcome_with_cancelled_status_for_partial(
+    async def test_records_workflow_outcome_with_partial_status(
         self,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        """When partial (some errors, some successes), status maps to 'cancelled'."""
+        """When partial (some errors, some successes), status stays 'partial'."""
         fake_record = AsyncMock()
         monkeypatch.setattr(
             "mahavishnu.core.workflow_execution.record_workflow_outcome",
@@ -708,7 +708,7 @@ class TestFinalizeWorkflowExecution:
         )
 
         assert fake_record.call_count == 1
-        assert fake_record.call_args.kwargs["status"] == "cancelled"
+        assert fake_record.call_args.kwargs["status"] == "partial"
 
     @pytest.mark.asyncio
     async def test_record_workflow_outcome_failure_does_not_propagate(

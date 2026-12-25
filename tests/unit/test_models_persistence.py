@@ -114,3 +114,14 @@ def test_metadata_defaults_to_empty_dict() -> None:
         ).metadata
         == {}
     )
+
+
+def test_workflow_outcome_accepts_partial_status() -> None:
+    outcome = WorkflowOutcome(
+        workflow_id="wf-partial",
+        status="partial",
+        started_at=datetime(2026, 9, 16, 12, 0, 0),  # noqa: DTZ001 - naive timestamp intentional to pin msgspec wire format
+        finished_at=datetime(2026, 9, 16, 12, 5, 0),  # noqa: DTZ001 - naive timestamp intentional to pin msgspec wire format
+    )
+    restored = msgspec.convert(msgspec.to_builtins(outcome), WorkflowOutcome)
+    assert restored.status == "partial"
