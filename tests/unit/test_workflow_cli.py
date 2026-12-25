@@ -105,8 +105,8 @@ def main() -> None:
     )
     check("from .core.task_router import TaskRouter" in source, "TaskRouter import")
     check(
-        "from .core.adapter_registry import HybridAdapterRegistry" in source,
-        "HybridAdapterRegistry import",
+        "from .core.task_router import TaskRouter, TaskType" in source,
+        "TaskType import",
     )
     check(
         "from .mcp.tools.self_improvement_tools import ReviewScope, SelfImprovementTools"

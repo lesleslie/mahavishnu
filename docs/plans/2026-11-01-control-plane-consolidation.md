@@ -284,6 +284,15 @@ authorization: authorized
 > `WorkerCapabilityState` and `SettleState` stay separate. 616 tests pass;
 > ruff and ty clean.
 
+> **2026-12-25 — Phase 3 task 7 landed (adapter-registry ghost removed).**
+> Deletes `AdapterRegistryConfig` from `core/config.py` and its export, the
+> stale `core/eval/_registry.py` comment, and the config tests that pinned
+> the class. `settings/mahavishnu.yaml` already had no top-level
+> `adapter_registry:` or `feature_flags:` block and `MahavishnuSettings`
+> had no `adapter_registry` field on this branch. The standalone
+> `tests/unit/test_workflow_cli.py` no longer asserts the nonexistent
+> `core.adapter_registry` import. 189 config tests pass; ruff and ty clean.
+
 > **ADR 020 integration note:** this plan owns the Mahavishnu control-plane
 > portion of the ecosystem memory contract. Its task/result/workflow envelope
 > is the first implementation boundary for shared provenance; it must carry

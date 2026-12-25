@@ -6,7 +6,6 @@ import pytest
 import yaml
 
 from mahavishnu.core.config import (
-    AdapterRegistryConfig,
     AgnoMemoryConfig,
     AuthConfig,
     DependencyConfig,
@@ -535,14 +534,6 @@ class TestIntegrationConfigDefaults:
         cfg = IntegrationConfig()
         assert not hasattr(cfg, "pydantic_ai_enabled")
         assert AdapterConfig().pydantic_ai_enabled is False
-
-
-class TestAdapterRegistryConfigDefaults:
-    def test_defaults(self):
-        cfg = AdapterRegistryConfig()
-        assert cfg.enabled is True
-        assert "mahavishnu.adapters.*" in cfg.allowlist_patterns
-        assert cfg.cache_ttl_seconds == 300
 
 
 class TestAgnoMemoryConfigValidation:

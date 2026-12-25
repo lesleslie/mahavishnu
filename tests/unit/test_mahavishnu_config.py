@@ -9,7 +9,6 @@ import pytest
 
 from mahavishnu.core.config import (
     AdapterConfig,
-    AdapterRegistryConfig,
     AgnoAdapterConfig,
     AgnoLLMConfig,
     AgnoMemoryConfig,
@@ -1135,30 +1134,3 @@ class TestTerminalSettings:
         settings = MahavishnuSettings()
         # Just verify the attribute exists and is a valid string
         assert isinstance(settings.terminal.adapter_preference, str)
-
-
-# ============================================================================
-# Test AdapterRegistryConfig
-# ============================================================================
-
-
-class TestAdapterRegistryConfig:
-    """Tests for AdapterRegistryConfig."""
-
-    def test_default_values(self):
-        """Test AdapterRegistryConfig defaults."""
-        config = AdapterRegistryConfig()
-        assert config.enabled is True
-        assert config.allowlist_patterns == [
-            "mahavishnu.adapters.*",
-            "mahavishnu.engines.*",
-        ]
-        assert config.verify_signatures is False
-        assert config.reject_unsigned is False
-        assert config.cache_ttl_seconds == 300
-        assert config.discovery_timeout_seconds == 30
-
-    def test_cache_ttl_zero_disables(self):
-        """Test cache_ttl_seconds of 0 disables caching."""
-        config = AdapterRegistryConfig(cache_ttl_seconds=0)
-        assert config.cache_ttl_seconds == 0
