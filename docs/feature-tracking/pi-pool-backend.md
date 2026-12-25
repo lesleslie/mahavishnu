@@ -2,12 +2,19 @@
 name: pi-pool-backend
 status: wired
 date: 2026-09-07
-last_reviewed: 2026-09-08
+last_reviewed: 2026-12-25
 owner: Core Eng
-role: canonical
+role: historical
+superseded_by: docs/decisions/2026-12-19-pydantic-ai-pax-only-focus.md
+scope: "Historical record of the retired PiPool backend and Pi demos. PiPool (pools/pi_pool.py, pools/pi_observability.py), PiPoolSettings, pool-pi, workflow-pi-cascade, workflow-pi-then-local, their tests and recipes were removed 2026-12-25 under the Pax-only direction (workflow-stage pilot replaces pi-then-local with pax-then-local). The status records the state the backend reached before removal: built and wired, never adopted."
 ---
 
-# Feature: pi-pool-backend
+# Feature: pi-pool-backend — **REMOVED 2026-12-25**
+
+> **Removed 2026-12-25.** PiPool and all Pi demos/recipes were deleted per the
+> Pax-only focus decision (`docs/decisions/2026-12-19-pydantic-ai-pax-only-focus.md`)
+> and the completed workflow-stage pilot. The rest of this page is historical
+> record only.
 
 **Owner:** Core Eng
 **Created:** 2026-09-07
