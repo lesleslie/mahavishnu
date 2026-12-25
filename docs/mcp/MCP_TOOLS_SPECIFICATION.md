@@ -175,7 +175,7 @@ _11 tool(s)_
 
 **Description:** Spawn a new worker pool (idempotent on `name`). `pool_type` is
 one of the registry-registered types (`mahavishnu`, `session-buddy`, `runpod`,
-`runpod-public`, `pi`); `worker_type` is validated against
+`runpod-public`); `worker_type` is validated against
 `pool_capable_worker_types()`. Returns `{"status": "spawned" | "exists" |
 "warning" | "failed", ...}` — the tool never raises.
 

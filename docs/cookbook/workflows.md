@@ -23,15 +23,13 @@ thing `mahavishnu_trigger_workflow` produces), and pool-lane demos mint
 
 | # | Recipe | Substrates exercised | Flavor |
 |---|---|---|---|
-| 1 | [PiPool → MahavishnuPool handoff](#recipe-1-pipool--mahavishnupool-handoff) | PiPool + MahavishnuPool (Shepherd worker + tmux), sequence executor | Doc reference |
-| 2 | [PiPool 2-turn cascade](#recipe-2-pipool-2-turn-cascade) | PiPool only | CI smoke |
-| 3 | [Pax stage → local stage on demand](#recipe-3-pax-stage--local-stage-on-demand) | `terminal-pax` + `terminal-shepherd` pools, workflow outcome record | MCP tool |
-| 4 | [One-shot terminal-pax harness](#recipe-4-one-shot-terminal-pax-harness) | `terminal-pax` one-shot worker in a MahavishnuPool | CLI harness |
-| 5 | [Engine leg → worker leg composition](#recipe-5-engine-leg--worker-leg-composition) | Prefect engine + `terminal-pax` worker, sequence executor | Composition |
-| 6 | [Worker adapter through trigger_workflow](#recipe-6-worker-adapter-through-trigger_workflow) | `worker` adapter, `mahavishnu_trigger_workflow` | MCP tool |
-| 7 | [Pool + worker + terminal adapter triple](#recipe-7-pool--worker--terminal-adapter-triple) | MahavishnuPool + WorkerManager + terminal adapter (mock|tmux) | Operator E2E |
-| 8 | [Two-pool handoff (source → target)](#recipe-8-two-pool-handoff-source--target) | Two pools in sequence (`session-buddy`/`mahavishnu`/`pi`) | CI smoke |
-| 9 | [Terminal adapter swap](#recipe-9-terminal-adapter-swap) | MahavishnuPool with two terminal adapters (mock ↔ tmux) | Doc reference |
+| 1 | [Pax stage → local stage on demand](#recipe-1-pax-stage--local-stage-on-demand) | `terminal-pax` + `terminal-shepherd` pools, workflow outcome record | MCP tool |
+| 2 | [One-shot terminal-pax harness](#recipe-2-one-shot-terminal-pax-harness) | `terminal-pax` one-shot worker in a MahavishnuPool | CLI harness |
+| 3 | [Engine leg → worker leg composition](#recipe-3-engine-leg--worker-leg-composition) | Prefect engine + `terminal-pax` worker, sequence executor | Composition |
+| 4 | [Worker adapter through trigger_workflow](#recipe-4-worker-adapter-through-trigger_workflow) | `worker` adapter, `mahavishnu_trigger_workflow` | MCP tool |
+| 5 | [Pool + worker + terminal adapter triple](#recipe-5-pool--worker--terminal-adapter-triple) | MahavishnuPool + WorkerManager + terminal adapter (mock|tmux) | Operator E2E |
+| 6 | [Two-pool handoff (source → target)](#recipe-6-two-pool-handoff-source--target) | Two pools in sequence (`session-buddy`/`mahavishnu`) | CI smoke |
+| 7 | [Terminal adapter swap](#recipe-7-terminal-adapter-swap) | MahavishnuPool with two terminal adapters (mock ↔ tmux) | Doc reference |
 
 > New recipes land at the bottom of the index. To propose one, add it
 > alongside its `mahavishnu demo <name>` command in `demo_cli.py` and
@@ -42,260 +40,12 @@ thing `mahavishnu_trigger_workflow` produces), and pool-lane demos mint
 
 ______________________________________________________________________
 
-## Recipe 1: PiPool → MahavishnuPool handoff
-
-**Goal**: Use PiPool (model-agnostic, single subprocess, npx-based) to
-**generate** something — code, text, a plan — then hand the result
-to a Shepherd-backed MahavishnuPool to **execute** or test it. Each
-pool plays to its strength: PiPool is a chat-shaped substrate with
-multi-turn support; MahavishnuPool is the local execution substrate
-with full worker + terminal-adapter wiring.
-
-The demo is a single two-stage `WorkflowSequence` executed by the
-Phase 6 sequence executor (`app.execute_workflow_sequence`): stage 1
-(`pi`) generates; stage 2 (`mahavishnu`) receives stage 1's output
-folded in as **delimited, size-capped quoted derived input**.
-
-**Substrates exercised**:
-
-- PiPool (model-agnostic agent; per-task spawner against
-  `npx @earendil-works/pi-coding-agent`)
-- MahavishnuPool (in-process `WorkerManager` + tmux terminal adapter)
-- Shepherd backend for the MahavishnuPool (post-2026-09-24 default worker substrate)
-- The sequence executor's pool-lane dispatchers (`pi` / `mahavishnu` in
-  `engines/emit_node_dispatch.py`) and one span tree across both stages
-
-**Prerequisites**:
-
-1. `npx` on PATH — PiPool spawns one `npx @earendil-works/pi-coding-agent`
-   subprocess per task. Node.js 18+ ships `npx`; verify with
-   `which npx`.
-2. A Shepherd workspace initialized for the local **stage's** pool. The
-   sequence executor names a pool-lane stage's pool
-   `seq-<stage_name>-<engine>`, so the local stage (`local`, engine
-   `mahavishnu`) resolves to
-   `~/.local/state/mahavishnu/worktrees/seq-local-mahavishnu/workspace`.
-   Initialize it once per POOL (not per task) — `sp init` creates the
-   `.vcscore` marker in the path you give it, and the pool checks for
-   that marker in its writable root:
-   ```bash
-   sp init ~/.local/state/mahavishnu/worktrees/seq-local-mahavishnu/workspace
-   ```
-   Pointing `sp init` at the parent directory leaves the marker one level
-   up, where the pool does not look for it, and the pool still fails with
-   MHV-312. `sp init` is idempotent ("creates or reuses `.vcscore`"), so
-   re-running it is safe.
-3. tmux binary on PATH (MahavishnuPool's default terminal adapter).
-
-**The command**:
-
-```bash
-mahavishnu demo workflow-pi-then-local \
-    --pi-prompt "write a hello-world function in Python" \
-    --local-prompt "test it and report the result" \
-    --timeout 90
-```
-
-**What you'll see**:
-
-```
-Workflow: pi pool -> local pool handoff
-Pi prompt:    write a hello-world function in Python
-Local prompt: test it and report the result
-[stage 1/2] stage pi (pi) status=completed
-[stage 2/2] stage local (mahavishnu) status=completed
-
-Workflow result:
-{
-  "workflow": "pi-then-local",
-  "workflow_id": "wf_<hex>_workflow",
-  "execution_id": "wf_<hex>_workflow",
-  "status": "completed",
-  "terminal_state": "completed",
-  "trace_id": "<32 hex chars>",
-  "stage_index": 1,
-  "stage_count": 2,
-  "stages": [
-    {
-      "stage_index": 0,
-      "stage_count": 2,
-      "stage": "pi",
-      "adapter": "pi",
-      "worker_type": null,
-      "status": "completed",
-      "derived_input": false,
-      "permission_mode": null,
-      "permission_mode_opt_in": false,
-      "input_bytes": 35,
-      "output_bytes": 412,
-      "duration_seconds": 4.21,
-      "cost_basis": "wall_clock",
-      "envelope_id": "<uuid>",
-      "workflow_id": "wf_<hex>_workflow",
-      "output_preview": "def hello_world():\\n    print('Hello, World!')"
-    },
-    {
-      "stage_index": 1,
-      "stage_count": 2,
-      "stage": "local",
-      "adapter": "mahavishnu",
-      "worker_type": null,
-      "status": "completed",
-      "derived_input": true,
-      "permission_mode": null,
-      "permission_mode_opt_in": false,
-      "input_bytes": 1103,
-      "output_bytes": 1204,
-      "duration_seconds": 8.93,
-      "cost_basis": "wall_clock",
-      "envelope_id": "<uuid>",
-      "workflow_id": "wf_<hex>_workflow",
-      "output_preview": "<test execution result>"
-    }
-  ],
-  "envelope_ids": {
-    "stage-0": "<uuid>",
-    "stage-1": "<uuid>"
-  },
-  "span_tree": {
-    "name": "workflow.wf_<hex>_workflow",
-    "children": [
-      {"name": "workflow.wf_<hex>_workflow.stage.0.pi", "attributes": {}},
-      {"name": "workflow.wf_<hex>_workflow.stage.1.local", "attributes": {}}
-    ]
-  },
-  "error": null
-}
-```
-
-**Troubleshooting**:
-
-| Symptom | Cause | Fix |
-|---|---|---|
-| `npx binary not on PATH` | Node.js 18+ not installed | Install Node.js and verify `which npx` |
-| `Shepherd workspace not initialized at …/seq-local-mahavishnu/workspace` | `sp init` not run for that path | `sp init <path>` (see Prerequisite 2) |
-| `[MHV-312] Shepherd workspace open failed: not a Shepherd workspace. Run \`sp init\` first.` | Same as above — but precondition was bypassed or the pool name changed | Run `sp init` for the workspace path shown in the error |
-| PiPool subprocess times out | Bifrost routing config unreachable or model backend down | Verify `settings/mahavishnu.yaml` has a working `bifrost.route_*` block; check `mahavishnu pool health` for the pi pool |
-| Local task returns `status=failed` | tmux session couldn't start (e.g. `$TMUX_TMPDIR` not writable), or stage 1 produced no output (`derived_input` stage fails rather than running with empty input) | Verify `tmux -V` works in your shell; check `~/.mahavishnu/tmux\` is writable; inspect the `pi` stage's `status`/error |
-
-**Notes**:
-
-- Stage 1's output is **required**: a stage that produces no output fails
-  the sequence and stage 2 does not run. The output is folded into the
-  local stage's prompt by the executor as a nonce-delimited, size-capped
-  **quoted derived-input block** (not the old demo-local
-  `received from pi pool:` prefix). Read the `local` stage's
-  `output_preview` (or its envelope) to see the folded block.
-- The local stage is a MahavishnuPool (Shepherd backend), whose contract
-  is a shell command. The executor delivers the prompt inside an
-  allowlisted `echo` with `shlex.quote`, so derived input is data, never
-  shell syntax.
-- The workflow id resolves through `mahavishnu_get_workflow_status`; both
-  stage envelopes are persisted under the shared trace id.
-- For the underlying implementation, see
-  `_check_workflow_pi_then_local_preconditions` and
-  `_run_workflow_pi_then_local_demo` in `mahavishnu/cli/demo_cli.py`.
-
-______________________________________________________________________
-
-## Recipe 2: PiPool 2-turn cascade
-
-**Goal**: Run a single PiPool through a 2-turn cascade — turn 1
-dispatches the operator's prompt, turn 2 dispatches a follow-up that
-**inherits turn 1's output as context**. This showcases PiPool's
-multi-turn agent capability (its real-world use case; the other
-pools are single-dispatch).
-
-**Substrates exercised**:
-
-- PiPool only (single subprocess, `max_workers=1` enforced by the
-  pool — two turns reuse the same subprocess)
-
-**Prerequisites**:
-
-- `npx` on PATH (same as Recipe 1, Prerequisite 1).
-- **No Shepherd workspace needed** — PiPool doesn't use the Shepherd
-  backend, so this recipe is runnable in any dev shell with `npx`
-  installed (no `sp init` required).
-
-**The command**:
-
-```bash
-mahavishnu demo workflow-pi-cascade \
-    --prompt "what is 2+2?" \
-    --followup "explain the previous answer in one sentence."
-```
-
-**What you'll see**:
-
-```
-Workflow: pi cascade (2 turns on the same pool)
-Turn 1:  what is 2+2?
-Turn 2:  explain the previous answer in one sentence.
-  ✓ pi pool started: pi_<id>
-  ✓ turn 1 complete: status=completed
-  ✓ turn 2 complete: status=completed
-  ✓ pi pool stopped
-
-Workflow result:
-{
-  "workflow": "pi-cascade",
-  "workflow_id": "wf_<hex>_pool_dispatch",
-  "execution_id": "wf_<hex>_pool_dispatch",
-  "status": "completed",
-  "terminal_state": "completed",
-  "pool_id": "pi_<id>",
-  "pool_type": "pi",
-  "turns": [
-    {
-      "prompt": "what is 2+2?",
-      "status": "completed",
-      "duration": 3.12,
-      "output_preview": "4"
-    },
-    {
-      "prompt": "received from previous turn: 4\\n\\nexplain the previous answer in one sentence.",
-      "status": "completed",
-      "duration": 2.87,
-      "output_preview": "The expression 2+2 evaluates to 4 because addition is the operation of combining two quantities."
-    }
-  ]
-}
-```
-
-**Troubleshooting**:
-
-| Symptom | Cause | Fix |
-|---|---|---|
-| `npx binary not on PATH` | Node.js 18+ not installed | Install Node.js |
-| `PiPool scale(n>1) raises NotImplementedError` | Trying to scale up (cascade is sequential, not parallel) | Don't pass `--max` or similar; PiPool is fixed at 1 subprocess by design |
-| Turn 1 fails but turn 2 runs | Subprocess crashed mid-stream | The pool should auto-recover; if not, `mahavishnu pool list` and inspect the failed `pi_<id>` |
-
-**Notes**:
-
-- The cascade is **sequential**, not parallel — PiPool reuses the
-  same long-lived `npx` subprocess for both turns.
-- The demo mints a pool-lane workflow id and records it at
-  `pool-dispatch/v1/{workflow_id}/`, so `mahavishnu_get_workflow_status`
-  resolves the run.
-- For a true multi-pool handoff (source → target), use
-  `workflow-multi-pool-handoff` instead. For the two-stage composition
-  with the sequence executor (derived input folded as quoted data, one
-  span tree), see `workflow-pi-then-local` (Recipe 1) and
-  `workflow-engine-and-worker` (Recipe 5). This recipe isolates
-  PiPool's multi-turn behavior.
-- For the underlying implementation, see
-  `_check_workflow_pi_cascade_preconditions` and
-  `_run_workflow_pi_cascade_demo` in `mahavishnu/cli/demo_cli.py`.
-
-______________________________________________________________________
-
-## Recipe 3: Pax stage → local stage on demand
+## Recipe 1: Pax stage → local stage on demand
 
 **Goal**: Run one named stage of the `pax-then-local` workflow with
 explicit input text, dispatch it to the one pool whose worker type the
-stage declares, and read back the fresh outcome record. Unlike recipes 1
-and 2, this is not a CLI demo: it calls the registered MCP tool
+stage declares, and read back the fresh outcome record. Unlike the
+CLI-demo recipes, this is not a CLI demo: it calls the registered MCP tool
 `mahavishnu_workflow_run_stage` and proves selection, explicit input,
 isolation and the record without composing the two stages.
 
@@ -404,7 +154,7 @@ and the dispatched task carries a 300-second timeout.
 
 ______________________________________________________________________
 
-## Recipe 4: One-shot terminal-pax harness
+## Recipe 2: One-shot terminal-pax harness
 
 **Goal**: Dispatch one prompt through a real one-shot `terminal-pax`
 worker and assert Pax's answer through the worker's **result contract**.
@@ -507,7 +257,7 @@ Terminal-pax demo result:
 
 ______________________________________________________________________
 
-## Recipe 5: Engine leg → worker leg composition
+## Recipe 3: Engine leg → worker leg composition
 
 **Goal**: One workflow, two substrates, one identity. The engine leg
 (Prefect by default) produces a task; the worker leg (`terminal-pax`,
@@ -533,7 +283,7 @@ tree, one envelope namespace.
 2. `tmux` and the worker binary on PATH (`pydantic-ai-pax` for
    `terminal-pax`, `claude` for `terminal-claude`).
 3. For `terminal-pax`: the provisioned Pax profile + `MINIMAX_API_KEY`
-   (as in Recipe 4).
+   (as in Recipe 2).
 
 **The command**:
 
@@ -639,7 +389,7 @@ Workflow result:
 
 ______________________________________________________________________
 
-## Recipe 6: Worker adapter through trigger_workflow
+## Recipe 4: Worker adapter through trigger_workflow
 
 **Goal**: Run a workflow on a terminal worker through the MCP tool an
 operator actually calls — `mahavishnu_trigger_workflow(adapter="worker",
@@ -735,7 +485,7 @@ state/outcome of the same id.
 
 ______________________________________________________________________
 
-## Recipe 7: Pool + worker + terminal adapter triple
+## Recipe 5: Pool + worker + terminal adapter triple
 
 **Goal**: Run one task through the three substrates at once — a
 `MahavishnuPool` (orchestrator), the pool's `WorkerManager` (the worker),
@@ -802,11 +552,11 @@ Workflow result:
   resolves through `mahavishnu_get_workflow_status`.
 - This demo's own docstring names three substrates (pool, worker, terminal
   adapter) and no Prefect leg; for the engine-leg composition use
-  `workflow-engine-and-worker` (Recipe 5).
+  `workflow-engine-and-worker` (Recipe 3).
 
 ______________________________________________________________________
 
-## Recipe 8: Two-pool handoff (source → target)
+## Recipe 6: Two-pool handoff (source → target)
 
 **Goal**: Dispatch a prompt to a source pool, then hand the source
 result to a target pool — a fast CI smoke for `BasePool.execute_task`
@@ -814,14 +564,13 @@ and the pool-handoff path.
 
 **Substrates exercised**:
 
-- Two pools from `session-buddy` / `mahavishnu` / `pi`
+- Two pools from `session-buddy` / `mahavishnu`
 - Pool-lane workflow identity (`wf_<hex>_pool_dispatch`)
 
 **Prerequisites**:
 
 - `session-buddy` pools need the Session-Buddy MCP server reachable at
-  `http://localhost:8678/mcp`; `mahavishnu` pools need tmux; `pi` pools
-  need `npx`.
+  `http://localhost:8678/mcp`; `mahavishnu` pools need tmux.
 - A Shepherd workspace for a `mahavishnu` pool
   (`~/.local/state/mahavishnu/worktrees/demo-mh-tgt/workspace` or
   `demo-mh-src`, depending on which side is `mahavishnu`).
@@ -859,23 +608,21 @@ Workflow result:
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| `Precondition failure(s): source pool 'session-buddy' not reachable …` | Session-Buddy MCP server is down | Start Session-Buddy on `:8678` or pick `--source-pool pi` / `mahavishnu` |
+| `Precondition failure(s): source pool 'session-buddy' not reachable …` | Session-Buddy MCP server is down | Start Session-Buddy on `:8678` or pick `--source-pool mahavishnu` |
 | `… pool 'mahavishnu' requires tmux binary` | tmux missing | Install tmux |
-| `… pool 'pi' requires npx binary` | Node.js/npx missing | Install Node.js 18+ |
-| `… pool 'runpod' is not supported in this demo` | Unsupported pool type | Use `session-buddy`, `mahavishnu`, or `pi` |
+| `… pool 'runpod' is not supported in this demo` | Unsupported pool type | Use `session-buddy` or `mahavishnu` |
 
 **Notes**:
 
 - The target prompt echoes the source result prefixed `received from <source>:`
   so the handoff is visible in the output.
 - The workflow id is recorded at `pool-dispatch/v1/{workflow_id}/`.
-- For the sequence-executor composition with quoted derived input and a
-  span tree, see `workflow-pi-then-local` (Recipe 1) and
-  `workflow-engine-and-worker` (Recipe 5).
+- For the engine-leg composition with quoted derived input and a span
+  tree, see `workflow-engine-and-worker` (Recipe 3).
 
 ______________________________________________________________________
 
-## Recipe 9: Terminal adapter swap
+## Recipe 7: Terminal adapter swap
 
 **Goal**: Run the same task through two **terminal** adapters (`mock` and
 `tmux`) back-to-back and compare — proving the pool substrate can be

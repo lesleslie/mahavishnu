@@ -92,7 +92,7 @@ Mixing layers breaks the contract. Pool types **must** stay as leaf substrate wr
 
 ## What "rewrite to use `route_task` shape" would have meant
 
-If you wanted pool types to use `route_task` semantics, you'd need a different design: `PoolManager` as the only entry point (no pool type ever sees `execute_task` from above). That collapses the architecture into a single layer — which means losing the `BasePool` contract, losing peer extensibility (you can't add a new pool type without registering it with `PoolManager`), and breaking every existing pool implementation (`SessionBuddyPool`, `RunPodPool`, `pi_pool`, `gpu_handler_pool`).
+If you wanted pool types to use `route_task` semantics, you'd need a different design: `PoolManager` as the only entry point (no pool type ever sees `execute_task` from above). That collapses the architecture into a single layer — which means losing the `BasePool` contract, losing peer extensibility (you can't add a new pool type without registering it with `PoolManager`), and breaking every existing pool implementation (`SessionBuddyPool`, `RunPodPool`, `gpu_handler_pool`).
 
 That's the architectural alternative, not a "rewrite" of one file.
 

@@ -96,7 +96,7 @@ mahavishnu pool close-all
 ```
 
 Available `--type` values: `mahavishnu`, `session-buddy`, `runpod`,
-`runpod-public`, `pi`, `eval` — the canonical hyphen forms registered in
+`runpod-public`, `eval` — the canonical hyphen forms registered in
 `mahavishnu/pools/_registry.py` and validated against
 `list_pool_types()`. The legacy underscore forms (e.g. `session_buddy`,
 `runpod_public`) are normalized by `canonicalize_pool_type()` and also
@@ -183,7 +183,6 @@ mahavishnu demo pool-mahavishnu    --min 1 --max 2 --prompt "..."
 mahavishnu demo pool-session-buddy --url http://localhost:8678/mcp --prompt "..."
 mahavishnu demo pool-runpod        --endpoint-id <id> --prompt "..."
 mahavishnu demo pool-runpod-public --endpoint-id <id> --prompt "..."
-mahavishnu demo pool-pi            --prompt "..."
 ```
 
 ### Workflow demos (cross-substrate compositions, PR #3)
@@ -197,12 +196,6 @@ mahavishnu demo workflow-multi-pool-handoff --source-pool session-buddy --target
 
 # Doc reference: same task run through two terminal adapters back-to-back, side-by-side
 mahavishnu demo workflow-terminal-adapter-swap --adapter-a tmux --adapter-b mock
-
-# CI smoke: single PiPool, 2-turn cascade (turn 1's result feeds turn 2)
-mahavishnu demo workflow-pi-cascade --prompt "what is 2+2" --followup "explain the answer"
-
-# Doc reference: PiPool (model-agnostic generator) -> MahavishnuPool (local executor) handoff
-mahavishnu demo workflow-pi-then-local --pi-prompt "write a hello-world in Python" --local-prompt "test it"
 
 # Composition: Prefect engine leg -> terminal-pax worker leg, one workflow id + span tree
 mahavishnu demo workflow-engine-and-worker --engine-adapter prefect --worker-type terminal-pax

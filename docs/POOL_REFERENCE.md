@@ -6,8 +6,6 @@
 
 **SessionBuddyPool** — Delegated to Session-Buddy instances. Each instance manages exactly 3 workers. Remote execution via MCP. Use for: distributed workloads, multi-server deployments.
 
-**PiPool** — Model-agnostic agent pool. One-shot `npx @earendil-works/pi-coding-agent <prompt>` subprocesses, one per task; no long-lived subprocess and no `--rpc` bridge. One logical worker — `scale(n>1)` raises `NotImplementedError`. Use for: running the Pi coding agent from Mahavishnu.
-
 **RunPodPool** — GPU cloud pool against a pre-existing RunPod serverless endpoint (runpod SDK 2.0 client). Cold start 30-60s on first invocation. Use for: GPU/ML workloads and VISION / REASONING batch work.
 
 **KubernetesPool** — Removed (Option B). Was for production deployments with K8s infrastructure; replaced by RunPodPool for cloud execution.
