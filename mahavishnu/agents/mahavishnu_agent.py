@@ -7,7 +7,7 @@ frameworks.
 Design Reference:
 - docs/plans/PRE_IMPLEMENTATION_CHECKLIST.md (P0 prerequisites)
 - mahavishnu/factories.py (singleton pattern)
-- mahavishnu/core/routing.py (TaskRouter, RoutingStrategy)
+- mahavishnu/core/task_router.py (TaskRouter, RoutingStrategy)
 
 Usage:
     from mahavishnu.agents import get_mahavishnu_agent
@@ -38,7 +38,7 @@ from mahavishnu.core.app import MahavishnuApp
 from mahavishnu.core.config import MahavishnuSettings
 from mahavishnu.core.errors import MahavishnuError
 from mahavishnu.core.metrics_schema import TaskType
-from mahavishnu.core.routing import RoutingStrategy, TaskRouter
+from mahavishnu.core.task_router import RoutingStrategy, TaskRouter
 
 logger = logging.getLogger(__name__)
 

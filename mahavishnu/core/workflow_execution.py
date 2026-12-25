@@ -34,8 +34,8 @@ from .errors import (
 from .metrics_schema import AdapterType
 from .permissions import Permission
 from .repository_surface import validate_path
-from .routing import RoutingStrategy, TaskRouter
 from .task_envelope import bounded_routing_type
+from .task_router import RoutingStrategy, TaskRouter
 from .workflow.outcome_writer import (
     _workflow_outcome_v1_enabled,
     record_workflow_outcome,

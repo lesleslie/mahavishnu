@@ -247,4 +247,4 @@ payload = request.model_dump_json()
 | `mahavishnu/webhooks/router.py` | FastAPI router with endpoints |
 | `mahavishnu/core/subscription_auth.py` | MultiAuthHandler |
 | `mahavishnu/core/rate_limiting.py` | Rate limit decorator |
-| `mahavishnu/core/routing.py` | TaskRouter with intent classification |
+| `mahavishnu/core/task_router.py` | TaskRouter with intent classification |

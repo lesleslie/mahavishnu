@@ -26,7 +26,7 @@ from mahavishnu.agents.mahavishnu_agent import (
     reset_agent,
 )
 from mahavishnu.core.metrics_schema import AdapterType, TaskType
-from mahavishnu.core.routing import RoutingStrategy
+from mahavishnu.core.task_router import RoutingStrategy
 
 # ---------------------------------------------------------------------------
 # Pydantic request / response model tests

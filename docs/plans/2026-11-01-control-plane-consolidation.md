@@ -215,6 +215,20 @@ authorization: authorized
 > instead. Tests and fixtures pass plain dicts; the deleted class's
 > dedicated test class is removed and two context-lookup tests are added.
 
+> **2026-12-24 — Phase 3 task 2 landed (`core/routing.py` folded in).**
+> `core/routing.py` is deleted with no re-export shim. `RoutingStrategy`,
+> `INTENT_PATTERNS` (typed against the shared `TaskType`),
+> `_normalize_registered_adapters`, the five public routing methods (plus
+> the private context helper) and the `get_task_router()` /
+> `reset_task_router()` singletons now live in `core/task_router.py`. The
+> merged `TaskRouter.__init__` accepts both signatures and keeps
+> `default_strategy`. The two chain tables were already equal, so
+> `DEFAULT_FALLBACK_CHAINS` is the single table and
+> `_default_preference_order` reads `self.fallback_chains`; the plan's
+> note that `INTERACTIVE_TASK` disagreed was stale. `core/app.py`,
+> `core/workflow_execution.py`, `agents/mahavishnu_agent.py`,
+> `webhooks/router.py` and the tests import from `core.task_router`.
+
 > **ADR 020 integration note:** this plan owns the Mahavishnu control-plane
 > portion of the ecosystem memory contract. Its task/result/workflow envelope
 > is the first implementation boundary for shared provenance; it must carry

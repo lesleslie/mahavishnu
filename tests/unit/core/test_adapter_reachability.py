@@ -17,7 +17,6 @@ import pytest
 from mahavishnu.core import (
     bootstrap,
     health_aggregator,
-    routing,
     task_router,
     workflow_execution,
 )
@@ -25,7 +24,7 @@ from mahavishnu.core.config import MahavishnuSettings
 from mahavishnu.core.metrics_schema import AdapterType, TaskType
 from mahavishnu.core.workflow import state as workflow_state
 
-#: AdapterType members that must appear in both routing tables. ``pydantic_ai``
+#: AdapterType members that must appear in the routing chain table. ``pydantic_ai``
 #: now has a bootstrap registration path, gated by
 #: ``adapters.pydantic_ai_enabled``, but no routing entry yet: its entry-point
 #: decision belongs to the pydantic-ai adoption plan, Phase J task 12.
@@ -63,35 +62,24 @@ def _routable_app(
 
 
 @pytest.mark.req(["REQ-C01"])
-def test_every_registered_adapter_appears_in_both_routing_tables() -> None:
-    routing_chains = set().union(*routing.TaskRouter.DEFAULT_FALLBACK_CHAINS.values())
-    preference_chains = set().union(
-        *task_router.TaskRouter.TASK_PREFERENCE_ORDERS.values()
-    )
+def test_every_registered_adapter_appears_in_the_routing_table() -> None:
+    chains = set().union(*task_router.TaskRouter.DEFAULT_FALLBACK_CHAINS.values())
 
     for adapter in REGISTERED_ADAPTERS:
-        assert adapter in routing_chains, f"{adapter.value} missing from routing.py"
-        assert adapter in preference_chains, (
-            f"{adapter.value} missing from task_router.py"
-        )
-
-    assert (
-        routing.TaskRouter.DEFAULT_FALLBACK_CHAINS
-        == task_router.TaskRouter.TASK_PREFERENCE_ORDERS
-    )
+        assert adapter in chains, f"{adapter.value} missing from the routing chains"
 
 
 @pytest.mark.req(["REQ-C01"])
 def test_worker_follows_model_engines_for_ai_task_and_leads_cli_task() -> None:
-    chain = routing.TaskRouter.DEFAULT_FALLBACK_CHAINS[TaskType.AI_TASK]
+    chain = task_router.TaskRouter.DEFAULT_FALLBACK_CHAINS[TaskType.AI_TASK]
     assert AdapterType.WORKER in chain
     for engine in (AdapterType.AGNO, AdapterType.LLAMAINDEX, AdapterType.PREFECT):
         assert chain.index(AdapterType.WORKER) > chain.index(engine)
 
-    cli_chain = routing.TaskRouter.DEFAULT_FALLBACK_CHAINS[TaskType.CLI_TASK]
+    cli_chain = task_router.TaskRouter.DEFAULT_FALLBACK_CHAINS[TaskType.CLI_TASK]
     assert cli_chain[0] is AdapterType.WORKER
 
-    preference = task_router.TaskRouter.TASK_PREFERENCE_ORDERS
+    preference = task_router.TaskRouter.DEFAULT_FALLBACK_CHAINS
     assert preference[TaskType.CLI_TASK][0] is AdapterType.WORKER
     ai_preference = preference[TaskType.AI_TASK]
     assert ai_preference.index(AdapterType.WORKER) > ai_preference.index(
@@ -106,7 +94,7 @@ def test_hatchet_joins_workflow_shaped_chains() -> None:
         TaskType.BATCH_TASK,
         TaskType.CRITICAL_TASK,
     ):
-        chain = routing.TaskRouter.DEFAULT_FALLBACK_CHAINS[task_type]
+        chain = task_router.TaskRouter.DEFAULT_FALLBACK_CHAINS[task_type]
         assert AdapterType.HATCHET in chain
         assert chain.index(AdapterType.PREFECT) < chain.index(AdapterType.HATCHET)
 
@@ -191,7 +179,7 @@ def test_routing_disabled_withdraws_without_unregistering() -> None:
         health_aggregator._enabled_adapter_count(_settings(hatchet_enabled=True)) == 5
     )
 
-    chain = routing.TaskRouter().generate_fallback_chain(
+    chain = task_router.TaskRouter().generate_fallback_chain(
         TaskType.WORKFLOW, registered=routable
     )
     assert chain == [AdapterType.PREFECT]
@@ -205,7 +193,7 @@ async def test_select_adapter_respects_registered_and_routing_disabled() -> None
         routing_disabled=["prefect"],
     )
     registered = workflow_execution.routable_adapter_types(app)
-    router = routing.TaskRouter()
+    router = task_router.TaskRouter()
 
     selected = await router.select_adapter(TaskType.WORKFLOW, registered=registered)
     assert selected is AdapterType.HATCHET
@@ -300,7 +288,7 @@ async def test_non_fallback_routing_rejects_fully_disabled_registry() -> None:
 @pytest.mark.req(["REQ-C01"])
 @pytest.mark.asyncio
 async def test_cli_task_classification_and_analysis(tmp_path) -> None:
-    assert routing.TaskRouter().classify_intent("run this shell command") is (
+    assert task_router.TaskRouter().classify_intent("run this shell command") is (
         TaskType.CLI_TASK
     )
 

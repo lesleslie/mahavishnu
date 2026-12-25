@@ -1,10 +1,10 @@
-"""Unit tests for core.routing."""
+"""Unit tests for the routing methods on core.task_router.TaskRouter."""
 
 from __future__ import annotations
 
 import pytest
 
-from mahavishnu.core import routing
+from mahavishnu.core import task_router as routing
 from mahavishnu.core.metrics_schema import AdapterType, TaskType
 
 

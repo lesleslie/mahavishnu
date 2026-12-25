@@ -24,7 +24,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Request
 
 from mahavishnu.core.errors import AuthenticationError
 from mahavishnu.core.rate_limiting import rate_limit
-from mahavishnu.core.routing import TaskRouter
+from mahavishnu.core.task_router import TaskRouter
 from mahavishnu.factories import get_pool_manager
 
 from .models import (

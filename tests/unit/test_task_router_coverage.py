@@ -752,7 +752,7 @@ class TestTaskRouterHelpers:
     def test_default_preference_order_unknown_falls_back(self) -> None:
         tr = TaskRouter()
         # Use a real TaskType but with cleared mapping
-        tr.TASK_PREFERENCE_ORDERS = {}
+        tr.fallback_chains = {}
         result = tr._default_preference_order(TaskType.WORKFLOW)
         assert result == list(TaskRouter.DEFAULT_PREFERENCE_ORDER)
 
