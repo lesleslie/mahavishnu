@@ -4,7 +4,10 @@ Each test invokes one gate as ``subprocess`` against the live tree.
 
 Two of these gates are **real gates**: the doc-drift gate and the orphan
 gate run against a checked-in baseline and assert exit 0, so pre-existing
-drift stays visible without blocking and any *new* drift fails. The others
+drift stays visible without blocking and any *new* drift fails. The
+unstamped-requirements gate likewise fails only when the count rises
+above the 28-declaration baseline recorded in
+`docs/plans/2026-11-22-cross-repo-requirement-stamping.md`. The others
 are smoke tests: they assert the gate can be invoked at all and produces a
 known exit-code envelope, and they are intentionally tolerant of transient
 non-zero exit codes where the gate may need operator-supplied configuration
@@ -25,6 +28,10 @@ import sys
 import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
+
+#: Unstamped requirement declarations measured 2026-12-24 (plan 8, Phase 3
+#: operator decision). The gate fails only when the count rises above this.
+UNSTAMPED_BASELINE = 28
 
 
 class TestCIGates:
@@ -73,6 +80,47 @@ class TestCIGates:
         # exit (e.g. orphans / phantoms) is acceptable as long as the IDs
         # are recognized.
         assert "REQ-PLAN-001" in result.stdout or result.returncode != 0
+
+    @pytest.mark.slow
+    @pytest.mark.timeout(600)
+    def test_unstamped_requirements_do_not_rise_above_baseline(self) -> None:
+        """The unstamped-requirement count must not rise above the baseline.
+
+        ``scripts/audit_requirements.py`` puts a requirement in the
+        ``unstamped`` bucket only when it names a sibling repo clone that is
+        present on disk and does not carry the requirement id. A missing
+        clone lands in ``unverified``, so the gate does not fire when a
+        clone is absent. The baseline is the 28-declaration snapshot
+        measured on 2026-12-24 and recorded in the requirement-stamping
+        plan; a new declaration without a sibling marker raises the count.
+        """
+        result = subprocess.run(
+            [
+                sys.executable,
+                "scripts/audit_requirements.py",
+                "--include-tests",
+                "--json",
+            ],
+            capture_output=True,
+            text=True,
+            cwd=REPO_ROOT,
+            check=False,
+        )
+        assert result.stdout.strip(), (
+            "audit_requirements.py produced no JSON "
+            f"(exit {result.returncode}): {result.stderr[-1000:]}"
+        )
+        report = json.loads(result.stdout)
+        summary = report["summary"]
+        unstamped = report.get("unstamped", [])
+        count = summary["unstamped_count"]
+        assert count <= UNSTAMPED_BASELINE, (
+            f"unstamped requirements rose to {count} "
+            f"(baseline {UNSTAMPED_BASELINE}): "
+            + ", ".join(
+                sorted({str(item.get("requirement_id", "?")) for item in unstamped})
+            )
+        )
 
     @pytest.mark.slow
     @pytest.mark.timeout(600)

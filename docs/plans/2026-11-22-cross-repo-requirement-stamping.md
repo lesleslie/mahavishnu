@@ -1,9 +1,9 @@
 ---
-status: active
+status: complete
 role: implementation
 kind: plan
 date: 2026-11-22
-last_reviewed: 2026-12-24
+last_reviewed: 2026-12-25
 superseded_by:
 blocks_on: []
 authorization: authorized
@@ -410,10 +410,11 @@ asserts nothing. **Met 2026-12-24** — the audit does not list it in
 
 **Goal:** the eleven do not come back.
 
-> **Deferred 2026-12-24 — no gate added.** With `unstamped_count` 28 from
-> unrelated active plans (§4.6), a gate that fails on a non-empty bucket
-> would fail on arrival. Deferred pending an operator decision on a
-> baseline, allowlist, or narrowing of the condition. `REQ-XSTAMP-003` is
+> **Complete 2026-12-25 — baseline gate added.** With `unstamped_count` 28
+> from unrelated active plans (§4.6), the gate asserts the count stays at
+> or below the 28-declaration baseline measured 2026-12-24; it fails when
+> the count rises and names the count and offending ids. A missing clone
+> stays in `unverified` and does not trip the gate. `REQ-XSTAMP-003` is
 > the audit's two-bucket distinction (shipped 2026-11-22); its marker is
 > now on a real unstamped-bucket test rather than an unrelated
 > archive-index test docstring.
@@ -432,8 +433,9 @@ asserts nothing. **Met 2026-12-24** — the audit does not list it in
    the failure message names the count.
 
 **Exit criteria:** adding a new `implementation_repo` declaration without
-a marker in the named repo fails the gate. **Not met — deferred** (no gate
-added; see callout).
+a marker in the named repo fails the gate. **Met 2026-12-25** —
+`tests/integration/test_ci_gates.py::TestCIGates::test_unstamped_requirements_do_not_rise_above_baseline`
+fails when the count exceeds the 28-declaration baseline.
 
 #### Integration Contract — the unstamped gate
 
@@ -516,8 +518,8 @@ I write so this requirement is verifiable?" without opening the script.
   audit cannot see until redeclared)
 - [ ] `bodai` — 1 marker (`REQ-FLEETHOOK-004`) — not stamped under Option A
   (historical)
-- [ ] `tests/integration/test_ci_gates.py` — the unstamped gate — deferred
-  (Phase 3; baseline `unstamped_count` 28)
+- [x] `tests/integration/test_ci_gates.py` — the unstamped baseline gate
+  (`UNSTAMPED_BASELINE = 28`, Phase 3, 2026-12-25)
 - [ ] `REQ-XSTAMP-001` declaration and marker — withheld (global condition
   false; 28 unstamped elsewhere)
 
@@ -527,7 +529,7 @@ I write so this requirement is verifiable?" without opening the script.
 |---|---|---|
 | `python scripts/audit_requirements.py --include-tests --json` (sibling clones present) | `REQ-XSTAMP-003` declared and referenced; 0 phantoms; 2 pre-existing `REQ-MCP-*` orphans (`REQ-MCP-006`, `REQ-MCP-009`); `unstamped_count` 28 from other active plans (unchanged baseline); exit 1 from the pre-existing orphans | stdout JSON |
 | `python scripts/audit_requirements.py --json` | same declarations; `tests/` already lives under the scanned root, so local test markers are scanned with or without `--include-tests`, and `--include-tests` no longer double-counts them; 2 pre-existing orphans remain | stdout JSON |
-| `pytest tests/unit/test_audit_requirements.py tests/unit/test_requirements_traceability.py tests/integration/test_ci_gates.py` | pass (no Phase 3 gate added) | pytest output |
+| `pytest tests/unit/test_audit_requirements.py tests/unit/test_requirements_traceability.py tests/integration/test_ci_gates.py` | pass; the unstamped baseline gate asserts `unstamped_count` ≤ 28 | pytest output |
 | `grep -rn 'REQ-MCPTD-004' ../mcp-common/` | markers (commit `9275ddc`) | stdout |
 | `grep -rn 'REQ-MCPTD-006' ../akosha/` | markers (commit `9307c8d`) | stdout |
 | `grep -rn 'REQ-TASKLINK-002' ../session-buddy/` | no marker — Option A historical, not stamped | stdout |
@@ -554,16 +556,21 @@ I write so this requirement is verifiable?" without opening the script.
 **Phase 2 is done.** `REQ-GREENBASE-002`'s executable anchor carries the
 marker the audit confirms, and its anchor metadata is pinned by tests.
 
-**Phase 3 is deferred.** The gate would fail on arrival while the global
-`unstamped_count` is 28 from unrelated active plans; it waits on an
-operator decision about the baseline, allowlist or narrowing (§4.6).
+**Phase 3 is done (2026-12-25).** `tests/integration/test_ci_gates.py`
+asserts `summary.unstamped_count <= 28`, the 28-declaration baseline
+measured 2026-12-24, and names the count and offending requirement ids on
+failure. A missing clone lands in `unverified` and does not trip it.
 
 **Phase 4 is done.** The convention and its citation are in the tree.
 
 **Option B is an operator decision.** Redeclaring the eight historical ids
 in an active plan and adding sibling markers in session-buddy/bodai needs
-operator approval and commits in those repos; it is not part of this
-local-only slice.
+operator approval and commits in those repos; it was not chosen — the
+2026-12-24 operator decision retained Option A.
+
+**Plan complete 2026-12-25.** Phases 1–4 are closed under Option A.
+`REQ-XSTAMP-001` stays withheld while the global `unstamped_count` is
+non-zero.
 
 ## References
 
@@ -619,3 +626,19 @@ local-only slice.
   `referenced_count` is identical with and without the flag; §7 row 2
   corrected (local test markers are scanned regardless of the flag).
 - Plan remains `active` for the operator decisions on Option B and Phase 3.
+
+### 2026-12-25 — Phase 3 baseline gate added
+
+- Added `UNSTAMPED_BASELINE = 28` and
+  `TestCIGates.test_unstamped_requirements_do_not_rise_above_baseline` in
+  `tests/integration/test_ci_gates.py`. The gate runs
+  `scripts/audit_requirements.py --include-tests --json`, reads
+  `summary.unstamped_count`, and fails when the count exceeds the baseline,
+  naming the count and offending requirement ids. A missing clone lands in
+  `unverified`, so the gate does not fire for an absent sibling clone.
+- Verified with `uv run pytest tests/integration/test_ci_gates.py -q --no-cov
+  -k 'unstamped or audit_requirements_includes'` (2 passed), `uv run ruff
+  check`, and `uv run ruff format --check` (clean).
+- Phases 1–4 are closed; Option A retained and `REQ-XSTAMP-001` stays
+  withheld while the global `unstamped_count` is non-zero. Plan marked
+  complete.
