@@ -26,6 +26,9 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+from dataclasses import dataclass, field
+import hashlib
+import json
 import logging
 import os
 from pathlib import Path
@@ -47,13 +50,23 @@ from .pax_launch import (
     require_pax_home,
     resolve_pax_model,
 )
-from .registry import PERMISSION_MODES, PROMPT_ENV_VAR, PROMPT_FILE_ENV_VAR
+from .registry import (
+    LAUNCH_READY_ENV_VAR,
+    PERMISSION_MODES,
+    PROMPT_ENV_VAR,
+    PROMPT_FILE_ENV_VAR,
+    RESULT_FILE_ENV_VAR,
+)
 
 if TYPE_CHECKING:
     from ..terminal.manager import TerminalManager
     from .registry import WorkerConfig
 
 logger = logging.getLogger(__name__)
+
+# Implements: REQ-C08, REQ-C09, REQ-C10 -- one-shot dispatch readiness,
+# prompt-delivery fidelity and structured-result enforcement (Control-plane
+# Phase 7).
 
 #: Prefix for the completion token appended to every dispatched prompt.
 _DONE_SENTINEL_PREFIX = "MAHAVISHNU-DONE-"
@@ -98,6 +111,30 @@ _WORKER_STDERR_FALLBACK = "/dev/null"
 #: before it has put the terminal into its own input mode -- and be
 #: dropped. A CLI that never draws (a plain shell) costs the wait.
 _READY_TIMEOUT_SECONDS = 8.0
+
+#: Marker prefixes written to the per-dispatch readiness file by the
+#: generated launcher.
+READY_MARKER_PREFIX = "__MAHAVISHNU_READY__"
+LAUNCH_FAILED_PREFIX = "__MAHAVISHNU_LAUNCH_FAILED__"
+
+#: How often the worker polls the readiness FILE (not the tmux pane) while
+#: waiting for the launcher's READY record. A local file read at ~25 ms is
+#: ~40x cheaper than a 1.0 s pane capture subprocess and removes the ~0.5 s
+#: mean latency the handshake would otherwise add to every dispatch.
+_READY_POLL_INTERVAL_SECONDS = 0.025
+
+#: How long a dispatch waits for the launcher's READY marker before the
+#: dispatch is reported FAILED with a readiness error. A readiness timeout
+#: is a failure, not a hang and not a CLI timeout.
+_READINESS_TIMEOUT_SECONDS = 8.0
+
+#: Values a structured result contract accepts as a successful status.
+_SUCCESS_STATUS_VALUES = frozenset(
+    {"success", "completed", "complete", "ok", "done", "finished"}
+)
+
+#: Payload keys a self-describing result contract may use for its output.
+_RESULT_PAYLOAD_KEYS = ("final_text", "output", "result", "structured_output")
 
 
 def build_instruction(prompt: str, marker: str) -> str:
@@ -156,9 +193,6 @@ def resolve_permission_mode(
 def render_command(
     config: WorkerConfig,
     permission_mode: str | None,
-    *,
-    prompt_file: bool = False,
-    cwd: str | Path | None = None,
 ) -> str:
     """Render the registry command with the resolved permission mode.
 
@@ -171,23 +205,12 @@ def render_command(
     ``/bin/sh -c``, so a prompt containing ``;`` or ``$(...)`` would execute.
     The prompt is data and must travel as data.
 
-    When ``prompt_file`` is set, the prompt rides in a FILE and only the
-    file's path travels in the environment -- tmux reads the environment
-    out of its own argv, and its command limit is far below the size a
-    prompt routinely reaches (measured: 16 KB launched, 24 KB failed with
-    "command too long"). The prologue reads the file back into
-    ``MAHAVISHNU_PROMPT`` before the CLI starts, so the registry commands
-    keep their single, quoted reference to the prompt.
-
-    The file's content is captured by command substitution into a variable
-    and expanded quoted: it is never re-parsed as shell text, so this
-    keeps the injection property the env-var delivery had.
-
-    When ``cwd`` is set, the session starts in that directory. The change
-    is applied as ``cd <dir> && ( ... )`` so the whole command — including
-    the prompt prologue — is skipped when the directory cannot be entered.
-    Chaining it with ``&&`` alone would leave the trailing ``;``-separated
-    commands running in the wrong directory when ``cd`` fails.
+    The launch protocol (reading the prompt file, exporting
+    ``MAHAVISHNU_PROMPT``, emitting the READY record and keeping the CLI's
+    login-shell toolchain) lives in :func:`render_launcher`, not in this
+    string. This function keeps its two-placeholder contract:
+    ``{permission_mode}`` is substituted after bounded validation, and a
+    reintroduced ``{prompt}`` raises.
     """
     command = config.command
     if "{permission_mode}" in command:
@@ -204,21 +227,138 @@ def render_command(
             "the prompt must be passed as data (MAHAVISHNU_PROMPT), never "
             "interpolated into the command"
         )
-    if prompt_file and config.worker_type == PAX_WORKER_TYPE:
-        # A sentinel preserves trailing newlines stripped by $(...), and
-        # a missing prompt file must not result in launching Pax with stdin.
-        command = (
-            f'{PROMPT_ENV_VAR}="$(cat "${PROMPT_FILE_ENV_VAR}" && printf .)" && '
-            f'{PROMPT_ENV_VAR}="${{{PROMPT_ENV_VAR}%.}}" && ( {command} )'
-        )
-    elif prompt_file:
-        command = (
-            f'{PROMPT_ENV_VAR}="$(cat "${PROMPT_FILE_ENV_VAR}")"; '
-            f"export {PROMPT_ENV_VAR}; {command}"
-        )
-    if cwd is not None:
-        command = f"cd {shlex.quote(str(cwd))} && ( {command} )"
     return command
+
+
+#: The generated launcher written next to the prompt file. It is invoked as
+#: ``sh <launcher>`` (no execute bit required), reads only the prompt path
+#: and the validated registry command, and contains **no caller-supplied
+#: text**. The prompt file and ready file paths are read from the inherited
+#: session environment; the only variable the launcher creates
+#: (``MAHAVISHNU_PROMPT``) is explicitly exported so it crosses ``exec``.
+#:
+#: ``PATH`` policy (Phase 7, plan §9's fourth deferral): the registry
+#: commands are login shells (``sh -lc``) and this launcher keeps that
+#: behavior unchanged, so ``path_helper`` may reorder ``PATH`` exactly as it
+#: did before. The plan does not choose a new toolchain; Phase 7 makes the
+#: preserved login-shell resolution explicit rather than silently changing
+#: which executable a dispatch resolves.
+#:
+#: The subshell around ``exec`` lets a failure to exec the registry command
+#: (for example ``ARG_MAX`` on a very large prompt) be reported as a
+#: distinct launcher failure instead of vanishing into a readiness timeout.
+_LAUNCHER_TEMPLATE = """# Generated by Mahavishnu: one-shot dispatch launcher.
+# The prompt is data: it arrives in $MAHAVISHNU_PROMPT_FILE, is read into
+# $MAHAVISHNU_PROMPT and exported. It never becomes shell text or an argv
+# entry of the launcher.
+prompt_file="${MAHAVISHNU_PROMPT_FILE-}"
+ready_file="${MAHAVISHNU_LAUNCH_READY_FILE-}"
+if [ -z "$ready_file" ]
+then
+  printf 'mahavishnu launcher: MAHAVISHNU_LAUNCH_READY_FILE is unset\\n' >&2
+  exit 65
+fi
+fail_launch() {
+  rc="$1"
+  phase="$2"
+  reason="$3"
+  if [ -e "$ready_file" ]
+  then
+    printf '{failed} rc=%s phase=%s reason=%s\\n' "$rc" "$phase" "$reason" >> "$ready_file"
+  fi
+  exit "$rc"
+}
+if [ -z "$prompt_file" ]
+then
+  fail_launch 66 ready prompt_file_unset
+fi
+if [ ! -r "$prompt_file" ]
+then
+  fail_launch 66 ready prompt_file_unreadable
+fi
+{PROMPT_ENV_VAR}="$(cat "$prompt_file" && printf .)" || fail_launch 66 ready prompt_read_failed
+{PROMPT_ENV_VAR}="${{PROMPT_ENV_VAR}%.}"
+export {PROMPT_ENV_VAR}
+prompt_bytes="$(printf '%s' "${PROMPT_ENV_VAR}" | wc -c | tr -d '[:space:]')" || fail_launch 70 ready prompt_length_failed
+if [ -z "$prompt_bytes" ]
+then
+  fail_launch 70 ready prompt_length_failed
+fi
+prompt_digest="unavailable"
+digest_line=""
+if command -v shasum >/dev/null 2>&1
+then
+  digest_line="$(printf '%s' "${PROMPT_ENV_VAR}" | shasum -a 256 2>/dev/null)" || digest_line=""
+elif command -v sha256sum >/dev/null 2>&1
+then
+  digest_line="$(printf '%s' "${PROMPT_ENV_VAR}" | sha256sum 2>/dev/null)" || digest_line=""
+fi
+if [ -n "$digest_line" ]
+then
+  candidate="${digest_line%% *}"
+  invalid_chars="$(printf '%s' "$candidate" | tr -d '0-9a-fA-F')"
+  if [ -z "$invalid_chars" ] && [ "${#candidate}" -eq 64 ]
+  then
+    prompt_digest="$candidate"
+  fi
+fi
+printf '{ready} prompt_bytes=%s sha256=%s\\n' "$prompt_bytes" "$prompt_digest" > "$ready_file" || fail_launch 73 ready ready_marker_failed
+(
+  exec sh -c {command}
+)
+launch_rc=$?
+if [ "$launch_rc" -eq 126 ] || [ "$launch_rc" -eq 127 ]
+then
+  fail_launch "$launch_rc" exec exec_failed
+fi
+exit "$launch_rc"
+"""
+
+
+def render_launcher(config: WorkerConfig, permission_mode: str | None) -> str:
+    """Generate the one-shot dispatch launcher script text.
+
+    The launcher is built only from :func:`render_command`'s validated
+    registry command and the fixed shell template: no caller-supplied text
+    (the prompt, a task value or a cwd) is written into it. The prompt file
+    path travels in the inherited environment, not in this file.
+
+    ``PATH`` policy (explicit): the launcher does not scrub or reorder
+    ``PATH`` and the registry commands keep their login shells (``sh -lc``),
+    so the toolchain resolution is exactly the pre-launcher one — including
+    macOS ``path_helper``'s demotion of inherited directories behind the
+    system directories. Phase 7 preserves that resolution deliberately
+    rather than changing it silently.
+    """
+    command = render_command(config, permission_mode)
+    if "\x00" in command:
+        raise ValueError(
+            f"worker {config.worker_type!r}'s rendered command contains a NUL byte"
+        )
+    return (
+        _LAUNCHER_TEMPLATE.replace("{failed}", LAUNCH_FAILED_PREFIX)
+        .replace("{ready}", READY_MARKER_PREFIX)
+        .replace("{PROMPT_ENV_VAR}", PROMPT_ENV_VAR)
+        .replace("{command}", shlex.quote(command))
+    )
+
+
+def render_launch_command(
+    launcher_path: str | Path,
+    *,
+    cwd: str | Path | None = None,
+) -> str:
+    """Build the command handed to the terminal manager for a launcher.
+
+    The launcher is invoked as ``sh <launcher>`` so it needs no execute bit.
+    When ``cwd`` is set the whole launch — including the launcher — is
+    skipped if the directory cannot be entered, matching the previous
+    ``cd <dir> && ( ... )`` behavior.
+    """
+    launch = f"sh {shlex.quote(str(launcher_path))}"
+    if cwd is not None:
+        launch = f"cd {shlex.quote(str(cwd))} && ( {launch} )"
+    return launch
 
 
 def _resolve_timeout(task: dict[str, Any], config: WorkerConfig) -> float:
@@ -233,6 +373,260 @@ def _resolve_timeout(task: dict[str, Any], config: WorkerConfig) -> float:
         if value > 0:
             return value
     return float(_DEFAULT_TIMEOUT_SECONDS)
+
+
+@dataclass(frozen=True)
+class DeliveryRecord:
+    """What the readiness handshake reported about prompt delivery."""
+
+    expected_prompt_bytes: int
+    expected_prompt_sha256: str
+    launcher_prompt_bytes: int | None
+    launcher_prompt_sha256: str | None
+    delivery_fidelity: str
+    ready_latency_seconds: float
+
+
+@dataclass(frozen=True)
+class ResultContract:
+    """The verdict from a selected CLI's own structured result contract."""
+
+    ok: bool
+    error: str | None = None
+    metadata: dict[str, Any] = field(default_factory=dict)
+
+
+def _prompt_digest(prompt: str) -> tuple[int, str]:
+    """Byte length and SHA-256 hex digest of the prompt the CLI will read."""
+    encoded = prompt.encode("utf-8")
+    return len(encoded), hashlib.sha256(encoded).hexdigest()
+
+
+def _complete_lines(text: str) -> list[str]:
+    """Lines that end in a newline, so a partially written marker is ignored."""
+    return [line[:-1] for line in text.splitlines(keepends=True) if line.endswith("\n")]
+
+
+def _parse_marker_fields(line: str, prefix: str) -> dict[str, str] | None:
+    """Parse ``key=value`` fields from a marker line carrying ``prefix``."""
+    stripped = line.strip()
+    if not stripped.startswith(prefix):
+        return None
+    fields: dict[str, str] = {}
+    for token in stripped[len(prefix) :].split():
+        if "=" in token:
+            key, value = token.split("=", 1)
+            fields[key] = value
+    return fields
+
+
+def read_launch_markers(
+    ready_path: str | Path | None,
+) -> tuple[dict[str, str] | None, dict[str, str] | None]:
+    """Read the readiness file, returning ``(failure, ready)`` marker fields.
+
+    A failure record wins over a READY record: a launcher writes the READY
+    line immediately before ``exec`` and only appends a failure line if the
+    registry command could not be exec'd.
+    """
+    if ready_path is None:
+        return None, None
+    try:
+        text = Path(ready_path).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None, None
+    failure: dict[str, str] | None = None
+    ready: dict[str, str] | None = None
+    for line in _complete_lines(text):
+        failed = _parse_marker_fields(line, LAUNCH_FAILED_PREFIX)
+        if failed is not None:
+            failure = failed
+            continue
+        marker = _parse_marker_fields(line, READY_MARKER_PREFIX)
+        if marker is not None:
+            ready = marker
+    return failure, ready
+
+
+def build_delivery_record(
+    ready_fields: dict[str, str],
+    *,
+    expected_prompt_bytes: int,
+    expected_prompt_sha256: str,
+    ready_latency_seconds: float,
+) -> DeliveryRecord:
+    """Compare the launcher's reported prompt bytes/digest with what was written.
+
+    The digest pins the **exported string**, not the file: the launcher
+    hashes the bytes it actually read and exported into
+    ``MAHAVISHNU_PROMPT``. Where no portable hashing tool exists the marker
+    says ``sha256=unavailable`` and the result is ``unverified`` rather
+    than a pass the worker did not perform.
+
+    Threat model: this detects truncation, partial writes and wrong-file
+    mix-ups. It is advisory, not an integrity guarantee: it does not defend
+    against a malicious caller (the caller chooses the prompt), prompt
+    injection through repository content, or a compromised host that can
+    edit both the prompt file and the readiness marker. Never report a
+    verified digest as "the prompt was authentic".
+    """
+    raw_bytes = ready_fields.get("prompt_bytes")
+    try:
+        reported_bytes = int(raw_bytes) if raw_bytes is not None else None
+    except ValueError:
+        reported_bytes = None
+    reported_sha = ready_fields.get("sha256")
+    if reported_sha is not None:
+        reported_sha = reported_sha.strip().lower()
+    if reported_sha == "unavailable" or reported_sha is None:
+        fidelity = "unverified"
+        launcher_sha: str | None = None
+    elif re.fullmatch(r"[0-9a-f]{64}", reported_sha):
+        launcher_sha = reported_sha
+        if (
+            reported_bytes == expected_prompt_bytes
+            and reported_sha == expected_prompt_sha256
+        ):
+            fidelity = "verified"
+        else:
+            fidelity = "mismatch"
+    else:
+        fidelity = "unverified"
+        launcher_sha = None
+    return DeliveryRecord(
+        expected_prompt_bytes=expected_prompt_bytes,
+        expected_prompt_sha256=expected_prompt_sha256,
+        launcher_prompt_bytes=reported_bytes,
+        launcher_prompt_sha256=launcher_sha,
+        delivery_fidelity=fidelity,
+        ready_latency_seconds=ready_latency_seconds,
+    )
+
+
+def validate_structured_result(data: Any, *, source: str) -> ResultContract:
+    """Apply §4.8's rule to one parsed structured result object.
+
+    A non-success status or ``is_error: true`` is a failure even when the
+    process exited 0, and a success status with a missing structured payload
+    is a failure.
+    """
+    if not isinstance(data, dict):
+        return ResultContract(
+            ok=False,
+            error=f"{source}: structured result is not a JSON object",
+            metadata={"result_contract": source},
+        )
+    metadata: dict[str, Any] = {"result_contract": source}
+    for key in (
+        "status",
+        "subtype",
+        "exit_reason",
+        "is_error",
+        "usage",
+        "total_cost_usd",
+        "session_id",
+        "duration_ms",
+    ):
+        if key in data:
+            metadata[key] = data[key]
+    is_error: Any = data.get("is_error", data.get("isError", False))
+    if isinstance(is_error, str):
+        is_error = is_error.strip().lower() in {"true", "1", "yes"}
+    status_value: str | None = None
+    for key in ("status", "subtype", "exit_reason"):
+        if key in data and data[key] is not None:
+            status_value = str(data[key]).strip().lower()
+            metadata["result_status"] = status_value
+            break
+    if bool(is_error):
+        return ResultContract(
+            ok=False,
+            error=f"{source}: CLI reported is_error=true",
+            metadata=metadata,
+        )
+    if status_value is not None and status_value not in _SUCCESS_STATUS_VALUES:
+        return ResultContract(
+            ok=False,
+            error=f"{source}: non-success result status {status_value!r}",
+            metadata=metadata,
+        )
+    payload_key = next((key for key in _RESULT_PAYLOAD_KEYS if key in data), None)
+    if payload_key is None or data.get(payload_key) is None:
+        return ResultContract(
+            ok=False,
+            error=(
+                f"{source}: success status with a missing structured result payload"
+            ),
+            metadata=metadata,
+        )
+    metadata["payload_key"] = payload_key
+    if isinstance(data.get(payload_key), str):
+        metadata["final_text"] = data[payload_key]
+    return ResultContract(ok=True, error=None, metadata=metadata)
+
+
+def evaluate_pax_result_file(path: str | Path | None) -> ResultContract:
+    """Read and validate ``terminal-pax``'s result-file contract."""
+    source = "terminal-pax"
+    if path is None:
+        return ResultContract(
+            ok=False,
+            error=f"{source}: missing structured result (no result file path)",
+            metadata={"result_contract": source},
+        )
+    try:
+        raw = Path(path).read_bytes()
+    except OSError as exc:
+        return ResultContract(
+            ok=False,
+            error=f"{source}: missing structured result ({exc.__class__.__name__})",
+            metadata={"result_contract": source},
+        )
+    if not raw.strip():
+        return ResultContract(
+            ok=False,
+            error=f"{source}: missing structured result (result file is empty)",
+            metadata={"result_contract": source},
+        )
+    try:
+        data = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        return ResultContract(
+            ok=False,
+            error=f"{source}: invalid structured result ({exc})",
+            metadata={"result_contract": source},
+        )
+    contract = validate_structured_result(data, source=source)
+    if contract.ok and isinstance(data, dict):
+        metadata = dict(contract.metadata)
+        final = data.get("final_text")
+        if isinstance(final, str):
+            metadata["final_text"] = final
+        return ResultContract(ok=True, error=None, metadata=metadata)
+    return contract
+
+
+def evaluate_claude_result_frame(pane: str) -> ResultContract:
+    """Validate the transitional ``terminal-claude`` stream-json result frame."""
+    source = "terminal-claude"
+    frames: list[dict[str, Any]] = []
+    for raw in pane.splitlines():
+        line = raw.strip()
+        if not line.startswith("{"):
+            continue
+        try:
+            data = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(data, dict) and data.get("type") == "result":
+            frames.append(data)
+    if not frames:
+        return ResultContract(
+            ok=False,
+            error=f"{source}: missing structured result (no stream-json result frame)",
+            metadata={"result_contract": source},
+        )
+    return validate_structured_result(frames[-1], source=source)
 
 
 def _sentinel_span(pane: str, marker: str) -> tuple[int, int] | None:
@@ -367,6 +761,37 @@ class ShellWorker(BaseWorker):
         # was delivered with the launch command. Removed when the run
         # finishes or the worker is stopped.
         self._prompt_file: str | None = None
+        # Per-dispatch private artifacts (prompt, launcher, readiness
+        # record, result file) all live in one 0700 directory created with
+        # mkdtemp; each file inside is mkstemp (O_EXCL, 0600).
+        self._dispatch_dir: str | None = None
+        self._launcher_file: str | None = None
+        self._ready_file: str | None = None
+        self._result_file: str | None = None
+        # Digest and byte length of the prompt the worker wrote, for the
+        # delivery-fidelity comparison against what the launcher reported.
+        self._prompt_bytes: int | None = None
+        self._prompt_sha256: str | None = None
+        self._delivery: DeliveryRecord | None = None
+        # Launch start used to measure ready_latency_seconds.
+        self._launch_started_mono: float | None = None
+        # The pool's dispatch observer: receives ("ready", payload) when
+        # the launcher's READY record arrives. The pool owns the dispatch
+        # record; the worker only reports the event.
+        self._dispatch_observer: Any | None = None
+
+    def set_dispatch_observer(self, observer: Any | None) -> None:
+        """Attach the pool's callback for dispatch readiness events."""
+        self._dispatch_observer = observer
+
+    def _notify_dispatch(self, event: str, payload: dict[str, Any]) -> None:
+        observer = self._dispatch_observer
+        if observer is None:
+            return
+        try:
+            observer(event, payload)
+        except Exception:  # observer is advisory; never break the dispatch
+            logger.exception("ShellWorker dispatch observer failed for event %s", event)
 
     async def start(self, *, prompt: str | None = None) -> str:
         if self._terminal_manager is None:
@@ -394,7 +819,9 @@ class ShellWorker(BaseWorker):
         # command at roughly 16-24 KB (measured on this host: 16 KB
         # launched, 24 KB failed with "command too long"). A prompt that
         # big is ordinary, and the failure it produced named neither the
-        # prompt nor the limit.
+        # prompt nor the limit. The generated launcher reads the file into
+        # MAHAVISHNU_PROMPT, exports it, emits READY, then execs the
+        # validated registry command.
         env_overrides: dict[str, str] = {}
         if self.worker_type == PAX_WORKER_TYPE:
             env_overrides["MAHAVISHNU_PAX_MODEL"] = resolve_pax_model(
@@ -409,21 +836,32 @@ class ShellWorker(BaseWorker):
             env_overrides["XDG_CONFIG_HOME"] = profile_root
         if prompt is not None:
             env_overrides[PROMPT_FILE_ENV_VAR] = self._write_prompt_file(prompt)
+            self._ready_file = self._create_private_file("ready-", ".marker")
+            env_overrides[LAUNCH_READY_ENV_VAR] = self._ready_file
+            if self.worker_type == PAX_WORKER_TYPE:
+                self._result_file = self._create_private_file("result-", ".json")
+                env_overrides[RESULT_FILE_ENV_VAR] = self._result_file
+            launcher = self._write_launcher(mode)
+            command = render_launch_command(launcher, cwd=self._cwd)
             # The prompt went out with the launch command, so the CLI is
-            # already running it. ``execute()`` must not type it again --
-            # it waits for the CLI to finish instead.
+            # already running it. ``execute()`` must first await the
+            # launcher's READY handshake, then wait for completion.
             self._prompt_delivered = True
-
-        command = render_command(
-            self.config,
-            mode,
-            prompt_file=prompt is not None,
-            cwd=self._cwd,
-        )
+            self._launch_started_mono = time.monotonic()
+        else:
+            command = render_command(self.config, mode)
+            if self._cwd is not None:
+                command = f"cd {shlex.quote(str(self._cwd))} && ( {command} )"
 
         # The one-shot commands send the CLI's stderr to a file rather
         # than to the pane, where the MCP servers' startup noise would sit
         # at the head and hide the answer.
+        #
+        # The decision is made against the REGISTRY command (self.config.command),
+        # not the rendered launch string: with a generated launcher the
+        # string handed to tmux is ``sh <launcher>`` and never contains
+        # MAHAVISHNU_STDERR_PATH, so checking the rendered command would
+        # silently send stderr to /dev/null and lose the failure diagnostic.
         #
         # The file is created HERE, not by the shell: a fixed pathname in
         # a shared directory is a symlink target for anything else on the
@@ -431,21 +869,30 @@ class ShellWorker(BaseWorker):
         # mkstemp creates it atomically (O_EXCL) with mode 0600, and the
         # path is unique per invocation so concurrent workers cannot
         # interleave into the same file.
-        if STDERR_PATH_ENV_VAR in command:
+        if STDERR_PATH_ENV_VAR in self.config.command:
             fd, path = tempfile.mkstemp(
-                prefix="mahavishnu-worker-stderr-", suffix=".log"
+                prefix="mahavishnu-worker-stderr-",
+                suffix=".log",
+                dir=self._dispatch_dir,
             )
             os.close(fd)
             env_overrides[STDERR_PATH_ENV_VAR] = path
             self._stderr_path = path
 
-        sessions = await self._terminal_manager.launch_sessions(
-            command=command,
-            count=1,
-            worker_type=self.worker_type,
-            env_overrides=env_overrides,
-        )
+        try:
+            sessions = await self._terminal_manager.launch_sessions(
+                command=command,
+                count=1,
+                worker_type=self.worker_type,
+                env_overrides=env_overrides,
+            )
+        except BaseException:
+            self._drain_stderr()
+            self._cleanup_dispatch_files()
+            raise
         if not sessions:
+            self._drain_stderr()
+            self._cleanup_dispatch_files()
             raise RuntimeError(
                 f"ShellWorker {self.worker_type!r} failed to launch a "
                 f"terminal session (adapter returned no session ids)"
@@ -507,6 +954,9 @@ class ShellWorker(BaseWorker):
             )
 
         if self._prompt_delivered:
+            readiness = await self._await_launch_ready(task)
+            if isinstance(readiness, WorkerResult):
+                return readiness
             return await self._await_completion(task)
 
         marker = f"{_DONE_SENTINEL_PREFIX}{uuid4().hex[:12]}"
@@ -564,6 +1014,36 @@ class ShellWorker(BaseWorker):
             },
         )
 
+    def _ensure_dispatch_dir(self) -> str:
+        """Create (once) the 0700 directory holding this dispatch's files."""
+        if self._dispatch_dir is None:
+            self._dispatch_dir = tempfile.mkdtemp(prefix="mahavishnu-dispatch-")
+        return self._dispatch_dir
+
+    def _create_private_file(self, prefix: str, suffix: str) -> str:
+        """Create an O_EXCL 0600 file inside the per-dispatch directory."""
+        fd, path = tempfile.mkstemp(
+            prefix=prefix, suffix=suffix, dir=self._ensure_dispatch_dir()
+        )
+        os.close(fd)
+        return path
+
+    def _write_launcher(self, permission_mode: str | None) -> str:
+        """Write the generated dispatch launcher to a private file."""
+        script = render_launcher(self.config, permission_mode)
+        fd, path = tempfile.mkstemp(
+            prefix="launch-", suffix=".sh", dir=self._ensure_dispatch_dir()
+        )
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                handle.write(script)
+        except BaseException:
+            with contextlib.suppress(OSError):
+                Path(path).unlink()
+            raise
+        self._launcher_file = path
+        return path
+
     def _write_prompt_file(self, prompt: str) -> str:
         """Write the prompt to a private file and return its path.
 
@@ -573,16 +1053,25 @@ class ShellWorker(BaseWorker):
         directory is a symlink target. The path is the only thing that
         rides the environment; the prompt itself never becomes an argv
         entry, which is what tmux's command limit would reject.
+
+        The digest and byte count are computed over the exact bytes
+        written, for comparison against what the launcher reports
+        actually reading and exporting.
         """
-        fd, path = tempfile.mkstemp(prefix="mahavishnu-worker-prompt-", suffix=".txt")
+        encoded = prompt.encode("utf-8")
+        fd, path = tempfile.mkstemp(
+            prefix="prompt-", suffix=".txt", dir=self._ensure_dispatch_dir()
+        )
         try:
-            with os.fdopen(fd, "w", encoding="utf-8") as handle:
-                handle.write(prompt)
+            with os.fdopen(fd, "wb") as handle:
+                handle.write(encoded)
         except BaseException:
             with contextlib.suppress(OSError):
                 Path(path).unlink()
             raise
         self._prompt_file = path
+        self._prompt_bytes = len(encoded)
+        self._prompt_sha256 = hashlib.sha256(encoded).hexdigest()
         return path
 
     def _cleanup_prompt_file(self) -> None:
@@ -593,6 +1082,20 @@ class ShellWorker(BaseWorker):
             return
         with contextlib.suppress(OSError):
             Path(path).unlink()
+
+    def _cleanup_dispatch_files(self) -> None:
+        """Remove the prompt, launcher, readiness and result files."""
+        for attr in ("_prompt_file", "_launcher_file", "_ready_file", "_result_file"):
+            path = getattr(self, attr)
+            setattr(self, attr, None)
+            if path is not None:
+                with contextlib.suppress(OSError):
+                    Path(path).unlink()
+        directory = self._dispatch_dir
+        self._dispatch_dir = None
+        if directory is not None:
+            with contextlib.suppress(OSError):
+                Path(directory).rmdir()
 
     def _drain_stderr(self, limit: int = 2000) -> str:
         """Read this invocation's stderr tail and remove the file.
@@ -617,6 +1120,174 @@ class ShellWorker(BaseWorker):
         text = text.strip()
         return text[-limit:] if len(text) > limit else text
 
+    def _delivery_metadata(self) -> dict[str, Any]:
+        """Prompt-delivery facts attached to every result after READY."""
+        delivery = self._delivery
+        if delivery is not None:
+            return {
+                "delivery_fidelity": delivery.delivery_fidelity,
+                "prompt_sha256": delivery.expected_prompt_sha256,
+                "prompt_bytes": delivery.expected_prompt_bytes,
+                "launcher_prompt_bytes": delivery.launcher_prompt_bytes,
+                "launcher_prompt_sha256": delivery.launcher_prompt_sha256,
+                "ready_latency_seconds": delivery.ready_latency_seconds,
+            }
+        if self._prompt_sha256 is not None:
+            return {
+                "prompt_sha256": self._prompt_sha256,
+                "prompt_bytes": self._prompt_bytes,
+            }
+        return {}
+
+    def _readiness_failure(
+        self,
+        message: str,
+        *,
+        condition: str,
+        failure: dict[str, str] | None,
+        duration_seconds: float,
+    ) -> WorkerResult:
+        """Build a FAILED readiness result and discard this dispatch's files."""
+        metadata = dict(self._delivery_metadata())
+        stderr_tail = self._drain_stderr()
+        metadata.update(
+            {
+                "session_id": self._session_id,
+                "condition": condition,
+                "readiness_error": True,
+                "stderr_tail": stderr_tail,
+            }
+        )
+        if failure is not None:
+            metadata["launcher_failure"] = dict(failure)
+        self._cleanup_dispatch_files()
+        suffix = f"; the CLI's stderr: {stderr_tail}" if stderr_tail else ""
+        return WorkerResult(
+            worker_id=self._session_id or "unknown",
+            status=WorkerStatus.FAILED,
+            output=None,
+            error=f"{message}{suffix}",
+            exit_code=None,
+            duration_seconds=duration_seconds,
+            metadata=metadata,
+        )
+
+    async def _await_launch_ready(
+        self, task: dict[str, Any]
+    ) -> DeliveryRecord | WorkerResult:
+        """Wait for the generated launcher's READY record on its file.
+
+        Polling the per-dispatch file at ~25 ms replaces the pane capture
+        subprocess at 1.0 s: the marker is written immediately before the
+        launcher ``exec``s the CLI, so the handshake costs milliseconds and
+        spawns no subprocess. A missing READY after the timeout, a launcher
+        that exits before READY and an ``exec`` failure each return FAILED
+        with a readiness diagnosis rather than a TIMEOUT.
+        """
+        if self._ready_file is None:
+            return DeliveryRecord(
+                expected_prompt_bytes=self._prompt_bytes or 0,
+                expected_prompt_sha256=self._prompt_sha256 or "",
+                launcher_prompt_bytes=None,
+                launcher_prompt_sha256=None,
+                delivery_fidelity="unverified",
+                ready_latency_seconds=0.0,
+            )
+        task_timeout = _resolve_timeout(task, self.config)
+        timeout_s = (
+            min(_READINESS_TIMEOUT_SECONDS, task_timeout)
+            if task_timeout > 0
+            else _READINESS_TIMEOUT_SECONDS
+        )
+        start = (
+            self._launch_started_mono
+            if self._launch_started_mono is not None
+            else time.monotonic()
+        )
+        deadline = time.monotonic() + timeout_s
+        while True:
+            failure, ready = read_launch_markers(self._ready_file)
+            elapsed = max(0.0, time.monotonic() - start)
+            if failure is not None:
+                phase = failure.get("phase", "ready")
+                rc = failure.get("rc", "?")
+                reason = failure.get("reason", "unknown")
+                if phase == "exec":
+                    message = (
+                        "launcher could not exec the registry command "
+                        f"(rc={rc}, reason={reason}); readiness handshake failed"
+                    )
+                    condition = "launcher_exec_failed"
+                else:
+                    message = (
+                        f"launcher failed before READY (rc={rc}, reason={reason}); "
+                        "readiness handshake did not complete"
+                    )
+                    condition = "launcher_exit_before_ready"
+                return self._readiness_failure(
+                    message,
+                    condition=condition,
+                    failure=failure,
+                    duration_seconds=elapsed,
+                )
+            if ready is not None:
+                raw_bytes = ready.get("prompt_bytes")
+                try:
+                    reported_bytes = int(raw_bytes) if raw_bytes is not None else None
+                except ValueError:
+                    reported_bytes = None
+                if reported_bytes is None:
+                    return self._readiness_failure(
+                        "launcher readiness marker is malformed (missing "
+                        "prompt_bytes); readiness handshake failed",
+                        condition="malformed_ready_marker",
+                        failure=ready,
+                        duration_seconds=elapsed,
+                    )
+                delivery = build_delivery_record(
+                    ready,
+                    expected_prompt_bytes=self._prompt_bytes or 0,
+                    expected_prompt_sha256=self._prompt_sha256
+                    or hashlib.sha256(b"").hexdigest(),
+                    ready_latency_seconds=elapsed,
+                )
+                self._delivery = delivery
+                self._notify_dispatch(
+                    "ready",
+                    {
+                        "worker_id": self._session_id,
+                        "prompt_bytes": delivery.launcher_prompt_bytes
+                        if delivery.launcher_prompt_bytes is not None
+                        else delivery.expected_prompt_bytes,
+                        "expected_prompt_bytes": delivery.expected_prompt_bytes,
+                        "ready_latency_seconds": delivery.ready_latency_seconds,
+                        "prompt_sha256": delivery.expected_prompt_sha256,
+                        "launcher_prompt_bytes": delivery.launcher_prompt_bytes,
+                        "launcher_prompt_sha256": delivery.launcher_prompt_sha256,
+                        "delivery_fidelity": delivery.delivery_fidelity,
+                    },
+                )
+                return delivery
+            if time.monotonic() >= deadline:
+                return self._readiness_failure(
+                    f"launcher readiness timeout: no {READY_MARKER_PREFIX} "
+                    f"marker within {timeout_s:.3f}s; readiness handshake failed",
+                    condition="readiness_timeout",
+                    failure=None,
+                    duration_seconds=elapsed,
+                )
+            await asyncio.sleep(_READY_POLL_INTERVAL_SECONDS)
+
+    def _evaluate_result_contract(
+        self, pane: str, exit_code: int | None
+    ) -> ResultContract:
+        """Validate the selected worker CLI's own structured result contract."""
+        if self.worker_type == PAX_WORKER_TYPE:
+            return evaluate_pax_result_file(self._result_file)
+        if self.worker_type == "terminal-claude":
+            return evaluate_claude_result_frame(pane)
+        return ResultContract(ok=True)
+
     async def _await_completion(self, task: dict[str, Any]) -> WorkerResult:
         """Wait for the CLI to exit, signalled by a completion marker.
 
@@ -627,7 +1298,9 @@ class ShellWorker(BaseWorker):
 
         A worker whose config declares no completion marker can only be
         waited on until the timeout; that is reported as a timeout
-        rather than a silent success.
+        rather than a silent success. A zero exit is not enough on its
+        own: the selected CLI's structured result contract must also say
+        success with its payload present.
         """
         markers = list(self.config.completion_markers or [])
         completion = _completion_pattern(markers)
@@ -655,10 +1328,20 @@ class ShellWorker(BaseWorker):
                 # the run.
                 pane = await manager.capture_output(session_id)
                 stderr_tail = self._drain_stderr()
-                # The shell read the prompt file at startup, long before
-                # the CLI ran, so it is safe to remove it now.
-                self._cleanup_prompt_file()
                 exit_code = _parse_exit_code(record)
+                contract = self._evaluate_result_contract(pane, exit_code)
+                output = completion.sub("", pane).strip()
+                metadata: dict[str, Any] = {
+                    "session_id": session_id,
+                    "completion_markers": markers,
+                    "stderr_tail": stderr_tail,
+                    **self._delivery_metadata(),
+                    **contract.metadata,
+                }
+                # The launcher read the prompt file before exec'ing the
+                # CLI, so it is safe to remove the dispatch's files now.
+                self._cleanup_dispatch_files()
+                duration = timeout_s - (deadline - time.monotonic())
                 if exit_code not in (None, 0):
                     # The CLI exited non-zero: it failed. Reporting this
                     # as a success is how a dispatch "went green in
@@ -668,7 +1351,7 @@ class ShellWorker(BaseWorker):
                     return WorkerResult(
                         worker_id=session_id,
                         status=WorkerStatus.FAILED,
-                        output=completion.sub("", pane).strip(),
+                        output=output,
                         error=(
                             f"CLI exited with status {exit_code}"
                             + (
@@ -678,30 +1361,64 @@ class ShellWorker(BaseWorker):
                             )
                         ),
                         exit_code=exit_code,
-                        duration_seconds=timeout_s - (deadline - time.monotonic()),
-                        metadata={
-                            "session_id": session_id,
-                            "completion_markers": markers,
-                            "stderr_tail": stderr_tail,
-                        },
+                        duration_seconds=duration,
+                        metadata=metadata,
+                    )
+                if not contract.ok:
+                    return WorkerResult(
+                        worker_id=session_id,
+                        status=WorkerStatus.FAILED,
+                        output=output,
+                        error=contract.error
+                        or f"{self.worker_type}: structured result rejected",
+                        exit_code=exit_code,
+                        duration_seconds=duration,
+                        metadata=metadata,
                     )
                 return WorkerResult(
                     worker_id=session_id,
                     status=WorkerStatus.COMPLETED,
-                    output=completion.sub("", pane).strip(),
+                    output=output,
                     exit_code=exit_code,
-                    duration_seconds=timeout_s - (deadline - time.monotonic()),
-                    metadata={
-                        "session_id": session_id,
-                        "completion_markers": markers,
-                        "stderr_tail": stderr_tail,
-                    },
+                    duration_seconds=duration,
+                    metadata=metadata,
                 )
             if self._status is WorkerStatus.CANCELLED:
                 break
 
+        # A launcher whose ``exec`` failed can append its failure record
+        # just after the READY poll saw the marker; report that as the
+        # distinct launcher failure instead of a CLI timeout.
+        late_failure, _ = read_launch_markers(self._ready_file)
+        if late_failure is not None:
+            rc = late_failure.get("rc", "?")
+            reason = late_failure.get("reason", "unknown")
+            phase = late_failure.get("phase", "exec")
+            if phase == "exec":
+                message = (
+                    "launcher could not exec the registry command "
+                    f"(rc={rc}, reason={reason}); readiness handshake failed"
+                )
+                condition = "launcher_exec_failed"
+            else:
+                message = (
+                    f"launcher failed before READY (rc={rc}, reason={reason}); "
+                    "readiness handshake did not complete"
+                )
+                condition = "launcher_exit_before_ready"
+            return self._readiness_failure(
+                message,
+                condition=condition,
+                failure=late_failure,
+                duration_seconds=timeout_s,
+            )
         stderr_tail = self._drain_stderr()
-        self._cleanup_prompt_file()
+        metadata = {
+            "session_id": session_id,
+            "timed_out": True,
+            **self._delivery_metadata(),
+        }
+        self._cleanup_dispatch_files()
         return WorkerResult(
             worker_id=session_id,
             status=WorkerStatus.TIMEOUT,
@@ -711,7 +1428,7 @@ class ShellWorker(BaseWorker):
                 + (f"; the CLI's stderr: {stderr_tail}" if stderr_tail else "")
             ),
             duration_seconds=timeout_s,
-            metadata={"session_id": session_id, "timed_out": True},
+            metadata=metadata,
         )
 
     async def _await_ready(self, timeout_s: float = _READY_TIMEOUT_SECONDS) -> None:
@@ -738,7 +1455,10 @@ class ShellWorker(BaseWorker):
             await asyncio.sleep(_POLL_INTERVAL_SECONDS)
 
     async def stop(self) -> None:
-        self._cleanup_prompt_file()
+        # Drain and unlink the stderr file here too: a stopped or timed-out
+        # dispatch previously leaked a /tmp/mahavishnu-worker-stderr-*.log.
+        self._drain_stderr()
+        self._cleanup_dispatch_files()
         if self._session_id and self._terminal_manager is not None:
             try:
                 # TerminalManager exposes close_session (singular); close_sessions
