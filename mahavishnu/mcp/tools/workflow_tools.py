@@ -367,7 +367,7 @@ async def _dispatch_and_record(
     stage_state = (
         ExecutionLifecycle.COMPLETED if succeeded else ExecutionLifecycle.FAILED
     )
-    record_workflow_outcome(
+    await record_workflow_outcome(
         workflow_id=attempt_id,
         status=outcome_status_for(stage_state),
         started_at=started_at,

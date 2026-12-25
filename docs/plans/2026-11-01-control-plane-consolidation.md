@@ -196,6 +196,18 @@ authorization: authorized
 > owns that entry-point decision. With tasks 0–7 landed, Phase 2 is
 > complete; the plan stays `status: partial` until the later phases land.
 
+> **2026-12-25 — Phase 3 task 7 landed (AdapterRegistryConfig ghost removed).**
+> Removed the unused `AdapterRegistryConfig` model and its `__all__` export
+> from `core/config.py`; no settings field or YAML block remained to delete
+> (the `adapter_registry` field and top-level `feature_flags` block named by
+> §4.2 row 10 were already absent from `settings/mahavishnu.yaml`). Removed
+> its tests from `tests/unit/test_mahavishnu_config.py` and
+> `tests/unit/test_config.py`, the stale reference in the
+> `core/eval/_registry.py` comment, and the nonexistent
+> `core.adapter_registry` assertion in `tests/unit/test_workflow_cli.py`.
+> Config suites: 151 passed; ruff clean. Phase 3 remains partial for tasks
+> 5, 6/6b, 8, 9 and the active branch's remaining work.
+
 > **2026-12-24 — Phase 3 task 0 landed (StateManager relocated).**
 > `StateManager` moved from `core/task_router.py` to
 > `core/workflow/state.py` with its own logger; `task_router.py` imports it
@@ -324,6 +336,37 @@ authorization: authorized
 > `ExecutionLifecycle` for its store filters, and `_check_stuck_workflows`
 > batches all stuck-record updates with `persist=False` and one
 > `persist_state()` call. 374 tests pass; ruff and ty clean.
+
+> **2026-12-25 — Phase 3 path pin, task 8 and task 9 landed.**
+> `StateManager` drops its CWD-relative legacy `data/workflow_state`
+> fallback and resolves only `get_state_path("workflow_state")`; a test
+> asserts a CWD legacy file is ignored. Task 8 is recorded in
+> `docs/decisions/2026-12-25-worker-wrapper-boundary.md`: the worker
+> adapter keeps wrapping `WorkerManager`, pool selection and scaling stay
+> at the `PoolManager` lane, and the worker MCP tools stay registered.
+> Task 9 defines the execution-envelope field list and vocabulary in
+> `core/adapters/base.py` (`ExecutionEnvelope`, `ExecutionCost`,
+> `ExecutionCostBasis`, `EXECUTION_ENVELOPE_FIELDS`): two ids
+> (`execution_id`, `session_id`), `terminal_state` in the consolidated
+> lifecycle vocabulary, `exit_code` nullable, structured `payload`,
+> cost-basis nesting, and the permission/derived fields; Phase 4 task 1
+> implements the Pydantic model. 49 tests pass; ruff and ty clean.
+
+> **2026-12-25 — Durable outcome wiring landed; Phase 4 task 1 started.**
+> Added `core/workflow/outcome_store.py`: a `DurableWorkflowOutcomeStore`
+> over Oneiric's `PostgresDatabaseAdapter` (DSN from env or
+> `~/.config/secrets.env`; `statement_timeout_ms` set so asyncpg
+> statement caching is disabled for pgbouncer). `substrate.aput` writes
+> locally and durably, `substrate.get` falls back to Postgres for
+> `workflow-results/` misses, and `record_workflow_outcome` is async and
+> awaited by both callers. Phase 4 task 1 converts `ExecutionEnvelope`
+> and `ExecutionCost` in `core/adapters/base.py` to strict Pydantic
+> models (zero exit code distinct from no exit code). 154 tests pass;
+> ruff and ty clean. Live-verified against the local `mahavishnu_test`
+> database; the DSN is parsed into Oneiric's settings fields because its
+> default `database="postgres"` otherwise overrides the DSN. A live DSN
+> is still absent from secrets.env, so the host remains on the
+> process-local fallback until one is configured.
 
 > **ADR 020 integration note:** this plan owns the Mahavishnu control-plane
 > portion of the ecosystem memory contract. Its task/result/workflow envelope

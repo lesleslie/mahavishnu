@@ -773,7 +773,7 @@ async def finalize_workflow_execution(
     started_at = finished_at - timedelta(seconds=execution_time)
     if _workflow_outcome_v1_enabled():
         try:
-            record_workflow_outcome(
+            await record_workflow_outcome(
                 workflow_id=workflow_id,
                 status=outcome_status_for(terminal_state),
                 started_at=started_at,

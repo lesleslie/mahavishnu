@@ -110,7 +110,7 @@ class AdapterCapabilities:
         self.supports_multi_agent = supports_multi_agent
 
 
-class CostBasis(StrEnum):
+class ExecutionCostBasis(StrEnum):
     """What an execution leg's cost is measured in."""
 
     USD = "usd"
@@ -129,7 +129,7 @@ class ExecutionCost(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    basis: CostBasis
+    basis: ExecutionCostBasis
     usd: float | None = None
     duration_seconds: float | None = None
     tokens: int | None = None
@@ -154,7 +154,7 @@ class ExecutionCostRollup(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    basis: CostBasis | None = None
+    basis: ExecutionCostBasis | None = None
     usd: float | None = None
     duration_seconds: float | None = None
     tokens: int | None = None
@@ -534,13 +534,17 @@ class OrchestratorAdapter(ABC):
         """
 
 
+EXECUTION_ENVELOPE_FIELDS: frozenset[str] = frozenset(ExecutionEnvelope.model_fields)
+
+
 __all__ = [
     "ENVELOPE_REQUIRED_FIELDS",
+    "EXECUTION_ENVELOPE_FIELDS",
     "AdapterCapabilities",
     "AdapterMetadata",
     "AdapterType",
-    "CostBasis",
     "ExecutionCost",
+    "ExecutionCostBasis",
     "ExecutionCostRollup",
     "ExecutionEnvelope",
     "OrchestratorAdapter",

@@ -626,7 +626,7 @@ class TestFinalizeWorkflowExecution:
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
         """When no errors, record_workflow_outcome is called with the canonical 'completed' status."""
-        fake_record = MagicMock()
+        fake_record = AsyncMock()
         monkeypatch.setattr(
             "mahavishnu.core.workflow_execution.record_workflow_outcome",
             fake_record,
@@ -661,7 +661,7 @@ class TestFinalizeWorkflowExecution:
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
         """When errors and no successes, status maps to 'failed'."""
-        fake_record = MagicMock()
+        fake_record = AsyncMock()
         monkeypatch.setattr(
             "mahavishnu.core.workflow_execution.record_workflow_outcome",
             fake_record,
@@ -691,7 +691,7 @@ class TestFinalizeWorkflowExecution:
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
         """When partial (some errors, some successes), status maps to 'partial'."""
-        fake_record = MagicMock()
+        fake_record = AsyncMock()
         monkeypatch.setattr(
             "mahavishnu.core.workflow_execution.record_workflow_outcome",
             fake_record,
@@ -720,7 +720,7 @@ class TestFinalizeWorkflowExecution:
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
         """If record_workflow_outcome raises a payload error, finalize returns (G6 contract)."""
-        fake_record = MagicMock(side_effect=ValueError("invalid outcome payload"))
+        fake_record = AsyncMock(side_effect=ValueError("invalid outcome payload"))
         monkeypatch.setattr(
             "mahavishnu.core.workflow_execution.record_workflow_outcome",
             fake_record,
@@ -749,7 +749,7 @@ class TestFinalizeWorkflowExecution:
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
         """An error outside msgspec validation is a programming error."""
-        fake_record = MagicMock(side_effect=RuntimeError("programming bug"))
+        fake_record = AsyncMock(side_effect=RuntimeError("programming bug"))
         monkeypatch.setattr(
             "mahavishnu.core.workflow_execution.record_workflow_outcome",
             fake_record,

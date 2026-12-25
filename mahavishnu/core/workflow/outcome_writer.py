@@ -4,15 +4,15 @@ Persists ``workflow_outcome`` records to the in-process substrate at
 ``workflow-results/{workflow_id}/``. Validation happens at the completion
 boundary so bad payloads never reach the durable store.
 
-Substrate contract: writes go through the in-process substrate facade
-(:mod:`mahavishnu.core.substrate`), whose ``put`` is synchronous because
-this producer is a sync function — a sync write cannot be an HTTP
-round-trip without blocking the event loop. The facade lands the payload
-in the server's own process-local KV store
-(:mod:`mahavishnu.core.kv_store`), the same store the
-``mahavishnu_kv_*`` tools expose, so a sibling component reading the key
-sees the record. The facade is always bound: there is no optional
-dependency to degrade against, so every write lands.
+Substrate contract: writes go through the substrate facade
+(:mod:`mahavishnu.core.substrate`). The writer is async and awaits
+``substrate.aput``, which lands the payload locally and, when a Postgres
+DSN is configured, durably through Oneiric's database adapter
+(:mod:`mahavishnu.core.workflow.outcome_store`). Readers
+(``workflow_get_outcome``) read the local store and fall back to the
+durable store on a miss, so outcomes survive a process restart. The
+facade is always bound: there is no optional dependency to degrade
+against, so every write lands.
 
 Feature flag: ``WORKFLOW_OUTCOME_V1_ENABLED`` (default True). When False, the
 caller is expected to skip ``record_workflow_outcome`` entirely and fall
@@ -52,7 +52,7 @@ def _workflow_outcome_v1_enabled() -> bool:
     return os.environ.get("WORKFLOW_OUTCOME_V1_ENABLED", "true").lower() != "false"
 
 
-def record_workflow_outcome(  # req: REQ-SUBSTR-003
+async def record_workflow_outcome(  # req: REQ-SUBSTR-003
     workflow_id: str,
     status: str,
     started_at: datetime,
@@ -88,7 +88,7 @@ def record_workflow_outcome(  # req: REQ-SUBSTR-003
             },
         )
         return validated
-    if substrate.put(f"workflow-results/{workflow_id}/", validated):
+    if await substrate.aput(f"workflow-results/{workflow_id}/", validated):
         COUNTERS.succeeded.labels(producer=_PRODUCER_NAME).inc()
     else:
         # The record did not land. Report it as skipped rather than

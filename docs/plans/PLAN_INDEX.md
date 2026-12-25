@@ -266,7 +266,7 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 | [`docs/feature-tracking/2026-09-10-pool-queueing-routing.md`](../../docs/feature-tracking/2026-09-10-pool-queueing-routing.md) | 2026-09-10 | `adopted` | `canonical` |  |  | `—` | Feature: pool-queueing-routing |
 | [`docs/feature-tracking/2026-09-10-tier2-math-deferred.md`](../../docs/feature-tracking/2026-09-10-tier2-math-deferred.md) | 2026-09-10 | `deferred` | `canonical` |  |  | `—` | Feature: tier2-math-deferred |
 | [`docs/feature-tracking/plan-index-metadata.md`](../../docs/feature-tracking/plan-index-metadata.md) | 2026-09-10 | `adopted` | `canonical` |  |  | `plan-index-metadata` | Feature: Plan Index MCP-canonical metadata layer |
-| [`docs/feature-tracking/pi-pool-backend.md`](../../docs/feature-tracking/pi-pool-backend.md) | 2026-09-07 | `wired` | `canonical` |  |  | `—` | Feature: pi-pool-backend |
+| [`docs/feature-tracking/pi-pool-backend.md`](../../docs/feature-tracking/pi-pool-backend.md) | 2026-09-07 | `wired` | `historical` |  |  | `—` | Feature: pi-pool-backend — **REMOVED 2026-12-25** |
 | [`docs/feature-tracking/2026-09-06-orphan-sweep.md`](../../docs/feature-tracking/2026-09-06-orphan-sweep.md) | 2026-09-06 | `wired` | `canonical` |  |  | `—` | Orphan Sweep — settle sync wrappers + CloudWorker + check_prerequisites |
 | [`docs/feature-tracking/scapy-mcp-enrichment.md`](../../docs/feature-tracking/scapy-mcp-enrichment.md) | 2026-09-06 | `built` | `canonical` |  |  | `—` | Feature: scapy-mcp-enrichment |
 | [`docs/feature-tracking/2026-08-10-m-approval-log.md`](../../docs/feature-tracking/2026-08-10-m-approval-log.md) | 2026-08-10 | `wired` | `canonical` |  |  | `—` | Feature: approval-log pipeline (validate-on-write + validate-on-read) |
