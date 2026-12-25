@@ -3,7 +3,7 @@ status: complete
 role: canonical
 kind: decision
 date: 2026-07-16
-last_reviewed: 2026-11-28
+last_reviewed: 2026-12-25
 superseded_by:
 blocks_on: []
 decision_date: 2026-04-26
@@ -20,6 +20,11 @@ topic: routing-composition
 **Amended:** 2026-10-29 — MiniMax M2.7/M2.7-highspeed retired from the fallback
 chain (upstream retires the M2.x line on 2026-11-18); the latency-sensitive
 bucket corrected to `MiniMax-M3.1-Flash`.
+**Amended:** 2026-12-25 — Phase 3 control-plane consolidation: the second
+`TaskRouter` in `core/routing.py` is folded into `core/task_router.py` and that
+file is deleted; `UnifiedOrchestrator` is deleted and its batch, status and
+state-record cancel paths are ported to `core/workflow_execution.py`. The
+authoritative fallback chain table is `TaskRouter.DEFAULT_FALLBACK_CHAINS`.
 **Context:** Bodai I0 boundary hardening
 
 ## Decision
@@ -33,7 +38,7 @@ Mahavishnu uses two independent routers that compose at task dispatch time:
 
 ## How They Compose
 
-1. The caller (UnifiedOrchestrator, CLI, or pool) classifies a task as a `TaskType` (e.g., `AI_TASK`, `WORKFLOW`, `RAG_QUERY`).
+1. The caller (`workflow_execution.execute_workflow_batch`, CLI, or pool) classifies a task as a `TaskType` (e.g., `AI_TASK`, `WORKFLOW`, `RAG_QUERY`).
 2. The Task Router resolves the adapter preference order for that `TaskType`.
 3. The selected adapter's worker classifies the task prompt as a `TaskCategory` (e.g., `CODE_GENERATION`, `REASONING`).
 4. The Model Router maps the `TaskCategory` to a model ID for the worker's provider.

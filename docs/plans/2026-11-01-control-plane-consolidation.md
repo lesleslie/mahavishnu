@@ -242,6 +242,19 @@ authorization: authorized
 > Tests updated; 358 pass across the allowlist suites, plus 65 adjacent
 > app and pool-tool tests.
 
+> **2026-12-25 — Phase 3 task 3 landed (orchestration entry point ported).**
+> `core/unified_orchestrator.py` is deleted. Its multi-task loop is now
+> `workflow_execution.execute_workflow_batch(app, tasks: list[TaskEnvelope], workflow_name="batch")`: one shared workflow id and one state record for
+> the whole batch, a per-task fallback chain from the surviving router over
+> `app.adapters` (routing-disabled and unregistered adapters excluded), and
+> per-task results recorded under the record. `get_workflow_status` and
+> `cancel_workflow` are ported too. Cancellation is recorded as a dropped
+> capability (option b): no adapter implements `cancel_workflow`, so the
+> ported function flips the state record to cancelled and adds no ABI; the
+> MCP cancel tool delegates to it. ADR 011 is amended. The tests move to
+> `test_workflow_execution.py`. 213 tests pass; one failure is the
+> worktree's missing gitignored `settings/ecosystem.yaml`.
+
 > **ADR 020 integration note:** this plan owns the Mahavishnu control-plane
 > portion of the ecosystem memory contract. Its task/result/workflow envelope
 > is the first implementation boundary for shared provenance; it must carry

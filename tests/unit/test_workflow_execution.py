@@ -11,16 +11,20 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from mahavishnu.core.errors import AdapterError, ValidationError
-from mahavishnu.core.metrics_schema import AdapterType
+from mahavishnu.core.errors import AdapterError, ConfigurationError, ValidationError
+from mahavishnu.core.metrics_schema import AdapterType, TaskType
+from mahavishnu.core.task_envelope import TaskControlParams, TaskEnvelope, TaskParams
 import mahavishnu.core.workflow_execution as we
 from mahavishnu.core.workflow_execution import (
+    cancel_workflow,
     check_dependency_health,
     create_session_checkpoint,
     execute_parallel_workflow,
+    execute_workflow_batch,
     execute_workflow_with_fallback,
     execute_workflow_with_routing,
     finalize_workflow_execution,
+    get_workflow_status,
     handle_workflow_execution_error,
     initialize_workflow_state,
     prepare_execution,
@@ -1377,3 +1381,153 @@ class TestTheWorkflowLaneDoesNotMultiplyTheFanOut:
             task, dispatched_repos = dispatched.args[0], dispatched.args[1]
             assert task["count"] == 1
             assert len(dispatched_repos) == 1
+
+
+# ============================================================================
+# Batch, status and cancel ports from UnifiedOrchestrator
+# ============================================================================
+
+
+def _batch_app(adapters):
+    app = _make_mock_app({"adapters": adapters})
+    app.workflow_state_manager.get = AsyncMock()
+    app.workflow_state_manager.update_adapter_state = AsyncMock(return_value=None)
+    return app
+
+
+def _envelope(
+    task_id: str = "t1",
+    routing_type: TaskType = TaskType.WORKFLOW,
+    repos: list[str] | None = None,
+    preference_order: list[str] | None = None,
+) -> TaskEnvelope:
+    return TaskEnvelope(
+        routing_type=routing_type,
+        id=task_id,
+        params=TaskParams(operation="code_sweep"),
+        control=TaskControlParams(repos=repos or [], preference_order=preference_order),
+    )
+
+
+class TestExecuteWorkflowBatch:
+    async def test_batch_mints_one_id_and_records_each_task(self) -> None:
+        prefect = AsyncMock()
+        prefect.execute = AsyncMock(return_value={"execution_id": "exec-1"})
+        agno = AsyncMock()
+        agno.execute = AsyncMock(return_value={"success": True, "result": "exec-2"})
+        app = _batch_app({"prefect": prefect, "agno": agno})
+        tasks = [
+            _envelope("t1", TaskType.WORKFLOW, repos=["/repo/a"]),
+            _envelope("t2", TaskType.AI_TASK, repos=["/repo/a", "/repo/b"]),
+        ]
+
+        workflow_id = await execute_workflow_batch(app, tasks, workflow_name="my-batch")
+
+        assert workflow_id.startswith("wf_")
+        assert workflow_id.endswith("_workflow")
+        app.workflow_state_manager.create.assert_awaited_once()
+        create_kwargs = app.workflow_state_manager.create.await_args.kwargs
+        assert create_kwargs["workflow_id"] == workflow_id
+        assert create_kwargs["task"]["workflow_name"] == "my-batch"
+        assert create_kwargs["task"]["task_count"] == 2
+        assert create_kwargs["repos"] == ["/repo/a", "/repo/b"]
+        assert prefect.execute.await_count == 1
+        assert agno.execute.await_count == 1
+        assert app.workflow_state_manager.add_result.await_count == 2
+        recorded = [
+            call.args[1]
+            for call in app.workflow_state_manager.add_result.await_args_list
+        ]
+        assert [entry["task_id"] for entry in recorded] == ["t1", "t2"]
+        assert [entry["adapter"] for entry in recorded] == ["prefect", "agno"]
+        adapter_state_calls = (
+            app.workflow_state_manager.update_adapter_state.await_args_list
+        )
+        assert {call.kwargs["adapter_type"] for call in adapter_state_calls} == {
+            "prefect",
+            "agno",
+        }
+        final_update = app.workflow_state_manager.update.await_args_list[-1].kwargs
+        assert final_update["status"] == "completed"
+
+    async def test_batch_falls_back_per_task(self) -> None:
+        failing = AsyncMock()
+        failing.execute = AsyncMock(side_effect=RuntimeError("boom"))
+        good = AsyncMock()
+        good.execute = AsyncMock(return_value={"execution_id": "ok"})
+        app = _batch_app({"prefect": failing, "agno": good})
+
+        await execute_workflow_batch(app, [_envelope("t1")])
+
+        assert failing.execute.await_count == 1
+        assert good.execute.await_count == 1
+        entry = app.workflow_state_manager.add_result.await_args.args[1]
+        assert entry["adapter"] == "agno"
+        assert entry["fallback_chain"] == ["prefect", "agno"]
+
+    async def test_batch_failure_marks_failed_and_raises(self) -> None:
+        failing = AsyncMock()
+        failing.execute = AsyncMock(side_effect=RuntimeError("all down"))
+        app = _batch_app({"prefect": failing})
+
+        with pytest.raises(ConfigurationError, match="All adapters failed for task t1"):
+            await execute_workflow_batch(app, [_envelope("t1")])
+
+        app.workflow_state_manager.add_error.assert_awaited_once()
+        failed_update = next(
+            call.kwargs
+            for call in app.workflow_state_manager.update.await_args_list
+            if call.kwargs.get("status") == "failed"
+        )
+        assert "Workflow execution failed" in failed_update["error"]
+
+    async def test_batch_unexpected_error_propagates(self) -> None:
+        buggy = AsyncMock()
+        buggy.execute = AsyncMock(side_effect=ZeroDivisionError("bug"))
+        app = _batch_app({"prefect": buggy})
+
+        with pytest.raises(ZeroDivisionError, match="bug"):
+            await execute_workflow_batch(app, [_envelope("t1")])
+
+    async def test_empty_batch_creates_one_record(self) -> None:
+        app = _batch_app({})
+
+        workflow_id = await execute_workflow_batch(app, [])
+
+        assert workflow_id.endswith("_workflow")
+        app.workflow_state_manager.create.assert_awaited_once()
+        final_update = app.workflow_state_manager.update.await_args_list[-1].kwargs
+        assert final_update["status"] == "completed"
+
+
+class TestGetWorkflowStatus:
+    async def test_found_and_not_found(self) -> None:
+        app = _make_mock_app()
+        app.workflow_state_manager.get = AsyncMock(return_value={"workflow_id": "wf-1"})
+        assert await get_workflow_status(app, "wf-1") == {"workflow_id": "wf-1"}
+
+        app.workflow_state_manager.get = AsyncMock(return_value=None)
+        with pytest.raises(ConfigurationError, match="not found"):
+            await get_workflow_status(app, "missing")
+
+
+class TestCancelWorkflow:
+    async def test_cancel_updates_state_only(self) -> None:
+        adapter = MagicMock()
+        adapter.cancel_workflow = AsyncMock()
+        app = _batch_app({"agno": adapter})
+        app.workflow_state_manager.get = AsyncMock(return_value={"workflow_id": "wf-3"})
+
+        assert await cancel_workflow(app, "wf-3") is True
+
+        kwargs = app.workflow_state_manager.update.await_args.kwargs
+        assert kwargs["status"] == "cancelled"
+        assert "cancelled_at" in kwargs
+        adapter.cancel_workflow.assert_not_awaited()
+
+    async def test_cancel_missing_raises(self) -> None:
+        app = _make_mock_app()
+        app.workflow_state_manager.get = AsyncMock(return_value=None)
+
+        with pytest.raises(ConfigurationError, match="not found"):
+            await cancel_workflow(app, "missing")

@@ -27,6 +27,7 @@ from monitoring.metrics import (
 
 from .errors import (
     AdapterError,
+    ConfigurationError,
     ExternalServiceError,
     MahavishnuError,
     ValidationError,
@@ -34,7 +35,7 @@ from .errors import (
 from .metrics_schema import AdapterType
 from .permissions import Permission
 from .repository_surface import validate_path
-from .task_envelope import bounded_routing_type
+from .task_envelope import TaskEnvelope, bounded_routing_type
 from .task_router import RoutingStrategy, TaskRouter
 from .workflow.outcome_writer import (
     _workflow_outcome_v1_enabled,
@@ -1051,3 +1052,163 @@ async def execute_workflow_with_routing(
         "repo_results": result,
         "fallback_chain": [adapter.value],
     }
+
+
+def _adapter_from_app(app: Any, adapter_type: AdapterType) -> Any | None:
+    """Resolve ``adapter_type`` in the app's dispatch registry."""
+    adapters = getattr(app, "adapters", None)
+    if not isinstance(adapters, Mapping):
+        return None
+    adapter = adapters.get(adapter_type.value)
+    if adapter is None:
+        adapter = adapters.get(adapter_type)
+    return adapter
+
+
+async def execute_workflow_batch(
+    app: Any,
+    tasks: list[TaskEnvelope],
+    workflow_name: str = "batch",
+) -> str:
+    """Run N independent envelopes under one shared workflow id.
+
+    Each envelope gets its own fallback chain built from the router over the
+    adapters registered on ``app`` and not withdrawn from routing. One state
+    record is created for the batch and every task result is recorded under
+    it. Returns the shared workflow id.
+    """
+    routing_type = (
+        tasks[0].routing_type if tasks else bounded_routing_type({"type": "workflow"})
+    )
+    workflow_id = f"wf_{uuid.uuid4().hex[:8]}_{routing_type.value}"
+    repos = list(dict.fromkeys(repo for task in tasks for repo in task.control.repos))
+    await app.workflow_state_manager.create(
+        workflow_id=workflow_id,
+        task={
+            "type": "batch",
+            "workflow_name": workflow_name,
+            "task_count": len(tasks),
+        },
+        repos=repos,
+    )
+    await app.workflow_state_manager.update(workflow_id=workflow_id, status="running")
+
+    router = TaskRouter(adapter_registry=app.adapters)
+    registered = routable_adapter_types(app)
+    completed = 0
+    try:
+        for index, envelope in enumerate(tasks):
+            preferred = None
+            if envelope.control.preference_order:
+                preferred = _coerce_adapter_type(envelope.control.preference_order[0])
+            chain = router.generate_fallback_chain(
+                envelope.routing_type, preferred, registered=registered
+            )
+            task_repos = list(envelope.control.repos)
+            last_error = "All adapters failed"
+            succeeded = False
+            for adapter_type in chain:
+                adapter = _adapter_from_app(app, adapter_type)
+                if adapter is None:
+                    continue
+                try:
+                    projected = envelope.for_adapter(adapter_type.value)
+                    raw_result = await adapter.execute(task=projected, repos=task_repos)
+                    if (
+                        isinstance(raw_result, dict)
+                        and raw_result.get("success") is False
+                    ):
+                        raise RuntimeError(
+                            raw_result.get("error")
+                            or "Adapter returned unsuccessful result"
+                        )
+                except _WORKFLOW_SERVICE_ERRORS as exc:
+                    last_error = str(exc)
+                    logger.warning(
+                        "Batch task %s failed on adapter %s: %s",
+                        envelope.id,
+                        adapter_type.value,
+                        exc,
+                    )
+                    continue
+                succeeded = True
+                entry = {
+                    "task_index": index,
+                    "task_id": envelope.id,
+                    "adapter": adapter_type.value,
+                    "fallback_chain": [a.value for a in chain],
+                    "result": raw_result,
+                }
+                await app.workflow_state_manager.add_result(workflow_id, entry)
+                execution_id = (
+                    raw_result.get("execution_id")
+                    if isinstance(raw_result, dict) and "execution_id" in raw_result
+                    else raw_result
+                )
+                await app.workflow_state_manager.update_adapter_state(
+                    workflow_id=workflow_id,
+                    adapter_type=adapter_type.value,
+                    state={
+                        "status": "completed",
+                        "execution_id": execution_id,
+                        "fallback_chain": [a.value for a in chain],
+                    },
+                )
+                break
+            if not succeeded:
+                await app.workflow_state_manager.add_error(
+                    workflow_id,
+                    {
+                        "task_index": index,
+                        "task_id": envelope.id,
+                        "error": last_error,
+                    },
+                )
+                raise ConfigurationError(
+                    f"Workflow execution failed: All adapters failed for task "
+                    f"{envelope.id}: {last_error}"
+                )
+            completed += 1
+            await app.workflow_state_manager.update_progress(
+                workflow_id, completed=completed, total=len(tasks)
+            )
+    except _WORKFLOW_SERVICE_ERRORS as exc:
+        await app.workflow_state_manager.update(
+            workflow_id=workflow_id, status="failed", error=str(exc)
+        )
+        if isinstance(exc, ConfigurationError):
+            raise
+        raise ConfigurationError(f"Workflow execution failed: {exc}") from exc
+
+    await app.workflow_state_manager.update(
+        workflow_id=workflow_id,
+        status="completed",
+        completed_at=datetime.now(UTC).isoformat(),
+    )
+    return workflow_id
+
+
+async def get_workflow_status(app: Any, workflow_id: str) -> dict[str, Any]:
+    """Return a workflow state record, raising when it does not exist."""
+    state = await app.workflow_state_manager.get(workflow_id)
+    if state is None:
+        raise ConfigurationError(f"Workflow {workflow_id} not found")
+    return state
+
+
+async def cancel_workflow(app: Any, workflow_id: str) -> bool:
+    """Record a workflow as cancelled in the state store.
+
+    Recorded as a dropped capability in the control-plane consolidation plan
+    (Phase 3 task 3): no adapter implements ``cancel_workflow``, so this
+    flips the state record only and does not stop running adapter work.
+    """
+    state = await app.workflow_state_manager.get(workflow_id)
+    if state is None:
+        raise ConfigurationError(f"Workflow {workflow_id} not found")
+    await app.workflow_state_manager.update(
+        workflow_id=workflow_id,
+        status="cancelled",
+        cancelled_at=datetime.now(UTC).isoformat(),
+    )
+    return True
