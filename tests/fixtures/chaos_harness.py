@@ -15,7 +15,7 @@ from mahavishnu.core.adapters.base import (
     OrchestratorAdapter,
 )
 from mahavishnu.core.status import PoolStatus
-from mahavishnu.core.task_router import AdapterManager, TaskRouter
+from mahavishnu.core.task_router import TaskRouter
 from mahavishnu.core.workflow.state import StateManager
 from mahavishnu.pools.base import PoolConfig
 from mahavishnu.websocket.server import MahavishnuWebSocketServer
@@ -88,12 +88,12 @@ def build_task_router(
     secondary_failures: int = 0,
 ) -> tuple[TaskRouter, ChaosAdapter, ChaosAdapter]:
     """Create a task router with primary and fallback adapters."""
-    manager = AdapterManager()
+    manager = {}
     primary = ChaosAdapter(AdapterType.PREFECT, fail_attempts=primary_failures)
     secondary = ChaosAdapter(AdapterType.AGNO, fail_attempts=secondary_failures)
 
-    manager.adapters[primary.adapter_type] = primary
-    manager.adapters[secondary.adapter_type] = secondary
+    manager[primary.adapter_type] = primary
+    manager[secondary.adapter_type] = secondary
 
     router = TaskRouter(adapter_registry=manager, state_manager=StateManager())
     return router, primary, secondary

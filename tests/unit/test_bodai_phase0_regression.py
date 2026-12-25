@@ -57,9 +57,9 @@ class _StubAdapter(OrchestratorAdapter):
 
 @pytest.fixture
 async def router():
-    mgr = tr.AdapterManager()
+    mgr = {}
     for at in AdapterType:
-        await mgr.register_adapter(at, _StubAdapter(at))
+        mgr[at] = _StubAdapter(at)
     return tr.TaskRouter(
         adapter_registry=mgr, state_manager=workflow_state.StateManager()
     )

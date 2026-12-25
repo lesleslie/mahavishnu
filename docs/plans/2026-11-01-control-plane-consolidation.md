@@ -203,6 +203,18 @@ authorization: authorized
 > failures reproduced on main or caused by this worktree lacking the
 > gitignored `settings/ecosystem.yaml`.
 
+> **2026-12-24 — Phase 3 task 1 landed (AdapterManager deleted).**
+> `task_router.AdapterManager` is gone. `TaskRouter` now consults a plain
+> dispatch mapping passed as `adapter_registry` or, when none is given,
+> reads the active `MahavishnuApp.adapters` lazily through
+> `core.context.get_app_from_context()`, so construction sites without an
+> app (agents, webhooks, the unified orchestrator) still see the app's
+> registry once it exists. Adapter execution stats moved into
+> `TaskRouter._adapter_stats`; `get_adapter` and `get_adapters` expose the
+> lookup. `UnifiedOrchestrator`'s two `adapter_manager` reads call them
+> instead. Tests and fixtures pass plain dicts; the deleted class's
+> dedicated test class is removed and two context-lookup tests are added.
+
 > **ADR 020 integration note:** this plan owns the Mahavishnu control-plane
 > portion of the ecosystem memory contract. Its task/result/workflow envelope
 > is the first implementation boundary for shared provenance; it must carry

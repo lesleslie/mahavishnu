@@ -305,7 +305,7 @@ async def test_cli_task_classification_and_analysis(tmp_path) -> None:
     )
 
     router = task_router.TaskRouter(
-        adapter_registry=task_router.AdapterManager(),
+        adapter_registry={},
         state_manager=workflow_state.StateManager(state_dir=tmp_path),
     )
     analysis = await router.analyze_task({"task_type": "cli_task"})

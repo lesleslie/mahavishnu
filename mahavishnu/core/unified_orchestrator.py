@@ -230,7 +230,7 @@ class UnifiedOrchestrator:
                 continue  # Task router doesn't execute
 
             try:
-                adapter = self.task_router.adapter_manager.get_adapter(adapter_name)
+                adapter = self.task_router.get_adapter(adapter_name)
                 if adapter and hasattr(adapter, "cancel_workflow"):
                     canceller = cast("Any", adapter)
                     await canceller.cancel_workflow(workflow_id)
@@ -259,7 +259,7 @@ class UnifiedOrchestrator:
         router_health = await self.task_router.get_health()
 
         adapter_health = {}
-        for adapter_name, adapter in self.task_router.adapter_manager.adapters.items():
+        for adapter_name, adapter in self.task_router.get_adapters().items():
             if adapter and hasattr(adapter, "get_health"):
                 try:
                     adapter_health[adapter_name] = await adapter.get_health()

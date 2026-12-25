@@ -37,6 +37,7 @@ Architecture:
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from enum import StrEnum
 import logging
@@ -48,6 +49,7 @@ from mahavishnu.core.adapters.base import (
     AdapterType,
     OrchestratorAdapter,
 )
+from mahavishnu.core.context import get_app_from_context
 from mahavishnu.core.errors import MahavishnuError
 from mahavishnu.core.resilience import RetryExhaustedError, RetryPolicy, retry_async
 from mahavishnu.core.routing_metrics import RoutingMetrics, get_routing_metrics
@@ -153,55 +155,6 @@ class AdapterExecutionStats:
             "total_attempts": self.total_attempts,
             "success_rate": self.success_rate,
         }
-
-
-class AdapterManager:
-    """Minimal adapter registry used by TaskRouter and orchestration tests."""
-
-    def __init__(self) -> None:
-        self.adapters: dict[AdapterType, OrchestratorAdapter] = {}
-        self._stats: dict[str, AdapterExecutionStats] = {}
-
-    async def register_adapter(
-        self, adapter_type: AdapterType, adapter: OrchestratorAdapter
-    ) -> None:
-        self.adapters[adapter_type] = adapter
-        self._stats.setdefault(adapter_type.value, AdapterExecutionStats())
-
-    def get_adapter(self, adapter: AdapterType | str) -> OrchestratorAdapter | None:
-        adapter_type = self._coerce_adapter_type(adapter)
-        if adapter_type is None:
-            return None
-        return self.adapters.get(adapter_type)
-
-    def record_execution(
-        self,
-        adapter_type: AdapterType,
-        success: bool,
-    ) -> None:
-        stats = self._stats.setdefault(adapter_type.value, AdapterExecutionStats())
-        stats.total_attempts += 1
-        if success:
-            stats.successes += 1
-        else:
-            stats.failures += 1
-
-    def get_statistics(self) -> dict[str, dict[str, Any]]:
-        return {name: stats.to_dict() for name, stats in self._stats.items()}
-
-    @staticmethod
-    def _coerce_adapter_type(adapter: AdapterType | str | None) -> AdapterType | None:
-        if adapter is None:
-            return None
-        if isinstance(adapter, AdapterType):
-            return adapter
-        try:
-            return AdapterType(adapter)
-        except _ADAPTER_TYPE_ERRORS:
-            for adapter_type in AdapterType:
-                if adapter_type.value == adapter:
-                    return adapter_type
-        return None
 
 
 @dataclass(slots=True)
@@ -529,13 +482,13 @@ class TaskRouter:
 
     def __init__(
         self,
-        adapter_registry: AdapterManager | None = None,
+        adapter_registry: Mapping[AdapterType | str, OrchestratorAdapter] | None = None,
         state_manager: StateManager | None = None,
         router_mode: RouterMode = RouterMode.STATISTICAL,
         metrics: RoutingMetrics | None = None,
     ) -> None:
-        self.adapter_registry = adapter_registry or AdapterManager()
-        self.adapter_manager = self.adapter_registry
+        self._adapter_registry = adapter_registry
+        self._adapter_stats: dict[str, AdapterExecutionStats] = {}
         self.state_manager = state_manager or StateManager()
         self.router_mode = router_mode
         self.metrics = metrics if metrics is not None else get_routing_metrics()
@@ -599,6 +552,41 @@ class TaskRouter:
                 if adapter_type.value == adapter:
                     return adapter_type
         return None
+
+    def get_adapters(self) -> Mapping[AdapterType | str, OrchestratorAdapter]:
+        """Return the dispatch adapter registry this router consults.
+
+        An explicit mapping wins; otherwise the active ``MahavishnuApp.adapters``
+        from the context is read lazily, so a router built without an app still
+        sees the app's adapters once it exists.
+        """
+        if self._adapter_registry is not None:
+            return self._adapter_registry
+        app = get_app_from_context()
+        adapters = getattr(app, "adapters", None) if app is not None else None
+        return adapters if isinstance(adapters, Mapping) else {}
+
+    def get_adapter(
+        self, adapter_type: AdapterType | str | None
+    ) -> OrchestratorAdapter | None:
+        """Look up an adapter in the dispatch registry by type or value."""
+        adapter_enum = self._coerce_adapter_type(adapter_type)
+        if adapter_enum is None:
+            return None
+        return self.get_adapters().get(adapter_enum)
+
+    def _record_execution(self, adapter_type: AdapterType, success: bool) -> None:
+        stats = self._adapter_stats.setdefault(
+            adapter_type.value, AdapterExecutionStats()
+        )
+        stats.total_attempts += 1
+        if success:
+            stats.successes += 1
+        else:
+            stats.failures += 1
+
+    def _get_adapter_statistics(self) -> dict[str, dict[str, Any]]:
+        return {name: stats.to_dict() for name, stats in self._adapter_stats.items()}
 
     def _normalize_preference_order(
         self,
@@ -681,7 +669,7 @@ class TaskRouter:
 
         selected_adapter: AdapterType | None = None
         for adapter_type in candidates:
-            adapter = self.adapter_registry.get_adapter(adapter_type)
+            adapter = self.get_adapter(adapter_type)
             # REQ-CLEAN-001: skip the is_available() gate. The base
             # OrchestratorAdapter protocol doesn't require it, and no
             # production adapter implements it; the previous getattr
@@ -772,7 +760,7 @@ class TaskRouter:
         last_error: Exception | None = None
 
         for adapter_type in candidates:
-            adapter = self.adapter_registry.get_adapter(adapter_type)
+            adapter = self.get_adapter(adapter_type)
             if adapter is None:
                 continue
 
@@ -816,7 +804,7 @@ class TaskRouter:
                 latency_ms = (
                     result.get("latency_ms", 0) if isinstance(result, dict) else 0
                 )
-                self.adapter_registry.record_execution(adapter_type, success=True)
+                self._record_execution(adapter_type, success=True)
                 self.metrics.record_adapter_execution(
                     adapter=cast("Any", adapter_type),
                     success=True,
@@ -842,7 +830,7 @@ class TaskRouter:
             except _EXECUTE_FALLBACK_ERRORS as exc:  # unsuccessful result
                 last_error = exc
 
-            self.adapter_registry.record_execution(adapter_type, success=False)
+            self._record_execution(adapter_type, success=False)
             self.metrics.record_adapter_execution(
                 adapter=cast("Any", adapter_type),
                 success=False,
@@ -866,7 +854,7 @@ class TaskRouter:
 
     async def get_adapter_statistics(self) -> dict[str, dict[str, Any]]:
         """Get execution statistics for all adapters."""
-        return self.adapter_registry.get_statistics()
+        return self._get_adapter_statistics()
 
     async def get_health(self) -> dict[str, Any]:
         """Get health status of routing system."""
@@ -875,7 +863,7 @@ class TaskRouter:
             "status": "healthy",
             "routing_mode": self.router_mode.value,
             "metrics_enabled": self.metrics is not None,
-            "adapters_configured": len(self.adapter_registry.adapters),
+            "adapters_configured": len(self.get_adapters()),
             "adapters_healthy": sum(
                 1 for h in adapter_health.values() if h.get("status") == "healthy"
             ),
@@ -891,7 +879,7 @@ class TaskRouter:
                 "error": f"Adapter {adapter_type} not registered",
             }
 
-        adapter = self.adapter_registry.get_adapter(adapter_enum)
+        adapter = self.get_adapter(adapter_enum)
         if not adapter:
             return {
                 "status": "not_configured",
@@ -915,6 +903,10 @@ class TaskRouter:
 
     async def _get_all_adapter_health(self) -> dict[str, dict[str, Any]]:
         health = {}
-        for adapter_type in self.adapter_registry.adapters:
-            health[adapter_type.value] = await self._get_adapter_health(adapter_type)
+        for key in self.get_adapters():
+            adapter_enum = self._coerce_adapter_type(key)
+            if adapter_enum is not None:
+                health[adapter_enum.value] = await self._get_adapter_health(
+                    adapter_enum
+                )
         return health

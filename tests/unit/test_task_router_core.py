@@ -71,18 +71,20 @@ class _NoHealthAdapter(_AvailableAdapter):
 
 
 @pytest.mark.asyncio
-async def test_adapter_manager_and_state_manager_basics(tmp_path) -> None:
-    manager = tr.AdapterManager()
+async def test_adapter_lookup_and_state_manager_basics(tmp_path) -> None:
+    manager = {}
     adapter = _AvailableAdapter(AdapterType.PREFECT)
-    await manager.register_adapter(AdapterType.PREFECT, adapter)
+    manager[AdapterType.PREFECT] = adapter
+    router = tr.TaskRouter(adapter_registry=manager)
 
-    assert manager.get_adapter(AdapterType.PREFECT) is adapter
-    assert manager.get_adapter("prefect") is adapter
-    assert manager.get_adapter("missing") is None
+    assert router.get_adapter(AdapterType.PREFECT) is adapter
+    assert router.get_adapter("prefect") is adapter
+    assert router.get_adapter("missing") is None
+    assert router.get_adapter(None) is None
 
-    manager.record_execution(AdapterType.PREFECT, success=True)
-    manager.record_execution(AdapterType.PREFECT, success=False)
-    stats = manager.get_statistics()["prefect"]
+    router._record_execution(AdapterType.PREFECT, success=True)
+    router._record_execution(AdapterType.PREFECT, success=False)
+    stats = router._get_adapter_statistics()["prefect"]
     assert stats["successes"] == 1
     assert stats["failures"] == 1
     assert stats["total_attempts"] == 2
@@ -241,16 +243,10 @@ async def test_state_manager_claim_for_heal_blocks_second_healer(tmp_path) -> No
 
 @pytest.mark.asyncio
 async def test_task_router_analyze_route_and_health_paths() -> None:
-    manager = tr.AdapterManager()
-    await manager.register_adapter(
-        AdapterType.PREFECT, _AvailableAdapter(AdapterType.PREFECT, True)
-    )
-    await manager.register_adapter(
-        AdapterType.AGNO, _AvailableAdapter(AdapterType.AGNO, True)
-    )
-    await manager.register_adapter(
-        AdapterType.LLAMAINDEX, _AvailableAdapter(AdapterType.LLAMAINDEX, True)
-    )
+    manager = {}
+    manager[AdapterType.PREFECT] = _AvailableAdapter(AdapterType.PREFECT, True)
+    manager[AdapterType.AGNO] = _AvailableAdapter(AdapterType.AGNO, True)
+    manager[AdapterType.LLAMAINDEX] = _AvailableAdapter(AdapterType.LLAMAINDEX, True)
     router = tr.TaskRouter(
         adapter_registry=manager, state_manager=workflow_state.StateManager()
     )
@@ -275,7 +271,7 @@ async def test_task_router_analyze_route_and_health_paths() -> None:
     assert rag_routed["adapter"] == AdapterType.LLAMAINDEX
 
     custom_router = tr.TaskRouter(
-        adapter_registry=tr.AdapterManager(),
+        adapter_registry={},
         state_manager=workflow_state.StateManager(),
     )
     failed = await custom_router.route(
@@ -291,7 +287,7 @@ async def test_task_router_analyze_route_and_health_paths() -> None:
 
 @pytest.mark.asyncio
 async def test_task_router_adapter_health_branches() -> None:
-    manager = tr.AdapterManager()
+    manager = {}
     router = tr.TaskRouter(
         adapter_registry=manager, state_manager=workflow_state.StateManager()
     )
@@ -302,7 +298,7 @@ async def test_task_router_adapter_health_branches() -> None:
 
     # configured but returns health
     good = _AvailableAdapter(AdapterType.PREFECT)
-    await manager.register_adapter(AdapterType.PREFECT, good)
+    manager[AdapterType.PREFECT] = good
     ok = await router._get_adapter_health(AdapterType.PREFECT)
     assert ok["status"] == "healthy"
 
@@ -311,7 +307,7 @@ async def test_task_router_adapter_health_branches() -> None:
         async def get_health(self) -> dict[str, object]:
             raise RuntimeError("boom")
 
-    await manager.register_adapter(AdapterType.AGNO, _BadAdapter(AdapterType.AGNO))
+    manager[AdapterType.AGNO] = _BadAdapter(AdapterType.AGNO)
     bad = await router._get_adapter_health(AdapterType.AGNO)
     assert bad["status"] == "error"
     assert "boom" in bad["error"]
@@ -442,16 +438,10 @@ async def test_capability_router_no_matching_adapter_branch(
 
 @pytest.mark.asyncio
 async def test_task_router_normalization_and_analysis_branches() -> None:
-    manager = tr.AdapterManager()
-    await manager.register_adapter(
-        AdapterType.PREFECT, _AvailableAdapter(AdapterType.PREFECT)
-    )
-    await manager.register_adapter(
-        AdapterType.AGNO, _AvailableAdapter(AdapterType.AGNO)
-    )
-    await manager.register_adapter(
-        AdapterType.LLAMAINDEX, _AvailableAdapter(AdapterType.LLAMAINDEX)
-    )
+    manager = {}
+    manager[AdapterType.PREFECT] = _AvailableAdapter(AdapterType.PREFECT)
+    manager[AdapterType.AGNO] = _AvailableAdapter(AdapterType.AGNO)
+    manager[AdapterType.LLAMAINDEX] = _AvailableAdapter(AdapterType.LLAMAINDEX)
     router = tr.TaskRouter(
         adapter_registry=manager, state_manager=workflow_state.StateManager()
     )
@@ -476,7 +466,7 @@ async def test_task_router_normalization_and_analysis_branches() -> None:
 async def test_execute_with_fallback_edge_branches(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    manager = tr.AdapterManager()
+    manager = {}
     router = tr.TaskRouter(
         adapter_registry=manager, state_manager=workflow_state.StateManager()
     )
@@ -497,9 +487,7 @@ async def test_execute_with_fallback_edge_branches(
         ) -> dict[str, object]:
             return {"success": False, "error": "adapter failed"}
 
-    await manager.register_adapter(
-        AdapterType.PREFECT, _BadResultAdapter(AdapterType.PREFECT)
-    )
+    manager[AdapterType.PREFECT] = _BadResultAdapter(AdapterType.PREFECT)
     result2 = await router.execute_with_fallback(
         {"task_type": "workflow"},
         preference_order=[AdapterType.PREFECT],
@@ -538,18 +526,15 @@ async def test_adapter_coercion_and_unknown_analysis_and_health_branches() -> No
     class _UnknownTask:
         value = "custom"
 
-    manager = tr.AdapterManager()
+    manager = {}
     router = tr.TaskRouter(
         adapter_registry=manager, state_manager=workflow_state.StateManager()
     )
 
-    assert manager._coerce_adapter_type(None) is None
-    assert manager._coerce_adapter_type("prefect") == AdapterType.PREFECT
+    assert router._coerce_adapter_type(None) is None
     assert router._coerce_adapter_type("prefect") == AdapterType.PREFECT
 
-    manager_fallback = _ToggleEquality("prefect")
     router_fallback = _ToggleEquality("prefect")
-    assert manager._coerce_adapter_type(manager_fallback) == AdapterType.PREFECT
     assert router._coerce_adapter_type(router_fallback) == AdapterType.PREFECT
 
     monkey_task = _UnknownTask()
@@ -561,7 +546,7 @@ async def test_adapter_coercion_and_unknown_analysis_and_health_branches() -> No
     missing = await router._get_adapter_health(AdapterType.PREFECT)
     assert missing["status"] == "not_configured"
 
-    manager.adapters[AdapterType.PREFECT] = SimpleNamespace()
+    manager[AdapterType.PREFECT] = SimpleNamespace()
     no_check = await router._get_adapter_health(AdapterType.PREFECT)
     assert no_check["status"] == "available_but_no_health_check"
 
@@ -627,9 +612,7 @@ async def test_state_manager_persistence_and_router_default_branches(
             return False
 
     unknown = _UnknownTaskKey()
-    router = tr.TaskRouter(
-        adapter_registry=tr.AdapterManager(), state_manager=state_mgr
-    )
+    router = tr.TaskRouter(adapter_registry={}, state_manager=state_mgr)
     assert router is not None
     assert router._default_preference_order(unknown) == list(
         tr.TaskRouter.DEFAULT_PREFERENCE_ORDER
@@ -714,10 +697,8 @@ async def test_execute_with_fallback_success_retry_exhausted_and_stats(
         ) -> dict[str, object]:
             return {"execution_id": "exec-1", "latency_ms": 12, "success": True}
 
-    manager = tr.AdapterManager()
-    await manager.register_adapter(
-        AdapterType.PREFECT, _ExecAdapter(AdapterType.PREFECT)
-    )
+    manager = {}
+    manager[AdapterType.PREFECT] = _ExecAdapter(AdapterType.PREFECT)
     router = tr.TaskRouter(
         adapter_registry=manager, state_manager=workflow_state.StateManager()
     )
@@ -758,8 +739,6 @@ def test_coerce_adapter_type_unexpected_error_propagates() -> None:
 
     probe = _ExplodingEquality()
     with pytest.raises(RuntimeError, match="equality exploded"):
-        tr.AdapterManager._coerce_adapter_type(probe)
-    with pytest.raises(RuntimeError, match="equality exploded"):
         tr.TaskRouter._coerce_adapter_type(probe)
 
 
@@ -788,7 +767,7 @@ async def test_capability_router_unexpected_registry_error_propagates() -> None:
 
 @pytest.mark.asyncio
 async def test_get_adapter_health_typed_errors_and_unexpected_error() -> None:
-    manager = tr.AdapterManager()
+    manager = {}
     router = tr.TaskRouter(
         adapter_registry=manager, state_manager=workflow_state.StateManager()
     )
@@ -801,16 +780,12 @@ async def test_get_adapter_health_typed_errors_and_unexpected_error() -> None:
         async def get_health(self) -> dict[str, object]:
             raise ValueError("unexpected probe bug")
 
-    await manager.register_adapter(
-        AdapterType.PREFECT, _ConfigErrorAdapter(AdapterType.PREFECT)
-    )
+    manager[AdapterType.PREFECT] = _ConfigErrorAdapter(AdapterType.PREFECT)
     configured = await router._get_adapter_health(AdapterType.PREFECT)
     assert configured["status"] == "error"
     assert "no terminal adapter" in configured["error"]
 
-    await manager.register_adapter(
-        AdapterType.AGNO, _ValueErrorAdapter(AdapterType.AGNO)
-    )
+    manager[AdapterType.AGNO] = _ValueErrorAdapter(AdapterType.AGNO)
     with pytest.raises(ValueError, match="unexpected probe bug"):
         await router._get_adapter_health(AdapterType.AGNO)
 
@@ -819,10 +794,8 @@ async def test_get_adapter_health_typed_errors_and_unexpected_error() -> None:
 async def test_execute_with_fallback_unexpected_error_propagates(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    manager = tr.AdapterManager()
-    await manager.register_adapter(
-        AdapterType.PREFECT, _AvailableAdapter(AdapterType.PREFECT)
-    )
+    manager = {}
+    manager[AdapterType.PREFECT] = _AvailableAdapter(AdapterType.PREFECT)
     router = tr.TaskRouter(
         adapter_registry=manager, state_manager=workflow_state.StateManager()
     )

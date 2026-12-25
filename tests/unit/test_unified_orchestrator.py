@@ -78,23 +78,21 @@ class _Adapter:
         return {"status": "healthy"}
 
 
-class _AdapterManager:
-    def __init__(self, adapters: dict) -> None:
-        self.adapters = adapters
-
-    def get_adapter(self, name):
-        # unified_orchestrator passes string adapter names from saved state.
-        return self.adapters.get(name)
-
-
 class _FakeTaskRouter:
     def __init__(
         self, execution_results: list[dict] | None = None, adapters: dict | None = None
     ):
         self.state_manager = _FakeStateManager()
-        self.adapter_manager = _AdapterManager(adapters or {})
+        self._adapters = adapters or {}
         self._execution_results = execution_results or []
         self.execute_calls: list[dict] = []
+
+    def get_adapter(self, name):
+        # unified_orchestrator passes string adapter names from saved state.
+        return self._adapters.get(name)
+
+    def get_adapters(self):
+        return self._adapters
 
     async def execute_with_fallback(self, **kwargs):
         self.execute_calls.append(kwargs)

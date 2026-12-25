@@ -3,7 +3,6 @@
 Covers:
 - TaskType / RouterMode enums
 - AdapterExecutionStats
-- AdapterManager (registry, stats, coercion)
 - WorkflowState dataclass
 - StateManager (file persistence, in-memory CRUD, copy semantics)
 - CapabilityRouter (capability routing, cache, registry swap)
@@ -15,6 +14,7 @@ from __future__ import annotations
 import json
 import logging
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -34,7 +34,6 @@ from mahavishnu.core.routing_metrics import RoutingMetrics
 from mahavishnu.core.status import WorkflowStatus
 from mahavishnu.core.task_router import (
     AdapterExecutionStats,
-    AdapterManager,
     CapabilityRouter,
     RouterMode,
     TaskRouter,
@@ -64,7 +63,7 @@ TaskType = _current_task_type()
 
 
 class FakeAdapter(OrchestratorAdapter):
-    """Minimal adapter used to drive TaskRouter / AdapterManager tests."""
+    """Minimal adapter used to drive TaskRouter tests."""
 
     def __init__(
         self,
@@ -173,68 +172,6 @@ class TestAdapterExecutionStats:
     def test_all_success(self) -> None:
         stats = AdapterExecutionStats(successes=5, failures=0, total_attempts=5)
         assert stats.success_rate == 1.0
-
-
-# ---------------------------------------------------------------------------
-# AdapterManager
-# ---------------------------------------------------------------------------
-
-
-class TestAdapterManager:
-    def test_register_and_get(self) -> None:
-        mgr = AdapterManager()
-        adapter = FakeAdapter(AdapterType.PREFECT)
-        # register_adapter is async
-        import asyncio
-
-        asyncio.get_event_loop().run_until_complete(
-            mgr.register_adapter(AdapterType.PREFECT, adapter)
-        )
-        assert mgr.get_adapter(AdapterType.PREFECT) is adapter
-        # get_adapter accepts str
-        assert mgr.get_adapter("prefect") is adapter
-        assert mgr.get_adapter("missing") is None
-        assert mgr.get_adapter(None) is None
-
-    def test_record_execution_creates_stats(self) -> None:
-        mgr = AdapterManager()
-        mgr.record_execution(AdapterType.AGNO, success=True)
-        mgr.record_execution(AdapterType.AGNO, success=False)
-        mgr.record_execution(AdapterType.AGNO, success=True)
-        stats = mgr.get_statistics()
-        assert "agno" in stats
-        assert stats["agno"]["successes"] == 2
-        assert stats["agno"]["failures"] == 1
-        assert stats["agno"]["total_attempts"] == 3
-        assert abs(stats["agno"]["success_rate"] - (2 / 3)) < 1e-9
-
-    def test_get_statistics_empty(self) -> None:
-        mgr = AdapterManager()
-        assert mgr.get_statistics() == {}
-
-    def test_coerce_adapter_type_enum(self) -> None:
-        assert (
-            AdapterManager._coerce_adapter_type(AdapterType.PREFECT)
-            is AdapterType.PREFECT
-        )
-        assert AdapterManager._coerce_adapter_type("prefect") is AdapterType.PREFECT
-        # string matching by value
-        assert AdapterManager._coerce_adapter_type("WORKFLOW") is None
-        # invalid
-        assert AdapterManager._coerce_adapter_type("not-a-type") is None
-        assert AdapterManager._coerce_adapter_type(None) is None
-
-    def test_get_adapter_with_string_value_of_enum(self) -> None:
-        # str that is not a valid AdapterType value but is enum.value
-        mgr = AdapterManager()
-        adapter = FakeAdapter(AdapterType.WORKER)
-        import asyncio
-
-        asyncio.get_event_loop().run_until_complete(
-            mgr.register_adapter(AdapterType.WORKER, adapter)
-        )
-        # using the actual string value
-        assert mgr.get_adapter("worker") is adapter
 
 
 # ---------------------------------------------------------------------------
@@ -822,7 +759,7 @@ class TestTaskRouterHelpers:
 
 class TestTaskRouterAnalyzeTask:
     async def test_analyze_workflow(self) -> None:
-        tr = TaskRouter(adapter_registry=AdapterManager())
+        tr = TaskRouter(adapter_registry={})
         result = await tr.analyze_task({"task_type": "workflow"})
         assert result["task_type"] == "workflow"
         assert result["recommended_adapter"] == AdapterType.PREFECT
@@ -830,31 +767,31 @@ class TestTaskRouterAnalyzeTask:
         assert "standard" in result["analysis"]
 
     async def test_analyze_ai_task(self) -> None:
-        tr = TaskRouter(adapter_registry=AdapterManager())
+        tr = TaskRouter(adapter_registry={})
         result = await tr.analyze_task({"task_type": "ai_task"})
         assert result["recommended_adapter"] == AdapterType.AGNO
         assert "AI agents" in result["analysis"]
 
     async def test_analyze_rag_query(self) -> None:
-        tr = TaskRouter(adapter_registry=AdapterManager())
+        tr = TaskRouter(adapter_registry={})
         result = await tr.analyze_task({"task_type": "rag_query"})
         assert result["recommended_adapter"] == AdapterType.LLAMAINDEX
         assert "RAG" in result["analysis"]
 
     async def test_analyze_batch_task(self) -> None:
-        tr = TaskRouter(adapter_registry=AdapterManager())
+        tr = TaskRouter(adapter_registry={})
         result = await tr.analyze_task({"task_type": "batch_task"})
         assert result["recommended_adapter"] == AdapterType.PREFECT
         assert "batch" in result["analysis"]
 
     async def test_analyze_interactive_task(self) -> None:
-        tr = TaskRouter(adapter_registry=AdapterManager())
+        tr = TaskRouter(adapter_registry={})
         result = await tr.analyze_task({"task_type": "interactive_task"})
         assert result["recommended_adapter"] == AdapterType.AGNO
         assert "AI agents" in result["analysis"]
 
     async def test_analyze_deployment_and_monitoring_flags(self) -> None:
-        tr = TaskRouter(adapter_registry=AdapterManager())
+        tr = TaskRouter(adapter_registry={})
         result = await tr.analyze_task(
             {
                 "task_type": "ai_task",
@@ -868,9 +805,9 @@ class TestTaskRouterAnalyzeTask:
 
 class TestTaskRouterRoute:
     async def test_route_uses_preference_order(self) -> None:
-        mgr = AdapterManager()
+        mgr = {}
         adapter = FakeAdapter(AdapterType.PREFECT)
-        await mgr.register_adapter(AdapterType.PREFECT, adapter)
+        mgr[AdapterType.PREFECT] = adapter
         tr = TaskRouter(adapter_registry=mgr)
         result = await tr.route(
             {"task_type": "workflow"},
@@ -881,10 +818,10 @@ class TestTaskRouterRoute:
         assert result["task_type"] == "workflow"
 
     async def test_route_falls_back_to_default(self) -> None:
-        mgr = AdapterManager()
+        mgr = {}
         # Only register PREFECT; LLAMAINDEX/AGNO not in registry
         adapter = FakeAdapter(AdapterType.PREFECT)
-        await mgr.register_adapter(AdapterType.PREFECT, adapter)
+        mgr[AdapterType.PREFECT] = adapter
         tr = TaskRouter(adapter_registry=mgr)
         # No preference_order → uses default fallback chain
         result = await tr.route({"task_type": "workflow"})
@@ -894,10 +831,10 @@ class TestTaskRouterRoute:
         assert AdapterType.PREFECT in result["preference_order"]
 
     async def test_route_no_adapter_available(self) -> None:
-        mgr = AdapterManager()
+        mgr = {}
         # Register an adapter that is not available
         adapter = FakeAdapter(AdapterType.PREFECT, available=False)
-        await mgr.register_adapter(AdapterType.PREFECT, adapter)
+        mgr[AdapterType.PREFECT] = adapter
         tr = TaskRouter(adapter_registry=mgr)
         result = await tr.route({"task_type": "workflow"})
         # REQ-CLEAN-001: route() no longer gates on adapter.is_available().
@@ -908,15 +845,15 @@ class TestTaskRouterRoute:
         assert result["adapter"] == AdapterType.PREFECT
 
     async def test_route_no_adapters_at_all(self) -> None:
-        mgr = AdapterManager()
+        mgr = {}
         tr = TaskRouter(adapter_registry=mgr)
         result = await tr.route({"task_type": "workflow"})
         assert result["success"] is False
 
     async def test_route_uses_task_preference_order(self) -> None:
-        mgr = AdapterManager()
+        mgr = {}
         adapter = FakeAdapter(AdapterType.LLAMAINDEX)
-        await mgr.register_adapter(AdapterType.LLAMAINDEX, adapter)
+        mgr[AdapterType.LLAMAINDEX] = adapter
         tr = TaskRouter(adapter_registry=mgr)
         result = await tr.route(
             {
@@ -927,9 +864,9 @@ class TestTaskRouterRoute:
         assert result["adapter"] == AdapterType.LLAMAINDEX
 
     async def test_route_uses_string_preferences(self) -> None:
-        mgr = AdapterManager()
+        mgr = {}
         adapter = FakeAdapter(AdapterType.PREFECT)
-        await mgr.register_adapter(AdapterType.PREFECT, adapter)
+        mgr[AdapterType.PREFECT] = adapter
         tr = TaskRouter(adapter_registry=mgr)
         result = await tr.route({"task_type": "workflow"}, preference_order=["prefect"])
         assert result["adapter"] == AdapterType.PREFECT
@@ -937,12 +874,12 @@ class TestTaskRouterRoute:
 
 class TestTaskRouterExecuteWithFallback:
     async def test_execute_succeeds_first_try(self) -> None:
-        mgr = AdapterManager()
+        mgr = {}
         adapter = FakeAdapter(
             AdapterType.PREFECT,
             execute_result={"success": True, "execution_id": "exec-1", "latency_ms": 5},
         )
-        await mgr.register_adapter(AdapterType.PREFECT, adapter)
+        mgr[AdapterType.PREFECT] = adapter
         tr = TaskRouter(adapter_registry=mgr)
         result = await tr.execute_with_fallback(
             {"task_type": "workflow", "prompt": "hi", "repos": ["/r1"]}
@@ -955,7 +892,7 @@ class TestTaskRouterExecuteWithFallback:
         assert len(adapter.executed_calls) == 1
 
     async def test_execute_falls_back_after_exception(self) -> None:
-        mgr = AdapterManager()
+        mgr = {}
         first = FakeAdapter(
             AdapterType.AGNO,
             execute_side_effect=RuntimeError("agno-broken"),
@@ -964,8 +901,8 @@ class TestTaskRouterExecuteWithFallback:
             AdapterType.LLAMAINDEX,
             execute_result={"success": True, "execution_id": "exec-2", "latency_ms": 7},
         )
-        await mgr.register_adapter(AdapterType.AGNO, first)
-        await mgr.register_adapter(AdapterType.LLAMAINDEX, second)
+        mgr[AdapterType.AGNO] = first
+        mgr[AdapterType.LLAMAINDEX] = second
         tr = TaskRouter(adapter_registry=mgr)
         # Pass explicit preference order to make the test deterministic
         result = await tr.execute_with_fallback(
@@ -980,7 +917,7 @@ class TestTaskRouterExecuteWithFallback:
         assert result["fallback_chain"] == [AdapterType.AGNO, AdapterType.LLAMAINDEX]
 
     async def test_execute_handles_unsuccessful_result(self) -> None:
-        mgr = AdapterManager()
+        mgr = {}
         first = FakeAdapter(
             AdapterType.PREFECT,
             execute_result={"success": False, "error": "prefect-no"},
@@ -989,8 +926,8 @@ class TestTaskRouterExecuteWithFallback:
             AdapterType.AGNO,
             execute_result={"success": True, "execution_id": "ok"},
         )
-        await mgr.register_adapter(AdapterType.PREFECT, first)
-        await mgr.register_adapter(AdapterType.AGNO, second)
+        mgr[AdapterType.PREFECT] = first
+        mgr[AdapterType.AGNO] = second
         tr = TaskRouter(adapter_registry=mgr)
         result = await tr.execute_with_fallback(
             {"task_type": "ai_task", "prompt": "hi"},
@@ -1001,12 +938,12 @@ class TestTaskRouterExecuteWithFallback:
         assert result["adapter"] == AdapterType.AGNO
 
     async def test_execute_unsuccessful_without_error_message(self) -> None:
-        mgr = AdapterManager()
+        mgr = {}
         first = FakeAdapter(
             AdapterType.PREFECT,
             execute_result={"success": False},
         )
-        await mgr.register_adapter(AdapterType.PREFECT, first)
+        mgr[AdapterType.PREFECT] = first
         tr = TaskRouter(adapter_registry=mgr)
         result = await tr.execute_with_fallback(
             {"task_type": "ai_task", "prompt": "hi"},
@@ -1017,7 +954,7 @@ class TestTaskRouterExecuteWithFallback:
         assert "Adapter returned unsuccessful result" in (result.get("error") or "")
 
     async def test_execute_all_adapters_fail(self) -> None:
-        mgr = AdapterManager()
+        mgr = {}
         first = FakeAdapter(
             AdapterType.AGNO,
             execute_side_effect=RuntimeError("a1"),
@@ -1026,8 +963,8 @@ class TestTaskRouterExecuteWithFallback:
             AdapterType.LLAMAINDEX,
             execute_side_effect=RuntimeError("a2"),
         )
-        await mgr.register_adapter(AdapterType.AGNO, first)
-        await mgr.register_adapter(AdapterType.LLAMAINDEX, second)
+        mgr[AdapterType.AGNO] = first
+        mgr[AdapterType.LLAMAINDEX] = second
         tr = TaskRouter(adapter_registry=mgr)
         result = await tr.execute_with_fallback(
             {"task_type": "ai_task", "prompt": "hi"},
@@ -1042,12 +979,12 @@ class TestTaskRouterExecuteWithFallback:
         assert AdapterType.LLAMAINDEX in result["fallback_chain"]
 
     async def test_execute_skips_missing_adapters(self) -> None:
-        mgr = AdapterManager()
+        mgr = {}
         second = FakeAdapter(
             AdapterType.AGNO,
             execute_result={"success": True, "execution_id": "ok"},
         )
-        await mgr.register_adapter(AdapterType.AGNO, second)
+        mgr[AdapterType.AGNO] = second
         tr = TaskRouter(adapter_registry=mgr)
         result = await tr.execute_with_fallback(
             {"task_type": "ai_task", "prompt": "hi"},
@@ -1060,12 +997,12 @@ class TestTaskRouterExecuteWithFallback:
         assert AdapterType.AGNO in result["fallback_chain"]
 
     async def test_execute_result_not_a_dict(self) -> None:
-        mgr = AdapterManager()
+        mgr = {}
         adapter = FakeAdapter(
             AdapterType.PREFECT,
             execute_result="not-a-dict",
         )
-        await mgr.register_adapter(AdapterType.PREFECT, adapter)
+        mgr[AdapterType.PREFECT] = adapter
         tr = TaskRouter(adapter_registry=mgr)
         result = await tr.execute_with_fallback(
             {"task_type": "workflow", "prompt": "hi"},
@@ -1076,14 +1013,14 @@ class TestTaskRouterExecuteWithFallback:
         assert result["result"] == "not-a-dict"
 
     async def test_execute_uses_retry_exhausted(self) -> None:
-        mgr = AdapterManager()
+        mgr = {}
         # Adapter always raises non-success — but use RetryExhausted path:
         # we can simulate by making the adapter raise on every call.
         adapter = FakeAdapter(
             AdapterType.PREFECT,
             execute_side_effect=ValueError("always-fails"),
         )
-        await mgr.register_adapter(AdapterType.PREFECT, adapter)
+        mgr[AdapterType.PREFECT] = adapter
         tr = TaskRouter(adapter_registry=mgr)
         result = await tr.execute_with_fallback(
             {"task_type": "ai_task", "prompt": "hi"},
@@ -1092,46 +1029,69 @@ class TestTaskRouterExecuteWithFallback:
         )
         assert result["success"] is False
         # failure metric recorded
-        stats = mgr.get_statistics()
+        stats = await tr.get_adapter_statistics()
         assert stats["prefect"]["failures"] >= 1
 
 
 class TestTaskRouterHealth:
     async def test_get_adapter_statistics(self) -> None:
-        mgr = AdapterManager()
-        adapter = FakeAdapter(AdapterType.PREFECT)
-        await mgr.register_adapter(AdapterType.PREFECT, adapter)
-        tr = TaskRouter(adapter_registry=mgr)
+        tr = TaskRouter(
+            adapter_registry={AdapterType.PREFECT: FakeAdapter(AdapterType.PREFECT)}
+        )
+        tr._record_execution(AdapterType.AGNO, success=True)
+        tr._record_execution(AdapterType.AGNO, success=False)
+        tr._record_execution(AdapterType.AGNO, success=True)
         stats = await tr.get_adapter_statistics()
-        assert "prefect" in stats
+        assert "agno" in stats
+        assert stats["agno"]["successes"] == 2
+        assert stats["agno"]["failures"] == 1
+        assert stats["agno"]["total_attempts"] == 3
+        assert abs(stats["agno"]["success_rate"] - (2 / 3)) < 1e-9
+
+    async def test_get_adapter_statistics_empty(self) -> None:
+        tr = TaskRouter(adapter_registry={})
+        assert await tr.get_adapter_statistics() == {}
+
+    async def test_get_adapters_reads_app_context(self, monkeypatch) -> None:
+        adapter = FakeAdapter(AdapterType.PREFECT)
+        app = SimpleNamespace(adapters={"prefect": adapter})
+        monkeypatch.setattr(
+            "mahavishnu.core.task_router.get_app_from_context", lambda: app
+        )
+        tr = TaskRouter()
+        assert tr.get_adapter(AdapterType.PREFECT) is adapter
+        assert len(tr.get_adapters()) == 1
+
+    async def test_get_adapters_without_app_context_is_empty(self, monkeypatch) -> None:
+        monkeypatch.setattr(
+            "mahavishnu.core.task_router.get_app_from_context", lambda: None
+        )
+        tr = TaskRouter()
+        assert tr.get_adapters() == {}
 
     async def test_get_health_empty_registry(self) -> None:
-        tr = TaskRouter(adapter_registry=AdapterManager())
+        tr = TaskRouter(adapter_registry={})
         health = await tr.get_health()
         assert health["status"] == "healthy"
         assert health["adapters_configured"] == 0
         assert health["adapters_healthy"] == 0
 
     async def test_get_health_with_adapters(self) -> None:
-        mgr = AdapterManager()
-        await mgr.register_adapter(
-            AdapterType.PREFECT, FakeAdapter(AdapterType.PREFECT)
-        )
-        await mgr.register_adapter(AdapterType.AGNO, FakeAdapter(AdapterType.AGNO))
+        mgr = {}
+        mgr[AdapterType.PREFECT] = FakeAdapter(AdapterType.PREFECT)
+        mgr[AdapterType.AGNO] = FakeAdapter(AdapterType.AGNO)
         tr = TaskRouter(adapter_registry=mgr)
         health = await tr.get_health()
         assert health["adapters_configured"] == 2
         assert health["adapters_healthy"] == 2
 
     async def test_get_health_mixed(self) -> None:
-        mgr = AdapterManager()
-        await mgr.register_adapter(
-            AdapterType.PREFECT,
-            FakeAdapter(AdapterType.PREFECT, health={"status": "healthy"}),
+        mgr = {}
+        mgr[AdapterType.PREFECT] = FakeAdapter(
+            AdapterType.PREFECT, health={"status": "healthy"}
         )
-        await mgr.register_adapter(
-            AdapterType.AGNO,
-            FakeAdapter(AdapterType.AGNO, health={"status": "degraded"}),
+        mgr[AdapterType.AGNO] = FakeAdapter(
+            AdapterType.AGNO, health={"status": "degraded"}
         )
         tr = TaskRouter(adapter_registry=mgr)
         health = await tr.get_health()
@@ -1140,21 +1100,20 @@ class TestTaskRouterHealth:
 
 class TestGetAdapterHealth:
     async def test_unknown_string_returns_not_configured(self) -> None:
-        tr = TaskRouter(adapter_registry=AdapterManager())
+        tr = TaskRouter(adapter_registry={})
         result = await tr._get_adapter_health("definitely-not-real")
         assert result["status"] == "not_configured"
 
     async def test_unregistered_returns_not_configured(self) -> None:
-        tr = TaskRouter(adapter_registry=AdapterManager())
+        tr = TaskRouter(adapter_registry={})
         result = await tr._get_adapter_health(AdapterType.PREFECT)
         assert result["status"] == "not_configured"
         assert "prefect" in result["error"]
 
     async def test_healthy_adapter(self) -> None:
-        mgr = AdapterManager()
-        await mgr.register_adapter(
-            AdapterType.PREFECT,
-            FakeAdapter(AdapterType.PREFECT, health={"status": "healthy", "extra": 1}),
+        mgr = {}
+        mgr[AdapterType.PREFECT] = FakeAdapter(
+            AdapterType.PREFECT, health={"status": "healthy", "extra": 1}
         )
         tr = TaskRouter(adapter_registry=mgr)
         result = await tr._get_adapter_health(AdapterType.PREFECT)
@@ -1163,25 +1122,22 @@ class TestGetAdapterHealth:
         assert result["extra"] == 1
 
     async def test_health_check_exception(self) -> None:
-        mgr = AdapterManager()
+        mgr = {}
 
         class BoomAdapter(FakeAdapter):
             async def get_health(self) -> dict[str, Any]:
                 raise RuntimeError("health-broken")
 
-        await mgr.register_adapter(
-            AdapterType.PREFECT, BoomAdapter(AdapterType.PREFECT)
-        )
+        mgr[AdapterType.PREFECT] = BoomAdapter(AdapterType.PREFECT)
         tr = TaskRouter(adapter_registry=mgr)
         result = await tr._get_adapter_health(AdapterType.PREFECT)
         assert result["status"] == "error"
         assert "health-broken" in result["error"]
 
     async def test_get_adapter_health_string_value(self) -> None:
-        mgr = AdapterManager()
-        await mgr.register_adapter(
-            AdapterType.PREFECT,
-            FakeAdapter(AdapterType.PREFECT, health={"status": "healthy"}),
+        mgr = {}
+        mgr[AdapterType.PREFECT] = FakeAdapter(
+            AdapterType.PREFECT, health={"status": "healthy"}
         )
         tr = TaskRouter(adapter_registry=mgr)
         # Use string value
@@ -1192,7 +1148,7 @@ class TestGetAdapterHealth:
 class TestTaskRouterInit:
     def test_init_defaults(self) -> None:
         tr = TaskRouter()
-        assert tr.adapter_registry is not None
+        assert tr.get_adapters() == {}
         assert tr.state_manager is not None
         assert tr.router_mode == RouterMode.STATISTICAL
         assert tr.metrics is not None
