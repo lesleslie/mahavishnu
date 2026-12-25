@@ -22,7 +22,6 @@ import importlib
 import os
 from pathlib import Path
 import sys
-import tempfile
 from unittest.mock import patch
 
 import pytest
@@ -32,7 +31,6 @@ from mahavishnu.engines.agno_tools import file_tools
 from mahavishnu.engines.agno_tools.file_tools import (
     ALLOWED_EXTENSIONS,
     BLOCKED_PATHS,
-    DEFAULT_ALLOWED_BASE_DIRS,
     MAX_FILE_SIZE_BYTES,
     MAX_FILE_SIZE_MB,
     _check_file_size,
@@ -57,12 +55,11 @@ from mahavishnu.engines.agno_tools.file_tools import (
 
 
 @pytest.fixture
-def tmp_workspace(tmp_path: Path) -> Path:
-    """Provide a tmp_path that is also within DEFAULT_ALLOWED_BASE_DIRS for cwd.
-
-    We will use tmp_path directly (which is in the temp dir, always allowed
-    because DEFAULT_ALLOWED_BASE_DIRS includes tempfile.gettempdir()).
-    """
+def tmp_workspace(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Provide a tmp_path as the allowlisted workspace for file-tool tests."""
+    monkeypatch.setattr(
+        file_tools, "_get_allowed_base_dirs", lambda: [tmp_path.resolve()]
+    )
     return tmp_path
 
 
@@ -73,6 +70,9 @@ def inside_cwd(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     workspace = cwd / f"._agno_file_tools_test_{os.getpid()}"
     workspace.mkdir(exist_ok=True)
     monkeypatch.chdir(workspace)
+    monkeypatch.setattr(
+        file_tools, "_get_allowed_base_dirs", lambda: [workspace.resolve()]
+    )
     yield workspace
     # cleanup
     try:
@@ -106,7 +106,6 @@ def test_constants_sanity() -> None:
     assert ".env" in BLOCKED_PATHS
     assert ".git" in BLOCKED_PATHS
     assert "node_modules" in BLOCKED_PATHS
-    assert isinstance(DEFAULT_ALLOWED_BASE_DIRS, list)
 
 
 # ---------------------------------------------------------------------------
@@ -115,82 +114,61 @@ def test_constants_sanity() -> None:
 
 
 @pytest.mark.unit
-def test_get_allowed_base_dirs_with_settings() -> None:
-    """When settings load successfully and allowed_repo_paths is set."""
-    sentinel_dir = Path(tempfile.gettempdir()) / "fake_allowed_dir"
-    sentinel_dir.mkdir(exist_ok=True)
-    try:
-        with patch("mahavishnu.core.config.MahavishnuSettings") as settings_cls:
-            instance = settings_cls.return_value
-            instance.allowed_repo_paths = [str(sentinel_dir)]
-            result = _get_allowed_base_dirs()
-        # The first entry should be the resolved sentinel
-        assert Path(result[0]).resolve() == sentinel_dir.resolve()
-    finally:
-        try:
-            sentinel_dir.rmdir()
-        except OSError:
-            pass
+def test_get_allowed_base_dirs_with_settings(tmp_path: Path) -> None:
+    """Resolved settings' allowed_repo_paths become the allowlist."""
+    sentinel_dir = tmp_path / "allowed"
+    sentinel_dir.mkdir()
+    with patch("mahavishnu.core.config.get_settings") as settings_fn:
+        settings_fn.return_value.allowed_repo_paths = [str(sentinel_dir)]
+        result = _get_allowed_base_dirs()
+    assert result == [sentinel_dir.resolve()]
 
 
 @pytest.mark.unit
-def test_get_allowed_base_dirs_fallback_when_settings_fails() -> None:
-    """When settings import or instantiation fails, fall back to defaults."""
-    # Force ImportError inside the function
+def test_get_allowed_base_dirs_denies_when_settings_fail() -> None:
+    """An unreadable config denies every path (fail closed)."""
     with patch.dict(sys.modules, {"mahavishnu.core.config": None}):
         result = _get_allowed_base_dirs()
-    # All DEFAULT entries are resolved
-    assert all(isinstance(p, Path) for p in result)
-    # tempfile.gettempdir() and cwd should be in there
-    assert any(
-        Path(p).resolve() == Path(tempfile.gettempdir()).resolve() for p in result
-    )
+    assert result == []
 
 
 @pytest.mark.unit
-def test_get_allowed_base_dirs_fallback_when_allowed_repo_paths_empty() -> None:
-    """When allowed_repo_paths is empty, fall back to defaults."""
-    with patch("mahavishnu.core.config.MahavishnuSettings") as settings_cls:
-        instance = settings_cls.return_value
-        instance.allowed_repo_paths = []
+def test_get_allowed_base_dirs_empty_allowed_repo_paths_denies() -> None:
+    """An empty allowed_repo_paths denies every path."""
+    with patch("mahavishnu.core.config.get_settings") as settings_fn:
+        settings_fn.return_value.allowed_repo_paths = []
         result = _get_allowed_base_dirs()
-    # Will go to the empty branch (settings.allowed_repo_paths is falsy)
-    # so defaults are returned
-    assert len(result) >= 2
+    assert result == []
 
 
 @pytest.mark.unit
-def test_get_allowed_base_dirs_fallback_when_settings_invalid() -> None:
-    """Pydantic validation failures fall back to the default roots."""
+def test_get_allowed_base_dirs_invalid_settings_denies() -> None:
+    """Settings failures deny every path."""
     with patch(
-        "mahavishnu.core.config.MahavishnuSettings",
+        "mahavishnu.core.config.get_settings",
         side_effect=ValueError("bad config"),
     ):
         result = _get_allowed_base_dirs()
-
-    assert len(result) >= 2
-    assert all(isinstance(p, Path) for p in result)
+    assert result == []
 
 
 @pytest.mark.unit
-def test_get_allowed_base_dirs_fallback_when_home_unresolvable() -> None:
-    """An unresolvable home path falls back to the default roots."""
+def test_get_allowed_base_dirs_unresolvable_path_denies() -> None:
+    """An unresolvable allowed path denies every path."""
     with (
-        patch("mahavishnu.core.config.MahavishnuSettings") as settings_cls,
+        patch("mahavishnu.core.config.get_settings") as settings_fn,
         patch.object(Path, "expanduser", side_effect=RuntimeError("no home")),
     ):
-        settings_cls.return_value.allowed_repo_paths = ["~/repo"]
+        settings_fn.return_value.allowed_repo_paths = ["~/repo"]
         result = _get_allowed_base_dirs()
-
-    assert len(result) >= 2
-    assert all(isinstance(p, Path) for p in result)
+    assert result == []
 
 
 @pytest.mark.unit
 def test_get_allowed_base_dirs_propagates_unexpected_error() -> None:
     """An unexpected settings failure is a bug and must propagate."""
     with patch(
-        "mahavishnu.core.config.MahavishnuSettings",
+        "mahavishnu.core.config.get_settings",
         side_effect=TypeError("bug"),
     ):
         with pytest.raises(TypeError, match="bug"):

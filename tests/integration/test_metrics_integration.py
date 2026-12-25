@@ -249,14 +249,16 @@ class TestTaskRouterMetrics:
             async def get_health(self):
                 return {"status": "healthy"}
 
-        await router.adapter_registry.register_adapter(adapter_type, MockAdapter())
+        router.get_adapters()[adapter_type] = MockAdapter()
 
     @pytest.mark.asyncio
     async def test_route_records_routing_decision(self, reset_metrics):
         """Test that route() records routing decisions."""
         from mahavishnu.core.task_router import TaskRouter
 
-        router = TaskRouter(metrics=get_routing_metrics("test_router"))
+        router = TaskRouter(
+            adapter_registry={}, metrics=get_routing_metrics("test_router")
+        )
         await self._register_adapter(router, AdapterType.PREFECT)
         await self._register_adapter(router, AdapterType.AGNO)
         await self._register_adapter(router, AdapterType.LLAMAINDEX)
@@ -285,7 +287,9 @@ class TestTaskRouterMetrics:
         """Test that execute_with_fallback() records executions and fallbacks."""
         from mahavishnu.core.task_router import TaskRouter
 
-        router = TaskRouter(metrics=get_routing_metrics("test_router"))
+        router = TaskRouter(
+            adapter_registry={}, metrics=get_routing_metrics("test_router")
+        )
         await self._register_adapter(router, AdapterType.PREFECT)
         await self._register_adapter(router, AdapterType.AGNO)
 
@@ -299,9 +303,7 @@ class TestTaskRouterMetrics:
             async def get_health(self):
                 return {"status": "healthy"}
 
-        await router.adapter_registry.register_adapter(
-            AdapterType.PREFECT, FailingAdapter()
-        )
+        router.get_adapters()[AdapterType.PREFECT] = FailingAdapter()
 
         # Create mock task that will fail first adapter then succeed.
         # Explicit preference_order ensures PREFECT (failing) runs before AGNO (succeeding),
@@ -335,7 +337,9 @@ class TestTaskRouterMetrics:
     @pytest.mark.asyncio
     async def test_get_health_includes_metrics_enabled(self, reset_metrics):
         """Test that get_health() includes metrics_enabled flag."""
-        router = TaskRouter(metrics=get_routing_metrics("test_router"))
+        router = TaskRouter(
+            adapter_registry={}, metrics=get_routing_metrics("test_router")
+        )
         await self._register_adapter(router, AdapterType.LLAMAINDEX)
         await self._register_adapter(router, AdapterType.PREFECT)
 
@@ -350,7 +354,9 @@ class TestTaskRouterMetrics:
         """Test that providing preference_order uses metrics."""
         from mahavishnu.core.task_router import TaskRouter
 
-        router = TaskRouter(metrics=get_routing_metrics("test_router"))
+        router = TaskRouter(
+            adapter_registry={}, metrics=get_routing_metrics("test_router")
+        )
 
         await self._register_adapter(router, AdapterType.LLAMAINDEX)
         await self._register_adapter(router, AdapterType.PREFECT)

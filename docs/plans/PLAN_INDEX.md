@@ -142,6 +142,8 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 
 | Path | Date | Status | Role | Kind | Authorization | Topic | Title |
 |---|---|---|---|---|---|---|---|
+| [`docs/decisions/2026-12-25-worker-wrapper-boundary.md`](../../docs/decisions/2026-12-25-worker-wrapper-boundary.md) | 2026-12-25 | `active` | `canonical` | `decision` |  | `worker-wrapper` | The worker adapter wraps WorkerManager, not a pool; pool selection stays at the PoolManager lane |
+| [`docs/decisions/2026-12-25-workflow-outcome-durable-seam.md`](../../docs/decisions/2026-12-25-workflow-outcome-durable-seam.md) | 2026-12-25 | `active` | `canonical` | `decision` |  | `workflow-outcome-durability` | Workflow outcomes stay on the substrate facade; the durable seam is an awaited async write to PostgreSQL |
 | [`docs/decisions/2026-12-24-continuity-action-bridges.md`](../../docs/decisions/2026-12-24-continuity-action-bridges.md) | 2026-12-24 | `active` | `canonical` | `decision` |  | `continuity-contract` | Continuity action bridges: explicit Kit loop and Session-Buddy task actions |
 | [`docs/decisions/2026-12-24-continuity-policy-guard.md`](../../docs/decisions/2026-12-24-continuity-policy-guard.md) | 2026-12-24 | `active` | `canonical` | `decision` |  | `continuity-contract` | Continuity policy guard: explicit Session-Buddy lint preflight for Kit candidates |
 | [`docs/decisions/2026-12-24-continuity-scope-closure.md`](../../docs/decisions/2026-12-24-continuity-scope-closure.md) | 2026-12-24 | `active` | `canonical` | `decision` |  | `continuity-contract` | Continuity remaining scope: sync closure, read-only models, recall-all, and independent policy layers |
@@ -516,12 +518,14 @@ Reports on past work (e.g., plan-audit documents). The audit itself is not a wor
 | [`docs/audit-inventory/2026-11-28-doc-contradiction-audit.md`](../../docs/audit-inventory/2026-11-28-doc-contradiction-audit.md) | 2026-11-28 | Documentation contradiction and drift audit — 2026-11-28 |
 | [`docs/plans/2026-11-27-pydantic-ai-fleet-adoption.md`](2026-11-27-pydantic-ai-fleet-adoption.md) | 2026-11-27 | Pydantic AI adoption across the fleet |
 
-### `decision` (106 entries)
+### `decision` (108 entries)
 
 Durable decision records — covers both ADRs in `docs/adr/` and repo-local policies in `docs/decisions/`.
 
 | Path | Date | Title |
 |---|---|---|
+| [`docs/decisions/2026-12-25-worker-wrapper-boundary.md`](../../docs/decisions/2026-12-25-worker-wrapper-boundary.md) | 2026-12-25 | The worker adapter wraps WorkerManager, not a pool; pool selection stays at the PoolManager lane |
+| [`docs/decisions/2026-12-25-workflow-outcome-durable-seam.md`](../../docs/decisions/2026-12-25-workflow-outcome-durable-seam.md) | 2026-12-25 | Workflow outcomes stay on the substrate facade; the durable seam is an awaited async write to PostgreSQL |
 | [`docs/decisions/2026-12-24-continuity-action-bridges.md`](../../docs/decisions/2026-12-24-continuity-action-bridges.md) | 2026-12-24 | Continuity action bridges: explicit Kit loop and Session-Buddy task actions |
 | [`docs/decisions/2026-12-24-continuity-policy-guard.md`](../../docs/decisions/2026-12-24-continuity-policy-guard.md) | 2026-12-24 | Continuity policy guard: explicit Session-Buddy lint preflight for Kit candidates |
 | [`docs/decisions/2026-12-24-continuity-scope-closure.md`](../../docs/decisions/2026-12-24-continuity-scope-closure.md) | 2026-12-24 | Continuity remaining scope: sync closure, read-only models, recall-all, and independent policy layers |
@@ -641,10 +645,10 @@ Counts of entries per (lifecycle, role) cell across all 10 stores. Useful as a s
 
 | Role \\ Lifecycle | draft | active | partial | shipped | complete | Total |
 |---|---|---|---|---|---|---|
-| `canonical` | 5 | 101 | 3 | 2 | 28 | **139** |
+| `canonical` | 5 | 103 | 3 | 2 | 28 | **141** |
 | `implementation` | 2 | 15 | 1 | 3 | 29 | **50** |
 | `umbrella` | · | · | · | · | · | **0** |
 | `historical` | · | · | · | · | 34 | **34** |
 | `superseded` | · | · | 1 | · | 33 | **34** |
 
-| **Total** | **7** | **116** | **5** | **5** | **124** | **257** |
+| **Total** | **7** | **118** | **5** | **5** | **124** | **259** |

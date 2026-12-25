@@ -1,10 +1,15 @@
 """Base adapter interface for orchestrator engines."""
 
+from __future__ import annotations
+
 from abc import ABC, abstractmethod
 from enum import StrEnum
-from typing import Any
+from typing import TYPE_CHECKING, Any, Final, TypedDict
 
 from oneiric.adapters.metadata import AdapterMetadata
+
+if TYPE_CHECKING:
+    from mahavishnu.core.status import ExecutionLifecycle
 
 
 class AdapterType(StrEnum):
@@ -38,6 +43,60 @@ class AdapterCapabilities:
         self.supports_batch_execution = supports_batch_execution
         self.has_cloud_ui = has_cloud_ui
         self.supports_multi_agent = supports_multi_agent
+
+
+class ExecutionCostBasis(StrEnum):
+    """What an execution cost figure is measured in."""
+
+    WALL_CLOCK = "wall_clock"
+    USD = "usd"
+    TOKENS = "tokens"
+
+
+class ExecutionCost(TypedDict):
+    """Cost for one execution leg, nested with an explicit basis.
+
+    A worker leg's real cost is wall-clock time; a flat ``usd`` field would
+    force it into a fictitious dollar figure. A rollup sums only legs with
+    the same basis and reports ``usd`` as ``None`` for mixed bases.
+    """
+
+    basis: ExecutionCostBasis
+    usd: float | None
+    duration_seconds: float | None
+    tokens: dict[str, int] | None
+
+
+class ExecutionEnvelope(TypedDict):
+    """Field list and vocabulary for one execution envelope (task 9).
+
+    Phase 4 implements this as a Pydantic model and migrates the adapters;
+    this declaration is the single home for the field names and vocabulary.
+    The envelope composes the MCP error envelope at the MCP layer and
+    ``WorkflowOutcome`` at the substrate layer; it replaces neither.
+
+    ``exit_code`` is ``None`` when an engine cannot report one; a zero exit
+    code is distinct from no exit code. ``terminal_state`` uses the
+    consolidated :class:`ExecutionLifecycle` vocabulary.
+    """
+
+    execution_id: str
+    session_id: str
+    adapter: str
+    terminal_state: ExecutionLifecycle
+    exit_code: int | None
+    payload: dict[str, Any] | None
+    error: dict[str, Any] | None
+    cost: ExecutionCost | None
+    permission_mode: str | None
+    permission_mode_opt_in: bool
+    input_derived: bool
+
+
+#: The frozen field list of :class:`ExecutionEnvelope`.
+EXECUTION_ENVELOPE_FIELDS: Final[frozenset[str]] = frozenset(
+    ExecutionEnvelope.__annotations__
+)
 
 
 class OrchestratorAdapter(ABC):
@@ -98,8 +157,12 @@ class OrchestratorAdapter(ABC):
 
 
 __all__ = [
+    "EXECUTION_ENVELOPE_FIELDS",
     "AdapterCapabilities",
     "AdapterMetadata",
     "AdapterType",
+    "ExecutionCost",
+    "ExecutionCostBasis",
+    "ExecutionEnvelope",
     "OrchestratorAdapter",
 ]

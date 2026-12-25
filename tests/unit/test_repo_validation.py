@@ -6,7 +6,7 @@ import tempfile
 
 import pytest
 
-from mahavishnu.core.bootstrap import _validate_path
+from mahavishnu.core.repository_surface import validate_path as _validate_path
 
 
 def test_validate_path_normal():
@@ -16,7 +16,7 @@ def test_validate_path_normal():
         test_path = os.path.join(tmp_dir, "valid_dir")
         os.makedirs(test_path, exist_ok=True)
 
-        validated_path = _validate_path(test_path)
+        validated_path = _validate_path(test_path, allowed_base_paths=[tmp_dir])
         assert str(validated_path) == str(Path(test_path).resolve())
 
 

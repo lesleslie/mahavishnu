@@ -20,7 +20,7 @@ import requests
 
 from ..core.status import HealthStatus as ComponentHealthStatus
 from .errors import MahavishnuError
-from .status import WorkflowStatus
+from .status import STORE_STATUSES, ExecutionLifecycle
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Coroutine
@@ -592,14 +592,12 @@ class AlertManager:
         """Check workflow health."""
         try:
             # Check for workflows that have been stuck for too long
-            from .status import WorkflowStatus
-
             app = self.app
             if app is None:
                 msg = "Cannot check workflow health: app not initialized"
                 raise RuntimeError(msg)
             running_workflows = await app.workflow_state_manager.list_workflows(
-                status=WorkflowStatus.RUNNING, limit=100
+                status=ExecutionLifecycle.RUNNING, limit=100
             )
 
             current_time = datetime.now(UTC)
@@ -1117,10 +1115,10 @@ class MonitoringDashboard:
     async def _get_workflow_counts(self) -> dict[str, int]:
         """Get workflow counts by status."""
         counts = {}
-        for status in WorkflowStatus:
+        for status in STORE_STATUSES:
             try:
                 workflows = await self.app.workflow_state_manager.list_workflows(
-                    status=status, limit=1
+                    status=status, limit=None
                 )
                 counts[status.value] = len(workflows)
             except _CALLBACK_ERRORS:  # an unreadable status counts as zero

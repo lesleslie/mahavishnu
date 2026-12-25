@@ -208,6 +208,150 @@ authorization: authorized
 > Config suites: 151 passed; ruff clean. Phase 3 remains partial for tasks
 > 5, 6/6b, 8, 9 and the active branch's remaining work.
 
+> **2026-12-24 — Phase 3 task 0 landed (StateManager relocated).**
+> `StateManager` moved from `core/task_router.py` to
+> `core/workflow/state.py` with its own logger; `task_router.py` imports it
+> for `TaskRouter`'s default, the bootstrap import is repointed, and the
+> tests and fixture importers read the new module. `ruff` and `ty` are
+> clean on both modules; the affected suites passed except for three
+> failures reproduced on main or caused by this worktree lacking the
+> gitignored `settings/ecosystem.yaml`.
+
+> **2026-12-24 — Phase 3 task 1 landed (AdapterManager deleted).**
+> `task_router.AdapterManager` is gone. `TaskRouter` now consults a plain
+> dispatch mapping passed as `adapter_registry` or, when none is given,
+> reads the active `MahavishnuApp.adapters` lazily through
+> `core.context.get_app_from_context()`, so construction sites without an
+> app (agents, webhooks, the unified orchestrator) still see the app's
+> registry once it exists. Adapter execution stats moved into
+> `TaskRouter._adapter_stats`; `get_adapter` and `get_adapters` expose the
+> lookup. `UnifiedOrchestrator`'s two `adapter_manager` reads call them
+> instead. Tests and fixtures pass plain dicts; the deleted class's
+> dedicated test class is removed and two context-lookup tests are added.
+
+> **2026-12-24 — Phase 3 task 2 landed (`core/routing.py` folded in).**
+> `core/routing.py` is deleted with no re-export shim. `RoutingStrategy`,
+> `INTENT_PATTERNS` (typed against the shared `TaskType`),
+> `_normalize_registered_adapters`, the five public routing methods (plus
+> the private context helper) and the `get_task_router()` /
+> `reset_task_router()` singletons now live in `core/task_router.py`. The
+> merged `TaskRouter.__init__` accepts both signatures and keeps
+> `default_strategy`. The two chain tables were already equal, so
+> `DEFAULT_FALLBACK_CHAINS` is the single table and
+> `_default_preference_order` reads `self.fallback_chains`; the plan's
+> note that `INTERACTIVE_TASK` disagreed was stale. `core/app.py`,
+> `core/workflow_execution.py`, `agents/mahavishnu_agent.py`,
+> `webhooks/router.py` and the tests import from `core.task_router`.
+
+> **2026-12-24 — Phase 3 task 3a landed (one repository allowlist).**
+> `repository_surface.validate_path` is now the one validator and fails
+> closed: `None` allows only the process working directory, an explicit
+> `[]` denies every path (never widening to `$HOME`), and
+> `config.allowed_repo_paths` is the single source (its default is
+> already the working directory). `bootstrap._validate_path` is deleted;
+> its two call sites use `validate_path`, and the worktree coordinator
+> catches `ValidationError` to keep degrading. agno file tools read
+> resolved settings via `get_settings()`, drop `DEFAULT_ALLOWED_BASE_DIRS`
+> and the personal `PROJECTS_ROOT`, and deny when config loading fails.
+> Tests updated; 358 pass across the allowlist suites, plus 65 adjacent
+> app and pool-tool tests.
+
+> **2026-12-25 — Phase 3 task 3 landed (orchestration entry point ported).**
+> `core/unified_orchestrator.py` is deleted. Its multi-task loop is now
+> `workflow_execution.execute_workflow_batch(app, tasks: list[TaskEnvelope], workflow_name="batch")`: one shared workflow id and one state record for
+> the whole batch, a per-task fallback chain from the surviving router over
+> `app.adapters` (routing-disabled and unregistered adapters excluded), and
+> per-task results recorded under the record. `get_workflow_status` and
+> `cancel_workflow` are ported too. Cancellation is recorded as a dropped
+> capability (option b): no adapter implements `cancel_workflow`, so the
+> ported function flips the state record to cancelled and adds no ABI; the
+> MCP cancel tool delegates to it. ADR 011 is amended. The tests move to
+> `test_workflow_execution.py`. 213 tests pass; one failure is the
+> worktree's missing gitignored `settings/ecosystem.yaml`.
+
+> **2026-12-25 — Phase 3 task 4 landed (worker registry split recorded).**
+> `WORKER_REGISTRY` stays the dispatch source of truth and the settings
+> `worker_registry.entries` block stays capability metadata and
+> validation; the split is recorded in the module docstring, with a
+> single source left as a larger project. The legacy projection now
+> produces the YAML `["sh", "-lc", script]` argv shape instead of a
+> one-element list, and the unused `WorkerConfig.env_vars` field is
+> removed with its tests. 508 worker tests pass; one unrelated cloud
+> worker default-model test fails on main (MiniMax-M4 vs M3).
+
+> **2026-12-25 — Phase 3 task 5 landed (one execution lifecycle).**
+> `core/status.py` now defines `ExecutionLifecycle`, the union of
+> `WorkflowStatus`, `WorkerStatus`, `ExecutionStatus`, `ProgressState` and
+> `RunStatus`, plus `partial`, `input_required` and `blocked`. The store
+> vocabulary is pinned to the four surviving strings (`STORE_STATUSES`:
+> pending, running, completed, failed); `OUTCOME_TRAIL_STATUSES` (success,
+> failure, partial) is left to Phase 4 task 4's mapping table.
+> `TERMINAL_EXECUTION_STATES` is absorbing through `EXECUTION_TRANSITIONS`,
+> `is_terminal` and `can_transition`. `ProgressState`
+> (`core/progress_tracker.py`) and `RunStatus` (`core/repositories/runs.py`)
+> are repointed at `ExecutionLifecycle`; `list_workflows` now takes
+> `ExecutionLifecycle`, monitoring counts the store statuses, and the MCP
+> list-workflows filter coerces to it. The deprecated
+> `core/workflow_state.py` re-export is already absent and its former
+> importers already read `WorkflowStatus` from `core/status.py`.
+> `WorkerLifecycleState`, `PoolStatus`, `PlanStatus`,
+> `WorkerCapabilityState` and `SettleState` stay separate. 616 tests pass;
+> ruff and ty clean.
+
+> **2026-12-25 — Phase 3 task 7 landed (adapter-registry ghost removed).**
+> Deletes `AdapterRegistryConfig` from `core/config.py` and its export, the
+> stale `core/eval/_registry.py` comment, and the config tests that pinned
+> the class. `settings/mahavishnu.yaml` already had no top-level
+> `adapter_registry:` or `feature_flags:` block and `MahavishnuSettings`
+> had no `adapter_registry` field on this branch. The standalone
+> `tests/unit/test_workflow_cli.py` no longer asserts the nonexistent
+> `core.adapter_registry` import. 189 config tests pass; ruff and ty clean.
+
+> **2026-12-25 — Phase 3 task 6 store hardening landed (durable seam
+> specified).** Adds `core/workflow/store.py` with the `WorkflowStore`
+> protocol: `update` is a merge, `list_workflows` returns all matches by
+> default (`limit=None`), and `add_result` takes `progress_total` to fold a
+> result append and progress update into one locked mutation.
+> `StateManager` satisfies the protocol, caps the store at 500 records
+> (evicting oldest terminal records first), the per-repo flow makes one
+> `add_result` call and the health feed no longer counts with `limit=1`,
+> and backup restore uses create-then-update for the merge semantics.
+> The workflow-id guard moved to `core/workflow/id_guard.py` (old module
+> and back-compat aliases deleted, importers repointed); the outcome
+> writer rejects an invalid id with a `skipped` increment and no raise.
+> The durable outcome seam is recorded in
+> `docs/decisions/2026-12-25-workflow-outcome-durable-seam.md` (Oneiric
+> `PostgresDatabaseAdapter`, `~/.config/secrets.env`, asyncpg, async
+> awaited writer); wiring it requires the database and secret file, so
+> outcomes remain
+> process-local until it lands. 382 tests pass; ruff and ty clean.
+
+> **2026-12-25 — Phase 3 task 6b landed (store pruned, reaper batched).**
+> The live production store was backed up (`workflows.json.bak-20261225-072031`)
+> and pruned under the cross-process lock from 797 records / 5.9 MB to 45
+> recent completed records / 210 KB: 161 stale running, 146 invalid or
+> fixture ids, and 445 terminal records older than 30 days (including the
+> eight ~390 KB ingest blobs) were removed. `StateManager` retention gains the
+> 30-day terminal TTL alongside the 500-record cap. `resilience.py` now uses
+> `ExecutionLifecycle` for its store filters, and `_check_stuck_workflows`
+> batches all stuck-record updates with `persist=False` and one
+> `persist_state()` call. 374 tests pass; ruff and ty clean.
+
+> **2026-12-25 — Phase 3 path pin, task 8 and task 9 landed.**
+> `StateManager` drops its CWD-relative legacy `data/workflow_state`
+> fallback and resolves only `get_state_path("workflow_state")`; a test
+> asserts a CWD legacy file is ignored. Task 8 is recorded in
+> `docs/decisions/2026-12-25-worker-wrapper-boundary.md`: the worker
+> adapter keeps wrapping `WorkerManager`, pool selection and scaling stay
+> at the `PoolManager` lane, and the worker MCP tools stay registered.
+> Task 9 defines the execution-envelope field list and vocabulary in
+> `core/adapters/base.py` (`ExecutionEnvelope`, `ExecutionCost`,
+> `ExecutionCostBasis`, `EXECUTION_ENVELOPE_FIELDS`): two ids
+> (`execution_id`, `session_id`), `terminal_state` in the consolidated
+> lifecycle vocabulary, `exit_code` nullable, structured `payload`,
+> cost-basis nesting, and the permission/derived fields; Phase 4 task 1
+> implements the Pydantic model. 49 tests pass; ruff and ty clean.
+
 > **ADR 020 integration note:** this plan owns the Mahavishnu control-plane
 > portion of the ecosystem memory contract. Its task/result/workflow envelope
 > is the first implementation boundary for shared provenance; it must carry

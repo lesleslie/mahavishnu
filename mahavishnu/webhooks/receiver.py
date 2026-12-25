@@ -40,7 +40,7 @@ from oneiric.core.logging import get_logger
 from mahavishnu.core import substrate
 from mahavishnu.core._producer_metrics import COUNTERS
 from mahavishnu.core.models.persistence import WebhookIngress
-from mahavishnu.mcp.tools._workflow_id_guard import validate_webhook_id
+from mahavishnu.core.workflow.id_guard import validate_webhook_id
 
 # TC001 would move this into a TYPE_CHECKING block, but FastAPI resolves
 # the annotation when it registers the route, and the name has to be

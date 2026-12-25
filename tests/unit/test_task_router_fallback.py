@@ -9,7 +9,8 @@ from mahavishnu.core.adapters.base import (
     AdapterType,
     OrchestratorAdapter,
 )
-from mahavishnu.core.task_router import AdapterManager, StateManager, TaskRouter
+from mahavishnu.core.task_router import TaskRouter
+from mahavishnu.core.workflow.state import StateManager
 
 
 @pytest.fixture(autouse=True)
@@ -89,11 +90,8 @@ class MockAdapter(OrchestratorAdapter):
 @pytest.mark.asyncio
 async def test_execute_with_fallback_succeeds_on_primary():
     """Task should succeed on primary adapter without fallback."""
-    manager = AdapterManager()
-    await manager.register_adapter(
-        AdapterType.PREFECT,
-        MockAdapter(AdapterType.PREFECT, should_fail=False),
-    )
+    manager = {}
+    manager[AdapterType.PREFECT] = MockAdapter(AdapterType.PREFECT, should_fail=False)
 
     router = TaskRouter(adapter_registry=manager, state_manager=StateManager())
 
@@ -109,15 +107,9 @@ async def test_execute_with_fallback_succeeds_on_primary():
 @pytest.mark.asyncio
 async def test_execute_with_fallback_fails_to_secondary():
     """AI tasks should fall back from Agno to Prefect if Agno fails."""
-    manager = AdapterManager()
-    await manager.register_adapter(
-        AdapterType.AGNO,
-        MockAdapter(AdapterType.AGNO, should_fail=True),
-    )
-    await manager.register_adapter(
-        AdapterType.PREFECT,
-        MockAdapter(AdapterType.PREFECT, should_fail=False),
-    )
+    manager = {}
+    manager[AdapterType.AGNO] = MockAdapter(AdapterType.AGNO, should_fail=True)
+    manager[AdapterType.PREFECT] = MockAdapter(AdapterType.PREFECT, should_fail=False)
 
     router = TaskRouter(adapter_registry=manager, state_manager=StateManager())
 
@@ -133,18 +125,11 @@ async def test_execute_with_fallback_fails_to_secondary():
 @pytest.mark.asyncio
 async def test_execute_with_fallback_all_adapters_fail():
     """Should return failure if all adapters fail."""
-    manager = AdapterManager()
-    await manager.register_adapter(
-        AdapterType.PREFECT,
-        MockAdapter(AdapterType.PREFECT, should_fail=True),
-    )
-    await manager.register_adapter(
-        AdapterType.AGNO,
-        MockAdapter(AdapterType.AGNO, should_fail=True),
-    )
-    await manager.register_adapter(
-        AdapterType.LLAMAINDEX,
-        MockAdapter(AdapterType.LLAMAINDEX, should_fail=True),
+    manager = {}
+    manager[AdapterType.PREFECT] = MockAdapter(AdapterType.PREFECT, should_fail=True)
+    manager[AdapterType.AGNO] = MockAdapter(AdapterType.AGNO, should_fail=True)
+    manager[AdapterType.LLAMAINDEX] = MockAdapter(
+        AdapterType.LLAMAINDEX, should_fail=True
     )
 
     router = TaskRouter(adapter_registry=manager, state_manager=StateManager())
@@ -162,14 +147,10 @@ async def test_execute_with_fallback_all_adapters_fail():
 @pytest.mark.asyncio
 async def test_execute_with_fallback_custom_preference_order():
     """Should respect custom preference order."""
-    manager = AdapterManager()
-    await manager.register_adapter(
-        AdapterType.PREFECT,
-        MockAdapter(AdapterType.PREFECT, should_fail=True),
-    )
-    await manager.register_adapter(
-        AdapterType.LLAMAINDEX,
-        MockAdapter(AdapterType.LLAMAINDEX, should_fail=False),
+    manager = {}
+    manager[AdapterType.PREFECT] = MockAdapter(AdapterType.PREFECT, should_fail=True)
+    manager[AdapterType.LLAMAINDEX] = MockAdapter(
+        AdapterType.LLAMAINDEX, should_fail=False
     )
 
     router = TaskRouter(adapter_registry=manager, state_manager=StateManager())
@@ -188,10 +169,9 @@ async def test_execute_with_fallback_custom_preference_order():
 @pytest.mark.asyncio
 async def test_execute_with_fallback_uses_rag_primary():
     """RAG queries should prefer LlamaIndex by default."""
-    manager = AdapterManager()
-    await manager.register_adapter(
-        AdapterType.LLAMAINDEX,
-        MockAdapter(AdapterType.LLAMAINDEX, should_fail=False),
+    manager = {}
+    manager[AdapterType.LLAMAINDEX] = MockAdapter(
+        AdapterType.LLAMAINDEX, should_fail=False
     )
 
     router = TaskRouter(adapter_registry=manager, state_manager=StateManager())
@@ -207,12 +187,12 @@ async def test_execute_with_fallback_uses_rag_primary():
 @pytest.mark.asyncio
 async def test_adapter_statistics_tracking():
     """Should track success and failure rates per adapter."""
-    manager = AdapterManager()
+    manager = {}
     prefect_adapter = MockAdapter(AdapterType.PREFECT, should_fail=True)
     agno_adapter = MockAdapter(AdapterType.AGNO, should_fail=False)
 
-    await manager.register_adapter(AdapterType.PREFECT, prefect_adapter)
-    await manager.register_adapter(AdapterType.AGNO, agno_adapter)
+    manager[AdapterType.PREFECT] = prefect_adapter
+    manager[AdapterType.AGNO] = agno_adapter
 
     router = TaskRouter(adapter_registry=manager, state_manager=StateManager())
 
@@ -248,7 +228,7 @@ async def test_adapter_statistics_tracking():
 @pytest.mark.asyncio
 async def test_execute_with_retry_on_transient_failures():
     """Should retry transient failures before giving up on adapter."""
-    manager = AdapterManager()
+    manager = {}
     # Adapter that fails first 2 attempts, succeeds on 3rd
     flaky_adapter = MockAdapter(
         AdapterType.PREFECT,
@@ -256,7 +236,7 @@ async def test_execute_with_retry_on_transient_failures():
         fail_until_attempt=3,
     )
 
-    await manager.register_adapter(AdapterType.PREFECT, flaky_adapter)
+    manager[AdapterType.PREFECT] = flaky_adapter
 
     router = TaskRouter(adapter_registry=manager, state_manager=StateManager())
 

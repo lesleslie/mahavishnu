@@ -40,7 +40,7 @@ from .dead_letter_queue import (
 from .dead_letter_queue import (
     RetryPolicy as DLQRetryPolicy,
 )
-from .status import DeadLetterStatus, WorkflowStatus
+from .status import DeadLetterStatus, ExecutionLifecycle
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Iterable
@@ -1369,7 +1369,7 @@ class ErrorRecoveryManager:
             # reports leftover work, so a store-side slice must not silently
             # hide failures past it.
             failed_workflows = await self.app.workflow_state_manager.list_workflows(
-                status=WorkflowStatus.FAILED, limit=None
+                status=ExecutionLifecycle.FAILED, limit=None
             )
             if workflow_ids is not None:
                 targets = {str(workflow_id) for workflow_id in workflow_ids}
@@ -1803,7 +1803,7 @@ class ErrorRecoveryManager:
         state = await self._read_workflow_state(manager, dlq_task_id)
         return (
             state is not None
-            and state.get("status") == WorkflowStatus.COMPLETED.value
+            and state.get("status") == ExecutionLifecycle.COMPLETED.value
             and state.get("healed_from_dlq_task_id") == dlq_task_id
         )
 
@@ -1829,7 +1829,7 @@ class ErrorRecoveryManager:
         if manager is None:
             return True
         updates: dict[str, Any] = {
-            "status": WorkflowStatus.COMPLETED.value,
+            "status": ExecutionLifecycle.COMPLETED.value,
             "healed_from_failure": True,
             "retry_count": retry_count,
             "heal_claimed_at": None,
@@ -1895,7 +1895,7 @@ class ErrorRecoveryManager:
         state = await self._read_workflow_state(manager, workflow_id)
         if (
             state is not None
-            and state.get("status") == WorkflowStatus.COMPLETED.value
+            and state.get("status") == ExecutionLifecycle.COMPLETED.value
             and state.get("healed_from_dlq_task_id") == marker
         ):
             persister = getattr(manager, "persist_state", None)
@@ -2353,42 +2353,56 @@ class ErrorRecoveryManager:
         )
 
     async def _check_stuck_workflows(self):
-        """Check for workflows that have been running for too long."""
+        """Check for workflows that have been running for too long.
+
+        Batched: each stuck record is updated with ``persist=False`` and one
+        ``persist_state()`` commits the whole set, so reaping N workflows is
+        one state write rather than N whole-file rewrites.
+        """
         try:
-            # Get workflows that are running but haven't updated in a while
-            running_workflows = await self.app.workflow_state_manager.list_workflows(
-                status=WorkflowStatus.RUNNING, limit=100
+            manager = self.app.workflow_state_manager
+            running_workflows = await manager.list_workflows(
+                status=ExecutionLifecycle.RUNNING, limit=None
             )
 
             current_time = datetime.now(UTC)
-            timeout_threshold = timedelta(
-                hours=1
-            )  # Consider workflows stuck after 1 hour
-
+            timeout_threshold = timedelta(hours=1)
+            stuck_ids: list[str] = []
             for workflow in running_workflows:
                 updated_at_str = workflow.get("updated_at")
-                if updated_at_str:
-                    try:
-                        updated_at = datetime.fromisoformat(updated_at_str)
-                        if current_time - updated_at > timeout_threshold:
-                            # Workflow appears stuck, mark as failed
-                            workflow_id = workflow.get("id") or workflow.get(
-                                "workflow_id"
-                            )
-                            if workflow_id:
-                                await self.app.workflow_state_manager.update(
-                                    workflow_id=workflow_id,
-                                    status="failed",
-                                    error="Workflow timed out - appears to be stuck",
-                                    timed_out=True,
-                                )
+                if not updated_at_str:
+                    continue
+                try:
+                    updated_at = datetime.fromisoformat(updated_at_str)
+                except ValueError:
+                    continue
+                if current_time - updated_at <= timeout_threshold:
+                    continue
+                workflow_id = workflow.get("id") or workflow.get("workflow_id")
+                if workflow_id:
+                    stuck_ids.append(str(workflow_id))
 
-                                self.logger.warning(
-                                    f"Marked stuck workflow {workflow_id} as failed"
-                                )
-                    except ValueError:
-                        # If we can't parse the date, skip this workflow
-                        continue
+            if not stuck_ids:
+                return
+            persist = getattr(manager, "persist_state", None)
+            batched = callable(persist)
+            for workflow_id in stuck_ids:
+                await manager.update(
+                    workflow_id=workflow_id,
+                    status="failed",
+                    error="Workflow timed out - appears to be stuck",
+                    timed_out=True,
+                    persist=not batched,
+                )
+                self.logger.warning(f"Marked stuck workflow {workflow_id} as failed")
+            if batched:
+                persisted = persist()
+                if inspect.isawaitable(persisted):
+                    persisted = await persisted
+                if persisted is False:
+                    self.logger.error(
+                        "Stuck-workflow reaper failed to persist batched state"
+                    )
 
         except _HANDLED_ERRORS as e:  # keep the stuck-workflow scan alive
             self.logger.error(f"Error checking for stuck workflows: {e}")

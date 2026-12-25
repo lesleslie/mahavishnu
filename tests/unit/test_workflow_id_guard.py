@@ -13,7 +13,7 @@ import re
 
 import pytest
 
-from mahavishnu.mcp.tools._workflow_id_guard import (
+from mahavishnu.core.workflow.id_guard import (
     FORBIDDEN_WORKFLOW_ID_SEGMENTS,
     validate_workflow_id,
 )
@@ -30,7 +30,7 @@ def test_dot_segments_are_rejected() -> None:
     """They match the character class but are traversal segments."""
     assert validate_workflow_id(".") is False
     assert validate_workflow_id("..") is False
-    assert FORBIDDEN_WORKFLOW_ID_SEGMENTS == {".", ".."}
+    assert {".", ".."} == FORBIDDEN_WORKFLOW_ID_SEGMENTS
 
 
 @pytest.mark.unit

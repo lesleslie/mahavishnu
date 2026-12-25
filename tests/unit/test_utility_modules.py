@@ -263,8 +263,8 @@ class TestIngesterPackageSurface:
 
 
 class TestTaskRouterSurface:
-    def test_legacy_aliases_are_gone(self):
+    def test_routing_singletons_live_here(self):
         from mahavishnu.core import task_router
 
-        assert not hasattr(task_router, "get_task_router")
-        assert not hasattr(task_router, "reset_task_router")
+        assert callable(task_router.get_task_router)
+        assert callable(task_router.reset_task_router)

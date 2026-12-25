@@ -156,7 +156,7 @@ class TestInitWorktreeCoordinator:
 
     def test_configuration_error_degrades(self, monkeypatch, caplog):
         monkeypatch.setattr(
-            bootstrap, "_validate_path", _raiser(ConfigurationError("traversal"))
+            bootstrap, "validate_path", _raiser(ConfigurationError("traversal"))
         )
         app = self._app()
         with caplog.at_level(logging.WARNING):
@@ -165,7 +165,7 @@ class TestInitWorktreeCoordinator:
         assert "Failed to initialize WorktreeCoordinator" in caplog.text
 
     def test_missing_ecosystem_file_degrades(self, monkeypatch, tmp_path):
-        monkeypatch.setattr(bootstrap, "_validate_path", lambda path: tmp_path)
+        monkeypatch.setattr(bootstrap, "validate_path", lambda path: tmp_path)
         monkeypatch.setattr(
             "mahavishnu.core.coordination.manager.CoordinationManager",
             _raiser(FileNotFoundError("ecosystem.yaml")),
@@ -175,7 +175,7 @@ class TestInitWorktreeCoordinator:
         assert app.worktree_coordinator is None
 
     def test_unexpected_error_propagates(self, monkeypatch):
-        monkeypatch.setattr(bootstrap, "_validate_path", _raiser(KeyError("defect")))
+        monkeypatch.setattr(bootstrap, "validate_path", _raiser(KeyError("defect")))
         with pytest.raises(KeyError):
             bootstrap._init_worktree_coordinator(self._app())
 

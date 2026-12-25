@@ -143,7 +143,7 @@ from .repository_surface import persist_workflow_start as _persist_workflow_star
 from .repository_surface import (
     update_workflow_runtime_gauges as _update_workflow_runtime_gauges_helper,
 )
-from .routing import RoutingStrategy
+from .task_router import RoutingStrategy
 from .workflow_execution import (
     check_dependency_health as _check_dependency_health_helper,
 )

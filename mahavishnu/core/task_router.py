@@ -37,13 +37,11 @@ Architecture:
 
 from __future__ import annotations
 
-import asyncio
-import copy
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass, field
 from enum import StrEnum
-import json
 import logging
-from pathlib import Path
+import re
 import sys
 from typing import TYPE_CHECKING, Any, ClassVar, cast
 import uuid
@@ -52,23 +50,17 @@ from mahavishnu.core.adapters.base import (
     AdapterType,
     OrchestratorAdapter,
 )
-from mahavishnu.core.atomic import atomic_write_text
+from mahavishnu.core.context import get_app_from_context
 from mahavishnu.core.errors import MahavishnuError
-from mahavishnu.core.locked_state_store import (
-    merge_records_locked,
-    mutate_records_locked,
-    state_file_signature,
-)
-from mahavishnu.core.paths import get_state_path
 from mahavishnu.core.resilience import RetryExhaustedError, RetryPolicy, retry_async
 from mahavishnu.core.routing_metrics import RoutingMetrics, get_routing_metrics
-from mahavishnu.core.status import WorkflowStatus
 from mahavishnu.core.task_envelope import (
     TaskControlParams,
     TaskEnvelope,
     TaskParams,
     bounded_routing_type,
 )
+from mahavishnu.core.workflow.state import StateManager
 
 if TYPE_CHECKING:
     from mahavishnu.core.cost_optimizer import CostOptimizer
@@ -166,691 +158,10 @@ class AdapterExecutionStats:
         }
 
 
-class AdapterManager:
-    """Minimal adapter registry used by TaskRouter and orchestration tests."""
-
-    def __init__(self) -> None:
-        self.adapters: dict[AdapterType, OrchestratorAdapter] = {}
-        self._stats: dict[str, AdapterExecutionStats] = {}
-
-    async def register_adapter(
-        self, adapter_type: AdapterType, adapter: OrchestratorAdapter
-    ) -> None:
-        self.adapters[adapter_type] = adapter
-        self._stats.setdefault(adapter_type.value, AdapterExecutionStats())
-
-    def get_adapter(self, adapter: AdapterType | str) -> OrchestratorAdapter | None:
-        adapter_type = self._coerce_adapter_type(adapter)
-        if adapter_type is None:
-            return None
-        return self.adapters.get(adapter_type)
-
-    def record_execution(
-        self,
-        adapter_type: AdapterType,
-        success: bool,
-    ) -> None:
-        stats = self._stats.setdefault(adapter_type.value, AdapterExecutionStats())
-        stats.total_attempts += 1
-        if success:
-            stats.successes += 1
-        else:
-            stats.failures += 1
-
-    def get_statistics(self) -> dict[str, dict[str, Any]]:
-        return {name: stats.to_dict() for name, stats in self._stats.items()}
-
-    @staticmethod
-    def _coerce_adapter_type(adapter: AdapterType | str | None) -> AdapterType | None:
-        if adapter is None:
-            return None
-        if isinstance(adapter, AdapterType):
-            return adapter
-        try:
-            return AdapterType(adapter)
-        except _ADAPTER_TYPE_ERRORS:
-            for adapter_type in AdapterType:
-                if adapter_type.value == adapter:
-                    return adapter_type
-        return None
-
-
 @dataclass(slots=True)
 class WorkflowState:
     workflow_id: str
     adapter_states: dict[str, dict[str, Any]] = field(default_factory=dict)
-
-
-class StateManager:
-    """Workflow state manager with file-based persistence.
-
-    State is kept in-memory for fast access and persisted to a JSON file
-    so that in-flight workflow state survives Mahavishnu restarts.
-
-    Persistence is a locked read-modify-write: a sidecar
-    ``<workflows.json>.lock`` holds ``fcntl.flock(LOCK_EX)`` while merging
-    only this process's unpersisted upserts and removals into the on-disk
-    records, so a CLI heal and the server cannot erase each other's
-    workflow records. Reads reload the file when another process changed
-    it, so a CLI heal sees server-created workflows and the server sees a
-    workflow the CLI completed.
-
-    Migration note (Bodai I0.5): File-based persistence is the Phase 0
-    baseline. Migration to MCP via MCP is deferred to Phase 2 pending
-    inter-service auth.
-    """
-
-    _DEFAULT_STATE_DIR = get_state_path("workflow_state")
-    _LEGACY_STATE_DIR = Path("data/workflow_state")
-
-    def __init__(self, state_dir: Path | str | None = None) -> None:
-        self._workflows: dict[str, dict[str, Any]] = {}
-        self._explicit_state_dir = state_dir is not None
-        self._state_dir = Path(state_dir) if state_dir else self._DEFAULT_STATE_DIR
-        self._mutation_counter = 0
-        self._dirty: dict[str, int] = {}
-        self._removed: dict[str, int] = {}
-        self._state_signature: tuple[int, int, int] | None = None
-        self._lock = asyncio.Lock()
-        self._persist_lock = asyncio.Lock()
-        self._load()
-
-    def _state_file(self) -> Path:
-        return self._state_dir / "workflows.json"
-
-    def _file_signature(self) -> tuple[int, int, int] | None:
-        """Return the state file's identity, or None when it does not exist."""
-        return state_file_signature(
-            self._state_file(), logger=logger, label="workflow state"
-        )
-
-    @staticmethod
-    def _extract_workflow_records(payload: Any) -> dict[str, Any]:
-        """Extract workflow-id-keyed records from a persisted state document."""
-        if not isinstance(payload, dict):
-            return {}
-        return payload
-
-    @staticmethod
-    def _build_workflow_payload(records: dict[str, Any]) -> dict[str, Any]:
-        """Rebuild the persisted workflow-state document from records."""
-        return records
-
-    def _parse_state_text(self, text: str) -> dict[str, dict[str, Any]]:
-        """Parse persisted JSON state into normalized workflow records."""
-        data = json.loads(text)
-        records: dict[str, dict[str, Any]] = {}
-        if not isinstance(data, dict):
-            return records
-        for wf_id, wf_data in data.items():
-            record = self._default_record(str(wf_id))
-            if isinstance(wf_data, dict):
-                record.update(wf_data)
-                adapter_states = wf_data.get("adapter_states", {})
-                if isinstance(adapter_states, dict):
-                    record["adapter_states"] = adapter_states
-            records[str(wf_id)] = record
-        return records
-
-    def _load(self) -> None:
-        path = self._state_file()
-        migrated_from: Path | None = None
-        if not path.is_file() and not self._explicit_state_dir:
-            legacy = self._LEGACY_STATE_DIR / "workflows.json"
-            if legacy.is_file():
-                path = legacy
-                migrated_from = legacy
-        if not path.is_file():
-            return
-        try:
-            self._workflows = self._parse_state_text(path.read_text())
-            logger.debug(
-                "Loaded %d workflow states from %s", len(self._workflows), path
-            )
-        except Exception:  # task router — broad catch keeps state load non-fatal so an empty state survives a corrupt file
-            logger.exception("Failed to load workflow state from %s", path)
-            return
-        if migrated_from is not None:
-            logger.warning(
-                "Migrating legacy workflow state %s to %s",
-                migrated_from,
-                self._state_file(),
-            )
-            for workflow_id in self._workflows:
-                self._mark_dirty_locked(workflow_id)
-            self._persist()
-        else:
-            self._state_signature = self._file_signature()
-
-    def _mark_dirty_locked(self, workflow_id: str) -> None:
-        """Record an upsert that still needs to reach the state file."""
-        self._mutation_counter += 1
-        self._dirty[workflow_id] = self._mutation_counter
-        self._removed.pop(workflow_id, None)
-
-    def _mark_removed_locked(self, workflow_id: str) -> None:
-        """Record a removal that still needs to reach the state file."""
-        self._mutation_counter += 1
-        self._removed[workflow_id] = self._mutation_counter
-        self._dirty.pop(workflow_id, None)
-
-    def _apply_local_pending_locked(
-        self, loaded: dict[str, dict[str, Any]]
-    ) -> dict[str, dict[str, Any]]:
-        """Overlay unpersisted local changes on records loaded from disk."""
-        merged = dict(loaded)
-        for workflow_id in self._removed:
-            merged.pop(workflow_id, None)
-        for workflow_id in self._dirty:
-            record = self._workflows.get(workflow_id)
-            if record is not None:
-                merged[workflow_id] = record
-        return merged
-
-    async def _refresh_state_locked(self) -> None:
-        """Reload the state file when another process has changed it.
-
-        The caller must hold ``self._lock``. A stat check keeps the common
-        unchanged case cheap; when the file changed, the in-memory records
-        are replaced with the persisted state so the next mutation applies
-        on top of the other process's writes instead of overwriting them.
-        Local mutations that have not been persisted yet are re-applied on
-        top.
-        """
-        path = self._state_file()
-        try:
-            stat = await asyncio.to_thread(path.stat)
-        except FileNotFoundError:
-            if self._state_signature is not None:
-                self._workflows = self._apply_local_pending_locked({})
-                self._state_signature = None
-            return
-        except OSError:
-            logger.exception("Failed to stat workflow state %s", path)
-            return
-        signature = (stat.st_ino, stat.st_mtime_ns, stat.st_size)
-        if signature == self._state_signature:
-            return
-        try:
-            text = await asyncio.to_thread(path.read_text)
-            self._workflows = self._apply_local_pending_locked(
-                self._parse_state_text(text)
-            )
-        except Exception:  # task router — broad catch keeps state reload non-fatal so a corrupt file does not crash routing
-            logger.exception("Failed to reload workflow state from %s", path)
-        self._state_signature = signature
-
-    def _persist_merged_sync(
-        self,
-        dirty_payloads: dict[str, dict[str, Any]],
-        removed_ids: set[str],
-    ) -> None:
-        """Merge local changes into the on-disk state under a file lock."""
-        merge_records_locked(
-            self._state_file(),
-            dirty_payloads,
-            removed_ids,
-            parse_records=self._extract_workflow_records,
-            build_payload=self._build_workflow_payload,
-            writer=atomic_write_text,
-            logger=logger,
-            parse_error_message="Failed to parse workflow state for merge: %s",
-        )
-
-    def _clear_persisted(
-        self,
-        dirty_versions: dict[str, int],
-        removed_versions: dict[str, int],
-        persisted: set[str],
-    ) -> None:
-        """Forget pending markers whose versions reached the state file."""
-        for workflow_id, version in dirty_versions.items():
-            if workflow_id in persisted and self._dirty.get(workflow_id) == version:
-                del self._dirty[workflow_id]
-        for workflow_id, version in removed_versions.items():
-            if self._removed.get(workflow_id) == version:
-                del self._removed[workflow_id]
-
-    def _persist(self) -> None:
-        """Synchronously merge pending local changes into the state file."""
-        try:
-            dirty_versions = dict(self._dirty)
-            removed_versions = dict(self._removed)
-            dirty_payloads = {
-                workflow_id: copy.deepcopy(self._workflows[workflow_id])
-                for workflow_id in dirty_versions
-                if workflow_id in self._workflows
-            }
-            self._persist_merged_sync(dirty_payloads, set(removed_versions))
-        except Exception:  # task router — broad catch keeps state persist non-fatal so transient fs errors don't crash routing
-            logger.exception("Failed to persist workflow state")
-            return
-        self._clear_persisted(dirty_versions, removed_versions, set(dirty_payloads))
-        # A merged write may contain records from another process that this
-        # instance has not loaded; reload on the next read.
-        self._state_signature = None
-
-    async def _persist_state(self) -> bool:
-        """Merge pending local changes into the state file atomically.
-
-        Read-modify-write runs under a cross-process ``flock`` sidecar lock
-        and merges only this process's unpersisted upserts and removals, so
-        a CLI heal cannot erase workflow records the server created or
-        updated concurrently (and vice versa).
-
-        Returns whether the state reached the file. A write or lock failure
-        is logged and reported as ``False`` so callers that must not report
-        a change as committed (the heal commit) can check it; the pending
-        mutations stay dirty for a later retry.
-        """
-        async with self._persist_lock:
-            try:
-                async with self._lock:
-                    dirty_versions = dict(self._dirty)
-                    removed_versions = dict(self._removed)
-                    dirty_payloads = {
-                        workflow_id: copy.deepcopy(self._workflows[workflow_id])
-                        for workflow_id in dirty_versions
-                        if workflow_id in self._workflows
-                    }
-                    removed_ids = set(removed_versions)
-            except (
-                Exception
-            ):  # task router — broad catch keeps state snapshot non-fatal
-                logger.exception("Failed to snapshot workflow state for persist")
-                return False
-            if not dirty_payloads and not removed_ids:
-                return True
-            try:
-                await asyncio.to_thread(
-                    self._persist_merged_sync, dirty_payloads, removed_ids
-                )
-            except Exception:  # task router — broad catch keeps state persist non-fatal so transient fs errors don't crash routing
-                logger.exception("Failed to persist workflow state")
-                return False
-            async with self._lock:
-                self._clear_persisted(
-                    dirty_versions, removed_versions, set(dirty_payloads)
-                )
-                # The merged file may hold another process's records that
-                # this instance has not loaded; force a reload on next read.
-                self._state_signature = None
-            return True
-
-    async def persist_state(self) -> bool:
-        """Persist pending workflow-state changes now.
-
-        Batch callers (the per-repo result flow) mutate with
-        ``persist=False`` and commit the whole wave with one call. Returns
-        whether the write succeeded.
-        """
-        return await self._persist_state()
-
-    def _claim_heal_sync(
-        self, workflow_id: str, claimed_at: str, stale_after_seconds: float
-    ) -> str | None:
-        """Set the heal-claim marker on a failed workflow under the file lock.
-
-        Returns the claim token (the stored timestamp) when this caller now
-        holds the claim, else ``None``. A stored claim timestamp in the
-        future is treated as live, not stale, so a healer whose clock is
-        behind cannot steal an active claim.
-        """
-        from datetime import datetime
-
-        def _claim(
-            records: dict[str, Any], file_exists: bool
-        ) -> tuple[dict[str, Any] | None, str | None]:
-            if not file_exists:
-                return None, None
-            record = records.get(workflow_id)
-            if not isinstance(record, dict):
-                return None, None
-            if record.get("status") != WorkflowStatus.FAILED.value:
-                return None, None
-            existing = record.get("heal_claimed_at")
-            if isinstance(existing, str):
-                try:
-                    age = (
-                        datetime.fromisoformat(claimed_at)
-                        - datetime.fromisoformat(existing)
-                    ).total_seconds()
-                except TypeError, ValueError:
-                    age = stale_after_seconds
-                if age < stale_after_seconds:
-                    return None, None
-            record["heal_claimed_at"] = claimed_at
-            return records, claimed_at
-
-        claimed, _wrote = mutate_records_locked(
-            self._state_file(),
-            _claim,
-            parse_records=self._extract_workflow_records,
-            build_payload=self._build_workflow_payload,
-            writer=atomic_write_text,
-            logger=logger,
-            parse_error_message=("Failed to parse workflow state for heal claim: %s"),
-        )
-        return claimed
-
-    async def claim_for_heal(
-        self, workflow_id: str, *, stale_after_seconds: float = 3600.0
-    ) -> str | None:
-        """Durably claim a FAILED workflow for healing across processes.
-
-        The check-and-set runs under the same cross-process ``flock`` as
-        persistence, so only one healer (CLI, MCP tool or sweeper) can run a
-        given workflow. A claim older than ``stale_after_seconds`` is treated
-        as abandoned. Returns the claim token (its timestamp) when this
-        caller now holds the claim, else ``None``; pass the token to
-        :meth:`release_heal_claim` so only the holder can clear it.
-        """
-        if self._dirty or self._removed:
-            await self._persist_state()
-        claimed = await asyncio.to_thread(
-            self._claim_heal_sync, workflow_id, self._now_iso(), stale_after_seconds
-        )
-        if claimed is not None:
-            async with self._lock:
-                self._state_signature = None
-        return claimed
-
-    def _release_heal_claim_sync(
-        self, workflow_id: str, claim_token: str | None
-    ) -> bool:
-        """Clear the heal-claim marker only if this caller still holds it."""
-
-        def _release(
-            records: dict[str, Any], file_exists: bool
-        ) -> tuple[dict[str, Any] | None, bool]:
-            if not file_exists:
-                return None, False
-            record = records.get(workflow_id)
-            if not isinstance(record, dict):
-                return None, False
-            existing = record.get("heal_claimed_at")
-            if existing is None or existing != claim_token:
-                return None, False
-            record["heal_claimed_at"] = None
-            return records, True
-
-        released, _wrote = mutate_records_locked(
-            self._state_file(),
-            _release,
-            parse_records=self._extract_workflow_records,
-            build_payload=self._build_workflow_payload,
-            writer=atomic_write_text,
-            logger=logger,
-            parse_error_message=("Failed to parse workflow state for heal release: %s"),
-        )
-        return released
-
-    async def release_heal_claim(
-        self, workflow_id: str, claim_token: str | None = None
-    ) -> bool:
-        """Clear a heal claim only when ``claim_token`` still owns it.
-
-        Compare-and-clear runs under the same cross-process ``flock`` as the
-        claim, so a heal that outlives its lease cannot wipe the claim held
-        by the healer that took it over. Returns whether the claim was
-        cleared.
-        """
-        if self._dirty or self._removed:
-            await self._persist_state()
-        released = await asyncio.to_thread(
-            self._release_heal_claim_sync, workflow_id, claim_token
-        )
-        if released:
-            async with self._lock:
-                self._state_signature = None
-        return released
-
-    @staticmethod
-    def _normalize_status(value: Any | None) -> str | None:
-        if value is None:
-            return None
-        if isinstance(value, WorkflowStatus):
-            return value.value
-        return str(value)
-
-    @staticmethod
-    def _now_iso() -> str:
-        from datetime import UTC, datetime
-
-        return datetime.now(UTC).isoformat()
-
-    def _default_record(self, workflow_id: str) -> dict[str, Any]:
-        now = self._now_iso()
-        return {
-            "workflow_id": workflow_id,
-            "id": workflow_id,
-            "status": WorkflowStatus.PENDING.value,
-            "task": {},
-            "repos": [],
-            "created_at": now,
-            "updated_at": now,
-            "progress": 0,
-            "results": [],
-            "errors": [],
-            "adapter_states": {},
-        }
-
-    def _ensure_record(self, workflow_id: str) -> dict[str, Any]:
-        record = self._workflows.get(workflow_id)
-        if record is None:
-            record = self._default_record(workflow_id)
-            self._workflows[workflow_id] = record
-        return record
-
-    def _copy_record(self, record: dict[str, Any]) -> dict[str, Any]:
-        copied = dict(record)
-        copied["task"] = dict(record.get("task", {}))
-        copied["repos"] = list(record.get("repos", []))
-        copied["results"] = list(record.get("results", []))
-        copied["errors"] = list(record.get("errors", []))
-        copied["adapter_states"] = {
-            str(key): dict(value)
-            for key, value in record.get("adapter_states", {}).items()
-        }
-        return copied
-
-    async def create(
-        self,
-        workflow_id: str,
-        task: dict[str, Any],
-        repos: list[str],
-    ) -> dict[str, Any]:
-        async with self._lock:
-            await self._refresh_state_locked()
-            record = self._default_record(workflow_id)
-            record["task"] = dict(task)
-            record["repos"] = list(repos)
-            self._workflows[workflow_id] = record
-            self._mark_dirty_locked(workflow_id)
-            copied = self._copy_record(record)
-        await self._persist_state()
-        return copied
-
-    async def update(
-        self, workflow_id: str, *, persist: bool = True, **updates: Any
-    ) -> bool:
-        """Update a workflow record and report whether it was committed.
-
-        Returns ``False`` when the record does not exist or, with
-        ``persist=True``, when the state write failed; the dirty marker is
-        kept so a later persist can retry it.
-        """
-        async with self._lock:
-            await self._refresh_state_locked()
-            record = self._workflows.get(workflow_id)
-            if record is None:
-                return False
-
-            record["updated_at"] = self._now_iso()
-            if "status" in updates:
-                updates["status"] = self._normalize_status(updates["status"])
-            if "task" in updates and isinstance(updates["task"], dict):
-                updates["task"] = dict(updates["task"])
-            if "repos" in updates and updates["repos"] is not None:
-                updates["repos"] = list(updates["repos"])
-            if "results" in updates and updates["results"] is not None:
-                updates["results"] = list(updates["results"])
-            if "errors" in updates and updates["errors"] is not None:
-                updates["errors"] = list(updates["errors"])
-            if "adapter_states" in updates and isinstance(
-                updates["adapter_states"], dict
-            ):
-                updates["adapter_states"] = {
-                    str(key): dict(value)
-                    for key, value in updates["adapter_states"].items()
-                }
-            record.update(updates)
-            self._mark_dirty_locked(workflow_id)
-        if persist:
-            return await self._persist_state()
-        return True
-
-    async def get(self, workflow_id: str) -> dict[str, Any] | None:
-        async with self._lock:
-            await self._refresh_state_locked()
-            record = self._workflows.get(workflow_id)
-            if record is None:
-                return None
-            return self._copy_record(record)
-
-    async def list_workflows(
-        self,
-        status: WorkflowStatus | None = None,
-        limit: int | None = 100,
-    ) -> list[dict[str, Any]]:
-        """List workflow records, optionally filtered by status.
-
-        ``limit=None`` returns every matching record so callers that report
-        their own remaining/truncated counts do not inherit a silent cap.
-        """
-        async with self._lock:
-            await self._refresh_state_locked()
-            status_value = self._normalize_status(status)
-            workflows = [
-                self._copy_record(record)
-                for record in self._workflows.values()
-                if status_value is None or record.get("status") == status_value
-            ]
-            if limit is None:
-                return workflows
-            return workflows[:limit]
-
-    async def delete(self, workflow_id: str) -> None:
-        async with self._lock:
-            await self._refresh_state_locked()
-            if workflow_id not in self._workflows:
-                return
-            self._workflows.pop(workflow_id, None)
-            self._mark_removed_locked(workflow_id)
-        await self._persist_state()
-
-    async def update_progress(
-        self,
-        workflow_id: str,
-        completed: int,
-        total: int,
-        *,
-        persist: bool = True,
-    ) -> None:
-        progress = int((completed / total) * 100) if total > 0 else 0
-        await self.update(workflow_id, progress=progress, persist=persist)
-
-    async def get_completed_count(self, workflow_id: str) -> int:
-        state = await self.get(workflow_id)
-        if not state:
-            return 0
-        return len(state.get("results", [])) + len(state.get("errors", []))
-
-    async def add_result(
-        self, workflow_id: str, result: dict[str, Any], *, persist: bool = True
-    ) -> None:
-        await self._append_record_entry(
-            workflow_id, "results", dict(result), persist=persist
-        )
-
-    async def add_error(
-        self, workflow_id: str, error: dict[str, Any], *, persist: bool = True
-    ) -> None:
-        await self._append_record_entry(
-            workflow_id, "errors", dict(error), persist=persist
-        )
-
-    async def _append_record_entry(
-        self,
-        workflow_id: str,
-        field_name: str,
-        entry: dict[str, Any],
-        *,
-        persist: bool,
-    ) -> None:
-        """Append one result or error entry under a single lock/refresh."""
-        async with self._lock:
-            await self._refresh_state_locked()
-            record = self._workflows.get(workflow_id)
-            if record is None:
-                return
-            record["updated_at"] = self._now_iso()
-            entries = list(record.get(field_name, []))
-            entries.append(entry)
-            record[field_name] = entries
-            self._mark_dirty_locked(workflow_id)
-        if persist:
-            await self._persist_state()
-
-    async def create_workflow_state(
-        self,
-        workflow_id: str,
-        adapter_type: str | AdapterType,
-        initial_state: dict[str, Any],
-    ) -> dict[str, Any]:
-        async with self._lock:
-            await self._refresh_state_locked()
-            record = self._ensure_record(workflow_id)
-            record["adapter_states"][self._adapter_key(adapter_type)] = dict(
-                initial_state
-            )
-            self._mark_dirty_locked(workflow_id)
-            copied = self._copy_record(record)
-        await self._persist_state()
-        return copied
-
-    async def update_adapter_state(
-        self,
-        workflow_id: str,
-        adapter_type: str | AdapterType,
-        state: dict[str, Any],
-    ) -> dict[str, Any]:
-        async with self._lock:
-            await self._refresh_state_locked()
-            workflow_state = self._ensure_record(workflow_id)
-            workflow_state["adapter_states"][self._adapter_key(adapter_type)] = dict(
-                state
-            )
-            self._mark_dirty_locked(workflow_id)
-            copied = self._copy_record(workflow_state)
-        await self._persist_state()
-        return copied
-
-    async def get_workflow_state(self, workflow_id: str) -> dict[str, Any] | None:
-        async with self._lock:
-            await self._refresh_state_locked()
-            workflow_state = self._workflows.get(workflow_id)
-            if workflow_state is None:
-                return None
-            return self._copy_record(workflow_state)
-
-    @staticmethod
-    def _adapter_key(adapter_type: str | AdapterType) -> str:
-        return (
-            adapter_type.value
-            if isinstance(adapter_type, AdapterType)
-            else str(adapter_type)
-        )
 
 
 def _candidate_capabilities(candidate: Any) -> list[str]:
@@ -1112,55 +423,170 @@ class CapabilityRouter:
 _TASK_TYPE = TaskType
 
 
+class RoutingStrategy(StrEnum):
+    """Routing strategies for adapter selection.
+
+    Each strategy optimizes for a different objective:
+    - COST: Minimize execution cost (use cheapest adapter)
+    - LATENCY: Minimize response time (use fastest adapter)
+    - SUCCESS_RATE: Maximize reliability (use most reliable adapter)
+    - BALANCED: Multi-objective optimization (Pareto frontier)
+    """
+
+    COST = "cost"
+    LATENCY = "latency"
+    SUCCESS_RATE = "success_rate"
+    BALANCED = "balanced"
+
+
+# Intent classification patterns for natural language task descriptions
+INTENT_PATTERNS: dict[TaskType, list[str]] = {
+    TaskType.AI_TASK: [
+        r"\bai\s*(?:task|agent|assistant|model)",
+        r"\bmulti[- ]?agent",
+        r"\bllm\b",
+        r"\bclaude\b",
+        r"\bgpt\b",
+        r"\bgenerate\b.*\bcode\b",
+        r"\banalyze\b.*\bcode\b",
+        r"\bwrite\b.*\bfunction\b",
+        r"\bsweep\b.*\brepo",
+        r"\bsecurity\s*scan\b",
+        r"\bcode\s*review\b",
+        r"\bimplement\b.*\bfeature\b",
+    ],
+    TaskType.RAG_QUERY: [
+        r"\brag\b",
+        r"\bretrieval\b",
+        r"\bvector\s*search\b",
+        r"\bembed\b",
+        r"\bsemantic\s*search\b",
+        r"\bquery\b.*\bdocument",
+        r"\bsearch\b.*\bknowledge",
+        r"\bcontext\b.*\bretrieval",
+        r"\bchunk\b.*\bembed",
+        r"\bindex\b.*\bdocument",
+    ],
+    TaskType.WORKFLOW: [
+        r"\bworkflow\b",
+        r"\bflow\b",
+        r"\bpipeline\b",
+        r"\bdeploy\b",
+        r"\bschedule\b",
+        r"\bautomation\b",
+        r"\btask\s*chain\b",
+        r"\bstep\b.*\bstep\b",
+        r"\bmulti[- ]?stage\b",
+        r"\borchestrate\b",
+        r"\bcoordinate\b.*\brepo",
+    ],
+    TaskType.BATCH_TASK: [
+        r"\bbatch\b",
+        r"\bbulk\b",
+        r"\bparallel\b",
+        r"\bscale\b",
+        r"\bmultiple\s*repo",
+        r"\bsweep\b.*\bbackend\b",
+        r"\bsweep\b.*\bfrontend\b",
+        r"\ball\s*repo",
+        r"\bmass\s*update\b",
+    ],
+    TaskType.CRITICAL_TASK: [
+        r"\bcritical\b",
+        r"\bproduction\b",
+        r"\bdeploy\b.*\bprod\b",
+        r"\bhotfix\b",
+        r"\bemergency\b",
+        r"\burgent\b",
+        r"\bsecurity\s*patch\b",
+    ],
+    TaskType.INTERACTIVE_TASK: [
+        r"\binteractive\b",
+        r"\breal[- ]?time\b",
+        r"\bchat\b",
+        r"\bstreaming\b",
+        r"\bwebsocket\b",
+        r"\blive\b",
+    ],
+    TaskType.CLI_TASK: [
+        r"\bcli\b",
+        r"\bcommand\s*line\b",
+        r"\bshell\s*command\b",
+        r"\bterminal\b",
+        r"\bsubprocess\b",
+    ],
+}
+
+
+def _normalize_registered_adapters(
+    registered: Collection[AdapterType | str],
+) -> set[AdapterType]:
+    """Resolve a registered-adapter collection to ``AdapterType`` members."""
+    allowed: set[AdapterType] = set()
+    for item in registered:
+        if isinstance(item, AdapterType):
+            allowed.add(item)
+            continue
+        if isinstance(item, str):
+            try:
+                allowed.add(AdapterType(item))
+            except ValueError:
+                continue
+    return allowed
+
+
 class TaskRouter:
     """Intelligent task routing with graceful fallback."""
 
-    # Mirrors ``core.routing.TaskRouter.DEFAULT_FALLBACK_CHAINS`` so Phase 3's
-    # fold carries one chain composition instead of two. HATCHET joins the
-    # workflow-shaped chains; WORKER is the CLI_TASK primary and follows the
-    # model engines in AI_TASK.
+    # Default fallback chains for each task type.
+    #
+    # HATCHET joins the workflow-shaped chains; the model-driven engines
+    # stay ahead of it only where the task is model-shaped. WORKER is
+    # reachable as the CLI_TASK primary and only ever follows the model
+    # engines in AI_TASK (its contract is command plus prompt, not a
+    # model-shaped call).
     #
     # req: REQ-C01
-    TASK_PREFERENCE_ORDERS: ClassVar[dict] = {
-        TaskType.WORKFLOW: [
-            AdapterType.PREFECT,
-            AdapterType.HATCHET,
-            AdapterType.AGNO,
-            AdapterType.LLAMAINDEX,
-        ],
+    DEFAULT_FALLBACK_CHAINS: ClassVar[dict[TaskType, list[AdapterType]]] = {
         TaskType.AI_TASK: [
-            AdapterType.AGNO,
-            AdapterType.LLAMAINDEX,
-            AdapterType.PREFECT,
-            AdapterType.WORKER,
+            AdapterType.AGNO,  # Best for multi-agent AI tasks
+            AdapterType.LLAMAINDEX,  # Good for RAG + AI
+            AdapterType.PREFECT,  # General orchestration fallback
+            AdapterType.WORKER,  # Last-resort CLI agent dispatch
         ],
         TaskType.RAG_QUERY: [
-            AdapterType.LLAMAINDEX,
-            AdapterType.AGNO,
-            AdapterType.PREFECT,
+            AdapterType.LLAMAINDEX,  # Primary RAG engine
+            AdapterType.AGNO,  # Can use tools for RAG
+            AdapterType.PREFECT,  # Orchestration fallback
+        ],
+        TaskType.WORKFLOW: [
+            AdapterType.PREFECT,  # Primary workflow engine
+            AdapterType.HATCHET,  # Durable event-driven engine
+            AdapterType.AGNO,  # Can orchestrate via agents
+            AdapterType.LLAMAINDEX,  # Pipeline fallback
         ],
         TaskType.BATCH_TASK: [
-            AdapterType.PREFECT,
-            AdapterType.HATCHET,
-            AdapterType.AGNO,
-            AdapterType.LLAMAINDEX,
+            AdapterType.PREFECT,  # Best for batch orchestration
+            AdapterType.HATCHET,  # Durable batch engine
+            AdapterType.AGNO,  # Parallel agent execution
+            AdapterType.LLAMAINDEX,  # Batch indexing
         ],
         TaskType.CRITICAL_TASK: [
-            AdapterType.PREFECT,
-            AdapterType.HATCHET,
-            AdapterType.AGNO,
-            AdapterType.LLAMAINDEX,
+            AdapterType.PREFECT,  # Most reliable for critical tasks
+            AdapterType.HATCHET,  # Durable event-driven fallback
+            AdapterType.AGNO,  # Agent-based monitoring
+            AdapterType.LLAMAINDEX,  # Documented fallback
         ],
         TaskType.INTERACTIVE_TASK: [
-            AdapterType.AGNO,
-            AdapterType.LLAMAINDEX,
-            AdapterType.PREFECT,
+            AdapterType.AGNO,  # Best for interactive chat
+            AdapterType.LLAMAINDEX,  # Streaming queries
+            AdapterType.PREFECT,  # Real-time workflows
         ],
         TaskType.CLI_TASK: [
-            AdapterType.WORKER,
-            AdapterType.PREFECT,
-            AdapterType.AGNO,
-            AdapterType.LLAMAINDEX,
+            AdapterType.WORKER,  # Primary command + prompt dispatcher
+            AdapterType.PREFECT,  # Orchestration fallback
+            AdapterType.AGNO,  # Agent fallback
+            AdapterType.LLAMAINDEX,  # Pipeline fallback
         ],
     }
 
@@ -1172,21 +598,26 @@ class TaskRouter:
 
     def __init__(
         self,
-        adapter_registry: AdapterManager | None = None,
+        adapter_registry: Mapping[AdapterType | str, OrchestratorAdapter] | None = None,
         state_manager: StateManager | None = None,
         router_mode: RouterMode = RouterMode.STATISTICAL,
         metrics: RoutingMetrics | None = None,
+        fallback_chains: dict[TaskType, list[AdapterType]] | None = None,
+        default_strategy: RoutingStrategy = RoutingStrategy.BALANCED,
     ) -> None:
-        self.adapter_registry = adapter_registry or AdapterManager()
-        self.adapter_manager = self.adapter_registry
+        self._adapter_registry = adapter_registry
+        self._adapter_stats: dict[str, AdapterExecutionStats] = {}
         self.state_manager = state_manager or StateManager()
         self.router_mode = router_mode
         self.metrics = metrics if metrics is not None else get_routing_metrics()
+        self.fallback_chains = fallback_chains or self.DEFAULT_FALLBACK_CHAINS.copy()
+        self.default_strategy = default_strategy
         self._statistical_router: StatisticalRouter | None = None
         self._cost_optimizer: CostOptimizer | None = None
 
         logger.info(
             f"TaskRouter initialized: mode={router_mode.value}, "
+            f"strategy={default_strategy.value}, "
             f"metrics_enabled={self.metrics is not None}"
         )
 
@@ -1243,6 +674,41 @@ class TaskRouter:
                     return adapter_type
         return None
 
+    def get_adapters(self) -> Mapping[AdapterType | str, OrchestratorAdapter]:
+        """Return the dispatch adapter registry this router consults.
+
+        An explicit mapping wins; otherwise the active ``MahavishnuApp.adapters``
+        from the context is read lazily, so a router built without an app still
+        sees the app's adapters once it exists.
+        """
+        if self._adapter_registry is not None:
+            return self._adapter_registry
+        app = get_app_from_context()
+        adapters = getattr(app, "adapters", None) if app is not None else None
+        return adapters if isinstance(adapters, Mapping) else {}
+
+    def get_adapter(
+        self, adapter_type: AdapterType | str | None
+    ) -> OrchestratorAdapter | None:
+        """Look up an adapter in the dispatch registry by type or value."""
+        adapter_enum = self._coerce_adapter_type(adapter_type)
+        if adapter_enum is None:
+            return None
+        return self.get_adapters().get(adapter_enum)
+
+    def _record_execution(self, adapter_type: AdapterType, success: bool) -> None:
+        stats = self._adapter_stats.setdefault(
+            adapter_type.value, AdapterExecutionStats()
+        )
+        stats.total_attempts += 1
+        if success:
+            stats.successes += 1
+        else:
+            stats.failures += 1
+
+    def _get_adapter_statistics(self) -> dict[str, dict[str, Any]]:
+        return {name: stats.to_dict() for name, stats in self._adapter_stats.items()}
+
     def _normalize_preference_order(
         self,
         preference_order: list[AdapterType | str] | None,
@@ -1257,7 +723,7 @@ class TaskRouter:
         return normalized
 
     def _default_preference_order(self, task_type: TaskType) -> list[AdapterType]:
-        preference_order = self.TASK_PREFERENCE_ORDERS.get(task_type)
+        preference_order = self.fallback_chains.get(task_type)
         if preference_order is None:
             return list(self.DEFAULT_PREFERENCE_ORDER)
         return list(preference_order)
@@ -1324,7 +790,7 @@ class TaskRouter:
 
         selected_adapter: AdapterType | None = None
         for adapter_type in candidates:
-            adapter = self.adapter_registry.get_adapter(adapter_type)
+            adapter = self.get_adapter(adapter_type)
             # REQ-CLEAN-001: skip the is_available() gate. The base
             # OrchestratorAdapter protocol doesn't require it, and no
             # production adapter implements it; the previous getattr
@@ -1415,7 +881,7 @@ class TaskRouter:
         last_error: Exception | None = None
 
         for adapter_type in candidates:
-            adapter = self.adapter_registry.get_adapter(adapter_type)
+            adapter = self.get_adapter(adapter_type)
             if adapter is None:
                 continue
 
@@ -1459,7 +925,7 @@ class TaskRouter:
                 latency_ms = (
                     result.get("latency_ms", 0) if isinstance(result, dict) else 0
                 )
-                self.adapter_registry.record_execution(adapter_type, success=True)
+                self._record_execution(adapter_type, success=True)
                 self.metrics.record_adapter_execution(
                     adapter=cast("Any", adapter_type),
                     success=True,
@@ -1485,7 +951,7 @@ class TaskRouter:
             except _EXECUTE_FALLBACK_ERRORS as exc:  # unsuccessful result
                 last_error = exc
 
-            self.adapter_registry.record_execution(adapter_type, success=False)
+            self._record_execution(adapter_type, success=False)
             self.metrics.record_adapter_execution(
                 adapter=cast("Any", adapter_type),
                 success=False,
@@ -1509,7 +975,7 @@ class TaskRouter:
 
     async def get_adapter_statistics(self) -> dict[str, dict[str, Any]]:
         """Get execution statistics for all adapters."""
-        return self.adapter_registry.get_statistics()
+        return self._get_adapter_statistics()
 
     async def get_health(self) -> dict[str, Any]:
         """Get health status of routing system."""
@@ -1518,7 +984,7 @@ class TaskRouter:
             "status": "healthy",
             "routing_mode": self.router_mode.value,
             "metrics_enabled": self.metrics is not None,
-            "adapters_configured": len(self.adapter_registry.adapters),
+            "adapters_configured": len(self.get_adapters()),
             "adapters_healthy": sum(
                 1 for h in adapter_health.values() if h.get("status") == "healthy"
             ),
@@ -1534,7 +1000,7 @@ class TaskRouter:
                 "error": f"Adapter {adapter_type} not registered",
             }
 
-        adapter = self.adapter_registry.get_adapter(adapter_enum)
+        adapter = self.get_adapter(adapter_enum)
         if not adapter:
             return {
                 "status": "not_configured",
@@ -1558,6 +1024,385 @@ class TaskRouter:
 
     async def _get_all_adapter_health(self) -> dict[str, dict[str, Any]]:
         health = {}
-        for adapter_type in self.adapter_registry.adapters:
-            health[adapter_type.value] = await self._get_adapter_health(adapter_type)
+        for key in self.get_adapters():
+            adapter_enum = self._coerce_adapter_type(key)
+            if adapter_enum is not None:
+                health[adapter_enum.value] = await self._get_adapter_health(
+                    adapter_enum
+                )
         return health
+
+    def classify_intent(self, intent: str) -> TaskType:
+        """Classify natural language intent into TaskType.
+
+        Uses pattern matching to determine the most likely task type
+        from a natural language description.
+
+        Args:
+            intent: Natural language task description
+
+        Returns:
+            TaskType enum value
+
+        Example:
+            >>> router = TaskRouter()
+            >>> router.classify_intent("sweep backend repos for security")
+            TaskType.AI_TASK
+            >>> router.classify_intent("search documents about APIs")
+            TaskType.RAG_QUERY
+            >>> router.classify_intent("deploy to production")
+            TaskType.WORKFLOW
+        """
+        if not intent:
+            logger.warning("Empty intent provided, defaulting to WORKFLOW")
+            return TaskType.WORKFLOW
+
+        intent_lower = intent.lower()
+
+        # Score each task type based on pattern matches
+        scores: dict[TaskType, int] = {}
+
+        for task_type, patterns in INTENT_PATTERNS.items():
+            score = 0
+            for pattern in patterns:
+                matches = len(re.findall(pattern, intent_lower, re.IGNORECASE))
+                score += matches
+
+            if score > 0:
+                scores[task_type] = score
+
+        # Return highest scoring task type
+        if scores:
+            best_type = max(scores, key=lambda t: scores[t], default=TaskType.WORKFLOW)
+            logger.debug(
+                f"Intent classified: '{intent[:50]}...' -> {best_type.value} (scores: {scores})"
+            )
+            return best_type
+
+        # Default to WORKFLOW for unrecognized intents
+        logger.debug(f"Intent defaulted to WORKFLOW: '{intent[:50]}...'")
+        return TaskType.WORKFLOW
+
+    def generate_fallback_chain(
+        self,
+        task_type: TaskType,
+        preferred_adapter: AdapterType | None = None,
+        registered: Collection[AdapterType | str] | None = None,
+    ) -> list[AdapterType]:
+        """Generate ordered fallback chain for a task type.
+
+        Returns an ordered list of adapters to try, starting with
+        the preferred adapter (if specified) or the default for the
+        task type. When ``registered`` is provided, only adapters in that
+        set are returned, so an unregistered or routing-disabled adapter
+        is never attempted.
+
+        Args:
+            task_type: Type of task to route
+            preferred_adapter: Optional preferred adapter to prioritize
+            registered: Optional set of currently registered, routable
+                adapter types or names
+
+        Returns:
+            Ordered list of AdapterType values
+
+        Example:
+            >>> router = TaskRouter()
+            >>> router.generate_fallback_chain(TaskType.AI_TASK)
+            [AdapterType.AGNO, AdapterType.LLAMAINDEX, AdapterType.PREFECT, AdapterType.WORKER]
+            >>> router.generate_fallback_chain(TaskType.AI_TASK, AdapterType.LLAMAINDEX)
+            [AdapterType.LLAMAINDEX, AdapterType.AGNO, AdapterType.PREFECT, AdapterType.WORKER]
+        """
+        # Get default chain for task type
+        default_chain = self._default_preference_order(task_type)
+
+        if preferred_adapter is None:
+            chain = default_chain.copy()
+        else:
+            # Reorder chain to put preferred adapter first
+            chain = [preferred_adapter]
+            for adapter in default_chain:
+                if adapter != preferred_adapter:
+                    chain.append(adapter)
+
+        if registered is not None:
+            allowed = _normalize_registered_adapters(registered)
+            chain = [adapter for adapter in chain if adapter in allowed]
+
+        logger.debug(
+            f"Fallback chain for {task_type.value}"
+            f"{f' (preferred={preferred_adapter.value})' if preferred_adapter else ''}: "
+            f"{[a.value for a in chain]}"
+        )
+        return chain
+
+    async def get_adapter_scores(
+        self,
+        task_type: TaskType,
+        context: dict[str, Any] | None = None,
+    ) -> dict[AdapterType, float]:
+        """Calculate scores for each adapter given a task type.
+
+        Scores are normalized to 0.0-1.0 range, with higher being better.
+        This is a simplified implementation - production use would integrate
+        with StatisticalRouter for data-driven scoring.
+
+        Args:
+            task_type: Type of task to score for
+            context: Optional context (budget, latency requirements, etc.)
+
+        Returns:
+            Dictionary mapping AdapterType to score (0.0-1.0)
+
+        Example:
+            >>> router = TaskRouter()
+            >>> scores = await router.get_adapter_scores(TaskType.AI_TASK)
+            >>> print(scores)
+            {AdapterType.AGNO: 0.9, AdapterType.LLAMAINDEX: 0.7, AdapterType.PREFECT: 0.5}
+        """
+        # Default scores based on task type specialization
+        default_scores: dict[TaskType, dict[AdapterType, float]] = {
+            TaskType.AI_TASK: {
+                AdapterType.AGNO: 0.9,  # Best for multi-agent
+                AdapterType.LLAMAINDEX: 0.7,  # Good for RAG+AI
+                AdapterType.PREFECT: 0.5,  # General purpose
+                AdapterType.HATCHET: 0.45,  # Durable workflow fallback
+                AdapterType.WORKER: 0.4,  # Last-resort CLI agent dispatch
+            },
+            TaskType.RAG_QUERY: {
+                AdapterType.LLAMAINDEX: 0.95,  # Primary RAG engine
+                AdapterType.AGNO: 0.7,  # Can use tools
+                AdapterType.PREFECT: 0.4,  # Orchestration only
+                AdapterType.HATCHET: 0.35,  # Durable workflow fallback
+                AdapterType.WORKER: 0.3,  # Last-resort CLI agent dispatch
+            },
+            TaskType.WORKFLOW: {
+                AdapterType.PREFECT: 0.95,  # Primary workflow
+                AdapterType.HATCHET: 0.85,  # Durable event-driven engine
+                AdapterType.AGNO: 0.7,  # Agent orchestration
+                AdapterType.LLAMAINDEX: 0.5,  # Pipeline
+                AdapterType.WORKER: 0.4,  # Command + prompt fallback
+            },
+            TaskType.BATCH_TASK: {
+                AdapterType.PREFECT: 0.9,  # Best for batch
+                AdapterType.HATCHET: 0.85,  # Durable batch engine
+                AdapterType.AGNO: 0.8,  # Parallel agents
+                AdapterType.LLAMAINDEX: 0.6,  # Batch indexing
+                AdapterType.WORKER: 0.5,  # Command + prompt fallback
+            },
+            TaskType.CRITICAL_TASK: {
+                AdapterType.PREFECT: 0.95,  # Most reliable
+                AdapterType.HATCHET: 0.8,  # Durable event-driven fallback
+                AdapterType.AGNO: 0.8,  # Monitored agents
+                AdapterType.LLAMAINDEX: 0.7,  # Documented
+                AdapterType.WORKER: 0.5,  # Command + prompt fallback
+            },
+            TaskType.INTERACTIVE_TASK: {
+                AdapterType.AGNO: 0.9,  # Best for chat
+                AdapterType.LLAMAINDEX: 0.8,  # Streaming
+                AdapterType.PREFECT: 0.6,  # Real-time workflows
+                AdapterType.HATCHET: 0.4,  # Durable workflow fallback
+                AdapterType.WORKER: 0.3,  # Last-resort CLI agent dispatch
+            },
+            TaskType.CLI_TASK: {
+                AdapterType.WORKER: 0.95,  # Primary command + prompt executor
+                AdapterType.PREFECT: 0.6,  # Orchestration fallback
+                AdapterType.AGNO: 0.5,  # Agent fallback
+                AdapterType.LLAMAINDEX: 0.4,  # Pipeline fallback
+                AdapterType.HATCHET: 0.35,  # Durable fallback
+            },
+        }
+
+        scores = default_scores.get(
+            task_type,
+            {
+                AdapterType.PREFECT: 0.7,
+                AdapterType.AGNO: 0.6,
+                AdapterType.LLAMAINDEX: 0.5,
+                AdapterType.HATCHET: 0.4,
+                AdapterType.WORKER: 0.3,
+            },
+        )
+
+        # Apply context-based adjustments
+        if context:
+            scores = self._apply_context_adjustments(scores, context)
+
+        logger.debug(f"Adapter scores for {task_type.value}: {scores}")
+        return scores
+
+    def _apply_context_adjustments(
+        self,
+        scores: dict[AdapterType, float],
+        context: dict[str, Any],
+    ) -> dict[AdapterType, float]:
+        """Apply context-based score adjustments.
+
+        Args:
+            scores: Base scores for each adapter
+            context: Context with budget, latency, reliability requirements
+
+        Returns:
+            Adjusted scores
+        """
+        adjusted = scores.copy()
+
+        # Budget constraint: penalize expensive adapters
+        max_cost = context.get("max_cost_usd")
+        if max_cost is not None and max_cost < 0.10:
+            # Tight budget: prefer LlamaIndex (local models)
+            adjusted[AdapterType.LLAMAINDEX] *= 1.2
+            adjusted[AdapterType.AGNO] *= 0.9  # Often uses paid APIs
+
+        # Latency constraint: penalize slow adapters
+        max_latency_ms = context.get("max_latency_ms")
+        if max_latency_ms is not None and max_latency_ms < 5000:
+            # Need fast response: prefer Prefect (orchestration overhead)
+            adjusted[AdapterType.PREFECT] *= 1.1
+            adjusted[AdapterType.AGNO] *= 0.95  # Agent reasoning time
+
+        # Reliability constraint: prefer most reliable
+        min_success_rate = context.get("min_success_rate")
+        if min_success_rate is not None and min_success_rate > 0.95:
+            # Critical: prefer Prefect (most tested)
+            adjusted[AdapterType.PREFECT] *= 1.15
+
+        # Normalize scores back to 0-1 range
+        max_score = max(adjusted.values())
+        if max_score > 1.0:
+            adjusted = {k: v / max_score for k, v in adjusted.items()}
+
+        return adjusted
+
+    async def select_adapter(
+        self,
+        task_type: TaskType,
+        strategy: RoutingStrategy | None = None,
+        context: dict[str, Any] | None = None,
+        registered: Collection[AdapterType | str] | None = None,
+    ) -> AdapterType:
+        """Select optimal adapter based on routing strategy.
+
+        Args:
+            task_type: Type of task to route
+            strategy: Routing strategy (defaults to self.default_strategy)
+            context: Optional context for scoring adjustments
+            registered: Optional set of currently registered, routable
+                adapter types or names
+
+        Returns:
+            Selected AdapterType
+
+        Raises:
+            ValueError: When ``registered`` is empty or names no scored
+                adapter for this task type
+
+        Example:
+            >>> router = TaskRouter()
+            >>> adapter = await router.select_adapter(
+            ...     TaskType.AI_TASK,
+            ...     RoutingStrategy.BALANCED,
+            ...     {"max_cost_usd": 1.0}
+            ... )
+            >>> print(adapter)
+            AdapterType.AGNO
+        """
+        strategy = strategy or self.default_strategy
+        scores = await self.get_adapter_scores(task_type, context)
+
+        # Apply strategy-specific adjustments
+        if strategy == RoutingStrategy.COST:
+            # Already handled in context adjustments
+            pass
+        elif strategy == RoutingStrategy.LATENCY:
+            # Prefer faster adapters
+            latency_bonus = {
+                AdapterType.PREFECT: 1.15,
+                AdapterType.LLAMAINDEX: 1.1,
+                AdapterType.HATCHET: 1.05,
+                AdapterType.AGNO: 1.0,
+                AdapterType.WORKER: 0.95,
+            }
+            scores = {k: v * latency_bonus.get(k, 1.0) for k, v in scores.items()}
+        elif strategy == RoutingStrategy.SUCCESS_RATE:
+            # Prefer most reliable
+            reliability_bonus = {
+                AdapterType.PREFECT: 1.2,
+                AdapterType.AGNO: 1.1,
+                AdapterType.HATCHET: 1.05,
+                AdapterType.LLAMAINDEX: 1.0,
+                AdapterType.WORKER: 1.0,
+            }
+            scores = {k: v * reliability_bonus.get(k, 1.0) for k, v in scores.items()}
+        # BALANCED: use scores as-is
+
+        if registered is not None:
+            allowed = _normalize_registered_adapters(registered)
+            scores = {a: s for a, s in scores.items() if a in allowed}
+
+        # Select highest scoring adapter
+        if not scores:
+            if registered is not None:
+                raise ValueError(f"No routable adapter available for {task_type.value}")
+            return AdapterType.PREFECT  # safe fallback when no scores available
+        selected = max(scores, key=lambda a: scores[a], default=AdapterType.PREFECT)
+
+        logger.info(
+            f"Adapter selected: {selected.value} for {task_type.value} "
+            f"(strategy={strategy.value}, score={scores[selected]:.2f})"
+        )
+
+        return selected
+
+    def get_routing_info(
+        self,
+        task_type: TaskType,
+        strategy: RoutingStrategy | None = None,
+    ) -> dict[str, Any]:
+        """Get complete routing information for a task type.
+
+        Useful for debugging and logging routing decisions.
+
+        Args:
+            task_type: Type of task
+            strategy: Routing strategy
+
+        Returns:
+            Dictionary with fallback chain, default adapter, and strategy
+        """
+        strategy = strategy or self.default_strategy
+        fallback_chain = self.generate_fallback_chain(task_type)
+
+        return {
+            "task_type": task_type.value,
+            "strategy": strategy.value,
+            "fallback_chain": [a.value for a in fallback_chain],
+            "primary_adapter": fallback_chain[0].value if fallback_chain else None,
+            "total_adapters": len(fallback_chain),
+        }
+
+
+# Singleton instance for global access
+_router: TaskRouter | None = None
+
+
+def get_task_router() -> TaskRouter:
+    """Get or create global TaskRouter singleton.
+
+    Returns:
+        Global TaskRouter instance
+    """
+    global _router
+    if _router is None:
+        _router = TaskRouter()
+    return _router
+
+
+def reset_task_router() -> None:
+    """Reset the global TaskRouter singleton.
+
+    Useful for testing and configuration reloads.
+    """
+    global _router
+    _router = None
+    logger.info("TaskRouter singleton reset")

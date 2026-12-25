@@ -436,8 +436,8 @@ class TestPermissionGatedTools:
     async def test_list_workflows_accepts_valid_status_filter(
         self, server: FastMCPServer, tool: Callable[[str], Any], mock_app: MagicMock
     ) -> None:
-        """A valid status string is coerced to the WorkflowStatus enum."""
-        from mahavishnu.core.status import WorkflowStatus
+        """A valid status string is coerced to the ExecutionLifecycle enum."""
+        from mahavishnu.core.status import ExecutionLifecycle
 
         mock_app.workflow_state_manager.list_workflows = AsyncMock(return_value=[])
 
@@ -447,7 +447,7 @@ class TestPermissionGatedTools:
         assert result["status"] == "success"
         assert result["status_filter"] == "completed"
         kwargs = mock_app.workflow_state_manager.list_workflows.await_args.kwargs
-        assert kwargs["status"] is WorkflowStatus.COMPLETED
+        assert kwargs["status"] is ExecutionLifecycle.COMPLETED
 
     async def test_list_workflows_rejects_invalid_status(
         self, server: FastMCPServer, tool: Callable[[str], Any], mock_app: MagicMock
@@ -505,6 +505,9 @@ class TestPermissionGatedTools:
         self, server: FastMCPServer, tool: Callable[[str], Any], mock_app: MagicMock
     ) -> None:
         """A successful cancel records the cancelled state and confirms."""
+        mock_app.workflow_state_manager.get = AsyncMock(
+            return_value={"workflow_id": "wf-cancel"}
+        )
         mock_app.workflow_state_manager.update = AsyncMock()
 
         fn = await tool("mahavishnu_cancel_workflow")
@@ -520,6 +523,9 @@ class TestPermissionGatedTools:
         self, server: FastMCPServer, tool: Callable[[str], Any], mock_app: MagicMock
     ) -> None:
         """An update failure surfaces as status='error', not a raise."""
+        mock_app.workflow_state_manager.get = AsyncMock(
+            return_value={"workflow_id": "wf-x"}
+        )
         mock_app.workflow_state_manager.update = _Boom("cannot update")
 
         fn = await tool("mahavishnu_cancel_workflow")

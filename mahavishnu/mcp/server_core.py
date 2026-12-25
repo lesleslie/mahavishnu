@@ -873,7 +873,7 @@ class FastMCPServer:
             Side effect: none.
             """
             try:
-                from ..core.status import WorkflowStatus
+                from ..core.status import ExecutionLifecycle
 
                 # Check if user has permission to list workflows
                 if user_id:
@@ -894,11 +894,11 @@ class FastMCPServer:
                 status_enum = None
                 if status:
                     try:
-                        status_enum = WorkflowStatus(status)
+                        status_enum = ExecutionLifecycle(status)
                     except ValueError:
                         return {
                             "status": "error",
-                            "error": f"Invalid status: {status}. Valid statuses: {[s.value for s in WorkflowStatus]}",
+                            "error": f"Invalid status: {status}. Valid statuses: {[s.value for s in ExecutionLifecycle]}",
                             "workflows": [],
                             "total_count": 0,
                         }
@@ -946,12 +946,11 @@ class FastMCPServer:
                             "error": f"User {user_id} does not have permission to cancel workflows",
                         }
 
-                # Update the workflow state to cancelled
-                await self.app.workflow_state_manager.update(
-                    workflow_id=workflow_id,
-                    status="cancelled",
-                    cancelled_at=asyncio.get_event_loop().time(),
+                from mahavishnu.core.workflow_execution import (
+                    cancel_workflow as _cancel_workflow,
                 )
+
+                await _cancel_workflow(self.app, workflow_id)
 
                 return {
                     "workflow_id": workflow_id,

@@ -1,17 +1,17 @@
-"""Conservative path-traversal guard for caller-supplied workflow IDs.
+"""Conservative path-traversal guard for workflow and related IDs.
 
 Caller-provided ``workflow_id`` is spliced into
 ``f"workflow-results/{workflow_id}/"`` by the workflow-outcome reader
 (``mahavishnu.mcp.tools.workflow_tools.workflow_get_outcome``), so it
-MUST match a conservative identifier pattern before touching MCP. On
-mismatch, callers should return
-``{"workflow_id": workflow_id, "status": "invalid_workflow_id"}`` so MCP
-callers see a consistent error shape and MCP is never touched with a
-tainted key.
+MUST match a conservative identifier pattern before touching the store.
+On mismatch, callers return
+``{"workflow_id": workflow_id, "status": "invalid_workflow_id"}`` so
+callers see a consistent error shape and the substrate is never touched
+with a tainted key.
 
 Mirrors the legacy ``uuid4()`` shape: 1-128 chars, alphanumeric plus dot,
 dash, and underscore. Anything outside this regex must be rejected BEFORE
-the value is spliced into a MCP key path, otherwise a caller can read
+the value is spliced into a key path, otherwise a caller can read
 or write ``workflow-results/../../etc/...`` on the persist layer.
 """
 
@@ -88,11 +88,3 @@ def validate_webhook_id(webhook_id: str) -> bool:
     if webhook_id in FORBIDDEN_WEBHOOK_ID_SEGMENTS:
         return False
     return bool(WORKFLOW_ID_PATTERN.fullmatch(webhook_id))
-
-
-# Back-compat aliases preserved so existing call sites keep compiling during
-# the extraction window. New code should import ``WORKFLOW_ID_PATTERN``,
-# ``validate_workflow_id``, ``validate_approval_id``, and
-# ``validate_webhook_id`` from this module directly.
-_WORKFLOW_ID_PATTERN = WORKFLOW_ID_PATTERN
-_validate_workflow_id = validate_workflow_id

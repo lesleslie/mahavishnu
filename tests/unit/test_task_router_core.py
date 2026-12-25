@@ -20,8 +20,9 @@ from mahavishnu.core.adapters.base import (
 )
 from mahavishnu.core.errors import ConfigurationError
 from mahavishnu.core.paths import get_state_path
-from mahavishnu.core.status import WorkflowStatus
+from mahavishnu.core.status import ExecutionLifecycle, WorkflowStatus
 import mahavishnu.core.task_router as tr
+from mahavishnu.core.workflow import state as workflow_state
 
 
 class _AvailableAdapter(OrchestratorAdapter):
@@ -70,24 +71,26 @@ class _NoHealthAdapter(_AvailableAdapter):
 
 
 @pytest.mark.asyncio
-async def test_adapter_manager_and_state_manager_basics(tmp_path) -> None:
-    manager = tr.AdapterManager()
+async def test_adapter_lookup_and_state_manager_basics(tmp_path) -> None:
+    manager = {}
     adapter = _AvailableAdapter(AdapterType.PREFECT)
-    await manager.register_adapter(AdapterType.PREFECT, adapter)
+    manager[AdapterType.PREFECT] = adapter
+    router = tr.TaskRouter(adapter_registry=manager)
 
-    assert manager.get_adapter(AdapterType.PREFECT) is adapter
-    assert manager.get_adapter("prefect") is adapter
-    assert manager.get_adapter("missing") is None
+    assert router.get_adapter(AdapterType.PREFECT) is adapter
+    assert router.get_adapter("prefect") is adapter
+    assert router.get_adapter("missing") is None
+    assert router.get_adapter(None) is None
 
-    manager.record_execution(AdapterType.PREFECT, success=True)
-    manager.record_execution(AdapterType.PREFECT, success=False)
-    stats = manager.get_statistics()["prefect"]
+    router._record_execution(AdapterType.PREFECT, success=True)
+    router._record_execution(AdapterType.PREFECT, success=False)
+    stats = router._get_adapter_statistics()["prefect"]
     assert stats["successes"] == 1
     assert stats["failures"] == 1
     assert stats["total_attempts"] == 2
     assert stats["success_rate"] == 0.5
 
-    state_mgr = tr.StateManager(state_dir=tmp_path / "workflow_state")
+    state_mgr = workflow_state.StateManager(state_dir=tmp_path / "workflow_state")
     created = await state_mgr.create("w1", {"task_type": "workflow"}, ["repo-a"])
     assert created["workflow_id"] == "w1"
     assert created["status"] == WorkflowStatus.PENDING.value
@@ -117,52 +120,65 @@ async def test_adapter_manager_and_state_manager_basics(tmp_path) -> None:
     assert await state_mgr.get("w1") is None
 
 
+@pytest.mark.asyncio
+async def test_state_manager_filters_with_execution_lifecycle(tmp_path) -> None:
+    state_mgr = workflow_state.StateManager(state_dir=tmp_path / "workflow_state")
+    await state_mgr.create("w-done", {"task_type": "workflow"}, ["repo-a"])
+    await state_mgr.update("w-done", status=ExecutionLifecycle.COMPLETED)
+    await state_mgr.create("w-run", {"task_type": "workflow"}, ["repo-a"])
+    await state_mgr.update("w-run", status=ExecutionLifecycle.RUNNING)
+
+    completed = await state_mgr.list_workflows(status=ExecutionLifecycle.COMPLETED)
+    assert [record["workflow_id"] for record in completed] == ["w-done"]
+    # The store vocabulary is pinned: "success" is outcome-trail, not a
+    # store string, so filtering by it matches no "completed" record.
+    assert await state_mgr.list_workflows(status=ExecutionLifecycle.SUCCESS) == []
+
+
 def test_state_manager_default_state_dir_is_absolute_state_path(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     expected = get_state_path("workflow_state")
-    monkeypatch.setattr(tr.StateManager, "_load", lambda self: None)
+    monkeypatch.setattr(workflow_state.StateManager, "_load", lambda self: None)
 
     assert expected.is_absolute()
-    assert expected == tr.StateManager._DEFAULT_STATE_DIR
-    assert tr.StateManager()._state_dir == expected
+    assert expected == workflow_state.StateManager._DEFAULT_STATE_DIR
+    assert workflow_state.StateManager()._state_dir == expected
 
 
-def test_state_manager_migrates_legacy_cwd_state(
+def test_state_manager_ignores_cwd_relative_legacy_store(
     tmp_path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     legacy_dir = tmp_path / "data" / "workflow_state"
     legacy_dir.mkdir(parents=True)
-    (legacy_dir / "workflows.json").write_text(
+    legacy_file = legacy_dir / "workflows.json"
+    legacy_file.write_text(
         json.dumps({"legacy-wf": {"status": "failed", "task": {"id": "t1"}}}),
         encoding="utf-8",
     )
     new_dir = tmp_path / "state" / "workflow_state"
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setattr(tr.StateManager, "_DEFAULT_STATE_DIR", new_dir)
+    monkeypatch.setattr(workflow_state.StateManager, "_DEFAULT_STATE_DIR", new_dir)
 
-    manager = tr.StateManager()
+    manager = workflow_state.StateManager()
 
-    record = manager._workflows.get("legacy-wf")
-    assert record is not None
-    assert record["status"] == "failed"
-    assert (new_dir / "workflows.json").is_file()
-    migrated = tr.StateManager()
-    assert migrated._workflows["legacy-wf"]["status"] == "failed"
+    assert manager._workflows == {}
+    assert not (new_dir / "workflows.json").exists()
+    assert legacy_file.is_file()
 
 
 @pytest.mark.asyncio
 async def test_state_manager_concurrent_writers_keep_all_records(tmp_path) -> None:
     state_dir = tmp_path / "workflow_state"
-    first = tr.StateManager(state_dir=state_dir)
-    second = tr.StateManager(state_dir=state_dir)
+    first = workflow_state.StateManager(state_dir=state_dir)
+    second = workflow_state.StateManager(state_dir=state_dir)
 
     await asyncio.gather(
         first.create("wf_first", {"task_type": "workflow"}, ["repo-a"]),
         second.create("wf_second", {"task_type": "workflow"}, ["repo-b"]),
     )
 
-    reader = tr.StateManager(state_dir=state_dir)
+    reader = workflow_state.StateManager(state_dir=state_dir)
     ids = {record["id"] for record in await reader.list_workflows()}
     assert ids == {"wf_first", "wf_second"}
 
@@ -170,8 +186,8 @@ async def test_state_manager_concurrent_writers_keep_all_records(tmp_path) -> No
 @pytest.mark.asyncio
 async def test_state_manager_reloads_and_merges_external_updates(tmp_path) -> None:
     state_dir = tmp_path / "workflow_state"
-    server = tr.StateManager(state_dir=state_dir)
-    cli = tr.StateManager(state_dir=state_dir)
+    server = workflow_state.StateManager(state_dir=state_dir)
+    cli = workflow_state.StateManager(state_dir=state_dir)
 
     await server.create("wf_a", {"adapter": "prefect"}, ["repo-a"])
     assert [record["id"] for record in await cli.list_workflows()] == ["wf_a"]
@@ -188,7 +204,7 @@ async def test_state_manager_reloads_and_merges_external_updates(tmp_path) -> No
     assert loaded["status"] == WorkflowStatus.COMPLETED.value
 
     await server.create("wf_b", {"adapter": "agno"}, ["repo-b"])
-    reader = tr.StateManager(state_dir=state_dir)
+    reader = workflow_state.StateManager(state_dir=state_dir)
     records = {record["id"]: record for record in await reader.list_workflows()}
     assert set(records) == {"wf_a", "wf_b"}
     assert records["wf_a"]["status"] == WorkflowStatus.COMPLETED.value
@@ -197,14 +213,14 @@ async def test_state_manager_reloads_and_merges_external_updates(tmp_path) -> No
 @pytest.mark.asyncio
 async def test_state_manager_stale_update_keeps_concurrent_record(tmp_path) -> None:
     state_dir = tmp_path / "workflow_state"
-    stale = tr.StateManager(state_dir=state_dir)
-    fresh = tr.StateManager(state_dir=state_dir)
+    stale = workflow_state.StateManager(state_dir=state_dir)
+    fresh = workflow_state.StateManager(state_dir=state_dir)
 
     await stale.create("wf_stale", {"id": "t1"}, ["repo-a"])
     await fresh.create("wf_fresh", {"id": "t2"}, ["repo-b"])
     await stale.update("wf_stale", status=WorkflowStatus.FAILED)
 
-    reader = tr.StateManager(state_dir=state_dir)
+    reader = workflow_state.StateManager(state_dir=state_dir)
     ids = {record["id"] for record in await reader.list_workflows()}
     assert ids == {"wf_stale", "wf_fresh"}
 
@@ -212,8 +228,8 @@ async def test_state_manager_stale_update_keeps_concurrent_record(tmp_path) -> N
 @pytest.mark.asyncio
 async def test_state_manager_persist_then_list_sees_external_record(tmp_path) -> None:
     state_dir = tmp_path / "workflow_state"
-    stale = tr.StateManager(state_dir=state_dir)
-    writer = tr.StateManager(state_dir=state_dir)
+    stale = workflow_state.StateManager(state_dir=state_dir)
+    writer = workflow_state.StateManager(state_dir=state_dir)
     await writer.create("wf_other", {"adapter": "prefect"}, ["repo-b"])
 
     await stale._persist_state()
@@ -224,8 +240,8 @@ async def test_state_manager_persist_then_list_sees_external_record(tmp_path) ->
 @pytest.mark.asyncio
 async def test_state_manager_claim_for_heal_blocks_second_healer(tmp_path) -> None:
     state_dir = tmp_path / "workflow_state"
-    first = tr.StateManager(state_dir=state_dir)
-    second = tr.StateManager(state_dir=state_dir)
+    first = workflow_state.StateManager(state_dir=state_dir)
+    second = workflow_state.StateManager(state_dir=state_dir)
     await first.create("wf_claim", {"adapter": "prefect"}, ["repo-a"])
     assert await first.claim_for_heal("wf_claim") is None
 
@@ -240,17 +256,13 @@ async def test_state_manager_claim_for_heal_blocks_second_healer(tmp_path) -> No
 
 @pytest.mark.asyncio
 async def test_task_router_analyze_route_and_health_paths() -> None:
-    manager = tr.AdapterManager()
-    await manager.register_adapter(
-        AdapterType.PREFECT, _AvailableAdapter(AdapterType.PREFECT, True)
+    manager = {}
+    manager[AdapterType.PREFECT] = _AvailableAdapter(AdapterType.PREFECT, True)
+    manager[AdapterType.AGNO] = _AvailableAdapter(AdapterType.AGNO, True)
+    manager[AdapterType.LLAMAINDEX] = _AvailableAdapter(AdapterType.LLAMAINDEX, True)
+    router = tr.TaskRouter(
+        adapter_registry=manager, state_manager=workflow_state.StateManager()
     )
-    await manager.register_adapter(
-        AdapterType.AGNO, _AvailableAdapter(AdapterType.AGNO, True)
-    )
-    await manager.register_adapter(
-        AdapterType.LLAMAINDEX, _AvailableAdapter(AdapterType.LLAMAINDEX, True)
-    )
-    router = tr.TaskRouter(adapter_registry=manager, state_manager=tr.StateManager())
 
     analysis = await router.analyze_task(
         {"task_type": "workflow", "needs_monitoring": True}
@@ -272,7 +284,8 @@ async def test_task_router_analyze_route_and_health_paths() -> None:
     assert rag_routed["adapter"] == AdapterType.LLAMAINDEX
 
     custom_router = tr.TaskRouter(
-        adapter_registry=tr.AdapterManager(), state_manager=tr.StateManager()
+        adapter_registry={},
+        state_manager=workflow_state.StateManager(),
     )
     failed = await custom_router.route(
         {"task_type": "workflow"}, preference_order=["agno"]
@@ -287,8 +300,10 @@ async def test_task_router_analyze_route_and_health_paths() -> None:
 
 @pytest.mark.asyncio
 async def test_task_router_adapter_health_branches() -> None:
-    manager = tr.AdapterManager()
-    router = tr.TaskRouter(adapter_registry=manager, state_manager=tr.StateManager())
+    manager = {}
+    router = tr.TaskRouter(
+        adapter_registry=manager, state_manager=workflow_state.StateManager()
+    )
 
     # not configured: invalid adapter
     invalid = await router._get_adapter_health("nope")
@@ -296,7 +311,7 @@ async def test_task_router_adapter_health_branches() -> None:
 
     # configured but returns health
     good = _AvailableAdapter(AdapterType.PREFECT)
-    await manager.register_adapter(AdapterType.PREFECT, good)
+    manager[AdapterType.PREFECT] = good
     ok = await router._get_adapter_health(AdapterType.PREFECT)
     assert ok["status"] == "healthy"
 
@@ -305,7 +320,7 @@ async def test_task_router_adapter_health_branches() -> None:
         async def get_health(self) -> dict[str, object]:
             raise RuntimeError("boom")
 
-    await manager.register_adapter(AdapterType.AGNO, _BadAdapter(AdapterType.AGNO))
+    manager[AdapterType.AGNO] = _BadAdapter(AdapterType.AGNO)
     bad = await router._get_adapter_health(AdapterType.AGNO)
     assert bad["status"] == "error"
     assert "boom" in bad["error"]
@@ -436,17 +451,13 @@ async def test_capability_router_no_matching_adapter_branch(
 
 @pytest.mark.asyncio
 async def test_task_router_normalization_and_analysis_branches() -> None:
-    manager = tr.AdapterManager()
-    await manager.register_adapter(
-        AdapterType.PREFECT, _AvailableAdapter(AdapterType.PREFECT)
+    manager = {}
+    manager[AdapterType.PREFECT] = _AvailableAdapter(AdapterType.PREFECT)
+    manager[AdapterType.AGNO] = _AvailableAdapter(AdapterType.AGNO)
+    manager[AdapterType.LLAMAINDEX] = _AvailableAdapter(AdapterType.LLAMAINDEX)
+    router = tr.TaskRouter(
+        adapter_registry=manager, state_manager=workflow_state.StateManager()
     )
-    await manager.register_adapter(
-        AdapterType.AGNO, _AvailableAdapter(AdapterType.AGNO)
-    )
-    await manager.register_adapter(
-        AdapterType.LLAMAINDEX, _AvailableAdapter(AdapterType.LLAMAINDEX)
-    )
-    router = tr.TaskRouter(adapter_registry=manager, state_manager=tr.StateManager())
 
     assert router._normalize_task_type(tr.TaskType.AI_TASK) == tr.TaskType.AI_TASK
     assert router._normalize_task_type("rag_query") == tr.TaskType.RAG_QUERY
@@ -468,8 +479,10 @@ async def test_task_router_normalization_and_analysis_branches() -> None:
 async def test_execute_with_fallback_edge_branches(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    manager = tr.AdapterManager()
-    router = tr.TaskRouter(adapter_registry=manager, state_manager=tr.StateManager())
+    manager = {}
+    router = tr.TaskRouter(
+        adapter_registry=manager, state_manager=workflow_state.StateManager()
+    )
 
     # branch: adapter missing in registry -> continue
     result = await router.execute_with_fallback(
@@ -487,9 +500,7 @@ async def test_execute_with_fallback_edge_branches(
         ) -> dict[str, object]:
             return {"success": False, "error": "adapter failed"}
 
-    await manager.register_adapter(
-        AdapterType.PREFECT, _BadResultAdapter(AdapterType.PREFECT)
-    )
+    manager[AdapterType.PREFECT] = _BadResultAdapter(AdapterType.PREFECT)
     result2 = await router.execute_with_fallback(
         {"task_type": "workflow"},
         preference_order=[AdapterType.PREFECT],
@@ -528,16 +539,15 @@ async def test_adapter_coercion_and_unknown_analysis_and_health_branches() -> No
     class _UnknownTask:
         value = "custom"
 
-    manager = tr.AdapterManager()
-    router = tr.TaskRouter(adapter_registry=manager, state_manager=tr.StateManager())
+    manager = {}
+    router = tr.TaskRouter(
+        adapter_registry=manager, state_manager=workflow_state.StateManager()
+    )
 
-    assert manager._coerce_adapter_type(None) is None
-    assert manager._coerce_adapter_type("prefect") == AdapterType.PREFECT
+    assert router._coerce_adapter_type(None) is None
     assert router._coerce_adapter_type("prefect") == AdapterType.PREFECT
 
-    manager_fallback = _ToggleEquality("prefect")
     router_fallback = _ToggleEquality("prefect")
-    assert manager._coerce_adapter_type(manager_fallback) == AdapterType.PREFECT
     assert router._coerce_adapter_type(router_fallback) == AdapterType.PREFECT
 
     monkey_task = _UnknownTask()
@@ -549,7 +559,7 @@ async def test_adapter_coercion_and_unknown_analysis_and_health_branches() -> No
     missing = await router._get_adapter_health(AdapterType.PREFECT)
     assert missing["status"] == "not_configured"
 
-    manager.adapters[AdapterType.PREFECT] = SimpleNamespace()
+    manager[AdapterType.PREFECT] = SimpleNamespace()
     no_check = await router._get_adapter_health(AdapterType.PREFECT)
     assert no_check["status"] == "available_but_no_health_check"
 
@@ -560,7 +570,7 @@ async def test_state_manager_persistence_and_router_default_branches(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     state_dir = tmp_path / "state"
-    state_mgr = tr.StateManager(state_dir=state_dir)
+    state_mgr = workflow_state.StateManager(state_dir=state_dir)
 
     assert state_mgr._workflows == {}
     assert (
@@ -615,9 +625,7 @@ async def test_state_manager_persistence_and_router_default_branches(
             return False
 
     unknown = _UnknownTaskKey()
-    router = tr.TaskRouter(
-        adapter_registry=tr.AdapterManager(), state_manager=state_mgr
-    )
+    router = tr.TaskRouter(adapter_registry={}, state_manager=state_mgr)
     assert router is not None
     assert router._default_preference_order(unknown) == list(
         tr.TaskRouter.DEFAULT_PREFERENCE_ORDER
@@ -643,15 +651,17 @@ def test_state_manager_load_and_persist_error_branches(
     bad_state_dir.mkdir()
     (bad_state_dir / "workflows.json").write_text("{not-json")
 
-    state_mgr = tr.StateManager(state_dir=bad_state_dir)
+    state_mgr = workflow_state.StateManager(state_dir=bad_state_dir)
     assert state_mgr._workflows == {}
 
     monkeypatch.setattr(
-        tr.Path, "mkdir", lambda *args, **kwargs: (_ for _ in ()).throw(OSError("boom"))
+        workflow_state.Path,
+        "mkdir",
+        lambda *args, **kwargs: (_ for _ in ()).throw(OSError("boom")),
     )
     state_mgr._persist()
 
-    loaded = tr.StateManager(state_dir=tmp_path / "missing")
+    loaded = workflow_state.StateManager(state_dir=tmp_path / "missing")
     assert loaded._workflows == {}
 
 
@@ -700,11 +710,11 @@ async def test_execute_with_fallback_success_retry_exhausted_and_stats(
         ) -> dict[str, object]:
             return {"execution_id": "exec-1", "latency_ms": 12, "success": True}
 
-    manager = tr.AdapterManager()
-    await manager.register_adapter(
-        AdapterType.PREFECT, _ExecAdapter(AdapterType.PREFECT)
+    manager = {}
+    manager[AdapterType.PREFECT] = _ExecAdapter(AdapterType.PREFECT)
+    router = tr.TaskRouter(
+        adapter_registry=manager, state_manager=workflow_state.StateManager()
     )
-    router = tr.TaskRouter(adapter_registry=manager, state_manager=tr.StateManager())
 
     async def _retry_success(fn, policy, operation, dependency):
         return await fn(), 2
@@ -742,8 +752,6 @@ def test_coerce_adapter_type_unexpected_error_propagates() -> None:
 
     probe = _ExplodingEquality()
     with pytest.raises(RuntimeError, match="equality exploded"):
-        tr.AdapterManager._coerce_adapter_type(probe)
-    with pytest.raises(RuntimeError, match="equality exploded"):
         tr.TaskRouter._coerce_adapter_type(probe)
 
 
@@ -772,8 +780,10 @@ async def test_capability_router_unexpected_registry_error_propagates() -> None:
 
 @pytest.mark.asyncio
 async def test_get_adapter_health_typed_errors_and_unexpected_error() -> None:
-    manager = tr.AdapterManager()
-    router = tr.TaskRouter(adapter_registry=manager, state_manager=tr.StateManager())
+    manager = {}
+    router = tr.TaskRouter(
+        adapter_registry=manager, state_manager=workflow_state.StateManager()
+    )
 
     class _ConfigErrorAdapter(_AvailableAdapter):
         async def get_health(self) -> dict[str, object]:
@@ -783,16 +793,12 @@ async def test_get_adapter_health_typed_errors_and_unexpected_error() -> None:
         async def get_health(self) -> dict[str, object]:
             raise ValueError("unexpected probe bug")
 
-    await manager.register_adapter(
-        AdapterType.PREFECT, _ConfigErrorAdapter(AdapterType.PREFECT)
-    )
+    manager[AdapterType.PREFECT] = _ConfigErrorAdapter(AdapterType.PREFECT)
     configured = await router._get_adapter_health(AdapterType.PREFECT)
     assert configured["status"] == "error"
     assert "no terminal adapter" in configured["error"]
 
-    await manager.register_adapter(
-        AdapterType.AGNO, _ValueErrorAdapter(AdapterType.AGNO)
-    )
+    manager[AdapterType.AGNO] = _ValueErrorAdapter(AdapterType.AGNO)
     with pytest.raises(ValueError, match="unexpected probe bug"):
         await router._get_adapter_health(AdapterType.AGNO)
 
@@ -801,11 +807,11 @@ async def test_get_adapter_health_typed_errors_and_unexpected_error() -> None:
 async def test_execute_with_fallback_unexpected_error_propagates(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    manager = tr.AdapterManager()
-    await manager.register_adapter(
-        AdapterType.PREFECT, _AvailableAdapter(AdapterType.PREFECT)
+    manager = {}
+    manager[AdapterType.PREFECT] = _AvailableAdapter(AdapterType.PREFECT)
+    router = tr.TaskRouter(
+        adapter_registry=manager, state_manager=workflow_state.StateManager()
     )
-    router = tr.TaskRouter(adapter_registry=manager, state_manager=tr.StateManager())
 
     async def _raise_value_error(*args, **kwargs):
         raise ValueError("unexpected retry bug")
@@ -822,8 +828,8 @@ async def test_execute_with_fallback_unexpected_error_propagates(
 @pytest.mark.asyncio
 async def test_state_manager_stale_heal_claim_is_taken_over(tmp_path) -> None:
     state_dir = tmp_path / "workflow_state"
-    first = tr.StateManager(state_dir=state_dir)
-    second = tr.StateManager(state_dir=state_dir)
+    first = workflow_state.StateManager(state_dir=state_dir)
+    second = workflow_state.StateManager(state_dir=state_dir)
     await first.create("wf_stale_claim", {"adapter": "prefect"}, ["repo-a"])
     await first.update("wf_stale_claim", status=WorkflowStatus.FAILED)
     state_path = state_dir / "workflows.json"
@@ -839,8 +845,8 @@ async def test_state_manager_future_heal_claim_blocks_clock_behind_healer(
     tmp_path,
 ) -> None:
     state_dir = tmp_path / "workflow_state"
-    first = tr.StateManager(state_dir=state_dir)
-    second = tr.StateManager(state_dir=state_dir)
+    first = workflow_state.StateManager(state_dir=state_dir)
+    second = workflow_state.StateManager(state_dir=state_dir)
     await first.create("wf_future_claim", {"adapter": "prefect"}, ["repo-a"])
     await first.update("wf_future_claim", status=WorkflowStatus.FAILED)
     state_path = state_dir / "workflows.json"
@@ -855,9 +861,9 @@ async def test_state_manager_future_heal_claim_blocks_clock_behind_healer(
 @pytest.mark.asyncio
 async def test_state_manager_stale_holder_cannot_release_new_claim(tmp_path) -> None:
     state_dir = tmp_path / "workflow_state"
-    first = tr.StateManager(state_dir=state_dir)
-    second = tr.StateManager(state_dir=state_dir)
-    third = tr.StateManager(state_dir=state_dir)
+    first = workflow_state.StateManager(state_dir=state_dir)
+    second = workflow_state.StateManager(state_dir=state_dir)
+    third = workflow_state.StateManager(state_dir=state_dir)
     await first.create("wf_lease", {"adapter": "prefect"}, ["repo-a"])
     await first.update("wf_lease", status=WorkflowStatus.FAILED)
     old_token = await first.claim_for_heal("wf_lease")
@@ -885,23 +891,23 @@ async def test_state_manager_quarantines_corrupt_file_before_write(tmp_path) -> 
     state_path = state_dir / "workflows.json"
     state_path.write_text("{not-json", encoding="utf-8")
 
-    manager = tr.StateManager(state_dir=state_dir)
+    manager = workflow_state.StateManager(state_dir=state_dir)
     await manager.create("wf_after_corrupt", {"adapter": "prefect"}, ["repo-a"])
 
     quarantined = list(state_dir.glob("workflows.json.corrupt-*"))
     assert len(quarantined) == 1
     assert quarantined[0].read_text(encoding="utf-8") == "{not-json"
-    reader = tr.StateManager(state_dir=state_dir)
+    reader = workflow_state.StateManager(state_dir=state_dir)
     assert await reader.get("wf_after_corrupt") is not None
 
 
 @pytest.mark.asyncio
 async def test_state_manager_batches_result_persists(tmp_path, monkeypatch) -> None:
     state_dir = tmp_path / "workflow_state"
-    manager = tr.StateManager(state_dir=state_dir)
+    manager = workflow_state.StateManager(state_dir=state_dir)
     await manager.create("wf_batch", {"adapter": "prefect"}, ["repo-a"])
-    write_mock = Mock(wraps=tr.atomic_write_text)
-    monkeypatch.setattr(tr, "atomic_write_text", write_mock)
+    write_mock = Mock(wraps=workflow_state.atomic_write_text)
+    monkeypatch.setattr(workflow_state, "atomic_write_text", write_mock)
 
     await manager.add_result("wf_batch", {"repo": "repo-a"}, persist=False)
     await manager.update_progress("wf_batch", completed=1, total=2, persist=False)
@@ -909,7 +915,7 @@ async def test_state_manager_batches_result_persists(tmp_path, monkeypatch) -> N
     await manager.persist_state()
 
     assert write_mock.call_count == 1
-    reader = tr.StateManager(state_dir=state_dir)
+    reader = workflow_state.StateManager(state_dir=state_dir)
     state = await reader.get("wf_batch")
     assert state is not None
     assert state["results"] == [{"repo": "repo-a"}]
@@ -921,7 +927,7 @@ async def test_state_manager_update_reports_persist_failure(
     tmp_path, monkeypatch
 ) -> None:
     state_dir = tmp_path / "workflow_state"
-    manager = tr.StateManager(state_dir=state_dir)
+    manager = workflow_state.StateManager(state_dir=state_dir)
     await manager.create("wf_write_fail", {"adapter": "prefect"}, ["repo-a"])
     original_persist = manager._persist_merged_sync
 
@@ -936,7 +942,7 @@ async def test_state_manager_update_reports_persist_failure(
     # The pending mutation stayed dirty and commits once the writer works.
     monkeypatch.setattr(manager, "_persist_merged_sync", original_persist)
     assert await manager.persist_state() is True
-    reader = tr.StateManager(state_dir=state_dir)
+    reader = workflow_state.StateManager(state_dir=state_dir)
     state = await reader.get("wf_write_fail")
     assert state is not None
     assert state["status"] == "completed"

@@ -314,7 +314,7 @@ class ExecutionTracker:
             attempt_number: Attempt number (1, 2, 3...)
             outcome: "success", "failure", "timeout"
         """
-        # This is called by AdapterManager for fallback attempts
+        # This is called by TaskRouter for fallback attempts
         # We'll track these separately from execution records
         # Store in metrics for statistical analysis
         logger.debug(f"Adapter attempt: {adapter.value} #{attempt_number} -> {outcome}")

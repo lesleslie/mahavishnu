@@ -12,7 +12,6 @@ Schema: orchestration.task_runs
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from enum import StrEnum
 import logging
 from typing import Any
 from uuid import UUID, uuid4
@@ -24,6 +23,7 @@ from mahavishnu.core.repositories.base import (
     BaseRepository,
     RepositoryError,
 )
+from mahavishnu.core.status import ExecutionLifecycle as RunStatus
 
 logger = logging.getLogger(__name__)
 
@@ -31,19 +31,6 @@ logger = logging.getLogger(__name__)
 # =============================================================================
 # Pydantic Models for TaskRun Repository
 # =============================================================================
-
-
-class RunStatus(StrEnum):
-    """Task run status values.
-
-    Matches the CHECK constraint in orchestration.task_runs table.
-    """
-
-    PENDING = "pending"
-    RUNNING = "running"
-    COMPLETED = "completed"
-    FAILED = "failed"
-    CANCELLED = "cancelled"
 
 
 class TaskRunCreate(BaseModel):

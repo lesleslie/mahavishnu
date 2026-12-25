@@ -66,6 +66,18 @@ class TestValidatePath:
             == safe.resolve()
         )
 
+    def test_none_defaults_to_cwd_only(self, tmp_path, monkeypatch):
+        monkeypatch.chdir(tmp_path)
+        safe = tmp_path / "safe.txt"
+        assert rs.validate_path(str(safe)) == safe.resolve()
+        with pytest.raises(ValidationError, match="outside allowed directory"):
+            rs.validate_path("/etc/passwd")
+
+    def test_empty_allowed_list_denies_every_path(self, tmp_path):
+        safe = tmp_path / "safe.txt"
+        with pytest.raises(ValidationError, match="outside allowed directory"):
+            rs.validate_path(str(safe), allowed_base_paths=[])
+
 
 class TestWorkflowPersistence:
     def test_noop_when_no_mcp_state(self):

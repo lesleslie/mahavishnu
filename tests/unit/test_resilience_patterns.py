@@ -908,7 +908,7 @@ class TestErrorRecoveryManagerHeal:
         import json
 
         from mahavishnu.core.status import WorkflowStatus
-        from mahavishnu.core.task_router import StateManager
+        from mahavishnu.core.workflow.state import StateManager
 
         state_dir = tmp_path / "workflow_state"
         state_dir.mkdir(parents=True)
@@ -1354,7 +1354,7 @@ class TestErrorRecoveryManagerHeal:
 
     @pytest.mark.asyncio
     async def test_monitor_second_healer_skips_claimed_workflow(self, tmp_path):
-        from mahavishnu.core.task_router import StateManager
+        from mahavishnu.core.workflow.state import StateManager
 
         state_dir = tmp_path / "workflow_state"
         manager = StateManager(state_dir=state_dir)
@@ -1504,7 +1504,7 @@ class TestErrorRecoveryManagerHeal:
 
     @pytest.mark.asyncio
     async def test_recorded_heal_failures_stop_retrying(self, tmp_path):
-        from mahavishnu.core.task_router import StateManager
+        from mahavishnu.core.workflow.state import StateManager
 
         manager = StateManager(state_dir=tmp_path / "state")
         await manager.create("wf_cap", {"adapter": "prefect", "id": "t1"}, ["/repo1"])
@@ -2398,7 +2398,7 @@ class TestDlqHealCrossStoreCommit:
         from mahavishnu.core.dead_letter_queue import (
             RetryPolicy as DLQRetryPolicy,
         )
-        from mahavishnu.core.task_router import StateManager
+        from mahavishnu.core.workflow.state import StateManager
 
         state_dir = tmp_path / "state"
         manager = StateManager(state_dir=state_dir)

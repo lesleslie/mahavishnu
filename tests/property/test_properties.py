@@ -65,7 +65,7 @@ from mahavishnu.core.repo_models import (
     RepositoryMetadata,
 )
 from mahavishnu.core.status import WorkflowStatus
-from mahavishnu.core.task_router import StateManager
+from mahavishnu.core.workflow.state import StateManager
 
 
 class _InMemoryStateManager(StateManager):
@@ -88,6 +88,7 @@ class _InMemoryStateManager(StateManager):
 
     def _persist(self) -> None:
         return
+
 
 # =============================================================================
 # Helper Strategies
