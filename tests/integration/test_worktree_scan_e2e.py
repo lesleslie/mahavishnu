@@ -35,6 +35,7 @@ def test_real_repo_scan_yields_non_empty_report() -> None:
         text=True,
         timeout=180,
         cwd=str(repo_root),
+        check=False,
     )
     assert result.returncode in (0, 1), (
         f"unexpected exit code: {result.returncode}; stderr: {result.stderr}"
@@ -79,6 +80,7 @@ def test_corrupt_manifest_exits_2(tmp_path: Path) -> None:
         text=True,
         timeout=30,
         cwd=str(tmp_path),
+        check=False,
     )
     assert result.returncode == 2, (
         f"expected exit 2, got {result.returncode}; stderr: {result.stderr}"

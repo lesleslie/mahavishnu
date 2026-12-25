@@ -104,6 +104,7 @@ def _run_blocked_oneiric_subprocess(body: str) -> subprocess.CompletedProcess[st
         text=True,
         cwd="/tmp",
         timeout=60,
+        check=False,
     )
 
 
@@ -167,6 +168,7 @@ def test_cli_starts_from_non_mahavishnu_cwd() -> None:
         text=True,
         cwd=str(PROJECTS_ROOT / "crackerjack"),
         timeout=60,
+        check=False,
     )
     assert result.returncode == 0, (
         f"`mahavishnu --help` from crackerjack's CWD crashed with exit "
@@ -199,6 +201,7 @@ def test_index_repo_subcommand_runs_from_non_mahavishnu_cwd() -> None:
         text=True,
         cwd=str(PROJECTS_ROOT / "crackerjack"),
         timeout=60,
+        check=False,
     )
     assert result.returncode == 0, (
         f"`mahavishnu index repo --trigger git-event` from crackerjack's "

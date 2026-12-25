@@ -109,6 +109,7 @@ def test_wrapper_runs_end_to_end(tmp_path: Path) -> None:
         capture_output=True,
         text=True,
         timeout=60,
+        check=False,
     )
     assert "Traceback" not in result.stderr, (
         f"wrapper raised an unhandled exception; stderr: {result.stderr!r}"

@@ -268,6 +268,7 @@ def test_post_tool_use_hook_cli_exits_zero(
         capture_output=True,
         text=True,
         timeout=10,
+        check=False,
     )
     assert result.returncode == 0, (
         f"hook should exit 0; got {result.returncode}\nstderr={result.stderr}"

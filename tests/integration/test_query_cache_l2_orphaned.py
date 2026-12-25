@@ -60,5 +60,6 @@ def test_no_path_reads_or_writes_query_cache_l2() -> None:
         ],
         capture_output=True,
         text=True,
+        check=False,
     )
     assert result.stdout == "", f"query_cache_l2 still referenced:\n{result.stdout}"

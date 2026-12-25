@@ -3,7 +3,7 @@ status: partial
 role: implementation
 kind: plan
 date: 2026-10-12
-last_reviewed: 2026-12-24
+last_reviewed: 2026-12-25
 superseded_by:
 blocks_on: []
 authorization: authorized
@@ -77,10 +77,17 @@ title: "Ruff Cleanup Post-Regrowth (2026-10-12)"
 > ASYNC230/PYI036 across the repo tree. Regression coverage for the
 > offloaded backup I/O is in `tests/unit/test_backup_system_async_io.py`.
 > The plan stays `status: partial`: Phase 1 BLE001 cross-repo findings
-> remain (2026-12-22 note), and the repo root still carries in-scope-rule
-> findings in `tests/` (ASYNC221 77, PLW1510 40, DTZ001 15, S110 13,
-> DTZ005 1, BLE001 2) plus `.pax/` (BLE001 14, S110 2, PLW1510 4),
-> `.claude/` (PLW1510 3) and `.agents/` (PLW1510 1).
+> remain (2026-12-22 note).
+>
+> **Status update 2026-12-25:** Cleared all 48 repo-root PLW1510
+> findings (`tests/`, `.pax/`, `.claude/`, `.agents/`, `.pax/home-assets/`):
+> every `subprocess.run` now passes explicit `check=False` where the
+> call already inspects output or tolerates non-zero exit; behaviour is
+> unchanged. Repo-root out-of-package counts are now ASYNC221 77,
+> BLE001 17, DTZ001 15, S110 15, DTZ005 1 (125 total); PLW1510 is 0.
+> The 2026-12-24 note's per-dir split (tests/ 40, .pax/ 4, .claude/ 3,
+> .agents/ 1) is closed. The plan remains `partial` for the remaining
+> root rules and the Phase 1 cross-repo BLE001 findings.
 
 ## Why this plan exists
 

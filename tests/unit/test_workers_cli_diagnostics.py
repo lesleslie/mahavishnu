@@ -28,6 +28,7 @@ def test_list_types_ready_only(monkeypatch: pytest.MonkeyPatch) -> None:
         text=True,
         env=env,
         cwd=Path(__file__).resolve().parents[2],
+        check=False,
     )
     assert result.returncode == 0
     assert not any(
@@ -43,6 +44,7 @@ def test_list_types_all_flag_includes_registered() -> None:
         capture_output=True,
         text=True,
         cwd=Path(__file__).resolve().parents[2],
+        check=False,
     )
     assert result.returncode == 0
     assert "terminal-claude" in result.stdout

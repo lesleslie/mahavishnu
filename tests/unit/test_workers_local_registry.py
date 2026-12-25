@@ -79,6 +79,7 @@ class TestLocalWorkersOverlay:
             ],
             cwd=REPO_ROOT,
             capture_output=True,
+            check=False,
         )
         assert completed.returncode == 0, (
             f"{LOCAL_WORKERS_PATH} is not gitignored -- it would be published"

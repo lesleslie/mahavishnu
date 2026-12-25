@@ -285,7 +285,10 @@ class TestRunCloneRefactorDAG:
         # NOT file contents. Correct assertion: more than one commit
         # (init + the new refactor-job commit).
         log = subprocess.run(
-            ["git", "-C", str(good), "log", "--oneline"], capture_output=True, text=True
+            ["git", "-C", str(good), "log", "--oneline"],
+            capture_output=True,
+            text=True,
+            check=False,
         )
         commit_lines = [ln for ln in log.stdout.splitlines() if ln.strip()]
         assert len(commit_lines) >= 2, f"expected 2+ commits, got: {commit_lines!r}"
@@ -344,6 +347,7 @@ class TestRunCloneRefactorDAG:
             ["git", "-C", str(consumer_repo), "log", "-1", "--format=%B"],
             capture_output=True,
             text=True,
+            check=False,
         )
         assert "refactor-job: 0193f5e2-7c8d-7abc-9def-1234567890ab" in log.stdout
 
@@ -475,6 +479,7 @@ class TestRunCloneRefactorDAG:
             ["git", "-C", str(consumer), "status", "--porcelain"],
             capture_output=True,
             text=True,
+            check=False,
         )
         assert status.stdout == ""
 

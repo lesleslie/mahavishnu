@@ -62,6 +62,7 @@ def test_scan_text_format(tmp_path: Path) -> None:
         text=True,
         timeout=60,
         cwd=str(tmp_path),
+        check=False,
     )
     # Successful single-repo scan must exit 0 (no failed repos).
     assert result.returncode == 0, (
@@ -115,6 +116,7 @@ def test_scan_json_format(tmp_path: Path) -> None:
         text=True,
         timeout=60,
         cwd=str(tmp_path),
+        check=False,
     )
     # Successful single-repo scan must exit 0.
     assert result.returncode == 0, (
@@ -170,6 +172,7 @@ def test_nonexistent_path_exits_1_with_stderr(tmp_path: Path) -> None:
         text=True,
         timeout=30,
         cwd=str(tmp_path),
+        check=False,
     )
     assert result.returncode == 1, (
         f"expected exit 1, got {result.returncode}; stderr: {result.stderr!r}"
@@ -202,6 +205,7 @@ def test_all_repos_nonexistent_exits_1(tmp_path: Path) -> None:
         text=True,
         timeout=30,
         cwd=str(tmp_path),
+        check=False,
     )
     assert result.returncode == 1
     assert "/nonexistent/a" in result.stderr
@@ -240,6 +244,7 @@ def test_repo_all_format_text_smoke(tmp_path: Path) -> None:
         text=True,
         timeout=60,
         cwd=str(tmp_path),
+        check=False,
     )
     assert result.returncode == 0, (
         f"unexpected exit {result.returncode}; stderr: {result.stderr}"
@@ -281,6 +286,7 @@ def test_driver_failure_exits_1(tmp_path: Path) -> None:
             text=True,
             timeout=30,
             cwd=str(tmp_path),
+            check=False,
         )
     assert result.returncode == 1, (
         f"expected exit 1 on driver failure; stderr: {result.stderr!r}"

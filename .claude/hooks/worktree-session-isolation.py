@@ -409,6 +409,7 @@ def _run_session_start(session_id_full: str, cwd: str) -> int:
             text=True,
             timeout=timeout,
             env=subprocess_env,
+            check=False,
         )
     except (subprocess.TimeoutExpired, OSError) as exc:
         _log(f"git worktree add failed: {exc}")
@@ -431,6 +432,7 @@ def _run_session_start(session_id_full: str, cwd: str) -> int:
             capture_output=True,
             text=True,
             timeout=10,
+            check=False,
         )
         return 0
 

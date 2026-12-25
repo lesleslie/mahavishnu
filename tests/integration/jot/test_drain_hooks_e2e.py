@@ -59,6 +59,7 @@ def _run_hook(
             "PYTHONPATH": str(REPO_ROOT),
         },
         cwd=str(REPO_ROOT),
+        check=False,
     )
 
 
@@ -98,6 +99,7 @@ class TestSessionStart:
                 "PYTHONPATH": str(REPO_ROOT),
             },
             cwd=str(REPO_ROOT),
+            check=False,
         )
         assert result.returncode == 0
         assert "hookSpecificOutput" in result.stdout
@@ -155,6 +157,7 @@ class TestPostToolUse:
                 "PYTHONPATH": str(REPO_ROOT),
             },
             cwd=str(REPO_ROOT),
+            check=False,
         )
         assert result.returncode == 0, (
             f"PostToolUse hook must fail-open on bad stdin; stderr={result.stderr!r}"
@@ -207,6 +210,7 @@ class TestCapture:
                 "PYTHONPATH": str(REPO_ROOT),
             },
             cwd=str(REPO_ROOT),
+            check=False,
         )
         assert result.returncode == 0, (
             f"jot-capture.py must fail-open on bad stdin; stderr={result.stderr!r}"
