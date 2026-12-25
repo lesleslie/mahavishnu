@@ -52,7 +52,7 @@ def _make_mock_app(overrides=None):
         return_value={"id": "wf_123", "status": "pending"}
     )
     app.workflow_state_manager.update = AsyncMock(return_value=None)
-    app.workflow_state_manager.add_result = AsyncMock(return_value=None)
+    app.workflow_state_manager.add_result = AsyncMock(return_value=1)
     app.workflow_state_manager.add_error = AsyncMock(return_value=None)
     app.workflow_state_manager.get_completed_count = AsyncMock(return_value=0)
     app.workflow_state_manager.update_progress = AsyncMock(return_value=None)

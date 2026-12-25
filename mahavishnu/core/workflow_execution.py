@@ -363,18 +363,16 @@ async def process_single_repo(
             )
 
             manager = app.workflow_state_manager
-            await manager.add_result(workflow_id, result, persist=False)
+            completed_repos = await manager.add_result(
+                workflow_id,
+                result,
+                progress_total=total_repos,
+                persist=persist_results,
+            )
+            if not isinstance(completed_repos, int):
+                completed_repos = 0
 
             repo_processing_time = time.time() - start_repo_time
-            completed_repos = await manager.get_completed_count(workflow_id)
-            await manager.update_progress(
-                workflow_id,
-                completed_repos + 1,
-                total_repos,
-                persist=False,
-            )
-            if persist_results:
-                await manager.persist_state()
 
             if app.observability:
                 app.observability.record_repo_processing_time(
@@ -384,7 +382,7 @@ async def process_single_repo(
                     pass
 
             if progress_callback:
-                progress_callback(completed_repos + 1, total_repos, repo_path)
+                progress_callback(completed_repos, total_repos, repo_path)
 
             return result
 
@@ -397,7 +395,9 @@ async def process_single_repo(
                 "type": type(exc).__name__,
                 "timestamp": time.strftime("%Y-%m-%dT%H:%M:%S"),
             }
-            await app.workflow_state_manager.add_error(workflow_id, error_info)
+            await app.workflow_state_manager.add_error(
+                workflow_id, error_info, persist=persist_results
+            )
 
             if app.observability:
                 error_counter = app.observability.create_error_counter()

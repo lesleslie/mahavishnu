@@ -30,6 +30,7 @@ from oneiric.core.logging import get_logger
 from mahavishnu.core import substrate  # req: REQ-SUBSTR-001
 from mahavishnu.core._producer_metrics import COUNTERS
 from mahavishnu.core.models.persistence import WorkflowOutcome
+from mahavishnu.core.workflow.id_guard import validate_workflow_id
 
 if TYPE_CHECKING:
     from datetime import datetime
@@ -74,6 +75,19 @@ def record_workflow_outcome(  # req: REQ-SUBSTR-003
     # tests can substitute it via `monkeypatch.setattr(
     # "mahavishnu.core.workflow.outcome_writer.substrate", ...)`.
     COUNTERS.attempted.labels(producer=_PRODUCER_NAME).inc()
+    if not validate_workflow_id(workflow_id):
+        # The id is chosen at the mint site; a bad one reaching the writer
+        # is rejected and logged without raising (substrate failures never
+        # fail the producer), and counts as skipped.
+        COUNTERS.skipped.labels(producer=_PRODUCER_NAME).inc()
+        logger.warning(
+            "workflow_outcome_persistence_skipped",
+            extra={
+                "workflow_id": workflow_id,
+                "reason": "invalid_workflow_id",
+            },
+        )
+        return validated
     if substrate.put(f"workflow-results/{workflow_id}/", validated):
         COUNTERS.succeeded.labels(producer=_PRODUCER_NAME).inc()
     else:

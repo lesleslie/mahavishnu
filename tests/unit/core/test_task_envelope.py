@@ -392,12 +392,12 @@ class TestIdPatternConformance:
         from mahavishnu.core.task_envelope import (
             WORKFLOW_ID_PATTERN as ENVELOPE_PATTERN,
         )
-        from mahavishnu.mcp.tools._workflow_id_guard import WORKFLOW_ID_PATTERN
+        from mahavishnu.core.workflow.id_guard import WORKFLOW_ID_PATTERN
 
         assert ENVELOPE_PATTERN.pattern == WORKFLOW_ID_PATTERN.pattern
 
     def test_the_envelope_rejects_the_same_dot_segments_as_the_read_path(self) -> None:
-        from mahavishnu.mcp.tools._workflow_id_guard import (
+        from mahavishnu.core.workflow.id_guard import (
             FORBIDDEN_WORKFLOW_ID_SEGMENTS,
             validate_workflow_id,
         )
@@ -408,7 +408,7 @@ class TestIdPatternConformance:
                 _envelope(id=segment)
 
     def test_a_valid_id_is_accepted_by_both(self) -> None:
-        from mahavishnu.mcp.tools._workflow_id_guard import validate_workflow_id
+        from mahavishnu.core.workflow.id_guard import validate_workflow_id
 
         assert validate_workflow_id("wf_0123abcd_ai_task")
         assert _envelope(id="wf_0123abcd_ai_task").id == "wf_0123abcd_ai_task"
@@ -827,13 +827,10 @@ class TestTheRouterBuildsTheEnvelope:
 
     @staticmethod
     def _router(adapter: Any) -> Any:
+        from mahavishnu.core.adapters.base import AdapterType
         from mahavishnu.core.task_router import TaskRouter
 
-        registry = MagicMock()
-        registry.get_adapter = MagicMock(return_value=adapter)
-        registry.adapters = {}
-        registry.record_execution = MagicMock()
-        return TaskRouter(adapter_registry=registry)
+        return TaskRouter(adapter_registry={AdapterType.PREFECT: adapter})
 
     @staticmethod
     def _adapter() -> Any:

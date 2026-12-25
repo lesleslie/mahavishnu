@@ -223,7 +223,7 @@ class BackupManager:
         try:
             # Get all workflows
             all_workflows = await self.app.workflow_state_manager.list_workflows(
-                limit=10000
+                limit=None
             )
 
             # Save workflows to JSON
@@ -507,20 +507,28 @@ class BackupManager:
                 workflows: list[dict[str, Any]] = json.load(f)
 
             # Restore each workflow to the workflow state manager.
-            # ``list_workflows`` records always carry ``workflow_id`` beside
-            # ``id``; passing it through ``**updates`` would collide with the
-            # ``workflow_id`` parameter of ``update``.
+            # ``update`` is a merge, so a fresh record is created first and
+            # then overlaid with every backed-up field (results, errors,
+            # adapter_states, timestamps). ``list_workflows`` records always
+            # carry ``workflow_id`` beside ``id``; passing either through
+            # ``**updates`` would collide with the ``workflow_id`` parameter
+            # of ``update``.
+            manager = self.app.workflow_state_manager
             for workflow in workflows:
                 workflow_id = workflow.get("id") or workflow.get("workflow_id")
-                if workflow_id:
-                    updates = {
-                        key: value
-                        for key, value in workflow.items()
-                        if key != "workflow_id"
-                    }
-                    await self.app.workflow_state_manager.update(
-                        workflow_id=workflow_id, **updates
-                    )
+                if not workflow_id:
+                    continue
+                updates = {
+                    key: value
+                    for key, value in workflow.items()
+                    if key not in {"id", "workflow_id"}
+                }
+                await manager.create(
+                    workflow_id,
+                    updates.get("task", {}),
+                    updates.get("repos", []),
+                )
+                await manager.update(workflow_id=workflow_id, **updates)
 
             self.logger.info(f"Restored {len(workflows)} workflows")
 

@@ -37,7 +37,7 @@ from oneiric.core.logging import get_logger
 # req: REQ-SUBSTR-001
 from mahavishnu.core.errors import MahavishnuError
 from mahavishnu.core.models.persistence import ApprovalLog
-from mahavishnu.mcp.tools._workflow_id_guard import validate_approval_id
+from mahavishnu.core.workflow.id_guard import validate_approval_id
 
 logger = get_logger(__name__)
 

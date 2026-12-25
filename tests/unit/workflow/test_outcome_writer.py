@@ -210,3 +210,32 @@ def test_call_site_skips_persistence_when_flag_disabled(
     # When the flag is off, the call site must short-circuit BEFORE the
     # try/except. Asserting the helper itself only verifies the trigger;
     # the call site in workflow_execution.py owns the wrapping behavior.
+
+
+def test_invalid_workflow_id_is_skipped_without_raising() -> None:
+    """An invalid id is rejected at the writer: skipped counter, no raise."""
+    attempted_before = COUNTERS.attempted.labels(producer=_PRODUCER)._value.get()
+    skipped_before = COUNTERS.skipped.labels(producer=_PRODUCER)._value.get()
+
+    with capture_logs() as logs:
+        record = record_workflow_outcome(
+            workflow_id="../escape",
+            status="succeeded",
+            started_at=datetime(2026, 8, 10, 12, 0, 0, tzinfo=UTC),
+            finished_at=datetime(2026, 8, 10, 12, 5, 0, tzinfo=UTC),
+        )
+
+    assert isinstance(record, WorkflowOutcome)
+    assert COUNTERS.attempted.labels(producer=_PRODUCER)._value.get() == (
+        attempted_before + 1
+    )
+    assert COUNTERS.skipped.labels(producer=_PRODUCER)._value.get() == (
+        skipped_before + 1
+    )
+    assert any(
+        entry.get("log_level") == "warning"
+        and entry.get("event") == "workflow_outcome_persistence_skipped"
+        and entry.get("extra", {}).get("reason") == "invalid_workflow_id"
+        for entry in logs
+    )
+    assert _stored("workflow-results/../escape/") is None

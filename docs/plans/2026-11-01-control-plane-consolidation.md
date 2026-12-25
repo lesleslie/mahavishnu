@@ -293,6 +293,24 @@ authorization: authorized
 > `tests/unit/test_workflow_cli.py` no longer asserts the nonexistent
 > `core.adapter_registry` import. 189 config tests pass; ruff and ty clean.
 
+> **2026-12-25 — Phase 3 task 6 store hardening landed (durable seam
+> specified).** Adds `core/workflow/store.py` with the `WorkflowStore`
+> protocol: `update` is a merge, `list_workflows` returns all matches by
+> default (`limit=None`), and `add_result` takes `progress_total` to fold a
+> result append and progress update into one locked mutation.
+> `StateManager` satisfies the protocol, caps the store at 500 records
+> (evicting oldest terminal records first), the per-repo flow makes one
+> `add_result` call and the health feed no longer counts with `limit=1`,
+> and backup restore uses create-then-update for the merge semantics.
+> The workflow-id guard moved to `core/workflow/id_guard.py` (old module
+> and back-compat aliases deleted, importers repointed); the outcome
+> writer rejects an invalid id with a `skipped` increment and no raise.
+> The durable outcome seam is recorded in
+> `docs/decisions/2026-12-25-workflow-outcome-durable-seam.md` (PostgreSQL
+> `EventStore`, `~/.config/secrets.env`, asyncpg, async awaited writer);
+> wiring it requires the database and secret file, so outcomes remain
+> process-local until it lands. 382 tests pass; ruff and ty clean.
+
 > **ADR 020 integration note:** this plan owns the Mahavishnu control-plane
 > portion of the ecosystem memory contract. Its task/result/workflow envelope
 > is the first implementation boundary for shared provenance; it must carry

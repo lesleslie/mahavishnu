@@ -1118,7 +1118,7 @@ class MonitoringDashboard:
         for status in STORE_STATUSES:
             try:
                 workflows = await self.app.workflow_state_manager.list_workflows(
-                    status=status, limit=1
+                    status=status, limit=None
                 )
                 counts[status.value] = len(workflows)
             except _CALLBACK_ERRORS:  # an unreadable status counts as zero

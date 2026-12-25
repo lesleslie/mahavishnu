@@ -22,9 +22,20 @@ from mahavishnu.core.locked_state_store import (
     state_file_signature,
 )
 from mahavishnu.core.paths import get_state_path
-from mahavishnu.core.status import ExecutionLifecycle, WorkflowStatus
+from mahavishnu.core.status import (
+    TERMINAL_EXECUTION_STATES,
+    ExecutionLifecycle,
+    WorkflowStatus,
+)
 
 logger = logging.getLogger(__name__)
+
+#: Steady-state bound on records held by the workflow store. Oldest terminal
+#: records are evicted first after this many records.
+MAX_WORKFLOW_RECORDS = 500
+_TERMINAL_STATUS_VALUES = frozenset(
+    status.value for status in TERMINAL_EXECUTION_STATES
+)
 
 
 class StateManager:
@@ -49,10 +60,19 @@ class StateManager:
     _DEFAULT_STATE_DIR = get_state_path("workflow_state")
     _LEGACY_STATE_DIR = Path("data/workflow_state")
 
-    def __init__(self, state_dir: Path | str | None = None) -> None:
+    def __init__(
+        self,
+        state_dir: Path | str | None = None,
+        *,
+        max_records: int | None = None,
+    ) -> None:
+        if max_records is not None and max_records < 1:
+            msg = f"max_records must be >= 1, got {max_records}"
+            raise ValueError(msg)
         self._workflows: dict[str, dict[str, Any]] = {}
         self._explicit_state_dir = state_dir is not None
         self._state_dir = Path(state_dir) if state_dir else self._DEFAULT_STATE_DIR
+        self._max_records = MAX_WORKFLOW_RECORDS if max_records is None else max_records
         self._mutation_counter = 0
         self._dirty: dict[str, int] = {}
         self._removed: dict[str, int] = {}
@@ -236,6 +256,33 @@ class StateManager:
         # instance has not loaded; reload on the next read.
         self._state_signature = None
 
+    def _apply_retention_locked(self) -> None:
+        """Evict the oldest records once the store exceeds its bound.
+
+        Terminal records are evicted before non-terminal ones; ties break by
+        ``updated_at`` (then workflow id) so the oldest records go first.
+        Evicted ids are marked removed so the next merged write deletes them
+        from disk too.
+        """
+        excess = len(self._workflows) - self._max_records
+        if excess <= 0:
+            return
+
+        def _key(item: tuple[str, dict[str, Any]]) -> tuple[int, str, str]:
+            workflow_id, record = item
+            status = str(record.get("status") or "")
+            updated = str(record.get("updated_at") or record.get("created_at") or "")
+            return (
+                0 if status in _TERMINAL_STATUS_VALUES else 1,
+                updated,
+                workflow_id,
+            )
+
+        victims = sorted(self._workflows.items(), key=_key)[:excess]
+        for workflow_id, _record in victims:
+            self._workflows.pop(workflow_id, None)
+            self._mark_removed_locked(workflow_id)
+
     async def _persist_state(self) -> bool:
         """Merge pending local changes into the state file atomically.
 
@@ -252,6 +299,7 @@ class StateManager:
         async with self._persist_lock:
             try:
                 async with self._lock:
+                    self._apply_retention_locked()
                     dirty_versions = dict(self._dirty)
                     removed_versions = dict(self._removed)
                     dirty_payloads = {
@@ -480,8 +528,10 @@ class StateManager:
     async def update(
         self, workflow_id: str, *, persist: bool = True, **updates: Any
     ) -> bool:
-        """Update a workflow record and report whether it was committed.
+        """Merge ``updates`` into an existing workflow record.
 
+        Merge semantics: only the supplied fields change, the record is
+        never replaced wholesale, and a missing record returns ``False``.
         Returns ``False`` when the record does not exist or, with
         ``persist=True``, when the state write failed; the dirty marker is
         kept so a later persist can retry it.
@@ -527,7 +577,7 @@ class StateManager:
     async def list_workflows(
         self,
         status: ExecutionLifecycle | None = None,
-        limit: int | None = 100,
+        limit: int | None = None,
     ) -> list[dict[str, Any]]:
         """List workflow records, optionally filtered by status.
 
@@ -535,8 +585,9 @@ class StateManager:
         filter matches the stored string exactly (see ``STORE_STATUSES``
         in :mod:`mahavishnu.core.status` for the store's vocabulary).
 
-        ``limit=None`` returns every matching record so callers that report
-        their own remaining/truncated counts do not inherit a silent cap.
+        ``limit=None`` (the default) returns every matching record so
+        callers that report their own remaining/truncated counts do not
+        inherit a silent cap.
         """
         async with self._lock:
             await self._refresh_state_locked()
@@ -577,10 +628,26 @@ class StateManager:
         return len(state.get("results", [])) + len(state.get("errors", []))
 
     async def add_result(
-        self, workflow_id: str, result: dict[str, Any], *, persist: bool = True
-    ) -> None:
-        await self._append_record_entry(
-            workflow_id, "results", dict(result), persist=persist
+        self,
+        workflow_id: str,
+        result: dict[str, Any],
+        *,
+        progress_total: int | None = None,
+        persist: bool = True,
+    ) -> int:
+        """Append a result, optionally updating progress in the same write.
+
+        When ``progress_total`` is given, the record's progress percentage is
+        derived from the post-append completed count under the same lock, so
+        concurrent per-repo results cannot overwrite each other. Returns the
+        completed count (results plus errors).
+        """
+        return await self._append_record_entry(
+            workflow_id,
+            "results",
+            dict(result),
+            persist=persist,
+            progress_total=progress_total,
         )
 
     async def add_error(
@@ -597,20 +664,27 @@ class StateManager:
         entry: dict[str, Any],
         *,
         persist: bool,
-    ) -> None:
+        progress_total: int | None = None,
+    ) -> int:
         """Append one result or error entry under a single lock/refresh."""
         async with self._lock:
             await self._refresh_state_locked()
             record = self._workflows.get(workflow_id)
             if record is None:
-                return
+                return 0
             record["updated_at"] = self._now_iso()
             entries = list(record.get(field_name, []))
             entries.append(entry)
             record[field_name] = entries
+            completed = len(record.get("results", [])) + len(record.get("errors", []))
+            if progress_total is not None:
+                record["progress"] = (
+                    int((completed / progress_total) * 100) if progress_total > 0 else 0
+                )
             self._mark_dirty_locked(workflow_id)
         if persist:
             await self._persist_state()
+        return completed
 
     async def create_workflow_state(
         self,
