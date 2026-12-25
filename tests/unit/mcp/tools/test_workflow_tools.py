@@ -13,8 +13,8 @@ read round trip is exercised end to end.
 
 from __future__ import annotations
 
-import inspect
 from datetime import UTC, datetime
+import inspect
 from typing import TYPE_CHECKING, Any, Literal
 from unittest.mock import AsyncMock, MagicMock
 
@@ -185,17 +185,19 @@ async def test_register_workflow_tools_registers_tool() -> None:
 @pytest.mark.asyncio
 async def test_registered_tool_delegates_to_module_function() -> None:
     """End-to-end: calling the registered MCP tool returns a validated struct."""
-    _write_outcome("wf-e2e", status="succeeded")
+    _write_outcome("wf-e2e", status="completed")
 
     mcp = FastMCP(name="test-workflow-tools")
     register_workflow_tools(mcp, rbac_manager=_fake_rbac_manager())
     tool = next(
-        t for t in await mcp.list_tools() if t.name == "mahavishnu_workflow_get_outcome_tool"
+        t
+        for t in await mcp.list_tools()
+        if t.name == "mahavishnu_workflow_get_outcome_tool"
     )
     result = await tool.fn(workflow_id="wf-e2e", user_id="viewer-1")
     assert isinstance(result, WorkflowOutcome)
     assert result.workflow_id == "wf-e2e"
-    assert result.status == "succeeded"
+    assert result.status == "completed"
 
 
 @pytest.mark.asyncio
@@ -242,7 +244,9 @@ async def test_registered_tool_rejects_path_traversal(
     mcp = FastMCP(name="test-workflow-tools-traversal")
     register_workflow_tools(mcp, rbac_manager=_fake_rbac_manager())
     tool = next(
-        t for t in await mcp.list_tools() if t.name == "mahavishnu_workflow_get_outcome_tool"
+        t
+        for t in await mcp.list_tools()
+        if t.name == "mahavishnu_workflow_get_outcome_tool"
     )
 
     result = await tool.fn(workflow_id="../../etc/passwd", user_id="viewer-1")
@@ -271,7 +275,9 @@ async def test_workflow_get_outcome_tool_rejects_without_user_id(
     mcp = FastMCP(name="test-workflow-tools-auth")
     register_workflow_tools(mcp, rbac_manager=_fake_rbac_manager())
     tool = next(
-        t for t in await mcp.list_tools() if t.name == "mahavishnu_workflow_get_outcome_tool"
+        t
+        for t in await mcp.list_tools()
+        if t.name == "mahavishnu_workflow_get_outcome_tool"
     )
 
     result = await tool.fn(workflow_id="wf-1")
@@ -300,7 +306,9 @@ async def test_workflow_get_outcome_tool_passes_with_user_id(
     mcp = FastMCP(name="test-workflow-tools-auth-ok")
     register_workflow_tools(mcp, rbac_manager=_fake_rbac_manager())
     tool = next(
-        t for t in await mcp.list_tools() if t.name == "mahavishnu_workflow_get_outcome_tool"
+        t
+        for t in await mcp.list_tools()
+        if t.name == "mahavishnu_workflow_get_outcome_tool"
     )
 
     result = await tool.fn(workflow_id="wf-ok", user_id="viewer-1")

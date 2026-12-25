@@ -53,18 +53,24 @@ def test_workflow_trace_pins_span_name_and_attributes(
 def test_repo_process_trace_pins_span_name_and_attributes(
     in_memory_span_provider: InMemorySpanProvider,
 ) -> None:
-    """``repo.process.{basename}`` carries the repository contract attributes."""
+    """``repo.process.{basename}`` carries the repository and leg contract attributes."""
     manager = ObservabilityManager.__new__(ObservabilityManager)
     manager.tracer = in_memory_span_provider.tracer("mahavishnu.core.observability")
 
-    with manager.start_repo_trace("/tmp/some/myrepo", "wf-123"):
-        pass
+    with manager.start_leg_trace("/tmp/some/myrepo", "wf-123", "agno") as span:
+        span.set_attribute("terminal_state", "completed")
+        span.set_attribute("exit_code", "")
 
     spans = in_memory_span_provider.exporter.get_finished_spans()
     assert [span.name for span in spans] == ["repo.process.myrepo"]
     attributes = dict(spans[0].attributes or {})
     assert attributes["repo.path"] == "/tmp/some/myrepo"
     assert attributes["workflow.id"] == "wf-123"
+    assert attributes["workflow.adapter"] == "agno"
+    assert attributes["adapter"] == "agno"
+    assert attributes["terminal_state"] == "completed"
+    assert attributes["exit_code"] == ""
+    assert attributes["input_derived"] is False
 
 
 def test_enrich_tool_call_span_writes_both_task_class_spellings(
