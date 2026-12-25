@@ -1,16 +1,22 @@
-"""The single dispatch edge from the Bodai task system to pool dispatch.
+"""The single dispatch edge from the Bodai task system to the workflow lane.
 
 This module exposes the ``mahavishnu_tasks_handoff_to_workflow`` MCP tool. It is the
 only dispatch edge in the task system: every other task tool (create /
 update / complete / list / get) talks to session-buddy directly; this one
-talks to session-buddy *and* to mahavishnu's pool router in sequence.
+talks to session-buddy *and* to mahavishnu's durable workflow lane in
+sequence. The dispatch goes through the injected ``workflow_dispatch_fn``
+(bound to ``mahavishnu_trigger_workflow`` / ``dispatch_workflow_async``),
+NOT the pool lane's ``mahavishnu_pool_route_execute``: the handoff contract
+depends on the workflow lane's repo fan-out, outcome store and durable
+state that the typed ``MHV-102 / WorkflowNotReturnedError`` contract and
+the ``task.handoff_orphan`` sweeper rely on.
 
 The flow is three sequential steps wrapped in try/finally so that a
 disconnect between steps 2 and 3 emits ``task.handoff_orphan`` before
 re-raising:
 
     1. session-buddy.tasks_get(task_id)         # load the task
-    2. mahavishnu_pool_route_execute(prompt=task.content)  # dispatch
+    2. workflow_dispatch_fn(...)                # durable workflow dispatch
     3. session-buddy.tasks_update(workflow_id)  # back-link
 
 The back-link records WHICH workflow a task runs under. The OUTCOME --
@@ -435,7 +441,7 @@ def _publish_task_handoff_orphan(
 
 
 # ---------------------------------------------------------------------------
-# Session-buddy + mahavishnu_pool_route_execute call sites — module-level so tests
+# Session-buddy + durable workflow dispatch call sites — module-level so tests
 # can monkeypatch them at the boundary.
 # ---------------------------------------------------------------------------
 

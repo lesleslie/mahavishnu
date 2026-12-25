@@ -323,7 +323,7 @@ async def test_the_wire_caller_kind_cannot_select_the_policy(
             await _dispatch_internal(
                 prompt="x",
                 pool_selector=PoolSelector.AFFINITY,
-                execution_id="exec-1",
+                workflow_id="wf_test1_pool_dispatch",
                 pool_affinity="pool_b",
                 coerced_kind=kind,
                 parent_session_id=None,

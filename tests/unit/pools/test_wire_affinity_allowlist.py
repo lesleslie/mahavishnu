@@ -95,7 +95,7 @@ async def _wire_affinity(mgr: PoolManager, pool_affinity: str | None) -> dict[st
     return await _dispatch_internal(
         prompt="x",
         pool_selector=PoolSelector.AFFINITY,
-        execution_id="exec-1",
+        workflow_id="wf_test1_pool_dispatch",
         pool_affinity=pool_affinity,
         coerced_kind=CallerKind.CLAUDE_CODE,
         parent_session_id=None,

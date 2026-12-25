@@ -67,6 +67,13 @@ _NAMESPACE_READ_PERMISSIONS: tuple[tuple[str, Permission], ...] = (
     ("approval-history/", Permission.READ_APPROVAL),
     ("webhook-ingress/", Permission.READ_WEBHOOK),
     ("workflow-results/", Permission.VIEW_WORKFLOW_STATUS),
+    # The engine lane's workflow records and the pool lane's dispatch
+    # records are first-class workflow identities. The base ecosystem
+    # read permission is not enough to read them, and the same registry
+    # makes them write-protected (a record the server's own producers
+    # write in process; a public KV caller must not forge one).
+    ("workflow/v1/", Permission.VIEW_WORKFLOW_STATUS),
+    ("pool-dispatch/v1/", Permission.VIEW_WORKFLOW_STATUS),
     ("plan_index/", Permission.READ_PLAN_INDEX),
 )
 

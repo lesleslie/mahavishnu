@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+from datetime import UTC, datetime
 from functools import partial
 import logging
 import time
@@ -24,6 +25,14 @@ from mahavishnu.core._producer_metrics import (
     WORKTREE_ACTIVE_COUNT,
     WORKTREE_CREATION_TOTAL,
     WORKTREE_ISOLATION_REFUSALS_TOTAL,
+)
+from mahavishnu.core.workflow.pool_dispatch import (
+    POOL_DISPATCH_TASK_TYPE,
+    mint_pool_workflow_id,
+    prompt_summary,
+    record_pool_dispatch_failure,
+    record_pool_dispatch_rejected,
+    record_pool_dispatch_result,
 )
 
 if TYPE_CHECKING:
@@ -279,14 +288,21 @@ async def _repo_has_git(repo_nickname: str) -> bool:
     return await _path_is_git_repo(_resolve_repo_path(repo_nickname))
 
 
-async def _resolve_worktree_repo(prompt: str) -> tuple[Path | None, str]:
+async def _resolve_worktree_repo(
+    prompt: str,
+    *,
+    allowed_repo_paths: list[str] | None = None,
+    rbac_manager: Any | None = None,
+    user_id: str | None = None,
+) -> tuple[Path | None, str]:
     """Resolve the repository the isolated worktree is forked from.
 
     The dispatch prompt names the repository, by a ``.git``-suffixed
     token on a ``Repository:`` line: relative for the server's own
-    repository, absolute for any other one. The absolute form is
-    checked against the operator's allowed repository roots before
-    anything is created — creating a worktree of a repository is a
+    repository, absolute for any other one. The chain matches the engine
+    lane exactly: repo nickname → path →
+    ``validate_path(path, allowed_repo_paths)`` → ``Permission.EXECUTE_WORKFLOW``
+    before anything is created. Creating a worktree of a repository is a
     security boundary, and an unchecked path would let a dispatch name
     anything readable on the host.
 
@@ -297,7 +313,16 @@ async def _resolve_worktree_repo(prompt: str) -> tuple[Path | None, str]:
     """
     repo_nickname = await _resolve_repo_nickname(prompt)
     candidate = _resolve_repo_path(repo_nickname)
-    validated, reason = _validate_repo_path(candidate)
+    validated, reason = (
+        _validate_repo_path(candidate)
+        if allowed_repo_paths is None
+        else _validate_repo_path(candidate, allowed_repo_paths)
+    )
+    if validated is None:
+        return None, reason
+    validated, reason = await _authorize_repo_execution(
+        validated, rbac_manager=rbac_manager, user_id=user_id
+    )
     if validated is None:
         return None, reason
     if not await _path_is_git_repo(validated):
@@ -313,11 +338,12 @@ async def _resolve_worktree_repo(prompt: str) -> tuple[Path | None, str]:
 #: Why a repository was refused. The reasons are separate because the
 #: operator's remedy differs for each: a repository that does not
 #: resolve is a wrong prompt, a repository that is not authorized is a
-#: policy decision, and settings that cannot be read is a broken
-#: server. Reporting all three as "could not be resolved" sends the
-#: operator to fix the wrong thing.
+#: policy decision, settings that cannot be read is a broken server,
+#: and a missing permission is an RBAC grant. Reporting all of them as
+#: "could not be resolved" sends the operator to fix the wrong thing.
 REPO_ALLOWED = "allowed"
 REPO_NOT_AUTHORIZED = "not_authorized"
+REPO_FORBIDDEN = "forbidden"
 REPO_UNRESOLVED = "unresolved"
 REPO_NOT_A_GIT_REPO = "not_a_git_repo"
 REPO_SETTINGS_UNAVAILABLE = "settings_unavailable"
@@ -340,6 +366,13 @@ def _isolation_refusal_message(reason: str) -> str:
             "checkout. Add the repository to 'allowed_repo_paths' in the "
             "Mahavishnu settings, or name an allowed repository in the "
             "dispatch prompt as '<repo path>/.git'."
+        )
+    if reason == REPO_FORBIDDEN:
+        return (
+            "the caller does not hold Permission.EXECUTE_WORKFLOW for the "
+            "repository named in the dispatch prompt; the task was not "
+            "dispatched. Ask the administrator for the EXECUTE_WORKFLOW "
+            "permission on that repository."
         )
     if reason == REPO_UNRESOLVED:
         return (
@@ -370,32 +403,42 @@ def _isolation_refusal_message(reason: str) -> str:
     )
 
 
-def _validate_repo_path(path: Path) -> tuple[Path | None, str]:
+def _validate_repo_path(
+    path: Path, allowed_repo_paths: list[str] | None = None
+) -> tuple[Path | None, str]:
     """Return the canonical repository path and the reason it was refused.
 
-    The pool may create a worktree of a repository, so the repository
-    it is allowed to name is a security boundary. The operator's
-    authorized roots come from the settings (``allowed_repo_paths``),
-    and the same ``PathValidator`` the rest of the codebase uses does
-    the checking: it resolves the path, rejects traversal, and refuses
-    a path outside the allowed roots.
+    The pool may create a worktree of a repository and run a worker in
+    it, so the repository it is allowed to name is a security boundary.
+    The chain matches the engine lane exactly: the operator's authorized
+    roots come from ``config.allowed_repo_paths`` and
+    :func:`mahavishnu.core.repository_surface.validate_path` does the
+    checking — it resolves the path, rejects traversal, and refuses a
+    path outside the allowed roots.
+
+    ``allowed_repo_paths`` is passed explicitly by the MCP tool from the
+    resolved application config; when omitted (direct unit calls) the
+    settings are read through ``get_settings()``.
 
     Returns ``(path, REPO_ALLOWED)`` when the path is authorized, and
     ``(None, reason)`` otherwise. A repository the operator has not
     authorized is refused the same way an unresolvable one is: the
     dispatch does not happen.
     """
-    if get_settings is None:
-        return None, REPO_SETTINGS_UNAVAILABLE
-    try:
-        settings = get_settings()
-    except Exception:  # settings are a boundary, not a dependency
-        logger.exception(
-            "cannot read the allowed repository roots; refusing to isolate",
-            extra={"error_id": "WORKTREE_REPO_VALIDATION_UNAVAILABLE"},
-        )
-        return None, REPO_SETTINGS_UNAVAILABLE
-    allowed = list(getattr(settings, "allowed_repo_paths", []) or [])
+    if allowed_repo_paths is None:
+        if get_settings is None:
+            return None, REPO_SETTINGS_UNAVAILABLE
+        try:
+            settings = get_settings()
+        except Exception:  # settings are a boundary, not a dependency
+            logger.exception(
+                "cannot read the allowed repository roots; refusing to isolate",
+                extra={"error_id": "WORKTREE_REPO_VALIDATION_UNAVAILABLE"},
+            )
+            return None, REPO_SETTINGS_UNAVAILABLE
+        allowed = list(getattr(settings, "allowed_repo_paths", []) or [])
+    else:
+        allowed = list(allowed_repo_paths)
     if not allowed:
         logger.warning(
             "no allowed repository roots are configured; refusing to isolate",
@@ -415,18 +458,114 @@ def _validate_repo_path(path: Path) -> tuple[Path | None, str]:
         )
         return None, REPO_UNRESOLVED
 
-    from mahavishnu.core.validators import PathValidationError, PathValidator
+    from mahavishnu.core.errors import ValidationError
+    from mahavishnu.core.repository_surface import validate_path
 
-    validator = PathValidator(allowed_base_dirs=allowed)
     try:
-        return validator.validate_path(path, must_exist=True), REPO_ALLOWED
-    except PathValidationError:  # path is refused, not raised
+        return validate_path(str(path), allowed), REPO_ALLOWED
+    except ValidationError:  # path is refused, not raised
         logger.warning(
             "repository %s is not inside an allowed repository root",
             path,
             extra={"error_id": "WORKTREE_REPO_NOT_ALLOWED"},
         )
         return None, REPO_NOT_AUTHORIZED
+
+
+async def _authorize_repo_execution(
+    repo_path: Path,
+    *,
+    rbac_manager: Any | None,
+    user_id: str | None,
+) -> tuple[Path | None, str]:
+    """Enforce ``Permission.EXECUTE_WORKFLOW`` for the resolved repository.
+
+    Mirrors the engine lane's per-repo check
+    (``core/workflow_execution.py``): when a caller principal is known
+    and an RBAC manager is wired, the principal must hold
+    ``EXECUTE_WORKFLOW`` for the repository. Without a principal there
+    is no per-user claim to check — the same condition the engine lane
+    applies.
+    """
+    if not user_id or rbac_manager is None:
+        return repo_path, REPO_ALLOWED
+    from mahavishnu.core.permissions import Permission
+
+    allowed = await rbac_manager.check_permission(
+        user_id, str(repo_path), Permission.EXECUTE_WORKFLOW
+    )
+    if not allowed:
+        logger.warning(
+            "repository %s refused: caller lacks EXECUTE_WORKFLOW",
+            repo_path,
+            extra={"error_id": "WORKTREE_REPO_FORBIDDEN", "user_id": user_id},
+        )
+        return None, REPO_FORBIDDEN
+    return repo_path, REPO_ALLOWED
+
+
+async def _resolve_named_repo_boundary(
+    prompt: str,
+    *,
+    allowed_repo_paths: list[str] | None = None,
+    rbac_manager: Any | None = None,
+    user_id: str | None = None,
+) -> tuple[Path | None, str]:
+    """Resolve and authorize the repository a dispatch prompt names.
+
+    A prompt that names no repository (no ``Repository:`` line) has no
+    repository boundary to cross: the worker runs in the server's own
+    working directory, which the worktree path already governs. A named
+    repository goes through the engine lane's exact chain: nickname →
+    path → ``validate_path`` → ``Permission.EXECUTE_WORKFLOW``.
+    """
+    nickname = await _resolve_repo_nickname(prompt)
+    if not nickname:
+        return None, REPO_ALLOWED
+    candidate = _resolve_repo_path(nickname)
+    validated, reason = (
+        _validate_repo_path(candidate)
+        if allowed_repo_paths is None
+        else _validate_repo_path(candidate, allowed_repo_paths)
+    )
+    if validated is None:
+        return None, reason
+    return await _authorize_repo_execution(
+        validated, rbac_manager=rbac_manager, user_id=user_id
+    )
+
+
+def _repo_boundary_refusal_message(reason: str, *, user_id: str | None = None) -> str:
+    """The refusal text for a dispatch whose named repository is refused."""
+    if reason == REPO_FORBIDDEN:
+        who = f"User {user_id}" if user_id else "The caller"
+        return (
+            f"{who} does not have permission to execute workflows on the "
+            "repository named in the dispatch prompt (Permission.EXECUTE_WORKFLOW); "
+            "the task was not dispatched."
+        )
+    if reason == REPO_NOT_AUTHORIZED:
+        return (
+            "the repository named in the dispatch prompt is not inside an "
+            "allowed repository root; the task was not dispatched rather than "
+            "run in the shared checkout. Add the repository to "
+            "'allowed_repo_paths' in the Mahavishnu settings."
+        )
+    if reason == REPO_UNRESOLVED:
+        return (
+            "the repository named in the dispatch prompt does not resolve to a "
+            "local path; the task was not dispatched."
+        )
+    if reason == REPO_SETTINGS_UNAVAILABLE:
+        return (
+            "the allowed repository roots could not be read, so the repository "
+            "named in the dispatch prompt could not be authorized; the task was "
+            "not dispatched. Check the Mahavishnu settings, then retry."
+        )
+    return (
+        f"the repository named in the dispatch prompt was refused ({reason}); "
+        "the task was not dispatched."
+    )
 
 
 def _get_worktree_manager() -> WorktreeManager | None:
@@ -455,7 +594,7 @@ def _set_worktree_manager(mgr: WorktreeManager | None) -> None:
 async def _dispatch_internal(
     prompt: str,
     pool_selector: Any,
-    execution_id: str,
+    workflow_id: str,
     pool_affinity: str | None,
     coerced_kind: Any,
     parent_session_id: str | None,
@@ -471,6 +610,12 @@ async def _dispatch_internal(
     finally-block can wrap it cleanly. Returns the same ``dict`` shape as
     ``pool_manager.route_task``.
 
+    ``workflow_id`` is minted by the orchestration layer and passed down as
+    an opaque correlation id; the pool manager echoes it into the result.
+    The pool task carries ``type: "pool_dispatch"`` so the workflow record
+    and the routing-decision audit report a real task type rather than
+    ``unknown``.
+
     ``timeout`` is forwarded into the task dict because the worker's
     own execute timeout is read from ``task["timeout"]``. Without it the
     worker's default (300s) applies regardless of what the caller asked
@@ -481,7 +626,7 @@ async def _dispatch_internal(
     worker session starts in. It is how worktree isolation reaches the
     worker: the pool reads ``task["cwd"]`` and launches the session there.
     """
-    task = {"prompt": prompt}
+    task: dict[str, Any] = {"prompt": prompt, "type": POOL_DISPATCH_TASK_TYPE}
     if timeout is not None:
         task["timeout"] = timeout
     if cwd is not None:
@@ -489,6 +634,7 @@ async def _dispatch_internal(
     return await pool_manager.route_task(
         task=task,
         pool_selector=pool_selector,
+        workflow_id=workflow_id,
         pool_affinity=pool_affinity,
         caller_kind=coerced_kind if coerced_kind is not None else "claude_code",
         parent_session_id=parent_session_id,
@@ -915,22 +1061,36 @@ def _release_concurrency_slot(lease: Any) -> None:
 async def _prepare_worktree(
     worktree: WorktreeOptions | None,
     prompt: str,
-    execution_id: str,
+    workflow_id: str,
     effective_isolation: str,
     wt_manager: Any,
+    *,
+    allowed_repo_paths: list[str] | None = None,
+    rbac_manager: Any | None = None,
+    user_id: str | None = None,
 ) -> tuple[Any, Path | None, dict[str, Any] | None]:
     """Create an isolated worktree for the dispatch.
 
+    ``workflow_id`` is the single workflow identity minted before the
+    selector gate: it is the worktree's task id and the prefix of its
+    ephemeral branch. There is no separate ``execution_id``.
+
     Returns ``(worktree_info, repo_path, early_response)``. The early
-    response is set on a lock conflict; every other creation failure
-    propagates so the caller can convert it like any dispatch error.
+    response is set on a refusal or a lock conflict; every other
+    creation failure propagates so the caller can convert it like any
+    dispatch error.
     """
     if effective_isolation != "worktree":
         return None, None, None
     if wt_manager is None or WorktreeOptions is None:
         return None, None, None
 
-    repo_path, reason = await _resolve_worktree_repo(prompt)
+    repo_path, reason = await _resolve_worktree_repo(
+        prompt,
+        allowed_repo_paths=allowed_repo_paths,
+        rbac_manager=rbac_manager,
+        user_id=user_id,
+    )
     if repo_path is None:
         # Isolation was asked for and could not be set up. Dispatching
         # anyway would run the worker in the shared checkout — the
@@ -947,10 +1107,10 @@ async def _prepare_worktree(
             },
         )
 
-    branch = f"feature/{execution_id}-{uuid4().hex[:8]}"
+    branch = f"feature/{workflow_id}-{uuid4().hex[:8]}"
     try:
         worktree_info = await wt_manager.create_worktree(
-            task_id=execution_id,
+            task_id=workflow_id,
             repo_path=repo_path,
             branch_name=branch,
             base_branch=(worktree.base_branch if worktree is not None else "main"),
@@ -1321,12 +1481,110 @@ def _build_pool_summary(health: Any) -> dict[str, Any]:
     }
 
 
+def _governance_from_app(
+    pool_app: Any | None,
+) -> tuple[list[str] | None, Any | None]:
+    """Return ``(allowed_repo_paths, rbac_manager)`` from the resolved app.
+
+    ``allowed_repo_paths`` stays ``None`` when the app/config cannot be read
+    (direct unit calls), letting ``_validate_repo_path`` fall back to the
+    resolved settings. A non-list value is ignored rather than iterated.
+    """
+    if pool_app is None:
+        return None, None
+    config = getattr(pool_app, "config", None)
+    raw_allowed = getattr(config, "allowed_repo_paths", None)
+    allowed_repo_paths = (
+        [str(path) for path in raw_allowed]
+        if isinstance(raw_allowed, (list, tuple))
+        else None
+    )
+    rbac_manager = getattr(pool_app, "rbac_manager", None)
+    return allowed_repo_paths, rbac_manager
+
+
+def _pool_dispatch_summary(
+    prompt: str,
+    task_category: Any | None,
+    *,
+    coerced_kind: Any | None = None,
+    caller_kind: str | None = None,
+) -> dict[str, Any]:
+    """Build the redacted dispatch summary persisted with the workflow record."""
+    task_class = getattr(task_category, "value", None) or POOL_DISPATCH_TASK_TYPE
+    if coerced_kind is not None:
+        caller = getattr(coerced_kind, "value", coerced_kind)
+    else:
+        caller = caller_kind or "unknown"
+    return prompt_summary(
+        prompt,
+        task_class=str(task_class),
+        caller_kind=str(caller),
+    )
+
+
+def _with_workflow_id(response: dict[str, Any], workflow_id: str) -> dict[str, Any]:
+    """Return a copy of ``response`` carrying ``workflow_id`` at the top level."""
+    merged = dict(response)
+    merged["workflow_id"] = workflow_id
+    return merged
+
+
+def _rejection_reason(response: dict[str, Any]) -> str:
+    """The reason label for a dispatch rejected before it started."""
+    status = response.get("status")
+    return status if isinstance(status, str) and status else "rejected"
+
+
+def _reject_pool_dispatch(
+    response: dict[str, Any],
+    workflow_id: str,
+    *,
+    reason: str,
+    summary: dict[str, Any],
+    created_at: str,
+) -> dict[str, Any]:
+    """Attach ``workflow_id`` and write a terminal rejected marker."""
+    rejected = _with_workflow_id(response, workflow_id)
+    record_pool_dispatch_rejected(
+        workflow_id,
+        reason=reason,
+        summary=summary,
+        created_at=created_at,
+    )
+    return rejected
+
+
+def _repos_for_record(repo_path: Path | None) -> list[str]:
+    """The repository list a pool dispatch record reports.
+
+    A named/validated repository is recorded as-is; a dispatch that names
+    none ran in the server's own checkout, which is the one repository it
+    had. ``repos_processed`` on the read-back is this list's length.
+    """
+    from pathlib import Path as _Path
+
+    return [str(repo_path if repo_path is not None else _Path.cwd())]
+
+
 def register_pool_tools(
     mcp: FastMCP,
     pool_manager,
     server: Any = None,
+    *,
+    app: Any = None,
+    workflow_state_manager: Any = None,
 ) -> None:
     """Register pool management tools.
+
+    ``app`` is the resolved application (defaulting to ``server.app`` when a
+    server is passed) and supplies the repository boundary —
+    ``config.allowed_repo_paths`` and ``rbac_manager``. The pool block has no
+    direct handle on the workflow store otherwise, so ``workflow_state_manager``
+    is threaded in as the workflow-identity seam (also passed to
+    :class:`~mahavishnu.pools.manager.PoolManager` at construction); the pool
+    dispatch record itself is written per-dispatch through the substrate under
+    ``pool-dispatch/v1/{workflow_id}/``.
 
     Structural C901 suppression: FastMCP's ``@mcp.tool()`` decorator
     requires each tool function to be defined inline so it can introspect
@@ -1349,6 +1607,9 @@ def register_pool_tools(
             Without it the tool still answers, but its feed map is the
             canonical feeds alone.
 
+    If ``workflow_state_manager`` is supplied, it is attached to the pool
+    manager when the manager has no seam yet.
+
     This registers 10 pool management tools:
     - mahavishnu_pool_list: List all active pools
     - mahavishnu_pool_spawn: Spawn a new pool (idempotent on name)
@@ -1361,6 +1622,15 @@ def register_pool_tools(
     - mahavishnu_pool_search_memory: Search memory across pools
     - mahavishnu_pool_route_execute: Ad-hoc single-task dispatch across registered pools (Plan v3 Phase 2m)
     """
+    if workflow_state_manager is not None and (
+        getattr(pool_manager, "workflow_state_manager", None) is None
+    ):
+        pool_manager.workflow_state_manager = workflow_state_manager
+    pool_app = (
+        app
+        if app is not None
+        else (getattr(server, "app", None) if server is not None else None)
+    )
 
     @mcp.tool()
     async def mahavishnu_pool_list() -> list[dict[str, Any]]:
@@ -1905,6 +2175,7 @@ def register_pool_tools(
         auto_spawn: bool | None = None,
         idempotency: IdempotencyOptions | None = None,
         worktree: WorktreeOptions | None = None,
+        user_id: str | None = None,
         # req: REQ-DSPROG-002 -- injected by FastMCP, excluded from the schema.
         ctx: Context | None = None,
     ) -> dict[str, Any]:
@@ -1914,6 +2185,24 @@ def register_pool_tools(
         best-fit pool via the configured selector. Mirrors the documented
         primary entry point in ``.claude/agents/mahavishnu-specialist.md``
         and ``skills_catalog/pool-route.md``.
+
+        Tier: STANDARD. Registered in ``STANDARD_REGISTRATIONS``
+        (``mcp/tools/profiles.py``) and absent from MINIMAL, so a MINIMAL
+        deployment has no pool dispatch lane.
+
+        Workflow identity: every response carries a top-level
+        ``workflow_id`` (``wf_<hex>_pool_dispatch``), minted before the
+        selector gate. The dispatch record is written once per dispatch to
+        the substrate at ``pool-dispatch/v1/{workflow_id}/`` carrying a
+        redacted summary (prompt length, prompt digest, task class, caller
+        kind) — never the prompt. ``mahavishnu_get_workflow_status``
+        resolves the id; a dispatch rejected before it started records a
+        terminal ``rejected`` marker rather than reading as ``not_found``.
+
+        Repository boundary: a prompt that names a repository (a
+        ``Repository:`` line) crosses the engine lane's exact chain — repo
+        nickname → path → ``validate_path(path, allowed_repo_paths)`` →
+        ``Permission.EXECUTE_WORKFLOW`` — before dispatch.
 
         Anti-bug guard (memory rule ``mahavishnu-dispatch-prompt-mangling``):
         Implementation MUST call ``await pool_manager.route_task(...)``
@@ -1933,25 +2222,48 @@ def register_pool_tools(
         direct (non-MCP) calls, which run unchanged.
 
         Returns:
-            - On success: the dispatch result dict (carries ``pool_id``,
-              ``status``, ``result``, etc.).
-            - On quota saturation (RateLimitError):
-              ``{"status": "rate_limited", "retry_after_seconds": N, "limit": "caller_kind=..."}``.
-            - On timeout (asyncio.TimeoutError):
+            Every result dict carries ``workflow_id`` at the top level.
+            The status values on the wire are:
+            - ``success`` / the pool's own result status: the dispatch
+              result dict (carries ``pool_id``, ``status``, ``result``,
+              ``workflow_id``, etc.).
+            - ``rate_limited`` (quota saturation / RateLimitError):
+              ``{"status": "rate_limited", "retry_after_seconds": N, "limit": "..."}``.
+            - ``timeout`` (asyncio.TimeoutError):
               ``{"status": "timeout"}``.
-            - On invalid selector (ValueError):
+            - ``invalid_selector`` (unknown selector / missing affinity /
+              ValueError):
               ``{"status": "invalid_selector", "error": "..."}``.
-            - On pool registry error (RuntimeError):
-              ``{"status": "failed", "error": "..."}``.
+            - ``failed`` (pool registry error, repository refusal, generic
+              dispatch error): ``{"status": "failed", "error": "..."}``.
+            - ``error`` (idempotency store unavailable / circuit open, or
+              an unmapped internal failure): ``{"status": "error", "error": "..."}``.
+            - ``duplicate`` (idempotent replay):
+              ``{"status": "duplicate", "result": cached, "workflow_id": <original id>}``.
+            - ``worktree_conflict`` (worktree lock conflict):
+              ``{"status": "worktree_conflict", "error": "..."}``.
         """
-        # Selector resolution — bad input is a user error, not a system crash.
-        selector_enum, selector_error = _resolve_pool_selector(pool_selector)
-        if selector_error is not None:
-            return selector_error
+        # Workflow identity is minted BEFORE the selector gate so every
+        # return path — rejection paths included — carries an id. Minting is
+        # free; only an accepted dispatch writes a record.
+        workflow_id = mint_pool_workflow_id()
+        created_at = datetime.now(UTC).isoformat()
+        started_mono = time.monotonic()
 
         # Caller-kind funnel — unknown wire-strings map to CallerKind.UNKNOWN
         # (one shared bucket per memory rule indirection).
         coerced_kind = _coerce_caller_kind(caller_kind)
+
+        # Selector resolution — bad input is a user error, not a system crash.
+        selector_enum, selector_error = _resolve_pool_selector(pool_selector)
+        if selector_error is not None:
+            return _reject_pool_dispatch(
+                selector_error,
+                workflow_id,
+                reason=_rejection_reason(selector_error),
+                summary=_pool_dispatch_summary(prompt, None, caller_kind=caller_kind),
+                created_at=created_at,
+            )
 
         # C-9: per-TaskCategory concurrency gate. Pool_id is unknown at the
         # dispatch entry point (the selector picks it inside route_task), so
@@ -1960,6 +2272,10 @@ def register_pool_tools(
         # surfaces as RateLimitError and is caught by the envelope handler
         # below (fail-closed per REQ-013).
         task_category = _classify_prompt(prompt)
+        summary = _pool_dispatch_summary(
+            prompt, task_category, coerced_kind=coerced_kind
+        )
+        allowed_repo_paths, rbac_manager = _governance_from_app(pool_app)
 
         gate = get_concurrency_gate()
         lease: Any = None
@@ -1968,6 +2284,8 @@ def register_pool_tools(
         existing_event: Any = None
         worktree_info: Any = None
         worktree_repo_path: Path | None = None
+        resolved_repo_path: Path | None = None
+        dispatch_started = False
         try:
             # C-6 idempotency: lookup-or-create BEFORE dispatch so a duplicate
             # call returns the cached result without ever entering the gate.
@@ -1977,7 +2295,26 @@ def register_pool_tools(
                 idempotency, prompt
             )
             if early is not None:
-                return early
+                if early.get("status") == "duplicate":
+                    cached = early.get("result")
+                    cached_id = (
+                        cached.get("workflow_id") if isinstance(cached, dict) else None
+                    )
+                    # Return the ORIGINAL id at the top level; no record is
+                    # written because the original dispatch's record exists.
+                    return _with_workflow_id(
+                        early,
+                        cached_id
+                        if isinstance(cached_id, str) and cached_id
+                        else workflow_id,
+                    )
+                return _reject_pool_dispatch(
+                    early,
+                    workflow_id,
+                    reason=_rejection_reason(early),
+                    summary=summary,
+                    created_at=created_at,
+                )
 
             # The lease carries the watchdog: a dispatch that hangs never
             # reaches the ``finally`` below, so the slot is reclaimed on
@@ -1986,7 +2323,13 @@ def register_pool_tools(
                 gate, task_category, expire_after=_slot_lease_seconds(timeout)
             )
             if gate_error is not None:
-                return gate_error
+                return _reject_pool_dispatch(
+                    gate_error,
+                    workflow_id,
+                    reason=_rejection_reason(gate_error),
+                    summary=summary,
+                    created_at=created_at,
+                )
 
             # C-8: worktree isolation. When ``worktree.isolation == "worktree"``
             # and the resolved repo is a git working tree, create an isolated
@@ -1999,16 +2342,50 @@ def register_pool_tools(
             # stays off ("host").
             effective_isolation = worktree.isolation if worktree is not None else "host"
             wt_manager = _get_worktree_manager()
-            execution_id = str(uuid4())
+            if effective_isolation != "worktree":
+                (
+                    resolved_repo_path,
+                    boundary_reason,
+                ) = await _resolve_named_repo_boundary(
+                    prompt,
+                    allowed_repo_paths=allowed_repo_paths,
+                    rbac_manager=rbac_manager,
+                    user_id=user_id,
+                )
+                if boundary_reason != REPO_ALLOWED:
+                    refusal = {
+                        "status": "failed",
+                        "error": _repo_boundary_refusal_message(
+                            boundary_reason, user_id=user_id
+                        ),
+                    }
+                    return _reject_pool_dispatch(
+                        refusal,
+                        workflow_id,
+                        reason=boundary_reason,
+                        summary=summary,
+                        created_at=created_at,
+                    )
             worktree_info, worktree_repo_path, wt_error = await _prepare_worktree(
                 worktree,
                 prompt,
-                execution_id,
+                workflow_id,
                 effective_isolation,
                 wt_manager,
+                allowed_repo_paths=allowed_repo_paths,
+                rbac_manager=rbac_manager,
+                user_id=user_id,
             )
             if wt_error is not None:
-                return wt_error
+                return _reject_pool_dispatch(
+                    wt_error,
+                    workflow_id,
+                    reason=_rejection_reason(wt_error),
+                    summary=summary,
+                    created_at=created_at,
+                )
+            if worktree_repo_path is not None:
+                resolved_repo_path = worktree_repo_path
 
             # Resolve auto_spawn from config when caller didn't specify.
             # None means "read settings"; False / True are explicit overrides.
@@ -2022,13 +2399,14 @@ def register_pool_tools(
 
             try:
                 _log_routed_model(task_category)
+                dispatch_started = True
                 result = await _dispatch_with_progress(
                     ctx,
                     partial(
                         _dispatch_internal,
                         prompt=prompt,
                         pool_selector=selector_enum,
-                        execution_id=execution_id,
+                        workflow_id=workflow_id,
                         pool_affinity=pool_affinity,
                         coerced_kind=coerced_kind,
                         parent_session_id=parent_session_id,
@@ -2056,6 +2434,16 @@ def register_pool_tools(
                     worktree_repo_path,
                 )
 
+            result = _with_workflow_id(result, workflow_id)
+            record_pool_dispatch_result(
+                workflow_id,
+                result,
+                summary=summary,
+                repos=_repos_for_record(resolved_repo_path),
+                created_at=created_at,
+                execution_time_seconds=time.monotonic() - started_mono,
+            )
+
             if _idempotency_wired(existing_event, idem_store, breaker):
                 await _mark_idempotency_completed(
                     idem_store, breaker, existing_event, result
@@ -2078,6 +2466,31 @@ def register_pool_tools(
                     "status": "failed",
                     "error": str(exc),
                 }
+            response = _with_workflow_id(response, workflow_id)
+            response_status = str(response.get("status") or "failed")
+            rejected_before_start = not dispatch_started or response_status in {
+                "rate_limited",
+                "invalid_selector",
+            }
+            if rejected_before_start:
+                record_pool_dispatch_rejected(
+                    workflow_id,
+                    reason=_rejection_reason(response),
+                    summary=summary,
+                    created_at=created_at,
+                )
+            else:
+                record_pool_dispatch_failure(
+                    workflow_id,
+                    status=response_status,
+                    reason=str(
+                        response.get("error") or response.get("status") or "failed"
+                    ),
+                    summary=summary,
+                    created_at=created_at,
+                    execution_time_seconds=time.monotonic() - started_mono,
+                    repos=_repos_for_record(resolved_repo_path),
+                )
             return response
         finally:
             # Release the concurrency slot regardless of outcome (success,

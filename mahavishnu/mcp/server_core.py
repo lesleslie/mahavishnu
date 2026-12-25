@@ -34,6 +34,7 @@ from ..core.task_envelope import (
     TaskEnvelope,
     TaskParams,
 )
+from ..core.workflow.pool_dispatch import read_pool_dispatch_record
 from .bootstrap import init_terminal_manager as _init_terminal_manager_helper
 from .bootstrap import register_health_endpoint as _register_health_endpoint_helper
 from .error_envelope import wrap_error
@@ -919,9 +920,20 @@ class FastMCPServer:
         async def mahavishnu_get_workflow_status(
             workflow_id: str, user_id: str | None = None
         ) -> dict[str, Any]:
-            """Get status of a workflow execution."""
+            """Get status of a workflow execution.
+
+            Reads the workflow state store first, then falls back to the
+            pool lane's per-dispatch substrate record at
+            ``pool-dispatch/v1/{workflow_id}/``. That fallback is what makes
+            a pool dispatch's workflow id resolvable: its record is one
+            dict insert (never a whole-document state rewrite). The id is
+            validated before it is spliced into the substrate key.
+            """
             try:
                 workflow_state = await self.app.workflow_state_manager.get(workflow_id)
+
+                if workflow_state is None:
+                    workflow_state = await read_pool_dispatch_record(workflow_id)
 
                 if workflow_state is None:
                     return {
@@ -977,6 +989,10 @@ class FastMCPServer:
                     "errors_count": len(workflow_state.get("errors", [])),
                     "execution_time": workflow_state.get("execution_time_seconds"),
                 }
+                if workflow_state.get("reason") is not None:
+                    response["reason"] = workflow_state.get("reason")
+                if workflow_state.get("pool_id") is not None:
+                    response["pool_id"] = workflow_state.get("pool_id")
                 if envelope_data is not None:
                     response["envelope"] = envelope_data
                     for field in _ENVELOPE_RESPONSE_FIELDS:
