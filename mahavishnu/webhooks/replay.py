@@ -27,7 +27,7 @@ from oneiric.core.logging import get_logger
 # req: REQ-SUBSTR-001
 from mahavishnu.core import substrate
 from mahavishnu.core.models.persistence import WebhookIngress
-from mahavishnu.mcp.tools._workflow_id_guard import validate_webhook_id
+from mahavishnu.core.workflow.id_guard import validate_webhook_id
 
 logger = get_logger(__name__)
 

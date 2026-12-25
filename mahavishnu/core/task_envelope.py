@@ -159,7 +159,7 @@ ADAPTER_DEFAULT_TASK_TYPE: Final[dict[str, str]] = {
 }
 
 #: The id pattern. The same one the read path already enforces
-#: (``mahavishnu/mcp/tools/_workflow_id_guard.py``), so the write and the
+#: (``mahavishnu/core/workflow/id_guard.py``), so the write and the
 #: read accept the same ids by construction.
 WORKFLOW_ID_PATTERN: re.Pattern[str] = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
 

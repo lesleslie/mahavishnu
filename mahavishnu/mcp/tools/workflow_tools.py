@@ -12,6 +12,7 @@ from oneiric.core.logging import get_logger
 from mahavishnu.core import substrate  # req: REQ-SUBSTR-001
 from mahavishnu.core.models.persistence import WorkflowOutcome
 from mahavishnu.core.permissions import Permission
+from mahavishnu.core.workflow.id_guard import validate_workflow_id
 from mahavishnu.core.workflow.outcome_writer import record_workflow_outcome
 from mahavishnu.core.workflow.stages import (
     STAGE_TASK_TIMEOUT_SECONDS,
@@ -22,7 +23,6 @@ from mahavishnu.core.workflow.stages import (
     workflow_stage_names,
 )
 from mahavishnu.mcp.auth import require_mcp_auth
-from mahavishnu.mcp.tools._workflow_id_guard import validate_workflow_id
 from mahavishnu.pools.manager import CallerKind, PoolSelector
 
 if TYPE_CHECKING:
@@ -50,7 +50,7 @@ async def workflow_get_outcome(
     Returns ``None`` when no record exists at ``workflow-results/{workflow_id}/``.
     Returns ``{"workflow_id": workflow_id, "status": "invalid_workflow_id"}``
     when ``workflow_id`` is rejected by the conservative path-traversal guard
-    (mirrors the shared guard in ``mahavishnu.mcp.tools._workflow_id_guard``);
+    (mirrors the shared guard in ``mahavishnu.core.workflow.id_guard``);
     the substrate is never queried in that case.
     """
     # Path-traversal guard: caller-supplied workflow_id is spliced into

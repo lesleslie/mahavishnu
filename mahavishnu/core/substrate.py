@@ -75,13 +75,17 @@ def _decode(raw: str | None) -> Any | None:
         return None
 
 
-def put(key: str, value: Any) -> bool:
+def put(key: str, value: Any, ttl: int | None = None) -> bool:
     """Persist ``value`` under ``key``.
 
     Synchronous by contract — the producers that call it are sync
     functions. Failures are logged and swallowed: the substrate is
     non-authoritative, so a write failure degrades the producer rather
     than crashing the request that triggered it.
+
+    ``ttl`` is the record's lifetime in **seconds**; ``None`` means the
+    record never expires. It is forwarded to the underlying store, which
+    already enforces per-entry expiry.
 
     Returns:
         ``True`` when the record landed, ``False`` when it did not. The
@@ -92,7 +96,7 @@ def put(key: str, value: Any) -> bool:
         visible.
     """
     try:
-        kv_store.put(key, _encode(value))
+        kv_store.put(key, _encode(value), ttl=ttl)
     except _SUBSTRATE_WRITE_ERRORS as exc:  # substrate writes are non-authoritative
         logger.warning(
             "substrate_put_failed",

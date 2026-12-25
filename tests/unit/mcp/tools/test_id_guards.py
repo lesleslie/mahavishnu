@@ -1,14 +1,14 @@
-"""Tests for path-traversal guards in ``_workflow_id_guard``.
+"""Tests for path-traversal guards in ``core/workflow/id_guard``.
 
 Covers ``validate_approval_id`` and ``validate_webhook_id`` — both
 reuse the canonical ``WORKFLOW_ID_PATTERN`` from
-:mod:`mahavishnu.mcp.tools._workflow_id_guard` so the rejection cases
+:mod:`mahavishnu.core.workflow.id_guard` so the rejection cases
 mirror each other.
 """
 
 from __future__ import annotations
 
-from mahavishnu.mcp.tools._workflow_id_guard import (
+from mahavishnu.core.workflow.id_guard import (
     validate_approval_id,
     validate_webhook_id,
 )
