@@ -99,7 +99,13 @@ async def test_execute_unwraps_poll_result_state_not_flow_run_directly() -> None
     fake_client.api_url = "http://localhost:4200"
     fake_flow_run_response = MagicMock()
     fake_flow_run_response.id = "poll-id-1"
-    fake_client.create_flow_run = AsyncMock(return_value=fake_flow_run_response)
+    fake_client.create_flow = AsyncMock(return_value="flow-id")
+    fake_client.read_deployment_by_name = AsyncMock(
+        return_value=MagicMock(id="deployment-id")
+    )
+    fake_client.create_flow_run_from_deployment = AsyncMock(
+        return_value=fake_flow_run_response
+    )
     fake_client.wait_for_flow_run = MagicMock()  # should NOT be called
     # ApiUrl attribute read inside `response = {...}` for `flow_run_url`.
     fake_client.api_url = "http://localhost:4200"
@@ -232,7 +238,9 @@ def test_api_key_env_swaps_url_even_when_api_key_is_none() -> None:
     assert "PREFECT_API_URL" not in os.environ
 
 
-async def test_get_client_context_routes_prefect_settings_before_factory_creation() -> None:
+async def test_get_client_context_routes_prefect_settings_before_factory_creation() -> (
+    None
+):
     """The Prefect settings object must be routed before ``get_client`` runs.
 
     Prefect 3.9.1 snapshots ``PREFECT_API_URL`` through its settings layer,

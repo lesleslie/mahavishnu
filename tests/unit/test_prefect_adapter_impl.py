@@ -87,11 +87,12 @@ def mock_prefect_client() -> MagicMock:
     client.read_health = AsyncMock(return_value={"status": "healthy"})
     client.api_healthcheck = AsyncMock(return_value={"status": "healthy"})
     client.read_flow_by_name = AsyncMock()
+    client.create_flow = AsyncMock(return_value=uuid.uuid4())
     client.create_deployment = AsyncMock()
     client.update_deployment = AsyncMock()
     client.delete_deployment = AsyncMock()
     client.read_deployment = AsyncMock()
-    client.read_deployment_by_name = AsyncMock()
+    client.read_deployment_by_name = AsyncMock(return_value=MagicMock(id=uuid.uuid4()))
     client.read_deployments = AsyncMock(return_value=[])
     client.create_flow_run = AsyncMock()
     client.wait_for_flow_run = AsyncMock()
@@ -663,7 +664,9 @@ class TestWorkflowExecution:
         """Test successful task execution."""
         mock_flow_run.state = mock_state
 
-        mock_prefect_client.create_flow_run = AsyncMock(return_value=mock_flow_run)
+        mock_prefect_client.create_flow_run_from_deployment = AsyncMock(
+            return_value=mock_flow_run
+        )
         # Adapter now uses ``adapter._wait_for_flow_run`` (defaulting to the
         # real ``prefect.flow_runs.wait_for_flow_run``) — it no longer reaches
         # for a client method. Patch the instance attribute to skip the poll.
@@ -702,7 +705,9 @@ class TestWorkflowExecution:
     ) -> None:
         """Test execute auto-initializes adapter if not initialized."""
         mock_flow_run.state = mock_state
-        mock_prefect_client.create_flow_run = AsyncMock(return_value=mock_flow_run)
+        mock_prefect_client.create_flow_run_from_deployment = AsyncMock(
+            return_value=mock_flow_run
+        )
         # Adapter now uses ``adapter._wait_for_flow_run`` (defaulting to the
         # real ``prefect.flow_runs.wait_for_flow_run``) — it no longer reaches
         # for a client method. Patch the instance attribute to skip the poll.
@@ -731,7 +736,7 @@ class TestWorkflowExecution:
         mock_prefect_client: MagicMock,
     ) -> None:
         """Test execute returns failed status on error."""
-        mock_prefect_client.create_flow_run = AsyncMock(
+        mock_prefect_client.create_flow_run_from_deployment = AsyncMock(
             side_effect=httpx.ConnectError("API error")
         )
 
@@ -1661,7 +1666,7 @@ class TestNarrowedExceptionBoundaries:
         prefect_adapter: PrefectAdapter,
         mock_prefect_client: MagicMock,
     ) -> None:
-        mock_prefect_client.create_flow_run = AsyncMock(
+        mock_prefect_client.create_flow_run_from_deployment = AsyncMock(
             side_effect=NameError("a programming error")
         )
         with patch(

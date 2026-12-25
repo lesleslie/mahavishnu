@@ -312,7 +312,7 @@ async def process_repository(
         }
 
 
-@flow(name="mahavishnu-repo-processing-flow")
+@flow(name="mahavishnu-repo-processing-flow", persist_result=True)
 async def process_repositories_flow(
     repos: list[str],
     task_spec: dict[str, Any],
@@ -985,20 +985,39 @@ class PrefectAdapter(OrchestratorAdapter):
 
         try:
             async with self._get_client_context() as client:
-                # Deploy and run the Prefect flow
+                # Ensure a deployment exists on the configured work pool and
+                # create the run from it.  Prefect 3 workers execute
+                # deployments, not bare flow runs: a run created without a
+                # deployment never leaves Pending.  The module-qualified
+                # entrypoint lets the worker import the flow from the
+                # installed package.
                 from mahavishnu.core.observability import inject_trace_context
 
                 flow_parameters: dict[str, Any] = {"repos": repos, "task_spec": task}
                 trace_context = inject_trace_context()
                 if trace_context:
                     flow_parameters["trace_context"] = trace_context
-                flow_run = await _invoke_client_method(
-                    client,
-                    "create_flow_run",
-                    flow=process_repositories_flow,
+                deployment_name = "mahavishnu-repo-processing"
+                flow_id = await client.create_flow(process_repositories_flow)
+                try:
+                    deployment = await client.read_deployment_by_name(
+                        f"{process_repositories_flow.name}/{deployment_name}"
+                    )
+                    deployment_id = deployment.id
+                except ObjectNotFound:
+                    deployment_id = await client.create_deployment(
+                        flow_id=flow_id,
+                        name=deployment_name,
+                        work_pool_name=self.config.work_pool or None,
+                        entrypoint=(
+                            "mahavishnu.engines.prefect_adapter_impl:"
+                            "process_repositories_flow"
+                        ),
+                    )
+                flow_run = await client.create_flow_run_from_deployment(
+                    deployment_id,
                     parameters=flow_parameters,
                     name=f"mahavishnu-task-{task.get('id', 'unknown')}",
-                    fallback="create_run",
                 )
 
                 # Wait for flow completion and get results.

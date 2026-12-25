@@ -96,11 +96,23 @@ authorization: authorized
 > no longer claim drift the corpus has already closed.
 
 > **Status: partial** (verified 2026-12-25). Phases 1–8 are complete and
-> landed on `main` (merge `46a311392`); the final fast-hook gate
-> (`crackerjack run -v -f`) passed 19/19 after `9fa0a12ff`. Remaining:
-> the live Prefect + Pax demo run and the operator-owned session-buddy
+> landed on `main` (merge `46a311392`). The live Prefect + Pax demo was
+> verified on 2026-12-25: both stages completed in one workflow
+> (`wf_2748e3ec_workflow`), the engine leg completed via the Prefect
+> worker, and the `terminal-pax` worker returned non-empty output under
+> `read-only` permission. Remaining: the operator-owned session-buddy
 > checkpoint `workflow_id` contract / `session-buddy>=0.38.0` publish
 > (Phase 8 task 1).
+>
+> **2026-12-25 — Live demo: PrefectAdapter deployment path and result
+> persistence.** `PrefectAdapter.execute` now ensures the
+> `mahavishnu-repo-processing` deployment on the configured work pool and
+> creates the flow run from it (Prefect 3 workers only execute deployments;
+> a bare flow run stays Pending). `process_repositories_flow` persists its
+> result so the adapter can read the state result from the API. 151
+> Prefect adapter tests pass, and the live `workflow-engine-and-worker`
+> demo completed both stages (`completed` engine, `completed` worker,
+> `derived=True`, `permission_mode=read-only`, non-empty `pong` output).
 > The §6
 > checklist is 0/100 ticked on both branches and is not a usable progress
 > signal. This plan supersedes
@@ -511,13 +523,13 @@ This plan is the integration owner for the ecosystem acceptance packet. Every
 canonical CLI demo must emit or retain evidence for the same fields:
 
 1. `workflow_id` and one `trace_id` spanning every engine and worker leg;
-2. the task/worker backlink, including the Session-Buddy handoff when used;
-3. the selected MCP profile and the exact tools exposed by that profile;
-4. the resolved route and provider;
-5. the namespace label used for the run;
-6. terminal workflow status, exit code, and evidence locations;
-7. component versions and the commit under test; and
-8. the ADR 020 provenance fields for every cross-component projection:
+1. the task/worker backlink, including the Session-Buddy handoff when used;
+1. the selected MCP profile and the exact tools exposed by that profile;
+1. the resolved route and provider;
+1. the namespace label used for the run;
+1. terminal workflow status, exit code, and evidence locations;
+1. component versions and the commit under test; and
+1. the ADR 020 provenance fields for every cross-component projection:
    `source_component`, `owner_component`, `content_hash`, `profile_version`,
    `ledger_entry`, and projection delivery status. Until Gate A and Gate B
    ship, the packet must report those two fields as `not_implemented`, never
@@ -553,25 +565,25 @@ authority over its own lifecycle and completion status.
 1. Make every registered adapter **reachable** — selectable by the
    router and named in the MCP tool's own documentation — so "built" and
    "usable" stop being different things.
-2. Collapse the duplicated machinery (§4.2) into **one** adapter
+1. Collapse the duplicated machinery (§4.2) into **one** adapter
    registry, one router, one workflow state store, one worker registry,
    one lifecycle enum, and one task envelope.
-3. Give every execution **one result envelope** with an explicit terminal
+1. Give every execution **one result envelope** with an explicit terminal
    state and an exit code — so a caller does not have to know which
    substrate ran.
-4. Put the **pool lane inside the workflow lane**, so a terminal-worker
+1. Put the **pool lane inside the workflow lane**, so a terminal-worker
    dispatch has a workflow id and lands in the same span tree as an
    engine dispatch. Today it has neither.
-5. Make a **composition** — an engine leg and a worker leg in one
+1. Make a **composition** — an engine leg and a worker leg in one
    execution — a first-class, demonstrated capability, promoting the
    pattern already proven in `demo workflow-pi-then-local`.
-6. Make the one-shot dispatch protocol **trustworthy**: settled is
+1. Make the one-shot dispatch protocol **trustworthy**: settled is
    final, readiness is explicit, and the prompt's delivery is verified.
-7. Bring the **demos up to date** — they are the product's only
+1. Bring the **demos up to date** — they are the product's only
    user-facing surface, and today they bypass the workflow lane, one of
    them does not exercise the adapter it is named after, and one of them
    advertises a stage it does not contain.
-8. Keep the whole thing **fast enough to be worth using**. Time and
+1. Keep the whole thing **fast enough to be worth using**. Time and
    efficiency are first-class acceptance criteria, not afterthoughts:
    the workflow lane must not make the hot path slower than the pool
    lane it absorbs, and the consolidation must not add a per-dispatch
@@ -601,63 +613,63 @@ must then be kept in sync.
 
 ## 3. Non-Goals
 
-01. **Not** replacing Prefect, Agno, LlamaIndex, Hatchet, or Pydantic-AI.
-    They are the fleet's engines. The engines' own workers stay.
-02. **Not** building a daemon, rendezvous socket, or lease manager. Our
-    workers are one-shot CLI harnesses — a session per prompt, torn down
-    when done. A per-task session *is* the lease. What is worth taking
-    from Claude Code's background-worker daemon is the **state machine**,
-    not the process architecture.
-03. **Not** adopting a third-party orchestrator (Temporal, Airflow,
-    Prefect-as-composer) to host the composition. Delegating the
-    composition to an engine would hand the observability to that engine
-    too, which is the thing the composition is supposed to fix.
-04. **Not** making the worker adapter a peer *inside* an engine. Engines
-    execute flows the engine defines; our workers execute third-party
-    agent CLIs no engine knows about. The worker layer earns its place by
-    doing what the engines cannot.
-05. **Not** changing the `terminal-crow`, `terminal-shell`,
-    `terminal-python`, or other non-one-shot worker types.
-06. **Not** adding `demo terminal-deepagents` or `demo terminal-clai`.
-    The three CLIs with a working binary and a documented non-interactive
-    invocation on this host are the scope; the rest are covered by the
-    same registry tests.
-07. **Not** changing the version numbers of any Bodai package.
-08. **Not** building cost accounting in this plan. `ADAPTER_COSTS`
-    (`core/cost_optimizer.py:43`) exists but **nothing consults it
-    during a workflow run** — `enable_cost_tracking` is a dead parameter
-    and `CostOptimizer` has no production consumer (§4.6). Turning it on
-    is a *separate* piece of work with its own risk: it has a background
-    budget loop that has never run, and a worker leg's real cost is
-    wall-clock, not tokens, so no prior art supplies the model. **Getting
-    things working comes first**; the cost rollup lands after the
-    workflow lane is sound, and lands on a store that can carry it.
-    §2.1 carries the optimization criteria in the meantime.
-09. **Not** deciding the Oneiric adapter-bridge migration's shape. That
-    is owned by `docs/plans/.archive/2026-10-14-decision-adapter-category.md`
-    (§4.13); this plan must route *around* it, not duplicate it.
-10. **No backwards compatibility.** This plan is **forward-only**
-    (the repo's recorded pre-1.0 policy: *replace, not extend*). Where
-    a shape, a key, a config field or a module changes, it changes —
-    there is **no deprecation window, no alias, no re-export shim, and
-    no migration of old data**. Concretely, this plan therefore:
-    - **deletes** rather than deprecates (`core/routing.py`,
-      `core/workflow_state.py`, `AdapterRegistryConfig`,
-      `core/unified_orchestrator.py`, the `adapter_registry:` and
-      `feature_flags:` YAML blocks);
-    - **renames** rather than aliases
-      (`integrations.pydantic_ai_enabled` → `adapters.pydantic_ai_enabled`,
-      with its one consumer `cli/demo_cli.py:1280` repointed);
-    - **prunes** rather than migrates the 469 stored workflow records
-      (Phase 3 task 6b);
-    - **bumps** tool versions straight through, with no
-      `DEPRECATED_TOOLS` entry and no translation shim — so the
-      ADR-015 deprecation machinery the first draft was about to
-      inherit is **deliberately not used**. The version numbers stay
-      honest about *what breaks*, which is the part that matters.
-      This removes the first draft's biggest source of accidental
-      complexity: three of round 2's findings were about compatibility
-      surfaces that do not need to exist.
+1. **Not** replacing Prefect, Agno, LlamaIndex, Hatchet, or Pydantic-AI.
+   They are the fleet's engines. The engines' own workers stay.
+1. **Not** building a daemon, rendezvous socket, or lease manager. Our
+   workers are one-shot CLI harnesses — a session per prompt, torn down
+   when done. A per-task session *is* the lease. What is worth taking
+   from Claude Code's background-worker daemon is the **state machine**,
+   not the process architecture.
+1. **Not** adopting a third-party orchestrator (Temporal, Airflow,
+   Prefect-as-composer) to host the composition. Delegating the
+   composition to an engine would hand the observability to that engine
+   too, which is the thing the composition is supposed to fix.
+1. **Not** making the worker adapter a peer *inside* an engine. Engines
+   execute flows the engine defines; our workers execute third-party
+   agent CLIs no engine knows about. The worker layer earns its place by
+   doing what the engines cannot.
+1. **Not** changing the `terminal-crow`, `terminal-shell`,
+   `terminal-python`, or other non-one-shot worker types.
+1. **Not** adding `demo terminal-deepagents` or `demo terminal-clai`.
+   The three CLIs with a working binary and a documented non-interactive
+   invocation on this host are the scope; the rest are covered by the
+   same registry tests.
+1. **Not** changing the version numbers of any Bodai package.
+1. **Not** building cost accounting in this plan. `ADAPTER_COSTS`
+   (`core/cost_optimizer.py:43`) exists but **nothing consults it
+   during a workflow run** — `enable_cost_tracking` is a dead parameter
+   and `CostOptimizer` has no production consumer (§4.6). Turning it on
+   is a *separate* piece of work with its own risk: it has a background
+   budget loop that has never run, and a worker leg's real cost is
+   wall-clock, not tokens, so no prior art supplies the model. **Getting
+   things working comes first**; the cost rollup lands after the
+   workflow lane is sound, and lands on a store that can carry it.
+   §2.1 carries the optimization criteria in the meantime.
+1. **Not** deciding the Oneiric adapter-bridge migration's shape. That
+   is owned by `docs/plans/.archive/2026-10-14-decision-adapter-category.md`
+   (§4.13); this plan must route *around* it, not duplicate it.
+1. **No backwards compatibility.** This plan is **forward-only**
+   (the repo's recorded pre-1.0 policy: *replace, not extend*). Where
+   a shape, a key, a config field or a module changes, it changes —
+   there is **no deprecation window, no alias, no re-export shim, and
+   no migration of old data**. Concretely, this plan therefore:
+   - **deletes** rather than deprecates (`core/routing.py`,
+     `core/workflow_state.py`, `AdapterRegistryConfig`,
+     `core/unified_orchestrator.py`, the `adapter_registry:` and
+     `feature_flags:` YAML blocks);
+   - **renames** rather than aliases
+     (`integrations.pydantic_ai_enabled` → `adapters.pydantic_ai_enabled`,
+     with its one consumer `cli/demo_cli.py:1280` repointed);
+   - **prunes** rather than migrates the 469 stored workflow records
+     (Phase 3 task 6b);
+   - **bumps** tool versions straight through, with no
+     `DEPRECATED_TOOLS` entry and no translation shim — so the
+     ADR-015 deprecation machinery the first draft was about to
+     inherit is **deliberately not used**. The version numbers stay
+     honest about *what breaks*, which is the part that matters.
+     This removes the first draft's biggest source of accidental
+     complexity: three of round 2's findings were about compatibility
+     surfaces that do not need to exist.
 
 ## 4. Current Findings
 
@@ -921,7 +933,7 @@ Both independent of any architectural decision, both worth fixing early:
    events discriminated by a `kind` field, and terminal status
    `finished | error | stuck`. **This code cannot work against the
    current SDK.**
-2. **The CLI task-key bug** in §4.4.
+1. **The CLI task-key bug** in §4.4.
 
 ### 4.8 What prior art says to converge on
 
@@ -947,18 +959,18 @@ Sortie):
 1. **Two ids** — a short handle plus a durable session UUID, minted by
    the dispatcher and echoed in every reply. This is what makes results
    attributable across a process boundary.
-2. **An explicit terminal-state enum**, never inferred from liveness.
+1. **An explicit terminal-state enum**, never inferred from liveness.
    *Cancelled* is distinct from *failed*; *input-required* is distinct
    from both.
-3. **Liveness and blocked-reason as a separate axis** from terminal
+1. **Liveness and blocked-reason as a separate axis** from terminal
    state. A worker blocked on a human is not "running" and not "failed" —
    Claude Code splits `state` (working/blocked/done/failed/stopped) from
    `status` (busy/waiting/idle) and adds `waitingFor`; Prefect splits
    the same way with `PAUSED`/`CANCELLING`.
-4. **A schema-validated machine-readable result.** The recurring rule:
+1. **A schema-validated machine-readable result.** The recurring rule:
    *a success subtype with a missing structured payload is a failure.*
-5. **An event channel**, so progress is observed rather than polled.
-6. **Version negotiation**, because substrates drift.
+1. **An event channel**, so progress is observed rather than polled.
+1. **Version negotiation**, because substrates drift.
 
 **Two contracts worth copying verbatim.** Pydantic AI's
 `CommandResult(exit_code, stdout, stderr)` and AutoGen's
@@ -1213,13 +1225,13 @@ delete, on branch `feat/task-router-adapter-bridge`.
    survives and becomes the Oneiric-bridged router; `core/routing.py`'s
    `TaskRouter` — the fallback-chain builder — folds **into** it. The
    first draft of this plan had it backwards.
-2. **`AdapterRegistryConfig` (§4.2 row 10) is not a ghost to invent a
+1. **`AdapterRegistryConfig` (§4.2 row 10) is not a ghost to invent a
    disposition for — it is the leftover of a migration another plan is
    finishing.** `HybridAdapterRegistry` was deleted in commit `db06fc87`;
    the config model outlived its implementation. That plan's Task 2
    closes the *code* side; the *config* side (the YAML block, the
    untyped `feature_flags:` block) is this plan's to remove.
-3. **`pool_route_execute` is shared.** The decision plan's Phase 1 makes
+1. **`pool_route_execute` is shared.** The decision plan's Phase 1 makes
    it route live through the decision category, **gated on a 7-day
    disagreement test** against a hand-coded baseline. This plan's Phase
    5 adds a `workflow_id` to its response. Those are compatible — but
@@ -1743,7 +1755,7 @@ the trust boundary it is now (§4.11).
    substrate*, *which permission mode*" — the envelope is the boundary
    that decides it, so the boundary has to say which keys it decides.
 
-2. **Change `trigger_workflow` (`mcp/server_core.py:477`) to build the
+1. **Change `trigger_workflow` (`mcp/server_core.py:477`) to build the
    envelope.** The caller's dict goes into `params` and is validated as
    `TaskParams` — it is **not** flattened into the envelope's top level.
    The first draft of this plan flattened it, which would have put
@@ -1789,8 +1801,8 @@ the trust boundary it is now (§4.11).
      1. `params` keys outside the allowlist no longer reach the
         adapter (the eleven live keys do — no adapter loses a
         parameter it read);
-     2. a `task_type` longer than 100 characters is refused;
-     3. a `params.target` that is absolute or carries a `..` segment is
+     1. a `task_type` longer than 100 characters is refused;
+     1. a `params.target` that is absolute or carries a `..` segment is
         refused.
         (2) and (3) are requests that used to succeed and now fail, and
         (1) changes what `params` means. Under
@@ -1873,7 +1885,7 @@ as an exemplar); an id-bearing metric belongs on a log channel.
      ending in `_default` **or** in `_ai-sweep`"* — the second form is
      the failure where the operation leaked into the id.
 
-4. **Change `core/task_router.py:842` (`execution_context`) to build the
+1. **Change `core/task_router.py:842` (`execution_context`) to build the
    same envelope.** **Which `TaskType` the envelope imports is stated
    here, because Phase 1 and Phase 2 are not independent.** There are
    **two** `TaskType` enums: `core/metrics_schema.py:42` (six members —
@@ -1909,13 +1921,13 @@ as an exemplar); an id-bearing metric belongs on a log channel.
    `execute_workflow_with_routing` (`:699`), not from the CLI, which
    passes an explicit adapter to `execute_workflow_parallel`.
 
-5. **Adapter-side coercion at one seam.** The envelope stays
+1. **Adapter-side coercion at one seam.** The envelope stays
    single-valued; a single `TaskEnvelope.for_adapter(adapter_type)`
    projection hands each adapter the shape it reads, so no adapter keeps
    a second source of truth. The worker adapter
    (`core/adapters/worker.py:206-211`) reads through that projection.
 
-6. **Fix `mahavishnu/workers/openhands.py` for the current OpenHands
+1. **Fix `mahavishnu/workers/openhands.py` for the current OpenHands
    SDK** (REQ-C14): `StartConversationRequest` with `initial_message`,
    the `/sockets/events/{conversation_id}` WebSocket, the `kind`
    discriminator, and the terminal set `finished | error | stuck`. This
@@ -2048,7 +2060,7 @@ real conversation against the current SDK.
      as `ConfigurationError`. `pydantic_ai` must get its own settings
      object, exactly as `hatchet` does.
 
-2. **Add `AdapterType.WORKER` and `AdapterType.HATCHET` to the routing
+1. **Add `AdapterType.WORKER` and `AdapterType.HATCHET` to the routing
    chains — in BOTH tables, and the live one is `core/routing.py`.**
    **Round 2 corrected the file.** The first draft said to edit
    `core/task_router.py` and *"not `core/routing.py`"*. That table is
@@ -2089,25 +2101,25 @@ real conversation against the current SDK.
      model engines, and the reachability test asserts **ordering**, not
      just membership.
 
-3. **Update `trigger_workflow`'s docstring** to name every adapter
+1. **Update `trigger_workflow`'s docstring** to name every adapter
    `prepare_execution` can resolve, pointing at `list_adapters` for the
    runtime truth (`app.adapters` is config-driven; `hatchet` is opt-in
    via `adapters.hatchet_enabled`).
 
-4. **Add a regression test** asserting that every `AdapterType` member
+1. **Add a regression test** asserting that every `AdapterType` member
    that has a registration path is reachable from a chain **and** is in
    `app.adapters` when its enable flag is on. A chain member that is not
    registered is a defect, not a pass — the first draft's exit criterion
    ("every `AdapterType` member is reachable") would have been satisfied
    by a member that could never execute.
 
-5. **Reconcile the four adapter listings** (§4.2 row 1): `app.adapters`
+1. **Reconcile the four adapter listings** (§4.2 row 1): `app.adapters`
    is the dispatch registry; the capability layer's listings stay (they
    have a different job); `AdapterManager` is deleted in Phase 3; and
    `_ENGINE_LOCATIONS` must not advertise an adapter the dispatch layer
    cannot run.
 
-6. **Extend the `adapters` health feed.**
+1. **Extend the `adapters` health feed.**
    `core/health_aggregator.py:153-175` computes
    `any_enabled = prefect_enabled or llamaindex_enabled or agno_enabled`
    and reports `entities_count` as a boolean `0/1`.
@@ -2128,7 +2140,7 @@ real conversation against the current SDK.
    settings, its rollback signal is unobservable and must be replaced
    with one that is not.
 
-7. **Separate *registration* from *routability*, and give the operator
+1. **Separate *registration* from *routability*, and give the operator
    a kill-switch.** Round 2 found that the plan conflated two things an
    operator opts into separately.
 
@@ -2235,7 +2247,7 @@ unregistering it and without losing MCP tools.**
    `core/task_router.py`'s `AdapterManager`; point the surviving router
    at `app.adapters`.
 
-2. **Router (§4.2 row 2) — direction flipped.** `core/task_router.py`'s
+1. **Router (§4.2 row 2) — direction flipped.** `core/task_router.py`'s
    router **survives** and becomes the Oneiric-bridged router, per the
    hard sequencing rule in
    `docs/decisions/2026-10-14-decision-adapter-category.md`. Fold
@@ -2375,7 +2387,7 @@ Four changes:
    batch that calls it N times produces N records and N "started"
    increments.
 
-4. **Worker registry (§4.2 row 4) — winner reversed.** Do **not**
+1. **Worker registry (§4.2 row 4) — winner reversed.** Do **not**
    retire the legacy `WORKER_REGISTRY`. It is the **dispatch** source
    of truth — 43 entries against the settings registry's 16 — and the 27
    legacy-only types include `shepherd` (the pool's default worker
@@ -2406,7 +2418,7 @@ Four changes:
      **stays** — it is equally unread today, but it is a live input
      contract for the worker tool-output compaction plan.
 
-5. **Worker substrate + lifecycle vocabulary (§4.2 rows 5, 8).** Put
+1. **Worker substrate + lifecycle vocabulary (§4.2 rows 5, 8).** Put
    **one execution lifecycle** in `core/status.py` — which is already
    the declared home ("Consolidated status enums for Mahavishnu… Issue:
    MHV-008") — carrying the union of `WorkflowStatus`, `WorkerStatus`,
@@ -2453,7 +2465,7 @@ Four changes:
      code path should import this module"*) is **deleted**, and the
      eight importers repointed at `core/status.py`.
 
-6. **Workflow state store (§4.2 row 6).** One store per concern, and a
+1. **Workflow state store (§4.2 row 6).** One store per concern, and a
    **store interface** rather than a file swap. `StateManager._persist`
    (`core/task_router.py:217`) rewrites the **entire** JSON file on
    every mutation, **unlocked**, under a **CWD-relative** path
@@ -2601,7 +2613,7 @@ rewrite expensive. The task must also:
    YAML block. Fix `tests/unit/test_workflow_cli.py:102`, which asserts
    an import of a module that does not exist.
 
-8. **Worker wrapper (§4.2 row 7).** **Do not make the adapter own a
+1. **Worker wrapper (§4.2 row 7).** **Do not make the adapter own a
    pool.** Two reasons, both structural:
 
    - Pool selection, scaling, per-`CallerKind` quota, fitness-aware
@@ -2627,7 +2639,7 @@ rewrite expensive. The task must also:
    `docs/pools/POOL_ARCHITECTURE.md:65-91`) and keeps the nine worker
    tools registered.
 
-9. **Fix the execution envelope's *field list and vocabulary* here**
+1. **Fix the execution envelope's *field list and vocabulary* here**
    (two ids, terminal state, exit code, structured payload, cost-basis
    nesting); **Phase 4 task 1 implements it as a Pydantic model** and
    migrates the adapters. Two "define" instructions for one type, with
@@ -2716,7 +2728,7 @@ absorbing terminals; workflow outcomes survive a process restart.
      `TaskControlParams` (§4.11), so the value exists from Phase 1 and
      Phase 4 records it.
 
-2. **Round 2 picks: the boundary converter.** The two options were
+1. **Round 2 picks: the boundary converter.** The two options were
    "have all six adapters return it" or "convert at the boundary via
    `ExecutionEnvelope.from_adapter_result(adapter_type, raw)`". The
    first is rejected because it breaks the state store —
@@ -2740,7 +2752,7 @@ absorbing terminals; workflow outcomes survive a process restart.
    "no exit code", and the plan must **name the adapters the converter
    cannot honestly convert** rather than guessing.
 
-3. **The control plane creates the span — and propagates the context.**
+1. **The control plane creates the span — and propagates the context.**
    The first draft said the workflow span is opened "around the repo
    fan-out" — it is not. The `with` block at
    `core/workflow_execution.py:277-280` contains only
@@ -2779,7 +2791,7 @@ absorbing terminals; workflow outcomes survive a process restart.
    trace id — is **worse than no tree**: Akosha's `search_spans` would
    show three unrelated traces.
 
-4. **Reconcile the three live terminal-state vocabularies.** The
+1. **Reconcile the three live terminal-state vocabularies.** The
    MCP surface speaks **three** today: the state-store status written
    by `finalize_workflow_execution` (`completed`/`partial`/`failed`,
    `core/workflow_execution.py:346`), the `WorkflowOutcome.status`
@@ -2793,14 +2805,14 @@ absorbing terminals; workflow outcomes survive a process restart.
    partially-successful workflow is persisted as CANCELLED. One mapping
    table, in one place, and the corruption fixed.
 
-5. **Persist the envelope** into the workflow-state record at
+1. **Persist the envelope** into the workflow-state record at
    finalization (`core/workflow_execution.py:426-441`) so
    `get_workflow_status` can return it. Today that tool reads the state
    record, which stores `results` (a list of per-repo adapter results),
    not an envelope — and the first draft's Phase 4 did not list the
    change.
 
-6. **Decide the envelope's position** in `trigger_workflow`'s tool
+1. **Decide the envelope's position** in `trigger_workflow`'s tool
    return. The existing `"result": result` key means the envelope would
    otherwise be duplicated at two depths; removing it is a MAJOR shape
    change. **Round 2 corrected the arithmetic and dropped the
@@ -2857,246 +2869,246 @@ observability as an engine dispatch.
 
 **Tasks:**
 
-00. **Put the pool lane's record somewhere that is not the
-    whole-document store.** **Round 2 replaced both of the first
-    draft's options, because neither satisfies §2.1.** The first draft
-    offered *"write the record once at completion"* or *"the store gets
-    a lock + atomic replace"*. But `StateManager._persist` rewrites the
-    **entire** file on **every** mutation — so "once at completion" is
-    still a 5.2 MB rewrite per dispatch, and "lock + atomic replace"
-    only makes that *safe*, not *cheap*. **Neither option satisfies the
-    criterion the plan itself calls "the one that bites".**
-    **The option the first draft missed:** the substrate already
-    supports **per-record keys with O(1) writes** —
-    `substrate.put(f"<namespace>/{key}/", payload)` is a single dict
-    insert (`core/kv_store.py:46-48`). A pool dispatch can write
-    `pool-dispatch/v1/{workflow_id}/` — **one dict insert, no file
-    rewrite, no lock, no contention** — and `get_workflow_status` gains
-    a **fallback read** (state store first, substrate second). That
-    single change satisfies §2.1, makes the "lock + atomic replace"
-    option unnecessary *for the hot path*, and leaves the file store for
-    the engine lane.
-    **The store-hardening work is still needed** — for the engine lane,
-    and for the two-process data-loss vector (§4.5) — but it is no
-    longer on the pool lane's critical path. It must specify: a
-    **unique temp name** in the same directory (the repo's own rule: a
-    fixed-name `.tmp` is a symlink target), `os.replace`, `fsync` on
-    file and directory, and an **inter-process** lock (`fcntl.flock`) —
-    a `threading.Lock` is useless when the MCP server and a CLI are the
-    two writers.
-    `pool_route_execute` is the path `CLAUDE.md` § Tool Preferences tells
-    every agent to use; adding a full-file-rewrite write to it would
-    regress the documented ~200–500 ms routing overhead.
+0. **Put the pool lane's record somewhere that is not the
+   whole-document store.** **Round 2 replaced both of the first
+   draft's options, because neither satisfies §2.1.** The first draft
+   offered *"write the record once at completion"* or *"the store gets
+   a lock + atomic replace"*. But `StateManager._persist` rewrites the
+   **entire** file on **every** mutation — so "once at completion" is
+   still a 5.2 MB rewrite per dispatch, and "lock + atomic replace"
+   only makes that *safe*, not *cheap*. **Neither option satisfies the
+   criterion the plan itself calls "the one that bites".**
+   **The option the first draft missed:** the substrate already
+   supports **per-record keys with O(1) writes** —
+   `substrate.put(f"<namespace>/{key}/", payload)` is a single dict
+   insert (`core/kv_store.py:46-48`). A pool dispatch can write
+   `pool-dispatch/v1/{workflow_id}/` — **one dict insert, no file
+   rewrite, no lock, no contention** — and `get_workflow_status` gains
+   a **fallback read** (state store first, substrate second). That
+   single change satisfies §2.1, makes the "lock + atomic replace"
+   option unnecessary *for the hot path*, and leaves the file store for
+   the engine lane.
+   **The store-hardening work is still needed** — for the engine lane,
+   and for the two-process data-loss vector (§4.5) — but it is no
+   longer on the pool lane's critical path. It must specify: a
+   **unique temp name** in the same directory (the repo's own rule: a
+   fixed-name `.tmp` is a symlink target), `os.replace`, `fsync` on
+   file and directory, and an **inter-process** lock (`fcntl.flock`) —
+   a `threading.Lock` is useless when the MCP server and a CLI are the
+   two writers.
+   `pool_route_execute` is the path `CLAUDE.md` § Tool Preferences tells
+   every agent to use; adding a full-file-rewrite write to it would
+   regress the documented ~200–500 ms routing overhead.
 
-    **The new namespace must be registered against a permission in the
-    same change, or it is forgeable.** `mahavishnu/mcp/tools/kv_tools.py:58-62`
-    holds the **only** gate:
+   **The new namespace must be registered against a permission in the
+   same change, or it is forgeable.** `mahavishnu/mcp/tools/kv_tools.py:58-62`
+   holds the **only** gate:
 
-    ```python
-    _NAMESPACE_READ_PERMISSIONS: tuple[tuple[str, Permission], ...] = (
-        ("approval-history/", Permission.READ_APPROVAL),
-        ("webhook-ingress/", Permission.READ_WEBHOOK),
-        ("workflow-results/", Permission.VIEW_WORKFLOW_STATUS),
-    )
-    ```
+   ```python
+   _NAMESPACE_READ_PERMISSIONS: tuple[tuple[str, Permission], ...] = (
+       ("approval-history/", Permission.READ_APPROVAL),
+       ("webhook-ingress/", Permission.READ_WEBHOOK),
+       ("workflow-results/", Permission.VIEW_WORKFLOW_STATUS),
+   )
+   ```
 
-    `_owning_permission(key)` (`:68-77`) decides whether a key needs a
-    domain-specific read permission, and `_is_write_protected(key)`
-    (`:103-113`) decides whether it may be written through the public
-    surface at all. **`pool-dispatch/v1/` is in neither list**, so with
-    the namespace unregistered:
+   `_owning_permission(key)` (`:68-77`) decides whether a key needs a
+   domain-specific read permission, and `_is_write_protected(key)`
+   (`:103-113`) decides whether it may be written through the public
+   surface at all. **`pool-dispatch/v1/` is in neither list**, so with
+   the namespace unregistered:
 
-    - `mahavishnu_kv_get("pool-dispatch/v1/<id>")` needs only the base
-      `READ_ECOSYSTEM_STATE` — **not** `VIEW_WORKFLOW_STATUS` — so any
-      principal holding the base read permission can read every pool
-      dispatch record (prompt digest, task class, caller kind, state);
-    - `mahavishnu_kv_put("pool-dispatch/v1/<id>", …)` is **not** write-
-      protected, so a principal holding `WRITE_ECOSYSTEM_STATE` can
-      **forge** a pool dispatch record — and Phase 5 makes that record a
-      first-class workflow identity that `get_workflow_status` resolves.
-      The same change registers `workflow/v1/` (the engine lane's key,
-      `core/repository_surface.py:72`) against `VIEW_WORKFLOW_STATUS`; it
-      has the same gap today.
-      **The pool workflow id is validated before the substrate write**,
-      exactly as the outcome writer must be — `validate_workflow_id`, from
-      its new home `core/workflow/id_guard.py`.
-      **One record, not two.** Phase 7 task 1a adds a second per-dispatch
-      record (the pool-owned dispatch record with `dispatch_id`, `state`,
-      `terminal_state`, `settled_at`). Two unbounded entries per dispatch
-      in a store with no eviction contradicts §2's *"one of each"*. The
-      pool's dispatch record **carries** the `workflow_id` — one key,
-      `pool-dispatch/v1/{workflow_id}/` — and the substrate's `put` gains a
-      `ttl` parameter (the backend underneath already has one:
-      `core/state_backends/mcp.py:212`), with `ProcessLocalKV` bounded by
-      an `LRUCache(maxsize=1024)` (the repo's own precedent:
-      `core/concurrency_gate.py:50`).
+   - `mahavishnu_kv_get("pool-dispatch/v1/<id>")` needs only the base
+     `READ_ECOSYSTEM_STATE` — **not** `VIEW_WORKFLOW_STATUS` — so any
+     principal holding the base read permission can read every pool
+     dispatch record (prompt digest, task class, caller kind, state);
+   - `mahavishnu_kv_put("pool-dispatch/v1/<id>", …)` is **not** write-
+     protected, so a principal holding `WRITE_ECOSYSTEM_STATE` can
+     **forge** a pool dispatch record — and Phase 5 makes that record a
+     first-class workflow identity that `get_workflow_status` resolves.
+     The same change registers `workflow/v1/` (the engine lane's key,
+     `core/repository_surface.py:72`) against `VIEW_WORKFLOW_STATUS`; it
+     has the same gap today.
+     **The pool workflow id is validated before the substrate write**,
+     exactly as the outcome writer must be — `validate_workflow_id`, from
+     its new home `core/workflow/id_guard.py`.
+     **One record, not two.** Phase 7 task 1a adds a second per-dispatch
+     record (the pool-owned dispatch record with `dispatch_id`, `state`,
+     `terminal_state`, `settled_at`). Two unbounded entries per dispatch
+     in a store with no eviction contradicts §2's *"one of each"*. The
+     pool's dispatch record **carries** the `workflow_id` — one key,
+     `pool-dispatch/v1/{workflow_id}/` — and the substrate's `put` gains a
+     `ttl` parameter (the backend underneath already has one:
+     `core/state_backends/mcp.py:212`), with `ProcessLocalKV` bounded by
+     an `LRUCache(maxsize=1024)` (the repo's own precedent:
+     `core/concurrency_gate.py:50`).
 
-01. **Mint the workflow id before the selector gate**, so it exists on
-    **every** return path. **Round 2 replaced the first draft's
-    inventory, which was wrong.** AST enumeration of `pool_route_execute`
-    (`mcp/tools/pool_tools.py:742-1126`) yields **14** returns — L788,
-    L793, L844, L865, L874, L889, L900, L951, L1060, L1092, L1098,
-    L1100, L1111, L1116 — of which **13** are bare status dicts (only
-    **L1060** returns the dispatch result). The first draft cited
-    "790, 797, 846, 862, 884, 900, 955, 1010", of which only **884** is
-    a return; 797 is a `try:`, 846 a comment, 900 and 955 `raise`s, and
-    1010 a dict key inside a `logger.exception`. It also **missed the
-    worktree-conflict path** — `{"status": "worktree_conflict", ...}`
-    at **L951-952** — the one path where the dispatch never ran. The e2e
-    test the plan drives would have been written from those numbers and
-    **silently skipped the worktree-conflict path**.
-    **The plan's own line list was wrong by 5–6 lines** (it cited L783,
-    L788, L839, L860, L869, L884, L895, L946, L1049, L1081, L1087,
-    L1089, L1100, L1105) — the *count* of 14 and the shape were right,
-    the numbers were stale, and the e2e test would be written from them.
-    So a client doing `result["workflow_id"]` gets a `KeyError` on the
-    rate-limited and invalid-selector paths. The idempotency-duplicate
-    path (`{"status": "duplicate", "result": cached}`, **L889**) must
-    return the **original** id, surfaced at the top level. The pool task
-    dict is built at **L809-811** (`{"prompt": prompt}` — **no `repos`**
-    and no `count`), which is why the merged lane must resolve
-    `count = 1` when `repos` is empty.
-    **And the rejection paths must not write a record.** Minting an id
-    is free; *writing* one is the expensive part (Phase 5 task 0). A
-    dispatch that was rejected before it started must answer
-    `get_workflow_status` with a **terminal, non-`not_found`** status
-    (e.g. `{"status": "rejected", "reason": "rate_limited"}`) — not
-    `not_found`, which reads as "never existed".
+1. **Mint the workflow id before the selector gate**, so it exists on
+   **every** return path. **Round 2 replaced the first draft's
+   inventory, which was wrong.** AST enumeration of `pool_route_execute`
+   (`mcp/tools/pool_tools.py:742-1126`) yields **14** returns — L788,
+   L793, L844, L865, L874, L889, L900, L951, L1060, L1092, L1098,
+   L1100, L1111, L1116 — of which **13** are bare status dicts (only
+   **L1060** returns the dispatch result). The first draft cited
+   "790, 797, 846, 862, 884, 900, 955, 1010", of which only **884** is
+   a return; 797 is a `try:`, 846 a comment, 900 and 955 `raise`s, and
+   1010 a dict key inside a `logger.exception`. It also **missed the
+   worktree-conflict path** — `{"status": "worktree_conflict", ...}`
+   at **L951-952** — the one path where the dispatch never ran. The e2e
+   test the plan drives would have been written from those numbers and
+   **silently skipped the worktree-conflict path**.
+   **The plan's own line list was wrong by 5–6 lines** (it cited L783,
+   L788, L839, L860, L869, L884, L895, L946, L1049, L1081, L1087,
+   L1089, L1100, L1105) — the *count* of 14 and the shape were right,
+   the numbers were stale, and the e2e test would be written from them.
+   So a client doing `result["workflow_id"]` gets a `KeyError` on the
+   rate-limited and invalid-selector paths. The idempotency-duplicate
+   path (`{"status": "duplicate", "result": cached}`, **L889**) must
+   return the **original** id, surfaced at the top level. The pool task
+   dict is built at **L809-811** (`{"prompt": prompt}` — **no `repos`**
+   and no `count`), which is why the merged lane must resolve
+   `count = 1` when `repos` is empty.
+   **And the rejection paths must not write a record.** Minting an id
+   is free; *writing* one is the expensive part (Phase 5 task 0). A
+   dispatch that was rejected before it started must answer
+   `get_workflow_status` with a **terminal, non-`not_found`** status
+   (e.g. `{"status": "rejected", "reason": "rate_limited"}`) — not
+   `not_found`, which reads as "never existed".
 
-02. **Give the pool workflow record the fields
-    `get_workflow_status` reads** (`mcp/server_core.py:609-621`): set
-    `task["type"]` (e.g. `"pool_dispatch"`), populate `results`, and set
-    a terminal `status` on completion. Otherwise the demonstration
-    "passes" while reporting `task_type: "unknown"`,
-    `repos_processed: 0`, `results_count: 0` — the surface-health
-    illusion.
-    **Round 2 found that Phase 5 cannot write a record at all without
-    a wiring change the first draft omitted.** `get_workflow_status`
-    reads `self.app.workflow_state_manager.get(workflow_id)`
-    (`mcp/server_core.py:585`), but the pool tool block has **no path**
-    to that store: `register_pool_tools(mcp, pool_manager)`
-    (`mcp/tools/pool_tools.py:278-281`) takes only the server and the
-    `PoolManager`, and `PoolManager.__init__`
-    (`pools/manager.py:146`) takes no app and no store. So the task must
-    include threading the store (or the Phase 3 `WorkflowStore`) into
-    `register_pool_tools` / `PoolManager` and into `mcp/bootstrap.py`'s
-    `_register_pool_block`. **The `workflow_id` must be minted in the
-    orchestration layer** — the plan's own §9 Temporal model — and
-    passed down as an opaque correlation id for the substrate to echo.
-    Also: setting `task["type"] = "pool_dispatch"` changes the
-    routing-decision audit's `task_class` from `"unknown"`
-    (`pools/manager.py:262-268`) — a behaviour change the first draft
-    did not mention.
+1. **Give the pool workflow record the fields
+   `get_workflow_status` reads** (`mcp/server_core.py:609-621`): set
+   `task["type"]` (e.g. `"pool_dispatch"`), populate `results`, and set
+   a terminal `status` on completion. Otherwise the demonstration
+   "passes" while reporting `task_type: "unknown"`,
+   `repos_processed: 0`, `results_count: 0` — the surface-health
+   illusion.
+   **Round 2 found that Phase 5 cannot write a record at all without
+   a wiring change the first draft omitted.** `get_workflow_status`
+   reads `self.app.workflow_state_manager.get(workflow_id)`
+   (`mcp/server_core.py:585`), but the pool tool block has **no path**
+   to that store: `register_pool_tools(mcp, pool_manager)`
+   (`mcp/tools/pool_tools.py:278-281`) takes only the server and the
+   `PoolManager`, and `PoolManager.__init__`
+   (`pools/manager.py:146`) takes no app and no store. So the task must
+   include threading the store (or the Phase 3 `WorkflowStore`) into
+   `register_pool_tools` / `PoolManager` and into `mcp/bootstrap.py`'s
+   `_register_pool_block`. **The `workflow_id` must be minted in the
+   orchestration layer** — the plan's own §9 Temporal model — and
+   passed down as an opaque correlation id for the substrate to echo.
+   Also: setting `task["type"] = "pool_dispatch"` changes the
+   routing-decision audit's `task_class` from `"unknown"`
+   (`pools/manager.py:262-268`) — a behaviour change the first draft
+   did not mention.
 
-03. **Persist a redacted summary, not the prompt.** The pool task is
-    `{"prompt": prompt, "timeout": timeout}`
-    (`mcp/tools/pool_tools.py:804-806`), and the prompt routinely carries
-    repo contents, diffs and file bodies. `StateManager.create` stores
-    `dict(task)` verbatim (`core/task_router.py:280`).
-    **Round 2 removed the first draft's alternative, because it would
-    have written the prompt to disk in full.** The fallback was *"or
-    pass it through the existing helper"* — but
-    `core/task_audit.py`'s `SENSITIVE_FIELDS` (`:79`) is
-    `{"description", "metadata", "tags"}` and its `SENSITIVE_KEYS`
-    (`:86`) are credential names; **the string `prompt` appears
-    nowhere in that file**. Passing `{"prompt": "…"}` through it
-    returns the prompt verbatim — the exact outcome the task exists to
-    prevent. **Persist a summary — prompt length, digest, task class,
-    caller kind — and that is the only option.**
+1. **Persist a redacted summary, not the prompt.** The pool task is
+   `{"prompt": prompt, "timeout": timeout}`
+   (`mcp/tools/pool_tools.py:804-806`), and the prompt routinely carries
+   repo contents, diffs and file bodies. `StateManager.create` stores
+   `dict(task)` verbatim (`core/task_router.py:280`).
+   **Round 2 removed the first draft's alternative, because it would
+   have written the prompt to disk in full.** The fallback was *"or
+   pass it through the existing helper"* — but
+   `core/task_audit.py`'s `SENSITIVE_FIELDS` (`:79`) is
+   `{"description", "metadata", "tags"}` and its `SENSITIVE_KEYS`
+   (`:86`) are credential names; **the string `prompt` appears
+   nowhere in that file**. Passing `{"prompt": "…"}` through it
+   returns the prompt verbatim — the exact outcome the task exists to
+   prevent. **Persist a summary — prompt length, digest, task class,
+   caller kind — and that is the only option.**
 
-04. **Surface the id in `pool_monitor`.** `pool_monitor` returns
-    `pool_manager.aggregate_results(pool_ids)`
-    (`mcp/tools/pool_tools.py:613-621`); the settled-is-final rule in
-    Phase 7 must be enforced at that aggregate layer, not only at the
-    dispatch record.
+1. **Surface the id in `pool_monitor`.** `pool_monitor` returns
+   `pool_manager.aggregate_results(pool_ids)`
+   (`mcp/tools/pool_tools.py:613-621`); the settled-is-final rule in
+   Phase 7 must be enforced at that aggregate layer, not only at the
+   dispatch record.
 
-05. **The pool lane gets the engine lane's repository boundary — this is
-    not a choice, it is a task.** The engine lane validates every repo
-    path (`core/workflow_execution.py:116-129`) and enforces
-    `Permission.EXECUTE_WORKFLOW` per repo (`:131-147`); the pool lane
-    has no equivalent, resolving the worktree from the *prompt text*
-    (`mcp/tools/pool_tools.py:931` — the plan cited `:925`; the call is
-    at `:931`). Phase 5 elevates the pool lane to a first-class workflow
-    producer, so the widest lane cannot keep the narrowest controls.
-    The chain is: **repo nickname → path → `validate_path(path, app.config.allowed_repo_paths)` → `Permission.EXECUTE_WORKFLOW`**,
-    matching the engine lane exactly.
-    **This task is sequenced AFTER the §4.2 row 11 allowlist fix**
-    (Phase 3 task 3a below). The plan's own row 11 says *"the boundary
-    must be fixed first, or the pool lane is joined to a placeholder"* —
-    and the first draft then joined the pool lane anyway. If the answer
-    were "the pool lane is deliberately outside", the compensating
-    control would have to exist; **it does not exist today**.
+1. **The pool lane gets the engine lane's repository boundary — this is
+   not a choice, it is a task.** The engine lane validates every repo
+   path (`core/workflow_execution.py:116-129`) and enforces
+   `Permission.EXECUTE_WORKFLOW` per repo (`:131-147`); the pool lane
+   has no equivalent, resolving the worktree from the *prompt text*
+   (`mcp/tools/pool_tools.py:931` — the plan cited `:925`; the call is
+   at `:931`). Phase 5 elevates the pool lane to a first-class workflow
+   producer, so the widest lane cannot keep the narrowest controls.
+   The chain is: **repo nickname → path → `validate_path(path, app.config.allowed_repo_paths)` → `Permission.EXECUTE_WORKFLOW`**,
+   matching the engine lane exactly.
+   **This task is sequenced AFTER the §4.2 row 11 allowlist fix**
+   (Phase 3 task 3a below). The plan's own row 11 says *"the boundary
+   must be fixed first, or the pool lane is joined to a placeholder"* —
+   and the first draft then joined the pool lane anyway. If the answer
+   were "the pool lane is deliberately outside", the compensating
+   control would have to exist; **it does not exist today**.
 
-06. **Do not repoint `tasks_handoff_to_workflow` onto the pool lane.**
-    The handoff is bound to the **workflow** lane's semantics —
-    `mcp/server_core.py:1516` binds
-    `workflow_dispatch_fn=self._dispatch_task_workflow`, and the typed
-    `MHV-102 / WorkflowNotReturnedError` contract and the
-    `task.handoff_orphan` sweeper depend on the repo fan-out, the
-    outcome store and the durable state. After Phase 5 the pool lane
-    *looks* like a first-class workflow producer, and a maintainer
-    "simplifying" the handoff onto it would silently drop all three.
-    Fix the stale docstring at `mcp/tools/tasks_handoff.py:13` in the
-    same change — it already mis-describes step 2 as
-    `pool_route_execute(prompt=task.content)`.
+1. **Do not repoint `tasks_handoff_to_workflow` onto the pool lane.**
+   The handoff is bound to the **workflow** lane's semantics —
+   `mcp/server_core.py:1516` binds
+   `workflow_dispatch_fn=self._dispatch_task_workflow`, and the typed
+   `MHV-102 / WorkflowNotReturnedError` contract and the
+   `task.handoff_orphan` sweeper depend on the repo fan-out, the
+   outcome store and the durable state. After Phase 5 the pool lane
+   *looks* like a first-class workflow producer, and a maintainer
+   "simplifying" the handoff onto it would silently drop all three.
+   Fix the stale docstring at `mcp/tools/tasks_handoff.py:13` in the
+   same change — it already mis-describes step 2 as
+   `pool_route_execute(prompt=task.content)`.
 
-07. **The workflow id must satisfy the shared two-repo pattern.**
-    `mcp/tools/_workflow_id_guard.py:21` defines
-    `^[A-Za-z0-9._-]{1,128}$`, and session-buddy mirrors it byte-for-byte
-    with the comment that *"the two repos must agree on what a workflow
-    id is, otherwise a value that one side accepts would be rejected (or,
-    worse, used unsafely) by the other."* Both sides forbid `.`/`..`
-    segments because the id is spliced into
-    `workflow-results/{workflow_id}/`. The proposed ids
-    (`wf_<hex>_terminal`, `wf_<hex>_composition`) are pattern-safe —
-    but any shape change requires a **coordinated session-buddy change**.
+1. **The workflow id must satisfy the shared two-repo pattern.**
+   `mcp/tools/_workflow_id_guard.py:21` defines
+   `^[A-Za-z0-9._-]{1,128}$`, and session-buddy mirrors it byte-for-byte
+   with the comment that *"the two repos must agree on what a workflow
+   id is, otherwise a value that one side accepts would be rejected (or,
+   worse, used unsafely) by the other."* Both sides forbid `.`/`..`
+   segments because the id is spliced into
+   `workflow-results/{workflow_id}/`. The proposed ids
+   (`wf_<hex>_terminal`, `wf_<hex>_composition`) are pattern-safe —
+   but any shape change requires a **coordinated session-buddy change**.
 
-08. **Decide the pool lane's identity vs the existing
-    `execution_id`.** `pool_tools.py:919` mints an `execution_id` that
-    is not surfaced in the response; the worktree branch is named
-    `f"feature/{execution_id}-{uuid4().hex[:8]}"`. State whether
-    `workflow_id` replaces or derives from it, and surface it under a
-    distinct key if it stays distinct.
+1. **Decide the pool lane's identity vs the existing
+   `execution_id`.** `pool_tools.py:919` mints an `execution_id` that
+   is not surfaced in the response; the worktree branch is named
+   `f"feature/{execution_id}-{uuid4().hex[:8]}"`. State whether
+   `workflow_id` replaces or derives from it, and surface it under a
+   distinct key if it stays distinct.
 
-09. **Keep the routing semantics untouched.** The decision-adapter
-    plan's Phase 1 makes this tool route live through the `decision`
-    category, gated on a **7-day disagreement test**
-    (§4.12.1). This plan adds identity, not routing — and must not
-    schedule against a moving target.
+1. **Keep the routing semantics untouched.** The decision-adapter
+   plan's Phase 1 makes this tool route live through the `decision`
+   category, gated on a **7-day disagreement test**
+   (§4.12.1). This plan adds identity, not routing — and must not
+   schedule against a moving target.
 
-10. **Register `pool_route_execute` in `TOOL_VERSIONS`.** It is
-    **absent** (`mcp/tool_versions.py:71-78` registers the other seven
-    pool tools but not this one), so it has no version to bump and is
-    invisible to `discover_tools` — it appears in neither
-    `loaded_tools` nor `not_loaded_tools`. Add it (and `pool_spawn` /
-    `pool_bootstrap`, the same class of gap) while here.
-    **Round 2 widened the class from three tools to nine.** The
-    registered-but-unversioned tools are `pool_route_execute`,
-    `pool_spawn`, `pool_bootstrap`, **`tasks_handoff_to_workflow`**,
-    `audit_health`, `cross_repo_search`,
-    `mahavishnu_dispatch_specialist`, `mahavishnu_list_specialists` and
-    `mahavishnu_get_publish_url`. `tasks_handoff_to_workflow` is the
-    task system's **only** dispatch edge (CLAUDE.md § "Task System
-    (Bodai)") and is invisible to the fleet's discovery tool. Register
-    all nine, and add a **registry-parity test** that fails when a
-    registered tool has no `TOOL_VERSIONS` entry — so the class cannot
-    grow again.
-    **The version number:** because the tool has been shipping
-    **unversioned** and this plan is forward-only (§3 non-goal 10),
-    there is no shipped contract to record — so register it at
-    **`1.0.0` in the same change that adds the `workflow_id`**, and
-    `2.0.0` if the response shape also loses a field. The first draft
-    put this task *last*, after the shape had already changed, which
-    would have left the registry describing a shape that never shipped.
-    **Two other facts about the tool's surface the first draft
-    omitted:** its `"Returns:"` docstring (`pool_tools.py:765-775`)
-    documents **5** status values while the wire carries **8** —
-    `error`, `duplicate` and `worktree_conflict` are undocumented — and
-    the tool is **STANDARD-tier**, not always-on
-    (`mcp/tools/profiles.py:102`, `:124`; absent from
-    `MINIMAL_REGISTRATIONS` `:78-98`), so a MINIMAL deployment has no
-    dispatch lane at all. The docstring must be rewritten to the full
-    status set, and the tier stated.
+1. **Register `pool_route_execute` in `TOOL_VERSIONS`.** It is
+   **absent** (`mcp/tool_versions.py:71-78` registers the other seven
+   pool tools but not this one), so it has no version to bump and is
+   invisible to `discover_tools` — it appears in neither
+   `loaded_tools` nor `not_loaded_tools`. Add it (and `pool_spawn` /
+   `pool_bootstrap`, the same class of gap) while here.
+   **Round 2 widened the class from three tools to nine.** The
+   registered-but-unversioned tools are `pool_route_execute`,
+   `pool_spawn`, `pool_bootstrap`, **`tasks_handoff_to_workflow`**,
+   `audit_health`, `cross_repo_search`,
+   `mahavishnu_dispatch_specialist`, `mahavishnu_list_specialists` and
+   `mahavishnu_get_publish_url`. `tasks_handoff_to_workflow` is the
+   task system's **only** dispatch edge (CLAUDE.md § "Task System
+   (Bodai)") and is invisible to the fleet's discovery tool. Register
+   all nine, and add a **registry-parity test** that fails when a
+   registered tool has no `TOOL_VERSIONS` entry — so the class cannot
+   grow again.
+   **The version number:** because the tool has been shipping
+   **unversioned** and this plan is forward-only (§3 non-goal 10),
+   there is no shipped contract to record — so register it at
+   **`1.0.0` in the same change that adds the `workflow_id`**, and
+   `2.0.0` if the response shape also loses a field. The first draft
+   put this task *last*, after the shape had already changed, which
+   would have left the registry describing a shape that never shipped.
+   **Two other facts about the tool's surface the first draft
+   omitted:** its `"Returns:"` docstring (`pool_tools.py:765-775`)
+   documents **5** status values while the wire carries **8** —
+   `error`, `duplicate` and `worktree_conflict` are undocumented — and
+   the tool is **STANDARD-tier**, not always-on
+   (`mcp/tools/profiles.py:102`, `:124`; absent from
+   `MINIMAL_REGISTRATIONS` `:78-98`), so a MINIMAL deployment has no
+   dispatch lane at all. The docstring must be rewritten to the full
+   status set, and the tier stated.
 
 **Exit criteria:** every `pool_route_execute` response carries a
 `workflow_id`; `get_workflow_status` resolves it and reports real
@@ -3158,7 +3170,7 @@ has not regressed.
    `UnifiedOrchestrator` in Phase 3: a batch runs N independent tasks,
    each with its own fallback; a DAG threads one into the next.
 
-2. **Each stage names its adapter explicitly; the router is not
+1. **Each stage names its adapter explicitly; the router is not
    consulted inside a stage.** The router selects *within* a stage
    (a stage may have its own fallback chain); it never selects *across*
    stages (§4.13). Without this rule, "prefect by default" and
@@ -3166,11 +3178,11 @@ has not regressed.
    selection mechanisms and the composition is not the thing the plan
    describes.
 
-3. **Failure policy:** a failed stage **aborts** the sequence, and the
+1. **Failure policy:** a failed stage **aborts** the sequence, and the
    workflow reports **which** stage broke. `stage_index` and
    `stage_count` go into the envelope's identity fields.
 
-4. **Reuse the threading** from `demo workflow-pi-then-local`
+1. **Reuse the threading** from `demo workflow-pi-then-local`
    (`cli/demo_cli.py:4098-4108`), where stage one's output is folded
    into stage two's prompt — but promote it **with its discipline**.
    The demo's threading is a **string splice, not a data-flow
@@ -3229,7 +3241,7 @@ saying so. The composition must:
    in the stack is a *reason* the conductor should compile to a Prefect
    flow, not a reason to avoid the conductor.
 
-6. Add `demo workflow-engine-and-worker`: an engine leg (prefect by
+1. Add `demo workflow-engine-and-worker`: an engine leg (prefect by
    default) produces a task, a `terminal-pax` pool (or configured
    transitional `terminal-claude` until the pilot) executes it, both legs
    narrated as stages under one workflow id.
@@ -3290,7 +3302,7 @@ inferred from a process exit.
    `:683` `CANCELLED`). Moving that ownership is exactly what §4.13's
    state-ownership rule requires, and it is what (1a) does.
 
-2. **Parse the selected worker CLI's own result contract rather than
+1. **Parse the selected worker CLI's own result contract rather than
    trusting the exit code alone.** The forward worker is `terminal-pax`;
    Claude's `stream-json` result frame belongs to the transitional worker
    only and is not the forward contract. For Pax, consume the result
@@ -3300,7 +3312,7 @@ inferred from a process exit.
    when the process exited 0. §4.8's rule: *a success subtype with a missing
    structured payload is a failure.*
 
-3. **The readiness handshake.** Move the launch protocol out of the
+1. **The readiness handshake.** Move the launch protocol out of the
    command string and into a **generated launcher** next to the prompt
    file. The launcher reads the prompt into `MAHAVISHNU_PROMPT`,
    exports it, emits `__MAHAVISHNU_READY__` with the prompt's byte
@@ -3448,7 +3460,7 @@ inferred from a process exit.
      timeout diagnosis would misattribute an argv-size failure to the
      CLI.
 
-4. **Prompt delivery fidelity — not an integrity guarantee.** The
+1. **Prompt delivery fidelity — not an integrity guarantee.** The
    worker computes the sha256 of the prompt it wrote; the launcher
    computes the sha256 of **what it actually read** and reports it.
    Two specifics:
@@ -3470,7 +3482,7 @@ inferred from a process exit.
      `delivery_fidelity: "unverified"` rather than reporting a pass it
      did not perform.
 
-5. Use the **execution vocabulary chosen in Phase 3** — *not* a new
+1. Use the **execution vocabulary chosen in Phase 3** — *not* a new
    `DispatchState` in `pools/base.py`. The name is already taken by an
    unrelated concept at `mahavishnu/jot/fold.py:54`, and `pools/base.py`
    carries no dispatch state today.
@@ -3555,12 +3567,12 @@ system rather than bypass it.
      bumped by the operator, not by this change).
      **Until that lands, the demo lane keeps the checkpoint.** The demo
      must exercise the operator's path.
-2. **Fix the `prefect` demo to exercise the adapter.** It currently uses
+1. **Fix the `prefect` demo to exercise the adapter.** It currently uses
    Prefect's raw client (`get_client`, `run_deployment`,
    `flow.from_source(...).deploy()`) and never calls
    `PrefectAdapter.execute`. The demo named after the adapter must
    exercise the adapter.
-3. **Correct the `workflow-multi-pool-handoff` docstring**, not the
+1. **Correct the `workflow-multi-pool-handoff` docstring**, not the
    `workflow-pool-worker-terminal` one. The misleading text lives at
    `cli/demo_cli.py:3642-3643` — *"For the operator-facing E2E (Prefect ->
    pool -> worker -> terminal), use `mahavishnu demo workflow-pool-worker-terminal` instead."* `workflow-pool-worker-terminal`'s
@@ -3569,16 +3581,16 @@ system rather than bypass it.
    drop the Prefect mention from the cross-reference or point it at
    Phase 6's `workflow-engine-and-worker`. The first draft of this plan
    targeted the wrong docstring and would have left the lie in place.
-4. **Retire the Pi demos and promote the sequence demo instead.**
+1. **Retire the Pi demos and promote the sequence demo instead.**
    PiPool and the `pool-pi`, `workflow-pi-cascade`, and
    `workflow-pi-then-local` demos and recipes were removed on 2026-12-25
    under the Pax-only direction; `workflow-engine-and-worker` is the
    Phase 6 sequence demo.
-5. **Disambiguate `workflow-adapter-swap`.** It swaps the *terminal*
+1. **Disambiguate `workflow-adapter-swap`.** It swaps the *terminal*
    adapter (mock ↔ tmux). Rename it (e.g.
    `workflow-terminal-adapter-swap`) or add an engine-adapter variant, so
    the two meanings do not collide.
-6. **Give the pool-lane demos workflow ids** (Phase 5):
+1. **Give the pool-lane demos workflow ids** (Phase 5):
    `workflow-multi-pool-handoff`, and the four `pool-*` demos.
 
 **Tasks — add the new demos:**
@@ -3589,34 +3601,34 @@ system rather than bypass it.
    retired `terminal-qwen` and `terminal-codex` demos rather than maintaining
    dead rows; keep `demo terminal-claude` only as an explicit transitional
    alias until that row leaves the registry.
-8. `demo workflow-engine-and-worker` — the Phase 6 composition.
+1. `demo workflow-engine-and-worker` — the Phase 6 composition.
 
 **Tasks — the inventory that must move with them (REQ-C12):**
 
-09. `_main_cli.py:1471-1480` — the `DEMO SUB-COMMANDS` block, currently
-    "16 live implementations … + 1 stub". The live count is **17**:
-    `pool-runpod-public` (`cli/demo_cli.py:2938`) is registered and in
-    the sweep spec (`:4291`) but appears in **no** documentation, and the
-    block says "4 pool demos" where there are 5.
-10. `cli/demo_cli.py` — the stub-section tally comment.
-11. `docs/CLI_REFERENCE.md` — **both** the `### Pool demos` block
-    (`:101`, which omits `pool-runpod-public`) **and** the
-    `### Workflow demos` block (`:110`).
-12. `docs/mcp/MCP_TOOLS_SPECIFICATION.md` — it omits `pool_route_execute`,
-    `pool_spawn` and `pool_bootstrap` entirely, including the tool
-    `CLAUDE.md` names as the primary entry point; its hand-maintained
-    `Source:` line numbers have also drifted (`trigger_workflow` is
-    documented at `:273`; the decorator is at `:409`).
-13. `tests/unit/cli/test_cli_wireup_invariants.py` — add the
-    live-implementation test for `pool-runpod-public`, which the other
-    four pool demos have and it does not.
-14. `tests/unit/cli/test_cli_wireup_invariants.py` — the flag/help
-    assertions for every new demo (the anti-revert test).
-15. `tests/unit/cli/test_demo_workflow_preconditions.py` — precondition
-    tests for each new demo's skip path.
-16. `demo_all` — decide whether the harness demos belong in the sweep.
-    The harness leg alone is ~115 s, so it is a nightly/CI job, not a
-    per-commit gate.
+9. `_main_cli.py:1471-1480` — the `DEMO SUB-COMMANDS` block, currently
+   "16 live implementations … + 1 stub". The live count is **17**:
+   `pool-runpod-public` (`cli/demo_cli.py:2938`) is registered and in
+   the sweep spec (`:4291`) but appears in **no** documentation, and the
+   block says "4 pool demos" where there are 5.
+1. `cli/demo_cli.py` — the stub-section tally comment.
+1. `docs/CLI_REFERENCE.md` — **both** the `### Pool demos` block
+   (`:101`, which omits `pool-runpod-public`) **and** the
+   `### Workflow demos` block (`:110`).
+1. `docs/mcp/MCP_TOOLS_SPECIFICATION.md` — it omits `pool_route_execute`,
+   `pool_spawn` and `pool_bootstrap` entirely, including the tool
+   `CLAUDE.md` names as the primary entry point; its hand-maintained
+   `Source:` line numbers have also drifted (`trigger_workflow` is
+   documented at `:273`; the decorator is at `:409`).
+1. `tests/unit/cli/test_cli_wireup_invariants.py` — add the
+   live-implementation test for `pool-runpod-public`, which the other
+   four pool demos have and it does not.
+1. `tests/unit/cli/test_cli_wireup_invariants.py` — the flag/help
+   assertions for every new demo (the anti-revert test).
+1. `tests/unit/cli/test_demo_workflow_preconditions.py` — precondition
+   tests for each new demo's skip path.
+1. `demo_all` — decide whether the harness demos belong in the sweep.
+   The harness leg alone is ~115 s, so it is a nightly/CI job, not a
+   per-commit gate.
 
 **Tasks — the cookbook (`docs/cookbook/workflows.md`):**
 
@@ -3633,10 +3645,10 @@ dark adapters, one layer down, so this phase closes it.
     Removed with PiPool; the cookbook keeps the Pax, engine, and pool recipes
     (including the `pax-then-local` recipe from the workflow-stage pilot).
 
-18. **Recipe 2 (PiPool 2-turn cascade) — retired 2026-12-25.**
+01. **Recipe 2 (PiPool 2-turn cascade) — retired 2026-12-25.**
     Removed with PiPool.
 
-19. **Add a recipe for each new demo** (task 7 and 8 above), following
+01. **Add a recipe for each new demo** (task 7 and 8 above), following
     the file's existing structure (Goal, Substrates exercised,
     Prerequisites, The command, What you'll see, Troubleshooting, Notes)
     and adding a row to the recipe index with its flavor:
@@ -3648,7 +3660,7 @@ dark adapters, one layer down, so this phase closes it.
     - **`workflow-engine-and-worker`** — the composition: one
       `workflow_id`, two legs, one span tree, and the stage narration.
 
-20. **Add a recipe for the newly-reachable adapters.** Phase 2 makes
+01. **Add a recipe for the newly-reachable adapters.** Phase 2 makes
     `worker`, `hatchet`, and `pydantic_ai` selectable through
     `trigger_workflow`. The cookbook is where a reader would look for
     "how do I actually run a workflow on a terminal worker", and today
@@ -3657,7 +3669,7 @@ dark adapters, one layer down, so this phase closes it.
     — including the repositories to scope to, and what the result
     envelope looks like — is the missing worked example.
 
-21. **Update the "How to add a new recipe" procedure itself.** It is
+01. **Update the "How to add a new recipe" procedure itself.** It is
     the mechanism by which workflows are generated today (§4.1), so it
     must describe the consolidated system:
 
@@ -3678,7 +3690,7 @@ dark adapters, one layer down, so this phase closes it.
     - it must also require a cookbook recipe for every new workflow
       demo — that is the parity rule in task 22.
 
-22. **Add a cookbook↔demo parity test** (REQ-C15). A new test in
+01. **Add a cookbook↔demo parity test** (REQ-C15). A new test in
     `tests/unit/cli/test_demo_workflow_preconditions.py` (or a sibling)
     that parses `docs/cookbook/workflows.md` and asserts:
 
@@ -3691,7 +3703,7 @@ dark adapters, one layer down, so this phase closes it.
     between a cookbook that is maintained and a cookbook that is
     archaeology.
 
-23. **Fix the demo docstring that points at the cookbook.**
+01. **Fix the demo docstring that points at the cookbook.**
     `cli/demo_cli.py:4056` says "Demo-recipe flavor (paired with
     `docs/cookbook/workflows.md`)" — if a recipe is renamed, this
     cross-reference must move with it.
@@ -3709,7 +3721,7 @@ dark adapters, one layer down, so this phase closes it.
     `mahavishnu/mcp/skills_catalog/pool-route.md:94-95` already
     promises a workflow id — Phase 5 makes that true. Both must move
     together.
-25. **Fix the published specialist agent body.**
+01. **Fix the published specialist agent body.**
     `mahavishnu/mcp/agents/mahavishnu-specialist.md` names a tool that
     **does not exist** (`mcp__mahavishnu__dispatch_to_pool` — the only
     hits are docstrings) and gives `trigger_workflow`'s second
@@ -3717,14 +3729,14 @@ dark adapters, one layer down, so this phase closes it.
     (`mcp/server_core.py:410-417`). It is also the natural home for
     Phase 5's new `workflow_id` field — and the file the
     `ecosystem-agent-loader` materializes into `~/.claude/agents/`.
-26. **Fix the second MCP-tools inventory.** `docs/mcp/MCP_TOOLS_REFERENCE.md`
+01. **Fix the second MCP-tools inventory.** `docs/mcp/MCP_TOOLS_REFERENCE.md`
     documents `trigger_workflow` with the same signature and omits the
     same three pool tools — and `README.md:514` names it as *"the
     detailed inventory"*. Fixing `MCP_TOOLS_SPECIFICATION.md` and not
     this one leaves the fleet with two half-drifted inventories. **Phase 4
     has no documentation task at all for `trigger_workflow`'s response
     shape**; that gap closes here.
-27. **Fix `docs/CONFIGURATION.md`.** `:456-470` documents the
+01. **Fix `docs/CONFIGURATION.md`.** `:456-470` documents the
     `feature_flags.*` block Phase 3 deletes
     (`use_hybrid_registry`, `use_capability_routing`,
     `fallback_to_legacy`). Operators will keep setting three flags that
@@ -3921,7 +3933,7 @@ the earlier ones, not the reverse:
    the **inventory** edits, and keep the count consistent with the
    shipped set. Cutting the demos while keeping the inventory
    contradicts the plan's own rollback signal.
-2. **Phase 7's prompt delivery fidelity** — it is the **cheapest** of
+1. **Phase 7's prompt delivery fidelity** — it is the **cheapest** of
    the three, not the most deferrable: the plumbing already exists
    (`_write_prompt_file` writes an `mkstemp` 0600 file; `render_command`
    already reads it back with the injection property preserved). Only
@@ -3929,9 +3941,9 @@ the earlier ones, not the reverse:
    strengthening of an existing mechanism (`_await_ready` already waits
    for the pane to draw — an 8-second heuristic, not an explicit
    marker). Settle-finality is the genuinely new work.
-3. **Phase 6's composition** — the demo is the demand signal, and
+1. **Phase 6's composition** — the demo is the demand signal, and
    nothing else depends on it.
-4. **Phase 3's lifecycle-enum merge** — keep the deletion of the
+1. **Phase 3's lifecycle-enum merge** — keep the deletion of the
    orphans; the enum merge can follow. **But Phase 7 cannot land before
    the Phase 3 vocabulary exists** — cutting one requires cutting the
    other, or naming Phase 7's vocabulary independently.
@@ -3985,15 +3997,15 @@ satisfies the plan's own §4.8 prior art.
    assumes the first (peer), because it is the smaller change and
    because the engines have no substrate abstraction of their own to be
    unified with (§4.8).
-2. **Whether the worker registry is ever consolidated.** The first
+1. **Whether the worker registry is ever consolidated.** The first
    draft said "retire the legacy dict"; the review showed that is a
    schema-union project, not a Phase-3 task (§4.2 row 4). This plan
    records the split and fixes the `command_argv` shape, and leaves the
    union for a separate plan.
-3. **How the Oneiric adapter-bridge migration should shape the
+1. **How the Oneiric adapter-bridge migration should shape the
    router.** That is owned by the decision-adapter plan (§4.12.1);
    this plan routes around it.
-4. **Which toolchain a worker dispatch runs.** Phase 7 rewrites the
+1. **Which toolchain a worker dispatch runs.** Phase 7 rewrites the
    launch protocol, and the current protocol is a *login shell*
    (`sh -lc`), so `path_helper` demotes the inherited `PATH` below
    `/usr/local/bin` and `/usr/bin` — a dispatch resolves `pytest` and
