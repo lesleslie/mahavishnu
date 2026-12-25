@@ -9,8 +9,15 @@ from typing import Any
 import pytest
 
 from mahavishnu.benchmarks.recall import datasets, metrics, run, scoring, surfaces
+from mahavishnu.benchmarks.recall.feed import FEED_STATE_PATH_ENV
 
 # req: REQ-FLEETMEM-001
+
+
+@pytest.fixture(autouse=True)
+def _isolate_recall_feed_state(tmp_path: Any, monkeypatch: Any) -> None:
+    """Keep publish tests off the real state directory."""
+    monkeypatch.setenv(FEED_STATE_PATH_ENV, str(tmp_path / "recall_feed_state.json"))
 
 
 def _question_line(qid: str = "q1", expected: str = "exp") -> str:

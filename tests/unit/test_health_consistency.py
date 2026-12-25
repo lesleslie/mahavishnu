@@ -505,6 +505,7 @@ def test_canonical_feeds_name_their_producers(
 async def test_component_checks_name_their_producers(
     server: FastMCPServer,
     monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Any,
 ) -> None:
     """Every MCP-local feed carries a source, warm or initialized."""
     from mahavishnu.mcp import eval_feed, signer_feed
@@ -526,6 +527,10 @@ async def test_component_checks_name_their_producers(
     monkeypatch.setattr(signer_feed, "get_signer_feed_state", lambda: _State())
     monkeypatch.setattr(plan_health, "get_plan_index_feed_state", lambda: _State())
     monkeypatch.setattr(server, "_task_orphan_sweeper", _Sweeper(), raising=False)
+    monkeypatch.setenv(
+        "MAHAVISHNU_RECALL_FEED_STATE_PATH",
+        str(tmp_path / "recall_feed_state.json"),
+    )
 
     checks = await collect_component_checks(server)
 
@@ -536,6 +541,7 @@ async def test_component_checks_name_their_producers(
         "plan_index",
         "task_orphan_sweeper",
         "dlq",
+        "recall_benchmark",
     }
     for name, check in checks.items():
         assert isinstance(check.get("source"), str) and check["source"], (

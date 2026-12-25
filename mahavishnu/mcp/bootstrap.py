@@ -382,6 +382,7 @@ _COMPONENT_FEED_SOURCES: dict[str, str] = {
         "mahavishnu.mcp.sweepers.task_orphan_sweeper.TaskOrphanSweeper"
     ),
     "dlq": "mahavishnu.core.dead_letter_queue.DeadLetterQueue.persist_state",
+    "recall_benchmark": "mahavishnu.benchmarks.recall.run.publish",
 }
 
 
@@ -467,6 +468,7 @@ async def collect_component_checks(server: FastMCPServer) -> dict[str, dict[str,
     (``launch_with_healthcheck.sh``) does not kill the process during
     the slow Akosha round-trips that complete the warm-up.
     """
+    from mahavishnu.benchmarks.recall.feed import get_recall_feed_state
     from mahavishnu.mcp.eval_feed import get_eval_feed_state
     from mahavishnu.mcp.hook_bridge_feed import get_hook_bridge_feed_state
     from mahavishnu.mcp.signer_feed import get_signer_feed_state
@@ -575,6 +577,24 @@ async def collect_component_checks(server: FastMCPServer) -> dict[str, dict[str,
         }
 
     checks["dlq"] = await _dlq_depth_check()
+
+    # Recall benchmark feed (mcp-backend-wiring-discipline 4-signal
+    # contract). The runner publishes in its own process, so the state
+    # is read from disk. None means no baseline has been published yet —
+    # "warming up" rather than degraded.
+    recall_state = get_recall_feed_state()
+    if recall_state is None:
+        checks["recall_benchmark"] = {
+            "ok": True,
+            "status": "warming_up",
+            "feed": "recall_benchmark",
+            "source": _COMPONENT_FEED_SOURCES["recall_benchmark"],
+        }
+    else:
+        checks["recall_benchmark"] = {
+            **recall_state.as_dict(),
+            "source": _COMPONENT_FEED_SOURCES["recall_benchmark"],
+        }
 
     return checks
 

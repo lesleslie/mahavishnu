@@ -34,8 +34,7 @@ selected scope for each.
    surface, family, and availability without credentials; `/model-matrix/*`
    remains 403 with the current key. Kit as Pax model/credential broker and any
    credential bridge remain deferred pending a separate security decision.
-3. **Unified recall is a read-only command, not a new service.** `/recall-all
-   <query>` in Penny federates work-scope Kit memory results with
+3. **Unified recall is a read-only command, not a new service.** `/recall-all <query>` in Penny federates work-scope Kit memory results with
    Session-Buddy conversation evidence, labels every section by owner, carries
    existing source links, scopes Session-Buddy by project, filters personal Kit
    memories, and performs no writes.

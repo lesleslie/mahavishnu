@@ -42,6 +42,7 @@ from mahavishnu.benchmarks.recall.datasets import (
     load_dataset,
     select_datasets,
 )
+from mahavishnu.benchmarks.recall.feed import record_publish
 from mahavishnu.benchmarks.recall.metrics import get_recall_metrics
 from mahavishnu.benchmarks.recall.scoring import rank_of_first_match, recall_at_k
 from mahavishnu.benchmarks.recall.surfaces import (
@@ -285,6 +286,20 @@ def publish(
     report_tmp = report_path.with_name(report_path.name + ".tmp")
     report_tmp.write_text("\n".join(lines) + "\n", encoding="utf-8")
     report_tmp.replace(report_path)
+
+    entity_count = sum(
+        len(rows) for rows in datasets.values() if isinstance(rows, dict)
+    )
+    floors: dict[str, float] = {}
+    for dataset, rows in datasets.items():
+        if not isinstance(rows, dict):
+            continue
+        for surface, row in rows.items():
+            if not isinstance(row, dict):
+                continue
+            for k, value in row.get("recall_at_k", {}).items():
+                floors[f"{dataset}/{surface}/R@{k}"] = float(value)
+    record_publish(entity_count, floors=floors)
 
 
 def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
