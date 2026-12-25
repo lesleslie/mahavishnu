@@ -1,9 +1,9 @@
 ---
-status: active
+status: complete
 role: implementation
 kind: plan
 date: 2026-12-14
-last_reviewed: 2026-12-23
+last_reviewed: 2026-12-25
 superseded_by:
 blocks_on: []
 authorization: authorized
@@ -280,18 +280,35 @@ against these. The builder does not get this list.
   is the generated index's advisory classification, not the plan's
   frontmatter (`role: implementation`); it was left for the index
   generator rather than hand-edited.
-- **Live local dispatch limitation.** A genuinely live `local` run
-  against a spawned `terminal-shepherd` pool dispatches once and records
-  `succeeded` (with an `sp init`-initialized, git-backed workspace; the
-  pool's own auto-init uses `adopt="none"` and the worker then fails
-  GitRepo hydration). However `ShepherdBackendWorker` reports the shell
-  command completed with `output=None` (it exposes no stdout channel), so
-  a live run cannot satisfy the non-empty-output e2e assertion. The live
-  test in `test_workflow_run_stage_e2e.py` asserts the real dispatch and
-  read-back and skips with that reason when output is empty; the
-  documented-fake test covers non-empty output and read-back. A live
-  `terminal-pax` dispatch was not attempted because its env/tool setup
-  is not present in this worktree environment.
+- **Live dispatches (resolved 2026-12-25).** Both live paths now return
+  non-empty output: the Shepherd backend executes the command and maps
+  stdout/stderr/exit code into `WorkerResult`, and the live e2e test
+  asserts non-empty output instead of skipping. See the 2026-12-25
+  progress note.
+
+### 2026-12-25 — Shepherd output fix, live pax dispatch, independent verifier
+
+- **Shepherd shell command execution fixed.** `_shell_task.run_shell_command`
+  now runs the command inside the jail and writes `stdout`/`stderr`/`exit_code`
+  to `.mahavishnu-shepherd-result.json`; `ShepherdBackendWorker` passes the
+  command as a task argument (module-global staging could not cross the
+  confined subprocess boundary) and maps the recorded result into
+  `WorkerResult`. A failing command reports `failed` with stderr as `error`.
+  The live `test_workflow_run_stage_e2e.py` now passes both tests, 0 skipped.
+- **One-shot pool selection fixed.** `PoolManager.list_pool_registrations`
+  reports `one_shot`; `_pool_is_live` accepts an active one-shot SHELL pool
+  even though it pre-spawns zero workers (a `terminal-pax` pool launches
+  its worker per task).
+- **Live `pax` stage dispatch confirmed.** Against a real `terminal-pax`
+  pool and tmux terminal manager (isolated Pax profile, read-only,
+  `minimax:MiniMax-M3.1-Flash`), `mahavishnu_workflow_run_stage` for stage
+  `pax` returned `succeeded`, output `pong`, `worker_type: terminal-pax`,
+  `exit_code: 0`, and the outcome record read back.
+- **Independent verification.** A fresh verifier checked the exit criteria
+  and verification list; functional criteria passed. Its findings were
+  fixed: Ruff `RUF100`, the live e2e empty-output guard now asserts instead
+  of skipping, and the result-file docstring was corrected. The operator
+  confirmed the gate run for the branch.
 
 ## Related
 

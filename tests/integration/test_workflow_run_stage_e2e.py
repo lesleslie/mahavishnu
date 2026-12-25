@@ -9,12 +9,9 @@ documented fake (the same pattern as
 single dispatch, payload, record write and read-back are exercised for
 real.
 
-The second test attempts a genuinely live local ``terminal-shepherd``
-dispatch. The current Shepherd backend reports its shell command as
-completed but publishes ``output=None`` (it exposes no stdout channel),
-so the live test skips with that reason when output is empty rather
-than passing an empty-output e2e. The plan progress note records this
-limitation.
+The second test runs a genuinely live local ``terminal-shepherd``
+dispatch against a real Shepherd pool and asserts non-empty output
+containing the input text, then reads the record back.
 """
 
 from __future__ import annotations
@@ -205,13 +202,7 @@ async def test_local_stage_live_shepherd_dispatch(
         assert outcome.metadata["input_source"] == "explicit"
         assert outcome.metadata["pool_status"] == "completed"
 
-        if not result["output"]:
-            pytest.skip(
-                "terminal-shepherd reports the shell command completed but "
-                "publishes output=None (no stdout channel), so a live local "
-                "dispatch cannot satisfy the non-empty-output assertion; the "
-                "documented-fake test above covers output and read-back."
-            )
+        assert result["output"], "live local dispatch must return non-empty output"
         assert "stage pilot" in result["output"]
     finally:
         await manager.close_all()

@@ -16,8 +16,6 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from mahavishnu.workers import shepherd_backend as _sb_module
-
 # ``stub_shepherd`` is a module-local fixture (it patches ``shepherd``'s
 # symbols on the backend module, which is why it cannot live in conftest).
 # Importing it is the supported way to share a fixture across modules; the
