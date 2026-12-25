@@ -10,12 +10,6 @@ real substrate.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
-
-if TYPE_CHECKING:
-    pass
-
-
 # ---------------------------------------------------------------------------
 # pool-mahavishnu
 # ---------------------------------------------------------------------------
@@ -283,22 +277,3 @@ def test_pool_runpod_preconditions_fail_when_endpoint_id_missing() -> None:
         env_getter=lambda name: "rp-secret" if name == "RUNPOD_API_KEY" else None,
     )
     assert any("endpoint_id" in f for f in failures)
-
-
-# ---------------------------------------------------------------------------
-# pool-pi
-# ---------------------------------------------------------------------------
-
-
-def test_pool_pi_preconditions_pass_when_npx_present() -> None:
-    from mahavishnu.cli.demo_cli import _check_pool_pi_preconditions
-
-    failures = _check_pool_pi_preconditions(npx_which=lambda _: "/usr/bin/npx")
-    assert failures == []
-
-
-def test_pool_pi_preconditions_fail_when_npx_missing() -> None:
-    from mahavishnu.cli.demo_cli import _check_pool_pi_preconditions
-
-    failures = _check_pool_pi_preconditions(npx_which=lambda _: None)
-    assert any("npx" in f for f in failures)

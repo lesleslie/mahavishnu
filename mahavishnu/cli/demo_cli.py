@@ -35,10 +35,7 @@ failing CI is the load-bearing signal — do not remove any of the three.
 from __future__ import annotations
 
 import asyncio
-from contextlib import contextmanager
 from dataclasses import dataclass
-import importlib
-import importlib.util
 import inspect
 import json
 import os
@@ -52,7 +49,6 @@ import sys
 import tempfile
 import time
 from typing import TYPE_CHECKING, Any
-from uuid import UUID
 
 import httpx2 as httpx
 import typer
@@ -61,7 +57,7 @@ from mahavishnu.core.async_patterns import run_sync
 from mahavishnu.core.errors import MahavishnuError
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Generator, Sequence
+    from collections.abc import Callable, Sequence
 
 
 # Module-level Typer app. ``_main_cli.py`` wires it as ``mahavishnu demo ...``.
@@ -407,75 +403,6 @@ def _with_api_suffix(api_url: str) -> str:
     return f"{api_url}/api"
 
 
-def _deployment_entrypoint(module_dotted: str, attr_name: str) -> str:
-    """Build a colon-free (module-path) deployment entrypoint.
-
-    Prefect decides how to load a deployment's entrypoint by looking for
-    a colon in it (``prefect.deployments.runner.RunnerDeployment``):
-
-    - **colon present** -> ``EntrypointType.FILE_PATH`` ->
-      ``import_object`` calls ``load_script_as_module``, which loads the
-      file *outside* its package. Any relative import in that module
-      then dies with ``attempted relative import beyond top-level
-      package``.
-    - **colon absent** -> ``EntrypointType.MODULE_PATH`` ->
-      ``import_object`` calls ``load_module``, a normal package import
-      that keeps the package context (and the relative imports) intact.
-
-    The demo's ``--flow`` option is written in the ``pkg.module:func``
-    shape, and that colon is exactly what selects the broken branch.
-    ``Flow.afrom_source`` goes further and prepends the storage
-    destination to the whole string, producing ``<clone>/pkg.module``
-    as a bogus module name -- which the worker reported as
-    ``ModuleNotFoundError: No module named '<tmpdir>/mahavishnu-main/
-    mahavishnu'``.
-
-    Dropping the colon (and using ``pkg.module.func``) selects the
-    module-path branch end to end: at deploy time Prefect puts the
-    cloned tree on ``sys.path`` and imports the package, and in the
-    worker it imports the same package from the clone the git pull step
-    produced.
-    """
-    return f"{module_dotted}.{attr_name}"
-
-
-@contextmanager
-def _pi_scratch_workspace(pool_name: str) -> Generator[Path]:
-    """Run a PiPool agent inside an isolated scratch directory.
-
-    The ``pi-coding-agent`` subprocess inherits the parent's working
-    directory, and it is a *coding* agent -- it writes files. Spawning
-    it from the repository root therefore lets the demo drop files
-    straight into the operator's checkout: this sweep left
-    ``examples/hello_world.py`` and ``tests/unit/test_hello_world.py``
-    behind in the repo after a ``workflow-pi-then-local`` run.
-
-    Giving the agent a scratch directory keeps its writes out of the
-    repo while still exercising the real substrate. The path follows
-    the same convention as ``MahavishnuPool``'s workspace
-    (``~/.local/state/mahavishnu/worktrees/<pool>/...``).
-
-    Yields:
-        The scratch directory the agent runs in.
-    """
-    workspace = (
-        Path.home()
-        / ".local"
-        / "state"
-        / "mahavishnu"
-        / "worktrees"
-        / pool_name
-        / "pi-workspace"
-    )
-    workspace.mkdir(parents=True, exist_ok=True)
-    previous = Path.cwd()
-    os.chdir(workspace)
-    try:
-        yield workspace
-    finally:
-        os.chdir(previous)
-
-
 def _default_demo_repos() -> list[str]:
     """Return the default repo list for a demo: the Mahavishnu checkout.
 
@@ -498,214 +425,200 @@ def _default_demo_repos() -> list[str]:
     return [str(Path(__file__).resolve().parents[2])]
 
 
-async def _collect_flow_results(state: Any, is_completed: bool) -> list[Any]:
-    """Fetch a completed flow run's results, tolerating a missing result.
+async def _execute_engine_demo_through_workflow(
+    *,
+    adapter_name: str,
+    task: dict[str, Any],
+    repos: Sequence[str],
+    app: Any | None = None,
+    adapter: Any | None = None,
+    before_execute: Callable[[Any], Any] | None = None,
+    keep: bool = False,
+) -> dict[str, Any]:
+    """Run one engine demo through the workflow lane (REQ-C11).
 
-    ``State.result`` is ``@async_dispatch(aresult)``: inside a running
-    event loop it hands back the coroutine rather than the value, so
-    the sync call left an un-awaited coroutine behind and
-    ``len(results)`` raised ``TypeError: object of type 'coroutine' has
-    no len()``. ``aresult`` is the explicitly-async entry point.
-    ``raise_on_failure=False`` keeps a crashed run's exception as a
-    value instead of raising it out of the demo.
+    The engine demos used to call ``adapter.execute(task, repos)`` directly,
+    which skipped the workflow identity, the span tree and the persisted
+    state record an operator gets from ``mahavishnu_trigger_workflow``.
+    ``app.execute_workflow_parallel`` is the same lane: one workflow id, one
+    span tree, one state record, one execution envelope. The lane fans out
+    one adapter call per repo, exactly as it does for an operator run.
 
-    Result persistence is not guaranteed: Prefect's local SQLite setup
-    does not always retain state data, and Prefect then raises
-    ``MissingResult``. The run's *state* is the signal that matters --
-    a COMPLETED run means the flow executed -- so a missing result
-    yields an empty list rather than an error.
+    ``adapter`` replaces the app's registered adapter for this run (the
+    demos build their adapter with demo-specific settings — Pydantic AI
+    model config, Hatchet embedded mode), and ``before_execute`` runs once
+    the adapter is initialized (Hatchet registers its workflow there).
     """
-    if not is_completed:
-        return []
-    from prefect.exceptions import PrefectException
+    if app is None:
+        from mahavishnu.core.app import MahavishnuApp
+
+        app = MahavishnuApp()
+    if adapter is not None:
+        app.adapters[adapter_name] = adapter
+    registered = app.adapters.get(adapter_name)
+    if registered is None:
+        from mahavishnu.core.errors import ValidationError
+
+        raise ValidationError(
+            message=f"Adapter not registered: {adapter_name}",
+            details={
+                "adapter": adapter_name,
+                "registered": sorted(app.adapters),
+            },
+        )
+    await registered.initialize()
+    try:
+        if before_execute is not None:
+            outcome = before_execute(registered)
+            if inspect.isawaitable(outcome):
+                await outcome
+        result = await app.execute_workflow_parallel(
+            task=task,
+            adapter_name=adapter_name,
+            repos=list(repos),
+        )
+    finally:
+        if not keep:
+            await _best_effort_adapter_cleanup(registered)
+    if not isinstance(result, dict):
+        return {
+            "status": "failed",
+            "adapter": adapter_name,
+            "workflow_id": None,
+            "error": "workflow lane returned no result",
+        }
+    return result
+
+
+async def _best_effort_adapter_cleanup(adapter: Any) -> None:
+    """Release an adapter after a demo run; cleanup never fails the demo."""
+    cleanup = getattr(adapter, "cleanup", None)
+    if not callable(cleanup):
+        cleanup = getattr(adapter, "shutdown", None)
+    if not callable(cleanup):
+        return
+    try:
+        await cleanup()
+    # MCP / client teardown failures are logged, not raised
+    except (MahavishnuError, OSError, RuntimeError) as exc:
+        typer.echo(f"[warning] adapter cleanup failed: {exc}", err=True)
+
+
+def _mint_demo_workflow_id() -> str:
+    """Mint the pool-lane workflow id for a demo run.
+
+    req: REQ-C11, REQ-C12
+
+    Every demo produces a workflow id; the pool lane's id is minted in the
+    orchestration layer (``wf_<hex>_pool_dispatch``), exactly as
+    ``mahavishnu_pool_route_execute`` does.
+    """
+    from mahavishnu.core.workflow.pool_dispatch import mint_pool_workflow_id
+
+    return mint_pool_workflow_id()
+
+
+def _demo_terminal_state(status: object) -> str | None:
+    """Map a demo's status onto the canonical terminal vocabulary."""
+    if not isinstance(status, str) or not status.strip():
+        return None
+    from mahavishnu.core.status import canonical_terminal_state
 
     try:
-        fetched = await state.aresult(raise_on_failure=False)
-    except PrefectException, OSError, ValueError:  # missing/unreadable stored result
-        fetched = None
-    if isinstance(fetched, list):
-        return fetched
-    if fetched is not None:
-        return [fetched]
-    return []
+        return canonical_terminal_state(status).value
+    except ValueError:
+        return None
+
+
+def _record_demo_pool_workflow(
+    workflow_id: str,
+    result: dict[str, Any],
+    *,
+    task_class: str,
+    prompt: str,
+    started_mono: float,
+) -> None:
+    """Write the pool-lane workflow record for one demo run.
+
+    The record lands at ``pool-dispatch/v1/{workflow_id}/`` — the namespace
+    ``mahavishnu_pool_route_execute`` writes — so
+    ``mahavishnu_get_workflow_status(workflow_id)`` resolves a demo run too.
+    """
+    from datetime import UTC, datetime
+
+    from mahavishnu.core.workflow.pool_dispatch import (
+        prompt_summary,
+        record_pool_dispatch_result,
+    )
+    from mahavishnu.pools.manager import CallerKind
+
+    record_pool_dispatch_result(
+        workflow_id,
+        result,
+        summary=prompt_summary(
+            prompt,
+            task_class=task_class,
+            caller_kind=CallerKind.CLI.value,
+        ),
+        repos=[],
+        created_at=datetime.now(UTC).isoformat(),
+        execution_time_seconds=time.monotonic() - started_mono,
+    )
 
 
 async def _run_prefect_demo(
     *,
     repos: Sequence[str],
     keep: bool,
-    flow_dotted: str,
-    extra_parameters: dict[str, object] | None = None,
+    task_type: str = "code_sweep",
+    app: Any | None = None,
 ) -> dict[str, object]:
-    """Drive the Prefect engine end-to-end. Returns a structured result dict.
+    """Drive ``PrefectAdapter`` end-to-end through the workflow lane.
 
-    2026-10-19: rewritten to use ``flow.from_source(...).deploy()``
-    with a ``GitRepository`` storage, instead of the historical
-    ``client.create_flow_run(flow=fn, work_pool_name=...)`` ad-hoc
-    pattern. The historical path silently failed against Prefect 3.x
-    process worker pools — the worker subprocess couldn't import
-    the in-memory flow object (no source path serialized), so the
-    run sat PENDING until the demo's 120s poll timeout.
-
-    Why ``GitRepository``: Prefect 3.x requires *image OR remote
-    storage* when deploying via a process work pool (per the
-    ``Either an image or remote storage location must be provided``
-    guard). Local filesystems don't satisfy the "remote" predicate.
-    Prefect Core's own ``prefect.runner.storage.GitRepository``
-    provides that remote storage, so the demo can persist the
-    source location to the worker's subprocess via a real remote
-    (the project's ``lesleslie/mahavishnu`` GitHub remote, branch
-    ``main``). The worker subprocess clones, imports the module
-    by entrypoint path, and runs the flow.
-
-    Trade-off: the demo now requires the worker subprocess to be
-    able to reach ``github.com:443``. In environments without that
-    connectivity, fall back to building a docker image on the
-    configured pool's worker hardware and passing ``image`` to
-    ``adeploy``.
+    The demo named after the adapter used Prefect's raw client
+    (``get_client``, ``run_deployment``, ``flow.from_source(...).deploy()``)
+    and never called ``PrefectAdapter.execute``. It now runs the operator's
+    path — ``app.execute_workflow_parallel`` resolves the ``prefect``
+    adapter from the app and calls its ``execute`` once per repo — so the
+    run carries a workflow id, a span tree and a state record, and the
+    adapter creates and waits on the flow run itself.
     """
-    from prefect.client.orchestration import get_client
-    from prefect.deployments import run_deployment
-    from prefect.flow_runs import wait_for_flow_run
-    from prefect.runner.storage import GitRepository
-
-    module_dotted, _, attr_name = flow_dotted.partition(":")
-    if not module_dotted or not attr_name:
-        raise ValueError(f"--flow must be 'pkg.module:func' shape, got {flow_dotted!r}")
-    flow_module = importlib.import_module(module_dotted)
-    flow_func = getattr(flow_module, attr_name, None)
-    if flow_func is None:
-        raise ValueError(
-            f"--flow resolves to {module_dotted!r} but no {attr_name!r} attribute"
-        )
-
-    settings = _default_settings_getter()
-    prefect_cfg = settings.prefect
-    work_pool = prefect_cfg.work_pool
-    flow_name = flow_func.name
-
-    parameters = {
-        "repos": list(repos),
-        "task_spec": {"id": f"demo-{int(time.time())}", "type": "default"},
-        **(extra_parameters or {}),
+    task = {
+        "id": f"demo-prefect-{int(time.time())}",
+        "type": task_type,
     }
-
-    # Deploy first (idempotent by deployment name + storage fetch).
-    # Pref Core's ``GitRepository`` is used here (not ``prefect_github.
-    # repository.GitHubRepository``) because Pref Core's variant gives
-    # a deterministic destination name ``<repo>-<branch>`` (e.g.
-    # ``mahavishnu-main``) whereas the GitHubRepository block's
-    # default resolves to ``github-repository-None``, which makes
-    # the worker subprocess' ``__set_sys_path`` write an unreadable
-    # directory into the module name.
-    #
-    # KNOWN LIMITATION (2026-10-19): the worker subprocess still fails
-    # the import with ``ModuleNotFoundError: No module named
-    # '<tmpdir>/<repo>-<branch>/<module>'``. Root cause: Prefect 3.x's
-    # worker executor uses ``os.getcwd()`` as the import sys.path
-    # root (see ``prefect/utilities/importtools.py::load_module``)
-    # rather than the storage's pulled destination, and never
-    # ``os.chdir(destination)`` before invoking the entrypoint. The
-    # destination IS on sys.path (the load_module helper inserts it),
-    # but Python's import machinery is receiving a path-prefixed
-    # module name in the error path suggesting the prefix got
-    # concatenated somewhere in the executor. Resolving this requires
-    # either (a) a worker-level ``chdir`` step in the deployment's
-    # ``pull_steps`` chain, (b) a Prefect upstream fix to make the
-    # executor ``os.chdir(destination)`` before entrypoint load, or
-    # (c) pinning the work pool's ``working_dir`` template variable
-    # so ``storage._storage_base_path`` resolves to the clone dir on
-    # the executor's first call. The current demo exercises the path
-    # to the failure surface so subsequent readers see the exact
-    # blocker; operators handling it from the running side should
-    # verify the executor's CWD matches the storage's
-    # ``destination`` path before granting the demo \"passes\" status.
-    # RESOLVED (2026-10-29): the join happened inside Prefect's own
-    # ``Flow.afrom_source``, which prepends the storage destination to
-    # any entrypoint *containing a colon* -- and every dotted-module
-    # entrypoint contains the ``module:func`` colon. The result was
-    # ``<clone>/mahavishnu.engines.prefect_adapter_impl``, a path that
-    # does not exist. Passing a real file path keeps that branch but
-    # produces a path that does exist in the cloned tree. See
-    # ``_deployment_entrypoint``.
-    storage = GitRepository(
-        url="https://github.com/lesleslie/mahavishnu.git",
-        branch="main",
+    result = await _execute_engine_demo_through_workflow(
+        adapter_name="prefect",
+        task=task,
+        repos=repos,
+        app=app,
+        keep=keep,
     )
-
-    # Prefect resolves its server from a *cached* ``PREFECT_API_URL``
-    # setting object, so setting the env var after ``prefect`` is
-    # imported has no effect -- the client keeps resolving to the
-    # ephemeral server, and the run then sits SCHEDULED forever because
-    # no worker watches that instance's work pool.
-    # ``temporary_settings`` overrides the resolved value for the
-    # duration of the block, which is what actually redirects the
-    # client at the server the precondition probed.
-    from prefect.settings import PREFECT_API_URL, temporary_settings
-
-    with temporary_settings({PREFECT_API_URL: _effective_prefect_api_url()}):
-        src_with_flow = await flow_func.afrom_source(
-            source=storage,
-            entrypoint=_deployment_entrypoint(module_dotted, attr_name),
-        )
-        deployment_id = await src_with_flow.adeploy(
-            name="mahavishnu-demo-flow",
-            work_pool_name=work_pool,
-            tags=["mahavishnu", "demo"],
-        )
-        # Submit a run against the persisted deployment. The worker
-        # subprocess pulls the source from the GitRepository and
-        # imports the entrypoint module from the cloned tree.
-        #
-        # ``run_deployment`` is wrapped in Prefect's ``async_dispatch``
-        # decorator: inside a running event loop it returns the
-        # ``arun_deployment`` coroutine, and in a sync context it returns
-        # an already-resolved ``FlowRun``. This helper is async, so the
-        # coroutine branch is what fires at runtime — but await only when
-        # the value is genuinely awaitable, because awaiting a resolved
-        # ``FlowRun`` would raise ``TypeError``.
-        deployment_run = run_deployment(
-            name=f"{flow_name}/mahavishnu-demo-flow",
-            parameters=parameters,
-            timeout=prefect_cfg.timeout_seconds,
-        )
-        if inspect.isawaitable(deployment_run):
-            flow_run = await deployment_run
-        else:
-            flow_run = deployment_run
-
-        # ``prefect.flow_runs.wait_for_flow_run`` requires a ``UUID``.
-        # ``FlowRun.id`` is already a ``UUID`` at runtime; the explicit
-        # conversion keeps the contract honest for any string-shaped id
-        # and turns a malformed id into a readable failure instead of a
-        # raw ``ValueError`` from inside Prefect.
-        raw_flow_run_id = getattr(flow_run, "id", None)
-        if raw_flow_run_id is None:
-            raise ValueError("Prefect run_deployment returned a flow run without an id")
-        try:
-            flow_run_id = UUID(str(raw_flow_run_id))
-        except ValueError as exc:
-            raise ValueError(
-                f"Prefect returned a non-UUID flow run id: {raw_flow_run_id!r}"
-            ) from exc
-
-        async with get_client():
-            polled_run = await wait_for_flow_run(
-                flow_run_id, timeout=prefect_cfg.timeout_seconds
-            )
-            state = polled_run.state
-            is_completed = bool(state and state.is_completed())
-            results: list[Any] = await _collect_flow_results(state, is_completed)
-
+    flow_run = _first_prefect_flow_run(result)
     return {
-        "flow_run_id": str(flow_run_id),
-        "deployment_id": str(deployment_id),
-        "flow_run_url": f"http://{prefect_cfg.api_url.replace('http://', '').rstrip('/api')}/flows/flow-run/{flow_run_id}",
-        "state": state.type if state else "UNKNOWN",
-        "state_name": state.name if state else "Unknown",
-        "repos_processed": len(repos),
-        "results_count": len(results),
+        **result,
+        "flow_run_id": flow_run.get("flow_run_id"),
+        "flow_run_url": flow_run.get("flow_run_url"),
     }
+
+
+def _first_prefect_flow_run(result: dict[str, Any]) -> dict[str, Any]:
+    """Return the first per-repo Prefect payload (``flow_run_id``/URL)."""
+    results = result.get("results")
+    if not isinstance(results, list):
+        return {}
+    for entry in results:
+        if not isinstance(entry, dict):
+            continue
+        payload = entry.get("payload")
+        if isinstance(payload, dict) and payload.get("flow_run_id"):
+            return payload
+        nested = entry.get("results")
+        if isinstance(nested, list):
+            for item in nested:
+                if isinstance(item, dict) and item.get("flow_run_id"):
+                    return item
+    return {}
 
 
 @demo_app.command("prefect")
@@ -713,24 +626,27 @@ def demo_prefect(
     repos: list[str] = typer.Option(
         [],
         "--repos",
-        help="Repos to pass to the flow. Defaults to the Mahavishnu repo itself.",
+        help="Repos the PrefectAdapter.execute call is scoped to. Defaults to the Mahavishnu repo itself.",
     ),
-    flow_dotted: str = typer.Option(
-        "mahavishnu.engines.prefect_adapter_impl:process_repositories_flow",
-        "--flow",
-        help="Dotted path 'pkg.module:func' to a @flow-decorated function.",
+    task_type: str = typer.Option(
+        "code_sweep",
+        "--task-type",
+        "-t",
+        help="Task type recorded on the workflow and passed to the Prefect flow.",
     ),
-    keep: bool = typer.Option(False, "--keep", help="Leave any deployment running."),
+    keep: bool = typer.Option(
+        False, "--keep", help="Leave the PrefectAdapter initialized after the demo."
+    ),
     timeout: int = typer.Option(
-        120, "--timeout", help="Max seconds to wait for the flow run."
+        120, "--timeout", help="Max seconds to wait for the workflow."
     ),
 ) -> None:
-    """Run a Prefect flow end-to-end against the live API server.
+    """Run the Prefect engine end-to-end through ``PrefectAdapter.execute``.
 
-    Resolves ``MAHAVISHNU_PREFECT__*`` env vars via ``get_settings()``; honors
-    the configured ``work_pool``; polls to completion via
-    ``prefect.flow_runs.wait_for_flow_run``. Prints the run URL so the
-    operator can tail it in the Prefect UI.
+    The run goes through the workflow lane (``app.execute_workflow_parallel``)
+    so it produces a workflow id, a span tree and a state record, and the
+    ``prefect`` adapter itself creates, waits on and reports the flow run.
+    Resolves ``MAHAVISHNU_PREFECT__*`` env vars via the settings layer.
     """
     failures = _check_prefect_preconditions()
     if failures:
@@ -747,17 +663,14 @@ def demo_prefect(
     typer.echo(
         f"Dispatching to work_pool: {_default_settings_getter().prefect.work_pool}"
     )
-    typer.echo(f"Flow: {flow_dotted}")
+    typer.echo(f"Task type: {task_type}")
     typer.echo(f"Repos: {effective_repos}")
 
     async def _run_with_timeout() -> dict[str, object]:
-        # Patch timeout onto the helper scope via an asyncio.wait_for.
-        # The helper blocks on wait_for_flow_run which respects
-        # prefect_cfg.timeout_seconds by default; we leave that in place.
         return await _run_prefect_demo(
             repos=effective_repos,
             keep=keep,
-            flow_dotted=flow_dotted,
+            task_type=task_type,
         )
 
     try:
@@ -766,9 +679,10 @@ def demo_prefect(
         typer.echo(f"Timed out after {timeout}s waiting for the flow run", err=True)
         raise typer.Exit(code=2) from None
 
-    typer.echo("\nFlow run result:")
+    typer.echo("\nWorkflow result:")
     typer.echo(json.dumps(result, indent=2, default=str))
-    typer.echo(f"\nView: {result['flow_run_url']}")
+    if result.get("flow_run_url"):
+        typer.echo(f"\nView: {result['flow_run_url']}")
 
 
 # ============================================================================
@@ -883,64 +797,29 @@ async def _run_agno_demo(
     task_type: str,
     params: dict[str, object] | None = None,
     keep: bool = False,
+    app: Any | None = None,
 ) -> dict[str, object]:
-    """Drive the Agno engine end-to-end against one or more repositories.
+    """Drive the Agno engine end-to-end through the workflow lane.
 
-    Constructs ``AgnoAdapter`` directly, initializes it, calls
-    ``adapter.execute(task, repos)``, and shuts down cleanly. Uses
-    ``AgnoAdapter.execute`` rather than ``run_team`` so the single-task
-    path is exercised; for multi-agent team orchestration use
+    ``app.execute_workflow_parallel`` resolves the ``agno`` adapter from the
+    app and calls ``AgnoAdapter.execute`` once per repo, so a demo run carries
+    a workflow id, a span tree and a state record like an operator run. Uses
+    ``AgnoAdapter.execute`` rather than ``run_team`` so the single-task path
+    is exercised; for multi-agent team orchestration use
     ``mahavishnu team {create,run}``.
-
-    On the exception path, ``adapter.shutdown()`` is best-effort called
-    before re-raising — mirrors the ``_run_tmux_demo`` reap-on-error
-    pattern at ``_run_tmux_demo:174-178``.
     """
-    settings = _default_settings_getter()
-    from mahavishnu.engines.agno_adapter_impl import AgnoAdapter
-
     task = {
         "id": f"demo-agno-{int(time.time())}",
         "type": task_type,
         "params": dict(params or {}),
     }
-
-    adapter = AgnoAdapter(config=settings)
-    try:
-        await adapter.initialize()
-    except Exception:  # shutdown the adapter on init failure, then re-raise
-        await _best_effort_agno_shutdown(adapter)
-        raise
-
-    try:
-        result = await adapter.execute(task=task, repos=list(repos))
-    except Exception:  # shutdown the adapter on execute failure, then re-raise
-        await _best_effort_agno_shutdown(adapter)
-        raise
-
-    if not keep:
-        await adapter.shutdown()
-
-    return {
-        "status": result.get("status"),
-        "engine": result.get("engine"),
-        "engine_version": result.get("engine_version"),
-        "task_type": task_type,
-        "repos": list(repos),
-        "repos_processed": result.get("repos_processed"),
-        "success_count": result.get("success_count"),
-        "failure_count": result.get("failure_count"),
-        "first_result": (result.get("results") or [None])[0],
-    }
-
-
-async def _best_effort_agno_shutdown(adapter: Any) -> None:
-    """Best-effort shutdown — called from the exception path."""
-    try:
-        await adapter.shutdown()
-    # team/MCP teardown failures
-    except (MahavishnuError, OSError, RuntimeError) as exc:
-        typer.echo(f"[warning] adapter shutdown failed: {exc}", err=True)
+    return await _execute_engine_demo_through_workflow(
+        adapter_name="agno",
+        task=task,
+        repos=repos,
+        app=app,
+        keep=keep,
+    )
 
 
 @demo_app.command("agno")
@@ -983,12 +862,12 @@ def demo_agno(
         "surfaces the adapter's MHV-008 rather than a generic timeout.",
     ),
 ) -> None:
-    """Run the Agno engine end-to-end against the live LLM provider.
+    """Run the Agno engine end-to-end through the workflow lane.
 
-    Constructs ``AgnoAdapter`` directly, calls ``adapter.execute(task,
-    repos)``, prints the trimmed result, and shuts down. The LLM
-    provider and API key env var are read from
-    ``settings.agno.llm.{provider,api_key_env}`` (see
+    ``app.execute_workflow_parallel`` resolves the ``agno`` adapter and calls
+    ``AgnoAdapter.execute`` once per repo, so the run carries a workflow id,
+    a span tree and a state record. The LLM provider and API key env var are
+    read from ``settings.agno.llm.{provider,api_key_env}`` (see
     ``settings/mahavishnu.yaml`` under ``agno:``).
     """
     failures = _check_agno_preconditions()
@@ -1106,20 +985,16 @@ async def _run_llamaindex_demo(
     task_type: str,
     query: str,
     keep: bool = False,
+    app: Any | None = None,
 ) -> dict[str, object]:
-    """Drive the LlamaIndex engine end-to-end against one or more repos.
+    """Drive the LlamaIndex engine end-to-end through the workflow lane.
 
-    Uses ``LlamaIndexAdapter.execute`` with task types ``ingest`` /
-    ``query`` / ``ingest_and_query`` — the same wire as the production
-    path. ``query`` is the default; ``ingest_and_query`` exercises the
-    full ingest-then-retrieve path. On the exception path
-    ``adapter.cleanup()`` is best-effort called before re-raising,
-    mirroring the ``_run_tmux_demo`` reap-on-error pattern at
-    ``_run_tmux_demo:174-178``.
+    ``app.execute_workflow_parallel`` resolves the ``llamaindex`` adapter from
+    the app and calls ``LlamaIndexAdapter.execute`` once per repo — the same
+    wire as the production path. ``query`` is the default task type;
+    ``ingest_and_query`` exercises the full ingest-then-retrieve path. Each
+    run produces a workflow id, a span tree and a state record.
     """
-    settings = _default_settings_getter()
-    from mahavishnu.engines.llamaindex_adapter_impl import LlamaIndexAdapter
-
     task = {
         "id": f"demo-llamaindex-{int(time.time())}",
         "type": task_type,
@@ -1127,44 +1002,13 @@ async def _run_llamaindex_demo(
         if task_type in {"query", "ingest_and_query"}
         else {},
     }
-
-    adapter = LlamaIndexAdapter(config=settings)
-    try:
-        await adapter.initialize()
-    except Exception:  # clean up the adapter on init failure, then re-raise
-        await _best_effort_llamaindex_cleanup(adapter)
-        raise
-
-    try:
-        result = await adapter.execute(task=task, repos=list(repos))
-    except Exception:  # clean up the adapter on execute failure, then re-raise
-        await _best_effort_llamaindex_cleanup(adapter)
-        raise
-
-    if not keep:
-        await adapter.cleanup()
-
-    return {
-        "status": result.get("status"),
-        "engine": result.get("engine"),
-        "execution_id": result.get("execution_id"),
-        "task_type": task_type,
-        "query": query,
-        "repos": list(repos),
-        "repos_processed": result.get("repos_processed"),
-        "success_count": result.get("success_count"),
-        "failure_count": result.get("failure_count"),
-        "first_result": (result.get("results") or [None])[0],
-    }
-
-
-async def _best_effort_llamaindex_cleanup(adapter: Any) -> None:
-    """Best-effort cleanup — called from the exception path."""
-    try:
-        await adapter.cleanup()
-    # cleanup only clears in-memory state
-    except (OSError, RuntimeError) as exc:
-        typer.echo(f"[warning] adapter cleanup failed: {exc}", err=True)
+    return await _execute_engine_demo_through_workflow(
+        adapter_name="llamaindex",
+        task=task,
+        repos=repos,
+        app=app,
+        keep=keep,
+    )
 
 
 @demo_app.command("llamaindex")
@@ -1199,13 +1043,13 @@ def demo_llamaindex(
         "local llama_server -- on a CPU-only host that is minutes, not seconds.",
     ),
 ) -> None:
-    """Run the LlamaIndex engine end-to-end against the live llama_server.
+    """Run the LlamaIndex engine end-to-end through the workflow lane.
 
-    Constructs ``LlamaIndexAdapter`` directly, calls
-    ``adapter.execute(task, repos)``, prints the trimmed result, and
-    cleans up. The llama_server URL and the embed/llm model names are
-    read from settings (the canonical local provider is llama.cpp's
-    OpenAI-compat server).
+    ``app.execute_workflow_parallel`` resolves the ``llamaindex`` adapter and
+    calls ``LlamaIndexAdapter.execute`` once per repo, so the run carries a
+    workflow id, a span tree and a state record. The llama_server URL and the
+    embed/llm model names are read from settings (the canonical local
+    provider is llama.cpp's OpenAI-compat server).
     """
     if task_type not in {"ingest", "query", "ingest_and_query"}:
         typer.echo(
@@ -1367,24 +1211,25 @@ async def _run_pydantic_ai_demo(
     repos: Sequence[str],
     prompt: str,
     keep: bool = False,
+    app: Any | None = None,
 ) -> dict[str, object]:
-    """Drive the Pydantic-AI engine end-to-end against one or more repos.
+    """Drive the Pydantic-AI engine end-to-end through the workflow lane.
 
-    Uses ``PydanticAIAdapter.execute`` with a single ``"agent"`` task
-    carrying the user's prompt as ``task.prompt``.
+    ``app.execute_workflow_parallel`` resolves ``app.adapters["pydantic_ai"]``
+    and calls ``PydanticAIAdapter.execute`` once per repo with a single
+    ``"agent"`` task carrying the user's prompt as ``task.prompt``. The demo's
+    model-configured adapter replaces the app's default one for this run, so
+    the run still carries its own ``ModelConfig``; the workflow lane supplies
+    the workflow id, span tree and state record.
 
     The adapter's ``PydanticAISettings`` defaults to
     ``primary_model=None, fallback_models=[]``, which trips the
-    ``MHV-001 No models configured`` guard at execute time — so the
-    demo must inject a ``ModelConfig`` based on the detected provider
-    and set the SDK env vars pydantic-ai reads on its own
+    ``MHV-001 No models configured`` guard at execute time — so the demo
+    injects a ``ModelConfig`` based on the detected provider and sets the
+    SDK env vars pydantic-ai reads on its own
     (``OPENAI_API_KEY``/``OPENAI_BASE_URL`` for ``llama_server``;
-    ``ANTHROPIC_API_KEY``/``OPENAI_API_KEY``/``MINIMAX_API_KEY`` are
-    the user's responsibility for cloud providers).
-
-    On the exception path ``adapter.shutdown()`` is best-effort called
-    before re-raising, mirroring the ``_run_tmux_demo`` reap-on-error
-    pattern.
+    ``ANTHROPIC_API_KEY``/``OPENAI_API_KEY``/``MINIMAX_API_KEY`` are the
+    user's responsibility for cloud providers).
     """
     from mahavishnu.adapters.ai.pydantic_ai_adapter import (
         PydanticAIAdapter,
@@ -1433,30 +1278,14 @@ async def _run_pydantic_ai_demo(
         # adapter's own bound is over-tight for this call site.
         output_type=str,  # ty: ignore[invalid-argument-type]
     )
-    try:
-        await adapter.initialize()
-    except Exception:  # shut down the adapter on init failure, then re-raise
-        await _best_effort_pydantic_ai_shutdown(adapter)
-        raise
-
-    try:
-        result = await adapter.execute(task=task, repos=list(repos))
-    except Exception:  # shut down the adapter on execute failure, then re-raise
-        await _best_effort_pydantic_ai_shutdown(adapter)
-        raise
-
-    if not keep:
-        await adapter.shutdown()
-
-    return {
-        "status": result.get("status"),
-        "execution_id": result.get("execution_id"),
-        "model_used": result.get("model_used"),
-        "latency_ms": result.get("latency_ms"),
-        "output": result.get("output"),
-        "error": result.get("error"),
-        "repos": list(repos),
-    }
+    return await _execute_engine_demo_through_workflow(
+        adapter_name="pydantic_ai",
+        task=task,
+        repos=repos,
+        app=app,
+        adapter=adapter,
+        keep=keep,
+    )
 
 
 def _resolve_demo_pydantic_ai_model_config() -> tuple[Any, dict[str, str]]:
@@ -1557,15 +1386,6 @@ def _resolve_demo_pydantic_ai_model_config() -> tuple[Any, dict[str, str]]:
     )
 
 
-async def _best_effort_pydantic_ai_shutdown(adapter: Any) -> None:
-    """Best-effort shutdown — called from the exception path."""
-    try:
-        await adapter.shutdown()
-    # MCP server teardown is already isolated
-    except (OSError, RuntimeError) as exc:
-        typer.echo(f"[warning] adapter shutdown failed: {exc}", err=True)
-
-
 @demo_app.command("pydantic_ai")
 def demo_pydantic_ai(
     repos: list[str] = typer.Option(
@@ -1591,15 +1411,15 @@ def demo_pydantic_ai(
         "Local 8B Q4_K_M models on CPU need 2-5 min for first token.",
     ),
 ) -> None:
-    """Run the Pydantic-AI engine end-to-end against the configured LLM.
+    """Run the Pydantic-AI engine end-to-end through the workflow lane.
 
-    Constructs ``PydanticAIAdapter`` with a ``PydanticAISettings`` whose
-    ``primary_model`` is built by ``_resolve_demo_pydantic_ai_model_config``
-    (local llama_server preferred, then ``minimax → anthropic → openai``),
-    calls ``adapter.execute(task, repos)``, prints the trimmed result,
-    and shuts down. The SDK env vars pydantic-ai reads on its own
-    (``OPENAI_API_KEY``/``OPENAI_BASE_URL`` for the local server) are
-    set by the runner before the adapter initializes.
+    Builds ``PydanticAIAdapter`` with a ``PydanticAISettings`` whose
+    ``primary_model`` is built by ``_resolve_demo_pydantic_ai_model_config``,
+    registers it on the app, and runs ``app.execute_workflow_parallel`` (which
+    calls ``PydanticAIAdapter.execute`` once per repo), so the run carries a
+    workflow id, a span tree and a state record. The SDK env vars
+    pydantic-ai reads on its own (``OPENAI_API_KEY``/``OPENAI_BASE_URL`` for
+    the local server) are set by the runner before the adapter initializes.
     """
     failures = _check_pydantic_ai_preconditions()
     if failures:
@@ -2184,22 +2004,21 @@ async def _run_hatchet_demo(
     workflow_name: str,
     keep: bool = False,
     mode: str = "server",
+    app: Any | None = None,
 ) -> dict[str, object]:
-    """Drive the Hatchet engine end-to-end against one or more repositories.
+    """Drive the Hatchet engine end-to-end through the workflow lane.
 
-    Constructs ``HatchetAdapterImpl`` directly, calls
-    ``adapter.initialize()`` (which validates ``HATCHET_CLIENT_TOKEN``
-    and opens the gRPC channel), ``adapter.execute(task, repos)`` to
-    dispatch the workflow run, prints the trimmed result, and calls
-    ``adapter.cleanup()``. On the exception path ``adapter.cleanup()``
-    is best-effort called before re-raising, mirroring the
-    ``_run_tmux_demo`` reap-on-error pattern at ``_run_tmux_demo:174-178``.
+    ``app.execute_workflow_parallel`` resolves the ``hatchet`` adapter from
+    the app and calls ``HatchetAdapterImpl.execute`` once per repo, so a demo
+    run carries a workflow id, a span tree and a state record like an
+    operator run. The demo's configured adapter (server, or the SDK's
+    embedded engine) replaces the app's default one for this run; the adapter
+    initializes itself inside the lane.
 
-    In ``embedded`` mode the adapter runs the SDK's embedded engine, and
-    the demo registers the workflow it is about to dispatch: a dispatch
-    against a workflow the engine does not know comes back as a 500 from
-    the Hatchet API, which reads like a server fault rather than a
-    missing definition.
+    In ``embedded`` mode the demo registers the workflow it is about to
+    dispatch before the lane calls the adapter: a dispatch against a workflow
+    the engine does not know comes back as a 500 from the Hatchet API, which
+    reads like a server fault rather than a missing definition.
     """
     from mahavishnu.engines.hatchet_adapter_impl import HatchetAdapterImpl
 
@@ -2215,33 +2034,20 @@ async def _run_hatchet_demo(
         hatchet_cfg = hatchet_cfg.model_copy(update={"use_embedded": True})
 
     adapter = HatchetAdapterImpl(config=hatchet_cfg)
-    try:
-        await adapter.initialize()
-    except Exception:  # clean up the adapter on init failure, then re-raise
-        await _best_effort_hatchet_cleanup(adapter)
-        raise
 
-    if mode == "embedded":
-        await _ensure_hatchet_workflow(adapter, workflow_name)
+    async def _register_embedded_workflow(initialized: Any) -> None:
+        if mode == "embedded":
+            await _ensure_hatchet_workflow(initialized, workflow_name)
 
-    try:
-        result = await adapter.execute(task=task, repos=list(repos))
-    except Exception:  # clean up the adapter on execute failure, then re-raise
-        await _best_effort_hatchet_cleanup(adapter)
-        raise
-
-    if not keep:
-        await adapter.cleanup()
-
-    return {
-        "status": result.get("status"),
-        "adapter": result.get("adapter"),
-        "workflow": result.get("workflow"),
-        "run_id": result.get("run_id"),
-        "output": result.get("output"),
-        "error": result.get("error"),
-        "repos": list(repos),
-    }
+    return await _execute_engine_demo_through_workflow(
+        adapter_name="hatchet",
+        task=task,
+        repos=repos,
+        app=app,
+        adapter=adapter,
+        before_execute=_register_embedded_workflow,
+        keep=keep,
+    )
 
 
 async def _ensure_hatchet_workflow(adapter: Any, workflow_name: str) -> bool:
@@ -2278,15 +2084,6 @@ async def _ensure_hatchet_workflow(adapter: Any, workflow_name: str) -> bool:
     return True
 
 
-async def _best_effort_hatchet_cleanup(adapter: Any) -> None:
-    """Best-effort cleanup — called from the exception path."""
-    try:
-        await adapter.cleanup()
-    # client close errors are logged by the adapter
-    except (OSError, RuntimeError) as exc:
-        typer.echo(f"[warning] adapter cleanup failed: {exc}", err=True)
-
-
 @demo_app.command("hatchet")
 def demo_hatchet(
     repos: list[str] = typer.Option(
@@ -2319,18 +2116,16 @@ def demo_hatchet(
         "binary and initializes a bundled Postgres.",
     ),
 ) -> None:
-    """Run the Hatchet engine end-to-end against the live Hatchet server.
+    """Run the Hatchet engine end-to-end through the workflow lane.
 
-    Constructs ``HatchetAdapterImpl`` directly, calls
-    ``adapter.initialize()`` (validates ``HATCHET_CLIENT_TOKEN`` and
-    opens the gRPC channel) → ``adapter.execute(task, repos)`` to
-    dispatch the workflow run, prints the trimmed result, and
-    cleans up. The server URL, namespace, and per-task timeout come
-    from ``settings.hatchet`` (top-level ``HatchetConfig`` field at
-    ``core/config.py:3279``); the master switch is
-    ``adapters.hatchet_enabled``. Hatchet is the alternative durable-
-    flow engine surfaced via the
-    ``engine:durable-flow-alternative`` capability in
+    Builds ``HatchetAdapterImpl`` for the resolved mode (server, or the SDK's
+    embedded engine), registers it on the app, and runs
+    ``app.execute_workflow_parallel`` (which initializes the adapter and calls
+    ``HatchetAdapterImpl.execute`` once per repo), so the run carries a
+    workflow id, a span tree and a state record. The server URL, namespace,
+    and per-task timeout come from ``settings.hatchet``; the master switch is
+    ``adapters.hatchet_enabled``. Hatchet is the alternative durable-flow
+    engine surfaced via the ``engine:durable-flow-alternative`` capability in
     ``HatchetAdapterImpl.provides``.
     """
     failures = _check_hatchet_preconditions()
@@ -2372,6 +2167,344 @@ def demo_hatchet(
 
     typer.echo("\nHatchet demo result:")
     typer.echo(json.dumps(result, indent=2, default=str))
+
+
+# ============================================================================
+# Terminal worker demos — terminal-pax (forward) and terminal-claude
+# (transitional alias until the terminal-claude worker row leaves the registry)
+# ============================================================================
+
+#: The prompt the terminal-worker demos dispatch. One-shot CLI, so the prompt
+#: rides the launch rather than a TUI.
+DEFAULT_TERMINAL_DEMO_PROMPT = "Reply with exactly: DISPATCH-OK"
+
+#: The answer token asserted through the worker's result contract.
+TERMINAL_DEMO_EXPECTED_ANSWER = "DISPATCH-OK"
+
+#: Worker type -> the CLI binary the worker row requires.
+_TERMINAL_WORKER_BINARIES: dict[str, str] = {
+    "terminal-pax": "pydantic-ai-pax",
+    "terminal-claude": "claude",
+}
+
+#: Failure text that means the harness cannot answer (unauthenticated, or
+#: usage/rate limited) — a clean skip, not a demo defect.
+_TERMINAL_SKIP_PATTERNS: tuple[str, ...] = (
+    "usage limit",
+    "usage_limit",
+    "rate limit",
+    "rate_limit",
+    "quota",
+    "unauthorized",
+    "unauthenticated",
+    "not authenticated",
+    "authentication",
+    "api key",
+    "login required",
+)
+
+
+def _check_terminal_worker_preconditions(
+    *,
+    worker_type: str,
+    which: Callable[[str], str | None] | None = None,
+    env_getter: Callable[[str], str | None] | None = None,
+) -> list[str]:
+    """Return precondition failures for a terminal-worker demo (empty = pass).
+
+    Probes (injectable for tests):
+
+    - ``worker_type`` is a supported terminal worker row;
+    - ``tmux`` on PATH (the pool's terminal manager);
+    - the worker's CLI binary on PATH (``pydantic-ai-pax`` / ``claude``);
+    - for ``terminal-pax``: the worker's Pax profile is provisioned (the
+      ``MAHAVISHNU_PAX_HOME`` / ``MAHAVISHNU_PAX_DATABASE`` validators — a
+      missing profile, policy plugin or non-operator Session-Buddy mount is a
+      skip, not a demo defect) and the model credential (``MINIMAX_API_KEY``)
+      is set — an unauthenticated Pax is a skip.
+
+    No Shepherd workspace is checked: the one-shot shell workers launch a
+    fresh session per task and do not use the Shepherd jail.
+    """
+    lookup = which or shutil.which
+    env = env_getter or os.getenv
+    failures: list[str] = []
+    binary = _TERMINAL_WORKER_BINARIES.get(worker_type)
+    if binary is None:
+        failures.append(
+            f"worker_type {worker_type!r} is not supported. "
+            f"Supported: {sorted(_TERMINAL_WORKER_BINARIES)}"
+        )
+        return failures
+    if not lookup("tmux"):
+        failures.append(
+            "tmux binary not on PATH (required by the pool's terminal manager)"
+        )
+    if not lookup(binary):
+        failures.append(
+            f"{binary} binary not on PATH (required for worker_type={worker_type!r})"
+        )
+    if worker_type == "terminal-pax":
+        from mahavishnu.core.errors import ValidationError
+        from mahavishnu.workers.pax_launch import (
+            require_pax_database,
+            require_pax_home,
+        )
+
+        for validator in (require_pax_home, require_pax_database):
+            try:
+                validator()
+            except ValidationError as exc:
+                failures.append(f"Pax profile not ready: {exc}")
+        if not env("MINIMAX_API_KEY"):
+            failures.append(
+                "MINIMAX_API_KEY is unset: Pax has no credential for the "
+                "automatic MiniMax route (unauthenticated harness) — skipping"
+            )
+    return failures
+
+
+def _terminal_demo_skip_reason(result: dict[str, object]) -> str | None:
+    """Return a clean-skip reason when the harness is unauthenticated/limited."""
+    pieces = [
+        result.get("error"),
+        result.get("output_preview"),
+        result.get("answer"),
+    ]
+    haystack = " ".join(str(piece) for piece in pieces if piece).lower()
+    for pattern in _TERMINAL_SKIP_PATTERNS:
+        if pattern in haystack:
+            detail = result.get("error") or result.get("answer") or pattern
+            return f"terminal harness skipped ({pattern}): {detail}"
+    return None
+
+
+async def _run_terminal_worker_demo(
+    *,
+    worker_type: str,
+    prompt: str,
+    pool_name: str,
+    timeout_seconds: int = 180,
+    keep: bool = False,
+    pool_factory: Callable[..., Any] | None = None,
+) -> dict[str, object]:
+    """Dispatch one prompt through a one-shot pool worker and assert its answer.
+
+    The pool is a ``MahavishnuPool`` with ``worker_type`` set to the terminal
+    worker row. The result is checked through the worker's own result
+    contract: ``metadata.result_contract`` must name the worker, and the
+    contract's ``final_text`` (or the pane output) must carry the expected
+    answer token.
+    """
+    from mahavishnu.pools import PoolConfig
+    from mahavishnu.pools.mahavishnu_pool import MahavishnuPool
+    from mahavishnu.terminal.adapters import _build_tmux_adapter
+    from mahavishnu.terminal.manager import TerminalManager
+
+    workflow_id = _mint_demo_workflow_id()
+    started = time.monotonic()
+    config = PoolConfig(
+        name=pool_name,
+        pool_type="mahavishnu",
+        worker_type=worker_type,
+        min_workers=1,
+        max_workers=1,
+    )
+    if pool_factory is not None:
+        pool = pool_factory(config)
+    else:
+        pool = MahavishnuPool(
+            config=config,
+            terminal_manager=TerminalManager(adapter=_build_tmux_adapter()),
+        )
+    pool_id = await pool.start()
+    try:
+        result = await pool.execute_task(
+            {
+                "prompt": prompt,
+                "timeout": timeout_seconds,
+                "workflow_id": workflow_id,
+            }
+        )
+    finally:
+        if not keep:
+            await pool.stop()
+
+    raw_metadata = result.get("metadata")
+    metadata: dict[str, Any] = raw_metadata if isinstance(raw_metadata, dict) else {}
+    final_text = metadata.get("final_text")
+    answer = final_text if isinstance(final_text, str) else result.get("output")
+    answer_text = answer if isinstance(answer, str) else ""
+    contract = metadata.get("result_contract")
+    payload: dict[str, object] = {
+        "workflow": worker_type.removeprefix("terminal-"),
+        "workflow_id": workflow_id,
+        "execution_id": workflow_id,
+        "pool_id": pool_id,
+        "pool_type": "mahavishnu",
+        "worker_type": worker_type,
+        "worker_id": result.get("worker_id"),
+        "status": result.get("status"),
+        "terminal_state": _demo_terminal_state(result.get("status")),
+        "result_contract": contract,
+        "contract_asserted": contract == worker_type,
+        "expected_answer": TERMINAL_DEMO_EXPECTED_ANSWER,
+        "answer_asserted": TERMINAL_DEMO_EXPECTED_ANSWER in answer_text,
+        "answer": _truncate(answer_text, max_chars=200),
+        "exit_code": result.get("exit_code"),
+        "duration": result.get("duration"),
+        "output_preview": _truncate(result.get("output"), max_chars=200),
+        "error": result.get("error"),
+    }
+    _record_demo_pool_workflow(
+        workflow_id,
+        payload,
+        task_class=f"terminal-{worker_type.removeprefix('terminal-')}",
+        prompt=prompt,
+        started_mono=started,
+    )
+    return payload
+
+
+def _report_terminal_worker_result(label: str, result: dict[str, object]) -> None:
+    """Print the result and exit non-zero on a skip or a failed assertion."""
+    typer.echo(f"\n{label} demo result:")
+    typer.echo(json.dumps(result, indent=2, default=str))
+    if (
+        result.get("status") == "completed"
+        and result.get("answer_asserted")
+        and result.get("contract_asserted")
+    ):
+        return
+    skip_reason = _terminal_demo_skip_reason(result)
+    if skip_reason is not None:
+        typer.echo("Precondition failure(s):", err=True)
+        typer.echo(f"  - {skip_reason}", err=True)
+        raise typer.Exit(code=1)
+    typer.echo(
+        f"{label}: answer assertion failed (expected "
+        f"{TERMINAL_DEMO_EXPECTED_ANSWER!r} through the worker result contract)",
+        err=True,
+    )
+    raise typer.Exit(code=1)
+
+
+@demo_app.command("terminal-pax")
+def demo_terminal_pax(
+    prompt: str = typer.Option(
+        DEFAULT_TERMINAL_DEMO_PROMPT,
+        "--prompt",
+        "-p",
+        help="Prompt dispatched as one one-shot terminal-pax launch.",
+    ),
+    pool_name: str = typer.Option(
+        "demo-terminal-pax",
+        "--name",
+        help="Pool name (informational; used in the pool_id).",
+    ),
+    keep: bool = typer.Option(
+        False, "--keep", help="Leave the pool running after the demo (for debugging)."
+    ),
+    timeout: int = typer.Option(
+        240,
+        "--timeout",
+        help="Max seconds for the one-shot dispatch. The outer guard adds a "
+        "15 s margin over the task budget.",
+    ),
+) -> None:
+    """Drive a real one-shot terminal-pax dispatch and assert Pax's answer.
+
+    The forward one-shot CLI harness: the prompt rides the launch, not a
+    TUI. The pool dispatches one prompt through a `terminal-pax` worker and
+    the demo reads the answer through the worker's result contract
+    (`metadata.result_contract == "terminal-pax"`, `final_text` carries
+    `DISPATCH-OK`). It skips cleanly (precondition failure) when Pax is
+    missing, its profile is not provisioned, it is unauthenticated, or it
+    reports usage/rate limiting.
+    """
+    failures = _check_terminal_worker_preconditions(worker_type="terminal-pax")
+    if failures:
+        typer.echo("Precondition failure(s):", err=True)
+        for failure in failures:
+            typer.echo(f"  - {failure}", err=True)
+        raise typer.Exit(code=1)
+
+    typer.echo("Workflow: terminal-pax one-shot pool dispatch")
+    typer.echo(f"Prompt:   {prompt}")
+    try:
+        result = run_sync(
+            asyncio.wait_for(
+                _run_terminal_worker_demo(
+                    worker_type="terminal-pax",
+                    prompt=prompt,
+                    pool_name=pool_name,
+                    timeout_seconds=max(30, timeout - 15),
+                    keep=keep,
+                ),
+                timeout=timeout,
+            )
+        )
+    except TimeoutError:
+        typer.echo(f"Timed out after {timeout}s", err=True)
+        raise typer.Exit(code=2) from None
+    _report_terminal_worker_result("Terminal-pax", result)
+
+
+@demo_app.command("terminal-claude")
+def demo_terminal_claude(
+    prompt: str = typer.Option(
+        DEFAULT_TERMINAL_DEMO_PROMPT,
+        "--prompt",
+        "-p",
+        help="Prompt dispatched as one one-shot terminal-claude launch.",
+    ),
+    pool_name: str = typer.Option(
+        "demo-terminal-claude",
+        "--name",
+        help="Pool name (informational; used in the pool_id).",
+    ),
+    keep: bool = typer.Option(
+        False, "--keep", help="Leave the pool running after the demo (for debugging)."
+    ),
+    timeout: int = typer.Option(
+        240,
+        "--timeout",
+        help="Max seconds for the one-shot dispatch. The outer guard adds a "
+        "15 s margin over the task budget.",
+    ),
+) -> None:
+    """Transitional alias for `terminal-pax` on the `terminal-claude` row.
+
+    Same one-shot pool dispatch and result-contract assertion as
+    `demo terminal-pax`, on the transitional `terminal-claude` worker until
+    that row leaves the registry.
+    """
+    failures = _check_terminal_worker_preconditions(worker_type="terminal-claude")
+    if failures:
+        typer.echo("Precondition failure(s):", err=True)
+        for failure in failures:
+            typer.echo(f"  - {failure}", err=True)
+        raise typer.Exit(code=1)
+
+    typer.echo("Workflow: terminal-claude one-shot pool dispatch (transitional)")
+    typer.echo(f"Prompt:   {prompt}")
+    try:
+        result = run_sync(
+            asyncio.wait_for(
+                _run_terminal_worker_demo(
+                    worker_type="terminal-claude",
+                    prompt=prompt,
+                    pool_name=pool_name,
+                    timeout_seconds=max(30, timeout - 15),
+                    keep=keep,
+                ),
+                timeout=timeout,
+            )
+        )
+    except TimeoutError:
+        typer.echo(f"Timed out after {timeout}s", err=True)
+        raise typer.Exit(code=2) from None
+    _report_terminal_worker_result("Terminal-claude", result)
 
 
 # ============================================================================
@@ -2498,20 +2631,36 @@ async def _run_pool_mahavishnu_demo(
         config=config,
         terminal_manager=TerminalManager(adapter=_build_tmux_adapter()),
     )
+    workflow_id = _mint_demo_workflow_id()
+    started = time.monotonic()
     pool_id = await pool.start()
     try:
-        result = await pool.execute_task({"command": command})
+        result = await pool.execute_task(
+            {"command": command, "workflow_id": workflow_id}
+        )
     finally:
         if not keep:
             await pool.stop()
-    return {
+    payload = {
+        "workflow": "pool-mahavishnu",
+        "workflow_id": workflow_id,
+        "execution_id": workflow_id,
         "pool_id": pool_id,
         "pool_type": "mahavishnu",
         "worker_id": result.get("worker_id"),
         "status": result.get("status"),
+        "terminal_state": _demo_terminal_state(result.get("status")),
         "duration": result.get("duration"),
         "output_preview": _truncate(result.get("output"), max_chars=200),
     }
+    _record_demo_pool_workflow(
+        workflow_id,
+        payload,
+        task_class="pool-mahavishnu",
+        prompt=command,
+        started_mono=started,
+    )
+    return payload
 
 
 def _truncate(value: object, *, max_chars: int) -> object:
@@ -2731,21 +2880,35 @@ async def _run_pool_session_buddy_demo(
         # are advisory. Pass ``session_buddy_url=url`` to the pool ctor.
     )
     pool = SessionBuddyPool(config=config, session_buddy_url=url)
+    workflow_id = _mint_demo_workflow_id()
+    started = time.monotonic()
     pool_id = await pool.start()
     try:
-        result = await pool.execute_task({"prompt": prompt})
+        result = await pool.execute_task({"prompt": prompt, "workflow_id": workflow_id})
     finally:
         if not keep:
             await pool.stop()
-    return {
+    payload = {
+        "workflow": "pool-session-buddy",
+        "workflow_id": workflow_id,
+        "execution_id": workflow_id,
         "pool_id": pool_id,
         "pool_type": "session-buddy",
         "session_buddy_url": url,
         "worker_id": result.get("worker_id"),
         "status": result.get("status"),
+        "terminal_state": _demo_terminal_state(result.get("status")),
         "duration": result.get("duration"),
         "output_preview": _truncate(result.get("output"), max_chars=200),
     }
+    _record_demo_pool_workflow(
+        workflow_id,
+        payload,
+        task_class="pool-session-buddy",
+        prompt=prompt,
+        started_mono=started,
+    )
+    return payload
 
 
 @demo_app.command("pool-session-buddy")
@@ -2900,21 +3063,35 @@ async def _run_pool_runpod_demo(
         extra_config={"endpoint_id": endpoint_id},
     )
     pool = RunPodPool(config=config)
+    workflow_id = _mint_demo_workflow_id()
+    started = time.monotonic()
     pool_id = await pool.start()
     try:
         result = await pool.execute_task({"prompt": prompt})
     finally:
         if not keep:
             await pool.stop()
-    return {
+    payload = {
+        "workflow": "pool-runpod",
+        "workflow_id": workflow_id,
+        "execution_id": workflow_id,
         "pool_id": pool_id,
         "pool_type": "runpod",
         "endpoint_id": endpoint_id,
         "worker_id": result.get("worker_id"),
         "status": result.get("status"),
+        "terminal_state": _demo_terminal_state(result.get("status")),
         "duration": result.get("duration"),
         "output_preview": _truncate(result.get("output"), max_chars=200),
     }
+    _record_demo_pool_workflow(
+        workflow_id,
+        payload,
+        task_class="pool-runpod",
+        prompt=prompt,
+        started_mono=started,
+    )
+    return payload
 
 
 # ----------------------------------------------------------------------------
@@ -2982,6 +3159,8 @@ async def _run_pool_runpod_public_demo(
         extra_config={"endpoint_id": endpoint_id},
     )
     pool = RunPodPublicEndpointPool(config=config)
+    workflow_id = _mint_demo_workflow_id()
+    started = time.monotonic()
     pool_id = await pool.start()
     try:
         result = await pool.execute_task(
@@ -2990,15 +3169,27 @@ async def _run_pool_runpod_public_demo(
     finally:
         if not keep:
             await pool.stop()
-    return {
+    payload = {
+        "workflow": "pool-runpod-public",
+        "workflow_id": workflow_id,
+        "execution_id": workflow_id,
         "pool_id": pool_id,
         "pool_type": "runpod_public",
         "endpoint_id": endpoint_id,
         "worker_id": result.get("worker_id"),
         "status": result.get("status"),
+        "terminal_state": _demo_terminal_state(result.get("status")),
         "duration": result.get("duration"),
         "output_preview": _truncate(result.get("output"), max_chars=200),
     }
+    _record_demo_pool_workflow(
+        workflow_id,
+        payload,
+        task_class="pool-runpod-public",
+        prompt=prompt,
+        started_mono=started,
+    )
+    return payload
 
 
 @demo_app.command("pool-runpod-public")
@@ -3144,152 +3335,6 @@ def demo_pool_runpod(
     typer.echo(json.dumps(result, indent=2, default=str))
 
 
-# ----------------------------------------------------------------------------
-# pool-pi — single npx @earendil-works/pi-coding-agent subprocess
-# ----------------------------------------------------------------------------
-
-
-def _check_pool_pi_preconditions(
-    *,
-    npx_which: Callable[[str], str | None] | None = None,
-) -> list[str]:
-    """Check that ``npx`` is on PATH and at least one LLM credential is set.
-
-    The pi-coding-agent subprocess inherits the operator's
-    LLM credentials via the PiPool's ``env_allowlist`` (see
-    ``mahavishnu/pools/pi_pool.py``). The allowlist is opt-in: if
-    the operator hasn't exported an LLM credential, the subprocess
-    starts but every prompt returns an upstream auth error.
-
-    We fail fast here with a clear operator-setup hint, including
-    the Bifrost path (the post-bifrost-plan canonical upstream).
-    """
-    which = npx_which or shutil.which
-    failures: list[str] = []
-    if not which("npx"):
-        failures.append(
-            "npx binary not on PATH (PiPool spawns npx @earendil-works/pi-coding-agent). "
-            "Install Node.js 18+ and ensure npx is reachable."
-        )
-
-    has_openai = bool(os.environ.get("OPENAI_API_KEY"))
-    has_anthropic = bool(os.environ.get("ANTHROPIC_API_KEY"))
-    if not (has_openai or has_anthropic):
-        bifrost_hint = (
-            "  Tip: to route through the local Bifrost gateway, also export:\n"
-            "    export OPENAI_BASE_URL=http://127.0.0.1:8471/v1\n"
-            "  (oneiric 0.32.1's default URL; the gateway serves the\n"
-            "  OpenAI-compatible endpoint at /v1/chat/completions.)\n"
-            "  See docs/llm-routing.md for the full setup."
-        )
-        failures.append(
-            "no LLM credentials exported — the pi-coding-agent subprocess "
-            "inherits the parent's env but needs an LLM upstream to generate text. "
-            "Export at least one of:\n"
-            "  export OPENAI_API_KEY=...      # any OpenAI-compatible key\n"
-            "  export ANTHROPIC_API_KEY=...   # for Anthropic\n" + bifrost_hint
-        )
-
-    return failures
-
-
-async def _run_pool_pi_demo(
-    *,
-    pool_name: str,
-    prompt: str,
-    keep: bool,
-) -> dict[str, object]:
-    """Drive ``PiPool`` end-to-end against the per-task pi-coding-agent CLI.
-
-    PiPool has a fixed worker count of 1 (``scale(n>1)`` raises). The
-    demo runs a one-shot ``npx @earendil-works/pi-coding-agent <prompt>``
-    invocation per task, captures stdout, and reaps.
-    """
-    from mahavishnu.pools import PoolConfig
-    from mahavishnu.pools.pi_pool import PiPool
-
-    config = PoolConfig(
-        name=pool_name,
-        pool_type="pi",
-        min_workers=1,
-        max_workers=1,  # PiPool rejects max_workers > 1 at construction
-    )
-    pool = PiPool(config=config)
-    with _pi_scratch_workspace(pool_name):
-        pool_id = await pool.start()
-        try:
-            result = await pool.execute_task(
-                {"prompt": prompt, "timeout": PI_TASK_TIMEOUT_SECONDS}
-            )
-        finally:
-            if not keep:
-                await pool.stop()
-    return {
-        "pool_id": pool_id,
-        "pool_type": "pi",
-        "worker_id": result.get("worker_id"),
-        "status": result.get("status"),
-        "duration": result.get("duration"),
-        "output_preview": _truncate(result.get("output"), max_chars=200),
-    }
-
-
-@demo_app.command("pool-pi")
-def demo_pool_pi(
-    pool_name: str = typer.Option(
-        "demo-pi",
-        "--name",
-        help="Pool name (informational; used in the pool_id).",
-    ),
-    prompt: str = typer.Option(
-        DEFAULT_POOL_DEMO_COMMAND.format(pool_type="pi"),
-        "--prompt",
-        "-p",
-        help="Prompt dispatched to a fresh pi-coding-agent subprocess.",
-    ),
-    keep: bool = typer.Option(
-        False, "--keep", help="Leave the pool running after the demo."
-    ),
-    timeout: int = typer.Option(
-        60, "--timeout", help="Max seconds for start + execute + stop."
-    ),
-) -> None:
-    """Run the PiPool end-to-end (one-shot npx pi-coding-agent CLI).
-
-    The Pi substrate is model-agnostic — the prompt is forwarded to the
-    configured upstream (Bifrost routing). For multi-process capacity,
-    spawn additional PiPool instances (PiPool has a fixed worker count
-    of 1 per pool).
-    """
-    failures = _check_pool_pi_preconditions()
-    if failures:
-        typer.echo("Precondition failure(s):", err=True)
-        for failure in failures:
-            typer.echo(f"  - {failure}", err=True)
-        raise typer.Exit(code=1)
-
-    typer.echo(f"Pool: {pool_name} (type=pi, single subprocess)")
-    typer.echo(f"Prompt: {prompt}")
-
-    try:
-        result = run_sync(
-            asyncio.wait_for(
-                _run_pool_pi_demo(
-                    pool_name=pool_name,
-                    prompt=prompt,
-                    keep=keep,
-                ),
-                timeout=timeout,
-            )
-        )
-    except TimeoutError:
-        typer.echo(f"Timed out after {timeout}s", err=True)
-        raise typer.Exit(code=2) from None
-
-    typer.echo("\nPiPool demo result:")
-    typer.echo(json.dumps(result, indent=2, default=str))
-
-
 # ============================================================================
 # Workflow demos (PR #3 — cross-substrate compositions of pools, workers,
 # and terminal adapters)
@@ -3299,12 +3344,16 @@ def demo_pool_pi(
 # single-substrate demos above, these narrate the handoff between two or
 # more components. Three flavors, one demo each:
 #
-# 1. ``workflow-pool-worker-terminal``  (Operator E2E) — pool + worker +
+# 1. ``workflow-pool-worker-terminal``          (Operator E2E) — pool + worker +
 #    terminal adapter triple. Narrative output with stage labels.
-# 2. ``workflow-multi-pool-handoff``     (CI smoke)     — two pools in
+# 2. ``workflow-multi-pool-handoff``            (CI smoke)     — two pools in
 #    sequence (source -> target). Compact ✓/✗ per stage, fast (<10s).
-# 3. ``workflow-adapter-swap``           (Doc reference) — same task run
-#    through two terminal adapters back-to-back. Verbose, side-by-side.
+# 3. ``workflow-terminal-adapter-swap``         (Doc reference) — same task run
+#    through two *terminal* adapters back-to-back. Verbose, side-by-side.
+#
+# Every demo mints a workflow id (pool lane) or receives one from the
+# workflow lane, and records it so the run is observable like any other
+# workflow.
 #
 # Anti-revert pattern (sibling of the pool demos above): the stub
 # registration loop at the bottom of this file MUST NOT include any
@@ -3318,17 +3367,6 @@ DEFAULT_WORKFLOW_ADAPTER = "tmux"
 DEFAULT_WORKFLOW_ADAPTER_B = "mock"
 DEFAULT_WORKFLOW_SOURCE_POOL = "session-buddy"
 DEFAULT_WORKFLOW_TARGET_POOL = "mahavishnu"
-
-#: Per-task budget for the pi demos.
-#:
-#: ``PiPool`` defaults to a 30-second task timeout. That is enough for
-#: a one-line "echo" prompt (the cascade turns finish in ~8s) but not
-#: for a prompt that asks the agent to *write code* -- the
-#: pi-then-local demo's "write a hello-world function in Python" hit
-#: the 30s ceiling and the run came back ``status: timeout``. The pool
-#: reads the budget from the task payload, so the demos pass it
-#: explicitly.
-PI_TASK_TIMEOUT_SECONDS = 120
 
 
 def _emit_workflow_stage(stage: int, total: int, message: str) -> None:
@@ -3410,8 +3448,7 @@ def _task_payload(pool_type: str, command: str) -> dict[str, str]:
     payload carrying neither (see
     ``mahavishnu/workers/shepherd_backend.py``). The other pool types
     are prompt-shaped: ``SessionBuddyPool`` forwards the payload to
-    remote Session-Buddy workers, and ``PiPool`` hands the text to the
-    pi-coding-agent subprocess.
+    remote Session-Buddy workers.
 
     Dispatching ``{"prompt": ...}`` to a ``MahavishnuPool`` therefore
     fails before the task ever reaches the substrate, which is why the
@@ -3452,6 +3489,8 @@ async def _run_workflow_pool_worker_terminal_demo(
     from mahavishnu.pools.mahavishnu_pool import MahavishnuPool
     from mahavishnu.terminal.manager import TerminalManager
 
+    workflow_id = _mint_demo_workflow_id()
+    started = time.monotonic()
     total_stages = 3
     _emit_workflow_stage(
         1, total_stages, f"initializing pool + {adapter} terminal adapter"
@@ -3468,21 +3507,37 @@ async def _run_workflow_pool_worker_terminal_demo(
     pool_id = await pool.start()
     _emit_workflow_stage(2, total_stages, f"pool {pool_id} started; dispatching task")
     try:
-        result = await pool.execute_task(_task_payload("mahavishnu", prompt))
+        result = await pool.execute_task(
+            {
+                **_task_payload("mahavishnu", prompt),
+                "workflow_id": workflow_id,
+            }
+        )
     finally:
         if not keep:
             await pool.stop()
             _emit_workflow_stage(3, total_stages, "pool + worker + adapter stopped")
-    return {
+    payload = {
         "workflow": "pool-worker-terminal",
+        "workflow_id": workflow_id,
+        "execution_id": workflow_id,
         "pool_id": pool_id,
         "pool_type": "mahavishnu",
         "adapter": adapter,
         "worker_id": result.get("worker_id"),
         "status": result.get("status"),
+        "terminal_state": _demo_terminal_state(result.get("status")),
         "duration": result.get("duration"),
         "output_preview": _truncate(result.get("output"), max_chars=200),
     }
+    _record_demo_pool_workflow(
+        workflow_id,
+        payload,
+        task_class="workflow-pool-worker-terminal",
+        prompt=prompt,
+        started_mono=started,
+    )
+    return payload
 
 
 @demo_app.command("workflow-pool-worker-terminal")
@@ -3567,7 +3622,6 @@ def _check_workflow_multi_pool_handoff_preconditions(
 
     - source_pool='session-buddy'  -> HTTP probe the configured URL.
     - source_pool='mahavishnu'      -> require tmux binary (default backend).
-    - source_pool='pi'              -> require npx (PiPool substrate).
     - target_pool follows the same matrix; 'mahavishnu' defaults require tmux.
     """
     tmux_lookup = tmux_which or shutil.which
@@ -3586,13 +3640,10 @@ def _check_workflow_multi_pool_handoff_preconditions(
                 failures.append(
                     f"{label} pool 'mahavishnu' requires tmux binary (not on PATH)"
                 )
-        elif pool == "pi":
-            if not shutil.which("npx"):
-                failures.append(f"{label} pool 'pi' requires npx binary (not on PATH)")
         else:
             failures.append(
                 f"{label} pool {pool!r} is not supported in this demo. "
-                f"Supported: 'session-buddy', 'mahavishnu', 'pi'."
+                f"Supported: 'session-buddy', 'mahavishnu'."
             )
 
     _check_pool_substrate("source", source_pool)
@@ -3614,6 +3665,8 @@ async def _run_workflow_multi_pool_handoff_demo(
     the source result so the handoff is observable in the output.
     """
 
+    workflow_id = _mint_demo_workflow_id()
+    started = time.monotonic()
     source_pool_obj = await _spawn_pool_by_type(source_pool, name="demo-mh-src")
     target_pool_obj = await _spawn_pool_by_type(target_pool, name="demo-mh-tgt")
     try:
@@ -3627,12 +3680,12 @@ async def _run_workflow_multi_pool_handoff_demo(
             f"  ✓ source pool ({source_pool}) started: {source_pool_obj.pool_id}"
         )
         source_result = await source_pool_obj.execute_task(
-            _task_payload(source_pool, prompt)
+            {**_task_payload(source_pool, prompt), "workflow_id": workflow_id}
         )
         typer.echo(f"  ✓ source task complete: status={source_result.get('status')}")
         followup = f"echo 'received from {source_pool}: ' {shlex.quote(str(source_result.get('output', '')))}"
         target_result = await target_pool_obj.execute_task(
-            _task_payload(target_pool, followup)
+            {**_task_payload(target_pool, followup), "workflow_id": workflow_id}
         )
         typer.echo(
             f"  ✓ target pool ({target_pool}) task complete: status={target_result.get('status')}"
@@ -3642,8 +3695,18 @@ async def _run_workflow_multi_pool_handoff_demo(
             await source_pool_obj.stop()
             await target_pool_obj.stop()
             typer.echo("  ✓ both pools stopped")
-    return {
+    statuses = [source_result.get("status"), target_result.get("status")]
+    overall = (
+        "completed"
+        if all(status == "completed" for status in statuses)
+        else next((s for s in statuses if s != "completed"), "failed")
+    )
+    payload = {
         "workflow": "multi-pool-handoff",
+        "workflow_id": workflow_id,
+        "execution_id": workflow_id,
+        "status": overall,
+        "terminal_state": _demo_terminal_state(overall),
         "source": {
             "pool_type": source_pool,
             "pool_id": source_pool_obj.pool_id,
@@ -3657,6 +3720,14 @@ async def _run_workflow_multi_pool_handoff_demo(
             "duration": target_result.get("duration"),
         },
     }
+    _record_demo_pool_workflow(
+        workflow_id,
+        payload,
+        task_class="workflow-multi-pool-handoff",
+        prompt=prompt,
+        started_mono=started,
+    )
+    return payload
 
 
 async def _spawn_pool_by_type(pool_type: str, *, name: str) -> Any:
@@ -3664,7 +3735,7 @@ async def _spawn_pool_by_type(pool_type: str, *, name: str) -> Any:
 
     Returns the constructed pool object. Caller is responsible for
     ``start()``, ``execute_task()``, and ``stop()`` (or use the
-    pool-mahavishnu / pool-session-buddy / pool-pi demo helpers).
+    pool-mahavishnu / pool-session-buddy demo helpers).
     """
     from mahavishnu.pools import PoolConfig
 
@@ -3686,12 +3757,6 @@ async def _spawn_pool_by_type(pool_type: str, *, name: str) -> Any:
             ),
             terminal_manager=TerminalManager(adapter=_build_tmux_adapter()),
         )
-    if pool_type == "pi":
-        from mahavishnu.pools.pi_pool import PiPool
-
-        return PiPool(
-            config=PoolConfig(name=name, pool_type="pi", min_workers=1, max_workers=1)
-        )
     raise ValueError(f"unsupported pool_type for workflow demo: {pool_type!r}")
 
 
@@ -3700,12 +3765,12 @@ def demo_workflow_multi_pool_handoff(
     source_pool: str = typer.Option(
         DEFAULT_WORKFLOW_SOURCE_POOL,
         "--source-pool",
-        help="Source pool type (session-buddy|mahavishnu|pi).",
+        help="Source pool type (session-buddy|mahavishnu).",
     ),
     target_pool: str = typer.Option(
         DEFAULT_WORKFLOW_TARGET_POOL,
         "--target-pool",
-        help="Target pool type (session-buddy|mahavishnu|pi).",
+        help="Target pool type (session-buddy|mahavishnu).",
     ),
     prompt: str = typer.Option(
         "echo 'hello from source pool'",
@@ -3731,8 +3796,10 @@ def demo_workflow_multi_pool_handoff(
     payload. Use this in CI to confirm the pool-handoff path is not
     regressed (e.g. after a refactor of ``BasePool.execute_task``).
 
-    For the operator-facing E2E (Prefect -> pool -> worker -> terminal),
-    use ``mahavishnu demo workflow-pool-worker-terminal`` instead.
+    For the operator-facing triple composition (pool + worker + terminal
+    adapter), use ``mahavishnu demo workflow-pool-worker-terminal``. For the
+    engine-leg-then-worker-leg composition (Prefect -> terminal worker), use
+    ``mahavishnu demo workflow-engine-and-worker``.
     """
     failures = _check_workflow_multi_pool_handoff_preconditions(
         source_pool=source_pool,
@@ -3767,11 +3834,11 @@ def demo_workflow_multi_pool_handoff(
 
 
 # ----------------------------------------------------------------------------
-# workflow-adapter-swap — Doc reference: same task, two terminal adapters
+# workflow-terminal-adapter-swap — Doc reference: same task, two terminal adapters
 # ----------------------------------------------------------------------------
 
 
-def _check_workflow_adapter_swap_preconditions(
+def _check_workflow_terminal_adapter_swap_preconditions(
     *,
     adapter_a: str,
     adapter_b: str,
@@ -3816,7 +3883,7 @@ def _check_workflow_adapter_swap_preconditions(
     return failures
 
 
-async def _run_workflow_adapter_swap_demo(
+async def _run_workflow_terminal_adapter_swap_demo(
     *,
     prompt: str,
     adapter_a: str,
@@ -3825,10 +3892,12 @@ async def _run_workflow_adapter_swap_demo(
 ) -> dict[str, object]:
     """Run the same prompt through adapter-a then adapter-b; compare.
 
-    The pool is constructed with adapter-a, dispatches the task, stops;
-    then re-constructed with adapter-b for the second run. Output is
-    side-by-side: each run's status, duration, and output preview are
-    returned under their own key so an operator can compare behavior.
+    This swaps the **terminal** adapter (mock <-> tmux), not an engine
+    adapter — hence the explicit ``terminal-`` in the command name. The pool
+    is constructed with adapter-a, dispatches the task, stops; then
+    re-constructed with adapter-b for the second run. Output is side-by-side:
+    each run's status, duration, and output preview are returned under their
+    own key so an operator can compare behavior.
     """
     # NOTE: ``MahavishnuPool`` is NOT re-exported by ``mahavishnu.pools``
     # (only ``RunPodPool`` is). Import from the concrete module to
@@ -3837,6 +3906,8 @@ async def _run_workflow_adapter_swap_demo(
     from mahavishnu.pools.mahavishnu_pool import MahavishnuPool
     from mahavishnu.terminal.manager import TerminalManager
 
+    workflow_id = _mint_demo_workflow_id()
+    started = time.monotonic()
     runs: dict[str, dict[str, object]] = {}
     for label, adapter_name in (("adapter_a", adapter_a), ("adapter_b", adapter_b)):
         typer.echo(f"  → running with {label}={adapter_name}")
@@ -3853,7 +3924,12 @@ async def _run_workflow_adapter_swap_demo(
         )
         pool_id = await pool.start()
         try:
-            result = await pool.execute_task(_task_payload("mahavishnu", prompt))
+            result = await pool.execute_task(
+                {
+                    **_task_payload("mahavishnu", prompt),
+                    "workflow_id": workflow_id,
+                }
+            )
         finally:
             if not keep:
                 await pool.stop()
@@ -3864,15 +3940,33 @@ async def _run_workflow_adapter_swap_demo(
             "duration": result.get("duration"),
             "output_preview": _truncate(result.get("output"), max_chars=200),
         }
-    return {
-        "workflow": "adapter-swap",
+    statuses = [run.get("status") for run in runs.values()]
+    overall = (
+        "completed"
+        if all(status == "completed" for status in statuses)
+        else next((s for s in statuses if s != "completed"), "failed")
+    )
+    payload: dict[str, object] = {
+        "workflow": "terminal-adapter-swap",
+        "workflow_id": workflow_id,
+        "execution_id": workflow_id,
+        "status": overall,
+        "terminal_state": _demo_terminal_state(overall),
         "prompt": prompt,
         **runs,
     }
+    _record_demo_pool_workflow(
+        workflow_id,
+        payload,
+        task_class="workflow-terminal-adapter-swap",
+        prompt=prompt,
+        started_mono=started,
+    )
+    return payload
 
 
-@demo_app.command("workflow-adapter-swap")
-def demo_workflow_adapter_swap(
+@demo_app.command("workflow-terminal-adapter-swap")
+def demo_workflow_terminal_adapter_swap(
     adapter_a: str = typer.Option(
         DEFAULT_WORKFLOW_ADAPTER,
         "--adapter-a",
@@ -3903,13 +3997,14 @@ def demo_workflow_adapter_swap(
     Doc-reference flavor. Demonstrates that the same MahavishnuPool
     substrate can be wired with different terminal adapters without
     changing the dispatch path — useful when writing guides that
-    compare adapter behavior, or when debugging a regression that's
-    specific to one adapter.
+    compare terminal adapter behavior, or when debugging a regression
+    specific to one terminal adapter. (It is the *terminal* adapter that
+    is swapped, never the engine adapter.)
 
     Returns a side-by-side JSON payload with per-adapter status,
     duration, and output preview.
     """
-    failures = _check_workflow_adapter_swap_preconditions(
+    failures = _check_workflow_terminal_adapter_swap_preconditions(
         adapter_a=adapter_a,
         adapter_b=adapter_b,
     )
@@ -3925,7 +4020,7 @@ def demo_workflow_adapter_swap(
     try:
         result = run_sync(
             asyncio.wait_for(
-                _run_workflow_adapter_swap_demo(
+                _run_workflow_terminal_adapter_swap_demo(
                     prompt=prompt,
                     adapter_a=adapter_a,
                     adapter_b=adapter_b,
@@ -3939,356 +4034,6 @@ def demo_workflow_adapter_swap(
         raise typer.Exit(code=2) from None
 
     typer.echo("\nWorkflow result (side-by-side):")
-    typer.echo(json.dumps(result, indent=2, default=str))
-
-
-# ----------------------------------------------------------------------------
-# workflow-pi-cascade — CI smoke: single PiPool, 2-turn cascade
-# ----------------------------------------------------------------------------
-
-
-def _check_workflow_pi_cascade_preconditions(
-    *,
-    npx_which: Callable[[str], str | None] | None = None,
-) -> list[str]:
-    """Verify the PiPool substrate can spawn its npx subprocess.
-
-    PiPool is the only pool in the demo set that does NOT use
-    Shepherd — it spawns ``npx @earendil-works/pi-coding-agent``
-    as a one-shot CLI invocation. So no Shepherd workspace check
-    is needed (the pool doesn't resolve a ``writable_root``), and
-    ``npx`` is the only binary prerequisite.
-    """
-    which = npx_which or shutil.which
-    failures: list[str] = []
-    if not which("npx"):
-        failures.append(
-            "npx binary not on PATH (PiPool spawns npx @earendil-works/"
-            "pi-coding-agent). Install Node.js 18+ and ensure npx is reachable."
-        )
-    return failures
-
-
-async def _run_workflow_pi_cascade_demo(
-    *,
-    prompt: str,
-    followup: str,
-    keep: bool,
-) -> dict[str, object]:
-    """Run a single PiPool through a 2-turn cascade: turn 1's result feeds turn 2.
-
-    PiPool has a fixed ``max_workers=1`` (rejects ``scale(n>1)``), so a
-    "cascade" here means "two sequential dispatches, each a fresh
-    subprocess" — turn 1's output is folded into turn 2's prompt as
-    context. This showcases PiPool's multi-turn agent capability,
-    which is its real-world use case (the other pool demos all do
-    single-dispatch).
-
-    CI-smoke flavor: compact ✓/✗ per stage, no Shepherd prerequisite,
-    runnable in any dev shell with ``npx`` installed.
-    """
-    from mahavishnu.pools import PoolConfig
-    from mahavishnu.pools.pi_pool import PiPool
-
-    pool = PiPool(
-        config=PoolConfig(
-            name="demo-pi-cascade",
-            pool_type="pi",
-            min_workers=1,
-            max_workers=1,
-        )
-    )
-    with _pi_scratch_workspace("demo-pi-cascade"):
-        pool_id = await pool.start()
-        try:
-            typer.echo(f"  ✓ pi pool started: {pool_id}")
-            turn1_result = await pool.execute_task(
-                {"prompt": prompt, "timeout": PI_TASK_TIMEOUT_SECONDS}
-            )
-            typer.echo(f"  ✓ turn 1 complete: status={turn1_result.get('status')}")
-            cascade_prompt = f"received from previous turn: {turn1_result.get('output', '')}\n\n{followup}"
-            turn2_result = await pool.execute_task(
-                {"prompt": cascade_prompt, "timeout": PI_TASK_TIMEOUT_SECONDS}
-            )
-            typer.echo(f"  ✓ turn 2 complete: status={turn2_result.get('status')}")
-        finally:
-            if not keep:
-                await pool.stop()
-                typer.echo("  ✓ pi pool stopped")
-    return {
-        "workflow": "pi-cascade",
-        "pool_id": pool_id,
-        "pool_type": "pi",
-        "turns": [
-            {
-                "prompt": prompt,
-                "status": turn1_result.get("status"),
-                "duration": turn1_result.get("duration"),
-                "output_preview": _truncate(turn1_result.get("output"), max_chars=200),
-            },
-            {
-                "prompt": cascade_prompt,
-                "status": turn2_result.get("status"),
-                "duration": turn2_result.get("duration"),
-                "output_preview": _truncate(turn2_result.get("output"), max_chars=200),
-            },
-        ],
-    }
-
-
-@demo_app.command("workflow-pi-cascade")
-def demo_workflow_pi_cascade(
-    prompt: str = typer.Option(
-        "what is 2+2?",
-        "--prompt",
-        "-p",
-        help="First-turn prompt dispatched to PiPool.",
-    ),
-    followup: str = typer.Option(
-        "explain the previous answer in one sentence.",
-        "--followup",
-        help="Second-turn prompt. Turn-1 result is prepended as context.",
-    ),
-    keep: bool = typer.Option(
-        False,
-        "--keep",
-        help="Leave the pi pool running after the demo (for debugging).",
-    ),
-    timeout: int = typer.Option(
-        180,
-        "--timeout",
-        help="Max seconds for both turns + start + stop. Each turn is a full "
-        "pi-coding-agent invocation.",
-    ),
-) -> None:
-    """Run a single PiPool through a 2-turn cascade (turn 1's result feeds turn 2).
-
-    CI-smoke flavor. Distinct from the existing 3 workflow demos in
-    shape: it uses a single pool, but exercises PiPool's
-    multi-turn-agent capability (the only pool in the demo set that
-    supports it). The cascade is a sequential pair of dispatches
-    against the same long-lived subprocess — turn 1's output is
-    folded into turn 2's prompt as context.
-
-    Runnable in any dev shell with ``npx`` on PATH (no Shepherd
-    workspace prerequisite — PiPool doesn't use one).
-    """
-    failures = _check_workflow_pi_cascade_preconditions()
-    if failures:
-        typer.echo("Precondition failure(s):", err=True)
-        for failure in failures:
-            typer.echo(f"  - {failure}", err=True)
-        raise typer.Exit(code=1)
-
-    typer.echo("Workflow: pi cascade (2 turns on the same pool)")
-    typer.echo(f"Turn 1:  {prompt}")
-    typer.echo(f"Turn 2:  {followup}")
-
-    try:
-        result = run_sync(
-            asyncio.wait_for(
-                _run_workflow_pi_cascade_demo(
-                    prompt=prompt,
-                    followup=followup,
-                    keep=keep,
-                ),
-                timeout=timeout,
-            )
-        )
-    except TimeoutError:
-        typer.echo(f"Timed out after {timeout}s", err=True)
-        raise typer.Exit(code=2) from None
-
-    typer.echo("\nWorkflow result:")
-    typer.echo(json.dumps(result, indent=2, default=str))
-
-
-# ----------------------------------------------------------------------------
-# workflow-pi-then-local — Doc reference: PiPool → MahavishnuPool handoff
-# ----------------------------------------------------------------------------
-
-
-def _check_workflow_pi_then_local_preconditions(
-    *,
-    npx_which: Callable[[str], str | None] | None = None,
-    exists: Callable[[Path], bool] | None = None,
-    home: Path | None = None,
-    pool_name_local: str = "demo-pi-then-local-local",
-) -> list[str]:
-    """Verify PiPool's npx substrate AND the local pool's Shepherd workspace.
-
-    - PiPool half: npx on PATH (the only binary prereq for the
-      ``npx @earendil-works/pi-coding-agent`` CLI invocation).
-    - MahavishnuPool half: Shepherd workspace at
-      ``~/.local/state/mahavishnu/worktrees/<pool_name_local>/workspace``
-      must be initialized (``.vcscore`` marker present). Without it,
-      the local pool's ``start()`` fails fail-closed with ``MHV-312``.
-
-    Probes (all injectable for tests).
-    """
-    which = npx_which or shutil.which
-    failures: list[str] = []
-    if not which("npx"):
-        failures.append("npx binary not on PATH (PiPool half; install Node.js 18+).")
-    workspace = _expected_shepherd_workspace_path(pool_name_local, home=home)
-    failures.extend(_check_shepherd_workspace(workspace, exists=exists))
-    return failures
-
-
-async def _run_workflow_pi_then_local_demo(
-    *,
-    pi_prompt: str,
-    local_prompt: str,
-    keep: bool,
-) -> dict[str, object]:
-    """Run PiPool, then hand the result to MahavishnuPool for follow-up.
-
-    Two-pool handoff (PiPool → MahavishnuPool), each pool playing
-    to its strengths: PiPool's model-agnostic single-subprocess
-    agent generates something, then a local Shepherd-backed
-    pool executes the follow-up. The PiPool's output is folded
-    into the local pool's prompt as context.
-
-    Demo-recipe flavor (paired with ``docs/cookbook/workflows.md``).
-    Requires the Shepherd workspace to be initialized for the local
-    pool — the precondition surfaces that with an ``sp init`` hint
-    so the operator gets a clear path forward.
-    """
-    from mahavishnu.pools import PoolConfig
-    from mahavishnu.pools.mahavishnu_pool import MahavishnuPool
-    from mahavishnu.pools.pi_pool import PiPool
-    from mahavishnu.terminal.adapters import _build_tmux_adapter
-    from mahavishnu.terminal.manager import TerminalManager
-
-    pi_pool = PiPool(
-        config=PoolConfig(
-            name="demo-pi-then-local-pi",
-            pool_type="pi",
-            min_workers=1,
-            max_workers=1,
-        )
-    )
-    with _pi_scratch_workspace("demo-pi-then-local-pi"):
-        pi_pool_id = await pi_pool.start()
-        try:
-            typer.echo(f"  ✓ pi pool started: {pi_pool_id}")
-            pi_result = await pi_pool.execute_task(
-                {"prompt": pi_prompt, "timeout": PI_TASK_TIMEOUT_SECONDS}
-            )
-            typer.echo(f"  ✓ pi task complete: status={pi_result.get('status')}")
-        finally:
-            if not keep:
-                await pi_pool.stop()
-    typer.echo("  → starting local pool with pi output as context")
-    local_pool = MahavishnuPool(
-        config=PoolConfig(
-            name="demo-pi-then-local-local",
-            pool_type="mahavishnu",
-            min_workers=1,
-            max_workers=1,
-        ),
-        terminal_manager=TerminalManager(adapter=_build_tmux_adapter()),
-    )
-    local_pool_id = await local_pool.start()
-    try:
-        followup_prompt = f"received from pi pool: {pi_result.get('output', '')}\n\ntask: {local_prompt}"
-        # The local pool is a MahavishnuPool (Shepherd backend), whose
-        # contract is a shell *command*, not free text. The handoff text
-        # is natural language, so it is wrapped in ``echo`` -- the only
-        # allowlisted command that can carry arbitrary text safely --
-        # and the payload key follows the pool type (see
-        # ``_task_payload``).
-        followup_command = f"echo {shlex.quote(followup_prompt)}"
-        local_result = await local_pool.execute_task(
-            _task_payload("mahavishnu", followup_command)
-        )
-        typer.echo(f"  ✓ local task complete: status={local_result.get('status')}")
-    finally:
-        if not keep:
-            await local_pool.stop()
-            typer.echo("  ✓ both pools stopped")
-    return {
-        "workflow": "pi-then-local",
-        "pi": {
-            "pool_type": "pi",
-            "pool_id": pi_pool_id,
-            "status": pi_result.get("status"),
-            "duration": pi_result.get("duration"),
-            "output_preview": _truncate(pi_result.get("output"), max_chars=200),
-        },
-        "local": {
-            "pool_type": "mahavishnu",
-            "pool_id": local_pool_id,
-            "status": local_result.get("status"),
-            "duration": local_result.get("duration"),
-            "output_preview": _truncate(local_result.get("output"), max_chars=200),
-        },
-    }
-
-
-@demo_app.command("workflow-pi-then-local")
-def demo_workflow_pi_then_local(
-    pi_prompt: str = typer.Option(
-        "write a hello-world function in Python",
-        "--pi-prompt",
-        help="Prompt dispatched to PiPool first (the 'generate' step).",
-    ),
-    local_prompt: str = typer.Option(
-        "test it and report the result",
-        "--local-prompt",
-        help="Prompt dispatched to the local pool (the 'execute' step).",
-    ),
-    keep: bool = typer.Option(
-        False, "--keep", help="Leave both pools running after the demo (for debugging)."
-    ),
-    timeout: int = typer.Option(
-        240,
-        "--timeout",
-        help="Max seconds for the 2-pool handoff. Must exceed the pi task budget "
-        f"({PI_TASK_TIMEOUT_SECONDS}s) plus both pool start/stop cycles.",
-    ),
-) -> None:
-    """Run PiPool, then hand the result to MahavishnuPool for follow-up.
-
-    Doc-reference flavor. Showcases a real cross-pool handoff where
-    each pool plays to its strength: PiPool's model-agnostic single
-    subprocess generates something, then a Shepherd-backed local
-    pool executes the follow-up. The PiPool's output is folded
-    into the local pool's prompt as context.
-
-    Paired with ``docs/cookbook/workflows.md`` recipe 1.
-
-    Prerequisites: ``npx`` on PATH AND a Shepherd workspace at
-    ``~/.local/state/mahavishnu/worktrees/demo-pi-then-local-local/workspace``
-    (run ``sp init`` there first if the precondition surfaces it).
-    """
-    failures = _check_workflow_pi_then_local_preconditions()
-    if failures:
-        typer.echo("Precondition failure(s):", err=True)
-        for failure in failures:
-            typer.echo(f"  - {failure}", err=True)
-        raise typer.Exit(code=1)
-
-    typer.echo("Workflow: pi pool -> local pool handoff")
-    typer.echo(f"Pi prompt:    {pi_prompt}")
-    typer.echo(f"Local prompt: {local_prompt}")
-
-    try:
-        result = run_sync(
-            asyncio.wait_for(
-                _run_workflow_pi_then_local_demo(
-                    pi_prompt=pi_prompt,
-                    local_prompt=local_prompt,
-                    keep=keep,
-                ),
-                timeout=timeout,
-            )
-        )
-    except TimeoutError:
-        typer.echo(f"Timed out after {timeout}s", err=True)
-        raise typer.Exit(code=2) from None
-
-    typer.echo("\nWorkflow result:")
     typer.echo(json.dumps(result, indent=2, default=str))
 
 
@@ -4524,10 +4269,11 @@ def demo_workflow_engine_and_worker(
 # ============================================================================
 # Stubs — 1 mock terminal adapter remains (agno + llamaindex + pydantic_ai
 # + crow + hatchet promoted to live implementations above; 4 pool demos
-# promoted to live in PR #2: pool-mahavishnu, pool-session-buddy,
-# pool-runpod, pool-pi; 5 workflow demos promoted to live across PR #3
-# and PR #4: workflow-pool-worker-terminal, workflow-multi-pool-handoff,
-# workflow-adapter-swap, workflow-pi-cascade, workflow-pi-then-local)
+# promoted to live: pool-mahavishnu, pool-session-buddy, pool-runpod,
+# pool-runpod-public; 4 workflow demos promoted to live:
+# workflow-pool-worker-terminal, workflow-multi-pool-handoff,
+# workflow-terminal-adapter-swap, workflow-engine-and-worker; 2 terminal
+# worker demos: terminal-pax and its transitional alias terminal-claude)
 # ============================================================================
 
 
@@ -4590,11 +4336,17 @@ class DemoSweepSpec:
             signal about the demo) rather than being killed silently.
         takes_timeout: Whether the demo exposes its own ``--timeout``
             flag. ``tmux`` and ``mock`` do not.
+        nightly: Whether the demo is left out of the default sweep. The
+            terminal-worker harness demos launch a real CLI session (the
+            harness leg alone is ~115 s), so they belong to a nightly/CI
+            job, not a per-commit gate: they run only with
+            ``--include-nightly`` or when named explicitly with ``--only``.
     """
 
     name: str
     ceiling: int
     takes_timeout: bool = True
+    nightly: bool = False
 
 
 #: The sweep table. Order is the operator-facing narrative order: cheap
@@ -4615,13 +4367,12 @@ DEMO_SWEEP_SPECS: tuple[DemoSweepSpec, ...] = (
     DemoSweepSpec("pool-session-buddy", 240),
     DemoSweepSpec("pool-runpod-public", 420),
     DemoSweepSpec("pool-runpod", 420),
-    DemoSweepSpec("pool-pi", 420),
     DemoSweepSpec("workflow-pool-worker-terminal", 300),
     DemoSweepSpec("workflow-multi-pool-handoff", 300),
-    DemoSweepSpec("workflow-adapter-swap", 360),
-    DemoSweepSpec("workflow-pi-cascade", 420),
-    DemoSweepSpec("workflow-pi-then-local", 420),
+    DemoSweepSpec("workflow-terminal-adapter-swap", 360),
     DemoSweepSpec("workflow-engine-and-worker", 420),
+    DemoSweepSpec("terminal-pax", 420, nightly=True),
+    DemoSweepSpec("terminal-claude", 420, nightly=True),
 )
 
 # Verdicts. ``PRECONDITION`` means the substrate was missing, not that
@@ -4659,7 +4410,7 @@ def _collect_statuses(payload: Any) -> list[str]:
     """Collect every ``status`` string in a result payload, nested included.
 
     The workflow demos report per-stage verdicts in nested dicts
-    (``{"pi": {"status": "timeout"}, "local": {"status": "completed"}}``)
+    (``{"source": {"status": "timeout"}, "target": {"status": "completed"}}``)
     and carry no top-level ``status`` at all, so a top-level-only check
     would score a half-failed workflow as a pass.
     """
@@ -4840,7 +4591,7 @@ def _run_sweep_demo(
 
     Subprocess isolation is deliberate: a demo that raises an uncaught
     exception must not abort the sweep, and several demos spawn
-    long-lived subprocesses (tmux panes, ``npx pi-coding-agent``) that
+    long-lived subprocesses (tmux panes) that
     are cleaned up by the demo itself only on its own happy path.
     """
     argv = _sweep_argv(spec, demo_timeout)
@@ -4889,8 +4640,15 @@ def _run_sweep_demo(
 def _select_sweep_specs(
     only: Sequence[str],
     skip: Sequence[str],
+    *,
+    include_nightly: bool = False,
 ) -> list[DemoSweepSpec]:
-    """Resolve the ``--only`` / ``--skip`` filters against the sweep table."""
+    """Resolve the ``--only`` / ``--skip`` filters against the sweep table.
+
+    Demos marked ``nightly`` are excluded from the default sweep; naming one
+    explicitly with ``--only`` still runs it, and ``include_nightly`` adds
+    them all back.
+    """
     known = {spec.name for spec in DEMO_SWEEP_SPECS}
     unknown = (set(only) | set(skip)) - known
     if unknown:
@@ -4903,7 +4661,9 @@ def _select_sweep_specs(
     return [
         spec
         for spec in DEMO_SWEEP_SPECS
-        if (not only_set or spec.name in only_set) and spec.name not in skip_set
+        if (not only_set or spec.name in only_set)
+        and spec.name not in skip_set
+        and (include_nightly or not spec.nightly or spec.name in only_set)
     ]
 
 
@@ -4959,6 +4719,11 @@ def demo_all(
         "--json",
         help="Emit machine-readable JSON instead of the verdict table.",
     ),
+    include_nightly: bool = typer.Option(
+        False,
+        "--include-nightly",
+        help="Also run the nightly harness demos (terminal-pax, terminal-claude).",
+    ),
 ) -> None:
     """Run every demo subcommand and report a verdict matrix.
 
@@ -4971,7 +4736,7 @@ def demo_all(
     ``ERROR`` means the demo itself is broken.
     """
     try:
-        specs = _select_sweep_specs(only, skip)
+        specs = _select_sweep_specs(only, skip, include_nightly=include_nightly)
     except typer.BadParameter as exc:
         typer.echo(f"error: {exc}", err=True)
         raise typer.Exit(code=2) from None

@@ -1393,8 +1393,8 @@ class PoolManager:
         # the queueing re-rank picks the pool with the lowest predicted
         # wait across the candidate set, and the GPU override prefers a
         # runpod pool. Either can move the decision to a pool that
-        # ignores the directory (SessionBuddyPool, RunPodPool and
-        # PiPool all do), which puts the worker in the shared checkout
+        # ignores the directory (SessionBuddyPool and RunPodPool both do),
+        # which puts the worker in the shared checkout
         # -- the 2026-11-06 failure -- while the isolation check still
         # passes, because the worktree key says a worktree was
         # *created*, not where the worker ran. So the capability

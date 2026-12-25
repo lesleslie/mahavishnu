@@ -580,7 +580,7 @@ force-sort-within-sections = true
 # states from deterministic fault peers. ``errors.py`` is the central
 # exception catalog for the entire mahavishnu substrate; renaming
 # these would touch every caller (``idempotency.py``,
-# ``json_rpc_stdio.py``, ``pools/pi_pool.py``, ``terminal/``) and
+# ``json_rpc_stdio.py``, ``terminal/``) and
 # could mask the substrate/fault distinction operators rely on.
 # Override is removable once a substrate/fault naming convention is
 # ratified for the full ecosystem.

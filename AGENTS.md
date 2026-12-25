@@ -265,20 +265,13 @@ Mahavishnu supports a **multi-pool orchestration architecture** that enables hor
 - Auto-scales worker pods on demand
 - Use for: GPU/ML workloads in cloud
 
-**PiPool** (Model-agnostic agent):
-
-- One-shot CLI bridge: each prompt is a single `npx @earendil-works/pi-coding-agent <prompt>` subprocess that prints the model response to stdout and exits
-- No long-lived subprocess, no JSON-RPC handshake and no Content-Length framing; `start()` runs only a `--version` probe
-- Stripped subprocess env (allowlist only); `scale(n>1)` raises `NotImplementedError`
-- Use for: model-agnostic one-shot agent execution
-
 ### Pool and Terminal Architecture
 
 Mahavishnu has three independent pool/executor abstractions with distinct ownership:
 
 | Module | Location | Purpose | Scope |
 |--------|----------|---------|-------|
-| **Multi-pool orchestration** | `mahavishnu/pools/` | Production task distribution across MahavishnuPool, PiPool, SessionBuddyPool, RunPodPool | Cross-server, auto-scaling |
+| **Multi-pool orchestration** | `mahavishnu/pools/` | Production task distribution across MahavishnuPool, SessionBuddyPool, RunPodPool | Cross-server, auto-scaling |
 | **Terminal adapter registry** | `mahavishnu/terminal/adapters/` | Terminal backend adapters (`crow`, `mock`, `tmux`) resolved via `get_adapter_class()` | Local development only |
 | **Process pool executor** | `mahavishnu/core/process_pool_executor.py` | Generic ProcessPoolExecutor for blocking CPU-bound operations | Single-process offload |
 

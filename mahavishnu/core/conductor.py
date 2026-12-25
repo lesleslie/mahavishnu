@@ -427,8 +427,7 @@ def compose_derived_prompt(
 ) -> str:
     """Fold prior-stage output into a downstream prompt as quoted data.
 
-    The discipline mirrors what ``demo workflow-pi-then-local`` did with
-    ``shlex.quote``, promoted into a contract:
+    The contract:
 
     - the stage's own instruction comes first and stays separate from the
       quoted region (``instruction`` is never concatenated with the data);

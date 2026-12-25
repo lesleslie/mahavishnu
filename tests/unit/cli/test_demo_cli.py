@@ -162,15 +162,17 @@ def test_prefect_precondition_failure_when_server_unreachable(monkeypatch) -> No
     assert "Precondition" in (result.output + result.stderr)
 
 
-def test_prefect_runs_with_default_flow_when_server_up(monkeypatch) -> None:
-    """With all preconditions green, the demo invokes the helper exactly once
-    with the default flow path and the operator's resolved repo."""
-    monkeypatch.setattr(demo_cli.shutil, "which", lambda n: "/usr/bin/x")
+def _prefect_settings_mock() -> MagicMock:
     settings_mock = MagicMock()
     settings_mock.prefect.api_url = "http://localhost:4200"
     settings_mock.prefect.work_pool = "mahavishnu"
     settings_mock.prefect.timeout_seconds = 60
-    monkeypatch.setattr(demo_cli, "_default_settings_getter", lambda: settings_mock)
+    return settings_mock
+
+
+def _stub_prefect_preconditions(monkeypatch) -> None:
+    monkeypatch.setattr(demo_cli.shutil, "which", lambda n: "/usr/bin/x")
+    monkeypatch.setattr(demo_cli, "_default_settings_getter", _prefect_settings_mock)
     monkeypatch.setattr(
         demo_cli.httpx, "get", lambda url, timeout: MagicMock(status_code=200)
     )
@@ -180,66 +182,78 @@ def test_prefect_runs_with_default_flow_when_server_up(monkeypatch) -> None:
         demo_cli.httpx,
         "post",
         lambda url, json=None, timeout=None: MagicMock(
-            status_code=200, json=lambda: [{"name": "default", "status": "READY"}]
+            status_code=200, json=lambda: [{"name": "mahavishnu", "status": "READY"}]
         ),
     )
 
+
+class _RecordingAdapter:
+    def __init__(self) -> None:
+        self.initialized = 0
+        self.cleaned = 0
+
+    async def initialize(self) -> None:
+        self.initialized += 1
+
+    async def cleanup(self) -> None:
+        self.cleaned += 1
+
+
+class _RecordingApp:
+    def __init__(self, adapter_name: str) -> None:
+        self.adapters = {adapter_name: _RecordingAdapter()}
+        self.calls: list[tuple[str, dict, list[str]]] = []
+
+    async def execute_workflow_parallel(self, *, task, adapter_name, repos):
+        self.calls.append((adapter_name, task, list(repos)))
+        return {
+            "workflow_id": "wf_demo_1",
+            "status": "completed",
+            "results": [
+                {
+                    "payload": {
+                        "flow_run_id": "fr-1",
+                        "flow_run_url": "http://localhost:4200/flows/flow-run/fr-1",
+                    }
+                }
+            ],
+        }
+
+
+def test_prefect_runs_through_the_adapter_when_server_up(monkeypatch) -> None:
+    """With all preconditions green the demo invokes the lane helper once."""
+    _stub_prefect_preconditions(monkeypatch)
     captured: dict = {}
 
     async def fake_run(**kwargs: object) -> dict[str, object]:
         captured.update(kwargs)
         return {
+            "workflow_id": "wf_prefect1",
+            "status": "completed",
             "flow_run_id": "fr-1",
             "flow_run_url": "http://localhost:4200/flows/flow-run/fr-1",
-            "state": "COMPLETED",
-            "state_name": "Completed",
-            "repos_processed": 1,
-            "results_count": 1,
         }
 
     monkeypatch.setattr(demo_cli, "_run_prefect_demo", fake_run)
 
-    result = runner.invoke(demo_app, ["prefect", "--repos", "/tmp/x"])
-    assert result.exit_code == 0, result.output + result.stderr
-    assert (
-        captured["flow_dotted"]
-        == "mahavishnu.engines.prefect_adapter_impl:process_repositories_flow"
+    result = runner.invoke(
+        demo_app, ["prefect", "--repos", "/tmp/x", "--task-type", "code_review"]
     )
+    assert result.exit_code == 0, result.output + result.stderr
     assert list(captured["repos"]) == ["/tmp/x"]
     assert captured["keep"] is False
+    assert captured["task_type"] == "code_review"
+    assert "wf_prefect1" in result.output
+    assert "http://localhost:4200/flows/flow-run/fr-1" in result.output
 
 
 def test_prefect_keep_flag_propagates(monkeypatch) -> None:
-    monkeypatch.setattr(demo_cli.shutil, "which", lambda n: "/usr/bin/x")
-    settings_mock = MagicMock()
-    settings_mock.prefect.api_url = "http://localhost:4200"
-    settings_mock.prefect.work_pool = "default"
-    settings_mock.prefect.timeout_seconds = 60
-    monkeypatch.setattr(demo_cli, "_default_settings_getter", lambda: settings_mock)
-    monkeypatch.setattr(
-        demo_cli.httpx, "get", lambda url, timeout: MagicMock(status_code=200)
-    )
-    # The work-pool probe POSTs {api_url}/work_pools/filter (added in
-    # 98249c86) — stub it too, else the demo hits a real server on :4200.
-    monkeypatch.setattr(
-        demo_cli.httpx,
-        "post",
-        lambda url, json=None, timeout=None: MagicMock(
-            status_code=200, json=lambda: [{"name": "default", "status": "READY"}]
-        ),
-    )
+    _stub_prefect_preconditions(monkeypatch)
     captured: dict = {}
 
     async def fake_run(**kwargs: object) -> dict[str, object]:
         captured.update(kwargs)
-        return {
-            "flow_run_id": "fr-1",
-            "flow_run_url": "x",
-            "state": "COMPLETED",
-            "state_name": "Completed",
-            "repos_processed": 0,
-            "results_count": 0,
-        }
+        return {"workflow_id": "wf_prefect1", "status": "completed"}
 
     monkeypatch.setattr(demo_cli, "_run_prefect_demo", fake_run)
     result = runner.invoke(demo_app, ["prefect", "--keep"])
@@ -247,46 +261,51 @@ def test_prefect_keep_flag_propagates(monkeypatch) -> None:
     assert captured["keep"] is True
 
 
-def test_prefect_custom_flow_override(monkeypatch) -> None:
-    """``--flow`` is forwarded to the helper verbatim (no transformation)."""
-    monkeypatch.setattr(demo_cli.shutil, "which", lambda n: "/usr/bin/x")
-    settings_mock = MagicMock()
-    settings_mock.prefect.api_url = "http://localhost:4200"
-    settings_mock.prefect.work_pool = "default"
-    settings_mock.prefect.timeout_seconds = 60
-    monkeypatch.setattr(demo_cli, "_default_settings_getter", lambda: settings_mock)
-    monkeypatch.setattr(
-        demo_cli.httpx, "get", lambda url, timeout: MagicMock(status_code=200)
-    )
-    # The work-pool probe POSTs {api_url}/work_pools/filter (added in
-    # 98249c86) — stub it too, else the demo hits a real server on :4200.
-    monkeypatch.setattr(
-        demo_cli.httpx,
-        "post",
-        lambda url, json=None, timeout=None: MagicMock(
-            status_code=200, json=lambda: [{"name": "default", "status": "READY"}]
-        ),
-    )
-    captured: dict = {}
+def test_prefect_demo_has_no_raw_prefect_client() -> None:
+    """The demo named after the adapter must exercise the adapter (REQ-C11)."""
+    import inspect
 
-    async def fake_run(**kwargs: object) -> dict[str, object]:
-        captured.update(kwargs)
-        return {
-            "flow_run_id": "x",
-            "flow_run_url": "x",
-            "state": "COMPLETED",
-            "state_name": "Completed",
-            "repos_processed": 0,
-            "results_count": 0,
-        }
+    source = inspect.getsource(demo_cli)
+    assert "from prefect.deployments import run_deployment" not in source
+    assert "from prefect.client.orchestration import get_client" not in source
 
-    monkeypatch.setattr(demo_cli, "_run_prefect_demo", fake_run)
-    result = runner.invoke(
-        demo_app,
-        ["prefect", "--flow", "pkg.mod:my_flow"],
+
+def test_run_prefect_demo_goes_through_workflow_lane_with_adapter() -> None:
+    app = _RecordingApp("prefect")
+    result = asyncio.run(
+        demo_cli._run_prefect_demo(repos=["/tmp/x"], keep=False, app=app)
     )
-    assert result.exit_code == 0
-    assert captured["flow_dotted"] == "pkg.mod:my_flow"
+    assert app.calls and app.calls[0][0] == "prefect"
+    assert app.adapters["prefect"].initialized == 1
+    assert app.adapters["prefect"].cleaned == 1
+    assert result["workflow_id"] == "wf_demo_1"
+    assert result["flow_run_id"] == "fr-1"
+    assert result["flow_run_url"] == "http://localhost:4200/flows/flow-run/fr-1"
+
+
+def test_engine_demos_route_through_the_workflow_lane() -> None:
+    """agno / llamaindex demos dispatch through ``execute_workflow_parallel``."""
+    agno_app = _RecordingApp("agno")
+    asyncio.run(
+        demo_cli._run_agno_demo(
+            repos=["/tmp/x"],
+            task_type="focused_review",
+            params={"target": "mahavishnu/cli/demo_cli.py"},
+            app=agno_app,
+        )
+    )
+    assert agno_app.calls and agno_app.calls[0][0] == "agno"
+
+    llama_app = _RecordingApp("llamaindex")
+    asyncio.run(
+        demo_cli._run_llamaindex_demo(
+            repos=["/tmp/x"],
+            task_type="query",
+            query="q",
+            app=llama_app,
+        )
+    )
+    assert llama_app.calls and llama_app.calls[0][0] == "llamaindex"
 
 
 # ============================================================================
@@ -385,9 +404,9 @@ def test_demo_agno_is_no_longer_a_stub(monkeypatch) -> None:
 
 
 def test_demo_app_exposes_expected_commands() -> None:
-    """Sanity: the module exposes ``demo_app`` and it has the expected 19
-    registered commands (8 adapter/terminal demos + 5 pool demos +
-    5 workflow demos + the ``all`` sweep). Test pin for accidental stub
+    """Sanity: the module exposes ``demo_app`` and it has the expected 22
+    registered commands (8 adapter/terminal demos + 2 terminal worker
+    demos + 5 pool demos + 6 workflow demos + the ``all`` sweep). Test pin for accidental stub
     deletion: any addition or removal of a wire-up entry must be
     reflected here so the pin's exact-equality contract still catches
     regressions. The set is the wire-up inventory — update it together
@@ -404,19 +423,19 @@ def test_demo_app_exposes_expected_commands() -> None:
         "pydantic_ai",
         "crow",
         "mock",
-        # Pool demos (5).
+        # Terminal worker demos (2) — terminal-pax forward, transitional alias.
+        "terminal-pax",
+        "terminal-claude",
+        # Pool demos (4).
         "pool-mahavishnu",
-        "pool-pi",
         "pool-runpod",
         "pool-runpod-public",
         "pool-session-buddy",
-        # Workflow demos (6).
-        "workflow-adapter-swap",
+        # Workflow demos (4).
         "workflow-engine-and-worker",
         "workflow-multi-pool-handoff",
-        "workflow-pi-cascade",
-        "workflow-pi-then-local",
         "workflow-pool-worker-terminal",
+        "workflow-terminal-adapter-swap",
         # Sweep (1) — runs every demo above and reports a verdict matrix.
         "all",
     }
@@ -634,46 +653,24 @@ def test_best_effort_crow_close_propagates_an_unexpected_error() -> None:
         asyncio.run(demo_cli._best_effort_crow_close(adapter, ["s1"]))
 
 
-@pytest.mark.parametrize(
-    ("helper", "method"),
-    [
-        (demo_cli._best_effort_agno_shutdown, "shutdown"),
-        (demo_cli._best_effort_llamaindex_cleanup, "cleanup"),
-        (demo_cli._best_effort_pydantic_ai_shutdown, "shutdown"),
-        (demo_cli._best_effort_hatchet_cleanup, "cleanup"),
-    ],
-)
-def test_best_effort_adapter_teardown_swallows_os_errors_only(
-    helper, method, capsys
-) -> None:
-    adapter = SimpleNamespace(**{method: _failing(OSError("socket closed"))})
-    asyncio.run(helper(adapter))
+def test_best_effort_adapter_cleanup_swallows_os_errors_only(capsys) -> None:
+    adapter = SimpleNamespace(cleanup=_failing(OSError("socket closed")))
+    asyncio.run(demo_cli._best_effort_adapter_cleanup(adapter))
     assert "failed: socket closed" in capsys.readouterr().err
 
-    adapter = SimpleNamespace(**{method: _failing(KeyError("bug"))})
+    adapter = SimpleNamespace(cleanup=_failing(KeyError("bug")))
     with pytest.raises(KeyError):
-        asyncio.run(helper(adapter))
+        asyncio.run(demo_cli._best_effort_adapter_cleanup(adapter))
 
 
-def test_collect_flow_results_treats_a_missing_result_as_empty() -> None:
-    from prefect.exceptions import MissingResult
-
-    state = SimpleNamespace(aresult=_failing(MissingResult("not persisted")))
-
-    assert asyncio.run(demo_cli._collect_flow_results(state, True)) == []
+def test_best_effort_adapter_cleanup_falls_back_to_shutdown(capsys) -> None:
+    adapter = SimpleNamespace(shutdown=_failing(RuntimeError("teardown")))
+    asyncio.run(demo_cli._best_effort_adapter_cleanup(adapter))
+    assert "failed: teardown" in capsys.readouterr().err
 
 
-def test_collect_flow_results_propagates_an_unexpected_error() -> None:
-    state = SimpleNamespace(aresult=_failing(KeyError("bug")))
-
-    with pytest.raises(KeyError):
-        asyncio.run(demo_cli._collect_flow_results(state, True))
-
-
-def test_collect_flow_results_skips_an_unfinished_run() -> None:
-    state = SimpleNamespace(aresult=_failing(KeyError("must not be called")))
-
-    assert asyncio.run(demo_cli._collect_flow_results(state, False)) == []
+def test_best_effort_adapter_cleanup_is_a_noop_without_a_teardown() -> None:
+    asyncio.run(demo_cli._best_effort_adapter_cleanup(SimpleNamespace()))
 
 
 def _no_cloud_keys(monkeypatch) -> None:

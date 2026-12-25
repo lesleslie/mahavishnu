@@ -10,7 +10,7 @@ Quick lookup for all **176 Mahavishnu MCP tools** organized by category. Each en
 
 - **[Repository & Catalog](#repository-and-catalog)** — 7 tool(s)
 - **[Workflow & Execution](#workflow-and-execution)** — 6 tool(s)
-- **[Pool Management](#pool-management)** — 8 tool(s)
+- **[Pool Management](#pool-management)** — 11 tool(s)
 - **[Worker Management](#worker-management)** — 9 tool(s)
 - **[Worker Contract (durable)](#worker-contract-durable)** — 9 tool(s)
 - **[Terminal](#terminal)** — 10 tool(s)
@@ -106,11 +106,20 @@ ______________________________________________________________________
 
 ### `trigger_workflow` ✅
 
-**Signature:** `async def trigger_workflow(adapter: str, task_type: str, params: dict[str, Any] | None, tag: str | None, repos: list[str] | None, timeout: int | None, user_id: str | None)`
+**Signature:** `async def trigger_workflow(adapter: str, task_type: str, params: dict[str, Any] | None = None, tag: str | None = None, repos: list[str] | None = None, timeout: int | None = None, user_id: str | None = None)`
 
-**Source:** `server_core.py:273`
+**Source:** `server_core.py:579`
 
-Trigger a durable workflow execution through a named adapter.
+Trigger a durable workflow execution through a named adapter. Adapters:
+`prefect`, `llamaindex`, `agno`, `worker`, plus opt-in `hatchet` and
+`pydantic_ai` (`mahavishnu_list_adapters` reports what is registered). The
+second parameter is `task_type`. Returns the standard execution envelope at
+the top level (`workflow_id`, `status`, `execution_id`, `session_id`,
+`adapter`, `terminal_state`, `exit_code`, `payload`, `error`, `cost`,
+`permission_mode`, `permission_mode_opt_in`, `input_derived`, plus
+`repos_processed`, `successful_repos`, `failed_repos`, `execution_time`,
+`errors`) — no nested `result` key. Poll
+`mahavishnu_get_workflow_status(workflow_id=...)` for the persisted record.
 
 ### `get_workflow_status` ✅
 
@@ -160,15 +169,47 @@ ______________________________________________________________________
 
 **Signature:** `async def pool_list()`
 
-**Source:** `pool_tools.py:55`
+**Source:** `pool_tools.py:1636`
 
 List all active pools.
+
+### `pool_spawn` ✅
+
+**Signature:** `async def pool_spawn(name: str, pool_type: str = "mahavishnu", min_workers: int | None = None, max_workers: int | None = None, worker_type: str = "terminal-shepherd")`
+
+**Source:** `pool_tools.py:1645`
+
+Spawn a new worker pool (idempotent on `name`). Returns
+`{"status": "spawned" | "exists" | "warning" | "failed", ...}`; never raises.
+
+### `pool_bootstrap` ✅
+
+**Signature:** `async def pool_bootstrap()`
+
+**Source:** `pool_tools.py:1807`
+
+SessionStart bootstrap: spawns a default pool when none is active. Never
+raises.
+
+### `pool_route_execute` ✅
+
+**Signature:** `async def pool_route_execute(prompt: str, pool_selector: str = "least_loaded", timeout: float | None = None, pool_affinity: str | None = None, caller_kind: str = "claude_code", parent_session_id: str | None = None, estimated_duration_seconds: float | None = None, auto_spawn: bool | None = None, idempotency: IdempotencyOptions | None = None, worktree: WorktreeOptions | None = None, user_id: str | None = None)`
+
+**Source:** `pool_tools.py:2172`
+
+Load-balanced single-task dispatch across registered pools — the primary
+entry point for ad-hoc dispatch. Every response carries a top-level
+`workflow_id` (`wf_<hex>_pool_dispatch`), minted before the selector gate; an
+accepted dispatch writes its record at `pool-dispatch/v1/{workflow_id}/`
+(redacted summary only) and resolves through
+`mahavishnu_get_workflow_status(workflow_id=...)`. A rejected dispatch reads
+back as terminal `rejected`, not `not_found`.
 
 ### `pool_monitor` ✅
 
 **Signature:** `async def pool_monitor(pool_ids: list[str] | None)`
 
-**Source:** `pool_tools.py:64`
+**Source:** `pool_tools.py:1942`
 
 Monitor pool status and metrics.
 
@@ -176,7 +217,7 @@ Monitor pool status and metrics.
 
 **Signature:** `async def pool_scale(pool_id: str, target_workers: int)`
 
-**Source:** `pool_tools.py:75`
+**Source:** `pool_tools.py:1958`
 
 Scale pool to target worker count.
 
@@ -184,7 +225,7 @@ Scale pool to target worker count.
 
 **Signature:** `async def pool_close(pool_id: str)`
 
-**Source:** `pool_tools.py:112`
+**Source:** `pool_tools.py:1995`
 
 Close a specific pool.
 
@@ -192,7 +233,7 @@ Close a specific pool.
 
 **Signature:** `async def pool_close_all()`
 
-**Source:** `pool_tools.py:132`
+**Source:** `pool_tools.py:2015`
 
 Close all active pools.
 
@@ -200,7 +241,7 @@ Close all active pools.
 
 **Signature:** `async def pool_health()`
 
-**Source:** `pool_tools.py:153`
+**Source:** `pool_tools.py:2036`
 
 Get health status of all pools.
 
@@ -257,7 +298,7 @@ reported as an empty one.
 
 **Signature:** `async def pool_search_memory(query: str, limit: int)`
 
-**Source:** `pool_tools.py:165`
+**Source:** `pool_tools.py:2149`
 
 Search memory across all pools.
 
@@ -265,7 +306,7 @@ Search memory across all pools.
 
 **Signature:** `async def budget_enforce(workflow_id: str, budget_tokens: int | None, budget_turns: int | None, budget_wallclock_seconds: float | None, declared_by: str | None)`
 
-**Source:** `pool_tools.py:188`
+**Source:** `budget_tools.py:41`
 
 Declare a per-workflow budget; the watchdog enforces it.
 
