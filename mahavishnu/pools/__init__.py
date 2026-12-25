@@ -164,7 +164,6 @@ def _load_all_pool_types() -> None:
         eval_pool,
         gpu_handler_pool,
         mahavishnu_pool,
-        pi_pool,
         runpod_pool,
         runpod_public_pool,
         session_buddy_pool,

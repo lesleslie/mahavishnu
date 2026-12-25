@@ -426,17 +426,14 @@ def test_demo_app_exposes_expected_commands() -> None:
         # Terminal worker demos (2) — terminal-pax forward, transitional alias.
         "terminal-pax",
         "terminal-claude",
-        # Pool demos (5).
+        # Pool demos (4).
         "pool-mahavishnu",
-        "pool-pi",
         "pool-runpod",
         "pool-runpod-public",
         "pool-session-buddy",
-        # Workflow demos (6).
+        # Workflow demos (4).
         "workflow-engine-and-worker",
         "workflow-multi-pool-handoff",
-        "workflow-pi-cascade",
-        "workflow-pi-then-local",
         "workflow-pool-worker-terminal",
         "workflow-terminal-adapter-swap",
         # Sweep (1) — runs every demo above and reports a verdict matrix.

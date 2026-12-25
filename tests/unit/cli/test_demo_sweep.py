@@ -120,15 +120,15 @@ def test_classify_partial_success_is_partial() -> None:
 def test_classify_nested_stage_status_is_error() -> None:
     """Workflow demos report per-stage verdicts in nested dicts.
 
-    ``workflow-pi-then-local`` has no top-level ``status`` at all --
-    only ``pi.status`` and ``local.status``.
+    A multi-pool handoff reports no top-level ``status`` at all --
+    only the per-pool ``source.status`` and ``target.status``.
     """
     output = (
         "Workflow result:\n"
         "{\n"
-        '  "workflow": "pi-then-local",\n'
-        '  "pi": {"status": "timeout"},\n'
-        '  "local": {"status": "completed"}\n'
+        '  "workflow": "multi-pool-handoff",\n'
+        '  "source": {"status": "timeout"},\n'
+        '  "target": {"status": "completed"}\n'
         "}\n"
     )
     assert _classify_sweep_output(output, 0) == VERDICT_ERROR
@@ -256,7 +256,6 @@ def test_task_payload_mahavishnu_uses_command_key() -> None:
 
 def test_task_payload_prompt_pools_use_prompt_key() -> None:
     assert _task_payload("session-buddy", "echo hi") == {"prompt": "echo hi"}
-    assert _task_payload("pi", "echo hi") == {"prompt": "echo hi"}
 
 
 # ============================================================================

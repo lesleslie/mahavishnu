@@ -53,7 +53,7 @@ _COORDINATION_MEMORY_ERRORS: tuple[type[Exception], ...] = (
 #: Failures of one pool execution: pool-manager validation (``ValueError``
 #: for an unknown pool/worker, ``RuntimeError`` when a pool cannot honour the
 #: task or has no workers), adapter domain errors (``MahavishnuError`` covers
-#: ``PiUnavailable``, ``EvalEngineError`` and ``QueueingModelError``), the MCP
+#: ``EvalEngineError`` and ``QueueingModelError``), the MCP
 #: transport's typed errors from Session-Buddy-backed pools
 #: (``MCPServerError``, ``MCPError``), HTTP/socket/subprocess failures
 #: (``httpx.HTTPError``, ``OSError``), and anyio task-group failures

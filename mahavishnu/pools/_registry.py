@@ -1,6 +1,6 @@
 """Pool type registry — replaces the if/elif chain in PoolManager.spawn_pool.
 
-Each pool module (mahavishnu_pool, session_buddy_pool, runpod_pool, pi_pool, ...)
+Each pool module (mahavishnu_pool, session_buddy_pool, runpod_pool, ...)
 registers itself on import via ``register_pool_type``. The dispatch in
 ``PoolManager.spawn_pool`` looks up the factory by canonical name (hyphen form).
 
@@ -17,7 +17,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
 # Canonical key strings use hyphens to match the existing manager dispatch
-# (mahavishnu, session-buddy, runpod). The new "pi" entry follows the same rule.
+# (mahavishnu, session-buddy, runpod).
 _POOL_FACTORIES: dict[str, Callable[..., Any]] = {}
 
 

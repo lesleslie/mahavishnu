@@ -35,7 +35,6 @@ failing CI is the load-bearing signal — do not remove any of the three.
 from __future__ import annotations
 
 import asyncio
-from contextlib import contextmanager
 from dataclasses import dataclass
 import inspect
 import json
@@ -58,7 +57,7 @@ from mahavishnu.core.async_patterns import run_sync
 from mahavishnu.core.errors import MahavishnuError
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Generator, Sequence
+    from collections.abc import Callable, Sequence
 
 
 # Module-level Typer app. ``_main_cli.py`` wires it as ``mahavishnu demo ...``.
@@ -402,19 +401,6 @@ def _with_api_suffix(api_url: str) -> str:
     if api_url.endswith("/api"):
         return api_url
     return f"{api_url}/api"
-
-
-@contextmanager
-def _pi_scratch_workspace(pool_name: str) -> Generator[Path]:
-    """Demo-local alias for :func:`mahavishnu.pools.pi_pool.pi_scratch_workspace`.
-
-    Shared with the sequence executor's ``pi`` stage so a PiPool agent never
-    runs in the operator's checkout.
-    """
-    from mahavishnu.pools.pi_pool import pi_scratch_workspace
-
-    with pi_scratch_workspace(pool_name) as workspace:
-        yield workspace
 
 
 def _default_demo_repos() -> list[str]:
@@ -3349,170 +3335,6 @@ def demo_pool_runpod(
     typer.echo(json.dumps(result, indent=2, default=str))
 
 
-# ----------------------------------------------------------------------------
-# pool-pi — single npx @earendil-works/pi-coding-agent subprocess
-# ----------------------------------------------------------------------------
-
-
-def _check_pool_pi_preconditions(
-    *,
-    npx_which: Callable[[str], str | None] | None = None,
-) -> list[str]:
-    """Check that ``npx`` is on PATH and at least one LLM credential is set.
-
-    The pi-coding-agent subprocess inherits the operator's
-    LLM credentials via the PiPool's ``env_allowlist`` (see
-    ``mahavishnu/pools/pi_pool.py``). The allowlist is opt-in: if
-    the operator hasn't exported an LLM credential, the subprocess
-    starts but every prompt returns an upstream auth error.
-
-    We fail fast here with a clear operator-setup hint, including
-    the Bifrost path (the post-bifrost-plan canonical upstream).
-    """
-    which = npx_which or shutil.which
-    failures: list[str] = []
-    if not which("npx"):
-        failures.append(
-            "npx binary not on PATH (PiPool spawns npx @earendil-works/pi-coding-agent). "
-            "Install Node.js 18+ and ensure npx is reachable."
-        )
-
-    has_openai = bool(os.environ.get("OPENAI_API_KEY"))
-    has_anthropic = bool(os.environ.get("ANTHROPIC_API_KEY"))
-    if not (has_openai or has_anthropic):
-        bifrost_hint = (
-            "  Tip: to route through the local Bifrost gateway, also export:\n"
-            "    export OPENAI_BASE_URL=http://127.0.0.1:8471/v1\n"
-            "  (oneiric 0.32.1's default URL; the gateway serves the\n"
-            "  OpenAI-compatible endpoint at /v1/chat/completions.)\n"
-            "  See docs/llm-routing.md for the full setup."
-        )
-        failures.append(
-            "no LLM credentials exported — the pi-coding-agent subprocess "
-            "inherits the parent's env but needs an LLM upstream to generate text. "
-            "Export at least one of:\n"
-            "  export OPENAI_API_KEY=...      # any OpenAI-compatible key\n"
-            "  export ANTHROPIC_API_KEY=...   # for Anthropic\n" + bifrost_hint
-        )
-
-    return failures
-
-
-async def _run_pool_pi_demo(
-    *,
-    pool_name: str,
-    prompt: str,
-    keep: bool,
-) -> dict[str, object]:
-    """Drive ``PiPool`` end-to-end against the per-task pi-coding-agent CLI.
-
-    PiPool has a fixed worker count of 1 (``scale(n>1)`` raises). The
-    demo runs a one-shot ``npx @earendil-works/pi-coding-agent <prompt>``
-    invocation per task, captures stdout, and reaps.
-    """
-    from mahavishnu.pools import PoolConfig
-    from mahavishnu.pools.pi_pool import PiPool
-
-    config = PoolConfig(
-        name=pool_name,
-        pool_type="pi",
-        min_workers=1,
-        max_workers=1,  # PiPool rejects max_workers > 1 at construction
-    )
-    workflow_id = _mint_demo_workflow_id()
-    started = time.monotonic()
-    pool = PiPool(config=config)
-    with _pi_scratch_workspace(pool_name):
-        pool_id = await pool.start()
-        try:
-            result = await pool.execute_task(
-                {
-                    "prompt": prompt,
-                    "timeout": PI_TASK_TIMEOUT_SECONDS,
-                    "workflow_id": workflow_id,
-                }
-            )
-        finally:
-            if not keep:
-                await pool.stop()
-    payload = {
-        "workflow": "pool-pi",
-        "workflow_id": workflow_id,
-        "execution_id": workflow_id,
-        "pool_id": pool_id,
-        "pool_type": "pi",
-        "worker_id": result.get("worker_id"),
-        "status": result.get("status"),
-        "terminal_state": _demo_terminal_state(result.get("status")),
-        "duration": result.get("duration"),
-        "output_preview": _truncate(result.get("output"), max_chars=200),
-    }
-    _record_demo_pool_workflow(
-        workflow_id,
-        payload,
-        task_class="pool-pi",
-        prompt=prompt,
-        started_mono=started,
-    )
-    return payload
-
-
-@demo_app.command("pool-pi")
-def demo_pool_pi(
-    pool_name: str = typer.Option(
-        "demo-pi",
-        "--name",
-        help="Pool name (informational; used in the pool_id).",
-    ),
-    prompt: str = typer.Option(
-        DEFAULT_POOL_DEMO_COMMAND.format(pool_type="pi"),
-        "--prompt",
-        "-p",
-        help="Prompt dispatched to a fresh pi-coding-agent subprocess.",
-    ),
-    keep: bool = typer.Option(
-        False, "--keep", help="Leave the pool running after the demo."
-    ),
-    timeout: int = typer.Option(
-        60, "--timeout", help="Max seconds for start + execute + stop."
-    ),
-) -> None:
-    """Run the PiPool end-to-end (one-shot npx pi-coding-agent CLI).
-
-    The Pi substrate is model-agnostic — the prompt is forwarded to the
-    configured upstream (Bifrost routing). For multi-process capacity,
-    spawn additional PiPool instances (PiPool has a fixed worker count
-    of 1 per pool).
-    """
-    failures = _check_pool_pi_preconditions()
-    if failures:
-        typer.echo("Precondition failure(s):", err=True)
-        for failure in failures:
-            typer.echo(f"  - {failure}", err=True)
-        raise typer.Exit(code=1)
-
-    typer.echo(f"Pool: {pool_name} (type=pi, single subprocess)")
-    typer.echo(f"Prompt: {prompt}")
-
-    try:
-        result = run_sync(
-            asyncio.wait_for(
-                _run_pool_pi_demo(
-                    pool_name=pool_name,
-                    prompt=prompt,
-                    keep=keep,
-                ),
-                timeout=timeout,
-            )
-        )
-    except TimeoutError:
-        typer.echo(f"Timed out after {timeout}s", err=True)
-        raise typer.Exit(code=2) from None
-
-    typer.echo("\nPiPool demo result:")
-    typer.echo(json.dumps(result, indent=2, default=str))
-
-
 # ============================================================================
 # Workflow demos (PR #3 — cross-substrate compositions of pools, workers,
 # and terminal adapters)
@@ -3545,17 +3367,6 @@ DEFAULT_WORKFLOW_ADAPTER = "tmux"
 DEFAULT_WORKFLOW_ADAPTER_B = "mock"
 DEFAULT_WORKFLOW_SOURCE_POOL = "session-buddy"
 DEFAULT_WORKFLOW_TARGET_POOL = "mahavishnu"
-
-#: Per-task budget for the pi demos.
-#:
-#: ``PiPool`` defaults to a 30-second task timeout. That is enough for
-#: a one-line "echo" prompt (the cascade turns finish in ~8s) but not
-#: for a prompt that asks the agent to *write code* -- the
-#: pi-then-local demo's "write a hello-world function in Python" hit
-#: the 30s ceiling and the run came back ``status: timeout``. The pool
-#: reads the budget from the task payload, so the demos pass it
-#: explicitly.
-PI_TASK_TIMEOUT_SECONDS = 120
 
 
 def _emit_workflow_stage(stage: int, total: int, message: str) -> None:
@@ -3637,8 +3448,7 @@ def _task_payload(pool_type: str, command: str) -> dict[str, str]:
     payload carrying neither (see
     ``mahavishnu/workers/shepherd_backend.py``). The other pool types
     are prompt-shaped: ``SessionBuddyPool`` forwards the payload to
-    remote Session-Buddy workers, and ``PiPool`` hands the text to the
-    pi-coding-agent subprocess.
+    remote Session-Buddy workers.
 
     Dispatching ``{"prompt": ...}`` to a ``MahavishnuPool`` therefore
     fails before the task ever reaches the substrate, which is why the
@@ -3812,7 +3622,6 @@ def _check_workflow_multi_pool_handoff_preconditions(
 
     - source_pool='session-buddy'  -> HTTP probe the configured URL.
     - source_pool='mahavishnu'      -> require tmux binary (default backend).
-    - source_pool='pi'              -> require npx (PiPool substrate).
     - target_pool follows the same matrix; 'mahavishnu' defaults require tmux.
     """
     tmux_lookup = tmux_which or shutil.which
@@ -3831,13 +3640,10 @@ def _check_workflow_multi_pool_handoff_preconditions(
                 failures.append(
                     f"{label} pool 'mahavishnu' requires tmux binary (not on PATH)"
                 )
-        elif pool == "pi":
-            if not shutil.which("npx"):
-                failures.append(f"{label} pool 'pi' requires npx binary (not on PATH)")
         else:
             failures.append(
                 f"{label} pool {pool!r} is not supported in this demo. "
-                f"Supported: 'session-buddy', 'mahavishnu', 'pi'."
+                f"Supported: 'session-buddy', 'mahavishnu'."
             )
 
     _check_pool_substrate("source", source_pool)
@@ -3929,7 +3735,7 @@ async def _spawn_pool_by_type(pool_type: str, *, name: str) -> Any:
 
     Returns the constructed pool object. Caller is responsible for
     ``start()``, ``execute_task()``, and ``stop()`` (or use the
-    pool-mahavishnu / pool-session-buddy / pool-pi demo helpers).
+    pool-mahavishnu / pool-session-buddy demo helpers).
     """
     from mahavishnu.pools import PoolConfig
 
@@ -3951,12 +3757,6 @@ async def _spawn_pool_by_type(pool_type: str, *, name: str) -> Any:
             ),
             terminal_manager=TerminalManager(adapter=_build_tmux_adapter()),
         )
-    if pool_type == "pi":
-        from mahavishnu.pools.pi_pool import PiPool
-
-        return PiPool(
-            config=PoolConfig(name=name, pool_type="pi", min_workers=1, max_workers=1)
-        )
     raise ValueError(f"unsupported pool_type for workflow demo: {pool_type!r}")
 
 
@@ -3965,12 +3765,12 @@ def demo_workflow_multi_pool_handoff(
     source_pool: str = typer.Option(
         DEFAULT_WORKFLOW_SOURCE_POOL,
         "--source-pool",
-        help="Source pool type (session-buddy|mahavishnu|pi).",
+        help="Source pool type (session-buddy|mahavishnu).",
     ),
     target_pool: str = typer.Option(
         DEFAULT_WORKFLOW_TARGET_POOL,
         "--target-pool",
-        help="Target pool type (session-buddy|mahavishnu|pi).",
+        help="Target pool type (session-buddy|mahavishnu).",
     ),
     prompt: str = typer.Option(
         "echo 'hello from source pool'",
@@ -4238,369 +4038,6 @@ def demo_workflow_terminal_adapter_swap(
 
 
 # ----------------------------------------------------------------------------
-# workflow-pi-cascade — CI smoke: single PiPool, 2-turn cascade
-# ----------------------------------------------------------------------------
-
-
-def _check_workflow_pi_cascade_preconditions(
-    *,
-    npx_which: Callable[[str], str | None] | None = None,
-) -> list[str]:
-    """Verify the PiPool substrate can spawn its npx subprocess.
-
-    PiPool is the only pool in the demo set that does NOT use
-    Shepherd — it spawns ``npx @earendil-works/pi-coding-agent``
-    as a one-shot CLI invocation. So no Shepherd workspace check
-    is needed (the pool doesn't resolve a ``writable_root``), and
-    ``npx`` is the only binary prerequisite.
-    """
-    which = npx_which or shutil.which
-    failures: list[str] = []
-    if not which("npx"):
-        failures.append(
-            "npx binary not on PATH (PiPool spawns npx @earendil-works/"
-            "pi-coding-agent). Install Node.js 18+ and ensure npx is reachable."
-        )
-    return failures
-
-
-async def _run_workflow_pi_cascade_demo(
-    *,
-    prompt: str,
-    followup: str,
-    keep: bool,
-) -> dict[str, object]:
-    """Run a single PiPool through a 2-turn cascade: turn 1's result feeds turn 2.
-
-    PiPool has a fixed ``max_workers=1`` (rejects ``scale(n>1)``), so a
-    "cascade" here means "two sequential dispatches, each a fresh
-    subprocess" — turn 1's output is folded into turn 2's prompt as
-    context. This showcases PiPool's multi-turn agent capability,
-    which is its real-world use case (the other pool demos all do
-    single-dispatch).
-
-    CI-smoke flavor: compact ✓/✗ per stage, no Shepherd prerequisite,
-    runnable in any dev shell with ``npx`` installed.
-    """
-    from mahavishnu.pools import PoolConfig
-    from mahavishnu.pools.pi_pool import PiPool
-
-    workflow_id = _mint_demo_workflow_id()
-    started = time.monotonic()
-    pool = PiPool(
-        config=PoolConfig(
-            name="demo-pi-cascade",
-            pool_type="pi",
-            min_workers=1,
-            max_workers=1,
-        )
-    )
-    with _pi_scratch_workspace("demo-pi-cascade"):
-        pool_id = await pool.start()
-        try:
-            typer.echo(f"  ✓ pi pool started: {pool_id}")
-            turn1_result = await pool.execute_task(
-                {
-                    "prompt": prompt,
-                    "timeout": PI_TASK_TIMEOUT_SECONDS,
-                    "workflow_id": workflow_id,
-                }
-            )
-            typer.echo(f"  ✓ turn 1 complete: status={turn1_result.get('status')}")
-            cascade_prompt = f"received from previous turn: {turn1_result.get('output', '')}\n\n{followup}"
-            turn2_result = await pool.execute_task(
-                {
-                    "prompt": cascade_prompt,
-                    "timeout": PI_TASK_TIMEOUT_SECONDS,
-                    "workflow_id": workflow_id,
-                }
-            )
-            typer.echo(f"  ✓ turn 2 complete: status={turn2_result.get('status')}")
-        finally:
-            if not keep:
-                await pool.stop()
-                typer.echo("  ✓ pi pool stopped")
-    statuses = [turn1_result.get("status"), turn2_result.get("status")]
-    overall = (
-        "completed"
-        if all(status == "completed" for status in statuses)
-        else next((s for s in statuses if s != "completed"), "failed")
-    )
-    payload = {
-        "workflow": "pi-cascade",
-        "workflow_id": workflow_id,
-        "execution_id": workflow_id,
-        "status": overall,
-        "terminal_state": _demo_terminal_state(overall),
-        "pool_id": pool_id,
-        "pool_type": "pi",
-        "turns": [
-            {
-                "prompt": prompt,
-                "status": turn1_result.get("status"),
-                "duration": turn1_result.get("duration"),
-                "output_preview": _truncate(turn1_result.get("output"), max_chars=200),
-            },
-            {
-                "prompt": cascade_prompt,
-                "status": turn2_result.get("status"),
-                "duration": turn2_result.get("duration"),
-                "output_preview": _truncate(turn2_result.get("output"), max_chars=200),
-            },
-        ],
-    }
-    _record_demo_pool_workflow(
-        workflow_id,
-        payload,
-        task_class="workflow-pi-cascade",
-        prompt=prompt,
-        started_mono=started,
-    )
-    return payload
-
-
-@demo_app.command("workflow-pi-cascade")
-def demo_workflow_pi_cascade(
-    prompt: str = typer.Option(
-        "what is 2+2?",
-        "--prompt",
-        "-p",
-        help="First-turn prompt dispatched to PiPool.",
-    ),
-    followup: str = typer.Option(
-        "explain the previous answer in one sentence.",
-        "--followup",
-        help="Second-turn prompt. Turn-1 result is prepended as context.",
-    ),
-    keep: bool = typer.Option(
-        False,
-        "--keep",
-        help="Leave the pi pool running after the demo (for debugging).",
-    ),
-    timeout: int = typer.Option(
-        180,
-        "--timeout",
-        help="Max seconds for both turns + start + stop. Each turn is a full "
-        "pi-coding-agent invocation.",
-    ),
-) -> None:
-    """Run a single PiPool through a 2-turn cascade (turn 1's result feeds turn 2).
-
-    CI-smoke flavor. Distinct from the existing 3 workflow demos in
-    shape: it uses a single pool, but exercises PiPool's
-    multi-turn-agent capability (the only pool in the demo set that
-    supports it). The cascade is a sequential pair of dispatches
-    against the same long-lived subprocess — turn 1's output is
-    folded into turn 2's prompt as context.
-
-    Runnable in any dev shell with ``npx`` on PATH (no Shepherd
-    workspace prerequisite — PiPool doesn't use one).
-    """
-    failures = _check_workflow_pi_cascade_preconditions()
-    if failures:
-        typer.echo("Precondition failure(s):", err=True)
-        for failure in failures:
-            typer.echo(f"  - {failure}", err=True)
-        raise typer.Exit(code=1)
-
-    typer.echo("Workflow: pi cascade (2 turns on the same pool)")
-    typer.echo(f"Turn 1:  {prompt}")
-    typer.echo(f"Turn 2:  {followup}")
-
-    try:
-        result = run_sync(
-            asyncio.wait_for(
-                _run_workflow_pi_cascade_demo(
-                    prompt=prompt,
-                    followup=followup,
-                    keep=keep,
-                ),
-                timeout=timeout,
-            )
-        )
-    except TimeoutError:
-        typer.echo(f"Timed out after {timeout}s", err=True)
-        raise typer.Exit(code=2) from None
-
-    typer.echo("\nWorkflow result:")
-    typer.echo(json.dumps(result, indent=2, default=str))
-
-
-# ----------------------------------------------------------------------------
-# workflow-pi-then-local — Doc reference: PiPool → MahavishnuPool handoff
-# ----------------------------------------------------------------------------
-
-
-def _check_workflow_pi_then_local_preconditions(
-    *,
-    npx_which: Callable[[str], str | None] | None = None,
-    exists: Callable[[Path], bool] | None = None,
-    home: Path | None = None,
-    pool_name_local: str = "seq-local-mahavishnu",
-) -> list[str]:
-    """Verify PiPool's npx substrate AND the local pool's Shepherd workspace.
-
-    - PiPool half: npx on PATH (the only binary prereq for the
-      ``npx @earendil-works/pi-coding-agent`` CLI invocation).
-    - MahavishnuPool half: Shepherd workspace at
-      ``~/.local/state/mahavishnu/worktrees/<pool_name_local>/workspace``
-      must be initialized (``.vcscore`` marker present). Without it,
-      the local pool's ``start()`` fails fail-closed with ``MHV-312``.
-      The sequence executor names a pool lane stage's pool
-      ``seq-<stage_name>-<engine>``, so the local stage's pool is
-      ``seq-local-mahavishnu``.
-
-    Probes (all injectable for tests).
-    """
-    which = npx_which or shutil.which
-    failures: list[str] = []
-    if not which("npx"):
-        failures.append("npx binary not on PATH (PiPool half; install Node.js 18+).")
-    workspace = _expected_shepherd_workspace_path(pool_name_local, home=home)
-    failures.extend(_check_shepherd_workspace(workspace, exists=exists))
-    return failures
-
-
-async def _run_workflow_pi_then_local_demo(
-    *,
-    pi_prompt: str,
-    local_prompt: str,
-    app: Any | None = None,
-) -> dict[str, object]:
-    """Run PiPool, then hand the result to MahavishnuPool through the sequence executor.
-
-    Two stages of one :class:`~mahavishnu.core.workflow_sequence.WorkflowSequence`
-    executed by ``app.execute_workflow_sequence`` — the Phase 6 composition
-    executor, not demo-local prompt splicing. The ``pi`` stage generates; the
-    ``mahavishnu`` stage receives the pi stage's output folded in as
-    delimited, size-capped quoted derived input and runs it in the local
-    Shepherd-backed pool. Both stages share one workflow id, one trace id and
-    one span tree; a stage that produces no output fails and the later stage
-    does not run.
-
-    The pool-lane dispatchers live in ``engines/emit_node_dispatch.py``
-    (``pi`` / ``mahavishnu``) and wrap the derived prompt for the Shepherd
-    backend's command contract with ``shlex.quote`` inside an allowlisted
-    ``echo``, so derived text is data, never shell syntax.
-
-    Demo-recipe flavor (paired with ``docs/cookbook/workflows.md`` recipe 1).
-    Requires the Shepherd workspace ``seq-local-mahavishnu/workspace`` to be
-    initialized for the local stage — the precondition surfaces that with an
-    ``sp init`` hint.
-    """
-    from mahavishnu.core.workflow_sequence import SequenceStage, WorkflowSequence
-
-    if app is None:
-        from mahavishnu.core.app import MahavishnuApp
-
-        app = MahavishnuApp()
-
-    sequence = WorkflowSequence(
-        name="pi-then-local",
-        stages=(
-            SequenceStage(
-                name="pi",
-                adapter="pi",
-                prompt=pi_prompt,
-                timeout_seconds=PI_TASK_TIMEOUT_SECONDS,
-            ),
-            SequenceStage(
-                name="local",
-                adapter="mahavishnu",
-                prompt=local_prompt,
-                timeout_seconds=PI_TASK_TIMEOUT_SECONDS,
-            ),
-        ),
-    )
-    result = await app.execute_workflow_sequence(sequence)
-    total = int(result.get("stage_count") or len(sequence.stages))
-    for stage in result.get("stages", []):
-        _emit_workflow_stage(
-            int(stage.get("stage_index") or 0) + 1,
-            total,
-            f"stage {stage.get('stage')} ({stage.get('adapter')}) "
-            f"status={stage.get('status')}",
-        )
-    return {
-        "workflow": "pi-then-local",
-        "workflow_id": result.get("workflow_id"),
-        "execution_id": result.get("execution_id") or result.get("workflow_id"),
-        "status": result.get("status"),
-        "terminal_state": result.get("terminal_state"),
-        "trace_id": result.get("trace_id"),
-        "stage_index": result.get("stage_index"),
-        "stage_count": total,
-        "stages": result.get("stages"),
-        "span_tree": result.get("span_tree"),
-        "envelope_ids": result.get("envelope_ids"),
-        "error": result.get("error"),
-        "results": result.get("results"),
-    }
-
-
-@demo_app.command("workflow-pi-then-local")
-def demo_workflow_pi_then_local(
-    pi_prompt: str = typer.Option(
-        "write a hello-world function in Python",
-        "--pi-prompt",
-        help="Prompt dispatched to PiPool first (the 'generate' step).",
-    ),
-    local_prompt: str = typer.Option(
-        "test it and report the result",
-        "--local-prompt",
-        help="Prompt dispatched to the local pool (the 'execute' step).",
-    ),
-    timeout: int = typer.Option(
-        240,
-        "--timeout",
-        help="Max seconds for the 2-pool handoff. Must exceed the pi task budget "
-        f"({PI_TASK_TIMEOUT_SECONDS}s) plus both pool start/stop cycles.",
-    ),
-) -> None:
-    """Run PiPool, then hand the result to MahavishnuPool for follow-up.
-
-    Doc-reference flavor. One linear :class:`WorkflowSequence` of two stages
-    (``pi`` -> ``mahavishnu``) executed by the Phase 6 sequence executor: one
-    workflow id, one trace id, one span tree, and a failed stage aborts the
-    sequence. PiPool's output is folded into the local stage's prompt as
-    delimited, quoted derived input.
-
-    Paired with ``docs/cookbook/workflows.md`` recipe 1.
-
-    Prerequisites: ``npx`` on PATH AND a Shepherd workspace at
-    ``~/.local/state/mahavishnu/worktrees/seq-local-mahavishnu/workspace``
-    (run ``sp init`` there first if the precondition surfaces it).
-    """
-    failures = _check_workflow_pi_then_local_preconditions()
-    if failures:
-        typer.echo("Precondition failure(s):", err=True)
-        for failure in failures:
-            typer.echo(f"  - {failure}", err=True)
-        raise typer.Exit(code=1)
-
-    typer.echo("Workflow: pi pool -> local pool handoff")
-    typer.echo(f"Pi prompt:    {pi_prompt}")
-    typer.echo(f"Local prompt: {local_prompt}")
-
-    try:
-        result = run_sync(
-            asyncio.wait_for(
-                _run_workflow_pi_then_local_demo(
-                    pi_prompt=pi_prompt,
-                    local_prompt=local_prompt,
-                ),
-                timeout=timeout,
-            )
-        )
-    except TimeoutError:
-        typer.echo(f"Timed out after {timeout}s", err=True)
-        raise typer.Exit(code=2) from None
-
-    typer.echo("\nWorkflow result:")
-    typer.echo(json.dumps(result, indent=2, default=str))
-
-
-# ----------------------------------------------------------------------------
 # workflow-engine-and-worker — Phase 6 composition (engine leg -> worker leg)
 # ----------------------------------------------------------------------------
 
@@ -4831,13 +4268,12 @@ def demo_workflow_engine_and_worker(
 
 # ============================================================================
 # Stubs — 1 mock terminal adapter remains (agno + llamaindex + pydantic_ai
-# + crow + hatchet promoted to live implementations above; 5 pool demos
+# + crow + hatchet promoted to live implementations above; 4 pool demos
 # promoted to live: pool-mahavishnu, pool-session-buddy, pool-runpod,
-# pool-runpod-public, pool-pi; 6 workflow demos promoted to live:
+# pool-runpod-public; 4 workflow demos promoted to live:
 # workflow-pool-worker-terminal, workflow-multi-pool-handoff,
-# workflow-terminal-adapter-swap, workflow-pi-cascade,
-# workflow-pi-then-local, workflow-engine-and-worker; 2 terminal worker
-# demos: terminal-pax and its transitional alias terminal-claude)
+# workflow-terminal-adapter-swap, workflow-engine-and-worker; 2 terminal
+# worker demos: terminal-pax and its transitional alias terminal-claude)
 # ============================================================================
 
 
@@ -4931,12 +4367,9 @@ DEMO_SWEEP_SPECS: tuple[DemoSweepSpec, ...] = (
     DemoSweepSpec("pool-session-buddy", 240),
     DemoSweepSpec("pool-runpod-public", 420),
     DemoSweepSpec("pool-runpod", 420),
-    DemoSweepSpec("pool-pi", 420),
     DemoSweepSpec("workflow-pool-worker-terminal", 300),
     DemoSweepSpec("workflow-multi-pool-handoff", 300),
     DemoSweepSpec("workflow-terminal-adapter-swap", 360),
-    DemoSweepSpec("workflow-pi-cascade", 420),
-    DemoSweepSpec("workflow-pi-then-local", 420),
     DemoSweepSpec("workflow-engine-and-worker", 420),
     DemoSweepSpec("terminal-pax", 420, nightly=True),
     DemoSweepSpec("terminal-claude", 420, nightly=True),
@@ -4977,7 +4410,7 @@ def _collect_statuses(payload: Any) -> list[str]:
     """Collect every ``status`` string in a result payload, nested included.
 
     The workflow demos report per-stage verdicts in nested dicts
-    (``{"pi": {"status": "timeout"}, "local": {"status": "completed"}}``)
+    (``{"source": {"status": "timeout"}, "target": {"status": "completed"}}``)
     and carry no top-level ``status`` at all, so a top-level-only check
     would score a half-failed workflow as a pass.
     """
@@ -5158,7 +4591,7 @@ def _run_sweep_demo(
 
     Subprocess isolation is deliberate: a demo that raises an uncaught
     exception must not abort the sweep, and several demos spawn
-    long-lived subprocesses (tmux panes, ``npx pi-coding-agent``) that
+    long-lived subprocesses (tmux panes) that
     are cleaned up by the demo itself only on its own happy path.
     """
     argv = _sweep_argv(spec, demo_timeout)

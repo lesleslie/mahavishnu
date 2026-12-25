@@ -350,7 +350,6 @@ async def dispatch_node(
         permission_mode_opt_in=ctl.permission_mode_opt_in,
         stage_index=ctl.stage_index,
         stage_count=ctl.stage_count,
-        stage_name=ctl.stage_name,
         workflow_id=ctl.workflow_id,
         derived_input=ctl.derived_input,
     )
@@ -428,8 +427,7 @@ def compose_derived_prompt(
 ) -> str:
     """Fold prior-stage output into a downstream prompt as quoted data.
 
-    The discipline mirrors what ``demo workflow-pi-then-local`` did with
-    ``shlex.quote``, promoted into a contract:
+    The contract:
 
     - the stage's own instruction comes first and stays separate from the
       quoted region (``instruction`` is never concatenated with the data);
