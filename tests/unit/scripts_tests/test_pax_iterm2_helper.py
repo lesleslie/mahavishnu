@@ -98,3 +98,81 @@ def test_config_dir_honours_override(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("PENNY_ITERM2_DIR", "/tmp/pax-iterm2-test")
     assert helper.config_dir() == Path("/tmp/pax-iterm2-test")
     assert helper.socket_path() == Path("/tmp/pax-iterm2-test/helper.sock")
+
+
+def test_resolve_fields_legacy_none_and_knob(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    helper = _load_helper(monkeypatch)
+    monkeypatch.setenv("PENNY_ITERM2_DIR", str(tmp_path))
+    assert helper._resolve_fields(None, "") is None
+    assert helper._resolve_fields("none", "") == []
+    assert helper._resolve_fields("40,bogus,10", "") == ["10", "40"]
+    assert helper._resolve_fields("10,11", "62,40") == ["40", "62"]
+    assert helper._resolve_fields("10,11", "bogus") == ["10", "11"]
+
+
+def test_compose_hud_selected_and_attention_rules(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    helper = _load_helper(monkeypatch)
+    monkeypatch.setenv("PENNY_ITERM2_DIR", str(tmp_path))
+    variants = helper.compose_hud(
+        {
+            "pax_state": "working",
+            "pax_started": "988",
+            "pax_tool": "shell",
+            "pax_tool_started": "999",
+            "pax_git": "main*↑2↓1",
+        },
+        fields=["14", "20", "40"],
+        now=1000.0,
+    )
+    assert variants[0] == "pax working · 12s · shell 1s · main*↑2↓1"
+    blocked = helper.compose_hud(
+        {
+            "pax_state": "approval",
+            "pax_blocked": "approval: shell",
+            "pax_blocked_since": "980",
+            "pax_blocked_count": "1 approval",
+            "pax_started": "900",
+        },
+        fields=["10", "11", "13", "14"],
+        now=1000.0,
+    )
+    assert blocked[0] == "pax approval: shell · waiting 20s · 1 approval"
+    assert "12s" not in blocked[0]
+    assert helper.compose_hud(
+        {"pax_state": "approval", "pax_blocked": "approval: shell"},
+        fields=["13"],
+        now=1000.0,
+    ) == ["pax approval needed"]
+
+
+def test_sanitize_and_pid_liveness(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    helper = _load_helper(monkeypatch)
+    monkeypatch.setenv("PENNY_ITERM2_DIR", str(tmp_path))
+    assert helper._sanitize("  a\x1b[31m\nb  ", 40) == "a[31m b"
+    assert helper._pid_alive("") is True
+    assert helper._pid_alive("not-a-pid") is True
+    assert helper._pid_alive(str(helper.os.getpid())) is True
+    assert helper._pid_alive(str(999_999_999)) is False
+
+
+def test_popover_html_escapes_attention(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    helper = _load_helper(monkeypatch)
+    monkeypatch.setenv("PENNY_ITERM2_DIR", str(tmp_path))
+    html = helper._popover_html(
+        {"pax_state": "idle", "pax_branch": "main"},
+        state="idle",
+        attention=[
+            {"session_id": "1", "name": "<tab&>", "state": "approval", "age": "2m00"}
+        ],
+    )
+    assert "&lt;tab&amp;&gt;" in html
+    assert "<tab&>" not in html
+    assert "approval" in html

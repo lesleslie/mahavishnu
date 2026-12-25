@@ -54,6 +54,13 @@ def _install_stubs(
     capabilities.on_event = on_event  # type: ignore[attr-defined]
     pydantic_ai = _stub_module("pydantic_ai")
     pydantic_ai.capabilities = capabilities  # type: ignore[attr-defined]
+    pydantic_ai.RunContext = type("RunContext", (), {})  # type: ignore[attr-defined]
+    pydantic_ai.DeferredToolRequestsEvent = type(  # type: ignore[attr-defined]
+        "DeferredToolRequestsEvent", (), {}
+    )
+    pydantic_ai.DeferredToolResultsEvent = type(  # type: ignore[attr-defined]
+        "DeferredToolResultsEvent", (), {}
+    )
 
     class TaskStatus(Enum):
         pending = "pending"
@@ -73,12 +80,21 @@ def _install_stubs(
     planning.TaskStatus = TaskStatus  # type: ignore[attr-defined]
     harness = _stub_module("pydantic_ai_harness")
     harness.planning = planning  # type: ignore[attr-defined]
+    ask_user = _stub_module("pydantic_ai_harness.ask_user")
+    ask_user.AskUserRequestedEvent = type("AskUserRequestedEvent", (), {})  # type: ignore[attr-defined]
+    ask_user.AskUserAnsweredEvent = type("AskUserAnsweredEvent", (), {})  # type: ignore[attr-defined]
+    permissions = _stub_module("pydantic_ai_harness.permissions")
+    permissions.permission_requests = lambda requests: []  # type: ignore[attr-defined]
+    harness.ask_user = ask_user  # type: ignore[attr-defined]
+    harness.permissions = permissions  # type: ignore[attr-defined]
 
     class RunWaits:
         def __init__(self, on_change: object = None) -> None:
             self.on_change = on_change
             self.has_approvals = False
             self.has_questions = False
+            self.approvals: dict[str, object] = {}
+            self.questions: dict[str, object] = {}
 
     class RunWaitsCapability:
         def __init__(self, waits: object) -> None:
@@ -103,11 +119,62 @@ def _install_stubs(
         "PluginHost",
         "SessionEnd",
         "SessionStart",
+        "TaskProgress",
         "TurnEnd",
         "TurnStart",
     ):
         setattr(plugins, name, type(name, (), {}))
+
+    class FieldRow:
+        def __init__(self, **kwargs: object) -> None:
+            self.__dict__.update(kwargs)
+
+    class ModelFieldSource:
+        def __class_getitem__(cls, item: object) -> type:
+            return cls
+
+        def __init__(self, host: object, model: object, **kwargs: object) -> None:
+            self._host = host
+            self._model = model
+            self.title = kwargs.get("title")
+            self._rows = kwargs.get("rows", ())
+
+        @property
+        def settings(self):
+            return self._host.settings(self._model)
+
+        def rows(self):
+            return self._rows
+
+        def current(self, row: object) -> str:
+            return ""
+
+        def parse(self, row: object, raw: str) -> object:
+            return raw
+
+        def problem(self, row: object, text: str) -> str | None:
+            return None
+
+        def apply(self, row: object, raw: str) -> str:
+            return "saved"
+
+        def reset(self, row: object) -> str:
+            return "reset"
+
+        def save(self, settings: object) -> None:
+            self._host.save_settings(settings)
+
+    class SettingsMenu:
+        def __init__(self, **kwargs: object) -> None:
+            self.__dict__.update(kwargs)
+
     plugins.Plugin = Plugin  # type: ignore[attr-defined]
+    plugins.FieldRow = FieldRow  # type: ignore[attr-defined]
+    plugins.ModelFieldSource = ModelFieldSource  # type: ignore[attr-defined]
+    plugins.SettingsMenu = SettingsMenu  # type: ignore[attr-defined]
+    sign_in = _stub_module("pydantic_ai_pax.plugins.sign_in")
+    sign_in.SIGNING_IN = "signing_in"  # type: ignore[attr-defined]
+    plugins.sign_in = sign_in  # type: ignore[attr-defined]
     builtin_planning = _stub_module("pydantic_ai_pax.builtin_plugins.planning")
     builtin_planning.run_planning = lambda ctx: None  # type: ignore[attr-defined]
     run_waits = _stub_module("pydantic_ai_pax.builtin_plugins.run_waits")
@@ -138,6 +205,8 @@ def _install_stubs(
         "pydantic_ai": pydantic_ai,
         "pydantic_ai.capabilities": capabilities,
         "pydantic_ai_harness": harness,
+        "pydantic_ai_harness.ask_user": ask_user,
+        "pydantic_ai_harness.permissions": permissions,
         "pydantic_ai_harness.planning": planning,
         "pydantic_ai_pax": pax,
         "pydantic_ai_pax.builtin_plugins": builtin_plugins,
@@ -146,6 +215,7 @@ def _install_stubs(
         "pydantic_ai_pax.commands": commands,
         "pydantic_ai_pax.plugins": plugins,
         "pydantic_ai_pax.plugins.process_plugins": process_plugins,
+        "pydantic_ai_pax.plugins.sign_in": sign_in,
         "pydantic_ai_pax.ui": ui,
         "pydantic_ai_pax.ui.terminal_osc": terminal_osc,
     }.items():
@@ -250,3 +320,102 @@ def test_get_capabilities_includes_tool_tracker(
     instance = plugin.Iterm2(_Host(), plugin.Iterm2Settings())
     capabilities = instance.get_capabilities()
     assert any(isinstance(cap, plugin._ToolTracker) for cap in capabilities)
+    assert any(isinstance(cap, plugin._WaitTracker) for cap in capabilities)
+
+
+def test_settings_preserve_dot_color_and_normalize_fields(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    plugin, _ = _load_plugin(monkeypatch)
+    settings = plugin.Iterm2Settings(dot_color=False)
+    assert settings.dot_color is False
+    assert settings.hud_fields == list(plugin.FALLBACK_DEFAULT_FIELDS)
+    normalized = plugin.Iterm2Settings(hud_fields=["40", "bogus", "10", "10"])
+    assert normalized.hud_fields == ["10", "40"]
+
+
+def test_settings_menu_toggles_fields_and_presets(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    plugin, _ = _load_plugin(monkeypatch)
+
+    class MenuHost(_Host):
+        def __init__(self) -> None:
+            self.current: object = plugin.Iterm2Settings()
+
+        def settings(self, model: object) -> object:
+            return self.current
+
+        def save_settings(self, settings: object) -> None:
+            self.current = settings
+
+    host = MenuHost()
+    source = plugin._Iterm2FieldSource(host)
+    rows = {row.key: row for row in source.rows()}
+    assert "field.10" in rows
+    assert "preset" in rows
+    assert source.current(rows["field.10"]) == "true"
+    source.apply(rows["field.10"], "false")
+    assert "10" not in host.current.hud_fields
+    source.apply(rows["preset"], "minimal")
+    assert host.current.hud_fields == ["10", "11", "13"]
+
+
+def test_blocked_detail_and_plan_shape_vars(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from types import SimpleNamespace
+
+    plugin, _ = _load_plugin(monkeypatch)
+    instance = plugin.Iterm2(_Host(), plugin.Iterm2Settings())
+    instance._waits.has_approvals = True
+    instance._approval_labels = {"call-1": "shell"}
+    instance._turns = 1
+    instance._turn_started = 900.0
+    instance._state_since = 900.0
+    instance._blocked_since = 900.0
+    TaskStatus = plugin.TaskStatus
+    instance._plan_items = (
+        SimpleNamespace(
+            status=TaskStatus.completed,
+            content="one",
+            active_form="one",
+        ),
+        SimpleNamespace(
+            status=TaskStatus.in_progress,
+            content="two",
+            active_form="doing two",
+        ),
+        SimpleNamespace(
+            status=TaskStatus.blocked,
+            content="three",
+            active_form="three",
+        ),
+    )
+    values = instance._desired_vars("approval")
+    assert values["pax_blocked"] == "approval: shell"
+    assert values["pax_blocked_count"] == "1 approval"
+    assert values["pax_unread"] == "1"
+    assert values["pax_plan"] == "1/3"
+    assert values["pax_plan_blocked"] == "1"
+    assert values["pax_plan_next"] == "doing two"
+    assert values["pax_hud_fields"] == "10,11,12,13,14,20,31,40"
+    assert values["pax_pid"]
+
+
+def test_host_label_ssh_and_pool_summary(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: object
+) -> None:
+    plugin, _ = _load_plugin(monkeypatch)
+    monkeypatch.setenv("SSH_CONNECTION", "1 2 3 4")
+    assert plugin._host_label().startswith("ssh: ")
+    assert plugin._summarize_pool({"total_workers": 3}) == "pool 3 workers"
+    assert plugin._summarize_pool({"status": "degraded"}) == "pool degraded"
+
+
+def test_sanitize_and_git_state_non_repo(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    plugin, _ = _load_plugin(monkeypatch)
+    assert plugin._sanitize(" a\x1b[31m\nb ", 40) == "a[31m b"
+    assert plugin._compute_git_state(Path("/tmp/pax-not-a-repo")) == ""

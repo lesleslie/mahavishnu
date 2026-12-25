@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "default_fields": ["10", "11", "12", "13", "14", "20", "31", "40"],
+  "presets": {
+    "standard": ["10", "11", "12", "13", "14", "20", "31", "40"],
+    "minimal": ["10", "11", "13"],
+    "attention": ["10", "11", "12", "13", "14", "16"],
+    "fleet": ["40", "62", "63", "64", "70"],
+    "none": []
+  },
+  "fields": [
+    {"code": "10", "label": "Blocked on", "group": "attention", "order": 10},
+    {"code": "11", "label": "Pending count", "group": "attention", "order": 11},
+    {"code": "12", "label": "Unread indicator", "group": "attention", "order": 12},
+    {"code": "13", "label": "Waiting duration", "group": "attention", "order": 13},
+    {"code": "14", "label": "Turn elapsed / idle age", "group": "attention", "order": 14},
+    {"code": "16", "label": "Cross-tab attention", "group": "attention", "order": 16},
+    {"code": "20", "label": "Current tool", "group": "activity", "order": 20},
+    {"code": "22", "label": "Tool count and errors", "group": "activity", "order": 22},
+    {"code": "31", "label": "Plan shape", "group": "plan", "order": 31},
+    {"code": "32", "label": "Running tasks", "group": "plan", "order": 32},
+    {"code": "40", "label": "Git state", "group": "repo", "order": 40},
+    {"code": "62", "label": "Fleet health", "group": "fleet", "order": 62},
+    {"code": "63", "label": "Pool capacity", "group": "fleet", "order": 63},
+    {"code": "64", "label": "MCP connectivity", "group": "fleet", "order": 64},
+    {"code": "70", "label": "Host and SSH", "group": "host", "order": 70}
+  ]
+}

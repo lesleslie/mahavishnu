@@ -13,18 +13,24 @@ import asyncio
 import base64
 from contextlib import suppress
 from dataclasses import dataclass
+import getpass
 import json
+import logging
 import os
 from pathlib import Path
 import shlex
 import shutil
+import socket
 import subprocess
 import tempfile
 import time
 from typing import TYPE_CHECKING, Any
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic_ai import DeferredToolRequestsEvent, DeferredToolResultsEvent, RunContext
 from pydantic_ai.capabilities import AbstractCapability, AgentCapability, on_event
+from pydantic_ai_harness.ask_user import AskUserAnsweredEvent, AskUserRequestedEvent
+from pydantic_ai_harness.permissions import permission_requests
 from pydantic_ai_harness.planning import (
     PlanCreatedEvent,
     PlanDeletedEvent,
@@ -38,14 +44,19 @@ from pydantic_ai_pax.commands import Command
 from pydantic_ai_pax.plugins import (
     CommandEnd,
     ConversationChanged,
+    FieldRow,
+    ModelFieldSource,
     Plugin,
     PluginHost,
     SessionEnd,
     SessionStart,
+    SettingsMenu,
+    TaskProgress,
     TurnEnd,
     TurnStart,
 )
 from pydantic_ai_pax.plugins.process_plugins import handled_session
+from pydantic_ai_pax.plugins.sign_in import SIGNING_IN
 from pydantic_ai_pax.ui.terminal_osc import (
     terminal_writable,
     tmux_passthrough,
@@ -55,12 +66,11 @@ from pydantic_ai_pax.ui.terminal_osc import (
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-    from pydantic_ai import RunContext
-
 STATE_DOT_COLORS = {
     "working": "FF9500",
     "approval": "5F87FF",
     "question": "5F87FF",
+    "sign_in": "5F87FF",
     "done": "00D75F",
     "error": "FF3B30",
     "idle": "00D75F",
@@ -99,16 +109,162 @@ TOOL_COLOR_FAMILIES = (
 DEFAULT_TOOL_COLOR = "6B93FF"
 STATE_VARS = (
     "pax_state",
+    "pax_state_since",
+    "pax_pid",
+    "pax_blocked_since",
+    "pax_blocked",
+    "pax_blocked_count",
+    "pax_unread",
+    "pax_tool",
+    "pax_tool_started",
+    "pax_tool_count",
+    "pax_tool_errors",
+    "pax_plan",
+    "pax_plan_blocked",
+    "pax_plan_next",
+    "pax_tasks_count",
+    "pax_tasks_label",
+    "pax_tasks_started",
+    "pax_git",
+    "pax_host",
+    "pax_fleet",
+    "pax_pool",
+    "pax_mcp",
+    "pax_fleet_detail",
+    "pax_hud_fields",
     "pax_model",
     "pax_branch",
     "pax_dir",
     "pax_title",
-    "pax_plan",
     "pax_started",
 )
+ATTENTION_STATES = {"approval", "question", "sign_in"}
 PEEK_USAGE = (
     "Usage: /peek [plan | diff [--stat] [path...] | file <path> | image <path> | close]"
 )
+FALLBACK_FIELDS = (
+    {"code": "10", "label": "Blocked on", "group": "attention", "order": 10},
+    {"code": "11", "label": "Pending count", "group": "attention", "order": 11},
+    {"code": "12", "label": "Unread indicator", "group": "attention", "order": 12},
+    {"code": "13", "label": "Waiting duration", "group": "attention", "order": 13},
+    {
+        "code": "14",
+        "label": "Turn elapsed / idle age",
+        "group": "attention",
+        "order": 14,
+    },
+    {"code": "16", "label": "Cross-tab attention", "group": "attention", "order": 16},
+    {"code": "20", "label": "Current tool", "group": "activity", "order": 20},
+    {"code": "22", "label": "Tool count and errors", "group": "activity", "order": 22},
+    {"code": "31", "label": "Plan shape", "group": "plan", "order": 31},
+    {"code": "32", "label": "Running tasks", "group": "plan", "order": 32},
+    {"code": "40", "label": "Git state", "group": "repo", "order": 40},
+    {"code": "62", "label": "Fleet health", "group": "fleet", "order": 62},
+    {"code": "63", "label": "Pool capacity", "group": "fleet", "order": 63},
+    {"code": "64", "label": "MCP connectivity", "group": "fleet", "order": 64},
+    {"code": "70", "label": "Host and SSH", "group": "host", "order": 70},
+)
+FALLBACK_DEFAULT_FIELDS = ("10", "11", "12", "13", "14", "20", "31", "40")
+FALLBACK_PRESETS = {
+    "standard": list(FALLBACK_DEFAULT_FIELDS),
+    "minimal": ["10", "11", "13"],
+    "attention": ["10", "11", "12", "13", "14", "16"],
+    "fleet": ["40", "62", "63", "64", "70"],
+    "none": [],
+}
+FLEET_COMPONENTS = (
+    ("Mahavishnu", "mahavishnu", "http://127.0.0.1:8680", "MAHAVISHNU_HEALTH_URL"),
+    (
+        "Session-Buddy",
+        "session-buddy",
+        "http://127.0.0.1:8678",
+        "SESSION_BUDDY_HEALTH_URL",
+    ),
+    ("Akosha", "akosha", "http://127.0.0.1:8682", "AKOSHA_HEALTH_URL"),
+    ("Crackerjack", "crackerjack", "http://127.0.0.1:8676", "CRACKERJACK_HEALTH_URL"),
+    ("Oneiric", "oneiric", "http://127.0.0.1:8681", "ONEIRIC_HEALTH_URL"),
+    ("Bodai-Kit", "bodai-kit", "http://127.0.0.1:8111", "BODAI_KIT_HEALTH_URL"),
+)
+MCP_KEYS = ("mahavishnu", "session-buddy", "akosha", "crackerjack", "oneiric")
+_LOGGER = logging.getLogger(__name__)
+
+
+def _ordered_valid(values: Any, codes: tuple[str, ...]) -> list[str]:
+    if isinstance(values, str):
+        raw = [part.strip() for part in values.split(",")]
+    elif isinstance(values, (list, tuple)):
+        raw = [str(item).strip() for item in values]
+    else:
+        raw = []
+    chosen = {part for part in raw if part in codes}
+    return [code for code in codes if code in chosen]
+
+
+def _load_registry() -> dict[str, Any]:
+    path = _iter_config_dir() / "fields.json"
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(data, dict) or data.get("version") != 1:
+            raise ValueError("unsupported fields.json version")
+        fields = data.get("fields")
+        if not isinstance(fields, list) or not fields:
+            raise ValueError("fields missing")
+        specs: list[dict[str, Any]] = []
+        seen: set[str] = set()
+        for item in fields:
+            if not isinstance(item, dict):
+                continue
+            code = str(item.get("code") or "").strip()
+            if not code or code in seen:
+                continue
+            seen.add(code)
+            specs.append(
+                {
+                    "code": code,
+                    "label": str(item.get("label") or code),
+                    "group": str(item.get("group") or ""),
+                    "order": int(item.get("order", len(specs))),
+                }
+            )
+        if not specs:
+            raise ValueError("no valid fields")
+        specs.sort(key=lambda entry: entry["order"])
+        codes = tuple(entry["code"] for entry in specs)
+        default = _ordered_valid(
+            data.get("default_fields", FALLBACK_DEFAULT_FIELDS), codes
+        )
+        presets_raw = data.get("presets", {})
+        presets: dict[str, list[str]] = {}
+        if isinstance(presets_raw, dict):
+            for name, values in presets_raw.items():
+                if isinstance(values, list):
+                    presets[str(name)] = _ordered_valid(values, codes)
+        if not presets:
+            presets = {
+                name: _ordered_valid(v, codes) for name, v in FALLBACK_PRESETS.items()
+            }
+        return {"codes": codes, "fields": specs, "default": default, "presets": presets}
+    except Exception:  # noqa: BLE001 - malformed registry falls back
+        specs = [dict(entry) for entry in FALLBACK_FIELDS]
+        specs.sort(key=lambda entry: entry["order"])
+        codes = tuple(entry["code"] for entry in specs)
+        return {
+            "codes": codes,
+            "fields": specs,
+            "default": list(FALLBACK_DEFAULT_FIELDS),
+            "presets": {name: list(v) for name, v in FALLBACK_PRESETS.items()},
+        }
+
+
+def _sanitize(value: Any, limit: int) -> str:
+    text = str(value or "")
+    cleaned = "".join(
+        " " if ch in "\r\n\t" else ch
+        for ch in text
+        if ch in "\r\n\t"
+        or (ord(ch) >= 32 and ord(ch) != 127 and not (0x80 <= ord(ch) <= 0x9F))
+    )
+    return " ".join(cleaned.split())[:limit].strip()
 
 
 class Iterm2Settings(BaseModel):
@@ -118,6 +274,163 @@ class Iterm2Settings(BaseModel):
     dot_color: bool = True
     attention: bool = True
     hud: bool = True
+    hud_fields: list[str] = Field(
+        default_factory=lambda: list(_load_registry()["default"])
+    )
+    fleet_probe: bool = True
+    fleet_probe_seconds: int = Field(default=60, ge=15, le=300)
+
+    @field_validator("hud_fields", mode="before")
+    @classmethod
+    def _normalize_hud_fields(cls, value: Any) -> list[str]:
+        registry = _load_registry()
+        if value is None:
+            return list(registry["default"])
+        normalized = _ordered_valid(value, registry["codes"])
+        if isinstance(value, (list, tuple)) and normalized != list(value):
+            _LOGGER.debug("normalized hud_fields from %r to %r", value, normalized)
+        return normalized
+
+
+_BASE_SETTINGS_ROWS = (
+    FieldRow(
+        key="hud",
+        description="Emit HUD variables for the iTerm2 status bar",
+        default="true",
+        choices=("false", "true"),
+        allow_custom=False,
+    ),
+    FieldRow(
+        key="dot_color",
+        description="Colour the OSC 21337 tab-status dot",
+        default="true",
+        choices=("false", "true"),
+        allow_custom=False,
+    ),
+    FieldRow(
+        key="attention",
+        description="Bounce the Dock when approval or input is needed",
+        default="true",
+        choices=("false", "true"),
+        allow_custom=False,
+    ),
+    FieldRow(
+        key="fleet_probe",
+        description="Run cached fleet/pool/MCP probes",
+        default="true",
+        choices=("false", "true"),
+        allow_custom=False,
+    ),
+    FieldRow(
+        key="fleet_probe_seconds",
+        description="Fleet probe cache interval in seconds",
+        default="60",
+    ),
+    FieldRow(
+        key="hud_fields",
+        description="Selected HUD field codes as a JSON list",
+        default=json.dumps(list(FALLBACK_DEFAULT_FIELDS)),
+    ),
+)
+
+
+class _Iterm2FieldSource(ModelFieldSource[Iterm2Settings]):
+    """Settings source with virtual per-field and preset rows."""
+
+    def __init__(self, host: PluginHost[None]) -> None:
+        super().__init__(
+            host, Iterm2Settings, title="iTerm2 HUD settings", rows=_BASE_SETTINGS_ROWS
+        )
+
+    def _field_rows(self) -> tuple[FieldRow, ...]:
+        return tuple(
+            FieldRow(
+                key=f"field.{spec['code']}",
+                label=f"{spec['code']}  {spec['label']}",
+                description=f"Show HUD field {spec['code']} ({spec['label']})",
+                default="false",
+                choices=("false", "true"),
+                allow_custom=False,
+            )
+            for spec in _load_registry()["fields"]
+        )
+
+    def _preset_row(self) -> FieldRow:
+        return FieldRow(
+            key="preset",
+            description="Apply a HUD field preset",
+            default="standard",
+            choices=(*_load_registry()["presets"], "custom"),
+            allow_custom=False,
+        )
+
+    def rows(self):
+        return (*super().rows(), *self._field_rows(), self._preset_row())
+
+    def current(self, row: FieldRow) -> str:
+        if row.key.startswith("field."):
+            code = row.key.split(".", 1)[1]
+            return "true" if code in self.settings.hud_fields else "false"
+        if row.key == "preset":
+            current = list(self.settings.hud_fields)
+            for name, values in _load_registry()["presets"].items():
+                if values == current:
+                    return name
+            return "custom"
+        return super().current(row)
+
+    def parse(self, row: FieldRow, raw: str) -> Any:
+        if row.key.startswith("field.") or row.key == "preset":
+            return raw
+        return super().parse(row, raw)
+
+    def problem(self, row: FieldRow, text: str) -> str | None:
+        if row.key.startswith("field."):
+            return (
+                None
+                if text.strip().lower() in {"true", "false"}
+                else "Use true or false"
+            )
+        if row.key == "preset":
+            if text.strip() in _load_registry()["presets"]:
+                return None
+            return "Choose a preset"
+        return super().problem(row, text)
+
+    def apply(self, row: FieldRow, raw: str) -> str:
+        if row.key.startswith("field.") or row.key == "preset":
+            registry = _load_registry()
+            selected = set(self.settings.hud_fields)
+            if row.key.startswith("field."):
+                code = row.key.split(".", 1)[1]
+                if raw.strip().lower() == "true":
+                    selected.add(code)
+                else:
+                    selected.discard(code)
+            elif row.key == "preset":
+                selected = set(
+                    registry["presets"].get(raw.strip(), self.settings.hud_fields)
+                )
+            ordered = [code for code in registry["codes"] if code in selected]
+            self.save(self.settings.model_copy(update={"hud_fields": ordered}))
+            return f"Saved {getattr(row, 'label', '') or row.key}."
+        return super().apply(row, raw)
+
+    def reset(self, row: FieldRow) -> str:
+        if row.key.startswith("field.") or row.key == "preset":
+            registry = _load_registry()
+            selected = set(registry["default"])
+            if row.key.startswith("field."):
+                code = row.key.split(".", 1)[1]
+                selected = set(self.settings.hud_fields)
+                if code in registry["default"]:
+                    selected.add(code)
+                else:
+                    selected.discard(code)
+            ordered = [code for code in registry["codes"] if code in selected]
+            self.save(self.settings.model_copy(update={"hud_fields": ordered}))
+            return f"Reset {getattr(row, 'label', '') or row.key}."
+        return super().reset(row)
 
 
 def _iter_config_dir() -> Path:
@@ -202,6 +515,190 @@ def _git_branch(directory: Path) -> str:
     return ""
 
 
+def _find_git_dir(directory: Path) -> Path | None:
+    try:
+        for folder in (directory, *directory.parents):
+            marker = folder / ".git"
+            if marker.is_dir():
+                return marker
+            if marker.is_file():
+                text = marker.read_text(encoding="utf-8").strip()
+                if not text.startswith("gitdir:"):
+                    return None
+                target = Path(text.split(":", 1)[1].strip())
+                return target if target.is_absolute() else (folder / target).resolve()
+    except OSError:
+        return None
+    return None
+
+
+def _compute_git_state(directory: Path) -> str:
+    """Return a bounded display token such as ``main*↑2↓1`` or ``''``."""
+    try:
+        proc = subprocess.run(
+            [
+                "git",
+                "--no-pager",
+                "-C",
+                str(directory),
+                "status",
+                "--porcelain=v2",
+                "--branch",
+            ],
+            capture_output=True,
+            text=True,
+            timeout=2,
+            check=False,
+            env={**os.environ, "LC_ALL": "C"},
+        )
+    except OSError, subprocess.TimeoutExpired:
+        return ""
+    if proc.returncode != 0:
+        return ""
+    branch = ""
+    oid = ""
+    ahead = 0
+    behind = 0
+    dirty = 0
+    for line in proc.stdout.splitlines():
+        if line.startswith("# branch.head "):
+            branch = line.split(" ", 2)[2].strip()
+        elif line.startswith("# branch.oid "):
+            oid = line.split(" ", 2)[2].strip()
+        elif line.startswith("# branch.ab "):
+            for part in line.split()[2:]:
+                if part.startswith("+"):
+                    ahead = int(part[1:] or 0)
+                elif part.startswith("-"):
+                    behind = int(part[1:] or 0)
+        elif line and not line.startswith("#"):
+            dirty += 1
+    if branch == "(detached)":
+        branch = oid[:7]
+    if not branch:
+        return ""
+    token = branch
+    if dirty:
+        token += "*"
+    if ahead:
+        token += f"↑{ahead}"
+    if behind:
+        token += f"↓{behind}"
+    git_dir = _find_git_dir(directory)
+    if git_dir is not None:
+        for marker, label in (
+            ("MERGE_HEAD", "MERGING"),
+            ("REBASE_HEAD", "REBASING"),
+            ("CHERRY_PICK_HEAD", "CHERRY-PICKING"),
+        ):
+            if (git_dir / marker).exists():
+                token += f" {label}"
+    return _sanitize(token, 48)
+
+
+def _host_label() -> str:
+    hostname = socket.gethostname().split(".")[0] or "unknown"
+    if os.environ.get("SSH_CONNECTION") or os.environ.get("SSH_TTY"):
+        return _sanitize(f"ssh: {hostname}", 32)
+    try:
+        user = getpass.getuser()
+    except Exception:  # noqa: BLE001 - hostname is still useful
+        user = ""
+    return _sanitize(f"{user}@{hostname}" if user else hostname, 32)
+
+
+def _summarize_pool(data: Any) -> str:
+    if isinstance(data, str):
+        return _sanitize(data if data.startswith("pool") else f"pool {data}", 24)
+    if isinstance(data, dict):
+        for key in ("summary", "label", "status"):
+            value = data.get(key)
+            if isinstance(value, str) and value:
+                text = value if value.startswith("pool") else f"pool {value}"
+                return _sanitize(text, 24)
+        for key in ("available_workers", "total_workers", "workers"):
+            value = data.get(key)
+            if isinstance(value, int):
+                return _sanitize(f"pool {value} workers", 24)
+            if isinstance(value, list):
+                return _sanitize(f"pool {len(value)} workers", 24)
+    if isinstance(data, list):
+        return _sanitize(f"pool {len(data)} workers", 24)
+    return "pool ok"
+
+
+async def _probe_pool() -> str:
+    try:
+        from fastmcp import Client
+    except Exception:  # noqa: BLE001 - pool probe is optional
+        return ""
+    url = os.environ.get("MAHAVISHNU_MCP_URL", "http://127.0.0.1:8680/mcp")
+    try:
+        async with asyncio.timeout(2.0):
+            async with Client(url) as client:
+                result = await client.call_tool("mahavishnu_pool_health", {})
+        return _summarize_pool(getattr(result, "data", result))
+    except Exception:  # noqa: BLE001 - health probe is best effort
+        return ""
+
+
+async def _probe_fleet() -> dict[str, str]:
+    """Cached-safe one-shot health/pool/MCP probe (no credentials, local only)."""
+    try:
+        import httpx
+    except Exception:  # noqa: BLE001 - optional probe dependency
+        return {"fleet": "", "mcp": "", "pool": "", "detail": ""}
+    status: dict[str, str] = {}
+    mcp_status: dict[str, str] = {}
+    try:
+        async with httpx.AsyncClient(timeout=1.5) as client:
+
+            async def health(item: tuple[str, str, str, str]) -> tuple[str, str]:
+                _name, key, base, env = item
+                url = os.environ.get(env) or f"{base}/health"
+                try:
+                    response = await client.get(url)
+                    code = int(getattr(response, "status_code", 500))
+                    return key, "ok" if 200 <= code < 400 else "fail"
+                except Exception:  # noqa: BLE001 - per-service failures are data
+                    return key, "fail"
+
+            async def mcp(item: tuple[str, str, str, str]) -> tuple[str, str]:
+                _name, key, base, _env = item
+                if key not in MCP_KEYS:
+                    return key, ""
+                try:
+                    response = await client.get(f"{base}/mcp")
+                    code = int(getattr(response, "status_code", 500))
+                    return key, "ok" if code < 500 else "fail"
+                except Exception:  # noqa: BLE001 - per-service failures are data
+                    return key, "fail"
+
+            health_results = await asyncio.gather(
+                *(health(item) for item in FLEET_COMPONENTS), return_exceptions=True
+            )
+            mcp_results = await asyncio.gather(
+                *(mcp(item) for item in FLEET_COMPONENTS), return_exceptions=True
+            )
+    except Exception:  # noqa: BLE001 - fleet probe is best effort
+        return {"fleet": "", "mcp": "", "pool": "", "detail": ""}
+    for result in health_results:
+        if isinstance(result, tuple):
+            status[result[0]] = result[1]
+    for result in mcp_results:
+        if isinstance(result, tuple) and result[1]:
+            mcp_status[result[0]] = result[1]
+    ok = sum(1 for value in status.values() if value == "ok")
+    fleet = f"fleet {ok}/{len(FLEET_COMPONENTS)}" if status else ""
+    mcp_ok = sum(1 for value in mcp_status.values() if value == "ok")
+    mcp_text = f"mcp {mcp_ok}/{len(MCP_KEYS)}" if mcp_status else ""
+    pool = await _probe_pool()
+    detail = json.dumps(
+        {"services": status, "mcp": mcp_status, "pool": pool}, ensure_ascii=True
+    )[:2000]
+    return {"fleet": fleet, "mcp": mcp_text, "pool": pool, "detail": detail}
+
+
 def _write_temp(text: str, *, suffix: str = ".txt") -> Path:
     fd, name = tempfile.mkstemp(prefix="pax-peek-", suffix=suffix)
     with os.fdopen(fd, "w", encoding="utf-8", errors="replace") as handle:
@@ -261,8 +758,69 @@ class _PlanTracker(AbstractCapability[None]):
 
 
 @dataclass
+class _WaitTracker(AbstractCapability[None]):
+    """Record approval/question labels for the attention-first HUD."""
+
+    plugin: Iterm2
+
+    @on_event(DeferredToolRequestsEvent)
+    async def _held(
+        self, ctx: RunContext[None], event: DeferredToolRequestsEvent
+    ) -> None:
+        labels: dict[str, str] = {}
+        try:
+            requests = permission_requests(event.requests)
+        except Exception:  # noqa: BLE001 - malformed metadata is ignored
+            requests = []
+        for index, request in enumerate(requests):
+            call = getattr(request, "call", None)
+            name = (
+                getattr(call, "tool_name", "")
+                or getattr(request, "action", "")
+                or "tool"
+            )
+            call_id = getattr(call, "tool_call_id", "") or str(index)
+            labels[str(call_id)] = str(name)
+        if not labels:
+            for index, call in enumerate(
+                getattr(event.requests, "approvals", ()) or ()
+            ):
+                call_id = getattr(call, "tool_call_id", "") or str(index)
+                labels[str(call_id)] = str(getattr(call, "tool_name", "") or "tool")
+        self.plugin._set_approval_labels(labels)
+
+    @on_event(DeferredToolResultsEvent)
+    async def _decided(
+        self, ctx: RunContext[None], event: DeferredToolResultsEvent
+    ) -> None:
+        self.plugin._clear_approval_labels(event)
+
+    @on_event(AskUserRequestedEvent)
+    async def _asked(self, ctx: RunContext[None], event: AskUserRequestedEvent) -> None:
+        request = event.request
+        question_label = "question"
+        questions = getattr(request, "questions", ()) or ()
+        if questions:
+            first = questions[0]
+            question_label = str(
+                getattr(first, "prompt", None)
+                or getattr(first, "question", None)
+                or getattr(first, "text", None)
+                or getattr(first, "label", None)
+                or "question"
+            )
+        self.plugin._set_question_label(str(getattr(request, "id", "")), question_label)
+
+    @on_event(AskUserAnsweredEvent)
+    async def _answered(
+        self, ctx: RunContext[None], event: AskUserAnsweredEvent
+    ) -> None:
+        self.plugin._clear_question_label(str(getattr(event, "request_id", "")))
+
+
+@dataclass
 class _ToolTracker(AbstractCapability[None]):
-    """Track the active tool so the tab-status dot follows the action."""
+    """Track the active tool and per-turn tool count for the HUD and dot."""
 
     plugin: Iterm2
 
@@ -274,7 +832,10 @@ class _ToolTracker(AbstractCapability[None]):
         tool_def: Any,
         args: Any,
     ) -> Any:
-        self.plugin._set_active_tool(getattr(call, "tool_name", "") or "")
+        self.plugin._set_active_tool(
+            getattr(call, "tool_name", "") or "",
+            str(getattr(call, "tool_call_id", "") or ""),
+        )
         return args
 
     async def after_tool_execute(
@@ -286,7 +847,11 @@ class _ToolTracker(AbstractCapability[None]):
         args: Any,
         result: Any,
     ) -> Any:
-        self.plugin._clear_active_tool(getattr(call, "tool_name", "") or "")
+        self.plugin._clear_active_tool(
+            getattr(call, "tool_name", "") or "",
+            str(getattr(call, "tool_call_id", "") or ""),
+            result,
+        )
         return result
 
 
@@ -307,17 +872,41 @@ class Iterm2(Plugin[Iterm2Settings]):
         self._model = ""
         self._last_state: str | None = None
         self._last_dot_color: str | None = None
-        self._active_tools: list[str] = []
+        self._active_tools: list[tuple[str, str, float]] = []
         self._last_vars: dict[str, str] = {}
         self._helper_task: asyncio.Task[None] | None = None
         self._iterm = _terminal_is_iterm2() and terminal_writable(host.console)
+        self._state_since: float | None = None
+        self._blocked_since: float | None = None
+        self._approval_labels: dict[str, str] = {}
+        self._question_labels: dict[str, str] = {}
+        self._last_blocked_count = 0
+        self._tool_count = 0
+        self._tool_errors = 0
+        self._task_count = 0
+        self._task_label = ""
+        self._task_started = 0.0
+        self._last_task_refresh = 0.0
+        self._git_state = ""
+        self._host = _host_label()
+        self._fleet = ""
+        self._pool = ""
+        self._mcp = ""
+        self._fleet_detail = ""
+        self._git_task: asyncio.Task[None] | None = None
+        self._fleet_task: asyncio.Task[None] | None = None
+        self._background_tasks: set[asyncio.Task[Any]] = set()
 
     def get_capabilities(self) -> Sequence[AgentCapability[None]]:
         return (
             RunWaitsCapability(self._waits),
             _PlanTracker(self),
             _ToolTracker(self),
+            _WaitTracker(self),
         )
+
+    def settings_menu(self) -> SettingsMenu:
+        return SettingsMenu(source=_Iterm2FieldSource(self.host))
 
     def get_commands(self) -> Sequence[Command]:
         return (
@@ -341,6 +930,7 @@ class Iterm2(Plugin[Iterm2Settings]):
         self._branch = _git_branch(self.host.directory)
         self._dir = self.host.directory.name or "/"
         self._model = await self._model_name()
+        self._host = _host_label()
         live = handled_session()
         if live is not None:
             self._turns = int(live.running) + sum(
@@ -352,8 +942,26 @@ class Iterm2(Plugin[Iterm2Settings]):
         self._last_dot_color = None
         self._active_tools.clear()
         self._last_vars.clear()
+        self._state_since = None
+        self._blocked_since = None
+        self._approval_labels.clear()
+        self._question_labels.clear()
+        self._last_blocked_count = 0
+        self._tool_count = 0
+        self._tool_errors = 0
+        self._task_count = 0
+        self._task_label = ""
+        self._task_started = 0.0
+        self._git_state = ""
+        self._fleet = ""
+        self._pool = ""
+        self._mcp = ""
+        self._fleet_detail = ""
         if self._iterm:
             self._send([_set_colors("tab", "default")])
+        self._schedule_git()
+        self._refresh_tasks()
+        self._start_fleet_if_needed()
         self._report()
         if self._iterm:
             self._helper_task = asyncio.create_task(self._ensure_helper())
@@ -362,10 +970,17 @@ class Iterm2(Plugin[Iterm2Settings]):
         task, self._helper_task = self._helper_task, None
         if task is not None and not task.done():
             task.cancel()
-            try:
+            with suppress(asyncio.CancelledError):
                 await task
-            except asyncio.CancelledError:
-                pass
+        for background in list(self._background_tasks):
+            if not background.done():
+                background.cancel()
+        self._background_tasks.clear()
+        self._cancel_fleet()
+        with suppress(Exception):
+            if self._git_task is not None and not self._git_task.done():
+                self._git_task.cancel()
+        self._git_task = None
         self._clear()
 
     async def on_conversation_changed(self, event: ConversationChanged) -> None:
@@ -375,16 +990,23 @@ class Iterm2(Plugin[Iterm2Settings]):
             self._last_outcome = None
         self._title = event.title
         self._branch = _git_branch(self.host.directory)
+        self._schedule_git()
+        self._refresh_tasks()
         self._report()
 
     async def on_turn_start(self, event: TurnStart) -> None:
         if self._turns == 0:
             self._turn_started = time.time()
             self._last_outcome = None
+            self._active_tools.clear()
+            self._tool_count = 0
+            self._tool_errors = 0
         self._turns += 1
         self._branch = _git_branch(self.host.directory)
         self._model = await self._model_name()
         self._title = self.host.conversation.title
+        self._schedule_git()
+        self._refresh_tasks()
         self._report()
 
     async def on_turn_end(self, event: TurnEnd) -> None:
@@ -393,7 +1015,18 @@ class Iterm2(Plugin[Iterm2Settings]):
             self._last_outcome = event.outcome
             self._turn_started = None
             self._active_tools.clear()
+            self._approval_labels.clear()
+            self._question_labels.clear()
+        self._schedule_git()
+        self._refresh_tasks()
         self._report()
+
+    async def on_task_progress(self, event: TaskProgress) -> None:
+        now = time.monotonic()
+        if now - self._last_task_refresh < 0.5:
+            return
+        self._last_task_refresh = now
+        self._refresh_tasks()
 
     async def on_command_end(self, event: CommandEnd) -> None:
         command = event.text.split(maxsplit=1)[0] if event.text else ""
@@ -412,6 +1045,9 @@ class Iterm2(Plugin[Iterm2Settings]):
             return "approval"
         if self._waits.has_questions:
             return "question"
+        live = handled_session()
+        if live is not None and getattr(live, "waiting_for", None) == SIGNING_IN:
+            return "sign_in"
         if self._turns:
             return "working"
         if self._last_outcome == "failed":
@@ -420,8 +1056,65 @@ class Iterm2(Plugin[Iterm2Settings]):
             return "done"
         return "idle"
 
+    def _wait_totals(self, state: str) -> tuple[int, int, int]:
+        approvals_map = getattr(self._waits, "approvals", {}) or {}
+        questions_map = getattr(self._waits, "questions", {}) or {}
+        approvals = len(self._approval_labels) or sum(
+            len(values) for values in approvals_map.values()
+        )
+        questions = len(self._question_labels) or sum(
+            len(values) for values in questions_map.values()
+        )
+        sign_in = 1 if state == "sign_in" else 0
+        return approvals, questions, sign_in
+
+    def _blocked_text(self, state: str) -> tuple[str, str, int]:
+        approvals, questions, sign_in = self._wait_totals(state)
+        if state == "approval":
+            label = next(iter(self._approval_labels.values()), "tool")
+            blocked = _sanitize(f"approval: {label}", 40)
+        elif state == "question":
+            label = next(iter(self._question_labels.values()), "question")
+            blocked = _sanitize(f"question: {_sanitize(label, 24)}", 40)
+        elif state == "sign_in":
+            blocked = "sign-in needed"
+        else:
+            blocked = ""
+        parts: list[str] = []
+        if approvals:
+            parts.append(f"{approvals} approval{'s' if approvals != 1 else ''}")
+        if questions:
+            parts.append(f"{questions} question{'s' if questions != 1 else ''}")
+        if sign_in:
+            parts.append("sign-in")
+        return blocked, ", ".join(parts), approvals + questions + sign_in
+
+    def _set_approval_labels(self, labels: dict[str, str]) -> None:
+        self._approval_labels = dict(labels)
+        self._report()
+
+    def _clear_approval_labels(self, event: Any) -> None:
+        ids = set(getattr(getattr(event, "results", None), "approvals", ()) or ())
+        if ids:
+            for key in ids:
+                self._approval_labels.pop(str(key), None)
+        else:
+            self._approval_labels.clear()
+        self._report()
+
+    def _set_question_label(self, request_id: str, label: str) -> None:
+        self._question_labels[request_id] = label
+        self._report()
+
+    def _clear_question_label(self, request_id: str) -> None:
+        self._question_labels.pop(request_id, None)
+        self._report()
+
     def _current_tool(self) -> str | None:
-        return self._active_tools[-1] if self._active_tools else None
+        return self._active_tools[-1][1] if self._active_tools else None
+
+    def _current_tool_started(self) -> float | None:
+        return self._active_tools[-1][2] if self._active_tools else None
 
     def _dot_color(self, state: str) -> str:
         tool = self._current_tool()
@@ -429,19 +1122,28 @@ class Iterm2(Plugin[Iterm2Settings]):
             return _tool_color(tool)
         return STATE_DOT_COLORS.get(state, STATE_DOT_COLORS["idle"])
 
-    def _set_active_tool(self, tool_name: str) -> None:
+    def _set_active_tool(self, tool_name: str, call_id: str = "") -> None:
         if not tool_name:
             return
-        self._active_tools.append(tool_name)
+        self._active_tools.append((call_id or tool_name, tool_name, time.time()))
+        self._tool_count += 1
         self._report()
 
-    def _clear_active_tool(self, tool_name: str) -> None:
-        if self._active_tools:
-            if self._active_tools[-1] == tool_name:
-                self._active_tools.pop()
-            else:
-                with suppress(ValueError):
-                    self._active_tools.remove(tool_name)
+    def _clear_active_tool(
+        self, tool_name: str, call_id: str = "", result: Any = None
+    ) -> None:
+        key = call_id or tool_name
+        for index, item in enumerate(self._active_tools):
+            if item[0] == key or (not call_id and item[1] == tool_name):
+                self._active_tools.pop(index)
+                break
+        if result is not None and (
+            isinstance(result, BaseException)
+            or getattr(result, "is_error", False)
+            or str(getattr(result, "outcome", "")).lower()
+            in {"error", "failed", "failure"}
+        ):
+            self._tool_errors += 1
         self._report()
 
     def _plan_text(self) -> str:
@@ -453,19 +1155,159 @@ class Iterm2(Plugin[Iterm2Settings]):
         done = sum(item.status is TaskStatus.completed for item in active)
         return f"{done}/{len(active)}"
 
+    def _plan_blocked_count(self) -> int:
+        active = [
+            item for item in self._plan_items if item.status is not TaskStatus.cancelled
+        ]
+        return sum(item.status is TaskStatus.blocked for item in active)
+
+    def _plan_next(self) -> str:
+        active = [
+            item for item in self._plan_items if item.status is not TaskStatus.cancelled
+        ]
+        for item in active:
+            if item.status is TaskStatus.in_progress:
+                return _sanitize(item.active_form or item.content, 40)
+        for item in active:
+            if item.status is TaskStatus.pending:
+                return _sanitize(item.content, 40)
+        return ""
+
+    def _refresh_tasks(self) -> None:
+        tasks = getattr(self.host, "tasks", None)
+        new = (0, "", 0.0)
+        if tasks is not None:
+            try:
+                listing = tasks.listing()
+            except Exception:  # noqa: BLE001 - task catalog is best effort
+                listing = []
+            running = [
+                task for task in listing if getattr(task, "status", None) == "running"
+            ]
+            if running:
+                primary = running[-1]
+                label = _sanitize(
+                    getattr(primary, "agent", "")
+                    or getattr(primary, "activity", "")
+                    or "task",
+                    24,
+                )
+                started = getattr(primary, "started_at", None)
+                timestamp = (
+                    started.timestamp() if hasattr(started, "timestamp") else 0.0
+                )
+                new = (len(running), label, float(timestamp or 0.0))
+        if new != (self._task_count, self._task_label, self._task_started):
+            self._task_count, self._task_label, self._task_started = new
+            self._report()
+
+    def _schedule_git(self) -> None:
+        if not self._iterm or not self.settings.hud:
+            return
+        if self._git_task is not None and not self._git_task.done():
+            return
+        task = asyncio.create_task(self._refresh_git())
+        self._git_task = task
+        self._background_tasks.add(task)
+        task.add_done_callback(self._background_tasks.discard)
+
+    async def _refresh_git(self) -> None:
+        try:
+            state = await asyncio.to_thread(_compute_git_state, self.host.directory)
+        except Exception:  # noqa: BLE001 - git state is best effort
+            state = ""
+        if state != self._git_state:
+            self._git_state = state
+            self._report()
+
+    def _should_probe_fleet(self) -> bool:
+        return bool(
+            self._iterm
+            and self.settings.hud
+            and self.settings.fleet_probe
+            and any(code in self.settings.hud_fields for code in ("62", "63", "64"))
+        )
+
+    def _start_fleet_if_needed(self) -> None:
+        if not self._should_probe_fleet():
+            return
+        if self._fleet_task is not None and not self._fleet_task.done():
+            return
+        self._fleet_task = asyncio.create_task(self._fleet_loop())
+
+    def _cancel_fleet(self) -> None:
+        task, self._fleet_task = self._fleet_task, None
+        if task is not None and not task.done():
+            task.cancel()
+
+    async def _fleet_loop(self) -> None:
+        interval = max(15, int(self.settings.fleet_probe_seconds))
+        while True:
+            try:
+                data = await _probe_fleet()
+            except asyncio.CancelledError:
+                raise
+            except Exception:  # noqa: BLE001 - probe failures keep last value
+                data = {}
+            if data and (data.get("fleet") or data.get("pool") or data.get("mcp")):
+                self._fleet = _sanitize(data.get("fleet", ""), 24)
+                self._pool = _sanitize(data.get("pool", ""), 24)
+                self._mcp = _sanitize(data.get("mcp", ""), 24)
+                self._fleet_detail = str(data.get("detail", ""))[:2000]
+                self._report()
+            await asyncio.sleep(interval)
+
     def _desired_vars(self, state: str) -> dict[str, str]:
         started = (
             str(int(self._turn_started))
             if self._turn_started is not None and self._turns
             else ""
         )
+        state_since = (
+            str(int(self._state_since)) if self._state_since is not None else ""
+        )
+        blocked_since = (
+            str(int(self._blocked_since)) if self._blocked_since is not None else ""
+        )
+        blocked, blocked_count, unread = self._blocked_text(state)
+        tool = self._current_tool() or ""
+        tool_started_value = self._current_tool_started()
+        tool_started = (
+            str(int(tool_started_value)) if tool_started_value is not None else ""
+        )
+        plan_blocked = self._plan_blocked_count()
+        selected = ",".join(self.settings.hud_fields) or "none"
         return {
             "pax_state": state,
+            "pax_state_since": state_since,
+            "pax_pid": str(os.getpid()),
+            "pax_blocked_since": blocked_since,
+            "pax_blocked": blocked,
+            "pax_blocked_count": blocked_count,
+            "pax_unread": str(unread),
+            "pax_tool": tool,
+            "pax_tool_started": tool_started,
+            "pax_tool_count": str(self._tool_count) if self._tool_count else "",
+            "pax_tool_errors": str(self._tool_errors) if self._tool_errors else "",
+            "pax_plan": self._plan_text(),
+            "pax_plan_blocked": str(plan_blocked) if plan_blocked else "",
+            "pax_plan_next": self._plan_next() if self._plan_items else "",
+            "pax_tasks_count": str(self._task_count) if self._task_count else "",
+            "pax_tasks_label": self._task_label,
+            "pax_tasks_started": (
+                str(int(self._task_started)) if self._task_started else ""
+            ),
+            "pax_git": _sanitize(self._git_state, 48),
+            "pax_host": self._host,
+            "pax_fleet": self._fleet,
+            "pax_pool": self._pool,
+            "pax_mcp": self._mcp,
+            "pax_fleet_detail": self._fleet_detail,
+            "pax_hud_fields": selected,
             "pax_model": self._model,
             "pax_branch": self._branch,
             "pax_dir": self._dir,
             "pax_title": self._title or "",
-            "pax_plan": self._plan_text(),
             "pax_started": started,
         }
 
@@ -481,12 +1323,25 @@ class Iterm2(Plugin[Iterm2Settings]):
     def _report(self) -> None:
         if not self._iterm:
             return
+        now = time.time()
         state = self._state()
-        sequences: list[str] = []
         changed = state != self._last_state
-        if changed:
-            if self.settings.attention and state in {"approval", "question"}:
-                sequences.append(_request_attention())
+        if changed or self._state_since is None:
+            self._state_since = now
+            if state in ATTENTION_STATES:
+                if self._blocked_since is None:
+                    self._blocked_since = now
+            else:
+                self._blocked_since = None
+        blocked_total = self._wait_totals(state)[2] if state in ATTENTION_STATES else 0
+        sequences: list[str] = []
+        if (
+            self.settings.attention
+            and state in ATTENTION_STATES
+            and (changed or blocked_total > self._last_blocked_count)
+        ):
+            sequences.append(_request_attention())
+        self._last_blocked_count = blocked_total
         if self.settings.dot_color:
             dot_color = self._dot_color(state)
             if changed or dot_color != self._last_dot_color:
@@ -517,6 +1372,21 @@ class Iterm2(Plugin[Iterm2Settings]):
         self._last_dot_color = None
         self._active_tools.clear()
         self._last_vars.clear()
+        self._state_since = None
+        self._blocked_since = None
+        self._approval_labels.clear()
+        self._question_labels.clear()
+        self._last_blocked_count = 0
+        self._tool_count = 0
+        self._tool_errors = 0
+        self._task_count = 0
+        self._task_label = ""
+        self._task_started = 0.0
+        self._git_state = ""
+        self._fleet = ""
+        self._pool = ""
+        self._mcp = ""
+        self._fleet_detail = ""
 
     def _set_plan_items(self, items: Sequence[PlanItem]) -> None:
         new = tuple(items)

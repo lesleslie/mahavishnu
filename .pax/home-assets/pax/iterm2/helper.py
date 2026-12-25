@@ -4,8 +4,8 @@ Runs one background process that holds an iTerm2 Python API connection and:
 
 - registers the ``Pax`` status-bar component, reading the ``user.pax_*`` session
   variables the ``iterm2`` Pax plugin writes;
-- listens on a Unix socket so ``/peek`` can open a floating (or split) pane
-  showing a plan, git diff, file, or image.
+- polls live sessions for cross-tab attention and native unread counts;
+- listens on a Unix socket so ``/peek`` can open a floating (or split) pane.
 
 The plugin spawns this helper when needed; it reconnects if iTerm2 restarts.
 """
@@ -22,34 +22,114 @@ from pathlib import Path
 import sys
 import time
 import traceback
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import iterm2
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping, Sequence
 
 SOCKET_NAME = "helper.sock"
 LOCK_NAME = "helper.lock"
 STATE_KEYS = (
     "pax_state",
+    "pax_state_since",
+    "pax_pid",
+    "pax_blocked_since",
+    "pax_blocked",
+    "pax_blocked_count",
+    "pax_unread",
+    "pax_tool",
+    "pax_tool_started",
+    "pax_tool_count",
+    "pax_tool_errors",
+    "pax_plan",
+    "pax_plan_blocked",
+    "pax_plan_next",
+    "pax_tasks_count",
+    "pax_tasks_label",
+    "pax_tasks_started",
+    "pax_git",
+    "pax_host",
+    "pax_fleet",
+    "pax_pool",
+    "pax_mcp",
+    "pax_fleet_detail",
+    "pax_hud_fields",
     "pax_model",
     "pax_branch",
     "pax_dir",
     "pax_title",
-    "pax_plan",
     "pax_started",
 )
 _REF_STATE = iterm2.Reference("user.pax_state")
+_REF_STATE_SINCE = iterm2.Reference("user.pax_state_since")
+_REF_BLOCKED_SINCE = iterm2.Reference("user.pax_blocked_since")
+_REF_BLOCKED = iterm2.Reference("user.pax_blocked")
+_REF_BLOCKED_COUNT = iterm2.Reference("user.pax_blocked_count")
+_REF_UNREAD = iterm2.Reference("user.pax_unread")
+_REF_TOOL = iterm2.Reference("user.pax_tool")
+_REF_TOOL_STARTED = iterm2.Reference("user.pax_tool_started")
+_REF_TOOL_COUNT = iterm2.Reference("user.pax_tool_count")
+_REF_TOOL_ERRORS = iterm2.Reference("user.pax_tool_errors")
+_REF_PLAN = iterm2.Reference("user.pax_plan")
+_REF_PLAN_BLOCKED = iterm2.Reference("user.pax_plan_blocked")
+_REF_PLAN_NEXT = iterm2.Reference("user.pax_plan_next")
+_REF_TASKS_COUNT = iterm2.Reference("user.pax_tasks_count")
+_REF_TASKS_LABEL = iterm2.Reference("user.pax_tasks_label")
+_REF_TASKS_STARTED = iterm2.Reference("user.pax_tasks_started")
+_REF_GIT = iterm2.Reference("user.pax_git")
+_REF_HOST = iterm2.Reference("user.pax_host")
+_REF_FLEET = iterm2.Reference("user.pax_fleet")
+_REF_POOL = iterm2.Reference("user.pax_pool")
+_REF_MCP = iterm2.Reference("user.pax_mcp")
 _REF_MODEL = iterm2.Reference("user.pax_model")
 _REF_BRANCH = iterm2.Reference("user.pax_branch")
 _REF_DIR = iterm2.Reference("user.pax_dir")
 _REF_TITLE = iterm2.Reference("user.pax_title")
-_REF_PLAN = iterm2.Reference("user.pax_plan")
 _REF_STARTED = iterm2.Reference("user.pax_started")
+_REF_HUD_FIELDS = iterm2.Reference("user.pax_hud_fields")
 _REF_SESSION_ID = iterm2.Reference("id")
+
+FALLBACK_FIELDS = (
+    {"code": "10", "label": "Blocked on", "group": "attention", "order": 10},
+    {"code": "11", "label": "Pending count", "group": "attention", "order": 11},
+    {"code": "12", "label": "Unread indicator", "group": "attention", "order": 12},
+    {"code": "13", "label": "Waiting duration", "group": "attention", "order": 13},
+    {
+        "code": "14",
+        "label": "Turn elapsed / idle age",
+        "group": "attention",
+        "order": 14,
+    },
+    {"code": "16", "label": "Cross-tab attention", "group": "attention", "order": 16},
+    {"code": "20", "label": "Current tool", "group": "activity", "order": 20},
+    {"code": "22", "label": "Tool count and errors", "group": "activity", "order": 22},
+    {"code": "31", "label": "Plan shape", "group": "plan", "order": 31},
+    {"code": "32", "label": "Running tasks", "group": "plan", "order": 32},
+    {"code": "40", "label": "Git state", "group": "repo", "order": 40},
+    {"code": "62", "label": "Fleet health", "group": "fleet", "order": 62},
+    {"code": "63", "label": "Pool capacity", "group": "fleet", "order": 63},
+    {"code": "64", "label": "MCP connectivity", "group": "fleet", "order": 64},
+    {"code": "70", "label": "Host and SSH", "group": "host", "order": 70},
+)
+FALLBACK_DEFAULT_FIELDS = ("10", "11", "12", "13", "14", "20", "31", "40")
+FALLBACK_PRESETS = {
+    "standard": list(FALLBACK_DEFAULT_FIELDS),
+    "minimal": ["10", "11", "13"],
+    "attention": ["10", "11", "12", "13", "14", "16"],
+    "fleet": ["40", "62", "63", "64", "70"],
+    "none": [],
+}
+ATTENTION_STATES = {"approval", "question", "sign_in"}
 
 _lock_fd: int | None = None
 _connection: iterm2.Connection | None = None
 _server: asyncio.AbstractServer | None = None
+_component: Any = None
+_poller_task: asyncio.Task[None] | None = None
 _open_sessions: list[str] = []
+_attention_cache: list[dict[str, str]] = []
 
 
 def config_dir() -> Path:
@@ -69,6 +149,73 @@ def lock_path() -> Path:
     return config_dir() / LOCK_NAME
 
 
+def _ordered_valid(values: Any, codes: Sequence[str]) -> list[str]:
+    if isinstance(values, str):
+        raw = [part.strip() for part in values.split(",")]
+    elif isinstance(values, (list, tuple)):
+        raw = [str(item).strip() for item in values]
+    else:
+        raw = []
+    chosen = {part for part in raw if part in codes}
+    return [code for code in codes if code in chosen]
+
+
+def _load_registry() -> dict[str, Any]:
+    path = config_dir() / "fields.json"
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(data, dict) or data.get("version") != 1:
+            raise ValueError("unsupported fields.json version")
+        fields = data.get("fields")
+        if not isinstance(fields, list) or not fields:
+            raise ValueError("fields missing")
+        specs: list[dict[str, Any]] = []
+        seen: set[str] = set()
+        for item in fields:
+            if not isinstance(item, dict):
+                continue
+            code = str(item.get("code") or "").strip()
+            if not code or code in seen:
+                continue
+            seen.add(code)
+            specs.append(
+                {
+                    "code": code,
+                    "label": str(item.get("label") or code),
+                    "group": str(item.get("group") or ""),
+                    "order": int(item.get("order", len(specs))),
+                }
+            )
+        if not specs:
+            raise ValueError("no valid fields")
+        specs.sort(key=lambda entry: entry["order"])
+        codes = tuple(entry["code"] for entry in specs)
+        default = _ordered_valid(
+            data.get("default_fields", FALLBACK_DEFAULT_FIELDS), codes
+        )
+        presets_raw = data.get("presets", {})
+        presets: dict[str, list[str]] = {}
+        if isinstance(presets_raw, dict):
+            for name, values in presets_raw.items():
+                if isinstance(values, list):
+                    presets[str(name)] = _ordered_valid(values, codes)
+        if not presets:
+            presets = {
+                name: _ordered_valid(v, codes) for name, v in FALLBACK_PRESETS.items()
+            }
+        return {"codes": codes, "fields": specs, "default": default, "presets": presets}
+    except Exception:  # noqa: BLE001 - malformed registry falls back
+        specs = [dict(entry) for entry in FALLBACK_FIELDS]
+        specs.sort(key=lambda entry: entry["order"])
+        codes = tuple(entry["code"] for entry in specs)
+        return {
+            "codes": codes,
+            "fields": specs,
+            "default": list(FALLBACK_DEFAULT_FIELDS),
+            "presets": {name: list(v) for name, v in FALLBACK_PRESETS.items()},
+        }
+
+
 def _fmt_elapsed(started: Any) -> str:
     text = str(started or "").strip()
     if not text:
@@ -84,11 +231,40 @@ def _fmt_elapsed(started: Any) -> str:
     return f"{seconds // 3600}h{(seconds % 3600) // 60:02d}"
 
 
+def _fmt_elapsed_at(started: Any, now: float | None = None) -> str:
+    text = str(started or "").strip()
+    if not text:
+        return ""
+    try:
+        current = time.time() if now is None else now
+        seconds = max(0, int(current - float(text)))
+    except TypeError, ValueError:
+        return ""
+    if seconds >= 24 * 3600:
+        return "24h+"
+    if seconds < 60:
+        return f"{seconds}s"
+    if seconds < 3600:
+        return f"{seconds // 60}m{seconds % 60:02d}"
+    return f"{seconds // 3600}h{(seconds % 3600) // 60:02d}"
+
+
 def _short_model(name: Any) -> str:
     text = str(name or "").strip()
     if ":" in text:
         text = text.split(":", 1)[1]
     return text[:24]
+
+
+def _sanitize(value: Any, limit: int) -> str:
+    text = str(value or "")
+    cleaned = "".join(
+        " " if ch in "\r\n\t" else ch
+        for ch in text
+        if ch in "\r\n\t"
+        or (ord(ch) >= 32 and ord(ch) != 127 and not (0x80 <= ord(ch) <= 0x9F))
+    )
+    return " ".join(cleaned.split())[:limit].strip()
 
 
 def hud_variants(
@@ -100,13 +276,14 @@ def hud_variants(
     plan: Any,
     started: Any,
 ) -> list[str] | str:
-    """Return width-adaptive strings for the iTerm2 status bar, longest first."""
+    """Legacy width-adaptive status-bar strings (used when fields is None)."""
     state_text = str(state or "").strip()
     if not state_text:
         return ""
     labels = {
         "approval": "approval needed",
         "question": "question waiting",
+        "sign_in": "signing in",
         "working": "working",
         "idle": "idle",
         "done": "done",
@@ -134,60 +311,329 @@ def hud_variants(
     return variants
 
 
-def _popover_html(values: dict[str, Any], *, state: str) -> str:
+def _parse_code_list(raw: Any, codes: Sequence[str] = ()) -> list[str]:
+    order = tuple(codes) or _load_registry()["codes"]
+    if isinstance(raw, (list, tuple)):
+        parts = [str(item).strip() for item in raw]
+    else:
+        parts = [part.strip() for part in str(raw or "").split(",")]
+    chosen = {part for part in parts if part in order}
+    return [code for code in order if code in chosen]
+
+
+def _resolve_fields(hud_fields_var: Any, knob_fields: Any) -> list[str] | None:
+    """Return codes, ``[]`` for baseline-only, or ``None`` for legacy."""
+    codes = _load_registry()["codes"]
+    knob = str(knob_fields or "").strip()
+    if knob:
+        selected = _parse_code_list(knob, codes)
+        if selected:
+            return selected
+    raw = hud_fields_var
+    if raw is None or str(raw).strip() == "":
+        return None
+    if str(raw).strip().lower() == "none":
+        return []
+    return _parse_code_list(str(raw), codes)
+
+
+def _parse_int(value: Any) -> int:
+    try:
+        return max(0, int(str(value).strip()))
+    except TypeError, ValueError:
+        return 0
+
+
+def compose_hud(
+    values: Mapping[str, Any],
+    *,
+    fields: Sequence[str] | None = None,
+    now: float | None = None,
+    attention_count: int = 0,
+) -> list[str] | str:
+    """Render selected HUD field codes as width-adaptive strings."""
+    state_text = str(values.get("pax_state") or "").strip()
+    if not state_text:
+        return ""
+    if fields is None:
+        return hud_variants(
+            state_text,
+            values.get("pax_model"),
+            values.get("pax_branch"),
+            values.get("pax_dir"),
+            values.get("pax_title"),
+            values.get("pax_plan"),
+            values.get("pax_started"),
+        )
+    selected = set(fields)
+    labels = {
+        "approval": "approval needed",
+        "question": "question waiting",
+        "sign_in": "signing in",
+        "working": "working",
+        "idle": "idle",
+        "done": "done",
+        "error": "error",
+    }
+    timestamp = time.time() if now is None else now
+    blocked = state_text in ATTENTION_STATES
+    if blocked:
+        label = _sanitize(values.get("pax_blocked"), 40) if "10" in selected else ""
+        head = [f"pax {label or labels.get(state_text, state_text)}"]
+        if "13" in selected:
+            waiting = _fmt_elapsed_at(
+                values.get("pax_blocked_since") or values.get("pax_state_since"),
+                timestamp,
+            )
+            if waiting:
+                head.append(f"waiting {waiting}")
+        if "11" in selected:
+            count = _sanitize(values.get("pax_blocked_count"), 48)
+            if count:
+                head.append(count)
+    else:
+        head = [f"pax {labels.get(state_text, state_text)}"]
+        if "14" in selected:
+            if state_text == "working":
+                elapsed = _fmt_elapsed_at(values.get("pax_started"), timestamp)
+            else:
+                elapsed = _fmt_elapsed_at(values.get("pax_state_since"), timestamp)
+            if elapsed:
+                head.append(elapsed)
+
+    fragments: list[tuple[int, str, str]] = []
+
+    def add(code: str, text: str, tier: int) -> None:
+        if text:
+            fragments.append((tier, code, text))
+
+    if "16" in selected and attention_count > 0:
+        text = (
+            "1 pax needs input"
+            if attention_count == 1
+            else f"{attention_count} pax need input"
+        )
+        add("16", text, 4)
+    if "20" in selected:
+        tool = _sanitize(values.get("pax_tool"), 24)
+        if tool:
+            elapsed = _fmt_elapsed_at(values.get("pax_tool_started"), timestamp)
+            add("20", f"{tool} {elapsed}".strip(), 2)
+    if "22" in selected:
+        count = _parse_int(values.get("pax_tool_count"))
+        errors = _parse_int(values.get("pax_tool_errors"))
+        if count:
+            word = "tool" if count == 1 else "tools"
+            text = f"{count} {word}"
+            if errors:
+                text += f" ({errors} failed)"
+            add("22", text, 4)
+    if "31" in selected:
+        plan = _sanitize(values.get("pax_plan"), 20)
+        if plan:
+            blocked_count = _parse_int(values.get("pax_plan_blocked"))
+            text = f"{plan} done"
+            if blocked_count:
+                text += f" ({blocked_count} blocked)"
+            add("31", text, 2)
+    if "32" in selected:
+        count = _parse_int(values.get("pax_tasks_count"))
+        if count:
+            label = _sanitize(values.get("pax_tasks_label"), 24)
+            elapsed = _fmt_elapsed_at(values.get("pax_tasks_started"), timestamp)
+            if count == 1:
+                detail = " ".join(part for part in (label, elapsed) if part)
+                text = f"1 task ({detail})" if detail else "1 task"
+            elif label:
+                detail = " ".join(part for part in (label, elapsed) if part)
+                text = f"{count} tasks ({detail})"
+            else:
+                text = f"{count} tasks running"
+            add("32", text, 2)
+    if "40" in selected:
+        add("40", _sanitize(values.get("pax_git"), 48), 3)
+    if "62" in selected:
+        add("62", _sanitize(values.get("pax_fleet"), 24), 3)
+    if "63" in selected:
+        add("63", _sanitize(values.get("pax_pool"), 24), 3)
+    if "64" in selected:
+        add("64", _sanitize(values.get("pax_mcp"), 24), 3)
+    if "70" in selected:
+        add("70", _sanitize(values.get("pax_host"), 32), 3)
+
+    ordered = sorted(fragments, key=lambda item: item[1])
+    variants: list[str] = []
+
+    def render(items: list[tuple[int, str, str]]) -> str:
+        return " · ".join([*head, *[text for _, _, text in items]])
+
+    current = list(ordered)
+    candidate = render(current)
+    if candidate not in variants:
+        variants.append(candidate)
+    for tier in (4, 3, 2):
+        filtered = [item for item in current if item[0] != tier]
+        if filtered == current:
+            continue
+        current = filtered
+        candidate = render(current)
+        if candidate not in variants:
+            variants.append(candidate)
+    baseline = render([])
+    if baseline not in variants:
+        variants.append(baseline)
+    return variants
+
+
+def _popover_html(
+    values: Mapping[str, Any],
+    *,
+    state: str,
+    attention: Sequence[Mapping[str, str]] = (),
+) -> str:
     def row(label: str, key: str) -> str:
         value = html.escape(str(values.get(key) or ""))
         if not value:
             return ""
         return f"<p><b>{html.escape(label)}:</b> {value}</p>"
 
-    elapsed = ""
-    if state in {"working", "approval", "question"}:
-        elapsed = _fmt_elapsed(values.get("pax_started"))
+    elapsed = (
+        _fmt_elapsed(values.get("pax_started"))
+        if state in {"working", "approval", "question"}
+        else ""
+    )
     state_line = f"<p><b>State:</b> {html.escape(state)}"
     if elapsed:
         state_line += f" ({elapsed})"
     state_line += "</p>"
-    body = "".join(
-        part
-        for part in (
-            state_line,
-            row("Model", "pax_model"),
-            row("Branch", "pax_branch"),
-            row("Directory", "pax_dir"),
-            row("Conversation", "pax_title"),
-            row("Plan", "pax_plan"),
+    attention_html = ""
+    if attention:
+        items = "".join(
+            "<p>• "
+            + html.escape(str(item.get("name") or item.get("session_id") or ""))
+            + " — "
+            + html.escape(str(item.get("state") or ""))
+            + (
+                f" ({html.escape(str(item.get('age') or 'age unknown'))})"
+                if item.get("age")
+                else " (age unknown)"
+            )
+            + "</p>"
+            for item in attention
         )
-        if part
+        attention_html = f"<p><b>Other paused tabs:</b></p>{items}"
+    parts = (
+        state_line,
+        row("Blocked on", "pax_blocked"),
+        row("Pending", "pax_blocked_count"),
+        attention_html,
+        row("Tool", "pax_tool"),
+        row("Plan", "pax_plan"),
+        row("Plan next", "pax_plan_next"),
+        row("Tasks", "pax_tasks_label"),
+        row("Git", "pax_git"),
+        row("Fleet", "pax_fleet"),
+        row("Pool", "pax_pool"),
+        row("MCP", "pax_mcp"),
+        row("Host", "pax_host"),
+        row("Model", "pax_model"),
+        row("Branch", "pax_branch"),
+        row("Directory", "pax_dir"),
+        row("Conversation", "pax_title"),
     )
+    body = "".join(part for part in parts if part)
     return f"<body style='font-family:-apple-system;font-size:12px'>{body}</body>"
 
 
 async def _register_status_bar(
     connection: iterm2.Connection,
 ) -> iterm2.StatusBarComponent:
+    global _component
     component = iterm2.StatusBarComponent(
         short_description="Pax",
-        detailed_description="Penny Pax session state from user.pax_* variables",
-        knobs=[],
-        exemplar="pax working 12s · gpt-6.2-sol · main",
+        detailed_description="Penny Pax session state; click for detail",
+        knobs=[
+            iterm2.StringKnob(
+                name="Fields",
+                placeholder="10,11,20,40",
+                default_value="",
+                key="fields",
+            )
+        ],
+        exemplar="pax working · 12s · shell 42s · main*↑2↓1",
         update_cadence=1.0,
         identifier="com.bodai.penny-pax.hud",
     )
 
-    @iterm2.StatusBarRPC
     async def pax_hud(
         knobs: dict[str, Any],
         state: Any = _REF_STATE,
+        state_since: Any = _REF_STATE_SINCE,
+        blocked_since: Any = _REF_BLOCKED_SINCE,
+        blocked: Any = _REF_BLOCKED,
+        blocked_count: Any = _REF_BLOCKED_COUNT,
+        unread: Any = _REF_UNREAD,
+        tool: Any = _REF_TOOL,
+        tool_started: Any = _REF_TOOL_STARTED,
+        tool_count: Any = _REF_TOOL_COUNT,
+        tool_errors: Any = _REF_TOOL_ERRORS,
+        plan: Any = _REF_PLAN,
+        plan_blocked: Any = _REF_PLAN_BLOCKED,
+        plan_next: Any = _REF_PLAN_NEXT,
+        tasks_count: Any = _REF_TASKS_COUNT,
+        tasks_label: Any = _REF_TASKS_LABEL,
+        tasks_started: Any = _REF_TASKS_STARTED,
+        git: Any = _REF_GIT,
+        host: Any = _REF_HOST,
+        fleet: Any = _REF_FLEET,
+        pool: Any = _REF_POOL,
+        mcp: Any = _REF_MCP,
         model: Any = _REF_MODEL,
         branch: Any = _REF_BRANCH,
         directory: Any = _REF_DIR,
         title: Any = _REF_TITLE,
-        plan: Any = _REF_PLAN,
         started: Any = _REF_STARTED,
+        hud_fields: Any = _REF_HUD_FIELDS,
         _session_id: Any = _REF_SESSION_ID,
     ) -> list[str] | str:
-        return hud_variants(state, model, branch, directory, title, plan, started)
+        values = {
+            "pax_state": state,
+            "pax_state_since": state_since,
+            "pax_blocked_since": blocked_since,
+            "pax_blocked": blocked,
+            "pax_blocked_count": blocked_count,
+            "pax_unread": unread,
+            "pax_tool": tool,
+            "pax_tool_started": tool_started,
+            "pax_tool_count": tool_count,
+            "pax_tool_errors": tool_errors,
+            "pax_plan": plan,
+            "pax_plan_blocked": plan_blocked,
+            "pax_plan_next": plan_next,
+            "pax_tasks_count": tasks_count,
+            "pax_tasks_label": tasks_label,
+            "pax_tasks_started": tasks_started,
+            "pax_git": git,
+            "pax_host": host,
+            "pax_fleet": fleet,
+            "pax_pool": pool,
+            "pax_mcp": mcp,
+            "pax_model": model,
+            "pax_branch": branch,
+            "pax_dir": directory,
+            "pax_title": title,
+            "pax_started": started,
+            "pax_hud_fields": hud_fields,
+        }
+        knob = knobs.get("fields") if isinstance(knobs, dict) else None
+        selected = _resolve_fields(hud_fields, knob)
+        current_id = str(_session_id or "")
+        attention_count = sum(
+            1 for item in _attention_cache if item.get("session_id") != current_id
+        )
+        return compose_hud(values, fields=selected, attention_count=attention_count)
+
+    pax_hud = iterm2.StatusBarRPC(pax_hud)
 
     async def _on_click(session_id: str) -> None:
         values: dict[str, Any] = {}
@@ -198,18 +644,24 @@ async def _register_status_bar(
                 for key in STATE_KEYS:
                     try:
                         values[key] = await session.async_get_variable(f"user.{key}")
-                    except Exception:  # noqa: BLE001 - a missing variable is expected
+                    except Exception:  # noqa: BLE001 - missing var is expected
                         values[key] = ""
             state = str(values.get("pax_state") or "").strip()
+            attention = [
+                item
+                for item in _attention_cache
+                if item.get("session_id") != session_id
+            ]
             await component.async_open_popover(
                 session_id,
-                _popover_html(values, state=state),
-                iterm2.Size(360, 220),
+                _popover_html(values, state=state, attention=attention),
+                iterm2.Size(420, 320),
             )
-        except Exception:  # noqa: BLE001 - the RPC click handler must not break
+        except Exception:  # noqa: BLE001 - click handler must not break
             traceback.print_exc()
 
     await component.async_register(connection, pax_hud, onclick=_on_click)
+    _component = component
     return component
 
 
@@ -276,7 +728,7 @@ async def _open_pane(request: dict[str, Any]) -> dict[str, Any]:
                 "message": f"Opened floating {kind} pane.",
                 "pane": pane.session_id,
             }
-        except Exception as exc:  # noqa: BLE001 - fall back to a split pane
+        except Exception as exc:  # noqa: BLE001 - fall back to split pane
             floating_error = exc
     try:
         pane = await session.async_split_pane(vertical=True)
@@ -288,7 +740,7 @@ async def _open_pane(request: dict[str, Any]) -> dict[str, Any]:
             "message": f"Opened split {kind} pane.",
             "pane": pane.session_id,
         }
-    except Exception as exc:  # noqa: BLE001 - report the pane creation failure
+    except Exception as exc:  # noqa: BLE001 - report pane creation failure
         detail = (
             f"floating: {floating_error}; split: {exc}" if floating_error else str(exc)
         )
@@ -304,7 +756,7 @@ async def _handle_client(
         if not isinstance(request, dict):
             raise TypeError("request must be a JSON object")
         response = await _dispatch(request)
-    except Exception as exc:  # noqa: BLE001 - turn any request failure into a reply
+    except Exception as exc:  # noqa: BLE001 - turn failure into reply
         response = {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
     try:
         with suppress(Exception):
@@ -321,8 +773,102 @@ def _remove_socket() -> None:
         socket_path().unlink()
 
 
+def _pid_alive(raw: Any) -> bool:
+    text = str(raw or "").strip()
+    if not text:
+        return True
+    try:
+        pid = int(text)
+    except ValueError:
+        return True
+    if pid <= 0:
+        return False
+    try:
+        os.kill(pid, 0)
+    except PermissionError:
+        return True
+    except ProcessLookupError:
+        return False
+    except OSError:
+        return True
+    return True
+
+
+def _iter_sessions(app: Any) -> list[Any]:
+    sessions: list[Any] = []
+    seen: set[str] = set()
+    for window in getattr(app, "windows", ()) or ():
+        for tab in getattr(window, "tabs", ()) or ():
+            for session in (
+                *(getattr(tab, "sessions", ()) or ()),
+                *(getattr(tab, "floating_sessions", ()) or ()),
+            ):
+                sid = str(getattr(session, "session_id", "") or id(session))
+                if sid in seen:
+                    continue
+                seen.add(sid)
+                sessions.append(session)
+    return sessions
+
+
+async def _get_var(session: Any, name: str) -> str:
+    try:
+        value = await session.async_get_variable(f"user.{name}")
+    except Exception:  # noqa: BLE001 - missing var is normal
+        return ""
+    return str(value or "")
+
+
+async def _poll_once(connection: iterm2.Connection, now: float | None = None) -> None:
+    global _attention_cache
+    timestamp = time.time() if now is None else now
+    app = await iterm2.async_get_app(connection)
+    attention: list[dict[str, str]] = []
+    for session in _iter_sessions(app):
+        state = (await _get_var(session, "pax_state")).strip()
+        if not state:
+            continue
+        sid = str(getattr(session, "session_id", "") or "")
+        name = str(getattr(session, "name", "") or sid[:8] or "session")
+        fields_raw = await _get_var(session, "pax_hud_fields")
+        selected = (
+            _parse_code_list(fields_raw)
+            if fields_raw and fields_raw.lower() != "none"
+            else []
+        )
+        unread = 0
+        if "12" in selected:
+            unread = _parse_int(await _get_var(session, "pax_unread"))
+        if _component is not None and sid:
+            with suppress(Exception):
+                await _component.async_set_unread_count(sid, unread)
+        if state not in ATTENTION_STATES:
+            continue
+        if not _pid_alive(await _get_var(session, "pax_pid")):
+            continue
+        started = await _get_var(session, "pax_blocked_since") or await _get_var(
+            session, "pax_state_since"
+        )
+        attention.append(
+            {
+                "session_id": sid,
+                "name": name,
+                "state": state,
+                "age": _fmt_elapsed_at(started, timestamp),
+            }
+        )
+    _attention_cache = attention
+
+
+async def _poll_loop(connection: iterm2.Connection) -> None:
+    while True:
+        with suppress(Exception):
+            await _poll_once(connection)
+        await asyncio.sleep(2.0)
+
+
 async def _serve_connection(connection: iterm2.Connection) -> None:
-    global _connection
+    global _connection, _poller_task
     _connection = connection
     try:
         await _register_status_bar(connection)
@@ -338,7 +884,23 @@ async def _serve_connection(connection: iterm2.Connection) -> None:
     with suppress(OSError):
         os.chmod(path, 0o600)
     globals()["_server"] = server
+    _poller_task = asyncio.create_task(_poll_loop(connection))
     print(f"helper listening on {path}", flush=True)
+
+
+def _shutdown() -> None:
+    global _server, _poller_task, _connection, _component
+    with suppress(Exception):
+        if _poller_task is not None and not _poller_task.done():
+            _poller_task.cancel()
+    with suppress(Exception):
+        if _server is not None:
+            _server.close()
+    _server = None
+    _poller_task = None
+    _connection = None
+    _component = None
+    _attention_cache.clear()
 
 
 def _acquire_lock() -> None:
@@ -365,9 +927,10 @@ def main() -> None:
             connection.run(True, _serve_connection, False)
         except KeyboardInterrupt, SystemExit:
             raise
-        except Exception:  # noqa: BLE001 - reconnect after any connection failure
+        except Exception:  # noqa: BLE001 - reconnect after connection failure
             traceback.print_exc()
         finally:
+            _shutdown()
             _remove_socket()
         time.sleep(1.0)
 
