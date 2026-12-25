@@ -765,6 +765,43 @@ class ObservabilityManager:
 
         return span
 
+    def start_stage_trace(
+        self,
+        workflow_id: str,
+        *,
+        stage_index: int | None,
+        stage_count: int | None,
+        stage_name: str,
+        adapter: str,
+        input_bytes: int = 0,
+        derived_input: bool = False,
+        permission_mode: str | None = None,
+        permission_mode_opt_in: bool = False,
+    ):
+        """Start one stage span under the workflow span.
+
+        The stage span carries the bounded labels a composition is judged on:
+        adapter, index, input/output byte counts, the ``derived_input``
+        marker, the effective permission mode (and its opt-in), and the
+        cost basis (wall-clock; cost accounting itself is deferred).
+        """
+        span_attributes = {
+            "workflow.id": workflow_id,
+            "stage.index": stage_index,
+            "stage.count": stage_count,
+            "stage.name": stage_name,
+            "stage.adapter": adapter,
+            "stage.input_bytes": input_bytes,
+            "derived_input": bool(derived_input),
+            "permission_mode": permission_mode or "none",
+            "permission_mode_opt_in": bool(permission_mode_opt_in),
+            "cost.basis": "wall_clock",
+        }
+        return self.tracer.start_as_current_span(
+            f"workflow.{workflow_id}.stage.{stage_index}.{stage_name}",
+            attributes=span_attributes,
+        )
+
     def end_workflow_trace(self, workflow_id: str, status: str = "completed"):
         """End a trace for a workflow execution."""
         if workflow_id in self.workflow_performance:

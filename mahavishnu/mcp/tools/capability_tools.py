@@ -12,6 +12,7 @@ both engines and workers in one pass.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 import logging
 from typing import TYPE_CHECKING, Any
 import uuid
@@ -27,8 +28,16 @@ from ...core.capabilities import (
     TraceId,
 )
 from ...core.capabilities_loader import build_worker_capability
-from ...core.conductor import effective_strategy, plan, resolve_with_report
+from ...core.conductor import (
+    StageExecutionError,
+    _dispatch_dag_waves,
+    effective_strategy,
+    plan,
+    resolve_with_report,
+)
+from ...core.conductor_types import NodeControl
 from ...core.errors import AuthorizationError, ErrorCode, MahavishnuError
+from ...core.workflow_sequence import LocalEnvelopeSink
 from ...mcp.auth import require_mcp_auth, resolved_user_id
 
 if TYPE_CHECKING:
@@ -165,10 +174,25 @@ def _new_trace_id() -> TraceId:
 # ---------------------------------------------------------------------------
 
 
+def _resolve_dispatch_adapters(
+    adapters_provider: Callable[[], Mapping[str, Any] | None] | None,
+) -> dict[str, Any]:
+    """Return the adapter registry a capability dispatch should use."""
+    if adapters_provider is not None:
+        provided = adapters_provider()
+        return dict(provided) if isinstance(provided, Mapping) else {}
+    from ...engines import emit_node_dispatch
+
+    return dict(emit_node_dispatch._REGISTRY)
+
+
 def register_capability_tools(
     server: FastMCP,
     settings: MahavishnuSettings,
     rbac_manager: Any | None = None,
+    *,
+    adapters_provider: Callable[[], Mapping[str, Any] | None] | None = None,
+    mcp_client_provider: Callable[[], Any | None] | None = None,
 ) -> None:
     """Register the capability MCP toolset on ``server``.
 
@@ -360,8 +384,8 @@ def register_capability_tools(
         description=(
             "Plan an ExecutionDAG, dispatch each node via its engine in level-by-level waves, "
             "and persist envelopes. Returns status='queued' with envelope_ids populated when "
-            "at least one engine satisfies each required capability; status='rejected' when no "
-            "engine satisfies a required capability (dispatch is then skipped)."
+            "every node completed; status='failed' when a node failed; status='rejected' when "
+            "no engine satisfies a required capability (dispatch is then skipped)."
         ),
     )
     @require_mcp_auth(
@@ -375,12 +399,13 @@ def register_capability_tools(
         trace_id: str | None = None,
         user_id: str | None = None,
     ) -> dict[str, object]:
-        """Plan the DAG and return a CapabilityExecutionResult.
+        """Plan the DAG and dispatch each node through the conductor.
 
-        Actual dispatch lands in Phase 4 (per-engine dispatch modules) —
-        until then, ``status='planned'`` is returned once the DAG compiles;
-        ``status='rejected'`` is returned when no engine satisfies a required
-        capability.
+        The DAG's nodes dispatch via ``_dispatch_dag_waves`` against the
+        wired adapters, and each node's envelope is persisted under the
+        shared trace id. ``status='rejected'`` means no engine satisfies a
+        required capability; ``status='failed'`` means dispatch ran and a
+        node failed.
         """
         tid = trace_id if trace_id else _new_trace_id()
         try:
@@ -414,11 +439,83 @@ def register_capability_tools(
                 "error": str(exc),
                 "error_code": exc.error_code.value,
             }
+
+        adapters = _resolve_dispatch_adapters(adapters_provider)
+        if not adapters:
+            return {
+                "status": "failed",
+                "trace_id": tid,
+                "effective_selector": effective.value,
+                "nodes": len(dag.nodes),
+                "edges": len(dag.edges),
+                "envelope_ids": {},
+                "error": "capability dispatch has no adapter registry wired",
+                "error_code": ErrorCode.CONFIGURATION_ERROR.value,
+            }
+        from ...engines import emit_node_dispatch
+
+        emit_node_dispatch.register(adapters)
+        mcp = (
+            mcp_client_provider() if mcp_client_provider is not None else None
+        ) or LocalEnvelopeSink()
+        node_controls = {
+            node.node_id: NodeControl(
+                stage_index=index,
+                stage_count=len(dag.nodes),
+                stage_name=node.node_id,
+                derived_input=any(edge.to_node == node.node_id for edge in dag.edges),
+            )
+            for index, node in enumerate(dag.nodes)
+        }
+        try:
+            envelope_ids = await _dispatch_dag_waves(
+                dag,
+                trace_id=tid,
+                mcp=mcp,
+                prompt_for_root=spec.prompt,
+                node_controls=node_controls,
+            )
+        except StageExecutionError as exc:
+            return {
+                "status": "failed",
+                "trace_id": tid,
+                "effective_selector": effective.value,
+                "nodes": len(dag.nodes),
+                "edges": len(dag.edges),
+                "envelope_ids": {},
+                "error": str(exc),
+                "error_code": ErrorCode.WORKFLOW_EXECUTION_ERROR.value,
+                "stage_index": exc.stage_index,
+                "stage_count": exc.stage_count,
+            }
+        except MahavishnuError as exc:
+            return {
+                "status": "failed",
+                "trace_id": tid,
+                "effective_selector": effective.value,
+                "nodes": len(dag.nodes),
+                "edges": len(dag.edges),
+                "envelope_ids": {},
+                "error": str(exc),
+                "error_code": exc.error_code.value,
+            }
+        except (NotImplementedError, ValueError) as exc:
+            return {
+                "status": "failed",
+                "trace_id": tid,
+                "effective_selector": effective.value,
+                "nodes": len(dag.nodes),
+                "edges": len(dag.edges),
+                "envelope_ids": {},
+                "error": str(exc),
+                "error_code": ErrorCode.WORKFLOW_EXECUTION_ERROR.value,
+            }
         result = CapabilityExecutionResult(
-            status="planned",
+            status="queued",
             trace_id=tid,
             dag=dag,
             error=None,
+            envelope_ids=envelope_ids,
         )
         return {
             "status": result.status,
@@ -426,6 +523,7 @@ def register_capability_tools(
             "effective_selector": effective.value,
             "nodes": len(result.dag.nodes) if result.dag else 0,
             "edges": len(result.dag.edges) if result.dag else 0,
+            "envelope_ids": dict(result.envelope_ids),
             "error": result.error,
         }
 

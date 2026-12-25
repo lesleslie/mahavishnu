@@ -147,6 +147,9 @@ class WorkerConfig:
 #: command line, so a settings value cannot smuggle a flag into the CLI.
 PERMISSION_MODES: dict[str, frozenset[str]] = {
     "claude": frozenset({"acceptEdits", "auto", "manual", "dontAsk", "plan"}),
+    # Pax's own permission vocabulary (no --permission-mode flag; the
+    # worker profile's policy plugin enforces the read-only turn).
+    "pydantic-ai-pax": frozenset({"full", "auto", "read-only"}),
     "qwen": frozenset({"plan", "default", "auto-edit", "auto", "yolo"}),
     "codex": frozenset({"read-only", "workspace-write"}),
     "clai": frozenset({"plan", "default", "auto-edit", "auto", "yolo"}),

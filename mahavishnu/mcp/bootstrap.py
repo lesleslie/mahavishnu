@@ -1031,10 +1031,27 @@ def _register_capability_block(server: FastMCPServer) -> None:
     from ..mcp.tools.capability_tools import register_capability_tools
     from ..mcp.tools.get_capability_result_tool import register_get_capability_result
 
+    def _capability_mcp_client() -> object | None:
+        client = getattr(server, "mcp_client", None) or getattr(
+            server.app, "_mcp_client", None
+        )
+        if client is not None:
+            return client
+        try:
+            return MCPClient(
+                base_url=resolve_mcp_url(server.app.config),
+                timeout=10.0,
+                internal=True,
+            )
+        except _MCP_CLIENT_ERRORS:
+            return None
+
     register_capability_tools(
         server.server,
         server.app.config,
         rbac_manager=getattr(server.app, "rbac_manager", None),
+        adapters_provider=lambda: getattr(server.app, "adapters", None),
+        mcp_client_provider=_capability_mcp_client,
     )
     logger.info("Registered 4 capability tools with MCP server")
 
@@ -1042,12 +1059,10 @@ def _register_capability_block(server: FastMCPServer) -> None:
     # Skipped silently (with WARN) when MCP is offline so the other 4 tools
     # still register; the call site at ``register_get_capability_result``
     # raises TypeError on mcp=None, which is why we cannot default here.
-    try:
-        mcp_url = resolve_mcp_url(server.app.config)
-        mcp = MCPClient(base_url=mcp_url, timeout=10.0, internal=True)
-    except _MCP_CLIENT_ERRORS as exc:
+    mcp = _capability_mcp_client()
+    if mcp is None:
         logger.warning(
-            "Skipping mahavishnu_get_capability_result registration: %s", exc
+            "Skipping mahavishnu_get_capability_result registration: no MCP client available"
         )
         return
 

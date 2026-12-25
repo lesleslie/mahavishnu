@@ -135,9 +135,12 @@ class TestTaskControlParams:
         with pytest.raises(PydanticValidationError):
             TaskControlParams(worker_type=worker_type)
 
-    def test_the_allowlist_is_exactly_terminal_claude(self) -> None:
-        assert sorted(WORKER_TYPE_ALLOWLIST) == ["terminal-claude"]
-        assert DEFAULT_PERMISSION_MODES == {"terminal-claude": "acceptEdits"}
+    def test_the_allowlist_is_exactly_the_one_shot_agent_clis(self) -> None:
+        assert sorted(WORKER_TYPE_ALLOWLIST) == ["terminal-claude", "terminal-pax"]
+        assert DEFAULT_PERMISSION_MODES == {
+            "terminal-claude": "acceptEdits",
+            "terminal-pax": "read-only",
+        }
 
     def test_allowlisted_worker_type_is_accepted(self) -> None:
         assert TaskControlParams(worker_type="terminal-claude").worker_type == (
@@ -365,7 +368,10 @@ class TestProjection:
         from mahavishnu.workers.registry import PERMISSION_MODES
 
         for worker_type, mode in DEFAULT_PERMISSION_MODES.items():
-            tool = {"terminal-claude": "claude"}[worker_type]
+            tool = {
+                "terminal-claude": "claude",
+                "terminal-pax": "pydantic-ai-pax",
+            }[worker_type]
             assert mode in PERMISSION_MODES[tool]
 
 
