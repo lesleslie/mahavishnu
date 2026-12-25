@@ -2065,59 +2065,6 @@ class LLMConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
-class AdapterRegistryConfig(BaseModel):
-    """Adapter registry configuration for security and discovery control.
-
-    Configuration can be set via:
-    1. settings/mahavishnu.yaml under adapter_registry:
-    2. settings/local.yaml
-    3. Environment variables: MAHAVISHNU_ADAPTER_REGISTRY__ENABLED, etc.
-
-    Example YAML:
-        adapter_registry:
-          enabled: true
-          allowlist_patterns:
-            - "mahavishnu.adapters.*"
-            - "mahavishnu.engines.*"
-          verify_signatures: false
-          reject_unsigned: false
-    """
-
-    enabled: bool = Field(
-        default=True,
-        description="Enable hybrid adapter registry with Oneiric discovery",
-    )
-    allowlist_patterns: list[str] = Field(
-        default_factory=lambda: [
-            "mahavishnu.adapters.*",
-            "mahavishnu.engines.*",
-        ],
-        description="Allowed adapter module patterns (security filter)",
-    )
-    verify_signatures: bool = Field(
-        default=False,
-        description="Verify adapter signatures (future security feature)",
-    )
-    reject_unsigned: bool = Field(
-        default=False,
-        description="Reject unsigned adapters in production mode",
-    )
-    cache_ttl_seconds: int = Field(
-        default=300,
-        ge=0,
-        le=3600,
-        description="Adapter metadata cache TTL (0 to disable)",
-    )
-    discovery_timeout_seconds: int = Field(
-        default=30,
-        ge=5,
-        le=120,
-        description="Timeout for adapter discovery operations",
-    )
-
-    model_config = ConfigDict(extra="forbid")
-
-
 class OneiricMCPConfig(BaseModel):
     """MCP adapter registry integration configuration.
 
@@ -4337,7 +4284,6 @@ load_settings = get_settings
 __all__ = [
     "DEFAULT_FLEET_SERVICES",
     "AdapterConfig",
-    "AdapterRegistryConfig",
     "AgnoAdapterConfig",
     "AgnoLLMConfig",
     "AgnoMemoryConfig",

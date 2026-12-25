@@ -66,9 +66,7 @@ _BUILTINS: dict[str, dict[str, str]] = {
     },
 }
 
-#: Discovery cache lifetime in seconds. Mirrors
-#: ``AdapterRegistryConfig.cache_ttl_seconds`` (300 s) on the
-#: adapter-registry config.
+#: Discovery cache lifetime in seconds.
 _CACHE_TTL_SECONDS = 300.0
 
 _cache: dict[str, tuple[float, dict[str, Callable[..., Any]]]] = {}

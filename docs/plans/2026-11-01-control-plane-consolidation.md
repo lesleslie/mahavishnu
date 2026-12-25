@@ -71,10 +71,12 @@ authorization: authorized
 > among the live plans; and the two "frontmatter still says active" sentences
 > no longer claim drift the corpus has already closed.
 
-> **Status: partial** (verified 2026-12-24). Phases 1 and 2 of eight phases
+> **Status: partial** (verified 2026-12-25). Phases 1 and 2 of eight phases
 > are complete and **landed in `main`** (Phase 1 by the squash-merge of
 > `feat/control-plane-consolidation`; Phase 2 by the 2026-12-23 and
-> 2026-12-24 progress notes below). Phases 3–8 have not started.
+> 2026-12-24 progress notes below). Phase 3 is in progress: tasks 0–4
+> are on the active `worktree-agent-292bcffd` branch, and task 7 landed
+> on `main` on 2026-12-25; Phases 4–8 have not started.
 > The §6
 > checklist is 0/100 ticked on both branches and is not a usable progress
 > signal. This plan supersedes
@@ -193,6 +195,18 @@ authorization: authorized
 > `2026-11-28-pydantic-ai-adoption-surface-completion` Phase J task 12
 > owns that entry-point decision. With tasks 0–7 landed, Phase 2 is
 > complete; the plan stays `status: partial` until the later phases land.
+
+> **2026-12-25 — Phase 3 task 7 landed (AdapterRegistryConfig ghost removed).**
+> Removed the unused `AdapterRegistryConfig` model and its `__all__` export
+> from `core/config.py`; no settings field or YAML block remained to delete
+> (the `adapter_registry` field and top-level `feature_flags` block named by
+> §4.2 row 10 were already absent from `settings/mahavishnu.yaml`). Removed
+> its tests from `tests/unit/test_mahavishnu_config.py` and
+> `tests/unit/test_config.py`, the stale reference in the
+> `core/eval/_registry.py` comment, and the nonexistent
+> `core.adapter_registry` assertion in `tests/unit/test_workflow_cli.py`.
+> Config suites: 151 passed; ruff clean. Phase 3 remains partial for tasks
+> 5, 6/6b, 8, 9 and the active branch's remaining work.
 
 > **ADR 020 integration note:** this plan owns the Mahavishnu control-plane
 > portion of the ecosystem memory contract. Its task/result/workflow envelope
