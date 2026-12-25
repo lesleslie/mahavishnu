@@ -182,12 +182,16 @@ the dog, and `PENNY_CAT_SEED` repeats the walks.
   `/keys` entry) and `MINIMAX_BASE_URL`.
 - **iterm2.py** — when running inside iTerm2, uses the native animated tab
   outline from `terminal_status` (OSC 9;4), colours the tab-status dot by the
-  active tool/action, updates the `user.pax_*` variables, and
-  bounces the Dock once when approval or input is needed. It also adds
-  `/peek [plan|diff [--stat] [path]| file <path>|image <path>|close]`, which
-  opens a floating pane (falling back to a split) running `less -R` or
-  `imgcat` on a generated temp file.
-  Its settings (`dot_color`, `attention`, `hud`) default to true.
+  active state/tool, updates the `user.pax_*` variables, and bounces the Dock
+  once when approval or input is needed. It adds `/peek [plan|diff [--stat]
+  [path]| file <path>|image <path>|close]` (floating pane, falling back to a
+  split, running `less -R` or `imgcat`). Settings are `dot_color`, `attention`,
+  `hud`, `hud_fields` (selected codes), `fleet_probe`, and
+  `fleet_probe_seconds`; the settings menu exposes per-field toggles and the
+  `standard`, `minimal`, `attention`, `fleet`, and `none` presets. The default
+  visible fields are `10,11,12,13,14,20,31,40`; all selectable V1 codes are
+  `10,11,12,13,14,16,20,22,31,32,40,62,63,64,70`. Deferred: `35,53,54,61,66`
+  and the removed badge code `83`.
 - **kit_inbox.py** — while the session is idle, asks Kit
   (`/federation/state?deliver_carry=1&self_session=<kit session>&scope=all`) for
   this session's queued direct messages, consumes them, and calls `host.wake()`
@@ -200,12 +204,15 @@ the dog, and `PENNY_CAT_SEED` repeats the walks.
 ### iTerm2 HUD and peek helper
 
 `iterm2/helper.py` holds one iTerm2 Python API connection. It registers the
-`Pax` status-bar component (refreshed every second and on `user.pax_*` changes,
-with a click popover for model, branch, directory, conversation title and plan)
-and listens on `iterm2/helper.sock` for `/peek` requests. The plugin spawns it
-on session start if the socket is not answering and closes `/peek` panes before
-opening another. It reconnects if iTerm2 restarts, holds `iterm2/helper.lock`,
-and logs to `iterm2/helper.log`.
+`Pax` status-bar component (attention-first rendering from `fields.json`; the
+`Fields` knob overrides the plugin's `pax_hud_fields` selection; click for the
+detail popover) and listens on `iterm2/helper.sock` for `/peek` requests. It
+also polls live sessions every 2s for cross-tab attention (`16`) and native
+unread counts (`12`), reconciles on reconnect, and ignores dead PIDs. When
+`pax_hud_fields` is absent it keeps the legacy seven-argument HUD layout for
+compatibility. The plugin spawns it on session start if the socket is not
+answering and closes `/peek` panes before opening another. It reconnects if
+iTerm2 restarts, holds `iterm2/helper.lock`, and logs to `iterm2/helper.log`.
 
 Create the helper's isolated environment once per machine/install:
 
@@ -216,8 +223,17 @@ sh ~/.config/pydantic-ai-pax/iterm2/setup.sh
 The plugin falls back to `uv run --no-project --with iterm2 python helper.py`
 when that venv is absent. To show the HUD, enable the status bar in iTerm2 once:
 Settings → Profiles → Session → turn on **Status bar enabled** → **Configure
-Status Bar** → drag the **Pax** component into Active Components. Tab dot,
-notifications and `/peek` work without that step.
+Status Bar** → drag the **Pax** component into Active Components. The `Fields`
+knob accepts comma-separated codes (e.g. `10,11,20,40`) and overrides the
+plugin selection for all sessions using the component; leave it empty to follow
+Pax's `hud_fields`. Tab dot, notifications and `/peek` work without that step.
+
+For the selected fields **62/63/64**, the plugin runs cached local probes
+(60s default, 1.5s per-probe timeout, last-good values kept on failure): six
+core `/health` endpoints (Bodai-Kit is health-only), Mahavishnu
+`mahavishnu_pool_health`, and five HTTP MCP endpoints (`mcp 5/5`; Bodai-Kit's
+stdio MCP is `n/a`). Disable with `fleet_probe=false` or by deselecting those
+codes. All slow work runs in tracked background tasks cancelled on session end.
 
 ## Knobs
 

@@ -855,3 +855,39 @@ addressed:
 Implementation records Phase 0 API-lock citations, validation command output,
 and the opt-in live iTerm2 check (including recorded operator consent and
 cleanup) here.
+
+### 2026-12-24 — implementation pass
+
+- Phase 0 API lock confirmed (Pax interpreter unless noted):
+  - `Plugin.settings_menu` and `Plugin.on_task_progress` exist on the plugin
+    base; `TaskProgress` is exported by `pydantic_ai_pax.plugins`.
+  - `AskUserRequestedEvent` / `AskUserAnsweredEvent` live in
+    `pydantic_ai_harness.ask_user`; `DeferredToolRequestsEvent` /
+    `DeferredToolResultsEvent` / `RunContext` in `pydantic_ai`;
+    `permission_requests` in `pydantic_ai_harness.permissions`; `SIGNING_IN` in
+    `pydantic_ai_pax.plugins.sign_in`.
+  - `TaskInfo` / `TaskCatalog.listing()`, `ToolReturnPart.outcome`/`retry`,
+    `StatusBarComponent` / `StringKnob` /
+    `async_set_unread_count` / `async_open_popover` verified in the installed
+    environments.
+  - `fastmcp` and `httpx` import in the Pax plugin interpreter;
+    `mahavishnu_pool_health` exists at `mahavishnu/mcp/tools/pool_tools.py`;
+    `.pax/home-assets/manifest.json` has the `pax-iterm2` tree covering
+    `fields.json`.
+  - Helper venv `iterm2` package and source/venv copies verified via
+    `scripts/publish_home_assets.py --check`: our four iterm2 files are
+    identical; the only reported drift is the unrelated
+    `pax/penny-pax-launch.py`.
+- Implemented `fields.json`, `Iterm2Settings`/menu/presets, helper registry/
+  rendering/poller/unread/popover, plugin wait/tool/plan/task/git/host/fleet
+  producers, and updated README.
+- Focused validation: `uv run ruff check` and `ruff format --check` pass for
+  the changed plugin/helper/test files;
+  `uv run pytest tests/unit/scripts_tests/test_pax_iterm2_plugin.py
+  tests/unit/scripts_tests/test_pax_iterm2_helper.py -q --no-cov -n 0` →
+  21 passed. Deployed copies updated in `~/.config/pydantic-ai-pax/{plugins,
+  iterm2}`; helper restarted, registered the status bar component, and answered
+  a socket ping.
+- Opt-in live visual check (status bar layout/knob/popover/unread/pane) remains
+  for the operator after restarting Pax; no consenting live desktop mutation
+  was performed by tests.
