@@ -1942,7 +1942,12 @@ def register_pool_tools(
     async def mahavishnu_pool_monitor(
         pool_ids: list[str] | None = None,
     ) -> dict[str, dict[str, Any]]:
-        """Monitor pool status and metrics."""
+        """Monitor pool status, metrics and per-dispatch states.
+
+        Each pool row carries ``dispatches`` (dispatch id -> record) once
+        the pool owns dispatch records; a settled dispatch stays settled
+        across repeated polls.
+        """
         try:
             return await pool_manager.aggregate_results(pool_ids)
         except Exception as e:  # MCP tool error handler — broad catch is the documented contract  # noqa: BLE001, RUF100
@@ -2226,7 +2231,8 @@ def register_pool_tools(
             The status values on the wire are:
             - ``success`` / the pool's own result status: the dispatch
               result dict (carries ``pool_id``, ``status``, ``result``,
-              ``workflow_id``, etc.).
+              ``workflow_id``, ``dispatch_id``, ``dispatch_state``,
+              ``delivery_fidelity``, ``metadata`` and the worker output).
             - ``rate_limited`` (quota saturation / RateLimitError):
               ``{"status": "rate_limited", "retry_after_seconds": N, "limit": "..."}``.
             - ``timeout`` (asyncio.TimeoutError):

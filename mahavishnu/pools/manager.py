@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import copy
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import Enum, StrEnum
@@ -28,6 +29,7 @@ from ._registry import get_pool_factory, list_pool_types
 # These imports trigger the pool-type registration side effect in each module
 # (register_pool_type at module load). The dispatch itself uses the registry
 # (get_pool_factory) rather than these classes directly — see spawn_pool.
+from .dispatch_record import is_settled_summary
 from .peer_routing import DEFAULT_ACL_PROVIDER, PeerRouteResolver
 from .routing_fitness import RoutingFitnessReader
 
@@ -422,6 +424,10 @@ class PoolManager:
                 getattr(caller_quota, "window_seconds", 60)
             )
         self._caller_quota: dict[CallerKind, _QuotaState] = {}
+        # Settled dispatch snapshots observed through aggregate_results.
+        # A dispatch that has settled stays settled across later polls and
+        # across pool_monitor: a stale non-terminal view never replaces it.
+        self._settled_dispatches: dict[str, dict[str, Any]] = {}
 
         logger.info(
             "PoolManager initialized with O(log n) heap routing and concurrent collection"
@@ -2223,10 +2229,49 @@ class PoolManager:
             surface["workflow_id"] = entries[-1]["workflow_id"]
         return surface
 
+    @staticmethod
+    def _is_settled_dispatch_snapshot(snapshot: dict[str, Any]) -> bool:
+        """Whether a dispatch snapshot is in an absorbing terminal state."""
+        return is_settled_summary(snapshot)
+
+    def _stabilize_dispatches(
+        self, pool_id: str, raw: Any
+    ) -> dict[str, dict[str, Any]]:
+        """Enforce settled-is-final on one pool's per-dispatch snapshots.
+
+        A snapshot that has been observed settled is remembered by the
+        aggregate layer. A later poll returning a non-terminal view for
+        the same dispatch id cannot replace it, and a settled dispatch the
+        pool no longer reports is still surfaced for its pool (so a
+        ``pool_monitor`` poll cannot make a settled dispatch disappear or
+        regress).
+        """
+        if not isinstance(raw, dict):
+            return {}
+        snapshots: dict[str, dict[str, Any]] = {
+            dispatch_id: copy.deepcopy(snapshot)
+            for dispatch_id, snapshot in raw.items()
+            if isinstance(dispatch_id, str) and isinstance(snapshot, dict)
+        }
+        for dispatch_id, snapshot in list(snapshots.items()):
+            stored = self._settled_dispatches.get(dispatch_id)
+            if stored is not None:
+                snapshots[dispatch_id] = copy.deepcopy(stored)
+            elif self._is_settled_dispatch_snapshot(snapshot):
+                self._settled_dispatches[dispatch_id] = copy.deepcopy(snapshot)
+        for dispatch_id, stored in self._settled_dispatches.items():
+            if dispatch_id in snapshots:
+                continue
+            if stored.get("pool_id") == pool_id:
+                snapshots[dispatch_id] = copy.deepcopy(stored)
+        return snapshots
+
     async def aggregate_results(
         self,
         pool_ids: list[str] | None = None,
     ) -> dict[str, dict[str, Any]]:
+        # Implements: REQ-C08 -- settled-is-final is enforced here, at the
+        # aggregate layer pool_monitor reads, not only at the dispatch record.
         """Aggregate results from multiple pools concurrently.
 
         Uses asyncio.gather to collect from all pools in parallel (10x performance improvement).
@@ -2258,16 +2303,32 @@ class PoolManager:
 
         # Collect from all pools concurrently using asyncio.gather
         async def collect_from_pool(pool_id: str) -> tuple[str, dict[str, Any]]:
-            """Collect memory and status from a single pool."""
+            """Collect memory, status and per-dispatch states from a pool."""
             pool = self._pools.get(pool_id)
             if pool:
                 memory = await _await_if_needed(pool.collect_memory())
                 status = await _await_if_needed(pool.status())
-                return pool_id, {
+                payload: dict[str, Any] = {
                     "memory_count": len(memory),
                     "status": status.value,
                     **_dispatch_surface(pool_id),
                 }
+                dispatch_reader = getattr(pool, "dispatch_states", None)
+                if callable(dispatch_reader):
+                    try:
+                        raw_dispatches = await _await_if_needed(dispatch_reader())
+                    except Exception as exc:  # noqa: BLE001, RUF100  # advisory read; pool rows still surface
+                        logger.warning(
+                            "Pool dispatch-state read failed for %s: %s",
+                            pool_id,
+                            exc,
+                        )
+                        raw_dispatches = None
+                    if isinstance(raw_dispatches, dict):
+                        payload["dispatches"] = self._stabilize_dispatches(
+                            pool_id, raw_dispatches
+                        )
+                return pool_id, payload
             return pool_id, {"memory_count": 0, "status": "not_found"}
 
         dispatch_records: list[dict[str, Any]] = []

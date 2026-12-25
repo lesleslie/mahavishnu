@@ -197,6 +197,19 @@ PROMPT_ENV_VAR = "MAHAVISHNU_PROMPT"
 #: captured by command substitution into a variable and expanded quoted.
 PROMPT_FILE_ENV_VAR = "MAHAVISHNU_PROMPT_FILE"
 
+#: Environment variable carrying the path of the generated launcher's
+#: readiness/fidelity record. The launcher writes ``__MAHAVISHNU_READY__``
+#: (byte count + prompt digest) there immediately before it ``exec``s the
+#: registry command, so the worker polls a local file at ~25 ms instead of
+#: capturing the tmux pane at 1 s.
+LAUNCH_READY_ENV_VAR = "MAHAVISHNU_LAUNCH_READY_FILE"
+
+#: Environment variable carrying the path of a worker CLI's structured
+#: result file. The ``terminal-pax`` worker policy plugin writes the final
+#: text, usage and exit reason there; the worker treats a missing or
+#: non-success result as a failure even when the process exited 0.
+RESULT_FILE_ENV_VAR = "MAHAVISHNU_RESULT_FILE"
+
 
 #: Environment variable overriding the per-machine worker overlay path.
 LOCAL_WORKERS_ENV_VAR = "MAHAVISHNU_LOCAL_WORKERS"

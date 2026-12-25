@@ -9,14 +9,19 @@ prompt, poll the pane, return on the completion sentinel.
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import pathlib
 from typing import Any
 
 import pytest
 
 from mahavishnu.workers import shell_backend
-from mahavishnu.workers.registry import PROMPT_FILE_ENV_VAR
-from mahavishnu.workers.shell_backend import STDERR_PATH_ENV_VAR, ShellWorker
+from mahavishnu.workers.registry import LAUNCH_READY_ENV_VAR, PROMPT_FILE_ENV_VAR
+from mahavishnu.workers.shell_backend import (
+    READY_MARKER_PREFIX,
+    STDERR_PATH_ENV_VAR,
+    ShellWorker,
+)
 
 
 class _FakeManager:
@@ -324,6 +329,15 @@ class _OneShotManager:
 
     async def launch_sessions(self, command, count, worker_type, env_overrides=None):
         self.env_overrides = dict(env_overrides or {})
+        prompt_file = self.env_overrides.get(PROMPT_FILE_ENV_VAR)
+        ready_file = self.env_overrides.get(LAUNCH_READY_ENV_VAR)
+        if prompt_file and ready_file:
+            data = pathlib.Path(prompt_file).read_bytes()
+            pathlib.Path(ready_file).write_text(
+                f"{READY_MARKER_PREFIX} prompt_bytes={len(data)} "
+                f"sha256={hashlib.sha256(data).hexdigest()}\n",
+                encoding="utf-8",
+            )
         return ["sess-1"]
 
     async def send_command(self, session_id: str, command: str) -> None:

@@ -22,6 +22,7 @@ import pytest
 
 from mahavishnu.workers import shell_backend
 from mahavishnu.workers.registry import (
+    LAUNCH_READY_ENV_VAR,
     PERMISSION_MODES,
     PROMPT_ENV_VAR,
     PROMPT_FILE_ENV_VAR,
@@ -102,25 +103,29 @@ def test_prompt_reaches_the_session_as_environment_data(worker_type: str) -> Non
     # because tmux reads the environment out of its own argv.
     prompt_path = captured["env"][PROMPT_FILE_ENV_VAR]
     assert pathlib.Path(prompt_path).read_text() == HOSTILE_PROMPT
+    assert LAUNCH_READY_ENV_VAR in captured["env"]
 
-    # The generated prologue reads the prompt file back into the variable
-    # before the CLI starts. It is mahavishnu's own text, so it is
-    # stripped before the injection checks below -- which are about the
-    # REGISTRY's command, not about the prologue.
-    prologue = (
-        f'{PROMPT_ENV_VAR}="$(cat "${PROMPT_FILE_ENV_VAR}")"; export {PROMPT_ENV_VAR}; '
-    )
+    # The launch protocol lives in a GENERATED LAUNCHER, not in the command
+    # string: tmux is handed ``sh <launcher>`` and the launcher reads the
+    # prompt file back into the variable before the CLI starts.
     command = captured["command"]
-    assert command.startswith(prologue)
-    command = command[len(prologue) :]
+    assert command.startswith("sh ")
+    launcher_path = pathlib.Path(command.split(" ", 1)[1].strip("'"))
+    assert launcher_path.is_file()
+    launcher = launcher_path.read_text()
+
+    assert f'{PROMPT_ENV_VAR}="$(cat' in launcher
+    assert f"export {PROMPT_ENV_VAR}" in launcher
+    assert PROMPT_FILE_ENV_VAR in launcher
+    assert LAUNCH_READY_ENV_VAR in launcher
 
     # Check the dangerous substring, not the exact prompt: an implementation
     # that quoted it would hide the literal while still executing it.
-    assert "touch /tmp/pwned" not in command
+    assert "touch /tmp/pwned" not in launcher
     # The only shell separators the registry's own commands use are the
     # completion-marker printf and the blocking read that keeps the pane
     # alive. Anything else would be an injection seam.
-    without_known_separators = command.replace("; printf", "").replace(
+    without_known_separators = launcher.replace("; printf", "").replace(
         "; read -r _", ""
     )
     assert ";" not in without_known_separators

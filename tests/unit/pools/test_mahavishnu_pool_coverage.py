@@ -482,8 +482,11 @@ async def test_pax_pool_delivers_model_prompt_cwd_and_exit_code(
     exit_code: int,
 ) -> None:
     executable = tmp_path / "pydantic-ai-pax"
+    result_json = '{"is_error": false, "status": "completed", "final_text": "ok"}'
     executable.write_text(
-        f'#!/bin/sh\nprintf "%s\\n" "$PWD" "$XDG_CONFIG_HOME" "$@"\nexit {exit_code}\n'
+        f'#!/bin/sh\nprintf "%s\\n" "$PWD" "$XDG_CONFIG_HOME" "$@"\n'
+        f"printf %s '{result_json}' > \"$MAHAVISHNU_RESULT_FILE\"\n"
+        f"exit {exit_code}\n"
     )
     executable.chmod(0o700)
     cwd = tmp_path / "test worktree"
