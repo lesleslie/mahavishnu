@@ -1,0 +1,2 @@
+{"id": "smoke-pool-selector", "query": "Which pool selector minimizes latency for an ad-hoc task?", "expected_ids": ["least_loaded"]}
+{"id": "smoke-health-degraded", "query": "What does pool_health report when pools are enabled but none are spawned?", "expected_ids": ["degraded"]}

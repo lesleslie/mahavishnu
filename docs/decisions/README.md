@@ -223,6 +223,7 @@ Sorted oldest-first by filename.
 - `2026-12-24-heal-record-durable-store.md`
 
 - `2026-12-24-self-heal-cross-repo-reference.md`
+
 - `2026-12-24-review-steering-channel.md`
 
 - `2026-12-23-continuity-ownership-map.md`

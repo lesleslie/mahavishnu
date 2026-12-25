@@ -22,8 +22,7 @@ role: canonical
 
 > Filed per `wire-up-contract.md` after the L6 B2 finding in
 > `docs/adr/0016-multi-agent-review.md`. The Flowscape plan ships the
-> `EnrichmentRegistry` plumbing but with `enrichment.scapy_mcp_enabled
-> = false` default, so the production code path does not exercise the
+> `EnrichmentRegistry` plumbing but with `enrichment.scapy_mcp_enabled = false` default, so the production code path does not exercise the
 > hook. Per the contract, this is `built, not wired` — adoption
 > requires flipping the default AND proving an end-to-end smoke check.
 

@@ -1,0 +1,438 @@
+"""Recall benchmark runner (REQ-FLEETMEM-001).
+
+Usage::
+
+    python -m mahavishnu.benchmarks.recall.run --dataset smoke --surface all
+    python -m mahavishnu.benchmarks.recall.run --dataset all --publish
+
+The runner queries the live MCP surfaces, writes one JSONL file per
+(dataset, surface) under ``results/<dataset>/<surface>/<run_id>.jsonl``
+with one record per question, and prints the R@k aggregate.
+
+``--publish`` updates ``baseline.json`` and ``RESULTS.md`` from the run.
+The baseline is the only artefact a gate reads; per-question files are
+evidence. Publishing **refuses** a run that is partial (``--limit``), that
+had surface errors, or whose recall sits below the floor already on file
+(reason ``recall_floor_violated``) — a degraded run never lowers the
+baseline.
+
+A dataset that cannot be read exits 2 with ``dataset_fetch_failed`` —
+never a skip. Surface call failures are recorded per question and count
+as misses; they block publishing (exit 1) but not the run itself.
+
+Exit codes: 0 completed, 1 publish refused / recall floor violated,
+2 dataset_fetch_failed or invalid publish flags.
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+from datetime import UTC, datetime
+import json
+import logging
+from pathlib import Path
+import sys
+from typing import TYPE_CHECKING, Any
+
+from mahavishnu.benchmarks.recall.datasets import (
+    FIXTURE_DATASETS,
+    RecallDatasetLoadError,
+    RecallQuestion,
+    load_dataset,
+    select_datasets,
+)
+from mahavishnu.benchmarks.recall.metrics import get_recall_metrics
+from mahavishnu.benchmarks.recall.scoring import rank_of_first_match, recall_at_k
+from mahavishnu.benchmarks.recall.surfaces import (
+    Surface,
+    SurfaceCallError,
+    call_surface,
+    select_surfaces,
+)
+
+# req: REQ-FLEETMEM-001
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Sequence
+
+logger = logging.getLogger(__name__)
+
+RESULTS_DIR = Path(__file__).resolve().parent / "results"
+BASELINE_PATH = Path(__file__).resolve().parent / "baseline.json"
+REPORT_PATH = Path(__file__).resolve().parent / "RESULTS.md"
+DEFAULT_KS = (5, 10)
+
+
+class PublishRefusedError(RuntimeError):
+    """A run was not publishable as the baseline."""
+
+    def __init__(self, reason: str, message: str) -> None:
+        """Record the machine-readable reason and the human message."""
+        self.reason = reason
+        super().__init__(message)
+
+
+def _utc_now() -> datetime:
+    """Return the current UTC time (seam for tests)."""
+    return datetime.now(UTC)
+
+
+async def run_surface(
+    dataset: str,
+    questions: Sequence[RecallQuestion],
+    surface: Surface,
+    *,
+    search_limit: int,
+    call: Callable[..., Any] | None = None,
+) -> list[dict[str, Any]]:
+    """Run every question in ``questions`` against one surface."""
+    if call is None:
+        call = call_surface
+    records: list[dict[str, Any]] = []
+    for question in questions:
+        record: dict[str, Any] = {
+            "id": question.id,
+            "query": question.query,
+            "expected_ids": list(question.expected_ids),
+            "returned_ids": [],
+            "expected_rank": None,
+            "surface": surface.name,
+            "dataset": dataset,
+        }
+        try:
+            returned = await call(surface, question.query, search_limit)
+        except SurfaceCallError as exc:
+            record["error"] = str(exc)
+            logger.warning(
+                "recall.question.failed surface=%s dataset=%s id=%s error=%s",
+                surface.name,
+                dataset,
+                question.id,
+                exc,
+            )
+        else:
+            record["returned_ids"] = list(returned)
+            record["expected_rank"] = rank_of_first_match(
+                question.expected_ids, returned
+            )
+        records.append(record)
+    return records
+
+
+def write_records(
+    records: Sequence[dict[str, Any]],
+    results_dir: Path,
+    dataset: str,
+    surface: str,
+    run_id: str,
+) -> Path:
+    """Write per-question records to the results tree and return the path."""
+    directory = results_dir / dataset / surface
+    directory.mkdir(parents=True, exist_ok=True)
+    path = directory / f"{run_id}.jsonl"
+    lines = [json.dumps(record, sort_keys=True) for record in records]
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return path
+
+
+def aggregate(records: Sequence[dict[str, Any]], ks: Sequence[int]) -> dict[int, float]:
+    """Return ``{k: R@k}`` for one (dataset, surface) record set."""
+    return {k: recall_at_k(records, k) for k in ks}
+
+
+def _load_baseline(path: Path) -> dict[str, Any]:
+    """Read the baseline file.
+
+    Absence is an empty baseline. An existing but unreadable or malformed
+    file is a refusal, not an empty baseline: resetting the floors would
+    let a degraded run publish over them.
+    """
+    try:
+        text = path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return {"datasets": {}}
+    except OSError as exc:
+        raise PublishRefusedError(
+            "baseline_unreadable", f"cannot read baseline {path}: {exc}"
+        ) from exc
+    try:
+        raw = json.loads(text)
+    except ValueError as exc:
+        raise PublishRefusedError(
+            "baseline_unreadable", f"baseline {path} is not valid JSON: {exc}"
+        ) from exc
+    if not isinstance(raw, dict) or not isinstance(raw.get("datasets"), dict):
+        raise PublishRefusedError(
+            "baseline_unreadable",
+            f"baseline {path} has no datasets mapping",
+        )
+    for dataset, rows in raw["datasets"].items():
+        if not isinstance(rows, dict) or not all(
+            isinstance(row, dict) for row in rows.values()
+        ):
+            raise PublishRefusedError(
+                "baseline_unreadable",
+                f"baseline {path}: dataset {dataset!r} is not a surface mapping",
+            )
+    return raw
+
+
+def publish(
+    results: Sequence[dict[str, Any]],
+    *,
+    baseline_path: Path | None = None,
+    report_path: Path | None = None,
+) -> None:
+    """Merge this run into ``baseline.json`` and render ``RESULTS.md``."""
+    if baseline_path is None:
+        baseline_path = BASELINE_PATH
+    if report_path is None:
+        report_path = REPORT_PATH
+    if not results:
+        raise PublishRefusedError("no_results", "no results to publish")
+    for entry in results:
+        if entry["dataset"] in FIXTURE_DATASETS:
+            raise PublishRefusedError(
+                "fixture_dataset",
+                f"{entry['dataset']} is a fixture, not a labelled dataset; "
+                "it cannot become the baseline",
+            )
+        if entry.get("errors"):
+            raise PublishRefusedError(
+                "surface_errors",
+                f"{entry['dataset']}/{entry['surface']} had "
+                f"{entry['errors']} surface error(s); refusing to publish",
+            )
+    baseline = _load_baseline(baseline_path)
+    datasets = baseline["datasets"]
+    for entry in results:
+        dataset = entry["dataset"]
+        surface = entry["surface"]
+        dataset_rows = datasets.setdefault(dataset, {})
+        existing = dataset_rows.get(surface)
+        previous: dict[str, Any] = {}
+        previous_runs: dict[str, Any] = {}
+        if isinstance(existing, dict):
+            if isinstance(existing.get("recall_at_k"), dict):
+                previous = existing["recall_at_k"]
+            if isinstance(existing.get("run_ids"), dict):
+                previous_runs = existing["run_ids"]
+        measured = {str(k): value for k, value in entry["recall_at_k"].items()}
+        for k, value in measured.items():
+            floor = previous.get(k)
+            if floor is not None and float(value) < float(floor):
+                raise PublishRefusedError(
+                    "recall_floor_violated",
+                    f"{dataset}/{surface} R@{k}={float(value):.3f} is below "
+                    f"the floor {float(floor):.3f}",
+                )
+        run_ids = {**previous_runs, **dict.fromkeys(measured, entry["run_id"])}
+        dataset_rows[surface] = {
+            "run_id": entry["run_id"],
+            "run_ids": run_ids,
+            "recall_at_k": {**previous, **measured},
+            "errors": int(entry.get("errors", 0)),
+        }
+    tmp_path = baseline_path.with_name(baseline_path.name + ".tmp")
+    tmp_path.write_text(
+        json.dumps(baseline, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+    )
+    tmp_path.replace(baseline_path)
+
+    ks = sorted(
+        {
+            int(k)
+            for rows in datasets.values()
+            if isinstance(rows, dict)
+            for row in rows.values()
+            if isinstance(row, dict)
+            for k in row.get("recall_at_k", {})
+        }
+    )
+    lines = [
+        "# Recall benchmark results",
+        "",
+        "> Generated by `python -m mahavishnu.benchmarks.recall.run --dataset all --publish`.",
+        "> The baseline is the only artefact a gate reads; per-question files are evidence.",
+        "",
+        "## Reproduction",
+        "",
+        "```bash",
+        "python -m mahavishnu.benchmarks.recall.run --dataset all --publish",
+        "```",
+        "",
+        "## Baseline",
+        "",
+        "| Dataset | Surface | " + " | ".join(f"R@{k}" for k in ks) + " | Run |",
+        "|---|---|" + "---|" * len(ks) + "---|",
+    ]
+    for dataset in sorted(datasets):
+        rows = datasets[dataset]
+        if not isinstance(rows, dict):
+            continue
+        for surface in sorted(rows):
+            row = rows[surface]
+            if not isinstance(row, dict):
+                continue
+            values = row.get("recall_at_k", {})
+            cells = [f"{float(values.get(str(k), 0.0)):.3f}" for k in ks]
+            lines.append(
+                f"| {dataset} | {surface} | "
+                + " | ".join(cells)
+                + f" | {row.get('run_id', '—')} |"
+            )
+    report_tmp = report_path.with_name(report_path.name + ".tmp")
+    report_tmp.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    report_tmp.replace(report_path)
+
+
+def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
+    """Parse the runner's command line."""
+    parser = argparse.ArgumentParser(
+        prog="python -m mahavishnu.benchmarks.recall.run",
+        description="Run the recall benchmark against the live MCP surfaces.",
+    )
+    parser.add_argument(
+        "--dataset",
+        action="append",
+        default=None,
+        help="Dataset name, path, or 'all' (default: all)",
+    )
+    parser.add_argument(
+        "--surface",
+        action="append",
+        default=None,
+        help="Surface name or 'all' (default: all)",
+    )
+    parser.add_argument(
+        "--limit", type=int, default=None, help="Max questions per dataset"
+    )
+    parser.add_argument(
+        "--k",
+        action="append",
+        type=int,
+        default=None,
+        help="Rank cutoff to report (repeatable; default: 5, 10)",
+    )
+    parser.add_argument(
+        "--search-limit",
+        type=int,
+        default=None,
+        help="Results requested from each surface (default: max k)",
+    )
+    parser.add_argument(
+        "--dataset-dir", type=Path, default=None, help="Directory of datasets"
+    )
+    parser.add_argument(
+        "--results-dir", type=Path, default=RESULTS_DIR, help="Where records go"
+    )
+    parser.add_argument("--run-id", default=None, help="Run identifier (default: UTC)")
+    parser.add_argument(
+        "--publish",
+        action="store_true",
+        help="Update baseline.json and RESULTS.md from this run",
+    )
+    return parser.parse_args(argv)
+
+
+async def _run(args: argparse.Namespace) -> list[dict[str, Any]]:
+    """Execute the benchmark for the parsed arguments."""
+    dataset_specs = args.dataset or ["all"]
+    ks = tuple(sorted(set(args.k or DEFAULT_KS)))
+    search_limit = args.search_limit or max(ks)
+    run_id = args.run_id or _utc_now().strftime("%Y%m%dT%H%M%SZ")
+
+    paths = select_datasets(dataset_specs, args.dataset_dir)
+    surfaces = select_surfaces(args.surface)
+
+    metrics = get_recall_metrics()
+    results: list[dict[str, Any]] = []
+    for path in paths:
+        questions = load_dataset(path)
+        if args.limit is not None:
+            questions = questions[: args.limit]
+        dataset_name = path.stem
+        for surface in surfaces:
+            logger.info(
+                "recall.run.started surface=%s dataset=%s questions=%d",
+                surface.name,
+                dataset_name,
+                len(questions),
+            )
+            records = await run_surface(
+                dataset_name,
+                questions,
+                surface,
+                search_limit=search_limit,
+            )
+            out_path = write_records(
+                records, args.results_dir, dataset_name, surface.name, run_id
+            )
+            recall = aggregate(records, ks)
+            errors = sum(1 for record in records if record.get("error"))
+            for k, value in recall.items():
+                metrics.set_recall(surface.name, dataset_name, k, value)
+            logger.info(
+                "recall.run.completed surface=%s dataset=%s recall=%s records=%s",
+                surface.name,
+                dataset_name,
+                {str(k): round(v, 4) for k, v in recall.items()},
+                out_path,
+            )
+            print(
+                f"{dataset_name}\t{surface.name}\t"
+                + "\t".join(f"R@{k}={recall[k]:.3f}" for k in ks)
+            )
+            results.append(
+                {
+                    "dataset": dataset_name,
+                    "surface": surface.name,
+                    "run_id": run_id,
+                    "recall_at_k": recall,
+                    "errors": errors,
+                }
+            )
+    return results
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    """Entry point: 0 completed, 1 publish refused, 2 dataset_fetch_failed."""
+    logging.basicConfig(level=logging.INFO, format="%(message)s")
+    args = _parse_args(argv)
+    if args.publish and args.limit is not None:
+        print(
+            "refusing to --publish with --limit: a partial run is not a baseline",
+            file=sys.stderr,
+        )
+        return 2
+    if args.limit is not None and args.limit < 1:
+        print("--limit must be >= 1", file=sys.stderr)
+        return 2
+    if any(k < 1 for k in (args.k or ())):
+        print("--k must be >= 1", file=sys.stderr)
+        return 2
+    if args.search_limit is not None and args.search_limit < 1:
+        print("--search-limit must be >= 1", file=sys.stderr)
+        return 2
+    try:
+        results = asyncio.run(_run(args))
+    except RecallDatasetLoadError as exc:
+        logger.error("recall.dataset_fetch_failed path=%s error=%s", exc.path, exc)
+        print(f"dataset_fetch_failed: {exc}", file=sys.stderr)
+        return 2
+    except ValueError as exc:
+        print(f"invalid arguments: {exc}", file=sys.stderr)
+        return 2
+    if args.publish:
+        try:
+            publish(results)
+        except PublishRefusedError as exc:
+            logger.error("recall.publish_refused reason=%s error=%s", exc.reason, exc)
+            print(f"{exc.reason}: {exc}", file=sys.stderr)
+            return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

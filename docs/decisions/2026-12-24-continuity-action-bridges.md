@@ -30,12 +30,10 @@ self-contained continuity knowledge plugin:
 
 - `/loop <id> <close|doing|drop|keep|reopen> [note]` calls Kit's scoped
   open-loop action endpoints after a read-only preflight confirms the loop is
-  not personal. Closing requires an evidence note. `/loop add <title>
-  [:: <content>]` creates a work-scope Kit open loop with Pax provenance in
+  not personal. Closing requires an evidence note. `/loop add <title> [:: <content>]` creates a work-scope Kit open loop with Pax provenance in
   `external_ref`.
 - `/task add <content>` creates a Session-Buddy task with `pax` tags and
-  provenance metadata (`conversation_id`, `project`); `/task done <id>
-  [result notes]` completes a task through Session-Buddy.
+  provenance metadata (`conversation_id`, `project`); `/task done <id> [result notes]` completes a task through Session-Buddy.
 - `/remind <when> :: <title> [:: <description>]` creates a Session-Buddy
   scheduled reminder; `/unremind <id>` cancels one. These remain Session-Buddy
   scheduler records and never create or alter Kit due-dated loops.

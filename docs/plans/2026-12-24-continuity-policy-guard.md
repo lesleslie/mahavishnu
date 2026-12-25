@@ -44,7 +44,7 @@ lint findings or unavailability stop the write.
   `--reflection-id <id>`, or `--reflection=<id>` forms before content handling.
 - When an id is present, calls `session_buddy_lint_memory` with
   `{"reflection_id": id}` before claiming the dedupe ledger or posting to Kit.
-- Refuses on non-empty findings, `KnowledgeError`, or non-list/unparseable
+- Refuses on non-empty findings, `KnowledgeError`, or non-list/unparsable
   results; adds `source_reflection_id` to `surface_meta`/`external_ref` only
   after a clean preflight.
 - The no-flag path is unchanged and no `lint_memory` call is attempted without

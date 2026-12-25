@@ -184,15 +184,21 @@ exits 0.
 #### Integration Contract
 
 - **Triggered from**: `EnrichmentSettings.default_provider` selecting a
+
 > registered provider name in Flowscape's publish tick.
+
 - **Returns to / updates**: the edge model's enrichment slot, and the
+
 > feed signals the doctor command reports.
+
 - **Demonstrable by**: `python scripts/audit_scapy_enrichment.py --strict`
   exiting 0, and Flowscape's own integration test asserting the
   enrichment round-trip and the incrementing feed signals.
 - **Rollback signal**: ADR 0016 §"Rollback Signal" — the three
+
 > data-driven triggers, including
-  `timeout_total / cycles_total > 0.5` over five minutes.
+> `timeout_total / cycles_total > 0.5` over five minutes.
+
 - **Observability added**: the four wiring-discipline feed signals, plus
   `timeout_total`, on the enrichment feed.
 - **Fulfils**: REQ-SCAPYENRICH-001
@@ -200,17 +206,17 @@ exits 0.
 ## 6. Required Code Changes
 
 - [x] `scripts/audit_scapy_enrichment.py` (new) — the cross-repository
-      wiring audit.
+  wiring audit.
 - [x] `tests/unit/scripts_tests/test_audit_scapy_enrichment.py` (new) —
-      the audit's own behaviour, against a synthetic tree.
+  the audit's own behaviour, against a synthetic tree.
 - [x] `tests/integration/test_audit_scapy_enrichment.py` (new) — the
-      audit against the real tree, and the baseline's integrity.
+  audit against the real tree, and the baseline's integrity.
 - [x] `docs/audit-inventory/scapy-enrichment-baseline.json` (new) — the
-      known gaps.
+  known gaps.
 - [x] `docs/feature-tracking/scapy-mcp-enrichment.md` (revised) — the
-      record, corrected.
+  record, corrected.
 - [x] `docs/adr/0016-scapy-mcp-integration.md` (rev 5) — the stale
-      "still open" entries corrected, and the check named.
+  "still open" entries corrected, and the check named.
 
 ## 7. Validation Matrix
 
