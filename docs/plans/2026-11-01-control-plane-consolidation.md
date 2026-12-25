@@ -381,8 +381,6 @@ authorization: authorized
 > successful workflow is no longer persisted as `cancelled`. 143 tests
 > pass; ruff and ty clean.
 
-
-
 > **2026-12-25 — Phases 3–8 integrated on `feat/control-plane-integration`.**
 > Phase 3 tasks 0–9 landed, including task 6b retention and batched reaper,
 > task 8’s worker-wrapper decision, and task 9’s execution-envelope

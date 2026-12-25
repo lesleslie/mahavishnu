@@ -330,7 +330,6 @@ class WorkerOrchestratorAdapter(OrchestratorAdapter):
                     else result.output,
                     "duration": result.duration_seconds,
                     "has_output": result.has_output(),
-                    "exit_code": getattr(result, "exit_code", None),
                 }
                 for wid, result in results.items()
             },

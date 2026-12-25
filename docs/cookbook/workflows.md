@@ -166,8 +166,7 @@ shell worker validates.
 
 - `MahavishnuPool` with `worker_type="terminal-pax"` (one-shot shell
   worker, `pydantic-ai-pax` CLI, per-task session launch)
-- The Phase 7 result contract: `metadata.result_contract ==
-  "terminal-pax"`, `metadata.final_text` carrying the answer
+- The Phase 7 result contract: `metadata.result_contract == "terminal-pax"`, `metadata.final_text` carrying the answer
 - Pool-lane workflow identity (`wf_<hex>_pool_dispatch`, recorded at
   `pool-dispatch/v1/{workflow_id}/`)
 
@@ -278,8 +277,7 @@ tree, one envelope namespace.
 **Prerequisites**:
 
 1. Prefect server running and the configured work pool READY — exactly
-   the `mahavishnu demo prefect` preconditions (`prefect server start
-   --background --port 4200`, `prefect worker start --pool <name>`).
+   the `mahavishnu demo prefect` preconditions (`prefect server start --background --port 4200`, `prefect worker start --pool <name>`).
 2. `tmux` and the worker binary on PATH (`pydantic-ai-pax` for
    `terminal-pax`, `claude` for `terminal-claude`).
 3. For `terminal-pax`: the provisioned Pax profile + `MINIMAX_API_KEY`
@@ -392,8 +390,7 @@ ______________________________________________________________________
 ## Recipe 4: Worker adapter through trigger_workflow
 
 **Goal**: Run a workflow on a terminal worker through the MCP tool an
-operator actually calls — `mahavishnu_trigger_workflow(adapter="worker",
-…)`. The `worker` adapter is routable alongside the engines: a prompt is
+operator actually calls — `mahavishnu_trigger_workflow(adapter="worker", …)`. The `worker` adapter is routable alongside the engines: a prompt is
 spawned on a one-shot agent CLI (Claude Code, Pax), and the call returns
 the standard execution envelope with a `workflow_id`.
 
