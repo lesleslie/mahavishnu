@@ -347,6 +347,7 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 |---|---|---|---|---|---|---|---|
 | [`docs/plans/EXECUTION_INDEX.md`](EXECUTION_INDEX.md) | 2026-12-25 | `active` | `canonical` | `reference` |  | `execution-index` | Execution Index — Advisory ranking for open plans |
 | [`docs/plans/2026-12-24-continuity-action-bridges.md`](2026-12-24-continuity-action-bridges.md) | 2026-12-24 | `complete` | `implementation` |  | `authorized` | `continuity-contract` | Continuity action bridges: explicit Kit loop and Session-Buddy task actions |
+| [`docs/plans/2026-12-24-continuity-model-list.md`](2026-12-24-continuity-model-list.md) | 2026-12-24 | `complete` | `implementation` |  | `authorized` | `continuity-contract` | Continuity model list: read-only Kit model registry display |
 | [`docs/plans/2026-12-24-continuity-policy-guard.md`](2026-12-24-continuity-policy-guard.md) | 2026-12-24 | `complete` | `implementation` |  | `authorized` | `continuity-contract` | Continuity policy guard: explicit Session-Buddy lint preflight for Kit candidates |
 | [`docs/plans/2026-12-24-continuity-recall-all.md`](2026-12-24-continuity-recall-all.md) | 2026-12-24 | `complete` | `implementation` |  | `authorized` | `continuity-contract` | Continuity recall-all: read-only federated Kit and Session-Buddy recall |
 | [`docs/plans/2026-12-24-penny-sb-kit-phase3-knowledge.md`](2026-12-24-penny-sb-kit-phase3-knowledge.md) | 2026-12-24 | `complete` | `implementation` |  | `authorized` | `continuity-contract` | Penny / Session-Buddy / Bodai-Kit Phase 3: reviewed candidates and fix writeback |
@@ -627,7 +628,7 @@ Durable decision records — covers both ADRs in `docs/adr/` and repo-local poli
 | [`docs/decisions/technical-debt-roadmap.md`](../../docs/decisions/technical-debt-roadmap.md) | 2026-07-16 | Technical Debt Roadmap |
 | [`docs/decisions/wire-up-contract.md`](../../docs/decisions/wire-up-contract.md) | 2026-07-16 | Wire-up contract |
 
-### `plan` (137 entries)
+### `plan` (138 entries)
 
 Work items. The bulk of the registry — see the per-store tables above for full detail with status/role/topic.
 
@@ -640,9 +641,9 @@ Counts of entries per (lifecycle, role) cell across all 10 stores. Useful as a s
 | Role \\ Lifecycle | draft | active | partial | shipped | complete | Total |
 |---|---|---|---|---|---|---|
 | `canonical` | 5 | 101 | 4 | 2 | 27 | **139** |
-| `implementation` | 2 | 18 | 2 | 3 | 23 | **48** |
+| `implementation` | 2 | 18 | 2 | 3 | 24 | **49** |
 | `umbrella` | · | · | · | · | · | **0** |
 | `historical` | · | · | · | · | 34 | **34** |
 | `superseded` | · | · | 1 | · | 33 | **34** |
 
-| **Total** | **7** | **119** | **7** | **5** | **117** | **255** |
+| **Total** | **7** | **119** | **7** | **5** | **118** | **256** |

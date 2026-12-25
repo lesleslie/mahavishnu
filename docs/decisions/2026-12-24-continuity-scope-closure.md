@@ -12,6 +12,7 @@ related:
   - docs/decisions/2026-12-24-continuity-policy-guard.md
   - docs/specs/2026-12-23-penny-sb-kit-continuity-contract-design.md
   - docs/plans/2026-12-24-continuity-recall-all.md
+  - docs/plans/2026-12-24-continuity-model-list.md
 ---
 
 # Continuity remaining scope: sync closure, read-only models, recall-all, and independent policy layers
@@ -28,12 +29,11 @@ selected scope for each.
 1. **Bidirectional sync is closed.** It is removed from further implementation
    rather than left deferred: Kit and Session-Buddy remain single writers of
    their own records, with explicit action bridges and typed links only.
-2. **Kit model integration is read-only display only.** A read-only model
-   list/status surface is allowed; Kit as Pax model/credential broker and any
-   credential bridge remain deferred pending a separate security decision. The
-   current Kit API key receives 403 from `/model-matrix/models` and
-   `/model-matrix/health`, so Pax does not add a model command until Kit grants
-   read access.
+2. **Kit model integration is read-only display only.** `/models` reads Kit's
+   accessible `GET /models` registry and displays owner-labelled names,
+   surface, family, and availability without credentials; `/model-matrix/*`
+   remains 403 with the current key. Kit as Pax model/credential broker and any
+   credential bridge remain deferred pending a separate security decision.
 3. **Unified recall is a read-only command, not a new service.** `/recall-all
    <query>` in Penny federates work-scope Kit memory results with
    Session-Buddy conversation evidence, labels every section by owner, carries

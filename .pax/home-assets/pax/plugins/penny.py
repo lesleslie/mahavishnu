@@ -529,6 +529,32 @@ def _memory_ref(memory: dict[str, object]) -> str:
     return text if text.startswith("m#") else f"m#{text}"
 
 
+def _format_models(data: object) -> str:
+    if not isinstance(data, dict):
+        return "Kit · models returned an unexpected response."
+    models = data.get("models")
+    if not isinstance(models, list) or not models:
+        return "Kit · no models listed."
+    lines = ["Kit · models (read-only; no credentials)"]
+    for item in models[:20]:
+        if not isinstance(item, dict):
+            continue
+        model_id = item.get("id")
+        label = item.get("label") or model_id or "(unknown)"
+        details: list[str] = []
+        for key in ("surface", "family"):
+            value = item.get(key)
+            if isinstance(value, str) and value:
+                details.append(value)
+        available = item.get("available")
+        if available is False:
+            details.append("unavailable")
+        suffix = f" ({' · '.join(details)})" if details else ""
+        model_ref = f" [{model_id}]" if isinstance(model_id, str) and model_id else ""
+        lines.append(f"- {_one_line(str(label), 80)}{model_ref}{suffix}")
+    return "\n".join(lines)
+
+
 def _format_recall(data: object, query: str, *, include_personal: bool = False) -> str:
     if not isinstance(data, list):
         return f"Kit · recall '{query}' returned an unexpected response."
@@ -1599,6 +1625,14 @@ class Penny(Plugin):
                 args_during_turn=True,
             ),
             Command(
+                name="models",
+                description="List Kit model registry entries (read-only; no credentials)",
+                handler=self._cmd_models,
+                live=True,
+                during_turn=True,
+                args_during_turn=True,
+            ),
+            Command(
                 name="stand",
                 description="Show where things stand from Bodai-Kit (read-only)",
                 handler=self._cmd_stand,
@@ -1780,6 +1814,16 @@ class Penny(Plugin):
             lines.append("Session-Buddy · conversations")
             lines.append(_result_text(sb_result) or "No result.")
         return "\n".join(lines)
+
+    async def _cmd_models(self, args: list[str]) -> str:
+        # req: REQ-CONTMODEL-001 REQ-CONTMODEL-002
+        if args:
+            return "Usage: /models"
+        try:
+            data = await _kit_get("/models")
+        except ContinuityReadError as exc:
+            return f"Kit · models unavailable ({exc.reason})."
+        return _format_models(data)
 
     async def _cmd_stand(self, args: list[str]) -> str:
         # req: REQ-CONT-002

@@ -1063,6 +1063,54 @@ async def test_recall_all_federates_owner_labelled_results(
     assert "Session-Buddy conversation hit" in partial
 
 
+@pytest.mark.req(["REQ-CONTMODEL-001", "REQ-CONTMODEL-002", "REQ-CONTMODEL-003"])
+async def test_models_lists_kit_registry_read_only(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _install_pax_stubs(monkeypatch)
+    penny = _load_module(_PENNY, "pax_penny_plugin_test")
+    plugin = penny.Penny(types.SimpleNamespace(directory=Path("/tmp/mahavishnu")), None)
+    calls: list[tuple[str, object]] = []
+
+    async def fake_kit_get(
+        path: str, params: object = None, **kwargs: object
+    ) -> object:
+        calls.append((path, params))
+        return {
+            "models": [
+                {
+                    "id": "claude-sonnet-4-5",
+                    "label": "Claude Sonnet 4.5",
+                    "surface": "claude-code",
+                    "family": "anthropic",
+                    "available": True,
+                },
+                {
+                    "id": "old-model",
+                    "label": "Old Model",
+                    "surface": "codex",
+                    "family": "openai",
+                    "available": False,
+                },
+            ]
+        }
+
+    monkeypatch.setattr(penny, "_kit_get", fake_kit_get)
+
+    assert await plugin._cmd_models(["extra"]) == "Usage: /models"
+    output = await plugin._cmd_models([])
+    assert "Kit · models (read-only; no credentials)" in output
+    assert "Claude Sonnet 4.5 [claude-sonnet-4-5] (claude-code · anthropic)" in output
+    assert "Old Model [old-model] (codex · openai · unavailable)" in output
+    assert calls == [("/models", None)]
+
+    async def failing_kit(*args: object, **kwargs: object) -> object:
+        raise penny.ContinuityReadError("Kit", "auth")
+
+    monkeypatch.setattr(penny, "_kit_get", failing_kit)
+    assert await plugin._cmd_models([]) == "Kit · models unavailable (auth)."
+
+
 @pytest.mark.req(["REQ-CONT-005", "REQ-CONT-007"])
 async def test_continuity_view_is_owner_labelled_and_partial(
     monkeypatch: pytest.MonkeyPatch,
@@ -1152,6 +1200,7 @@ async def test_continuity_commands_only_use_read_paths(
     assert {
         "recall",
         "recall-all",
+        "models",
         "stand",
         "noticed",
         "errors",
@@ -1183,6 +1232,7 @@ async def test_continuity_commands_only_use_read_paths(
     for handler, args in (
         (plugin._cmd_recall, ["query"]),
         (plugin._cmd_recall_all, ["query"]),
+        (plugin._cmd_models, []),
         (plugin._cmd_stand, []),
         (plugin._cmd_noticed, []),
         (plugin._cmd_errors, ["query"]),
@@ -1195,6 +1245,7 @@ async def test_continuity_commands_only_use_read_paths(
 
     allowed_kit_paths = {
         "/memories/search",
+        "/models",
         "/presence/stand",
         "/noticed",
         "/open-loops/",
