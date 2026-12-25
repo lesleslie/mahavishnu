@@ -9,7 +9,8 @@ from mahavishnu.core.adapters.base import (
     AdapterType,
     OrchestratorAdapter,
 )
-from mahavishnu.core.task_router import AdapterManager, StateManager, TaskRouter
+from mahavishnu.core.task_router import AdapterManager, TaskRouter
+from mahavishnu.core.workflow.state import StateManager
 
 
 @pytest.fixture(autouse=True)

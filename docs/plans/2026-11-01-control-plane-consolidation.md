@@ -194,6 +194,15 @@ authorization: authorized
 > owns that entry-point decision. With tasks 0–7 landed, Phase 2 is
 > complete; the plan stays `status: partial` until the later phases land.
 
+> **2026-12-24 — Phase 3 task 0 landed (StateManager relocated).**
+> `StateManager` moved from `core/task_router.py` to
+> `core/workflow/state.py` with its own logger; `task_router.py` imports it
+> for `TaskRouter`'s default, the bootstrap import is repointed, and the
+> tests and fixture importers read the new module. `ruff` and `ty` are
+> clean on both modules; the affected suites passed except for three
+> failures reproduced on main or caused by this worktree lacking the
+> gitignored `settings/ecosystem.yaml`.
+
 > **ADR 020 integration note:** this plan owns the Mahavishnu control-plane
 > portion of the ecosystem memory contract. Its task/result/workflow envelope
 > is the first implementation boundary for shared provenance; it must carry

@@ -666,7 +666,7 @@ def initialize_runtime_services(app: Any) -> None:
     from .permissions import RBACManager
     from .resilience import ErrorRecoveryManager, ResiliencePatterns
     from .skill_registry import SkillRegistry
-    from .task_router import StateManager
+    from .workflow.state import StateManager
 
     app.qc = QualityControl(app.config)
     app.session_buddy = SessionBuddy(app.config)

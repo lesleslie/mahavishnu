@@ -23,6 +23,7 @@ from mahavishnu.core import (
 )
 from mahavishnu.core.config import MahavishnuSettings
 from mahavishnu.core.metrics_schema import AdapterType, TaskType
+from mahavishnu.core.workflow import state as workflow_state
 
 #: AdapterType members that must appear in both routing tables. ``pydantic_ai``
 #: now has a bootstrap registration path, gated by
@@ -305,7 +306,7 @@ async def test_cli_task_classification_and_analysis(tmp_path) -> None:
 
     router = task_router.TaskRouter(
         adapter_registry=task_router.AdapterManager(),
-        state_manager=task_router.StateManager(state_dir=tmp_path),
+        state_manager=workflow_state.StateManager(state_dir=tmp_path),
     )
     analysis = await router.analyze_task({"task_type": "cli_task"})
     assert analysis["task_type"] == "cli_task"

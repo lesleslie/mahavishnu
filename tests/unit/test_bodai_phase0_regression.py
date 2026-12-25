@@ -19,6 +19,7 @@ from mahavishnu.core.adapters.base import (
     OrchestratorAdapter,
 )
 import mahavishnu.core.task_router as tr
+from mahavishnu.core.workflow import state as workflow_state
 
 
 class _StubAdapter(OrchestratorAdapter):
@@ -59,7 +60,9 @@ async def router():
     mgr = tr.AdapterManager()
     for at in AdapterType:
         await mgr.register_adapter(at, _StubAdapter(at))
-    return tr.TaskRouter(adapter_registry=mgr, state_manager=tr.StateManager())
+    return tr.TaskRouter(
+        adapter_registry=mgr, state_manager=workflow_state.StateManager()
+    )
 
 
 # ── I0.1/I0.2: Task-class-aware routing ──────────────────────────────
@@ -106,12 +109,12 @@ async def test_interactive_task_routes_to_agno_first(router) -> None:
 @pytest.mark.asyncio
 async def test_state_manager_persists_to_file(tmp_path: Path) -> None:
     state_dir = tmp_path / "state"
-    sm1 = tr.StateManager(state_dir=state_dir)
+    sm1 = workflow_state.StateManager(state_dir=state_dir)
     await sm1.create_workflow_state("w1", AdapterType.PREFECT, {"step": 1})
     await sm1.update_adapter_state("w1", AdapterType.AGNO, {"step": 2})
 
     # Simulate restart: new StateManager reading from same dir
-    sm2 = tr.StateManager(state_dir=state_dir)
+    sm2 = workflow_state.StateManager(state_dir=state_dir)
     state = await sm2.get_workflow_state("w1")
     assert state is not None
     assert state["workflow_id"] == "w1"
@@ -121,18 +124,18 @@ async def test_state_manager_persists_to_file(tmp_path: Path) -> None:
 
 @pytest.mark.asyncio
 async def test_state_manager_survives_missing_file(tmp_path: Path) -> None:
-    sm = tr.StateManager(state_dir=tmp_path / "nonexistent")
+    sm = workflow_state.StateManager(state_dir=tmp_path / "nonexistent")
     assert await sm.get_workflow_state("missing") is None
     assert await sm.list_workflows() == []
 
 
 @pytest.mark.asyncio
 async def test_state_manager_list_workflows_across_restart(tmp_path: Path) -> None:
-    sm1 = tr.StateManager(state_dir=tmp_path / "state")
+    sm1 = workflow_state.StateManager(state_dir=tmp_path / "state")
     await sm1.create_workflow_state("w1", AdapterType.PREFECT, {})
     await sm1.create_workflow_state("w2", AdapterType.AGNO, {})
 
-    sm2 = tr.StateManager(state_dir=tmp_path / "state")
+    sm2 = workflow_state.StateManager(state_dir=tmp_path / "state")
     listed = await sm2.list_workflows()
     ids = {w["workflow_id"] for w in listed}
     assert ids == {"w1", "w2"}

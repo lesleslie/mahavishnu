@@ -15,7 +15,8 @@ from mahavishnu.core.adapters.base import (
     OrchestratorAdapter,
 )
 from mahavishnu.core.status import PoolStatus
-from mahavishnu.core.task_router import AdapterManager, StateManager, TaskRouter
+from mahavishnu.core.task_router import AdapterManager, TaskRouter
+from mahavishnu.core.workflow.state import StateManager
 from mahavishnu.pools.base import PoolConfig
 from mahavishnu.websocket.server import MahavishnuWebSocketServer
 

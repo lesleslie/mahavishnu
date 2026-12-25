@@ -1160,7 +1160,7 @@ class TestBootstrapDeepHelpers:
             RetryPolicy=object,
             retry_async=lambda *args, **kwargs: None,
         )
-        install("mahavishnu.core.task_router", StateManager=_NoOp)
+        install("mahavishnu.core.workflow.state", StateManager=_NoOp)
         install("mahavishnu.core.skill_registry", SkillRegistry=_NoOp)
         install("mahavishnu.core.learning_pipeline", LearningPipelineService=_NoOp)
         install(
@@ -1382,7 +1382,7 @@ class TestBootstrapDlqWiring:
             retry_async=retry_async,
         )
         install("mahavishnu.core.skill_registry", SkillRegistry=_NoOp)
-        install("mahavishnu.core.task_router", StateManager=_NoOp)
+        install("mahavishnu.core.workflow.state", StateManager=_NoOp)
         install("mahavishnu.core.learning_pipeline", LearningPipelineService=_NoOp)
         install(
             "mahavishnu.core.state_backends.mcp",

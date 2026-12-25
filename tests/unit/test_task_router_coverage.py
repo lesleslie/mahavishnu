@@ -37,10 +37,10 @@ from mahavishnu.core.task_router import (
     AdapterManager,
     CapabilityRouter,
     RouterMode,
-    StateManager,
     TaskRouter,
     WorkflowState,
 )
+from mahavishnu.core.workflow.state import StateManager
 
 
 def _current_task_type():
@@ -286,7 +286,7 @@ class TestStateManager:
         state_file = tmp_path / "workflows.json"
         state_file.parent.mkdir(parents=True, exist_ok=True)
         state_file.write_text("not json {{{")
-        with caplog.at_level(logging.WARNING, logger="mahavishnu.core.task_router"):
+        with caplog.at_level(logging.WARNING, logger="mahavishnu.core.workflow.state"):
             sm = StateManager(state_dir=tmp_path)
         # No workflows loaded
         assert sm._workflows == {}
@@ -323,7 +323,9 @@ class TestStateManager:
         # Force the underlying Path.write_text to raise; the _persist
         # wrapper has a try/except that logs and swallows.
         with patch.object(Path, "write_text", side_effect=OSError("disk full")):
-            with caplog.at_level(logging.WARNING, logger="mahavishnu.core.task_router"):
+            with caplog.at_level(
+                logging.WARNING, logger="mahavishnu.core.workflow.state"
+            ):
                 await sm.create("wf-1", {}, [])
             # State should still be in memory
             assert "wf-1" in sm._workflows

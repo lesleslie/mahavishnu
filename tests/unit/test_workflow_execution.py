@@ -470,18 +470,18 @@ class TestExecuteParallelWorkflow:
         """A wave of per-repo results commits with one state write."""
         from unittest.mock import Mock
 
-        import mahavishnu.core.task_router as tr
+        import mahavishnu.core.workflow.state as workflow_state
 
         app = _make_mock_app()
         adapter = AsyncMock()
         adapter.execute = AsyncMock(return_value={"status": "ok"})
         state_dir = tmp_path / "workflow_state"
-        app.workflow_state_manager = tr.StateManager(state_dir=state_dir)
+        app.workflow_state_manager = workflow_state.StateManager(state_dir=state_dir)
         await app.workflow_state_manager.create(
             "wf_batch", {"type": "check"}, ["/repo/a", "/repo/b", "/repo/c"]
         )
-        write_mock = Mock(wraps=tr.atomic_write_text)
-        with patch.object(tr, "atomic_write_text", write_mock):
+        write_mock = Mock(wraps=workflow_state.atomic_write_text)
+        with patch.object(workflow_state, "atomic_write_text", write_mock):
             _, results, errors = await execute_parallel_workflow(
                 app,
                 adapter,
@@ -494,7 +494,7 @@ class TestExecuteParallelWorkflow:
         assert len(results) == 3
         assert errors == []
         assert write_mock.call_count == 1
-        stored = await tr.StateManager(state_dir=state_dir).get("wf_batch")
+        stored = await workflow_state.StateManager(state_dir=state_dir).get("wf_batch")
         assert stored is not None
         assert len(stored["results"]) == 3
 

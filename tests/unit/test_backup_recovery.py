@@ -18,7 +18,7 @@ from mahavishnu.core.backup_recovery import (
     DisasterRecoveryManager,
 )
 from mahavishnu.core.status import WorkflowStatus
-from mahavishnu.core.task_router import StateManager
+from mahavishnu.core.workflow.state import StateManager
 
 
 @pytest.fixture
