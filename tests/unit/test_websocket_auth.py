@@ -251,10 +251,7 @@ class TestWebSocketAuthenticationIntegration:
                 await client.connect()
                 # If connection succeeds, auth should have failed
                 assert client.is_authenticated is False
-            except (
-                ConnectionError,
-                Exception,  # noqa: BLE001, RUF100  # best-effort operation — broad catch is the documented contract
-            ):
+            except Exception:  # noqa: BLE001, S110, RUF100 - expected connection rejection
                 # Expected - connection should be rejected
                 pass
             finally:

@@ -1,5 +1,5 @@
 ---
-status: partial
+status: complete
 role: implementation
 kind: plan
 date: 2026-10-12
@@ -86,8 +86,35 @@ title: "Ruff Cleanup Post-Regrowth (2026-10-12)"
 > unchanged. Repo-root out-of-package counts are now ASYNC221 77,
 > BLE001 17, DTZ001 15, S110 15, DTZ005 1 (125 total); PLW1510 is 0.
 > The 2026-12-24 note's per-dir split (tests/ 40, .pax/ 4, .claude/ 3,
-> .agents/ 1) is closed. The plan remains `partial` for the remaining
-> root rules and the Phase 1 cross-repo BLE001 findings.
+> .agents/ 1) is closed. The remaining root rules and the Phase 1
+> cross-repo BLE001 findings were cleared later the same day — see the
+> completion note below.
+>
+> **Status update 2026-12-25 (completion):** All **307** remaining
+> findings across the six roots are cleared; the Cross-cutting Acceptance
+> command (`ruff check mahavishnu/ oneiric/ session-buddy/ akosha/
+> crackerjack/ mcp-common/ --select ...`) exits 0 with `All checks passed!`.
+> - **mahavishnu 125 → 0:** ASYNC221 77 wrapped via
+>   `asyncio.to_thread(subprocess.run, ...)` in six async test files;
+>   DTZ001 15 + DTZ005 1 line-level justified test noqa (naive timestamps
+>   are the behavior under test); S110 15 + BLE001 17 cleared with
+>   `contextlib.suppress` or justified line noqa, including the tracked
+>   `.pax` copies.
+> - **akosha 118 BLE001 → 0:** 11 catches narrowed to concrete exception
+>   types; 107 boundary handlers carry `# noqa: BLE001, RUF100 - <contract>:
+>   <reason>` (RUF100-aware because akosha does not enable BLE001).
+> - **session-buddy 51 → 0:** BLE001 40, PLW1510 8, S110 3.
+> - **oneiric 10 → 0** (BLE001 9, PLW1510 1); **mcp-common 3 → 0**
+>   (BLE001 3); **crackerjack 0**.
+> - Validation: acceptance command exit 0; changed files format-clean;
+>   focused tests per repo — mahavishnu 154 passed/6 skipped plus 18 clone
+>   serial and 25 integration passed/8 skipped; akosha 1,659 passed across
+>   three batches (one timing test passed on isolated rerun); session-buddy
+>   59 passed; oneiric 127 passed; mcp-common 32 passed. Environmental
+>   Prefect ephemeral-server timeouts and coverage floors were noted.
+> - Drift recorded: five sibling repos do not enable all nine rules in
+>   their own pyproject; the acceptance command is the enforcement here.
+>   Plan status: `complete`.
 
 ## Why this plan exists
 

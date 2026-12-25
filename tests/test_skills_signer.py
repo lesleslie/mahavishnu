@@ -100,7 +100,7 @@ class TestCanonicalizePayload:
             def model_dump(self, *, mode: str = "python") -> dict[str, Any]:
                 if mode == "json":
                     return {"created_at": "2026-09-09T00:00:00Z"}
-                return {"created_at": datetime(2026, 9, 9)}  # would crash json.dumps
+                return {"created_at": datetime(2026, 9, 9)}  # noqa: DTZ001 - naive timestamp intentional in test (would crash json.dumps)
 
         payload = canonicalize_payload(WithDatetime())
         assert b'"created_at":"2026-09-09T00:00:00Z"' in payload

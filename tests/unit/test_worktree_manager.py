@@ -8,6 +8,7 @@ policy. ``WorktreeManager`` now takes ``base_path`` + ``event_store``.
 
 from __future__ import annotations
 
+import asyncio
 from datetime import UTC, datetime
 from pathlib import Path
 import subprocess
@@ -159,24 +160,37 @@ class TestCreateWorktree:
         # Set up a real git repo so ``git worktree add`` can run.
         repo = tmp_path / "repo"
         repo.mkdir()
-        subprocess.run(
-            ["git", "init", "-b", "main"], cwd=repo, check=True, capture_output=True
+        await asyncio.to_thread(
+            subprocess.run,
+            ["git", "init", "-b", "main"],
+            cwd=repo,
+            check=True,
+            capture_output=True,
         )
-        subprocess.run(
+        await asyncio.to_thread(
+            subprocess.run,
             ["git", "config", "user.email", "test@example.com"],
             cwd=repo,
             check=True,
             capture_output=True,
         )
-        subprocess.run(
+        await asyncio.to_thread(
+            subprocess.run,
             ["git", "config", "user.name", "Test"],
             cwd=repo,
             check=True,
             capture_output=True,
         )
         (repo / "README.md").write_text("hi\n")
-        subprocess.run(["git", "add", "."], cwd=repo, check=True, capture_output=True)
-        subprocess.run(
+        await asyncio.to_thread(
+            subprocess.run,
+            ["git", "add", "."],
+            cwd=repo,
+            check=True,
+            capture_output=True,
+        )
+        await asyncio.to_thread(
+            subprocess.run,
             ["git", "commit", "-m", "initial"],
             cwd=repo,
             check=True,
@@ -209,13 +223,15 @@ class TestCreateWorktree:
             assert mgr.worktree_exists(info.worktree_id)
         finally:
             # Best-effort cleanup
-            subprocess.run(
+            await asyncio.to_thread(
+                subprocess.run,
                 ["git", "worktree", "remove", "--force"],
                 cwd=repo,
                 capture_output=True,
                 check=False,
             )
-            subprocess.run(
+            await asyncio.to_thread(
+                subprocess.run,
                 ["git", "branch", "-D", "feature/task-1"],
                 cwd=repo,
                 capture_output=True,
@@ -260,24 +276,37 @@ class TestCompleteWorktree:
         # Real repo with initial commit + worktree + change + second commit.
         repo = tmp_path / "repo"
         repo.mkdir()
-        subprocess.run(
-            ["git", "init", "-b", "main"], cwd=repo, check=True, capture_output=True
+        await asyncio.to_thread(
+            subprocess.run,
+            ["git", "init", "-b", "main"],
+            cwd=repo,
+            check=True,
+            capture_output=True,
         )
-        subprocess.run(
+        await asyncio.to_thread(
+            subprocess.run,
             ["git", "config", "user.email", "test@example.com"],
             cwd=repo,
             check=True,
             capture_output=True,
         )
-        subprocess.run(
+        await asyncio.to_thread(
+            subprocess.run,
             ["git", "config", "user.name", "Test"],
             cwd=repo,
             check=True,
             capture_output=True,
         )
         (repo / "README.md").write_text("hi\n")
-        subprocess.run(["git", "add", "."], cwd=repo, check=True, capture_output=True)
-        subprocess.run(
+        await asyncio.to_thread(
+            subprocess.run,
+            ["git", "add", "."],
+            cwd=repo,
+            check=True,
+            capture_output=True,
+        )
+        await asyncio.to_thread(
+            subprocess.run,
             ["git", "commit", "-m", "initial"],
             cwd=repo,
             check=True,
@@ -296,13 +325,15 @@ class TestCompleteWorktree:
             )
             wt_path = wt_root.resolve() / repo.name / info.worktree_id
             (wt_path / "new_file.txt").write_text("hello\n")
-            subprocess.run(
+            await asyncio.to_thread(
+                subprocess.run,
                 ["git", "add", "new_file.txt"],
                 cwd=wt_path,
                 check=True,
                 capture_output=True,
             )
-            subprocess.run(
+            await asyncio.to_thread(
+                subprocess.run,
                 ["git", "commit", "-m", "add file"],
                 cwd=wt_path,
                 check=True,
@@ -318,13 +349,15 @@ class TestCompleteWorktree:
             assert "new_file.txt" in completion.info.diff
             assert completion.info.merge is False
         finally:
-            subprocess.run(
+            await asyncio.to_thread(
+                subprocess.run,
                 ["git", "worktree", "remove", "--force"],
                 cwd=repo,
                 capture_output=True,
                 check=False,
             )
-            subprocess.run(
+            await asyncio.to_thread(
+                subprocess.run,
                 ["git", "branch", "-D", "feature/task-cw"],
                 cwd=repo,
                 capture_output=True,

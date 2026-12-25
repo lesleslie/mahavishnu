@@ -200,14 +200,16 @@ class TestCompleteWorktreePopulates:
             )
             wt_path = wt_root.resolve() / tmp_git_repo.name / info.worktree_id
             (wt_path / "new_file.txt").write_text("hello\n")
-            subprocess.run(
+            await asyncio.to_thread(
+                subprocess.run,
                 ["git", "add", "new_file.txt"],
                 cwd=wt_path,
                 check=True,
                 capture_output=True,
                 text=True,
             )
-            subprocess.run(
+            await asyncio.to_thread(
+                subprocess.run,
                 ["git", "commit", "-m", "add file"],
                 cwd=wt_path,
                 check=True,
@@ -224,13 +226,15 @@ class TestCompleteWorktreePopulates:
             assert "new_file.txt" in completion.info.diff
             assert completion.info.merge is False
         finally:
-            subprocess.run(
+            await asyncio.to_thread(
+                subprocess.run,
                 ["git", "worktree", "remove", "--force"],
                 cwd=tmp_git_repo,
                 capture_output=True,
                 check=False,
             )
-            subprocess.run(
+            await asyncio.to_thread(
+                subprocess.run,
                 ["git", "branch", "-D", "feature/exec-001"],
                 cwd=tmp_git_repo,
                 capture_output=True,

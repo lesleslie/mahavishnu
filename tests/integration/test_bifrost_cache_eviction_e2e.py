@@ -100,7 +100,7 @@ def test_cache_sweep_dry_run_deletes_nothing() -> None:
     client = redis.Redis(host="localhost", port=6379, decode_responses=False)
     try:
         client.ping()
-    except Exception:
+    except Exception:  # noqa: BLE001 - any redis client failure means Redis is unavailable here
         pytest.skip("Redis is not reachable at localhost:6379")
 
     def _expired_count() -> int:
@@ -145,7 +145,7 @@ def test_sweep_leaves_non_bifrost_keys_alone() -> None:
     client = redis.Redis(host="localhost", port=6379, decode_responses=False)
     try:
         client.ping()
-    except Exception:
+    except Exception:  # noqa: BLE001 - any redis client failure means Redis is unavailable here
         pytest.skip("Redis is not reachable at localhost:6379")
 
     before = {key for key in client.keys("*") if not key.startswith(b"Bifrost")}

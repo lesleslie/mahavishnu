@@ -73,14 +73,22 @@ class TestWorktreeWorkflowIntegration:
         repo_path.mkdir(parents=True)
 
         # Initialize git repo
-        subprocess.run(["git", "init"], cwd=repo_path, check=True, capture_output=True)
-        subprocess.run(
+        await asyncio.to_thread(
+            subprocess.run,
+            ["git", "init"],
+            cwd=repo_path,
+            check=True,
+            capture_output=True,
+        )
+        await asyncio.to_thread(
+            subprocess.run,
             ["git", "config", "user.name", "Test User"],
             cwd=repo_path,
             check=True,
             capture_output=True,
         )
-        subprocess.run(
+        await asyncio.to_thread(
+            subprocess.run,
             ["git", "config", "user.email", "test@example.com"],
             cwd=repo_path,
             check=True,
@@ -89,10 +97,15 @@ class TestWorktreeWorkflowIntegration:
 
         # Create initial commit
         (repo_path / "README.md").write_text("# Test Repository")
-        subprocess.run(
-            ["git", "add", "."], cwd=repo_path, check=True, capture_output=True
+        await asyncio.to_thread(
+            subprocess.run,
+            ["git", "add", "."],
+            cwd=repo_path,
+            check=True,
+            capture_output=True,
         )
-        subprocess.run(
+        await asyncio.to_thread(
+            subprocess.run,
             ["git", "commit", "-m", "Initial commit"],
             cwd=repo_path,
             check=True,
@@ -100,7 +113,8 @@ class TestWorktreeWorkflowIntegration:
         )
 
         # Create test branch
-        subprocess.run(
+        await asyncio.to_thread(
+            subprocess.run,
             ["git", "branch", "test-branch"],
             cwd=repo_path,
             check=True,
@@ -197,14 +211,22 @@ class TestWorktreeWorkflowIntegration:
         repo_path = tmp_path / "repos" / "test_repo"
         repo_path.mkdir(parents=True)
 
-        subprocess.run(["git", "init"], cwd=repo_path, check=True, capture_output=True)
-        subprocess.run(
+        await asyncio.to_thread(
+            subprocess.run,
+            ["git", "init"],
+            cwd=repo_path,
+            check=True,
+            capture_output=True,
+        )
+        await asyncio.to_thread(
+            subprocess.run,
             ["git", "config", "user.name", "Test User"],
             cwd=repo_path,
             check=True,
             capture_output=True,
         )
-        subprocess.run(
+        await asyncio.to_thread(
+            subprocess.run,
             ["git", "config", "user.email", "test@example.com"],
             cwd=repo_path,
             check=True,
@@ -212,10 +234,15 @@ class TestWorktreeWorkflowIntegration:
         )
 
         (repo_path / "README.md").write_text("# Test")
-        subprocess.run(
-            ["git", "add", "."], cwd=repo_path, check=True, capture_output=True
+        await asyncio.to_thread(
+            subprocess.run,
+            ["git", "add", "."],
+            cwd=repo_path,
+            check=True,
+            capture_output=True,
         )
-        subprocess.run(
+        await asyncio.to_thread(
+            subprocess.run,
             ["git", "commit", "-m", "Initial"],
             cwd=repo_path,
             check=True,
@@ -506,14 +533,22 @@ class TestWorktreeWorkflowIntegration:
         repo_path.mkdir(parents=True)
 
         # Initialize git repo with branches
-        subprocess.run(["git", "init"], cwd=repo_path, check=True, capture_output=True)
-        subprocess.run(
+        await asyncio.to_thread(
+            subprocess.run,
+            ["git", "init"],
+            cwd=repo_path,
+            check=True,
+            capture_output=True,
+        )
+        await asyncio.to_thread(
+            subprocess.run,
             ["git", "config", "user.name", "Test"],
             cwd=repo_path,
             check=True,
             capture_output=True,
         )
-        subprocess.run(
+        await asyncio.to_thread(
+            subprocess.run,
             ["git", "config", "user.email", "test@example.com"],
             cwd=repo_path,
             check=True,
@@ -521,10 +556,15 @@ class TestWorktreeWorkflowIntegration:
         )
 
         (repo_path / "README.md").write_text("# Test")
-        subprocess.run(
-            ["git", "add", "."], cwd=repo_path, check=True, capture_output=True
+        await asyncio.to_thread(
+            subprocess.run,
+            ["git", "add", "."],
+            cwd=repo_path,
+            check=True,
+            capture_output=True,
         )
-        subprocess.run(
+        await asyncio.to_thread(
+            subprocess.run,
             ["git", "commit", "-m", "Initial"],
             cwd=repo_path,
             check=True,
@@ -532,13 +572,15 @@ class TestWorktreeWorkflowIntegration:
         )
 
         # Create branches (one will be deleted)
-        subprocess.run(
+        await asyncio.to_thread(
+            subprocess.run,
             ["git", "branch", "active-branch"],
             cwd=repo_path,
             check=True,
             capture_output=True,
         )
-        subprocess.run(
+        await asyncio.to_thread(
+            subprocess.run,
             ["git", "branch", "deleted-branch"],
             cwd=repo_path,
             check=True,

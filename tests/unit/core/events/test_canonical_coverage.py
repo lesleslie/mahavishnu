@@ -18,7 +18,7 @@ from mahavishnu.core.events.canonical import (
 
 def test_utc_timestamp_replaces_naive_tzinfo() -> None:
     # Line 61: _utc_timestamp branch when timestamp.tzinfo is None
-    naive = datetime(2026, 7, 14, 12, 30, 30)
+    naive = datetime(2026, 7, 14, 12, 30, 30)  # noqa: DTZ001 - naive timestamp intentional to exercise UTC normalization
     envelope = create_oneiric_envelope(
         topic="workflow.started",
         payload={},

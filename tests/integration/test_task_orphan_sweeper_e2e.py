@@ -158,6 +158,6 @@ async def test_sweeper_xreadgroup_recovers_orphan(redis_client: Any) -> None:
         # assertion under test.
         try:
             await redis_client.delete(stream)
-        except Exception:  # best-effort operation — broad catch is the documented contract  # noqa: BLE001, RUF100
+        except Exception:  # noqa: BLE001, S110, RUF100 - best-effort test cleanup
             pass
         await sweeper.cleanup()

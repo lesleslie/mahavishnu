@@ -522,7 +522,7 @@ class TestRepoListTasks:
         from datetime import datetime
 
         for t in tasks:
-            t.created_at = datetime(2026, 1, 1, 0, 0, 0)
+            t.created_at = datetime(2026, 1, 1, 0, 0, 0)  # noqa: DTZ001 - naive task timestamp intentional in test fixture
 
         mock_repo = MagicMock()
         mock_repo.list_tasks = AsyncMock(return_value=tasks)
@@ -602,7 +602,7 @@ class TestRepoShowTask:
         mock_task.priority = MagicMock()
         mock_task.priority.value = "medium"
         mock_task.repository = "mahavishnu"
-        mock_task.created_at = datetime(2026, 5, 1, 12, 30, 0)
+        mock_task.created_at = datetime(2026, 5, 1, 12, 30, 0)  # noqa: DTZ001 - naive task timestamp intentional in test fixture
         mock_task.description = "A task description"
 
         mock_repo = MagicMock()

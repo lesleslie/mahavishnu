@@ -384,7 +384,7 @@ def parse_all_skills(skills_dir: Path) -> List[SkillMetadata]:
         except SkillParserError as e:
             print(f"⚠️  Skipping {skill_file}: {e}")
             continue
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001 - background_task: one malformed skill file is skipped while scanning
             print(f"❌ Unexpected error parsing {skill_file}: {e}")
             continue
 

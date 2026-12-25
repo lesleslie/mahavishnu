@@ -220,7 +220,7 @@ class _StubApp:
                 await self.circuit_breaker.call(
                     _post, f"{ONEIRIC_BASE_URL}/mcp", payload
                 )
-            except Exception:  # best-effort operation — broad catch is the documented contract  # best-effort operation — broad catch is the documented contract  # noqa: BLE001, RUF100
+            except Exception:  # noqa: BLE001, S110, RUF100 - push failure must not raise
                 # Mirror production policy: push failure must not raise.
                 pass
 

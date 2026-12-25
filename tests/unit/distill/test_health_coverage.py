@@ -74,6 +74,6 @@ class TestAsAwareHelper:
         assert _as_aware(aware) is aware
 
     def test_naive_datetime_gets_utc_tzinfo(self) -> None:
-        naive = datetime(2026, 1, 1, 12, 0, 0)
+        naive = datetime(2026, 1, 1, 12, 0, 0)  # noqa: DTZ001 - naive timestamp intentional to exercise _as_aware
         result = _as_aware(naive)
         assert result.tzinfo is UTC

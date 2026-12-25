@@ -13,6 +13,7 @@ Tests comprehensive worktree coordination with safety mechanisms:
 
 from __future__ import annotations
 
+import asyncio
 import shutil
 from typing import TYPE_CHECKING
 from unittest.mock import AsyncMock, MagicMock
@@ -1739,7 +1740,8 @@ class TestPruneStaleMetadata:
         self._init_repo(repo_path)
 
         # Create a real worktree
-        subprocess.run(
+        await asyncio.to_thread(
+            subprocess.run,
             [
                 "git",
                 "-C",
@@ -1771,7 +1773,8 @@ class TestPruneStaleMetadata:
         assert not (repo_path / ".git" / "worktrees" / "wt-stale").exists()
 
         # Branch was force-deleted
-        branch_list = subprocess.run(
+        branch_list = await asyncio.to_thread(
+            subprocess.run,
             ["git", "-C", str(repo_path), "branch", "--list"],
             check=True,
             capture_output=True,
@@ -1780,7 +1783,8 @@ class TestPruneStaleMetadata:
         assert "stale-branch" not in branch_list.stdout
 
         # And ``git worktree list`` no longer reports it
-        wt_list = subprocess.run(
+        wt_list = await asyncio.to_thread(
+            subprocess.run,
             ["git", "-C", str(repo_path), "worktree", "list"],
             check=True,
             capture_output=True,
@@ -1797,7 +1801,8 @@ class TestPruneStaleMetadata:
         worktree_path = tmp_path / "wt-live"
         self._init_repo(repo_path)
 
-        subprocess.run(
+        await asyncio.to_thread(
+            subprocess.run,
             [
                 "git",
                 "-C",
@@ -1831,7 +1836,8 @@ class TestPruneStaleMetadata:
         worktree_path = tmp_path / "wt-locked"
         self._init_repo(repo_path)
 
-        subprocess.run(
+        await asyncio.to_thread(
+            subprocess.run,
             [
                 "git",
                 "-C",
@@ -1845,7 +1851,8 @@ class TestPruneStaleMetadata:
             capture_output=True,
         )
         # Lock the worktree, then out-of-band-rm the directory.
-        subprocess.run(
+        await asyncio.to_thread(
+            subprocess.run,
             ["git", "-C", str(repo_path), "worktree", "lock", str(worktree_path)],
             check=True,
             capture_output=True,
@@ -1870,7 +1877,8 @@ class TestPruneStaleMetadata:
         worktree_path = tmp_path / "wt-dry"
         self._init_repo(repo_path)
 
-        subprocess.run(
+        await asyncio.to_thread(
+            subprocess.run,
             [
                 "git",
                 "-C",
@@ -1894,7 +1902,8 @@ class TestPruneStaleMetadata:
         assert result["removed_count"] == 1
         # Nothing was actually removed.
         assert (repo_path / ".git" / "worktrees" / "wt-dry").is_dir()
-        branch_list = subprocess.run(
+        branch_list = await asyncio.to_thread(
+            subprocess.run,
             ["git", "-C", str(repo_path), "branch", "--list"],
             check=True,
             capture_output=True,

@@ -178,7 +178,7 @@ def test_pool_bootstrap_e2e_spawns_from_empty_then_is_a_no_op(_session) -> None:
     try:
         _call_tool(client, "mahavishnu_pool_close_all", session_id)
         time.sleep(0.5)
-    except Exception:  # best-effort operation — broad catch is the documented contract  # best-effort operation — broad catch is the documented contract  # noqa: BLE001, RUF100
+    except Exception:  # noqa: BLE001, S110, RUF100 - optional pool close in test setup
         pass  # OK if pool_close_all doesn't exist or registry is already empty
 
     # 2. Verify empty

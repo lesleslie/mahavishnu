@@ -123,7 +123,7 @@ class IntegrationFixtures:
                     if hasattr(config, key):
                         setattr(config, key, value)
                 return config
-            except Exception:  # best-effort operation — broad catch is the documented contract  # noqa: BLE001, RUF100
+            except Exception:  # noqa: BLE001, S110, RUF100 - best-effort settings probe falls back to mock
                 # Fall back to mock if real config fails
                 pass
 
@@ -573,7 +573,7 @@ def mock_event_loop():
         from mahavishnu.core.adapter_persistence import close_persistence
 
         loop.run_until_complete(close_persistence())
-    except Exception:  # best-effort operation — broad catch is the documented contract  # noqa: BLE001, RUF100
+    except Exception:  # noqa: BLE001, S110, RUF100 - best-effort persistence cleanup
         pass
 
     pending = [task for task in asyncio.all_tasks(loop) if not task.done()]
