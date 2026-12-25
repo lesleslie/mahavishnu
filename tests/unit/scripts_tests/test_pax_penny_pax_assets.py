@@ -311,6 +311,156 @@ def test_mushroom_picker_keeps_walking_when_it_does_not_turn_back() -> None:
     assert state.critter_direction == 1
 
 
+def test_butterfly_flutters_across_the_prompt_and_leaves() -> None:
+    import random
+
+    launcher = _load_module(_LAUNCHER, "pax_penny_pax_launcher_test")
+    state = launcher._PetsState()
+    state.rng = random.Random(3)
+    launcher._spawn_butterfly(state, 0.0, 40)
+    assert state.scene == "butterfly"
+    assert state.butterfly_x in (0, 40 - 2 - launcher.PET_WIDTH)
+
+    now = 0.0
+    xs = [state.butterfly_x]
+    while launcher._advance_butterfly(state, now, 40):
+        now += 0.02
+        assert now < 100
+        if state.butterfly_x is not None:
+            xs.append(state.butterfly_x)
+
+    assert state.butterfly_x is None
+    assert state.scene is None
+    assert not launcher._pets_on_screen(state)
+    assert len(set(xs)) > 5
+
+
+def test_flock_spawns_several_butterflies_and_they_all_leave() -> None:
+    import random
+
+    launcher = _load_module(_LAUNCHER, "pax_penny_pax_launcher_test")
+    state = launcher._PetsState()
+    state.rng = random.Random(5)
+    launcher._spawn_flock(state, 0.0, 60)
+
+    assert state.scene == "butterflies"
+    assert 3 <= len(state.flock) <= 5
+    spacing = launcher.PET_WIDTH + launcher.PET_GAP
+    assert len({flutter.x for flutter in state.flock}) == len(state.flock)
+    assert spacing >= launcher.PET_WIDTH + 1
+
+    now = 0.0
+    seen_on_screen = 0
+    while launcher._advance_flock(state, now, 60):
+        now += 0.02
+        assert now < 100
+        if any(flutter.x >= 0 for flutter in state.flock):
+            seen_on_screen += 1
+
+    assert seen_on_screen > 0
+    assert state.flock == []
+    assert state.scene is None
+
+
+def test_hummingbird_hovers_mid_row_then_moves_on() -> None:
+    import random
+
+    launcher = _load_module(_LAUNCHER, "pax_penny_pax_launcher_test")
+    state = launcher._PetsState()
+    state.rng = random.Random(2)
+    launcher._spawn_hummingbird(state, 0.0, 60)
+    assert state.scene == "hummingbird"
+    assert state.hummingbird_mode == "enter"
+
+    now = 0.0
+    hover_xs: list[int] = []
+    while launcher._advance_hummingbird(state, now, 60):
+        now += 0.02
+        assert now < 100
+        if state.hummingbird_mode == "hover" and state.hummingbird_x is not None:
+            hover_xs.append(state.hummingbird_x)
+
+    assert state.hummingbird_x is None
+    assert state.scene is None
+    assert hover_xs
+    target = hover_xs[0]
+    assert {target, target + 1} <= set(hover_xs) or target - 1 in hover_xs
+
+
+def test_typing_sends_butterflies_and_hummingbird_off_to_the_right() -> None:
+    import random
+
+    launcher = _load_module(_LAUNCHER, "pax_penny_pax_launcher_test")
+    state = launcher._PetsState()
+    state.rng = random.Random(4)
+    launcher._spawn_flock(state, 0.0, 60)
+    launcher._pets_flee_right(state, 0.0)
+    assert state.flock_leaving is True
+    assert state.flock_direction == 1
+    now = 0.0
+    while launcher._advance_flock(state, now, 60):
+        now += 0.02
+        assert now < 20
+    assert not launcher._pets_on_screen(state)
+
+    state = launcher._PetsState()
+    state.rng = random.Random(4)
+    launcher._spawn_hummingbird(state, 0.0, 60)
+    launcher._pets_flee_right(state, 0.0)
+    assert state.hummingbird_leaving is True
+    assert state.hummingbird_direction == 1
+    now = 0.0
+    while launcher._advance_hummingbird(state, now, 60):
+        now += 0.02
+        assert now < 20
+    assert not launcher._pets_on_screen(state)
+
+
+def test_horse_race_gallops_left_only_and_clears() -> None:
+    import random
+
+    launcher = _load_module(_LAUNCHER, "pax_penny_pax_launcher_test")
+    state = launcher._PetsState()
+    state.rng = random.Random(6)
+    launcher._spawn_race(state, 0.0, 60)
+
+    assert state.scene == "race"
+    assert 3 <= len(state.race) <= 4
+    rightmost = 60 - 2 - launcher.PET_WIDTH
+    assert all(horse.x >= rightmost for horse in state.race)
+
+    last_xs = {id(horse): horse.x for horse in state.race}
+    now = 0.0
+    leftmost = rightmost
+    while launcher._advance_race(state, now, 60):
+        now += 0.02
+        assert now < 60
+        for horse in state.race:
+            assert horse.x <= last_xs[id(horse)]
+            last_xs[id(horse)] = horse.x
+            leftmost = min(leftmost, horse.x)
+
+    assert leftmost < rightmost // 2
+    assert state.race == []
+    assert state.scene is None
+    assert not launcher._pets_on_screen(state)
+
+
+def test_typing_clears_the_horse_race() -> None:
+    import random
+
+    launcher = _load_module(_LAUNCHER, "pax_penny_pax_launcher_test")
+    state = launcher._PetsState()
+    state.rng = random.Random(6)
+    launcher._spawn_race(state, 0.0, 60)
+    launcher._pets_flee_right(state, 0.0)
+
+    assert state.race == []
+    assert launcher._advance_race(state, 0.0, 60) is False
+    assert state.scene is None
+    assert not launcher._pets_on_screen(state)
+
+
 def test_iterm2_plugin_does_not_set_a_badge(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

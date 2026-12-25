@@ -894,15 +894,22 @@ COW_GLYPH = "🐄"
 MUSHROOM_GLYPH = "🍄"
 YARN_GLYPH = "🧶"
 UFO_GLYPH = "🛸"
+BUTTERFLY_GLYPH = "🦋"
+HUMMINGBIRD_GLYPH = "🐦"
+HORSE_GLYPH = "🏇"
 CRITTER_GLYPHS = ("🧙", "🐻", "🧚", "👽")
 MOO_TEXT = "moo"
 PET_WIDTH = 2
-"""Prompt pets: idle scenes on the empty prompt row — a cat (with a chasing dog or a yarn ball), a mooing cow, a mushroom thief, or a UFO flying across."""
+"""Prompt pets: idle scenes on the empty prompt row — a cat (with a chasing dog or a yarn ball), a mooing cow, a mushroom thief, a UFO flying across, a butterfly or a flock of them fluttering across, a hummingbird hovering on through, or a horse race galloping left."""
 CAT_APPEAR_SECONDS = (20.0, 75.0)
-CAT_SCENE_CHANCE = 0.45
-YARN_SCENE_CHANCE = 0.15
-COW_SCENE_CHANCE = 0.15
-UFO_SCENE_CHANCE = 0.1
+CAT_SCENE_CHANCE = 0.3
+YARN_SCENE_CHANCE = 0.11
+COW_SCENE_CHANCE = 0.11
+UFO_SCENE_CHANCE = 0.07
+BUTTERFLY_SCENE_CHANCE = 0.07
+FLOCK_SCENE_CHANCE = 0.09
+HUMMINGBIRD_SCENE_CHANCE = 0.05
+RACE_SCENE_CHANCE = 0.08
 CAT_WALK_SECONDS = (0.07, 0.14)
 CAT_PAUSE_SECONDS = (0.5, 1.8)
 CAT_PAUSE_CHANCE = 0.1
@@ -926,15 +933,46 @@ CRITTER_RETURN_CHANCE = 0.35
 UFO_STEP = 2
 UFO_FLY_SECONDS = (0.05, 0.12)
 UFO_START_SECONDS = (0.1, 0.4)
+BUTTERFLY_FLUTTER_SECONDS = (0.05, 0.12)
+BUTTERFLY_PAUSE_SECONDS = (0.12, 0.35)
+BUTTERFLY_PAUSE_CHANCE = 0.25
+BUTTERFLY_BACK_CHANCE = 0.1
+BUTTERFLY_START_SECONDS = (0.1, 0.4)
+FLOCK_SIZE = (3, 5)
+HUMMINGBIRD_DART_STEP = 2
+HUMMINGBIRD_DART_SECONDS = (0.04, 0.08)
+HUMMINGBIRD_HOVER_BEAT = 0.1
+HUMMINGBIRD_HOVER_SECONDS = (1.6, 3.2)
+HUMMINGBIRD_START_SECONDS = (0.1, 0.4)
+RACE_SIZE = (3, 4)
+RACE_SPACING = 5
+RACE_GALLOP_SECONDS = (0.05, 0.1)
+RACE_SURGE_CHANCE = 0.25
+RACE_PACE_RANGE = (0.85, 1.2)
 PET_GAP = 1
 PET_LEAVE_SECONDS = 0.05
 PET_LEAVE_STEP = 3
+
+
+class _Flutter:
+    """One butterfly in a flock or one horse in a race: where it is, its pace, and when it next moves."""
+
+    __slots__ = ("next_step", "pace", "x")
+
+    def __init__(self, x: int, next_step: float, pace: float = 1.0) -> None:
+        self.x = x
+        self.next_step = next_step
+        self.pace = pace
 
 
 class _PetsState:
     """Where the current idle prompt scene's actors are, and when they next move or a scene starts."""
 
     __slots__ = (
+        "butterfly_direction",
+        "butterfly_leaving",
+        "butterfly_next_step",
+        "butterfly_x",
         "cow_direction",
         "cow_leaving",
         "cow_mode",
@@ -958,10 +996,21 @@ class _PetsState:
         "dog_enabled",
         "dog_next_step",
         "dog_x",
+        "flock",
+        "flock_direction",
+        "flock_leaving",
+        "hummingbird_direction",
+        "hummingbird_hover_until",
+        "hummingbird_leaving",
+        "hummingbird_mode",
+        "hummingbird_next_step",
+        "hummingbird_target",
+        "hummingbird_x",
         "leaving",
         "mushroom_x",
         "next_appear",
         "next_step",
+        "race",
         "rng",
         "scene",
         "ufo_direction",
@@ -981,7 +1030,7 @@ class _PetsState:
 
     def __init__(self) -> None:
         self.scene: str | None = None
-        """The active idle scene: `cat`, `yarn`, `cow`, `mushroom`, `ufo`, or None between scenes."""
+        """The active idle scene: `cat`, `yarn`, `cow`, `mushroom`, `ufo`, `butterfly`, `butterflies`, `hummingbird`, `race`, or None between scenes."""
         self.next_appear: float | None = None
         self.dog_enabled = os.environ.get("PENNY_DOG") != "0"
         seed = os.environ.get("PENNY_CAT_SEED")
@@ -1035,6 +1084,25 @@ class _PetsState:
         self.ufo_direction = 1
         self.ufo_next_step = 0.0
         self.ufo_leaving = False
+        # Solo butterfly scene.
+        self.butterfly_x: int | None = None
+        self.butterfly_direction = 1
+        self.butterfly_next_step = 0.0
+        self.butterfly_leaving = False
+        # Flock-of-butterflies scene.
+        self.flock: list[_Flutter] = []
+        self.flock_direction = 1
+        self.flock_leaving = False
+        # Hummingbird scene.
+        self.hummingbird_x: int | None = None
+        self.hummingbird_direction = 1
+        self.hummingbird_next_step = 0.0
+        self.hummingbird_target = 0
+        self.hummingbird_hover_until = 0.0
+        self.hummingbird_mode = "enter"
+        self.hummingbird_leaving = False
+        # Horse-race scene.
+        self.race: list[_Flutter] = []
 
 
 def _pets_state(prompt: Any) -> _PetsState:
@@ -1083,6 +1151,10 @@ def _pets_on_screen(state: _PetsState) -> bool:
         or state.mushroom_x is not None
         or state.critter_x is not None
         or state.ufo_x is not None
+        or state.butterfly_x is not None
+        or bool(state.flock)
+        or state.hummingbird_x is not None
+        or bool(state.race)
     )
 
 
@@ -1107,6 +1179,15 @@ def _pets_clear(state: _PetsState) -> None:
     state.critter_arrive_at = None
     state.ufo_x = None
     state.ufo_leaving = False
+    state.butterfly_x = None
+    state.butterfly_leaving = False
+    state.flock = []
+    state.flock_leaving = False
+    state.race = []
+    state.hummingbird_x = None
+    state.hummingbird_mode = "enter"
+    state.hummingbird_hover_until = 0.0
+    state.hummingbird_leaving = False
     state.next_appear = None
 
 
@@ -1155,6 +1236,16 @@ def _pets_due(state: _PetsState, now: float) -> float | None:
         )
     if state.ufo_x is not None:
         times.append(state.ufo_next_step)
+    if state.butterfly_x is not None:
+        times.append(state.butterfly_next_step)
+    for flutter in state.flock:
+        times.append(flutter.next_step)
+    for horse in state.race:
+        times.append(horse.next_step)
+    if state.hummingbird_x is not None:
+        times.append(state.hummingbird_next_step)
+        if state.hummingbird_mode == "hover":
+            times.append(state.hummingbird_hover_until)
     if state.next_appear is not None:
         times.append(state.next_appear)
     future = [time for time in times if time > now]
@@ -1240,25 +1331,94 @@ def _spawn_ufo(state: _PetsState, now: float, width: int) -> None:
     state.ufo_next_step = now + state.rng.uniform(*UFO_START_SECONDS)
 
 
+def _spawn_butterfly(state: _PetsState, now: float, width: int) -> None:
+    """One butterfly enters from one edge of the prompt and flutters across it."""
+    rightmost = width - 2 - PET_WIDTH
+    state.scene = "butterfly"
+    state.next_appear = None
+    state.butterfly_leaving = False
+    state.butterfly_direction = 1 if state.rng.random() < 0.5 else -1
+    state.butterfly_x = 0 if state.butterfly_direction > 0 else rightmost
+    state.butterfly_next_step = now + state.rng.uniform(*BUTTERFLY_START_SECONDS)
+
+
+def _spawn_flock(state: _PetsState, now: float, width: int) -> None:
+    """A small flock of butterflies trails in from one edge, staggered behind the leader."""
+    rightmost = width - 2 - PET_WIDTH
+    spacing = PET_WIDTH + PET_GAP
+    state.scene = "butterflies"
+    state.next_appear = None
+    state.flock_leaving = False
+    state.flock_direction = 1 if state.rng.random() < 0.5 else -1
+    count = state.rng.randint(*FLOCK_SIZE)
+    state.flock = [
+        _Flutter(
+            (
+                -spacing * index
+                if state.flock_direction > 0
+                else rightmost + spacing * index
+            ),
+            now + state.rng.uniform(*BUTTERFLY_START_SECONDS) + 0.12 * index,
+        )
+        for index in range(count)
+    ]
+
+
+def _spawn_hummingbird(state: _PetsState, now: float, width: int) -> None:
+    """A hummingbird darts in from one edge, hovers mid-row, and zips on out the far side."""
+    rightmost = width - 2 - PET_WIDTH
+    low = max(2, rightmost // 5)
+    high = max(low + 1, rightmost - 3)
+    state.scene = "hummingbird"
+    state.next_appear = None
+    state.hummingbird_leaving = False
+    state.hummingbird_mode = "enter"
+    state.hummingbird_hover_until = 0.0
+    state.hummingbird_direction = 1 if state.rng.random() < 0.5 else -1
+    state.hummingbird_x = 0 if state.hummingbird_direction > 0 else rightmost
+    state.hummingbird_target = state.rng.randint(low, high)
+    state.hummingbird_next_step = now + state.rng.uniform(*HUMMINGBIRD_START_SECONDS)
+
+
+def _spawn_race(state: _PetsState, now: float, width: int) -> None:
+    """A pack of horses races across the prompt leftward, the way their glyph faces."""
+    rightmost = width - 2 - PET_WIDTH
+    state.scene = "race"
+    state.next_appear = None
+    count = state.rng.randint(*RACE_SIZE)
+    state.race = [
+        _Flutter(
+            rightmost + RACE_SPACING * index,
+            now + state.rng.uniform(0.05, 0.5) + 0.1 * index,
+            state.rng.uniform(*RACE_PACE_RANGE),
+        )
+        for index in range(count)
+    ]
+
+
 def _start_scene(state: _PetsState, now: float, width: int) -> None:
-    """Pick the next idle prompt scene; cats are the most frequent, then yarn, cows, mushroom thieves and a passing UFO."""
+    """Pick the next idle prompt scene; cats are the most frequent, then the rest in share."""
     if width < 16:
         _spawn_cat(state, now, width)
         return
     roll = state.rng.random()
-    if roll < CAT_SCENE_CHANCE:
-        _spawn_cat(state, now, width)
-    elif roll < CAT_SCENE_CHANCE + YARN_SCENE_CHANCE:
-        _spawn_yarn(state, now, width)
-    elif roll < CAT_SCENE_CHANCE + YARN_SCENE_CHANCE + COW_SCENE_CHANCE:
-        _spawn_cow(state, now, width)
-    elif (
-        roll
-        < CAT_SCENE_CHANCE + YARN_SCENE_CHANCE + COW_SCENE_CHANCE + UFO_SCENE_CHANCE
-    ):
-        _spawn_ufo(state, now, width)
-    else:
-        _spawn_mushroom(state, now, width)
+    bounds = (
+        (CAT_SCENE_CHANCE, _spawn_cat),
+        (YARN_SCENE_CHANCE, _spawn_yarn),
+        (COW_SCENE_CHANCE, _spawn_cow),
+        (UFO_SCENE_CHANCE, _spawn_ufo),
+        (BUTTERFLY_SCENE_CHANCE, _spawn_butterfly),
+        (FLOCK_SCENE_CHANCE, _spawn_flock),
+        (HUMMINGBIRD_SCENE_CHANCE, _spawn_hummingbird),
+        (RACE_SCENE_CHANCE, _spawn_race),
+    )
+    limit = 0.0
+    for chance, spawn in bounds:
+        limit += chance
+        if roll < limit:
+            spawn(state, now, width)
+            return
+    _spawn_mushroom(state, now, width)
 
 
 def _pets_flee_right(state: _PetsState, now: float) -> None:
@@ -1292,6 +1452,24 @@ def _pets_flee_right(state: _PetsState, now: float) -> None:
         state.ufo_leaving = True
         state.ufo_direction = 1
         state.ufo_next_step = min(state.ufo_next_step, now)
+    if state.butterfly_x is not None and not state.butterfly_leaving:
+        state.butterfly_leaving = True
+        state.butterfly_direction = 1
+        state.butterfly_next_step = min(state.butterfly_next_step, now)
+    if state.flock and not state.flock_leaving:
+        state.flock_leaving = True
+        state.flock_direction = 1
+        for flutter in state.flock:
+            flutter.next_step = min(flutter.next_step, now)
+    if state.hummingbird_x is not None and not state.hummingbird_leaving:
+        state.hummingbird_leaving = True
+        state.hummingbird_direction = 1
+        state.hummingbird_mode = "leave"
+        state.hummingbird_next_step = min(state.hummingbird_next_step, now)
+    if state.race:
+        # Horses only run the way they face (leftward), so typing makes the race vanish
+        # rather than driving them back the other way.
+        state.race = []
     if (
         state.scene == "mushroom"
         or state.critter_x is not None
@@ -1535,6 +1713,156 @@ def _advance_ufo(state: _PetsState, now: float, width: int) -> bool:
     return True
 
 
+def _flutter_beat(x: int, direction: int, rng: Any, now: float) -> tuple[int, float]:
+    """One butterfly beat: a cell onward, a flutter in place, or a cell of wander back."""
+    if rng.random() < BUTTERFLY_PAUSE_CHANCE:
+        return x, now + rng.uniform(*BUTTERFLY_PAUSE_SECONDS)
+    if rng.random() < BUTTERFLY_BACK_CHANCE:
+        return x - direction, now + rng.uniform(*BUTTERFLY_FLUTTER_SECONDS)
+    return x + direction, now + rng.uniform(*BUTTERFLY_FLUTTER_SECONDS)
+
+
+def _advance_butterfly(state: _PetsState, now: float, width: int) -> bool:
+    if state.butterfly_x is None:
+        _pets_clear(state)
+        return False
+    if now < state.butterfly_next_step:
+        return True
+    if state.butterfly_leaving:
+        state.butterfly_next_step = now + PET_LEAVE_SECONDS
+        state.butterfly_x += PET_LEAVE_STEP
+        if 2 + state.butterfly_x >= width:
+            _pets_clear(state)
+            return False
+        return True
+    state.butterfly_x, state.butterfly_next_step = _flutter_beat(
+        state.butterfly_x,
+        state.butterfly_direction,
+        state.rng,
+        now,
+    )
+    if (state.butterfly_direction < 0 and state.butterfly_x <= 0) or (
+        state.butterfly_direction > 0 and 2 + state.butterfly_x >= width
+    ):
+        _pets_clear(state)
+        return False
+    return True
+
+
+def _advance_flock(state: _PetsState, now: float, width: int) -> bool:
+    if not state.flock:
+        _pets_clear(state)
+        return False
+    if state.flock_leaving:
+        for flutter in state.flock:
+            if now >= flutter.next_step:
+                flutter.next_step = now + PET_LEAVE_SECONDS
+                flutter.x += PET_LEAVE_STEP
+        state.flock = [flutter for flutter in state.flock if 2 + flutter.x < width]
+        if not state.flock:
+            _pets_clear(state)
+            return False
+        return True
+    remaining: list[_Flutter] = []
+    for flutter in state.flock:
+        if now >= flutter.next_step:
+            flutter.x, flutter.next_step = _flutter_beat(
+                flutter.x, state.flock_direction, state.rng, now
+            )
+        if (state.flock_direction < 0 and flutter.x <= 0) or (
+            state.flock_direction > 0 and 2 + flutter.x >= width
+        ):
+            continue
+        remaining.append(flutter)
+    state.flock = remaining
+    if not state.flock:
+        _pets_clear(state)
+        return False
+    return True
+
+
+def _advance_hummingbird(state: _PetsState, now: float, width: int) -> bool:
+    if state.hummingbird_x is None:
+        _pets_clear(state)
+        return False
+    if now < state.hummingbird_next_step:
+        return True
+    if state.hummingbird_leaving:
+        state.hummingbird_next_step = now + PET_LEAVE_SECONDS
+        state.hummingbird_x += PET_LEAVE_STEP
+        if 2 + state.hummingbird_x >= width:
+            _pets_clear(state)
+            return False
+        return True
+    if state.hummingbird_mode == "hover":
+        if now >= state.hummingbird_hover_until:
+            state.hummingbird_mode = "leave"
+            state.hummingbird_x = state.hummingbird_target
+            state.hummingbird_next_step = now + state.rng.uniform(
+                *HUMMINGBIRD_DART_SECONDS
+            )
+            return True
+        # Hold station with one cell of wing hum back and forth.
+        twin = (
+            state.hummingbird_target + 1
+            if 2 + state.hummingbird_target + 1 < width
+            else state.hummingbird_target - 1
+        )
+        state.hummingbird_x = (
+            twin
+            if state.hummingbird_x == state.hummingbird_target
+            else state.hummingbird_target
+        )
+        state.hummingbird_next_step = now + HUMMINGBIRD_HOVER_BEAT
+        return True
+    state.hummingbird_x += state.hummingbird_direction * HUMMINGBIRD_DART_STEP
+    state.hummingbird_next_step = now + state.rng.uniform(*HUMMINGBIRD_DART_SECONDS)
+    if state.hummingbird_mode == "enter" and (
+        (
+            state.hummingbird_direction > 0
+            and state.hummingbird_x >= state.hummingbird_target
+        )
+        or (
+            state.hummingbird_direction < 0
+            and state.hummingbird_x <= state.hummingbird_target
+        )
+    ):
+        state.hummingbird_x = state.hummingbird_target
+        state.hummingbird_mode = "hover"
+        state.hummingbird_hover_until = now + state.rng.uniform(
+            *HUMMINGBIRD_HOVER_SECONDS
+        )
+        state.hummingbird_next_step = now + HUMMINGBIRD_HOVER_BEAT
+        return True
+    if (state.hummingbird_direction < 0 and state.hummingbird_x <= 0) or (
+        state.hummingbird_direction > 0 and 2 + state.hummingbird_x >= width
+    ):
+        _pets_clear(state)
+        return False
+    return True
+
+
+def _advance_race(state: _PetsState, now: float, width: int) -> bool:
+    """The horses gallop left only — the way their glyph faces — and leave off the left edge."""
+    if not state.race:
+        _pets_clear(state)
+        return False
+    remaining: list[_Flutter] = []
+    for horse in state.race:
+        if now >= horse.next_step:
+            step = 2 if state.rng.random() < RACE_SURGE_CHANCE else 1
+            horse.x -= step
+            horse.next_step = now + state.rng.uniform(*RACE_GALLOP_SECONDS) * horse.pace
+        if horse.x <= 0:
+            continue
+        remaining.append(horse)
+    state.race = remaining
+    if not state.race:
+        _pets_clear(state)
+        return False
+    return True
+
+
 def _advance_yarn(state: _PetsState, now: float, width: int) -> bool:
     if state.yarn_x is None and not state.visible:
         _pets_clear(state)
@@ -1660,6 +1988,14 @@ def _pets_advance(prompt: Any, module: ModuleType) -> bool:
         return _advance_mushroom(state, now, width)
     if state.scene == "ufo":
         return _advance_ufo(state, now, width)
+    if state.scene == "butterfly":
+        return _advance_butterfly(state, now, width)
+    if state.scene == "butterflies":
+        return _advance_flock(state, now, width)
+    if state.scene == "hummingbird":
+        return _advance_hummingbird(state, now, width)
+    if state.scene == "race":
+        return _advance_race(state, now, width)
     if state.scene == "cat":
         return _advance_cat(state, now, width)
     if not idle:
@@ -1748,6 +2084,37 @@ def _pets_overlay(
             if typing:
                 state.ufo_next_step = min(state.ufo_next_step, now)
             state.ufo_x = max(state.ufo_x, ahead)
+    elif state.scene == "butterfly":
+        if state.butterfly_x is not None and (state.butterfly_leaving or typing):
+            state.butterfly_leaving = True
+            state.butterfly_direction = 1
+            if typing:
+                state.butterfly_next_step = min(state.butterfly_next_step, now)
+            state.butterfly_x = max(state.butterfly_x, ahead)
+    elif state.scene == "butterflies":
+        if state.flock and (state.flock_leaving or typing):
+            state.flock_leaving = True
+            state.flock_direction = 1
+            for flutter in state.flock:
+                if typing:
+                    flutter.next_step = min(flutter.next_step, now)
+            if typing:
+                # Shift the whole flock so even the trailing butterfly leads the text.
+                shift = max(0, ahead - min(flutter.x for flutter in state.flock))
+                for flutter in state.flock:
+                    flutter.x += shift
+    elif state.scene == "hummingbird":
+        if state.hummingbird_x is not None and (state.hummingbird_leaving or typing):
+            state.hummingbird_leaving = True
+            state.hummingbird_direction = 1
+            state.hummingbird_mode = "leave"
+            if typing:
+                state.hummingbird_next_step = min(state.hummingbird_next_step, now)
+            state.hummingbird_x = max(state.hummingbird_x, ahead)
+    elif state.scene == "race" and typing:
+        # Horses only run the way they face; typing ends the race on the spot.
+        state.race = []
+        return row
     elif state.leaving or typing:
         if state.visible or state.dog_x is not None:
             state.leaving = True
@@ -1803,6 +2170,16 @@ def _pets_overlay(
             items.append((state.mushroom_x, glyph(MUSHROOM_GLYPH)))
     if state.ufo_x is not None:
         items.append((state.ufo_x, glyph(UFO_GLYPH)))
+    if state.butterfly_x is not None:
+        items.append((state.butterfly_x, glyph(BUTTERFLY_GLYPH)))
+    if state.scene == "butterflies":
+        for flutter in sorted(state.flock, key=lambda one: one.x):
+            items.append((flutter.x, glyph(BUTTERFLY_GLYPH)))
+    if state.hummingbird_x is not None:
+        items.append((state.hummingbird_x, glyph(HUMMINGBIRD_GLYPH)))
+    if state.scene == "race":
+        for horse in sorted(state.race, key=lambda one: one.x):
+            items.append((horse.x, glyph(HORSE_GLYPH)))
     items.sort()
     if not items:
         return row
