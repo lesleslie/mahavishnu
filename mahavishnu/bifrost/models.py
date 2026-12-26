@@ -5,15 +5,21 @@ req: REQ-BIFROST-025
 ``scripts/bifrost-toggle-claude-url`` and ``scripts/bifrost-toggle-qwen-url``
 were near-duplicates -- the Qwen one's own docstring said it "mirrors" the
 Claude one. The only things that actually vary between harnesses are captured
-here as data; :mod:`mahavishnu.bifrost.toggles` holds the single state machine.
+there as data; :mod:`mahavishnu.bifrost.toggles` holds the single state machine.
+
+The descriptor and the Claude slot map moved to
+:mod:`mahavishnu.harness.descriptors` (Plan #9 Task 16). What is left here is
+the gateway-era extension the toggle still needs, plus the two gateway
+descriptors; Plan #9 Task 9 deletes this package.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
-from dataclasses import field as dataclasses_field
 from pathlib import Path
 
+from ..harness.descriptors import CC_MODEL_SLOTS
+from ..harness.descriptors import HarnessDescriptor as _HarnessDescriptor
 from .paths import BIFROST_BACKUP_DIR, DEFAULT_BIFROST_HOST, DEFAULT_BIFROST_PORT
 
 VIRTUAL_KEY_HEADER = "x-bf-vk"
@@ -47,30 +53,6 @@ CACHE_KEY_HEADER = "x-bf-cache-key"
 #: Env var holding the Bifrost virtual key. Never inlined into settings.
 VIRTUAL_KEY_ENV = "BIFROST_VIRTUAL_KEY"
 
-#: Claude Code's per-slot model defaults, and the id each slot falls back
-#: to when the harness talks to MiniMax directly.
-#:
-#: The gateway's alias table maps ``claude-*-5-5`` onto MiniMax, so a
-#: Claude id is a request the GATEWAY understands and the upstream does
-#: not: MiniMax's own endpoint knows ``MiniMax-M4``, ``MiniMax-M3`` and
-#: ``MiniMax-M3.1-Flash`` and nothing else. Point the harness back at
-#: the upstream with a Claude id still in place and every request is
-#: refused.
-#:
-#: The slot ids are kept distinct because they are not interchangeable:
-#: the fleet serves ``MiniMax-M4`` for the opus slot, ``MiniMax-M3`` for the
-#: sonnet slot and ``MiniMax-M3.1-Flash`` for the haiku slot, so a haiku slot
-#: pointed at ``MiniMax-M4`` would move the fast slot onto the heavy model.
-#: (Updated 2026-12-06 — MiniMax-M4 shipped 2026-12-03 and took the opus
-#: slot; M3 became the mid tier. This map is what the harness writes into
-#: ``~/.claude/settings.json``, so leaving it on M3 would revert the
-#: operator's slot on the next harness write.)
-CC_MODEL_SLOTS: dict[str, str] = {
-    "ANTHROPIC_DEFAULT_OPUS_MODEL": "MiniMax-M4",
-    "ANTHROPIC_DEFAULT_SONNET_MODEL": "MiniMax-M3",
-    "ANTHROPIC_DEFAULT_HAIKU_MODEL": "MiniMax-M3.1-Flash",
-}
-
 #: The Claude ids the gateway aliases onto MiniMax. A harness holding one
 #: of these is holding a gateway-only id: valid in front of the gateway,
 #: refused by the upstream.
@@ -91,14 +73,17 @@ CC_GATEWAY_ONLY_MODEL_IDS: frozenset[str] = frozenset(
 
 
 @dataclass(frozen=True)
-class HarnessDescriptor:
-    """Everything that differs between a client harness.
+class HarnessDescriptor(_HarnessDescriptor):
+    """The harness descriptor plus what the gateway-era toggle needs.
+
+    :class:`mahavishnu.harness.descriptors.HarnessDescriptor` is the one
+    definition of the descriptor. This subclass adds only the fields and the
+    two members :mod:`mahavishnu.bifrost.toggles` reads while the retired
+    gateway's toggle is still in the tree; ``label``, ``settings_path``,
+    ``base_url_key`` and ``model_slots`` are inherited.
 
     Attributes:
         key: CLI-facing short name (``cc`` / ``qwen``).
-        label: Human-readable harness name for help text.
-        settings_path: Harness settings file the toggle reads and writes.
-        url_env_var: Env key inside ``settings["env"]`` holding the base URL.
         url_suffix: Path appended to ``http://<host>:<port>`` for Bifrost.
         credential_sink: Where the virtual-key header belongs for this
             harness -- ``env`` for Claude Code (``ANTHROPIC_CUSTOM_HEADERS``)
@@ -113,25 +98,15 @@ class HarnessDescriptor:
             harness follows the gateway's own model-name resolution.
     """
 
-    key: str
-    label: str
-    settings_path: Path
-    url_env_var: str
-    url_suffix: str
-    credential_sink: str
-    restart_note: str
+    key: str = ""
+    url_suffix: str = ""
+    credential_sink: str = "env"
+    restart_note: str = ""
     route_header: tuple[str, str] | None = None
-    #: The settings keys (inside ``settings["env"]``) holding this
-    #: harness's per-slot model defaults, and the upstream-valid id for
-    #: each slot. Empty means the harness has no such slot -- Qwen Code
-    #: carries its model in a different shape and has no per-slot
-    #: default to rewrite.
-    #:
-    #: The gateway resolves a ``claude-*-5-5`` id onto MiniMax through
-    #: its alias table; the upstream provider does not know that id. So
-    #: the id is only valid while the gateway is in front, and the
-    #: toggle has to put the upstream-valid one back when it is not.
-    model_slots: dict[str, str] = dataclasses_field(default_factory=dict)
+    @property
+    def url_env_var(self) -> str:
+        """Retired name for :attr:`base_url_key`, which the toggle still uses."""
+        return self.base_url_key
 
     @property
     def backup_path(self) -> Path:
@@ -149,7 +124,9 @@ CC_HARNESS = HarnessDescriptor(
     key="cc",
     label="Claude Code",
     settings_path=Path.home() / ".claude" / "settings.json",
-    url_env_var="ANTHROPIC_BASE_URL",
+    base_url_key="ANTHROPIC_BASE_URL",
+    auth_token_key="ANTHROPIC_AUTH_TOKEN",
+    custom_headers_key="ANTHROPIC_CUSTOM_HEADERS",
     url_suffix="/anthropic",
     credential_sink="env",
     restart_note="restart any running Claude Code session for this to take effect",
@@ -170,7 +147,13 @@ QWEN_HARNESS = HarnessDescriptor(
     key="qwen",
     label="Qwen Code",
     settings_path=Path.home() / ".qwen" / "settings.json",
-    url_env_var="OPENAI_BASE_URL",
+    base_url_key="OPENAI_BASE_URL",
+    # Qwen Code carries its credential in ``model.generationConfig`` and its
+    # model in a different shape, so it has no env token key, no single
+    # custom-headers key, and no per-slot model default to rewrite.
+    auth_token_key=None,
+    custom_headers_key=None,
+    model_slots={},
     url_suffix="/v1",
     credential_sink="model",
     restart_note="restart any running Qwen Code session for this to take effect",
