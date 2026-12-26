@@ -119,7 +119,7 @@ Located in `~/Projects/mahavishnu/mahavishnu/shell/`:
 ```
 mahavishnu/shell/
 ├── __init__.py        # Package exports
-├── adapter.py         # MahavishnuShell extends AdminShell
+├── component.py       # MahavishnuShell extends AdminShell
 ├── formatters.py      # Workflow/log/repo formatters
 ├── helpers.py         # ps(), top(), errors(), sync()
 └── magics.py          # %repos, %workflow magic commands
@@ -312,7 +312,7 @@ async def my_helper(app: MahavishnuApp) -> None:
     pass
 ```
 
-**Register in shell** (in `mahavishnu/shell/adapter.py`):
+**Register in shell** (in `mahavishnu/shell/component.py`):
 
 ```python
 def _add_mahavishnu_namespace(self) -> None:
