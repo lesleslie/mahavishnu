@@ -32,10 +32,13 @@ and penny-pax now owns a sidecar (`penny_pax/a2a/`, `python -m penny_pax a2a ser
   `message/stream`, `tasks/get`, `tasks/cancel`, `tasks/resubscribe`) plus the
   public card at `/.well-known/agent-card.json`. Tasks are dispatched through
   the existing `execute_fn` (the first available worker), stored in the SDK's
-  in-memory task store, and bounded by `a2a.task_timeout_seconds`. The bearer
-  middleware stays as pure ASGI with constant-time comparison; the card is
-  public per spec. `a2a.base_url` (default `http://localhost:8680`) sets the
-  interface URL advertised on the card.
+  in-memory task store, and bounded by `a2a.task_timeout_seconds`. Push
+  notification configs use the SDK's in-memory store + sender with a
+  loopback-or-public URL validator; the shipped card advertises
+  `pushNotifications`. The bearer middleware stays as pure ASGI with
+  constant-time comparison; the card is public per spec. `a2a.base_url`
+  (default `http://localhost:8680`) sets the interface URL advertised on the
+  card.
 - **Outbound client:** `mahavishnu/a2a/client.py::A2AClient` resolves the
   remote agent card (`A2ACardResolver`), sends `message/send`, and returns
   `A2AResult(agent, task_id, context_id, state, text)`. Its bearer token comes
@@ -46,8 +49,13 @@ and penny-pax now owns a sidecar (`penny_pax/a2a/`, `python -m penny_pax a2a ser
   `mahavishnu a2a send <agent> <prompt> [--context-id] [--timeout]` sends a
   task. The shipped `a2a.agents` entry `pax` points at the sidecar
   (`http://127.0.0.1:8695`, `api_key_env: PAX_A2A_TOKEN`).
-- **Untouched:** MCP and ACP surfaces, the inbound A2A gate (`a2a.enabled`
-  stays `false` by default), and the sidecar's own protocol surface.
+- **Enabled live (2026-12-26):** the shipped `settings/mahavishnu.yaml` sets
+  `a2a.enabled: true` on the loopback MCP listener with `require_auth: false`
+  (global auth is off, so no shared secret exists). The model default for
+  `a2a.enabled` remains `false`. The sidecar runs under launchd as
+  `com.bodai.penny-pax-a2a` on `127.0.0.1:8695` with a `PAX_A2A_TOKEN` bearer
+  token; `mahavishnu a2a send pax "..."` was verified end-to-end.
+- **Untouched:** MCP and ACP surfaces and the sidecar's own protocol surface.
 
 ## Status
 

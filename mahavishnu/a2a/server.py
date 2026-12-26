@@ -26,6 +26,10 @@ from starlette.applications import Starlette
 from starlette.middleware import Middleware
 from starlette.responses import Response
 
+from mahavishnu.a2a.push import (
+    allow_local_or_public_push_url,
+    build_push_notifications,
+)
 from mahavishnu.core.status import WorkerStatus
 
 if TYPE_CHECKING:
@@ -222,12 +226,16 @@ def build_a2a_router(
     is always public per the A2A spec.
     """
     card = _build_agent_card(settings, settings.base_url)
+    push_store, push_sender = build_push_notifications()
     handler = DefaultRequestHandler(
         agent_executor=_WorkerAgentExecutor(
             execute_fn, timeout_seconds=settings.task_timeout_seconds
         ),
         task_store=InMemoryTaskStore(),
         agent_card=card,
+        push_config_store=push_store,
+        push_sender=push_sender,
+        push_url_validator=allow_local_or_public_push_url,
     )
     routes = [
         *create_agent_card_routes(card),

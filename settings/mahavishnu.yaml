@@ -431,16 +431,22 @@ caller_quota:
 # `enabled: true` mounts the inbound A2A server on the MCP HTTP app.
 # `agents` is the outbound registry used by `mahavishnu a2a send <name> <prompt>`.
 a2a:
-  enabled: false
+  enabled: true
   base_url: "http://localhost:8680"
+  # The MCP listener binds 127.0.0.1 and global auth is off, so no shared
+  # secret exists to guard the A2A routes; keep them loopback-only too.
+  require_auth: false
   card:
     name: "Mahavishnu"
     description: "Bodai ecosystem orchestrator"
     version: "0.7.x"
     capabilities:
       streaming: true
-      pushNotifications: false
-    skills: []
+      pushNotifications: true
+    skills:
+      - id: "orchestrate"
+        name: "Orchestrate"
+        description: "Dispatch a task to Mahavishnu workers and pools"
   agents:
     - name: "pax"
       url: "http://127.0.0.1:8695"

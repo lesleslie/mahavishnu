@@ -90,6 +90,21 @@ async def test_agent_card_uses_configured_base_url() -> None:
 
 
 @pytest.mark.unit
+async def test_agent_card_advertises_push_notifications_when_enabled() -> None:
+    settings = _settings()
+    settings.card.capabilities.pushNotifications = True
+    app, _ = _app(
+        WorkerResult(worker_id="x", status=WorkerStatus.COMPLETED, output=""),
+        settings,
+    )
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url=BASE_URL
+    ) as http:
+        data = (await http.get("/.well-known/agent-card.json")).json()
+    assert data["capabilities"]["pushNotifications"] is True
+
+
+@pytest.mark.unit
 async def test_tasks_send_success() -> None:
     result = WorkerResult(
         worker_id="t1",
