@@ -819,15 +819,28 @@ blocker for an installed fleet.
   \- **Model2Vec (256) and the mock (384) leave the semantic chain.**
   The mock becomes a **startup failure** in any tier that holds
   semantic vectors.
-- [ ] **Add the legs at the chain's real seam.** The order is decided in
+  *(Partly done 2026-12-26: the direct-OpenAI leg, leg-order seam and
+  `:8081` default landed in Oneiric `cf6f69b`/`8976338`, and Ollama is
+  already absent from the chain (`be936c5`); Model2Vec and the mock remain
+  in the chain and the mock is still the default fallback.)*
+- [x] **Add the legs at the chain's real seam.** The order is decided in
   one place — `EmbeddingService.initialize()`'s `probe_order` tuple
   (`adapters/observability/embeddings.py:109-113`). The OpenAI legs go
   in front of `llama_cpp` there, not inside the probe functions.
-- [ ] **Two conventions coexist, deliberately.** The OpenAI legs use a
+  *(Verified 2026-12-26 — Oneiric `cf6f69b`, `feat/oneiric-embedding-width`:
+  `openai_direct` sits first, ahead of `llama_cpp`, in the single probe-order
+  sequence `initialize()` walks (later factored into `_probe_order()` in
+  `8976338`); `test_initialize_prefers_openai_direct_over_llama_cpp` covers
+  it.)*
+- [x] **Two conventions coexist, deliberately.** The OpenAI legs use a
   base URL that **includes `/v1`** (the SDK appends `/embeddings`);
   the existing `llama_cpp` leg uses a **bare root**. Do not "fix" the
   llama leg.
-- [ ] **Send `dimensions` on the OpenAI legs only, and decide that from a
+  *(Verified 2026-12-26 — Oneiric `cf6f69b`: `openai_base_url` defaults to
+  `https://api.openai.com/v1` (the SDK appends `/embeddings`), while
+  `llama_cpp_base_url` stays the bare root `http://localhost:8081` and the
+  llama leg appends `/v1/models` and `/v1/embeddings`.)*
+- [x] **Send `dimensions` on the OpenAI legs only, and decide that from a
   declared capability, not from the model's name.**
   `_probe_encode_via` (`:375`) and `_encode_llama_cpp` (`:397`) both
   send a fixed `{"model","input"}`. `_probe_encode_via` also sends
@@ -849,7 +862,15 @@ blocker for an installed fleet.
   exactly when the target width differs from the declared native
   width, and a leg that cannot truncate is either refused or
   truncated client-side.
-- [ ] **The width parameter is per-vendor, so the leg must declare how
+  *(Verified 2026-12-26 — Oneiric `cf6f69b`: `OpenAIEmbeddingSettings`
+  declares `native_width`, `supports_server_truncation` and
+  `width_parameter`; `_width_request_field()` no longer checks the model
+  name, and a leg that cannot request the width raises `LifecycleError`.
+  `_probe_encode_via()` gained `headers=` and still sends only
+  `{"model","input"}`, so llama.cpp never receives `dimensions`. Tests:
+  `test_openai_dimensions_driven_by_capability_not_model_name`,
+  `test_probe_encode_via_sends_headers`.)*
+- [x] **The width parameter is per-vendor, so the leg must declare how
   it sets the width — not merely what the width is.**
   OpenAI's field is `dimensions`. Voyage's is `output_dimension`;
   Cohere's is `output_dimension` too, and Cohere's
@@ -881,6 +902,13 @@ blocker for an installed fleet.
   with no float, so it needs a decode plus an L2 normalisation — the
   provider states that casting the int8 values to float "does not
   restore a full-precision embedding".
+  *(Verified 2026-12-26 — Oneiric `cf6f69b`: the per-vendor field is a
+  declared `width_parameter` (default `"dimensions"`; `output_dimension`
+  / `output_dimensionality` configurable), and `None` with
+  `supports_server_truncation=False` is refused unless `native_width`
+  already equals the target width —
+  `test_openai_dimensions_omitted_when_target_width_equals_native`,
+  `test_openai_leg_refuses_width_its_capability_cannot_request`.)*
 - [ ] **Make the OpenAI-compatible leg generic over
   `(base_url, model, dimensions, auth)`.** The chain has separate code
   paths per provider today — `openai_gateway`, `openai_direct`,
@@ -899,16 +927,30 @@ blocker for an installed fleet.
   `OpenAIEmbeddingAdapter.init()` (`openai.py:84-86`) already raises
   `LifecycleError` — and already *calls* `embed_text("initialization     test")`, so it is a real reachability probe. That is the natural
   gate; wire it into the chain.
-- [ ] **Add `FLEET_EMBEDDING_MODEL` / `_DIM` / `_SPACE` constants and a
+  *(Partial 2026-12-26 — Oneiric `cf6f69b`: `mock_fallback=False` makes
+  `initialize()` raise when every probe fails
+  (`test_initialize_mock_fallback_disabled_raises`), but the default remains
+  `True` and the mock still lands at 1024.)*
+- [x] **Add `FLEET_EMBEDDING_MODEL` / `_DIM` / `_SPACE` constants and a
   construction-time cross-check** that a configured width equals
   `FLEET_EMBEDDING_DIM`.
-- [ ] **Widen the four hard-coded 384s in the observability subsystem.**
+  *(Verified 2026-12-26 — Oneiric `cf6f69b`:
+  `oneiric/adapters/observability/embedding_contract.py` defines the three
+  constants and `EmbeddingService` re-exports them; `EmbeddingSettings` and
+  `EmbeddingService.__init__` both reject a width other than
+  `FLEET_EMBEDDING_DIM` (`test_embedding_settings_defaults_and_width_cross_check`,
+  `test_embedding_service_rejects_non_fleet_width`).)*
+- [x] **Widen the four hard-coded 384s in the observability subsystem.**
   They would reject every 1024-wide vector the new leg produces:
   `observability/models.py:31` `Vector(384)`;
   `observability/queries.py:55` `shape != (384,)`;
   `observability/migrations.py:22` `embedding VECTOR(384)`;
   `observability/settings.py:36` `embedding_dimension` (default 384,
   `le=1024`).
+  *(Verified 2026-12-26 — Oneiric `cf6f69b`: all four now use
+  `FLEET_EMBEDDING_DIM` — `models.py` `Vector(FLEET_EMBEDDING_DIM)`,
+  `queries.py` shape check, `migrations.py` `VECTOR({FLEET_EMBEDDING_DIM})`,
+  `settings.py` `embedding_dimension` default with `le=4096`.)*
 - [ ] **Raise the `le=1024` validation bounds — and note that the fleet
   width lands exactly on the current ceiling.** Four fields in the
   fleet cap a width at 1024: `EmbeddingCreate.embedding_dim` and
@@ -929,7 +971,11 @@ blocker for an installed fleet.
   above 1024 fails Mahavishnu's entire settings load until Oneiric
   releases.** Raise them to `le=4096` so the bound stops being a
   hidden ceiling on the contract.
-- [ ] **Make `SubstrateSettings` the source of truth for the width, and
+  *(Partial 2026-12-26: Oneiric's `OTelStorageSettings` (`cf6f69b`) and
+  Crackerjack's `SemanticConfig` use `le=4096`; Mahavishnu's
+  `EmbeddingCreate` now fixes the width to `EMBEDDING_DIMENSION` (1024)
+  rather than raising its bound.)*
+- [x] **Make `SubstrateSettings` the source of truth for the width, and
   add the missing validator.** `embedding__dim` (`:211-219`) and
   `warm__embedding_dim` (`:106-115`) both default **384**. Their
   bounds (`ge=64, le=4096`) **already admit 1536** — the problem is
@@ -939,21 +985,43 @@ blocker for an installed fleet.
   enforces it. (The three `le=1024` bounds at `:132`, `:141`, `:230`
   are **HNSW `ef_construction`, HNSW `ef_search` and `batch_size`** —
   not dimensions. Leave them alone.)
-- [ ] **Wire or delete the substrate's `embedding__*` knobs.** They are
+  *(Verified 2026-12-26 — Oneiric `cf6f69b`: both defaults are
+  `FLEET_EMBEDDING_DIM` (1024) and the new `_embedding_dimensions_agree`
+  validator rejects a mismatch; `tests/test_substrate_settings.py` covers
+  it. The HNSW `ef_construction`, `ef_search` and `batch_size` bounds were
+  left alone.)*
+- [x] **Wire or delete the substrate's `embedding__*` knobs.** They are
   declared, they resolve, and **nothing reads them** — a fleet-wide
   grep returns only the definitions and one test file. This plan's
   sibling `mahavishnu/docs/plans/2026-11-05-config-that-nobody-reads.md`
   already states the requirement (**REQ-DEAD-001/002/003**); the
   embedding knobs are the largest instance of it in the fleet.
-- [ ] **Reconcile `embedding__backend`'s vocabulary.** Its `Literal` is
+  *(Verified 2026-12-26 — Oneiric `8976338`,
+  `feat/oneiric-embedding-config`: `EmbeddingSettings.from_substrate()`
+  reads every `embedding__*` knob (backend, model, dim, normalize,
+  batch_size, timeout_seconds, endpoint_url) and maps it onto the selected
+  leg; `test_from_substrate_llama_cpp_drives_service_requests` drives
+  `EmbeddingService` from a `SubstrateSettings` instance.)*
+- [x] **Reconcile `embedding__backend`'s vocabulary.** Its `Literal` is
   `["openai","fastembed","llama_server"]` — which matches neither the
   chain's actual leg names (`llama_cpp`, `minimax`, `model2vec`,
   `mock`) nor has a leg for `"fastembed"`. It cannot select anything
   until the vocabulary agrees.
-- [ ] **`EmbeddingSettings` is a plain `pydantic.BaseModel`, not
+  *(Verified 2026-12-26 — Oneiric `8976338`: `EmbeddingBackend` in
+  `embedding_contract.py` is the shared
+  `Literal["openai_direct","llama_cpp","minimax","model2vec","mock"]`
+  used by both `SubstrateSettings.embedding__backend` (default `llama_cpp`)
+  and `EmbeddingSettings.backend`, matching the legs `EmbeddingService`
+  can select.)*
+- [x] **`EmbeddingSettings` is a plain `pydantic.BaseModel`, not
   `BaseSettings`** — it reads **nothing** from the environment today.
   It needs a `from_env()` factory (or to become a `BaseSettings`).
-- [ ] `PgvectorAdapter`: add `halfvec` and HNSW; read the substrate's
+  *(Verified 2026-12-26 — Oneiric `8976338`: `EmbeddingSettings` is now a
+  `pydantic_settings.BaseSettings` with `ONEIRIC__EMBEDDINGS__*` env
+  prefix plus a `from_env()` factory for the nested `__` spelling;
+  `test_embedding_settings_reads_flat_env_vars`,
+  `test_embedding_settings_from_env_accepts_nested_spelling`.)*
+- [x] `PgvectorAdapter`: add `halfvec` and HNSW; read the substrate's
   `warm__hnsw_*` parameters (today it creates **ivfflat** with
   `lists=100` and `PgvectorSettings` has no HNSW knobs at all, while
   `warm__hnsw_m` / `_ef_construction` / `_ef_search` are declared and
@@ -963,14 +1031,27 @@ blocker for an installed fleet.
   never collide, so switching a table silently leaves **two** ANN
   indexes on one column); detect a build-parameter mismatch, because
   `CREATE INDEX IF NOT EXISTS` matches on name only.
-- [ ] **Pin the vector provider.** Unpinned `use("vector")` resolves to
+  *(Verified 2026-12-26 — Oneiric `4a4645b`: `PgvectorSettings` adds
+  `index_type`, `vector_type`, and `hnsw_*`; `from_substrate()` reads the
+  warm HNSW parameters; HNSW DDL and `halfvec` casts/opclasses are emitted;
+  index names derive from method/opclass/parameters and stale ANN indexes are
+  dropped; `tests/adapters/vector/test_pgvector_adapter.py` passes 41 tests.)*
+- [x] **Pin the vector provider.** Unpinned `use("vector")` resolves to
   **agentdb** (priority 600), not pgvector (450) — and
   `settings/oneiric.yaml` pins only `queue: "redis-streams"`. The
   fleet intends pgvector for the warm tier; say so in config.
-- [ ] **`DuckdbHotStore` is not an adapter.** It is a plain class with no
+  *(Verified 2026-12-26 — Oneiric `8976338`: `settings/oneiric.yaml` pins
+  `adapters.selections.vector: "pgvector"` alongside `queue`, and
+  `tests/adapters/vector/test_pgvector_provider_pin.py` verifies the pin is
+  load-bearing.)*
+- [x] **`DuckdbHotStore` is not an adapter.** It is a plain class with no
   `AdapterMetadata`, is not exported from `vector/__init__.py`, and is
   unreachable through `use("vector", provider="duckdb_hot_store")`.
   Register it or document that it is deliberately out of the registry.
+  *(Verified 2026-12-26 — Oneiric `8976338`: documented as deliberately out
+  of the registry in the `duckdb_hot_store.py` module docstring and
+  `docs/substrate.md` (a HotStore class, not a registered adapter); it stays
+  unregistered.)*
 - [x] ~~**Add an embeddings route to the Bifrost gateway.**~~ — **closed
   2026-11-29; re-scoped to the direct-OpenAI leg.** The gateway is retired
   (decision rule 10 in
@@ -1340,7 +1421,7 @@ the detail. The fleet-relevant additions:
   aging filter has.
   *(Done 2026-12-21 in `c9b6b84`: validates contract + live schema width and rejects mismatches; preserves ten lineage fields; stamps `task_class=session_memory`.)*
 
-- [ ] **Carry the space id on every stored vector.** The warm tier's
+- [x] **Carry the space id on every stored vector.** The warm tier's
   `public.vectors_otel_traces` has no width column and no model
   column, and Crackerjack's `embeddings` table has neither. Without
   them, "which rows came from the old model?" is a guess rather than
@@ -1349,6 +1430,17 @@ the detail. The fleet-relevant additions:
   to every vector-bearing table, write them on every insert, and
   assert the pair on read. This is the difference between a re-embed
   being a `DELETE` and it being a `SELECT ... WHERE`.
+  *(Verified 2026-12-26 — Crackerjack `1cb0b9ca` (`feat/cj-vector-space-id`):
+  adds `embedding_model` and `embedding_dim` to the `embeddings` table,
+  writes the pair on every insert, validates on read/search and raises
+  `EmbeddingSpaceMismatchError`. Akosha `6622b58`
+  (`feat/akosha-vector-space-id`): adds both columns to the DuckDB
+  hot/warm `conversations` tables, stamps them on every insert, validates
+  the pair on read/search, and records them in pgvector metadata; adopts
+  Oneiric's `FLEET_EMBEDDING_*` constants (`cf6f69b`,
+  `feat/oneiric-embedding-width`) when present. Tests:
+  `tests/unit/storage/test_embedding_space_persistence.py` (Akosha),
+  `tests/unit/services/test_vector_store.py` (Crackerjack).)*
 
 - [ ] **Add the rerank stage to the retrieval pipeline.**
   `retrieve (vector) → fuse with FTS (RRF) → rerank → top-k`. The
@@ -1402,6 +1494,8 @@ the detail. The fleet-relevant additions:
 - [ ] **Phase 2** — the unified pgvector warm tier.
 
 **Progress 2026-12-21 (Batch 8):** landed on akosha main: `c9b6b84` (store-memory), `4f8a793` (analytics-feeds), `d07ccb0` (redis-subscriber), `027f19d` (warm-width), each independently reviewed. Still open: Phase 0 live warm.db rebuild/server restart, stored-vector space ids, rerank stage, metrics_substrate tool/declared_pairs decisions, Phase 2.
+
+**Verified 2026-12-26:** stored-vector space ids landed on akosha main in `6622b58` and crackerjack main in `1cb0b9ca` (see the ticked box above). Still open: Phase 0 live warm.db rebuild/server restart, rerank stage, `metrics_substrate` tool/`declared_pairs` decisions, Phase 2.
 
 ### 3.5 Session-Buddy
 

@@ -847,8 +847,7 @@ ______________________________________________________________________
 > `get_enabled_providers()` now validates every declared provider
 > (Oneiric `216e20c`), `tests/adapters/llm/test_catalogue.py` adds six tests,
 > and `tests/routing/test_catalogue.py` was updated for the plan-literal
-> whole-file validation. Evidence: `pytest tests/adapters/llm tests/routing
-> -q` → 292 passed.
+> whole-file validation. Evidence: `pytest tests/adapters/llm tests/routing -q` → 292 passed.
 
 **Files:**
 
