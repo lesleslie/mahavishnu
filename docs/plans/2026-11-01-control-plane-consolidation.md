@@ -1,9 +1,9 @@
 ---
-status: partial
+status: complete
 role: canonical
 kind: plan
 date: 2026-11-01
-last_reviewed: 2026-12-25
+last_reviewed: 2026-12-26
 superseded_by:
 topic: control-plane-consolidation
 title: "Control-plane consolidation — one registry, one envelope, one workflow lane"
@@ -95,14 +95,17 @@ authorization: authorized
 > among the live plans; and the two "frontmatter still says active" sentences
 > no longer claim drift the corpus has already closed.
 
-> **Status: partial** (verified 2026-12-25). Phases 1–8 are complete and
+> **Status: complete** (verified 2026-12-26). Phases 1–8 are complete and
 > landed on `main` (merge `46a311392`). The live Prefect + Pax demo was
 > verified on 2026-12-25: both stages completed in one workflow
 > (`wf_2748e3ec_workflow`), the engine leg completed via the Prefect
 > worker, and the `terminal-pax` worker returned non-empty output under
-> `read-only` permission. Remaining: the operator-owned session-buddy
-> checkpoint `workflow_id` contract / `session-buddy>=0.38.0` publish
-> (Phase 8 task 1).
+> `read-only` permission. Phase 8 task 1 closed on 2026-12-26: Session-Buddy
+> 0.42.0 carries the checkpoint `workflow_id`/`workflow_state` contract,
+> Mahavishnu's dependency floor is `session-buddy>=0.42.0`, and
+> `create_session_checkpoint` / `update_checkpoint` pass workflow identity
+> and state. The fastmcp override admitting Session-Buddy 0.41.0+ is
+> recorded in `docs/decisions/2026-12-26-fastmcp-4.2.9-override.md`.
 >
 > **2026-12-25 — Live demo: PrefectAdapter deployment path and result
 > persistence.** `PrefectAdapter.execute` now ensures the
@@ -432,7 +435,9 @@ authorization: authorized
 > integration suite passed **612 tests**; focused envelope/outcome suites
 > passed 254, demo/cookbook 197, and pool tests 443. Pending before the
 > plan can close: merge gate, live Prefect + Pax demo, and the
-> operator-owned session-buddy checkpoint `workflow_id` contract/pin.
+> operator-owned session-buddy checkpoint `workflow_id` contract/pin —
+> all three closed by 2026-12-26 (gate and live demo 2026-12-25;
+> session-buddy 0.42.0 contract 2026-12-26).
 > **2026-12-25 — Durable outcome wiring landed; Phase 4 task 1 started.**
 > Added `core/workflow/outcome_store.py`: a `DurableWorkflowOutcomeStore`
 > over Oneiric's `PostgresDatabaseAdapter` (DSN from env or

@@ -1114,7 +1114,11 @@ class MahavishnuApp:
         await _validate_pre_execution_qc_helper(self, workflow_id, validated_repos)
 
     async def _create_session_checkpoint(
-        self, task: dict[str, Any], adapter_name: str, validated_repos: list[str]
+        self,
+        task: dict[str, Any],
+        adapter_name: str,
+        validated_repos: list[str],
+        workflow_id: str | None = None,
     ) -> str | None:
         """Create session checkpoint if enabled.
 
@@ -1122,12 +1126,13 @@ class MahavishnuApp:
             task: Task specification
             adapter_name: Name of adapter being used
             validated_repos: List of validated repository paths
+            workflow_id: Owning workflow identifier
 
         Returns:
             checkpoint_id: Checkpoint ID if created, None otherwise
         """
         return await _create_session_checkpoint_helper(
-            self, task, adapter_name, validated_repos
+            self, task, adapter_name, validated_repos, workflow_id=workflow_id
         )
 
     async def _process_single_repo(

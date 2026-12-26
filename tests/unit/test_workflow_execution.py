@@ -327,7 +327,11 @@ class TestCreateSessionCheckpoint:
         app.config.session.enabled = True
 
         await create_session_checkpoint(
-            app, {"id": "task_1", "type": "check"}, "prefect", ["/repo/a", "/repo/b"]
+            app,
+            {"id": "task_1", "type": "check"},
+            "prefect",
+            ["/repo/a", "/repo/b"],
+            workflow_id="wf_123",
         )
 
         call_args = app.session_buddy.create_checkpoint.call_args
@@ -336,6 +340,7 @@ class TestCreateSessionCheckpoint:
         assert state["adapter"] == "prefect"
         assert state["repos"] == ["/repo/a", "/repo/b"]
         assert state["status"] == "started"
+        assert call_args.kwargs["workflow_id"] == "wf_123"
 
 
 # ============================================================================
@@ -1074,6 +1079,9 @@ class TestWorkflowExecutionCoverageAdditions:
 
         assert result["status"] == "completed"
         app.session_buddy.update_checkpoint.assert_awaited_once()
+        checkpoint_call = app.session_buddy.update_checkpoint.call_args
+        assert checkpoint_call.kwargs["workflow_id"] == "wf_123"
+        assert checkpoint_call.kwargs["workflow_state"]["status"] == "completed"
 
     @pytest.mark.asyncio
     async def test_finalize_failed_workflow_enqueues_in_dlq(self):
@@ -1128,6 +1136,9 @@ class TestWorkflowExecutionCoverageAdditions:
             )
 
         app.session_buddy.update_checkpoint.assert_awaited_once()
+        checkpoint_call = app.session_buddy.update_checkpoint.call_args
+        assert checkpoint_call.kwargs["workflow_id"] == "wf_123"
+        assert checkpoint_call.kwargs["workflow_state"]["status"] == "failed"
 
     @pytest.mark.asyncio
     async def test_execute_workflow_with_fallback_success_and_failure(

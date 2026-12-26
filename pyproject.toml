@@ -336,8 +336,9 @@ ecosystem = [
     # mahavishnu MCP server before it bound port 8680 (28 launchd
     # restarts on 2026-11-06). The gate now degrades instead of dying,
     # but the floor should still exclude that broken release. Raised to
-    # 0.41.0 on 2026-12-26 to consume the published release.
-    "session-buddy>=0.41.0",
+    # 0.41.0 on 2026-12-26 to consume the published release, and to 0.42.0
+    # for the checkpoint workflow_id/workflow_state contract.
+    "session-buddy>=0.42.0",
 ]
 
 # mcp-common sub-features (formerly `mcp-common[treesitter,llm]` extras).

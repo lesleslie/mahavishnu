@@ -58,24 +58,27 @@ class SessionBuddy:
         except (MCPServerError, httpx.HTTPError):  # fmt: skip
             return False
 
-    async def create_checkpoint(self, session_id: str, state: dict[str, Any]) -> str:
+    async def create_checkpoint(
+        self,
+        session_id: str,
+        state: dict[str, Any],
+        workflow_id: str | None = None,
+    ) -> str:
         checkpoint_id = str(uuid.uuid4())
         if not self.enabled:
             return f"checkpoint_disabled_{session_id}"
 
         quality_score = state.get("quality_score") if isinstance(state, dict) else None
+        arguments: dict[str, Any] = {
+            "checkpoint_type": "workflow",
+            "workflow_state": state,
+        }
+        if workflow_id is not None:
+            arguments["workflow_id"] = workflow_id
+        if quality_score is not None:
+            arguments["quality_score"] = quality_score
         try:
-            await self._call_mcp(
-                "store_conversation_checkpoint",
-                {
-                    "checkpoint_type": "workflow",
-                    **(
-                        {"quality_score": quality_score}
-                        if quality_score is not None
-                        else {}
-                    ),
-                },
-            )
+            await self._call_mcp("store_conversation_checkpoint", arguments)
             logger.debug(
                 "Checkpoint %s stored in Session-Buddy for session %s",
                 checkpoint_id,
@@ -89,7 +92,12 @@ class SessionBuddy:
         return checkpoint_id
 
     async def update_checkpoint(
-        self, checkpoint_id: str, status: str, result: dict[str, Any] | None = None
+        self,
+        checkpoint_id: str,
+        status: str,
+        result: dict[str, Any] | None = None,
+        workflow_id: str | None = None,
+        workflow_state: dict[str, Any] | None = None,
     ) -> bool:
         if not self.enabled:
             return True
@@ -107,18 +115,17 @@ class SessionBuddy:
         if isinstance(result, dict):
             quality_score = result.get("quality_score") or result.get("score")
 
+        arguments: dict[str, Any] = {
+            "checkpoint_type": f"workflow_{status}",
+        }
+        if quality_score is not None:
+            arguments["quality_score"] = int(quality_score)
+        if workflow_id is not None:
+            arguments["workflow_id"] = workflow_id
+        if workflow_state is not None:
+            arguments["workflow_state"] = workflow_state
         try:
-            await self._call_mcp(
-                "store_conversation_checkpoint",
-                {
-                    "checkpoint_type": f"workflow_{status}",
-                    **(
-                        {"quality_score": int(quality_score)}
-                        if quality_score is not None
-                        else {}
-                    ),
-                },
-            )
+            await self._call_mcp("store_conversation_checkpoint", arguments)
             logger.debug(
                 "Checkpoint %s terminal state '%s' forwarded to Session-Buddy",
                 checkpoint_id,

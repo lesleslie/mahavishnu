@@ -95,6 +95,27 @@ class TestCreateCheckpoint:
             checkpoint_id = await sb.create_checkpoint("sess-1", {})
         assert len(checkpoint_id) == 36
 
+    async def test_forwards_workflow_identity(self):
+        captured: dict = {}
+
+        async def capture(name, arguments, **_kwargs):
+            captured["arguments"] = arguments
+            return _SUCCESS_RESPONSE
+
+        state = {
+            "task": {"id": "task-1"},
+            "adapter": "prefect",
+            "repos": ["/repo/a"],
+            "status": "started",
+        }
+        sb = SessionBuddy(_mock_config())
+        with patch.object(sb._mcp, "call_tool", side_effect=capture):
+            await sb.create_checkpoint(
+                "sess-1", state, workflow_id="wf_12345678_pool_dispatch"
+            )
+        assert captured["arguments"]["workflow_id"] == "wf_12345678_pool_dispatch"
+        assert captured["arguments"]["workflow_state"] == state
+
     async def test_passes_quality_score_when_present(self):
         captured: dict = {}
 
@@ -136,6 +157,29 @@ class TestUpdateCheckpoint:
             result = await sb.update_checkpoint("ckpt-1", "failed")
         assert result is True
         assert mock_call.call_count == 1
+
+    async def test_terminal_forwards_workflow_identity(self):
+        captured: dict = {}
+
+        async def capture(name, arguments, **_kwargs):
+            captured["arguments"] = arguments
+            return _SUCCESS_RESPONSE
+
+        state = {"status": "completed", "adapter": "prefect"}
+        sb = SessionBuddy(_mock_config())
+        with patch.object(sb._mcp, "call_tool", side_effect=capture):
+            result = await sb.update_checkpoint(
+                "ckpt-1",
+                "completed",
+                result={"quality_score": 90},
+                workflow_id="wf_12345678_pool_dispatch",
+                workflow_state=state,
+            )
+        assert result is True
+        assert captured["arguments"]["checkpoint_type"] == "workflow_completed"
+        assert captured["arguments"]["quality_score"] == 90
+        assert captured["arguments"]["workflow_id"] == "wf_12345678_pool_dispatch"
+        assert captured["arguments"]["workflow_state"] == state
 
     async def test_degraded_returns_false(self):
         sb = SessionBuddy(_mock_config())

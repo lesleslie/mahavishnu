@@ -270,7 +270,11 @@ async def validate_pre_execution_qc(
 
 
 async def create_session_checkpoint(
-    app: Any, task: dict[str, Any], adapter_name: str, validated_repos: list[str]
+    app: Any,
+    task: dict[str, Any],
+    adapter_name: str,
+    validated_repos: list[str],
+    workflow_id: str | None = None,
 ) -> str | None:
     if not app.config.session.enabled:
         return None
@@ -283,6 +287,7 @@ async def create_session_checkpoint(
             "repos": validated_repos,
             "status": "started",
         },
+        workflow_id=workflow_id,
     )
 
 
@@ -458,7 +463,10 @@ async def process_single_repo(
                     input_derived=input_derived,
                 )
                 result = envelope.model_dump(mode="json")
-                _set_span_attr(leg_span, "adapter", envelope.adapter.value)
+                adapter_attr = (
+                    envelope.adapter.value if envelope.adapter is not None else None
+                )
+                _set_span_attr(leg_span, "adapter", adapter_attr)
                 _set_span_attr(
                     leg_span, "terminal_state", envelope.terminal_state.value
                 )
@@ -730,6 +738,14 @@ async def finalize_workflow_execution(
     )
 
     if app.config.session.enabled and checkpoint_id:
+        workflow_state = {
+            "status": final_status,
+            "adapter": adapter_name,
+            "repos": list(validated_repos),
+            "successful_repos": len(successful_results),
+            "failed_repos": len(errors),
+            "execution_time": execution_time,
+        }
         await app.session_buddy.update_checkpoint(
             checkpoint_id,
             final_status,
@@ -738,6 +754,8 @@ async def finalize_workflow_execution(
                 "failed_repos": len(errors),
                 "execution_time": execution_time,
             },
+            workflow_id=workflow_id,
+            workflow_state=workflow_state,
         )
 
     if app.config.qc.enabled:
@@ -884,7 +902,16 @@ async def handle_workflow_execution_error(
 
     if app.config.session.enabled and checkpoint_id:
         await app.session_buddy.update_checkpoint(
-            checkpoint_id, "failed", result={"error": str(error)}
+            checkpoint_id,
+            "failed",
+            result={"error": str(error)},
+            workflow_id=workflow_id,
+            workflow_state={
+                "status": "failed",
+                "adapter": adapter_name,
+                "repos": list(validated_repos),
+                "error": str(error),
+            },
         )
 
     mahavishnu_workflows_total.labels(
@@ -1002,7 +1029,11 @@ async def execute_workflow_parallel(
     )
     await validate_pre_execution_qc(app, workflow_id, validated_repos)
     checkpoint_id = await create_session_checkpoint(
-        app, task, adapter_name, validated_repos
+        app,
+        task,
+        adapter_name,
+        validated_repos,
+        workflow_id=workflow_id,
     )
 
     return await _run_initialized_workflow(
@@ -1060,7 +1091,11 @@ async def dispatch_workflow_async(
     # It marks the workflow state failed and re-raises.
     await validate_pre_execution_qc(app, workflow_id, validated_repos)
     checkpoint_id = await create_session_checkpoint(
-        app, task, adapter_name, validated_repos
+        app,
+        task,
+        adapter_name,
+        validated_repos,
+        workflow_id=workflow_id,
     )
 
     scheduled = asyncio.create_task(

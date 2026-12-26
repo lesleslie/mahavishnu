@@ -95,7 +95,12 @@ class RecordingSessionCheckpoint:
         self.created: list[tuple[str, dict[str, object]]] = []
         self.updated: list[tuple[str, str, dict[str, object] | None]] = []
 
-    async def create_checkpoint(self, session_id: str, state: dict[str, object]) -> str:
+    async def create_checkpoint(
+        self,
+        session_id: str,
+        state: dict[str, object],
+        workflow_id: str | None = None,
+    ) -> str:
         self.created.append((session_id, state))
         return "checkpoint-golden-path"
 
@@ -104,6 +109,8 @@ class RecordingSessionCheckpoint:
         checkpoint_id: str,
         status: str,
         result: dict[str, object] | None = None,
+        workflow_id: str | None = None,
+        workflow_state: dict[str, object] | None = None,
     ) -> bool:
         self.updated.append((checkpoint_id, status, result))
         return True
