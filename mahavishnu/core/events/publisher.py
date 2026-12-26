@@ -31,7 +31,7 @@ if TYPE_CHECKING:
     from oneiric.runtime.events import EventEnvelope as OneiricEventEnvelope
 
     from mahavishnu.core.events.envelope import EventEnvelope as MahavishnuEventEnvelope
-    from mahavishnu.core.events.eventbridge_adapter import EventBridgePublisher
+    from mahavishnu.core.events.eventbridge_publisher import EventBridgePublisher
 
 
 _publisher: EventBridgePublisher | None = None

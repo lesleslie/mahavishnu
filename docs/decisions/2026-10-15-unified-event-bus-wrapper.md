@@ -30,7 +30,7 @@ Concretely:
 
 - Oneiric's `EventBridge` is the authoritative transport and envelope shape
 - `mahavishnu/core/events/canonical.py` is the canonical envelope dataclass wrapper
-- `mahavishnu/core/events/eventbridge_adapter.py` exposes `EventBridgePublisher.emit()` to legacy callers
+- `mahavishnu/core/events/eventbridge_publisher.py` exposes `EventBridgePublisher.emit()` to legacy callers
 - `mahavishnu/mahavishnu_publisher.py` is the Mahavishnu-side publisher entrypoint
 - `mahavishnu/core/events/bodai_subscriber.py` provides `subscribe_to_bodai_events()` + `read_bodai_events_since()` (one-shot reader is the production consumer pattern)
 - `mahavishnu/core/events/transport.py` + `envelope.py` provide Redis Streams transport via `oneiric.adapters.queue.redis_streams`

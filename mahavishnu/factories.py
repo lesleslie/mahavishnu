@@ -178,7 +178,7 @@ def _wire_eventbridge_publisher(server: MahavishnuWebSocketServer) -> None:
     """
     try:
         from mahavishnu.core.config import MahavishnuSettings
-        from mahavishnu.core.events.eventbridge_adapter import EventBridgePublisher
+        from mahavishnu.core.events.eventbridge_publisher import EventBridgePublisher
         from mahavishnu.core.events.publisher import set_publisher
 
         settings = MahavishnuSettings()
