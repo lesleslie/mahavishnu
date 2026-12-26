@@ -646,7 +646,18 @@ path name does not make them a Pax target.
   revert the profile value to `full` and re-run `mcp-ctl generate`.
 - **Observability added**: supervisor state gains a per-server `tool_profile`
   field; a `mcp_tool_profile` label is added to the existing per-server
-  health probe.
+  health probe. — Clarified 2026-12-26: the supervisor JSON state carries
+  `tool_profile`; the existing in-repo per-server health probe is the
+  structured log line `mcp.status.probe`
+  (`mahavishnu/cli/mcp_cli.py:_probe_server`), which carries the declared
+  profile as `tool_profile` (`ProbeResult.tool_profile`; pinned by
+  `tests/unit/cli/test_mcp_cli.py::test_probe_registry_reports_reachability_and_logs`).
+  The tree has no existing Prometheus per-server health-probe metric
+  (`mcp_tools_registered{server}` is a registration gauge, not a probe;
+  `mahavishnu mcp status` is a one-shot CLI whose registry is not scraped),
+  so a `mcp_tool_profile` Prometheus label has no honest target; exporting a
+  series would be a new metric on the long-running server, not a label on
+  the existing probe.
 - **Fulfils**: `REQ-MCP-006`, `REQ-MCP-009`.
 
 ### Phase 5: Shared LLM egress — the fleet shares Bifrost's semantic cache
