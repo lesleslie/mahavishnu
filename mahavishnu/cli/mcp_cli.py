@@ -9,7 +9,7 @@ The legacy lifecycle commands
 remain in ``mahavishnu/_main_cli.py`` on the same Typer group; ``status``
 keeps its legacy output and appends the registry health table.
 
-# req: REQ-MCP-003, REQ-MCP-004, REQ-MCP-005, REQ-MCP-007
+# req: REQ-MCP-003, REQ-MCP-004, REQ-MCP-005, REQ-MCP-006, REQ-MCP-007, REQ-MCP-009
 """
 
 from __future__ import annotations

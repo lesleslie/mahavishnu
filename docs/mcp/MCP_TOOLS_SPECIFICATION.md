@@ -4,10 +4,10 @@
 
 ## Overview
 
-Mahavishnu's MCP server exposes **176 tools** on the `full` profile, split across two layers:
+Mahavishnu's MCP server exposes **177 tools** on the `full` profile, split across two layers:
 
 - **27 inline core tools** registered in `mahavishnu/mcp/server_core.py` (always loaded)
-- **148 profile-gated tools** registered across 40 profile-gated groups under `mahavishnu/mcp/tools/` (loaded per the active profile — `minimal`, `standard`, or `full`), plus the always-on `discover_tools` meta-tool
+- **149 profile-gated tools** registered across 40 profile-gated groups under `mahavishnu/mcp/tools/` (loaded per the active profile — `minimal`, `standard`, or `full`), plus the always-on `discover_tools` meta-tool
 
 This document is **hand-maintained** — there is no generator script behind it, so the
 counts below drift when tools are added or removed. See `mahavishnu/mcp/tools/__init__.py`
@@ -21,7 +21,7 @@ than by the build.
 
 Tools are gated by the `MAHAVISHNU_TOOL_PROFILE` environment variable:
 
-- `full` (default): all 176 tools loaded
+- `full` (default): all 177 tools loaded
 - `standard`: core 12 groups (terminal, pool, worker, messaging, git, session-buddy, ecosystem, health, capability, ...)
 - `minimal`: health probes only
 

@@ -12,7 +12,7 @@ backward compatibility for every existing operator).
 ## Context
 
 Mahavishnu is the Bodai ecosystem orchestrator (port 8680). Its MCP server
-exposes ~176 decorated tools across 40 profile-gated groups plus inline core
+exposes ~177 decorated tools across 40 profile-gated groups plus inline core
 tools (`list_repos`, `trigger_workflow`, `get_health`, etc.) that are always
 registered. Without profile gating, every consuming LLM pays context cost for
 every group regardless of operational mode. Pre-W1, all groups were

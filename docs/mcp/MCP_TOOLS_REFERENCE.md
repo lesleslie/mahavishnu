@@ -2,9 +2,9 @@
 
 > **Note**: This document references the legacy standalone MCP server component, which was **decommissioned 2026-09-20** per the legacy-naming retirement plan (archived: `docs/plans/.archive/2026-09-20-delete-all-legacy-named-code.md`). Its responsibilities are now handled by Oneiric and by Mahavishnu's own MCP tools. Legacy mentions in this doc are kept for historical context; the runtime references (ports, CLI flags, config blocks) are no longer applicable.
 
-Quick lookup for all **176 Mahavishnu MCP tools** organized by category. Each entry shows the tool name, one-line description, and source location. For full signatures, parameters, return values, and usage examples, see [`MCP_TOOLS_SPECIFICATION.md`](MCP_TOOLS_SPECIFICATION.md).
+Quick lookup for all **177 Mahavishnu MCP tools** organized by category. Each entry shows the tool name, one-line description, and source location. For full signatures, parameters, return values, and usage examples, see [`MCP_TOOLS_SPECIFICATION.md`](MCP_TOOLS_SPECIFICATION.md).
 
-**Composition**: 27 inline core tools (always loaded, in `mahavishnu/mcp/server_core.py`) + 148 profile-gated tools across 40 profile-gated groups under `mahavishnu/mcp/tools/`, plus the always-on `discover_tools` meta-tool.
+**Composition**: 27 inline core tools (always loaded, in `mahavishnu/mcp/server_core.py`) + 149 profile-gated tools across 40 profile-gated groups under `mahavishnu/mcp/tools/`, plus the always-on `discover_tools` meta-tool.
 
 ## Quick Reference Index
 
