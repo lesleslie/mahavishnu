@@ -95,7 +95,7 @@ def _stub_config() -> Mock:
     config.subscription_auth.secret = None
     config.observability.tracing_enabled = False
     config.terminal.enabled = False
-    config.terminal.adapter_preference = "mock"
+    config.terminal.backend_preference = "mock"
     # The identity mode has to be named. A missing or unrecognised mode
     # is refused rather than guessed at -- answering with the more
     # permissive one would reopen the channel the operator closed -- so

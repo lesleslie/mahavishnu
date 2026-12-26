@@ -1,4 +1,4 @@
-"""Terminal adapter registry (D0 refactor).
+"""Terminal backend registry (D0 refactor).
 
 Each adapter module registers itself via ``register_adapter``. The dispatch in
 ``TerminalManager.create`` and ``mcp/bootstrap._resolve_terminal_adapter`` looks
@@ -6,13 +6,13 @@ up a factory by name.
 
 Backward compatibility:
 - ``get_available_adapters`` returns registered names
-- ``get_adapter_class`` returns the class for code that needs it (mock and crow only)
+- ``get_backend_class`` returns the class for code that needs it (mock and crow only)
 - Adapters that depend on optional packages (crow) register lazily —
   if the optional import fails, the adapter is simply not registered.
 - Tmux factory handles its own filesystem-path construction (was previously
   duplicated between ``terminal/manager.py`` and ``mcp/bootstrap.py``).
 
-The factory protocol: ``Callable[[config, mcp_client], TerminalAdapter]``. The
+The factory protocol: ``Callable[[config, mcp_client], TerminalBackend]``. The
 ``config`` and ``mcp_client`` kwargs may be None for adapters that ignore them.
 """
 
@@ -30,7 +30,7 @@ def register_adapter(name: str, factory: Callable[..., Any]) -> None:
 
     Args:
         name: Canonical adapter name (e.g. "mock", "tmux", "crow").
-        factory: Callable that returns a ``TerminalAdapter`` instance. Receives
+        factory: Callable that returns a ``TerminalBackend`` instance. Receives
             ``config`` and ``mcp_client`` kwargs (callers may pass None for either).
 
     Raises:
@@ -71,7 +71,7 @@ def get_available_adapters() -> list[str]:
 # Mock adapter is always available — register at module load.
 from .base import (
     SessionNotFoundError,
-    TerminalAdapter,
+    TerminalBackend,
     TerminalError,
 )
 from .mock import MockTerminalAdapter
@@ -109,7 +109,7 @@ def _build_tmux_adapter(
     from ...workers.contract.store import WorkerRecordStore
 
     # Imported lazily to avoid a circular dependency at module load
-    # (terminal.manager imports from terminal.adapters).
+    # (terminal.manager imports from terminal.backends).
     from ..manager import _enqueue_to_eventbridge
     from .tmux import TmuxTerminalAdapter
 
@@ -133,7 +133,7 @@ register_adapter("tmux", _build_tmux_adapter)
 try:
     from .crow import CrowTerminalAdapter
 
-    CrowTerminalAdapter: type[TerminalAdapter] | None = CrowTerminalAdapter  # noqa: PLW0127 — self-bind narrows the import's type to type[TerminalAdapter] | None
+    CrowTerminalAdapter: type[TerminalBackend] | None = CrowTerminalAdapter  # noqa: PLW0127 — self-bind narrows the import's type to type[TerminalBackend] | None
 
     def _build_crow_adapter(
         config: Any = None,
@@ -152,7 +152,7 @@ try:
         if config is None:
             raise ConfigurationError(
                 message="Crow adapter requires terminal config",
-                details={"adapter_preference": "crow"},
+                details={"backend_preference": "crow"},
             )
 
         crow_enabled = getattr(config, "crow_enabled", False)
@@ -167,7 +167,7 @@ try:
                     "terminal.crow_enabled=false to use the mock adapter."
                 ),
                 details={
-                    "adapter_preference": "crow",
+                    "backend_preference": "crow",
                     "crow_enabled": True,
                     "crow_http_endpoint": (
                         f"{getattr(config, 'crow_http_host', '127.0.0.1')}:"
@@ -176,7 +176,7 @@ try:
                 },
             )
         assert CrowTerminalAdapter is not None  # type narrowing for ty
-        # ty sees the annotation as `type[TerminalAdapter] | None` and resolves
+        # ty sees the annotation as `type[TerminalBackend] | None` and resolves
         # ``__init__`` to ``object.__init__``; the runtime class has its own
         # ``__init__(mcp_client)``. The runtime is correct; the static check
         # cannot trace through the try/except ImportError → None pattern.
@@ -187,10 +187,10 @@ except ImportError:
     CrowTerminalAdapter = None
 
 
-def get_adapter_class(name: str) -> type[TerminalAdapter] | None:
-    """Backward-compatible lookup returning the adapter class (not an instance).
+def get_backend_class(name: str) -> type[TerminalBackend] | None:
+    """Backward-compatible lookup returning the backend class (not an instance).
 
-    Returns the class only for adapters that have a stable class identity
+    Returns the class only for backends that have a stable class identity
     (currently just mock and crow). For tmux, returns None — callers
     should use :func:`get_adapter_factory` for instance construction.
     """
@@ -208,12 +208,12 @@ __all__ = [
     "MockTerminalAdapter",
     "SessionNotFoundError",
     # Base
-    "TerminalAdapter",
+    "TerminalBackend",
     "TerminalError",
-    "get_adapter_class",
     # Utility functions
     "get_adapter_factory",
     "get_available_adapters",
+    "get_backend_class",
     "list_adapter_names",
     "register_adapter",
 ]

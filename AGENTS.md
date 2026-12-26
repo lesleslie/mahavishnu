@@ -272,10 +272,10 @@ Mahavishnu has three independent pool/executor abstractions with distinct owners
 | Module | Location | Purpose | Scope |
 |--------|----------|---------|-------|
 | **Multi-pool orchestration** | `mahavishnu/pools/` | Production task distribution across MahavishnuPool, SessionBuddyPool, RunPodPool | Cross-server, auto-scaling |
-| **Terminal adapter registry** | `mahavishnu/terminal/adapters/` | Terminal backend adapters (`crow`, `mock`, `tmux`) resolved via `get_adapter_class()` | Local development only |
+| **Terminal backend registry** | `mahavishnu/terminal/backends/` | Terminal backends (`crow`, `mock`, `tmux`) resolved via `get_backend_class()` | Local development only |
 | **Process pool executor** | `mahavishnu/core/process_pool_executor.py` | Generic ProcessPoolExecutor for blocking CPU-bound operations | Single-process offload |
 
-These modules share no imports or state. `pools/` is the production orchestration layer. `terminal/adapters/` resolves the active terminal backend (`adapter_preference` in settings; default is `tmux`). `process_pool_executor.py` is a low-level utility for event loop unblocking.
+These modules share no imports or state. `pools/` is the production orchestration layer. `terminal/backends/` resolves the active terminal backend (`backend_preference` in settings; default is `tmux`). `process_pool_executor.py` is a low-level utility for event loop unblocking.
 
 ### Pool CLI Commands
 
@@ -602,11 +602,11 @@ Desktop automation is provided by Atlas, not by a module in this repo.
 - **Cloud worker**: `mahavishnu/workers/cloud_worker.py` - OpenAI-compatible cloud worker with MiniMax primary defaults
 - **Task router**: `mahavishnu/core/model_routing.py` (Phase 3b atomic migration from `mahavishnu/workers/task_router.py`) - Task classification + model selection
 - **Terminal manager**: `mahavishnu/terminal/manager.py` - Terminal session management
-- **Terminal adapters**: `mahavishnu/terminal/adapters/`
-  - `mahavishnu/terminal/adapters/base.py` - `TerminalAdapter` ABC + `TerminalError`/`SessionNotFoundError`
-  - `mahavishnu/terminal/adapters/mock.py` - in-process adapter (always available; used by the test suite)
-  - `mahavishnu/terminal/adapters/crow.py` - crow-mcp PTY adapter (requires `crow_enabled: true` + the crow-mcp MCP server)
-  - `mahavishnu/terminal/adapters/tmux.py` - default terminal adapter (resolved via `adapter_preference: "tmux"`)
+- **Terminal backends**: `mahavishnu/terminal/backends/`
+  - `mahavishnu/terminal/backends/base.py` - `TerminalBackend` ABC + `TerminalError`/`SessionNotFoundError`
+  - `mahavishnu/terminal/backends/mock.py` - in-process backend (always available; used by the test suite)
+  - `mahavishnu/terminal/backends/crow.py` - crow-mcp PTY backend (requires `crow_enabled: true` + the crow-mcp MCP server)
+  - `mahavishnu/terminal/backends/tmux.py` - default terminal backend (resolved via `backend_preference: "tmux"`)
 
 ### Data Ingestion
 
@@ -808,7 +808,7 @@ The built-in `Read`/`Write`/`Edit`/`WebFetch` are Claude-Code-specific — they 
 | `WebFetch` | `mcp__crow__web_fetch` (URL → markdown) |
 | `Bash` | `mcp__crow__terminal` (`command`) — **one-shot**: each call runs a fresh `bash -c`, so cwd and env do not persist the way Claude Code's `Bash` does |
 
-`mcp__crow__*` is the **crow-mcp** stdio server. This repository's own HTTP server exposes the same capabilities under a **different prefix** — `mcp__bodai-crow__*`, on `http://localhost:8693/mcp` (see `docs/runbooks/BODAI_CROW_SERVER.md`) — and `mahavishnu/terminal/adapters/crow.py` proxies there. Match the prefix to the server you actually mean.
+`mcp__crow__*` is the **crow-mcp** stdio server. This repository's own HTTP server exposes the same capabilities under a **different prefix** — `mcp__bodai-crow__*`, on `http://localhost:8693/mcp` (see `docs/runbooks/BODAI_CROW_SERVER.md`) — and `mahavishnu/terminal/backends/crow.py` proxies there. Match the prefix to the server you actually mean.
 
 **What this does not govern.** A definition's own `tools:` frontmatter is a Claude Code permission list, so it names Claude Code built-ins (`Read`, `Grep`, `Glob`, `Bash`, `Write`, `Edit`) — never a Crow alias. Naming a served MCP tool there (`mcp__mahavishnu__…`) is a call to a tool the server actually serves, not an alias substitution; the same holds for a definition's body, which may name any served MCP tool.
 
@@ -1104,7 +1104,7 @@ The `examples/` directory contains runnable examples for key features:
 
 6. **Configuration is layered** - Oneiric loads from defaults → YAML → env vars
 
-7. **Terminal adapters are pluggable** - `mahavishnu/terminal/adapters/` resolves the active backend via `adapter_preference` (default `tmux`). `crow` requires `crow_enabled: true` plus the crow-mcp server; `mock` is the always-available in-process adapter used by the test suite.
+7. **Terminal backends are pluggable** - `mahavishnu/terminal/backends/` resolves the active backend via `backend_preference` (default `tmux`). `crow` requires `crow_enabled: true` plus the crow-mcp server; `mock` is the always-available in-process backend used by the test suite.
 
 ## Process Discipline
 

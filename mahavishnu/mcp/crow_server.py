@@ -61,7 +61,7 @@ def create_crow_mcp_client(
     """Construct an MCP client targeting the bundled bodai-crow HTTP server.
 
     The returned object implements the ``call_tool`` async method that
-    ``mahavishnu.terminal.adapters.crow.CrowTerminalAdapter`` expects, so it
+    ``mahavishnu.terminal.backends.crow.CrowTerminalAdapter`` expects, so it
     can be passed directly to ``TerminalManager.create(..., mcp_client=...)``.
 
     Resolution order for the endpoint:

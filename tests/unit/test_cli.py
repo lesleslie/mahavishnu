@@ -21,7 +21,7 @@ def _force_mock_terminal_adapter(monkeypatch: pytest.MonkeyPatch) -> None:
     TerminalManager factory to construct the always-available MockTerminalAdapter
     so commands like ``list-repos`` don't crash on adapter resolution.
     """
-    from mahavishnu.terminal.adapters.mock import MockTerminalAdapter
+    from mahavishnu.terminal.backends.mock import MockTerminalAdapter
     from mahavishnu.terminal.manager import TerminalManager
 
     async def _fake_create(cls: type, config: object, mcp_client: object) -> object:

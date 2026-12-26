@@ -23,7 +23,7 @@ from mahavishnu.core.resilience import ErrorRecoveryManager
 @pytest.fixture(autouse=True)
 def _force_mock_terminal_adapter(monkeypatch: pytest.MonkeyPatch) -> None:
     """Bypass local.yaml's crow adapter toggle for CLI tests."""
-    from mahavishnu.terminal.adapters.mock import MockTerminalAdapter
+    from mahavishnu.terminal.backends.mock import MockTerminalAdapter
     from mahavishnu.terminal.manager import TerminalManager
 
     async def _fake_create(cls: type, config: object, mcp_client: object) -> object:
@@ -51,7 +51,7 @@ def _make_mock_config(**overrides):
     config.terminal.max_concurrent_sessions = 5
     config.terminal.default_columns = 120
     config.terminal.default_rows = 40
-    config.terminal.adapter_preference = "tmux"
+    config.terminal.backend_preference = "tmux"
     config.terminal.crow_enabled = False
     config.terminal.crow_http_host = "127.0.0.1"
     config.terminal.crow_http_port = 8675

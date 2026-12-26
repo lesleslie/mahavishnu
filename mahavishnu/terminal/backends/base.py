@@ -1,4 +1,4 @@
-"""Base adapter interface for terminal management."""
+"""Base backend interface for terminal management."""
 
 from abc import ABC, abstractmethod
 from typing import Any
@@ -19,19 +19,19 @@ class TerminalError(MahavishnuError):
 
 
 class SessionNotFoundError(TerminalError):
-    """Raised when a session ID is not tracked by the adapter."""
+    """Raised when a session ID is not tracked by the backend."""
 
     def __init__(self, message: str, details: dict | None = None) -> None:
         super().__init__(message, details=details)
 
 
-__all__ = ["SessionNotFoundError", "TerminalAdapter", "TerminalError"]
+__all__ = ["SessionNotFoundError", "TerminalBackend", "TerminalError"]
 
 
-class TerminalAdapter(ABC):
-    """Abstract interface for terminal adapters.
+class TerminalBackend(ABC):
+    """Abstract interface for terminal backends.
 
-    All terminal adapters must implement this interface to provide
+    All terminal backends must implement this interface to provide
     a consistent API for launching sessions, sending commands,
     capturing output, and managing sessions.
     """

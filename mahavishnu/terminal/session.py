@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from .adapters.base import TerminalAdapter
+    from .backends.base import TerminalBackend
 
 
 class TerminalSession:
@@ -31,7 +31,7 @@ class TerminalSession:
         self,
         session_id: str,
         command: str,
-        adapter: TerminalAdapter,
+        adapter: TerminalBackend,
     ) -> None:
         """Initialize a terminal session.
 

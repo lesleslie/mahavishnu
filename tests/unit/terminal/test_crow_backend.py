@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from mahavishnu.core.errors import ErrorCode
-from mahavishnu.terminal.adapters.base import SessionNotFoundError, TerminalError
+from mahavishnu.terminal.backends.base import SessionNotFoundError, TerminalError
 
 
 class MockMcpResult:
@@ -27,7 +27,7 @@ def make_mock_mcp(tool_results: dict[str, Any] | None = None) -> AsyncMock:
 
 @pytest.mark.unit
 async def test_adapter_name_is_crow() -> None:
-    from mahavishnu.terminal.adapters.crow import CrowTerminalAdapter
+    from mahavishnu.terminal.backends.crow import CrowTerminalAdapter
 
     adapter = CrowTerminalAdapter(make_mock_mcp())
     assert adapter.adapter_name == "crow"
@@ -35,7 +35,7 @@ async def test_adapter_name_is_crow() -> None:
 
 @pytest.mark.unit
 async def test_launch_session_returns_session_id() -> None:
-    from mahavishnu.terminal.adapters.crow import CrowTerminalAdapter
+    from mahavishnu.terminal.backends.crow import CrowTerminalAdapter
 
     mcp = make_mock_mcp()
     mcp.call_tool.return_value = MockMcpResult("session-abc123")
@@ -48,7 +48,7 @@ async def test_launch_session_returns_session_id() -> None:
 
 @pytest.mark.unit
 async def test_send_command_unknown_session_raises_session_not_found() -> None:
-    from mahavishnu.terminal.adapters.crow import CrowTerminalAdapter
+    from mahavishnu.terminal.backends.crow import CrowTerminalAdapter
 
     adapter = CrowTerminalAdapter(make_mock_mcp())
     with pytest.raises(SessionNotFoundError):
@@ -63,7 +63,7 @@ async def test_send_command_pty_crash_raises_terminal_error_with_mhv307() -> Non
     tool became one-shot (commit b892ab46); ``send_command`` is the method
     that still reaches the server, so that is where the failure surfaces.
     """
-    from mahavishnu.terminal.adapters.crow import CrowTerminalAdapter
+    from mahavishnu.terminal.backends.crow import CrowTerminalAdapter
 
     mcp = make_mock_mcp()
     adapter = CrowTerminalAdapter(mcp)
@@ -80,7 +80,7 @@ async def test_send_command_pty_crash_raises_terminal_error_with_mhv307() -> Non
 
 @pytest.mark.unit
 async def test_list_sessions_returns_empty_when_none() -> None:
-    from mahavishnu.terminal.adapters.crow import CrowTerminalAdapter
+    from mahavishnu.terminal.backends.crow import CrowTerminalAdapter
 
     adapter = CrowTerminalAdapter(make_mock_mcp())
     sessions = await adapter.list_sessions()

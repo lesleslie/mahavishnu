@@ -33,8 +33,8 @@ import pytest
 
 from mahavishnu.core.merge_review_dispatcher import _extract_agent_text
 from mahavishnu.core.merge_to_main import parse_verdict
-from mahavishnu.terminal.adapters.tmux import TmuxTerminalAdapter
-from mahavishnu.workers.contract.tmux_adapter import capture_pane
+from mahavishnu.terminal.backends.tmux import TmuxTerminalAdapter
+from mahavishnu.workers.contract.tmux import capture_pane
 
 pytestmark = pytest.mark.integration
 

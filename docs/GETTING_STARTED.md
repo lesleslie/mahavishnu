@@ -548,7 +548,7 @@ mahavishnu pool execute pool_abc --prompt "..." --timeout 600
 # In settings/mahavishnu.yaml:
 terminal:
   enabled: true
-  adapter_preference: "tmux"  # or "mock" / "crow" / "auto"
+  backend_preference: "tmux"  # or "mock" / "crow" / "auto"
 
 # The tmux adapter needs the system tmux binary (no Python package):
 brew install tmux      # macOS
@@ -558,7 +558,7 @@ apt install tmux       # Debian/Ubuntu
 mahavishnu terminal list
 ```
 
-> There is no iTerm2 adapter. `adapter_preference: "iterm2"` was removed —
+> There is no iTerm2 backend. `backend_preference: "iterm2"` was removed —
 > the manager warns and falls through to the mock adapter
 > (`mahavishnu/terminal/manager.py:592-600`).
 

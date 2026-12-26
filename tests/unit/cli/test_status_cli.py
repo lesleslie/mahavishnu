@@ -3,7 +3,7 @@
 Three required cases pin the diagnostic contract:
 
 1. ``test_reports_yaml_and_effective`` — the rendered table must include
-   the YAML-declared adapter_preference AND the resolved effective value.
+   the YAML-declared backend_preference AND the resolved effective value.
 2. ``test_marks_disagreement`` — when the YAML declares tmux but the
    env-var override forces ``mock``, the effective row is marked
    ``[warn]`` so operators see the discrepancy in one glance.
@@ -47,18 +47,18 @@ runner = CliRunner()
 
 def _fake_settings(
     *,
-    adapter_preference: str,
+    backend_preference: str,
     socket_dir: pathlib.Path | None = None,
 ) -> MagicMock:
     """Return a ``MahavishnuSettings``-shaped MagicMock with the chosen adapter.
 
-    The CLI only reads ``settings.terminal.adapter_preference`` and
+    The CLI only reads ``settings.terminal.backend_preference`` and
     ``settings.terminal.socket_dir`` (the latter via ``getattr`` so it
     tolerates missing). A MagicMock covers both without needing the real
     Oneiric loader chain.
     """
     settings = MagicMock()
-    settings.terminal.adapter_preference = adapter_preference
+    settings.terminal.backend_preference = backend_preference
     if socket_dir is None:
         # Drop the attribute entirely to exercise the ``getattr`` fallback
         # in ``_resolve_socket_dir``; the CLI must NOT crash when the
@@ -108,7 +108,7 @@ def _stub_diagnostic(
     """
 
     state: dict[str, object] = {
-        "settings": _fake_settings(adapter_preference="tmux"),
+        "settings": _fake_settings(backend_preference="tmux"),
         "yaml_value": "tmux",
         "env_value": None,
         "store": _fake_store(),
@@ -118,10 +118,10 @@ def _stub_diagnostic(
 
     monkeypatch.setattr(status_cli, "_load_settings", lambda: state["settings"])
     monkeypatch.setattr(
-        status_cli, "_yaml_adapter_value", lambda path=None: state["yaml_value"]
+        status_cli, "_yaml_backend_value", lambda path=None: state["yaml_value"]
     )
     monkeypatch.setattr(
-        status_cli, "_env_adapter_value", lambda env_key=None: state["env_value"]
+        status_cli, "_env_backend_value", lambda env_key=None: state["env_value"]
     )
     monkeypatch.setattr(status_cli, "_worker_record_store", lambda: state["store"])
 
@@ -149,7 +149,7 @@ def test_reports_yaml_and_effective(
     state = _stub_diagnostic
     state["yaml_value"] = "tmux"
     state["env_value"] = None
-    state["settings"] = _fake_settings(adapter_preference="tmux")  # agrees with YAML
+    state["settings"] = _fake_settings(backend_preference="tmux")  # agrees with YAML
 
     result = _invoke_status()
 
@@ -164,12 +164,12 @@ def test_reports_yaml_and_effective(
     assert "'tmux'" in combined, (
         f"expected YAML-declared value 'tmux' in status output; got: {combined!r}"
     )
-    assert "YAML declared adapter_preference" in combined
+    assert "YAML declared backend_preference" in combined
     # The effective-resolved row is present.
-    assert "Effective adapter_preference" in combined
+    assert "Effective backend_preference" in combined
     # All nine rows surface under their canonical labels.
     for label in (
-        "Pydantic default adapter_preference",
+        "Pydantic default backend_preference",
         "Env override",
         "tmux binary",
         "claude binary (shell PATH)",
@@ -196,7 +196,7 @@ def test_marks_disagreement(
     state = _stub_diagnostic
     state["yaml_value"] = "tmux"
     state["env_value"] = "mock"
-    state["settings"] = _fake_settings(adapter_preference="mock")  # disagrees with YAML
+    state["settings"] = _fake_settings(backend_preference="mock")  # disagrees with YAML
 
     result = _invoke_status()
 
@@ -206,7 +206,7 @@ def test_marks_disagreement(
     combined = (result.output or "") + (getattr(result, "stderr", "") or "")
 
     # The YAML declaration is still printed verbatim.
-    assert "YAML declared adapter_preference" in combined
+    assert "YAML declared backend_preference" in combined
     assert "'tmux'" in combined
     # The env override surfaces too — operators need to see what force-set it.
     assert "Env override" in combined
@@ -218,7 +218,7 @@ def test_marks_disagreement(
         (
             line
             for line in combined.splitlines()
-            if "Effective adapter_preference" in line
+            if "Effective backend_preference" in line
         ),
         None,
     )

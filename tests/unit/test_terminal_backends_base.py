@@ -1,4 +1,4 @@
-"""Unit tests for ``mahavishnu.terminal.adapters.base.TerminalAdapter``.
+"""Unit tests for ``mahavishnu.terminal.backends.base.TerminalBackend``.
 
 The base class is an ``abc.ABC`` so we cannot instantiate it directly. These
 tests verify that the abstract interface is properly declared and that a
@@ -12,14 +12,14 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from mahavishnu.terminal.adapters.base import TerminalAdapter
+from mahavishnu.terminal.backends.base import TerminalBackend
 
 # =============================================================================
 # Fixtures
 # =============================================================================
 
 
-class _CompleteAdapter(TerminalAdapter):
+class _CompleteAdapter(TerminalBackend):
     """Concrete subclass that fully implements the abstract interface."""
 
     @property
@@ -52,7 +52,7 @@ class _CompleteAdapter(TerminalAdapter):
         return []
 
 
-class _MissingLaunchAdapter(TerminalAdapter):
+class _MissingLaunchAdapter(TerminalBackend):
     """Concrete subclass missing launch_session."""
 
     @property
@@ -82,12 +82,12 @@ class _MissingLaunchAdapter(TerminalAdapter):
 
 
 class TestTerminalAdapterAbstract:
-    """Tests that the TerminalAdapter ABC is correctly defined."""
+    """Tests that the TerminalBackend ABC is correctly defined."""
 
     def test_cannot_instantiate_abstract_class(self):
         """Direct instantiation should raise TypeError because the class is abstract."""
         with pytest.raises(TypeError):
-            TerminalAdapter()
+            TerminalBackend()
 
     def test_incomplete_subclass_cannot_be_instantiated(self):
         """A subclass missing an abstract method should still raise TypeError."""
@@ -97,12 +97,12 @@ class TestTerminalAdapterAbstract:
     def test_complete_subclass_can_be_instantiated(self):
         """A fully-implemented subclass should be instantiable."""
         adapter = _CompleteAdapter()
-        assert isinstance(adapter, TerminalAdapter)
+        assert isinstance(adapter, TerminalBackend)
 
     def test_adapter_name_is_abstract_property(self):
         """``adapter_name`` should be declared abstract on the base class."""
         # adapter_name is decorated with @property and @abstractmethod
-        abstract_methods = TerminalAdapter.__abstractmethods__
+        abstract_methods = TerminalBackend.__abstractmethods__
         assert "adapter_name" in abstract_methods
         assert "launch_session" in abstract_methods
         assert "send_command" in abstract_methods
@@ -188,4 +188,4 @@ class TestAbstractMembersDeclared:
     """Ensure every member the contract promises is abstract."""
 
     def test_member_is_abstract(self, abstract_name: str):
-        assert abstract_name in TerminalAdapter.__abstractmethods__
+        assert abstract_name in TerminalBackend.__abstractmethods__

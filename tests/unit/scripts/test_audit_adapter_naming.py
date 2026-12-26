@@ -492,7 +492,10 @@ class TestLiveFleet:
         # repository with an ``adapters/`` package that was never scanned
         # had five modules sitting at the wrong depth, and nothing was
         # reporting them.
-        ("R2", 83),
+        # R2 fell from 83 to 80 when Plan 6 Phase 3 moved mahavishnu's
+        # ``terminal/adapters/{crow,mock,tmux}.py`` to ``terminal/backends/``:
+        # the three modules are no longer under an ``adapters/`` directory.
+        ("R2", 80),
         ("R3", 4),
         ("R6", 3),
     ],

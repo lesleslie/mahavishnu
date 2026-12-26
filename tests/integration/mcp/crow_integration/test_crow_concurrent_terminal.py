@@ -3,7 +3,7 @@
 The crow-mcp server (0.1.x) exposes a **one-shot** ``terminal`` tool:
 each call runs a fresh ``bash -c`` and returns that command's output
 inline. There is no server-side persistent shell to attach to, so
-``CrowTerminalAdapter`` keeps the ``TerminalAdapter`` session-shaped
+``CrowTerminalAdapter`` keeps the ``TerminalBackend`` session-shaped
 interface stable by minting a local UUID per ``launch_session`` call and
 caching that call's output under it.
 
@@ -28,7 +28,7 @@ from uuid import UUID
 
 import pytest
 
-from mahavishnu.terminal.adapters.crow import CrowTerminalAdapter
+from mahavishnu.terminal.backends.crow import CrowTerminalAdapter
 
 
 @pytest.mark.integration

@@ -23,7 +23,7 @@ from mahavishnu.cli.monitoring_cli import add_monitoring_commands
 @pytest.fixture(autouse=True)
 def _force_mock_terminal_adapter(monkeypatch: pytest.MonkeyPatch) -> None:
     """Bypass local.yaml's crow adapter toggle for CLI tests."""
-    from mahavishnu.terminal.adapters.mock import MockTerminalAdapter
+    from mahavishnu.terminal.backends.mock import MockTerminalAdapter
     from mahavishnu.terminal.manager import TerminalManager
 
     async def _fake_create(cls: type, config: object, mcp_client: object) -> object:

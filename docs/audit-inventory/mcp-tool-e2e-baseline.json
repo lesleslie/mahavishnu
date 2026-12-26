@@ -712,8 +712,8 @@
     },
     {
       "category": "missing_e2e_test",
-      "detail": "no tests/integration/test_mahavishnu_terminal_current_adapter_e2e.py or tests/integration/test_terminal_current_adapter_e2e.py (accepted stems: mahavishnu_terminal_current_adapter, terminal_current_adapter)",
-      "tool": "mahavishnu_terminal_current_adapter"
+      "detail": "no tests/integration/test_mahavishnu_terminal_current_backend_e2e.py or tests/integration/test_terminal_current_backend_e2e.py (accepted stems: mahavishnu_terminal_current_backend, terminal_current_backend)",
+      "tool": "mahavishnu_terminal_current_backend"
     },
     {
       "category": "missing_e2e_test",
@@ -727,8 +727,8 @@
     },
     {
       "category": "missing_e2e_test",
-      "detail": "no tests/integration/test_mahavishnu_terminal_list_adapters_e2e.py or tests/integration/test_terminal_list_adapters_e2e.py (accepted stems: mahavishnu_terminal_list_adapters, terminal_list_adapters)",
-      "tool": "mahavishnu_terminal_list_adapters"
+      "detail": "no tests/integration/test_mahavishnu_terminal_list_backends_e2e.py or tests/integration/test_terminal_list_backends_e2e.py (accepted stems: mahavishnu_terminal_list_backends, terminal_list_backends)",
+      "tool": "mahavishnu_terminal_list_backends"
     },
     {
       "category": "missing_e2e_test",
@@ -737,8 +737,8 @@
     },
     {
       "category": "missing_e2e_test",
-      "detail": "no tests/integration/test_mahavishnu_terminal_switch_adapter_e2e.py or tests/integration/test_terminal_switch_adapter_e2e.py (accepted stems: mahavishnu_terminal_switch_adapter, terminal_switch_adapter)",
-      "tool": "mahavishnu_terminal_switch_adapter"
+      "detail": "no tests/integration/test_mahavishnu_terminal_switch_backend_e2e.py or tests/integration/test_terminal_switch_backend_e2e.py (accepted stems: mahavishnu_terminal_switch_backend, terminal_switch_backend)",
+      "tool": "mahavishnu_terminal_switch_backend"
     },
     {
       "category": "missing_e2e_test",

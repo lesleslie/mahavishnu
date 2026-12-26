@@ -8,10 +8,10 @@ import secrets
 import time
 from typing import TYPE_CHECKING, Any, Protocol
 
-from . import tmux_adapter as tmux
+from . import tmux
 from .record import DurableWorkerRecord, TmuxTarget
 from .state import WorkerLifecycleState, can_transition
-from .tmux_adapter import (
+from .tmux import (
     TmuxAdapterError,
     capture_pane,
     create_session,

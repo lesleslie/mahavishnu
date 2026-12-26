@@ -62,9 +62,9 @@ TOOL_VERSIONS: dict[str, str] = {
     "mahavishnu_terminal_list": "1.0.0",
     "mahavishnu_terminal_close": "1.0.0",
     "mahavishnu_terminal_close_all": "1.0.0",
-    "mahavishnu_terminal_list_adapters": "1.0.0",
-    "mahavishnu_terminal_current_adapter": "1.0.0",
-    "mahavishnu_terminal_switch_adapter": "1.0.0",
+    "mahavishnu_terminal_list_backends": "1.0.0",
+    "mahavishnu_terminal_current_backend": "1.0.0",
+    "mahavishnu_terminal_switch_backend": "1.0.0",
     # Pool tools (pool_tools.py)
     "mahavishnu_pool_scale": "1.0.0",
     "mahavishnu_pool_close": "1.0.0",

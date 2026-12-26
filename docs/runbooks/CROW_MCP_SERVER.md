@@ -38,7 +38,7 @@ which crow-mcp   # → ~/.local/bin/crow-mcp
 
 crow-mcp is crow-cli's **toolserver** — crow-cli (ACP agent) connects to it as an MCP
 client for tool dispatch. Mahavishnu uses crow-mcp directly via `CrowTerminalAdapter`
-(see `mahavishnu/terminal/adapters/crow.py`) for PTY session management.
+(see `mahavishnu/terminal/backends/crow.py`) for PTY session management.
 
 ```
 CrowTerminalAdapter → MCP client → crow-mcp (stdio) → pty.openpty()

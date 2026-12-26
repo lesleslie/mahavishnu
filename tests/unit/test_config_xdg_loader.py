@@ -28,6 +28,7 @@ def _clear_mahavishnu_env(monkeypatch: pytest.MonkeyPatch) -> None:
         "MAHAVISHNU_OPENSEARCH__ENDPOINT",
         "MAHAVISHNU_AGNO__ENABLED",
         "MAHAVISHNU_LOG_LEVEL",
+        "MAHAVISHNU_TERMINAL__BACKEND_PREFERENCE",
         "MAHAVISHNU_TERMINAL__ADAPTER_PREFERENCE",
         "MAHAVISHNU_AUTH__ALGORITHM",
         "XDG_CONFIG_HOME",

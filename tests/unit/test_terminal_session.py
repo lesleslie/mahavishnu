@@ -144,7 +144,7 @@ class TestTerminalSessionWithMockAdapter:
     @pytest.fixture
     def mock_terminal_adapter(self):
         """Create a real MockTerminalAdapter for integration-style tests."""
-        from mahavishnu.terminal.adapters.mock import MockTerminalAdapter
+        from mahavishnu.terminal.backends.mock import MockTerminalAdapter
 
         return MockTerminalAdapter(auto_respond=True, response_delay=0.001)
 

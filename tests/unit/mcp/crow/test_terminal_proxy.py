@@ -11,7 +11,7 @@ Task 9 in the plan. For Task 4 we test only the basic guard rails:
 2. ``init_crow_stdio_client`` rejects re-entry while a session is live.
 3. ``close_crow_stdio_client`` is idempotent and safe to call when no
    session is active.
-4. TerminalManager.create wires the crow adapter when adapter_preference
+4. TerminalManager.create wires the crow adapter when backend_preference
    is "crow" and an mcp_client is supplied.
 """
 
@@ -96,7 +96,7 @@ def test_terminal_manager_crow_requires_mcp_client(tmp_path):
     """Without mcp_client, TerminalManager.create must refuse crow.
 
     The crow adapter path is opt-in: requires both
-    `adapter_preference = "crow"` AND `crow_enabled = True`. With
+    `backend_preference = "crow"` AND `crow_enabled = True`. With
     crow_enabled=False, the manager falls through to the mock adapter
     (no error). The "refuse without mcp_client" check only fires
     when crow_enabled=True.
@@ -106,7 +106,7 @@ def test_terminal_manager_crow_requires_mcp_client(tmp_path):
     from mahavishnu.terminal.manager import TerminalManager
 
     config = MahavishnuSettings()
-    config.terminal.adapter_preference = "crow"
+    config.terminal.backend_preference = "crow"
     config.terminal.crow_enabled = True
     with pytest.raises(ConfigurationError, match="crow"):
         # use asyncio.run since create is async
@@ -119,11 +119,11 @@ def test_terminal_manager_crow_creates_crow_adapter(tmp_path):
     """With mcp_client supplied AND crow_enabled=True,
     TerminalManager.create wires CrowTerminalAdapter."""
     from mahavishnu.core.config import MahavishnuSettings
-    from mahavishnu.terminal.adapters.crow import CrowTerminalAdapter
+    from mahavishnu.terminal.backends.crow import CrowTerminalAdapter
     from mahavishnu.terminal.manager import TerminalManager
 
     config = MahavishnuSettings()
-    config.terminal.adapter_preference = "crow"
+    config.terminal.backend_preference = "crow"
     config.terminal.crow_enabled = True
     mock_client = MagicMock()
     import asyncio

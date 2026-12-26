@@ -78,7 +78,7 @@ The terminal management feature is fully implemented and ready to use.
 # settings/mahavishnu.yaml
 terminal:
   enabled: true
-  adapter_preference: "auto"  # Auto-detect tmux, fallback to mock
+  backend_preference: "auto"  # Auto-detect tmux, fallback to mock
 ```
 
 ```bash

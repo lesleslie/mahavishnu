@@ -15,7 +15,7 @@
 | Module | Location | Purpose | Scope |
 |--------|----------|---------|-------|
 | **Multi-pool orchestration** | `mahavishnu/pools/` | Task distribution across pool types | Cross-server, auto-scaling |
-| **Terminal adapter registry** | `mahavishnu/terminal/adapters/` | Terminal adapter implementations (tmux, mock, crow) | Local development only |
+| **Terminal backend registry** | `mahavishnu/terminal/backends/` | Terminal backend implementations (tmux, mock, crow) | Local development only |
 | **Process pool executor** | `mahavishnu/core/process_pool_executor.py` | CPU-bound operation offload | Single-process |
 
 ## Configuration

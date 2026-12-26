@@ -939,13 +939,26 @@ ______________________________________________________________________
 
 ### Phase 3
 
-- [ ] `mahavishnu/terminal/backends/{__init__,base,crow,mock,tmux}.py` (new)
-- [ ] `mahavishnu/terminal/adapters/` (deleted)
-- [ ] `mahavishnu/core/config.py` (`terminal.backend_preference`)
-- [ ] `settings/mahavishnu.yaml` (`terminal.backend_preference`)
-- [ ] `mahavishnu/mcp/tools/terminal_tools.py` (three tool names)
-- [ ] `mahavishnu/workers/contract/tmux.py` (new), `tmux_adapter.py` (deleted)
-- [ ] `docs/mcp/MCP_TOOLS_SPECIFICATION.md`, `CLAUDE.md`, `CHANGELOG.md`
+- [x] `mahavishnu/terminal/backends/{__init__,base,crow,mock,tmux}.py` (new)
+- [x] `mahavishnu/terminal/adapters/` (deleted)
+- [x] `mahavishnu/core/config.py` (`terminal.backend_preference`)
+- [x] `settings/mahavishnu.yaml` (`terminal.backend_preference`)
+- [x] `mahavishnu/mcp/tools/terminal_tools.py` (three tool names)
+- [x] `mahavishnu/workers/contract/tmux.py` (new), `tmux_adapter.py` (deleted)
+- [x] `docs/mcp/MCP_TOOLS_SPECIFICATION.md`, `CLAUDE.md`, `CHANGELOG.md`
+
+Phase 3 landed on `exec-index/plan6-phase3` (2026-12-26). Evidence: the
+checker reports `R2: 0` for `mahavishnu/terminal/**` and no `R4` under
+`terminal/` (mahavishnu `R2` 4 → 1, `R4` 13 → 11; fleet `R2` 83 → 80);
+`tests/unit/terminal/test_backend_registry.py` and
+`tests/unit/terminal/test_backend_preference_deprecation.py` pass; the
+three tools are served as `mahavishnu_terminal_list_backends`,
+`mahavishnu_terminal_switch_backend` and
+`mahavishnu_terminal_current_backend`; a config carrying
+`terminal.adapter_preference` logs
+`terminal.adapter_preference is deprecated; use terminal.backend_preference`
+and falls back to the default. `CLAUDE.md` is a pointer to `AGENTS.md`,
+so the canonical file is the one edited.
 
 ### Phase 4
 

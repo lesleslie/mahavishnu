@@ -1729,7 +1729,7 @@ async def _run_crow_demo(
     effort closed, mirroring the ``_run_tmux_demo`` reap-on-error
     pattern at ``_run_tmux_demo:174-178``.
     """
-    from mahavishnu.terminal.adapters.crow import CrowTerminalAdapter
+    from mahavishnu.terminal.backends.crow import CrowTerminalAdapter
 
     settings = _default_settings_getter()
     host = getattr(settings.terminal, "crow_http_host", "localhost")
@@ -2298,7 +2298,7 @@ async def _run_terminal_worker_demo(
     """
     from mahavishnu.pools import PoolConfig
     from mahavishnu.pools.mahavishnu_pool import MahavishnuPool
-    from mahavishnu.terminal.adapters import _build_tmux_adapter
+    from mahavishnu.terminal.backends import _build_tmux_adapter
     from mahavishnu.terminal.manager import TerminalManager
 
     workflow_id = _mint_demo_workflow_id()
@@ -2618,7 +2618,7 @@ async def _run_pool_mahavishnu_demo(
     """
     from mahavishnu.pools import PoolConfig
     from mahavishnu.pools.mahavishnu_pool import MahavishnuPool
-    from mahavishnu.terminal.adapters import _build_tmux_adapter
+    from mahavishnu.terminal.backends import _build_tmux_adapter
     from mahavishnu.terminal.manager import TerminalManager
 
     config = PoolConfig(
@@ -3380,7 +3380,7 @@ def _emit_workflow_stage(stage: int, total: int, message: str) -> None:
 
 
 def _build_terminal_adapter(name: str) -> Any:
-    """Construct a TerminalAdapter by registered name.
+    """Construct a TerminalBackend by registered name.
 
     Supports ``mock`` and ``tmux`` for direct construction. ``crow`` is
     intentionally NOT supported here because the crow adapter needs an
@@ -3389,7 +3389,7 @@ def _build_terminal_adapter(name: str) -> Any:
     surface is too thin to pass that through cleanly. Operators who
     want crow should use the standalone ``mahavishnu demo crow`` command.
     """
-    from mahavishnu.terminal.adapters import _build_mock_adapter, _build_tmux_adapter
+    from mahavishnu.terminal.backends import _build_mock_adapter, _build_tmux_adapter
 
     if name == "mock":
         return _build_mock_adapter()
@@ -3476,7 +3476,7 @@ async def _run_workflow_pool_worker_terminal_demo(
     Composition:
 
     - MahavishnuPool wraps a WorkerManager (the 'worker' substrate).
-    - WorkerManager attaches to a TerminalAdapter (the 'terminal' substrate).
+    - WorkerManager attaches to a TerminalBackend (the 'terminal' substrate).
     - The pool is the orchestrator that holds both.
 
     The demo narrates each handoff as a stage so an operator can see the
@@ -3571,7 +3571,7 @@ def demo_workflow_pool_worker_terminal(
 
     1. ``MahavishnuPool`` (orchestrator, scales min..max workers)
     2. ``WorkerManager`` (the 'worker'; the pool's internal substrate)
-    3. ``TerminalAdapter`` (mock or tmux; controls how workers attach)
+    3. ``TerminalBackend`` (mock or tmux; controls how workers attach)
 
     Output is a stage-narrated trace followed by a structured result JSON.
     Use ``--adapter mock`` for a fast in-process run (no tmux overhead).
@@ -3748,7 +3748,7 @@ async def _spawn_pool_by_type(pool_type: str, *, name: str) -> Any:
         )
     if pool_type == "mahavishnu":
         from mahavishnu.pools.mahavishnu_pool import MahavishnuPool
-        from mahavishnu.terminal.adapters import _build_tmux_adapter
+        from mahavishnu.terminal.backends import _build_tmux_adapter
         from mahavishnu.terminal.manager import TerminalManager
 
         return MahavishnuPool(

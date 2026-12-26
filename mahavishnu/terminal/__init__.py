@@ -12,14 +12,14 @@ Example:
 """
 
 __all__ = [
-    "TerminalAdapter",
+    "TerminalBackend",
     "TerminalManager",
     "TerminalSession",
 ]
 
 # Mapping of export name -> (module_path, attribute_name)
 _LAZY_IMPORTS: dict[str, tuple[str, str]] = {
-    "TerminalAdapter": ("mahavishnu.terminal.adapters.base", "TerminalAdapter"),
+    "TerminalBackend": ("mahavishnu.terminal.backends.base", "TerminalBackend"),
     "TerminalManager": ("mahavishnu.terminal.manager", "TerminalManager"),
     "TerminalSession": ("mahavishnu.terminal.session", "TerminalSession"),
 }

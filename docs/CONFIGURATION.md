@@ -512,7 +512,7 @@ The quota block is passed into `PoolManager` at boot; the fixed-window state is 
 - `capture_lines` — `int`, default `100`; captured output lines.
 - `poll_interval` — `float`, default `0.5`; output polling interval.
 - `max_concurrent_sessions` — `int`, default `20`; session limit.
-- `adapter_preference` — `str`, model default `mock`; accepted values `mock`, `tmux`, `crow`, or `auto` (`mahavishnu/terminal/config.py:58-60`). The shipped `settings/mahavishnu.yaml` sets `tmux`.
+- `backend_preference` — `str`, model default `mock`; accepted values `mock`, `tmux`, `crow`, or `auto` (`mahavishnu/terminal/config.py:63-66`). The shipped `settings/mahavishnu.yaml` sets `tmux`. The pre-rename key `adapter_preference` is not honoured: the loader logs `terminal.adapter_preference is deprecated; use terminal.backend_preference`.
 - `crow_enabled` — `bool`, default `False`; enables the Crow adapter.
 - `crow_http_host` / `crow_http_port` — `str` / `int`, defaults `127.0.0.1` / `8693`; Crow server endpoint.
 

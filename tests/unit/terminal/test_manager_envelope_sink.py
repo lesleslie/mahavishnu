@@ -122,14 +122,14 @@ def test_all_three_wiring_sites_use_the_same_sink(
 
     - ``mahavishnu/mcp/bootstrap.py::_build_tmux_adapter``
     - ``mahavishnu/mcp/bootstrap.py::_try_build_durable_worker_manager``
-    - ``mahavishnu/terminal/adapters/__init__.py::_build_tmux_adapter``
+    - ``mahavishnu/terminal/backends/__init__.py::_build_tmux_adapter``
 
     All three pass ``_enqueue_to_eventbridge`` as ``sink``. A site that
     drifted to a different callable would stop dropping envelopes in the
     same place, so the identity of the sink is pinned here.
     """
     from mahavishnu.mcp import bootstrap
-    from mahavishnu.terminal import adapters as terminal_adapters
+    from mahavishnu.terminal import backends as terminal_backends
 
     captured: list[object] = []
 
@@ -163,14 +163,14 @@ def test_all_three_wiring_sites_use_the_same_sink(
         _FakeManager,
     )
     monkeypatch.setattr(
-        "mahavishnu.terminal.adapters.tmux.TmuxTerminalAdapter",
+        "mahavishnu.terminal.backends.tmux.TmuxTerminalAdapter",
         _FakeAdapter,
     )
     monkeypatch.setattr(bootstrap.shutil, "which", lambda binary: "/usr/bin/tmux")
 
     bootstrap._build_tmux_adapter()
     bootstrap._try_build_durable_worker_manager()
-    terminal_adapters._build_tmux_adapter()
+    terminal_backends._build_tmux_adapter()
 
     assert len(captured) == 3
     assert all(sink is _enqueue_to_eventbridge for sink in captured)

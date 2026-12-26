@@ -15,7 +15,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from mahavishnu.workers.contract.tmux_adapter import CapturedOutput
+from mahavishnu.workers.contract.tmux import CapturedOutput
 
 pytestmark = pytest.mark.unit
 

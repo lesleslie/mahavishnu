@@ -529,29 +529,29 @@ _10 tool(s)_
 
 **Description:** Close all terminal sessions.
 
-#### `terminal_switch_adapter`
+#### `terminal_switch_backend`
 
-**Signature:** `async def terminal_switch_adapter(adapter_name: str, migrate_sessions: bool)`
+**Signature:** `async def terminal_switch_backend(adapter_name: str, migrate_sessions: bool)`
 
 **Source:** `mahavishnu/mcp/tools/terminal_tools.py:191`
 
-**Description:** Hot-switch to a different terminal adapter without restart.
+**Description:** Hot-switch to a different terminal backend without restart.
 
-#### `terminal_current_adapter`
+#### `terminal_current_backend`
 
-**Signature:** `async def terminal_current_adapter()`
+**Signature:** `async def terminal_current_backend()`
 
 **Source:** `mahavishnu/mcp/tools/terminal_tools.py:267`
 
-**Description:** Get information about the current terminal adapter.
+**Description:** Get information about the current terminal backend.
 
-#### `terminal_list_adapters`
+#### `terminal_list_backends`
 
-**Signature:** `async def terminal_list_adapters()`
+**Signature:** `async def terminal_list_backends()`
 
 **Source:** `mahavishnu/mcp/tools/terminal_tools.py:275`
 
-**Description:** List all available terminal adapters.
+**Description:** List all available terminal backends.
 
 ### 7. Worktree
 

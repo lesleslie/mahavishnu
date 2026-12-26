@@ -1213,8 +1213,8 @@
           "signature": ""
         },
         {
-          "description": "Get information about the current terminal adapter.",
-          "name": "mahavishnu_terminal_current_adapter",
+          "description": "Get information about the current terminal backend.",
+          "name": "mahavishnu_terminal_current_backend",
           "signature": ""
         },
         {
@@ -1228,8 +1228,8 @@
           "signature": ""
         },
         {
-          "description": "List all available terminal adapters.",
-          "name": "mahavishnu_terminal_list_adapters",
+          "description": "List all available terminal backends.",
+          "name": "mahavishnu_terminal_list_backends",
           "signature": ""
         },
         {
@@ -1238,8 +1238,8 @@
           "signature": "command:\"string\"*|session_id:\"string\"*"
         },
         {
-          "description": "Hot-switch to a different terminal adapter without restart.",
-          "name": "mahavishnu_terminal_switch_adapter",
+          "description": "Hot-switch to a different terminal backend without restart.",
+          "name": "mahavishnu_terminal_switch_backend",
           "signature": "adapter_name:\"string\"*|migrate_sessions:\"boolean\""
         },
         {

@@ -153,7 +153,7 @@ def test_fastmcp_server_registers_otel_middleware(
         # name one.
         identity=SimpleNamespace(mode=MODE_CLAIMED),
         terminal=SimpleNamespace(
-            enabled=False, adapter_preference="auto", max_concurrent_sessions=1
+            enabled=False, backend_preference="auto", max_concurrent_sessions=1
         ),
     )
     app = SimpleNamespace(
@@ -192,7 +192,7 @@ def test_fastmcp_server_skips_otel_middleware_when_disabled(
         # name one.
         identity=SimpleNamespace(mode=MODE_CLAIMED),
         terminal=SimpleNamespace(
-            enabled=False, adapter_preference="auto", max_concurrent_sessions=1
+            enabled=False, backend_preference="auto", max_concurrent_sessions=1
         ),
     )
     app = SimpleNamespace(

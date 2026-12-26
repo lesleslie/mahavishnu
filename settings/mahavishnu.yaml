@@ -305,8 +305,8 @@ terminal:
   # See docs/followups/2026-08-12-mcpretentious-removed.md for the
   # reasons crow was replaced as the default. tmux routes through the
   # existing DurableWorkerManager (Spec §9.4) and needs no extra
-  # operator opt-in. Crow remains selectable via adapter_preference: "crow".
-  adapter_preference: "tmux"
+  # operator opt-in. Crow remains selectable via backend_preference: "crow".
+  backend_preference: "tmux"
   # NOTE (2026-09-27 audit): fallback_on_probe_failure removed from schema (no consumers).
 
 # Oneiric MCP adapter registry integration for remote adapter discovery.

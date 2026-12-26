@@ -101,7 +101,7 @@ def test_worker_close_force_escalates_to_sigkill(
         "mahavishnu.workers.contract.manager.pane_alive", lambda *a, **k: True
     )
     # Intercept tmux._run so we never shell out and can record calls.
-    monkeypatch.setattr("mahavishnu.workers.contract.tmux_adapter._run", fake_run)
+    monkeypatch.setattr("mahavishnu.workers.contract.tmux._run", fake_run)
     monkeypatch.setattr(worker_tools, "_durable_manager", manager)
     monkeypatch.setattr(worker_tools, "_worker_manager", None)
 

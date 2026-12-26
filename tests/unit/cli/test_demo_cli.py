@@ -635,7 +635,7 @@ def test_best_effort_reap_propagates_an_unexpected_error() -> None:
 
 
 def test_best_effort_crow_close_swallows_session_not_found(capsys) -> None:
-    from mahavishnu.terminal.adapters.base import SessionNotFoundError
+    from mahavishnu.terminal.backends.base import SessionNotFoundError
 
     adapter = SimpleNamespace(
         close_session=_failing(SessionNotFoundError(message="gone"))
