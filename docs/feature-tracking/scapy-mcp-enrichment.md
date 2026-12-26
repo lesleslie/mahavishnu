@@ -58,8 +58,7 @@ resolves the settings-selected provider (`_cli_provider_name()` →
 `EnrichmentSettings.selected_provider` → `resolve_provider()`), derives
 the snapshot through `derive_snapshot_with_enrichment()`, and emits the
 enrichment metadata in the CLI JSON envelope and maps it onto the wire
-`FlowEdge.enrichment` field. With the shipped default (`scapy_mcp_enabled
-= false`) the selected provider is the no-op; flipping
+`FlowEdge.enrichment` field. With the shipped default (`scapy_mcp_enabled = false`) the selected provider is the no-op; flipping
 `enrichment.scapy_mcp_enabled = true` selects the registered `scapy-mcp`
 provider, which calls scapy-mcp's `dissect_bytes`. The strict audit exits
 0 (`state: wired`, 17 present / 0 missing).
@@ -71,8 +70,7 @@ provider, which calls scapy-mcp's `dissect_bytes`. The strict audit exits
 name-driven via `resolve_provider()`, with no `EnrichmentRegistry.default()`
 fallback) and pass the provider name to `_emit_snapshot()` /
 `_publish_tick()`. Those helpers call
-`flowscape/graph.py:derive_snapshot_with_enrichment(aggregator,
-EnrichmentRegistry, provider_name=...)`, which invokes
+`flowscape/graph.py:derive_snapshot_with_enrichment(aggregator, EnrichmentRegistry, provider_name=...)`, which invokes
 `provider.enrich_batch_observed(snapshot.edges)` **once per publish tick**
 over the whole edge batch, not once per edge. `live` derives once per tick
 and shares that snapshot between emit and publish. The 100 ms budget is
@@ -202,5 +200,5 @@ so the long-form record and the searchable reflection stay linked.
 
 ## Session-Buddy
 
-- Reflection ID: \<returned by store_reflection, e.g. "r_abc123…"\>
+- Reflection ID: \<returned by store_reflection, e.g. "r_abc123…">
 - Saved at: \<ISO timestamp from the call's response>

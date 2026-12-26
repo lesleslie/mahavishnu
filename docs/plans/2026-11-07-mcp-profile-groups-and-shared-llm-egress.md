@@ -115,12 +115,13 @@ related_plans:
 > `# req: REQ-MCP-006, REQ-MCP-009` markers were added to
 > `mahavishnu/mcp/registry.py` and `mahavishnu/cli/mcp_cli.py`. Stale tool
 > counts were corrected to 177 for mahavishnu's full profile (27 inline core
-> + 149 profile-gated + `discover_tools`) and 513 across the five Bodai
-> servers. The plan index was regenerated when the sibling Phase 6 commit
-> (`docs/mcp-plan-phase6-retirement`) was reconciled: `PLAN_INDEX.md` carries
-> the new decision entry and line 402 shows the superseded plan as
-> `complete` / `superseded`; `EXECUTION_INDEX.md` was already current and is
-> unchanged.
+>
+> - 149 profile-gated + `discover_tools`) and 513 across the five Bodai
+>   servers. The plan index was regenerated when the sibling Phase 6 commit
+>   (`docs/mcp-plan-phase6-retirement`) was reconciled: `PLAN_INDEX.md` carries
+>   the new decision entry and line 402 shows the superseded plan as
+>   `complete` / `superseded`; `EXECUTION_INDEX.md` was already current and is
+>   unchanged.
 
 > **Plan scope**: replace the superseded plan's *MCP aggregation* phase with
 > **configuration-time profile groups** — named sets of MCP servers (`web-dev`,

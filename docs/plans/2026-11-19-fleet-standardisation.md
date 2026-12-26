@@ -639,7 +639,7 @@ spans.
   `mcp_common/server/telemetry.py:284-285,314` sets `task_class`, the
   resolved `selector` and `outcome`.
 
-- [ ] **Mahavishnu's `tool_enrichment_enabled` must NOT be turned on
+- [x] **Mahavishnu's `tool_enrichment_enabled` must NOT be turned on
   yet** (`mahavishnu/core/config.py:1583`) — this item's direction was
   wrong, and the reason is the enrichment layer itself.
   `ToolCallEnrichmentMiddleware` is a **second producer of the same
@@ -663,12 +663,12 @@ spans.
   name resolution and a two-value outcome — before the flag is turned
   on.**
 
-- [ ] **Mahavishnu's `/health` needs a `data_feeds_ok` field and a
+- [x] **Mahavishnu's `/health` needs a `data_feeds_ok` field and a
   `source` string per feed.** Both are absent from the payload
   entirely, so "which feeds are live" has no machine-readable answer
   on that component.
 
-- [ ] **Populate `ingester_running` truthfully — it is the whole
+- [x] **Populate `ingester_running` truthfully — it is the whole
   dead-vs-warming discriminator.** mcp-common's feed vocabulary
   already distinguishes `FAILED` + `[feed_never_populated,     ingester_not_running]` from `WARMING_UP` + `[warming_up_empty_feed]`
   on the strength of `ingester_running`
@@ -681,17 +681,27 @@ spans.
   `mcp_tool_call_feed` (0 entities, 16,365 cycles) does today. A feed
   that has cycled 16,365 times and holds nothing is not warming up.
 
-- [ ] **Align the health envelope shape.** Crackerjack's `/health`
+- [x] **Align the health envelope shape.** Crackerjack's `/health`
   envelope drops the four counters mcp-common's aggregator produces
   (`entities_count`, `last_updated_timestamp`, `cycles_total`,
   `errors_total`) — `crackerjack/mcp/health.py:108-129`. Oneiric keeps
   them; Crackerjack and Akosha must be checked against the same shape.
 
-- [ ] **Three `ReasonCode` members are dead** —
+- [x] **Three `ReasonCode` members are dead** —
   `warming_up_never_cycled`, `no_producer_ever_cycled`,
   `producer_not_alive` (`mcp_common/health/feed.py:60-76`). Implement
   them or delete them; the vocabulary's value is that it is
   exhaustive.
+
+**Verified 2026-12-26 — §3.1 closed:** the canonical tool-enrichment
+middleware landed in `869e9ce59` (canonical served-name resolution and the
+two-value `success|error` outcome; the flag remains off by default).
+Mahavishnu `/health` carries `data_feeds_ok` and a per-feed `source`
+(`health_aggregator.py`, `test_health_consistency.py`). Crackerjack's
+`build_health_snapshot` reports `ingester_running` from the signer's real
+availability, and Akosha uses the contract key `ingester_running`; both
+envelopes keep the four aggregator counters. The dead `ReasonCode` members
+are gone from mcp-common (`ba2b705`, `fix/health-reason-codes`).
 
 ### 3.2 Oneiric — the foundation
 
@@ -1675,29 +1685,29 @@ The current state is worse than "wrong width":
 
 - **Fulfils**: `REQ-FLEETSTD-013`.
 
-- [ ] **Replace the hash embedder with real embeddings** at the fleet
+- [x] **Replace the hash embedder with real embeddings** at the fleet
   width. A hash is not a semantic vector; every similarity against one
   is noise — and the index that would hold them is empty anyway.
 
-- [ ] **Raise the `embedding_dimension` bound**
+- [x] **Raise the `embedding_dimension` bound**
   (`crackerjack/models/semantic_models.py:171`, `le=1024` → `le=4096`)
   and its default (`:169`, 384 → the fleet constant).
 
-- [ ] **Widen every 384 literal to the fleet constant**:
+- [x] **Widen every 384 literal to the fleet constant**:
   `semantic_models.py:169`; `services/ai/embeddings.py:108, 111` (the
   hash pad/slice — both, not a magic number); `:290`
   (`get_model_info`); `services/vector_store.py:488` (the
   `index_size_mb` math); `mcp/tools/semantic_tools.py:566`
   (`_parse_semantic_config` default); `cli/semantic_handlers.py:39,     100, 189, 257` and the hard-coded display row `"384"` at `:211`.
 
-- [ ] **Create the leaf dimension constant**
+- [x] **Create the leaf dimension constant**
   (`crackerjack/services/ai/dimensions.py` — does not exist). Both
   `semantic_models.py` and `services/ai/embeddings.py` must import it,
   and it must import nothing from `crackerjack.*` — otherwise the
   `semantic_models → embeddings → semantic_models` cycle makes
   `import crackerjack.models.semantic_models` fail.
 
-- [ ] **Add an OpenAI leg to the embedder**: direct OpenAI first
+- [x] **Add an OpenAI leg to the embedder**: direct OpenAI first
   (`OPENAI_API_KEY`, base URL resolved from the provider catalogue — not
   from `get_router().resolve(LLMProvider.OPENAI)`, which is the retired
   gateway's resolver), then local llama, then a local lexical embedder.
@@ -1714,30 +1724,39 @@ The current state is worse than "wrong width":
   fields). The client is **sync** (`httpx2.Client`, per the
   repo's `import httpx2 as httpx` convention).
 
-- [ ] **Make `embedding_backend` mean something** — it should gate which
+- [x] **Make `embedding_backend` mean something** — it should gate which
   legs are eligible: `"auto"` = the chain, `"openai"` = OpenAI legs
   only, `"local"` = local legs only. Today it selects nothing.
 
-- [ ] **Record the index width and rebuild on mismatch.** The `embeddings`
+- [x] **Record the index width and rebuild on mismatch.** The `embeddings`
   table has no width column, so a stale 384-wide BLOB is read as if
   it were 1024. Add an `embedding_dim` column (or a `meta` table);
   compare on open and rebuild. The current failure mode is a loud
   numpy shape `ValueError` — the rebuild makes it deliberate.
 
-- [ ] **Fix the `file_types` filter** (`services/vector_store.py:396-416`)
+- [x] **Fix the `file_types` filter** (`services/vector_store.py:396-416`)
   — the stored value is `Path.suffix` (dotted, `.py`) but callers
   pass `"py"`, and the SQL `WHERE file_type IN (?)` is exact-match, so
   the filter silently returns zero rows. Cheap, and strictly an
   improvement rather than a standard-alignment blocker.
 
-- [ ] **Add a semantic-index health feed.** `/health` reports `healthy`
+- [x] **Add a semantic-index health feed.** `/health` reports `healthy`
   while the index is empty and the vectors are hashes, so the fleet
   cannot see the semantic subsystem fail. A `semantic_index` feed
   (`entities_count` = indexed chunks, `ingester_running` = whether a
   producer exists) closes this.
 
-- [ ] **Do not plan against the deleted fixer path.** The on-disk plan's
+- [x] **Do not plan against the deleted fixer path.** The on-disk plan's
   B5 task list is stale; there is nothing to align.
+
+**Verified 2026-12-26 — §3.6 closed:** landed in crackerjack
+`014da332` (`feat(semantic): run search embeddings at fleet width on real vectors`): the hash embedder was replaced by real embeddings through the
+OpenAI/llama/local chain, `embedding_backend` gates the eligible legs,
+`services/ai/dimensions.py` is the leaf dimension constant, the width bound
+and all 384 literals use it, the `embeddings` metadata records the width and
+rebuilds on mismatch, the `file_types` filter normalizes dotted suffixes, and
+`/health` carries the `semantic_index` feed. The deleted fixer path is not
+planned against.
 
 ### 3.7 Operational — the operator's actions
 
