@@ -1,6 +1,6 @@
 """Unit tests for mahavishnu.terminal.manager.
 
-Pins that the operator's ``terminal.adapter_preference`` is honored by the
+Pins that the operator's ``terminal.backend_preference`` is honored by the
 factory method so any registered backend (not just the default) can be
 selected via settings. These are wiring tests — they catch the regression
 where the manager hardcoded its backend choice and ignored the
@@ -31,13 +31,13 @@ class TestManagerRoutesTmuxPreference:
     @pytest.mark.asyncio
     async def test_tmux_preference_routes_to_tmux_adapter(self) -> None:
         config = MagicMock()
-        config.terminal = TerminalSettings(adapter_preference="tmux")
+        config.terminal = TerminalSettings(backend_preference="tmux")
 
         # The tmux branch imports ``TmuxTerminalAdapter`` lazily from
-        # ``mahavishnu.terminal.adapters.tmux``. Patch the symbol at its
+        # ``mahavishnu.terminal.backends.tmux``. Patch the symbol at its
         # source module so the lazy import resolves to the mock.
         with patch(
-            "mahavishnu.terminal.adapters.tmux.TmuxTerminalAdapter",
+            "mahavishnu.terminal.backends.tmux.TmuxTerminalAdapter",
         ) as mock_adapter_cls:
             adapter_instance = MagicMock()
             adapter_instance.adapter_name = "tmux"
@@ -55,7 +55,7 @@ class TestManagerRoutesMockPreference:
     @pytest.mark.asyncio
     async def test_mock_preference_constructs_mock_adapter(self) -> None:
         config = MagicMock()
-        config.terminal = TerminalSettings(adapter_preference="mock")
+        config.terminal = TerminalSettings(backend_preference="mock")
 
         manager = await TerminalManager.create(config, mcp_client=None)
 
@@ -71,13 +71,13 @@ class TestManagerCrowPreferenceRequiresFlag:
         # TerminalSettings defaults ``crow_enabled`` to False — pin it explicitly
         # so the test is robust against future default flips.
         config.terminal = TerminalSettings(
-            adapter_preference="crow",
+            backend_preference="crow",
             crow_enabled=False,
         )
 
         manager = await TerminalManager.create(config, mcp_client=None)
 
-        # Stock installs with ``adapter_preference='crow'`` no longer crash —
+        # Stock installs with ``backend_preference='crow'`` no longer crash —
         # the manager falls back to the mock adapter (MHV-001 fix).
         assert manager.adapter.adapter_name == "mock"
 
@@ -90,10 +90,10 @@ class TestManagerUnknownPreferenceRaisesActionableError:
         from mahavishnu.core.errors import ConfigurationError
 
         config = MagicMock()
-        config.terminal = TerminalSettings(adapter_preference="bogus")
+        config.terminal = TerminalSettings(backend_preference="bogus")
 
         with pytest.raises(ConfigurationError) as exc_info:
             await TerminalManager.create(config, mcp_client=None)
 
         assert "bogus" in exc_info.value.message
-        assert exc_info.value.details.get("adapter_preference") == "bogus"
+        assert exc_info.value.details.get("backend_preference") == "bogus"

@@ -13,7 +13,7 @@ from oneiric.core.logging import get_logger
 from starlette.responses import JSONResponse
 
 from ..core.errors import ConfigurationError
-from ..terminal.adapters.mock import MockTerminalAdapter
+from ..terminal.backends.mock import MockTerminalAdapter
 from ..terminal.manager import TerminalManager
 
 if TYPE_CHECKING:
@@ -24,7 +24,7 @@ if TYPE_CHECKING:
     from fastmcp.server.http import StarletteWithLifespan
     from starlette.applications import Starlette
 
-    from ..terminal.adapters.base import TerminalAdapter
+    from ..terminal.backends.base import TerminalBackend
     from .server_core import FastMCPServer
 
     # Bound-method signature for FastMCP.TransportMixin.http_app.
@@ -114,7 +114,7 @@ _DURABLE_MANAGER_ERRORS: tuple[type[Exception], ...] = (
 )
 
 
-def _build_tmux_adapter() -> TerminalAdapter:
+def _build_tmux_adapter() -> TerminalBackend:
     """Construct the durable-worker tmux adapter.
 
     Mirrors the tmux branch of :meth:`TerminalManager.create`. Every step is a
@@ -123,7 +123,7 @@ def _build_tmux_adapter() -> TerminalAdapter:
     """
     import pathlib
 
-    from ..terminal.adapters.tmux import TmuxTerminalAdapter
+    from ..terminal.backends.tmux import TmuxTerminalAdapter
     from ..terminal.manager import _enqueue_to_eventbridge
     from ..workers.contract.manager import DurableWorkerManager
     from ..workers.contract.publisher import CanonicalEnvelopePublisher
@@ -142,7 +142,7 @@ def _build_tmux_adapter() -> TerminalAdapter:
     return TmuxTerminalAdapter(manager)
 
 
-def _build_crow_adapter(config: Any, mcp_client: Any) -> TerminalAdapter:
+def _build_crow_adapter(config: Any, mcp_client: Any) -> TerminalBackend:
     """Construct the crow adapter, falling back to mock when not usable.
 
     Crow needs ``crow_enabled=true`` and a live ``mcp_client``. The two
@@ -162,9 +162,9 @@ def _build_crow_adapter(config: Any, mcp_client: Any) -> TerminalAdapter:
     """
     if not getattr(config, "crow_enabled", False):
         logger.warning(
-            "adapter_preference='crow' but crow_enabled=false; falling back to "
+            "backend_preference='crow' but crow_enabled=false; falling back to "
             "mock adapter. Pools will NOT execute real work. Set "
-            "terminal.crow_enabled=true or switch adapter_preference to 'tmux'."
+            "terminal.crow_enabled=true or switch backend_preference to 'tmux'."
         )
         return MockTerminalAdapter()
 
@@ -190,24 +190,24 @@ def _build_crow_adapter(config: Any, mcp_client: Any) -> TerminalAdapter:
             )
             return MockTerminalAdapter()
 
-    from ..terminal.adapters.crow import CrowTerminalAdapter
+    from ..terminal.backends.crow import CrowTerminalAdapter
 
     return CrowTerminalAdapter(mcp_client)
 
 
-def _resolve_terminal_adapter(config: Any, mcp_client: Any) -> TerminalAdapter:
-    """Select the terminal adapter named by ``terminal.adapter_preference``.
+def _resolve_terminal_adapter(config: Any, mcp_client: Any) -> TerminalBackend:
+    """Select the terminal adapter named by ``terminal.backend_preference``.
 
     Dispatches via the adapter registry (D0 refactor). All known adapters
     (mock, tmux, crow) are constructed by their factories in
-    ``mahavishnu.terminal.adapters.__init__``. Adding a new adapter is one
+    ``mahavishnu.terminal.backends.__init__``. Adding a new adapter is one
     ``register_adapter`` call, not a new branch here.
 
     The iTerm2 deprecation warning is preserved for backward compatibility.
     """
-    from ..terminal.adapters import get_adapter_factory, list_adapter_names
+    from ..terminal.backends import get_adapter_factory, list_adapter_names
 
-    preference = config.adapter_preference.lower()
+    preference = config.backend_preference.lower()
 
     if preference == "auto":
         preference = "mock"
@@ -216,7 +216,7 @@ def _resolve_terminal_adapter(config: Any, mcp_client: Any) -> TerminalAdapter:
         import warnings
 
         warnings.warn(
-            "adapter_preference='iterm2' is deprecated and has been removed. "
+            "backend_preference='iterm2' is deprecated and has been removed. "
             "Use 'tmux' or 'crow' instead.",
             DeprecationWarning,
             stacklevel=2,
@@ -227,7 +227,7 @@ def _resolve_terminal_adapter(config: Any, mcp_client: Any) -> TerminalAdapter:
         factory = get_adapter_factory(preference)
     except KeyError:
         logger.warning(
-            "Unknown or unavailable adapter_preference=%r; falling back to mock adapter. "
+            "Unknown or unavailable backend_preference=%r; falling back to mock adapter. "
             "Pools will NOT execute real work. Valid values: %s",
             preference,
             ", ".join(list_adapter_names()),

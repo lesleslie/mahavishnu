@@ -301,7 +301,7 @@ Top-level config groups (each `extra="forbid"`):
 | Group | Purpose | Key fields |
 |-------|---------|------------|
 | `server_name` | Identification in metrics + dashboards | `str` |
-| `terminal` | Terminal adapter + concurrency | `adapter_preference` (mock/crow/tmux), `max_concurrent_sessions` |
+| `terminal` | Terminal backend + concurrency | `backend_preference` (mock/crow/tmux), `max_concurrent_sessions` |
 | `adapters` | Engine adapters | `prefect: bool`, `llamaindex: bool`, `agno: bool` |
 | `qc` | Crackerjack quality gate | `enabled`, `min_score` |
 | `websocket` | Broadcast server | `enabled`, `host`, `port` (default 8690) |

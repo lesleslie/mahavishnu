@@ -5,7 +5,7 @@ The installed ``crow-mcp`` server (0.1.x) exposes the one-shot
 and venv do NOT persist between calls; chain with ``&&`` or ``;``).
 The server does NOT yet expose the per-session ``crow_terminal_open``
 / ``exec`` / ``read`` / ``close`` family this adapter was originally
-written against. This module keeps the ``TerminalAdapter`` session-
+written against. This module keeps the ``TerminalBackend`` session-
 shaped interface stable (so callers don't churn) by wrapping the
 stateless ``terminal`` tool in a local per-session output cache.
 """
@@ -19,7 +19,7 @@ from oneiric.core.logging import get_logger
 
 from mahavishnu.core.errors import ErrorCode
 
-from ..adapters.base import SessionNotFoundError, TerminalAdapter, TerminalError
+from ..backends.base import SessionNotFoundError, TerminalBackend, TerminalError
 
 logger = get_logger(__name__)
 
@@ -56,12 +56,12 @@ def _extract_output(result: Any) -> str:
     return ""
 
 
-class CrowTerminalAdapter(TerminalAdapter):
+class CrowTerminalAdapter(TerminalBackend):
     """Terminal adapter that wraps crow-mcp's one-shot ``terminal`` tool.
 
     Each call to ``launch_session`` / ``send_command`` invokes the
     ``terminal`` tool (a fresh ``bash -c '<command>'`` on the server).
-    The adapter keeps the ``TerminalAdapter`` session-shaped ABC stable
+    The adapter keeps the ``TerminalBackend`` session-shaped ABC stable
     by maintaining a local per-session cache that stores the most
     recent output for each synthetic session_id; ``capture_output``
     reads from the cache, ``close_session`` clears it.

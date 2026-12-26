@@ -13,10 +13,10 @@ from typing import Any
 import uuid
 
 # Generate UUID using uuid.uuid4()
-from .base import TerminalAdapter
+from .base import TerminalBackend
 
 
-class MockTerminalAdapter(TerminalAdapter):
+class MockTerminalAdapter(TerminalBackend):
     """Mock terminal adapter that simulates terminal sessions.
 
     This adapter creates simulated terminal sessions that capture commands

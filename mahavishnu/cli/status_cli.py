@@ -2,8 +2,8 @@
 
 The 2026-10-09 demo hit three layered confusions in a row:
 
-1. ``adapter_preference`` precedence — which value wins (Pydantic default vs.
-   settings YAML vs. ``MAHAVISHNU_TERMINAL__ADAPTER_PREFERENCE`` env var vs.
+1. ``backend_preference`` precedence — which value wins (Pydantic default vs.
+   settings YAML vs. ``MAHAVISHNU_TERMINAL__BACKEND_PREFERENCE`` env var vs.
    the resolved effective value)?
 2. ``tmux`` binary location — the YAML may declare tmux but the binary is
    not on PATH (operators hit ``ConfigurationError`` at runtime).
@@ -40,7 +40,7 @@ logger = get_logger(__name__)
 
 SETTINGS_DIR = pathlib.Path(__file__).resolve().parent.parent.parent / "settings"
 YAML_PATH = SETTINGS_DIR / "mahavishnu.yaml"
-ENV_ADAPTER_KEY = "MAHAVISHNU_TERMINAL__ADAPTER_PREFERENCE"
+ENV_BACKEND_KEY = "MAHAVISHNU_TERMINAL__BACKEND_PREFERENCE"
 
 
 # Marker tokens used in the rendered table. Defined as constants so the
@@ -51,11 +51,11 @@ MARK_MISSING = "[missing]"
 MARK_ERROR = "[error]"
 
 
-def _yaml_adapter_value(path: pathlib.Path = YAML_PATH) -> str | None:
-    """Return the declared ``adapter_preference`` value from the YAML.
+def _yaml_backend_value(path: pathlib.Path = YAML_PATH) -> str | None:
+    """Return the declared ``backend_preference`` value from the YAML.
 
-    Reads the YAML as plain text and looks for ``adapter_preference: "X"``
-    or ``adapter_preference: X`` under the ``terminal:`` block. Returns
+    Reads the YAML as plain text and looks for ``backend_preference: "X"``
+    or ``backend_preference: X`` under the ``terminal:`` block. Returns
     ``None`` when the file is missing, the terminal block is absent, or
     the key is unset/commented.
     """
@@ -86,7 +86,7 @@ def _yaml_adapter_value(path: pathlib.Path = YAML_PATH) -> str | None:
             break
 
         match = re.match(
-            r"^\s*adapter_preference:\s*\"?([^\"#]+?)\"?\s*(?:#.*)?$",
+            r"^\s*backend_preference:\s*\"?([^\"#]+?)\"?\s*(?:#.*)?$",
             line,
         )
         if match:
@@ -94,19 +94,19 @@ def _yaml_adapter_value(path: pathlib.Path = YAML_PATH) -> str | None:
     return None
 
 
-def _env_adapter_value(env_key: str = ENV_ADAPTER_KEY) -> str | None:
-    """Return the env-var override for ``adapter_preference`` or ``None``."""
+def _env_backend_value(env_key: str = ENV_BACKEND_KEY) -> str | None:
+    """Return the env-var override for ``backend_preference`` or ``None``."""
     value = os.environ.get(env_key)
     if value is None or value == "":
         return None
     return value
 
 
-def _pydantic_default_adapter() -> str:
-    """Return the Pydantic default declared on ``TerminalSettings.adapter_preference``."""
+def _pydantic_default_backend() -> str:
+    """Return the Pydantic default declared on ``TerminalSettings.backend_preference``."""
     from mahavishnu.terminal.config import TerminalSettings
 
-    field = TerminalSettings.model_fields["adapter_preference"]
+    field = TerminalSettings.model_fields["backend_preference"]
     default = field.default
     return str(default) if default is not None else ""
 
@@ -188,14 +188,14 @@ def _build_rows(
     - ``[missing]`` when a binary that the terminal relies on is absent
     - ``[error]`` when something fundamentally failed (settings load, store)
     """
-    pydantic_default = _pydantic_default_adapter()
-    effective = settings.terminal.adapter_preference
+    pydantic_default = _pydantic_default_backend()
+    effective = settings.terminal.backend_preference
 
     # Row 1 — Pydantic default from TerminalSettings
     rows: list[str] = [
         _format_row(
             MARK_OK,
-            "Pydantic default adapter_preference",
+            "Pydantic default backend_preference",
             repr(pydantic_default),
         ),
     ]
@@ -204,21 +204,21 @@ def _build_rows(
     yaml_display = repr(yaml_value) if yaml_value is not None else "<not declared>"
     yaml_mark = MARK_OK if yaml_value is not None else MARK_WARN
     rows.append(
-        _format_row(yaml_mark, "YAML declared adapter_preference", yaml_display),
+        _format_row(yaml_mark, "YAML declared backend_preference", yaml_display),
     )
 
     # Row 3 — env override
     env_display = repr(env_value) if env_value is not None else "unset"
     env_mark = MARK_OK
     rows.append(
-        _format_row(env_mark, f"Env override ({ENV_ADAPTER_KEY})", env_display),
+        _format_row(env_mark, f"Env override ({ENV_BACKEND_KEY})", env_display),
     )
 
     # Row 4 — effective resolved value + disagreement marker
     disagreement = yaml_value is not None and yaml_value != effective
     effective_mark = MARK_WARN if disagreement else MARK_OK
     rows.append(
-        _format_row(effective_mark, "Effective adapter_preference", repr(effective)),
+        _format_row(effective_mark, "Effective backend_preference", repr(effective)),
     )
 
     # Row 5 — tmux binary
@@ -253,7 +253,7 @@ def _collect_diagnostic(
     """Collect the diagnostic rows + a boolean for the overall disagreement flag.
 
     Parameters are injectable so tests can substitute ``shutil.which``,
-    ``_yaml_adapter_value``, etc. without patching globals.
+    ``_yaml_backend_value``, etc. without patching globals.
     """
     yaml_path = yaml_path or YAML_PATH
     tmux_which = tmux_which or shutil.which
@@ -268,8 +268,8 @@ def _collect_diagnostic(
             True,
         )
 
-    yaml_value = _yaml_adapter_value(yaml_path)
-    env_value = _env_adapter_value()
+    yaml_value = _yaml_backend_value(yaml_path)
+    env_value = _env_backend_value()
 
     try:
         store = _worker_record_store()
@@ -292,7 +292,7 @@ def _collect_diagnostic(
         reaped_count=reaped_count,
     )
 
-    effective = settings.terminal.adapter_preference
+    effective = settings.terminal.backend_preference
     disagreement = yaml_value is not None and yaml_value != effective
     return rows, disagreement
 
@@ -306,7 +306,7 @@ def add_status_commands(root_app: typer.Typer) -> None:
     """
     status_app = typer.Typer(
         help=(
-            "Surface terminal diagnostic state — adapter_preference precedence, "
+            "Surface terminal diagnostic state — backend_preference precedence, "
             "binary locations, socket dir, live + reaped worker counts. "
             "Output uses [ok]/[warn]/[missing]/[error] markers."
         ),

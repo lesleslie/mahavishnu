@@ -22,7 +22,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from mahavishnu.terminal.adapters.tmux import TmuxTerminalAdapter
+from mahavishnu.terminal.backends.tmux import TmuxTerminalAdapter
 
 #: The scrollback window a capture reads. tmux keeps a bounded history
 #: (2,000 lines by default) and returns everything it holds when asked

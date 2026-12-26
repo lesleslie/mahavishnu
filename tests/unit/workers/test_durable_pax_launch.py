@@ -28,7 +28,7 @@ import pytest
 
 from mahavishnu.core.errors import ValidationError
 from mahavishnu.mcp.tools import worker_contract_tools as tools
-from mahavishnu.terminal.adapters.tmux import TmuxTerminalAdapter
+from mahavishnu.terminal.backends.tmux import TmuxTerminalAdapter
 from mahavishnu.terminal.manager import (
     PAX_ENV_ALLOWLIST,
     TerminalManager,

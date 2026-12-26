@@ -26,7 +26,7 @@ from mahavishnu.terminal.session import TerminalSession
 class MockTerminalAdapter:
     """Mock terminal adapter for testing.
 
-    Provides a simple in-memory implementation of TerminalAdapter
+    Provides a simple in-memory implementation of TerminalBackend
     for testing without requiring actual terminal or MCP connections.
     """
 
@@ -172,7 +172,7 @@ class TestTerminalSettings:
         assert settings.poll_interval == 0.5
         assert settings.max_concurrent_sessions == 20
         assert (
-            settings.adapter_preference == "mock"
+            settings.backend_preference == "mock"
         )  # Default to mock until iTerm2/tmux configured
 
     def test_custom_settings(self):
@@ -184,7 +184,7 @@ class TestTerminalSettings:
             capture_lines=500,
             poll_interval=1.0,
             max_concurrent_sessions=10,
-            adapter_preference="tmux",
+            backend_preference="tmux",
         )
 
         assert settings.enabled is True
@@ -193,7 +193,7 @@ class TestTerminalSettings:
         assert settings.capture_lines == 500
         assert settings.poll_interval == 1.0
         assert settings.max_concurrent_sessions == 10
-        assert settings.adapter_preference == "tmux"
+        assert settings.backend_preference == "tmux"
 
     def test_columns_validation(self):
         """Test columns field validation."""

@@ -14,7 +14,7 @@ The Bodai crow HTTP MCP server exposes file, web, and terminal tools over HTTP a
 | Mahavishnu pool workers | `mcp__bodai-crow__*` | GenericShellWorker dispatches prompts that may invoke crow tools |
 | Bodai CLI / TUI | `mcp__bodai-crow__*` | Replaces ad-hoc stdio subprocess management |
 | ACP agents over HTTP | `mcp__bodai-crow__*` | Non-Claude-Code Bodai consumers |
-| `CrowTerminalAdapter` | `mcp__bodai-crow__terminal` | `mahavishnu/terminal/adapters/crow.py` proxies here |
+| `CrowTerminalAdapter` | `mcp__bodai-crow__terminal` | `mahavishnu/terminal/backends/crow.py` proxies here |
 
 The `terminal` tool is implemented by delegating to a persistent `crow-mcp` stdio subprocess (see `mahavishnu/mcp/crow/terminal_proxy.py`); all other tools are native.
 

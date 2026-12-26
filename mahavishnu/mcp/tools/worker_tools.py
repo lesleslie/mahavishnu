@@ -11,7 +11,7 @@ if TYPE_CHECKING:
     from mcp_common.fastmcp import FastMCP
 
     from ...workers.contract.manager import DurableWorkerManager
-    from ...workers.contract.tmux_adapter import CapturedOutput
+    from ...workers.contract.tmux import CapturedOutput
     from ...workers.manager import WorkerManager
 
 

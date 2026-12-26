@@ -881,7 +881,7 @@ def mcp_start(
             typer.echo(
                 f"  - Max concurrent sessions: {maha_app.config.terminal.max_concurrent_sessions}"
             )
-            typer.echo(f"  - Adapter: {maha_app.config.terminal.adapter_preference}")
+            typer.echo(f"  - Adapter: {maha_app.config.terminal.backend_preference}")
         else:
             typer.echo("MCP Server: Terminal management disabled")
 
@@ -949,7 +949,7 @@ def mcp_status() -> None:
                     f"  Default dimensions: {maha_app.config.terminal.default_columns}x{maha_app.config.terminal.default_rows}"
                 )
                 typer.echo(
-                    f"  Adapter preference: {maha_app.config.terminal.adapter_preference}"
+                    f"  Adapter preference: {maha_app.config.terminal.backend_preference}"
                 )
 
             # Note: We can't check if the server is actually running without

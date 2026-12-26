@@ -103,7 +103,7 @@ _metrics = WorkerMetrics()
 
 
 # Match CSI escape sequences (colors, cursor moves) so we can strip ANSI
-# from pane snapshots. Mirrors ``mahavishnu.workers.contract.tmux_adapter``
+# from pane snapshots. Mirrors ``mahavishnu.workers.contract.tmux``
 # without forcing the runtime to import the tmux adapter for callers that
 # never capture output.
 _ANSI_RE = re.compile(r"\x1B\[[0-?]*[ -/]*[@-~]")

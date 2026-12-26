@@ -9,7 +9,7 @@ commits; the related error code in `mahavishnu/core/errors.py:84` is `MHV-307 CR
 
 **Refs:**
 
-- `settings/mahavishnu.yaml:402` — `terminal.adapter_preference: "tmux"` is the shipped default; the schema default is `mock` (`mahavishnu/terminal/config.py:58-60`). `"crow"` is opt-in.
+- `settings/mahavishnu.yaml:402` — `terminal.backend_preference: "tmux"` is the shipped default; the schema default is `mock` (`mahavishnu/terminal/config.py:58-60`). `"crow"` is opt-in.
 - `mahavishnu/terminal/config.py:63-71` — `crow_enabled` toggle (defaults to `false`).
 - `mahavishnu/_main_cli.py:78-103` — `_resolve_crow_mcp_client` helper.
 - `mahavishnu/_main_cli.py:~1073, 1156, 1381` — three call sites wired to the helper.
@@ -55,14 +55,14 @@ If a partial start reaches the health endpoint before the crash, the terminal su
     "terminal": {
       "status": "unhealthy",
       "error": "ConfigurationError: crow adapter requires mcp_client pointing at the Bodai crow HTTP server",
-      "adapter_preference": "crow"
+      "backend_preference": "crow"
     },
     "mcp": { "status": "unknown" }
   }
 }
 ```
 
-(Exact JSON shape varies. The diagnostic that matters is the `ConfigurationError` text inside `subsystems.terminal.error` and the `adapter_preference` echoed as `"crow"`.)
+(Exact JSON shape varies. The diagnostic that matters is the `ConfigurationError` text inside `subsystems.terminal.error` and the `backend_preference` echoed as `"crow"`.)
 
 ## Diagnosis
 
@@ -74,10 +74,10 @@ The initial user-facing framing was *"mcp_client URL is misconfigured"* — mean
 
 ```yaml
 terminal:
-  adapter_preference: "crow"
+  backend_preference: "crow"
 ```
 
-This means the adapter factory at `manager.py:451` is unconditionally consulted on every CLI invocation that touches the terminal subsystem. The factory then consults `terminal.adapter_preference` and routes into the `crow` branch. There is no fallback and no `crow.enabled` gate.
+This means the adapter factory at `manager.py:451` is unconditionally consulted on every CLI invocation that touches the terminal subsystem. The factory then consults `terminal.backend_preference` and routes into the `crow` branch. There is no fallback and no `crow.enabled` gate.
 
 ### Evidence 2 — The three CLI callers hardcode `None`
 
@@ -91,7 +91,7 @@ Each reads (approximately):
 
 ```python
 TerminalManager(
-    adapter_preference=settings.terminal.adapter_preference,
+    backend_preference=settings.terminal.backend_preference,
     mcp_client=None,  # ← factory rejects this for the crow branch
 )
 ```
@@ -100,10 +100,10 @@ The plumbing from settings → `TerminalManager(...)` to bridge the existing bun
 
 ### Evidence 3 — The factory rejects `None` unconditionally
 
-`mahavishnu/terminal/manager.py:451-456` raises immediately when `mcp_client is None` and `adapter_preference == "crow"`:
+`mahavishnu/terminal/manager.py:451-456` raises immediately when `mcp_client is None` and `backend_preference == "crow"`:
 
 ```python
-if adapter_preference == "crow" and mcp_client is None:
+if backend_preference == "crow" and mcp_client is None:
     raise ConfigurationError(
         "crow adapter requires mcp_client pointing at the Bodai crow HTTP server"
     )
@@ -120,9 +120,9 @@ The text reads like a *misconfiguration* — *"the URL is wrong"* — but the UR
 ```
 mahavishnu mcp start
   → ConfigurationError?
-    YES → read `adapter_preference` from settings:
+    YES → read `backend_preference` from settings:
       == "crow"?  →  THIS RUNBOOK applies (default-config crash).
-                    Verify with `grep -n "adapter_preference" settings/mahavishnu.yaml`.
+                    Verify with `grep -n "backend_preference" settings/mahavishnu.yaml`.
       == "mock"?  →  Different issue. Crow is not the selected adapter.
                     Check terminal manager construction at the call site.
       == "tmux"?  →  Different issue. Crow is not the selected adapter.
@@ -167,11 +167,11 @@ Safest for greenfield installs that do not yet need the crow HTTP server. One YA
    ```yaml
    # before
    terminal:
-     adapter_preference: "crow"
+     backend_preference: "crow"
 
    # after
    terminal:
-     adapter_preference: "mock"
+     backend_preference: "mock"
    ```
 
    Or override per-environment in `settings/local.yaml` (gitignored) — preferred if you want to keep the bundled default pointing at `"crow"` for installations that *do* run the bundled crow server.
@@ -198,7 +198,7 @@ Modify `mahavishnu/_main_cli.py:1073, 1156, 1381` so each constructs a `mcp_clie
        port=settings.crow.http_port,  # default 8693
    )
    terminal_mgr = TerminalManager(
-       adapter_preference=settings.terminal.adapter_preference,
+       backend_preference=settings.terminal.backend_preference,
        mcp_client=mcp_client,
    )
    ```
@@ -243,7 +243,7 @@ Smallest code change that keeps the bundled default intent intact. Adds one conf
 
    ```python
    if (
-       adapter_preference == "crow"
+       backend_preference == "crow"
        and settings.crow.enabled  # ← new guard
        and mcp_client is None
    ):
@@ -252,7 +252,7 @@ Smallest code change that keeps the bundled default intent intact. Adds one conf
        )
    ```
 
-   When `crow.enabled` is `False`, the factory falls through to the default mock/iTerm2 branch without raising, and a stock `mahavishnu mcp start` succeeds even though `adapter_preference == "crow"` and `mcp_client is None`.
+   When `crow.enabled` is `False`, the factory falls through to the default mock/iTerm2 branch without raising, and a stock `mahavishnu mcp start` succeeds even though `backend_preference == "crow"` and `mcp_client is None`.
 
 3. Operators opt in to the strict check by setting `crow.enabled: true` in `settings/local.yaml` once Option B is in place.
 
@@ -300,7 +300,7 @@ After applying **any** of A/B/C:
      "result": {
        "status": "healthy",
        "subsystems": {
-         "terminal": { "status": "healthy", "adapter_preference": "crow" },
+         "terminal": { "status": "healthy", "backend_preference": "crow" },
          "mcp": { "status": "healthy" }
        }
      }

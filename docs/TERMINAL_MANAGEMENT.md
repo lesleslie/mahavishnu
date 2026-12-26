@@ -25,7 +25,7 @@ terminal:
   capture_lines: 100
   poll_interval: 0.5
   max_concurrent_sessions: 20
-  adapter_preference: "tmux"  # Options: "mock", "tmux", "crow", "auto"
+  backend_preference: "tmux"  # Options: "mock", "tmux", "crow", "auto"
 ```
 
 ### Adapter Options
@@ -72,7 +72,7 @@ terminal:
   capture_lines: 100
   poll_interval: 0.5
   max_concurrent_sessions: 20
-  adapter_preference: "tmux"  # "mock", "tmux", "crow" or "auto"
+  backend_preference: "tmux"  # "mock", "tmux", "crow" or "auto"
   crow_enabled: false
   crow_http_host: "127.0.0.1"
   crow_http_port: 8693
@@ -250,7 +250,7 @@ result = await mcp.call_tool("terminal_close_all", {})
 
 ## Advanced MCP Tool Usage (Phases 4-6)
 
-### `terminal_switch_adapter`
+### `terminal_switch_backend`
 
 Hot-swap to a different terminal adapter without restart.
 
@@ -266,7 +266,7 @@ Hot-swap to a different terminal adapter without restart.
 ```python
 # Switch to tmux adapter
 result = await mcp.call_tool(
-    "terminal_switch_adapter", {"adapter_name": "tmux", "migrate_sessions": False}
+    "terminal_switch_backend", {"adapter_name": "tmux", "migrate_sessions": False}
 )
 
 # Check result
@@ -274,30 +274,30 @@ if result["status"] == "success":
     print(f"Switched from {result['previous_adapter']} to {result['new_adapter']}")
 ```
 
-### `terminal_current_adapter`
+### `terminal_current_backend`
 
-Get information about the current terminal adapter.
+Get information about the current terminal backend.
 
 **Returns:** Dictionary with adapter name and switch history
 
 **Example:**
 
 ```python
-info = await mcp.call_tool("terminal_current_adapter", {})
+info = await mcp.call_tool("terminal_current_backend", {})
 print(f"Current adapter: {info['adapter']}")
 print(f"Switch history: {info['history']}")
 ```
 
-### `terminal_list_adapters`
+### `terminal_list_backends`
 
-List all available terminal adapters and their status.
+List all available terminal backends and their status.
 
 **Returns:** Dictionary with available adapters
 
 **Example:**
 
 ```python
-adapters = await mcp.call_tool("terminal_list_adapters", {})
+adapters = await mcp.call_tool("terminal_list_backends", {})
 for name, info in adapters["adapters"].items():
     print(f"{name}: {info['status']} - {info['description']}")
 ```
@@ -416,7 +416,7 @@ async def interactive_session(session_id: str, adapter):
 
 The terminal management system uses a layered architecture:
 
-1. **Adapter Interface** (`TerminalAdapter`): Abstract interface for different backends (see `mahavishnu/terminal/adapters/base.py`)
+1. **Backend Interface** (`TerminalBackend`): Abstract interface for different backends (see `mahavishnu/terminal/backends/base.py`)
 2. **tmux Adapter** (`TmuxAdapter`): Drives the system `tmux` binary
 3. **mock Adapter** (`MockAdapter`): In-memory adapter for tests
 4. **crow Adapter** (`CrowAdapter`): Bridges to the crow MCP server

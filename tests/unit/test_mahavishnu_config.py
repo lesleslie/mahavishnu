@@ -1128,9 +1128,9 @@ class TestTerminalSettings:
         assert settings.terminal.default_rows == 40
         assert settings.terminal.max_concurrent_sessions == 20
 
-    def test_terminal_adapter_preference_values(self, clean_env):
-        """Test terminal adapter_preference accepts valid values."""
+    def test_terminal_backend_preference_values(self, clean_env):
+        """Test terminal backend_preference accepts valid values."""
         # Note: Due to MCPServerSettings handling of terminal, actual values may differ
         settings = MahavishnuSettings()
         # Just verify the attribute exists and is a valid string
-        assert isinstance(settings.terminal.adapter_preference, str)
+        assert isinstance(settings.terminal.backend_preference, str)

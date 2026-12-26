@@ -230,7 +230,7 @@ it is quoted in the Notes column.
 | `mahavishnu/mcp/tools/session_buddy_tools.py` | 373 | Keep | mcp_tool_handler | fn=`get_channel_sessions`; handler=return; rationale: no in-tree rationale |
 | `mahavishnu/mcp/tools/tasks_handoff_gate.py` | 129 | Keep | mcp_tool_handler | fn=`tasks_handoff_to_workflow_available`; handler=log+return; rationale: mcp_tool_handler: registration gate — an import-time failure must skip the handoff tool, never kill the server |
 | `mahavishnu/mcp/tools/tasks_handoff_gate.py` | 140 | Keep | mcp_tool_handler | fn=`tasks_handoff_to_workflow_available`; handler=log+return; rationale: mcp_tool_handler: registration gate — same contract for mahavishnu's own inline handoff envelopes |
-| `mahavishnu/mcp/tools/terminal_tools.py` | 330 | Keep | mcp_tool_handler | fn=`mahavishnu_terminal_switch_adapter`; handler=return; rationale: MCP tool error handler — adapter switch failures surface as a structured error envelope, not a stack trace |
+| `mahavishnu/mcp/tools/terminal_tools.py` | 333 | Keep | mcp_tool_handler | fn=`mahavishnu_terminal_switch_backend`; handler=return; rationale: MCP tool error handler — adapter switch failures surface as a structured error envelope, not a stack trace |
 | `mahavishnu/mcp/tools/treesitter_tools.py` | 195 | Keep | mcp_tool_handler | fn=`mahavishnu_treesitter_parse`; handler=log+return; rationale: no in-tree rationale |
 | `mahavishnu/mcp/tools/treesitter_tools.py` | 258 | Keep | mcp_tool_handler | fn=`mahavishnu_treesitter_extract_symbols`; handler=log+return; rationale: no in-tree rationale |
 | `mahavishnu/mcp/tools/treesitter_tools.py` | 309 | Keep | mcp_tool_handler | fn=`mahavishnu_treesitter_find_usages`; handler=log+return; rationale: no in-tree rationale |

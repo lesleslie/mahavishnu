@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import pytest
 
-from mahavishnu.terminal.adapters import (
+from mahavishnu.terminal.backends import (
     get_adapter_factory,
     list_adapter_names,
     register_adapter,

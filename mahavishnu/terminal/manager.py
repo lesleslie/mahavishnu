@@ -18,7 +18,7 @@ from .config import TerminalSettings
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
 
-    from .adapters.base import TerminalAdapter
+    from .backends.base import TerminalBackend
 
 logger = getLogger(__name__)
 
@@ -212,7 +212,7 @@ class TerminalManager:
 
     def __init__(
         self,
-        adapter: TerminalAdapter,
+        adapter: TerminalBackend,
         config: TerminalSettings | None = None,
     ) -> None:
         """Initialize terminal manager.
@@ -242,7 +242,7 @@ class TerminalManager:
 
     async def switch_adapter(
         self,
-        new_adapter: TerminalAdapter,
+        new_adapter: TerminalBackend,
         migrate_sessions: bool = False,
     ) -> None:
         """Hot-swap to a different adapter without restart.
@@ -301,8 +301,8 @@ class TerminalManager:
 
     async def _migrate_sessions(
         self,
-        old_adapter: TerminalAdapter,
-        new_adapter: TerminalAdapter,
+        old_adapter: TerminalBackend,
+        new_adapter: TerminalBackend,
     ) -> None:
         """Migrate sessions from old adapter to new adapter.
 
@@ -665,10 +665,10 @@ class TerminalManager:
             ConfigurationError: No suitable adapter available
         """
         from ..core.errors import ConfigurationError
-        from .adapters import get_adapter_factory, list_adapter_names
+        from .backends import get_adapter_factory, list_adapter_names
 
         terminal_config = config.terminal
-        preference = terminal_config.adapter_preference
+        preference = terminal_config.backend_preference
 
         # "auto" is documented as an alias for "mock" — preserve the legacy behavior.
         if preference == "auto":
@@ -677,7 +677,7 @@ class TerminalManager:
         # Deprecation warning for iTerm2 — fall through to mock.
         if preference == "iterm2":
             warnings.warn(
-                "adapter_preference='iterm2' is deprecated and has been removed. "
+                "backend_preference='iterm2' is deprecated and has been removed. "
                 "Use 'tmux' or 'crow' instead.",
                 DeprecationWarning,
                 stacklevel=2,
@@ -693,7 +693,7 @@ class TerminalManager:
             raise ConfigurationError(
                 message=f"No suitable terminal adapter found for preference '{preference}'",
                 details={
-                    "adapter_preference": preference,
+                    "backend_preference": preference,
                     "available_adapters": list(list_adapter_names()),
                     "mcp_client_provided": mcp_client is not None,
                     "registry_error": str(exc),

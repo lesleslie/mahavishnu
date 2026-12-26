@@ -5,7 +5,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from mahavishnu.workers.contract.tmux_adapter import (
+from mahavishnu.workers.contract.tmux import (
     TmuxAdapterError,
     TmuxSessionInfo,
     create_session,
@@ -37,7 +37,7 @@ def _new_session_proc(
     )
 
 
-@patch("mahavishnu.workers.contract.tmux_adapter.subprocess.run")
+@patch("mahavishnu.workers.contract.tmux.subprocess.run")
 def test_create_session_invokes_new_session_with_quoted_command_argv(
     mock_subprocess_run: MagicMock,
     socket_path: str,
@@ -89,7 +89,7 @@ def test_create_session_invokes_new_session_with_quoted_command_argv(
     )
 
 
-@patch("mahavishnu.workers.contract.tmux_adapter.subprocess.run")
+@patch("mahavishnu.workers.contract.tmux.subprocess.run")
 def test_create_session_invokes_new_session_with_long_running_command(
     mock_subprocess_run: MagicMock,
     socket_path: str,
@@ -133,7 +133,7 @@ def test_create_session_invokes_new_session_with_long_running_command(
     )
 
 
-@patch("mahavishnu.workers.contract.tmux_adapter.subprocess.run")
+@patch("mahavishnu.workers.contract.tmux.subprocess.run")
 def test_create_session_invokes_new_session_for_list_sessions_path(
     mock_subprocess_run: MagicMock,
     socket_path: str,
@@ -193,7 +193,7 @@ def test_kill_missing_session_raises(socket_path: str) -> None:
 # to do nothing.
 
 
-@patch("mahavishnu.workers.contract.tmux_adapter.subprocess.run")
+@patch("mahavishnu.workers.contract.tmux.subprocess.run")
 def test_create_session_passes_env_to_new_session(
     mock_subprocess_run: MagicMock,
     socket_path: str,
@@ -216,7 +216,7 @@ def test_create_session_passes_env_to_new_session(
     assert argv.index("-e") < argv.index("--")
 
 
-@patch("mahavishnu.workers.contract.tmux_adapter.subprocess.run")
+@patch("mahavishnu.workers.contract.tmux.subprocess.run")
 def test_create_session_env_value_is_passed_verbatim(
     mock_subprocess_run: MagicMock,
     socket_path: str,
@@ -247,7 +247,7 @@ def test_create_session_env_value_is_passed_verbatim(
 # ---------------------------------------------------------------------------
 
 
-@patch("mahavishnu.workers.contract.tmux_adapter._run")
+@patch("mahavishnu.workers.contract.tmux._run")
 def test_send_keys_presses_enter_as_a_separate_key(mock_run: MagicMock) -> None:
     """The Enter that submits must not be typed into the input buffer.
 
@@ -257,7 +257,7 @@ def test_send_keys_presses_enter_as_a_separate_key(mock_run: MagicMock) -> None:
     prompt that happened to contain the word was then indistinguishable
     from the key press.
     """
-    from mahavishnu.workers.contract.tmux_adapter import send_keys
+    from mahavishnu.workers.contract.tmux import send_keys
 
     mock_run.return_value = MagicMock(returncode=0, stdout="", stderr="")
     send_keys("/tmp/x.sock", "%1", ["hello world"], press_enter=True)
@@ -272,9 +272,9 @@ def test_send_keys_presses_enter_as_a_separate_key(mock_run: MagicMock) -> None:
     assert enter_call.args[-1] == "Enter"
 
 
-@patch("mahavishnu.workers.contract.tmux_adapter._run")
+@patch("mahavishnu.workers.contract.tmux._run")
 def test_send_keys_does_not_press_enter_by_default(mock_run: MagicMock) -> None:
-    from mahavishnu.workers.contract.tmux_adapter import send_keys
+    from mahavishnu.workers.contract.tmux import send_keys
 
     mock_run.return_value = MagicMock(returncode=0, stdout="", stderr="")
     send_keys("/tmp/x.sock", "%1", ["partial"])
@@ -283,7 +283,7 @@ def test_send_keys_does_not_press_enter_by_default(mock_run: MagicMock) -> None:
     assert mock_run.call_args_list[0].args[-1] == "partial"
 
 
-@patch("mahavishnu.workers.contract.tmux_adapter.subprocess.run")
+@patch("mahavishnu.workers.contract.tmux.subprocess.run")
 def test_capture_pane_keeps_the_newest_bytes_when_truncating(
     mock_subprocess_run: MagicMock,
     socket_path: str,
@@ -300,7 +300,7 @@ def test_capture_pane_keeps_the_newest_bytes_when_truncating(
     600 tool calls measured 118 KB -- so this is not a theoretical
     case.
     """
-    from mahavishnu.workers.contract.tmux_adapter import capture_pane
+    from mahavishnu.workers.contract.tmux import capture_pane
 
     body = "HEAD-MARKER" + ("x" * 5_000) + "TAIL-MARKER"
     mock_subprocess_run.return_value = MagicMock(

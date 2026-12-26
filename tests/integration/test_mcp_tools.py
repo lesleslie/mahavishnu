@@ -33,7 +33,7 @@ def mock_app():
     app.config.subscription_auth.enabled = False
     app.config.subscription_auth.secret = None
     app.config.terminal.enabled = False
-    app.config.terminal.adapter_preference = "mock"
+    app.config.terminal.backend_preference = "mock"
     # The identity mode has to be named. A missing or unrecognised mode
     # is refused rather than guessed at -- answering with the more
     # permissive one would reopen the channel the operator closed -- so

@@ -30,10 +30,10 @@ async def test_manager_routes_tmux_preference(
 ) -> None:
     """The tmux preference selects the durable terminal adapter."""
     # The tmux branch imports ``TmuxTerminalAdapter`` lazily from
-    # ``mahavishnu.terminal.adapters.tmux``. Patch the symbol at its source
+    # ``mahavishnu.terminal.backends.tmux``. Patch the symbol at its source
     # module so the lazy import resolves to the fake.
     monkeypatch.setattr(
-        "mahavishnu.terminal.adapters.tmux.TmuxTerminalAdapter",
+        "mahavishnu.terminal.backends.tmux.TmuxTerminalAdapter",
         _FakeTmuxTerminalAdapter,
     )
     monkeypatch.setattr(
@@ -45,7 +45,7 @@ async def test_manager_routes_tmux_preference(
     config = type(
         "Config",
         (),
-        {"terminal": TerminalSettings(enabled=True, adapter_preference="tmux")},
+        {"terminal": TerminalSettings(enabled=True, backend_preference="tmux")},
     )()
 
     manager = await TerminalManager.create(config, mcp_client=None)

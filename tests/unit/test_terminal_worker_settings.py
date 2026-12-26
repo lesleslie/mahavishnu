@@ -133,10 +133,10 @@ def test_terminal_manager_constructor_has_no_bifrost() -> None:
     The prior signature was
     ``TerminalManager(adapter, config=None, bifrost=None)``.
     """
-    from mahavishnu.terminal.adapters.base import TerminalAdapter
+    from mahavishnu.terminal.backends.base import TerminalBackend
     from mahavishnu.terminal.manager import TerminalManager
 
-    adapter = MagicMock(spec=TerminalAdapter)
+    adapter = MagicMock(spec=TerminalBackend)
     with pytest.raises(TypeError):
         TerminalManager(adapter=adapter, bifrost=None)
 
@@ -157,12 +157,12 @@ def test_launch_sessions_threads_env_to_adapter(
     → ``adapter.launch_session(env=...)`` → ``manager.spawn(env=...)``
     → ``create_session(env=...)`` → ``tmux set-environment``.
     """
-    from mahavishnu.terminal.adapters.base import TerminalAdapter
+    from mahavishnu.terminal.backends.base import TerminalBackend
     from mahavishnu.terminal.manager import TerminalManager
 
     _enable_bifrost(monkeypatch, routes=("claude_route",))
 
-    adapter = MagicMock(spec=TerminalAdapter)
+    adapter = MagicMock(spec=TerminalBackend)
     adapter.adapter_name = "tmux"
     adapter.launch_session = AsyncMock(return_value="worker-1")
     manager = TerminalManager(adapter=adapter)

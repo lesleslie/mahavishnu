@@ -1,4 +1,4 @@
-"""Unit tests for ``mahavishnu.terminal.adapters.mock.MockTerminalAdapter``.
+"""Unit tests for ``mahavishnu.terminal.backends.mock.MockTerminalAdapter``.
 
 Tests the in-memory mock adapter used for testing and development. The
 mock adapter does not need any external resources, so these tests run
@@ -12,8 +12,8 @@ from datetime import datetime
 
 import pytest
 
-from mahavishnu.terminal.adapters.base import TerminalAdapter
-from mahavishnu.terminal.adapters.mock import MockTerminalAdapter
+from mahavishnu.terminal.backends.base import TerminalBackend
+from mahavishnu.terminal.backends.mock import MockTerminalAdapter
 
 # =============================================================================
 # Fixtures
@@ -41,7 +41,7 @@ class TestConstruction:
     """Construction and base class integration tests."""
 
     def test_is_terminal_adapter(self, adapter: MockTerminalAdapter):
-        assert isinstance(adapter, TerminalAdapter)
+        assert isinstance(adapter, TerminalBackend)
 
     def test_adapter_name(self, adapter: MockTerminalAdapter):
         assert adapter.adapter_name == "mock"

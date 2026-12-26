@@ -17,7 +17,7 @@ import pytest
 
 from mahavishnu.core.errors import ConfigurationError
 from mahavishnu.mcp import bootstrap
-from mahavishnu.terminal.adapters.mock import MockTerminalAdapter
+from mahavishnu.terminal.backends.mock import MockTerminalAdapter
 from mahavishnu.terminal.config import TerminalSettings
 
 pytestmark = pytest.mark.unit

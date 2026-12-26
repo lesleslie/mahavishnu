@@ -10,7 +10,7 @@ Focuses on the branches the existing bootstrap suites leave open:
 * the A2A route mount and its execute callback
 
 Existing companions (do not duplicate):
-``test_bootstrap_terminal_adapter.py`` (tmux/mock preference),
+``test_bootstrap_terminal_backend.py`` (tmux/mock preference),
 ``test_bootstrap_capability_wiring.py`` (capability block + MCP init
 failure), ``test_bootstrap_durable_wiring.py`` (worker-contract block).
 
@@ -37,7 +37,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from mahavishnu.mcp import bootstrap
-from mahavishnu.terminal.adapters.mock import MockTerminalAdapter
+from mahavishnu.terminal.backends.mock import MockTerminalAdapter
 from mahavishnu.terminal.config import TerminalSettings
 
 pytestmark = pytest.mark.unit
@@ -146,7 +146,7 @@ class TestBuildCrowAdapter:
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """A caller-supplied client is passed straight to CrowTerminalAdapter."""
-        from mahavishnu.terminal.adapters import crow as crow_module
+        from mahavishnu.terminal.backends import crow as crow_module
 
         monkeypatch.setattr(crow_module, "CrowTerminalAdapter", _FakeCrowAdapter)
         sentinel = object()
@@ -163,7 +163,7 @@ class TestBuildCrowAdapter:
     ) -> None:
         """MCP-server boot passes ``None``; the client is built from config."""
         from mahavishnu.mcp import crow_server
-        from mahavishnu.terminal.adapters import crow as crow_module
+        from mahavishnu.terminal.backends import crow as crow_module
 
         built = MagicMock(return_value="built-client")
         monkeypatch.setattr(crow_server, "create_crow_mcp_client", built)
@@ -208,7 +208,7 @@ class TestResolveTerminalAdapter:
     def test_crow_preference_delegates_to_crow_builder(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """``adapter_preference='crow'`` routes through the adapter registry (D0 refactor)."""
+        """``backend_preference='crow'`` routes through the adapter registry (D0 refactor)."""
         sentinel = MockTerminalAdapter()
         called: list[Any] = []
 
@@ -217,13 +217,13 @@ class TestResolveTerminalAdapter:
             return sentinel
 
         monkeypatch.setattr(
-            "mahavishnu.terminal.adapters._ADAPTER_REGISTRY",
+            "mahavishnu.terminal.backends._ADAPTER_REGISTRY",
             {
                 "crow": _fake_crow_factory,
                 "mock": lambda *a, **kw: MockTerminalAdapter(),
             },
         )
-        config = TerminalSettings(adapter_preference="crow")
+        config = TerminalSettings(backend_preference="crow")
 
         adapter = bootstrap._resolve_terminal_adapter(config, mcp_client="client")
 
@@ -240,7 +240,7 @@ class TestResolveTerminalAdapter:
 
     def test_iterm2_preference_warns_and_falls_back_to_mock(self) -> None:
         """The removed iTerm2 adapter emits DeprecationWarning, returns mock."""
-        config = TerminalSettings(adapter_preference="iterm2")
+        config = TerminalSettings(backend_preference="iterm2")
 
         with pytest.warns(DeprecationWarning, match="iterm2"):
             adapter = bootstrap._resolve_terminal_adapter(config, mcp_client=None)
@@ -249,7 +249,7 @@ class TestResolveTerminalAdapter:
 
     def test_unknown_preference_falls_back_to_mock(self) -> None:
         """An unrecognized preference must not crash MCP boot."""
-        config = SimpleNamespace(adapter_preference="TeleType-33")
+        config = SimpleNamespace(backend_preference="TeleType-33")
 
         adapter = bootstrap._resolve_terminal_adapter(config, mcp_client=None)
 
@@ -257,7 +257,7 @@ class TestResolveTerminalAdapter:
 
     def test_preference_matching_is_case_insensitive(self) -> None:
         """Preferences are lowercased before dispatch."""
-        config = SimpleNamespace(adapter_preference="MoCk")
+        config = SimpleNamespace(backend_preference="MoCk")
 
         adapter = bootstrap._resolve_terminal_adapter(config, mcp_client=None)
 

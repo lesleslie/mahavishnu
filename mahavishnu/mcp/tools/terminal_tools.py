@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING, Annotated, Any
 from pydantic import Field, StringConstraints
 
 from ...observability.worker_metrics import WorkerMetrics
-from ...terminal.adapters.tmux import TmuxTerminalAdapter
+from ...terminal.backends.tmux import TmuxTerminalAdapter
 
 if TYPE_CHECKING:
     from mcp_common.fastmcp import FastMCP
@@ -254,12 +254,15 @@ def register_terminal_tools(
             await terminal_manager.close_all(session_ids)
         return {"closed_count": len(session_ids)}
 
+    # The parameter keeps its historical name (``adapter_name``): Plan 6
+    # Phase 3 renamed the tool, not the wire signature, so a caller that
+    # switches to the new tool name keeps passing the same argument.
     @mcp.tool()
-    async def mahavishnu_terminal_switch_adapter(
+    async def mahavishnu_terminal_switch_backend(
         adapter_name: str,
         migrate_sessions: bool = False,
     ) -> dict:
-        """Hot-switch to a different terminal adapter without restart."""
+        """Hot-switch to a different terminal backend without restart."""
         current = terminal_manager.current_adapter()
 
         if adapter_name == current:
@@ -304,7 +307,7 @@ def register_terminal_tools(
             # the boot path in mcp/bootstrap.py:_build_crow_adapter so the two
             # converge on the same factory.
             from ...mcp.crow_server import create_crow_mcp_client
-            from ...terminal.adapters.crow import CrowTerminalAdapter
+            from ...terminal.backends.crow import CrowTerminalAdapter
 
             new_adapter = CrowTerminalAdapter(
                 create_crow_mcp_client(
@@ -331,21 +334,21 @@ def register_terminal_tools(
             return {"status": "error", "message": f"Failed to switch adapter: {e}"}
 
     @mcp.tool()
-    async def mahavishnu_terminal_current_adapter() -> dict:
-        """Get information about the current terminal adapter."""
+    async def mahavishnu_terminal_current_backend() -> dict:
+        """Get information about the current terminal backend."""
         return {
             "adapter": terminal_manager.current_adapter(),
             "history": terminal_manager.get_adapter_history(),
         }
 
     @mcp.tool()
-    async def mahavishnu_terminal_list_adapters() -> dict:
-        """List all available terminal adapters."""
+    async def mahavishnu_terminal_list_backends() -> dict:
+        """List all available terminal backends."""
         # Built dynamically from the adapter registry (D0 refactor). Each
         # adapter module registers itself on import; the registry is the
         # single source of truth. Adapter descriptions are static metadata
         # keyed by adapter name.
-        from mahavishnu.terminal.adapters import list_adapter_names
+        from mahavishnu.terminal.backends import list_adapter_names
 
         _ADAPTER_DESCRIPTIONS = {
             "mock": "Simulated terminal for tests and offline fallbacks",

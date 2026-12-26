@@ -37,7 +37,7 @@ DEFAULT_WORKER_SESSIONS_DIR = pathlib.Path("~/.mahavishnu/worker-sessions").expa
 def _build_store() -> WorkerRecordStore:
     """Construct a :class:`WorkerRecordStore` against the canonical root.
 
-    The root matches :func:`mahavishnu.terminal.adapters._resolve_record_store`
+    The root matches :func:`mahavishnu.terminal.backends._resolve_record_store`
     and :func:`mahavishnu.mcp.bootstrap._build_worker_record_store` so the
     reap CLI deletes the same rows every other entry point reads.
     """

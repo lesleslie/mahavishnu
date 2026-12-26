@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from mahavishnu.terminal.adapters.base import TerminalAdapter
+from mahavishnu.terminal.backends.base import TerminalBackend
 
 if TYPE_CHECKING:
     from collections.abc import Collection
@@ -28,7 +28,7 @@ CAPTURE_SCROLLBACK_LINES: int = 2_000
 CAPTURE_MAX_BYTES: int = 65_536
 
 
-class TmuxTerminalAdapter(TerminalAdapter):
+class TmuxTerminalAdapter(TerminalBackend):
     """Bridge terminal operations to the durable worker manager."""
 
     # Default worker_type for the singular launch_session kwargs

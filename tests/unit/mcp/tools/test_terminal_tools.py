@@ -3,8 +3,8 @@
 The module exposes ``register_terminal_tools`` which attaches 10 FastMCP
 tools (``terminal_launch``, ``terminal_send``, ``terminal_capture``,
 ``terminal_capture_all``, ``terminal_list``, ``terminal_close``,
-``terminal_close_all``, ``terminal_switch_adapter``,
-``terminal_current_adapter``, ``terminal_list_adapters``).
+``terminal_close_all``, ``terminal_switch_backend``,
+``terminal_current_backend``, ``terminal_list_backends``).
 
 The FastMCP API requires each tool function to be defined inline so the
 decorator can introspect the function name and signature. We register
@@ -223,9 +223,9 @@ EXPECTED_TOOL_NAMES = {
     "mahavishnu_terminal_list",
     "mahavishnu_terminal_close",
     "mahavishnu_terminal_close_all",
-    "mahavishnu_terminal_switch_adapter",
-    "mahavishnu_terminal_current_adapter",
-    "mahavishnu_terminal_list_adapters",
+    "mahavishnu_terminal_switch_backend",
+    "mahavishnu_terminal_current_backend",
+    "mahavishnu_terminal_list_backends",
 }
 
 
@@ -668,7 +668,7 @@ class TestTerminalCloseAll:
 
 
 class TestTerminalCurrentAdapter:
-    """``terminal_current_adapter`` returns the active adapter and history."""
+    """``terminal_current_backend`` returns the active adapter and history."""
 
     async def test_returns_current_and_history(
         self, registered_mcp: _StubMCP, mock_manager: MagicMock
@@ -677,7 +677,7 @@ class TestTerminalCurrentAdapter:
             {"from": "mock", "to": "tmux", "timestamp": "2026-01-01T00:00:00Z"},
         ]
         mock_manager.get_adapter_history = MagicMock(return_value=history)
-        fn = registered_mcp.tools["mahavishnu_terminal_current_adapter"]
+        fn = registered_mcp.tools["mahavishnu_terminal_current_backend"]
         result = await fn()
         assert result == {"adapter": "mock", "history": history}
         mock_manager.current_adapter.assert_called_once_with()
@@ -686,7 +686,7 @@ class TestTerminalCurrentAdapter:
     async def test_returns_empty_history_by_default(
         self, registered_mcp: _StubMCP, mock_manager: MagicMock
     ) -> None:
-        fn = registered_mcp.tools["mahavishnu_terminal_current_adapter"]
+        fn = registered_mcp.tools["mahavishnu_terminal_current_backend"]
         result = await fn()
         assert result == {"adapter": "mock", "history": []}
 
@@ -697,13 +697,13 @@ class TestTerminalCurrentAdapter:
 
 
 class TestTerminalListAdapters:
-    """``terminal_list_adapters`` lists tmux + mock + (opt-in) crow."""
+    """``terminal_list_backends`` lists tmux + mock + (opt-in) crow."""
 
     async def test_lists_tmux_and_mock_when_crow_disabled(
         self, registered_mcp: _StubMCP, mock_manager: MagicMock
     ) -> None:
         # Default TerminalSettings has crow_enabled=False
-        fn = registered_mcp.tools["mahavishnu_terminal_list_adapters"]
+        fn = registered_mcp.tools["mahavishnu_terminal_list_backends"]
         result = await fn()
         assert result["current"] == "mock"
         assert set(result["adapters"].keys()) == {"tmux", "mock"}
@@ -718,7 +718,7 @@ class TestTerminalListAdapters:
         # Patch the manager's config to advertise crow_enabled=True
         config = TerminalSettings(crow_enabled=True)
         mock_manager.config = config
-        fn = registered_mcp.tools["mahavishnu_terminal_list_adapters"]
+        fn = registered_mcp.tools["mahavishnu_terminal_list_backends"]
         result = await fn()
         assert set(result["adapters"].keys()) == {"tmux", "mock", "crow"}
         assert result["adapters"]["crow"]["status"] == "available"
@@ -730,7 +730,7 @@ class TestTerminalListAdapters:
         # Some terminal manager implementations may not expose ``config``;
         # ``getattr(..., None)`` should fall back to no crow entry.
         del mock_manager.config
-        fn = registered_mcp.tools["mahavishnu_terminal_list_adapters"]
+        fn = registered_mcp.tools["mahavishnu_terminal_list_backends"]
         result = await fn()
         assert set(result["adapters"].keys()) == {"tmux", "mock"}
         assert "crow" not in result["adapters"]
@@ -742,13 +742,13 @@ class TestTerminalListAdapters:
 
 
 class TestTerminalSwitchAdapter:
-    """``terminal_switch_adapter`` hot-swaps the active backend."""
+    """``terminal_switch_backend`` hot-swaps the active backend."""
 
     async def test_already_using_same_adapter(
         self, registered_mcp: _StubMCP, mock_manager: MagicMock
     ) -> None:
         # Manager already reports adapter_name='mock'
-        fn = registered_mcp.tools["mahavishnu_terminal_switch_adapter"]
+        fn = registered_mcp.tools["mahavishnu_terminal_switch_backend"]
         result = await fn(adapter_name="mock")
         assert result["status"] == "already_using"
         assert result["current_adapter"] == "mock"
@@ -758,7 +758,7 @@ class TestTerminalSwitchAdapter:
     async def test_unknown_adapter_returns_error(
         self, registered_mcp: _StubMCP, mock_manager: MagicMock
     ) -> None:
-        fn = registered_mcp.tools["mahavishnu_terminal_switch_adapter"]
+        fn = registered_mcp.tools["mahavishnu_terminal_switch_backend"]
         result = await fn(adapter_name="bogus")
         assert result["status"] == "error"
         assert "Unknown adapter: bogus" in result["message"]
@@ -767,7 +767,7 @@ class TestTerminalSwitchAdapter:
     async def test_iterm2_raises_not_implemented(
         self, registered_mcp: _StubMCP, mock_manager: MagicMock
     ) -> None:
-        fn = registered_mcp.tools["mahavishnu_terminal_switch_adapter"]
+        fn = registered_mcp.tools["mahavishnu_terminal_switch_backend"]
         # Current adapter is 'mock', so we are not "already_using" iterm2.
         with pytest.raises(NotImplementedError, match="iTerm2 adapter is deprecated"):
             await fn(adapter_name="iterm2")
@@ -777,7 +777,7 @@ class TestTerminalSwitchAdapter:
         self, registered_mcp: _StubMCP, mock_manager: MagicMock
     ) -> None:
         # crow_enabled defaults to False on TerminalSettings
-        fn = registered_mcp.tools["mahavishnu_terminal_switch_adapter"]
+        fn = registered_mcp.tools["mahavishnu_terminal_switch_backend"]
         result = await fn(adapter_name="crow")
         assert result["status"] == "error"
         assert "crow_enabled is false" in result["message"]
@@ -801,7 +801,7 @@ class TestTerminalSwitchAdapter:
                     MagicMock(return_value=fake_manager),
                 ),
             ):
-                fn = registered_mcp.tools["mahavishnu_terminal_switch_adapter"]
+                fn = registered_mcp.tools["mahavishnu_terminal_switch_backend"]
                 result = await fn(adapter_name="tmux", migrate_sessions=True)
         assert result["status"] == "success"
         assert result["previous_adapter"] == "mock"
@@ -815,7 +815,7 @@ class TestTerminalSwitchAdapter:
         # Patch both the crow client factory and the CrowTerminalAdapter class
         # so we can simulate a successful crow switch without networking.
         # ``create_crow_mcp_client`` / ``CrowTerminalAdapter`` are lazy-imported
-        # inside ``terminal_switch_adapter``, so we must patch the source
+        # inside ``terminal_switch_backend``, so we must patch the source
         # module attributes, not the terminal_tools module attributes.
         mock_manager.config = TerminalSettings(crow_enabled=True)
         fake_adapter = MagicMock()
@@ -825,11 +825,11 @@ class TestTerminalSwitchAdapter:
                 MagicMock(return_value=MagicMock()),
             ),
             patch(
-                "mahavishnu.terminal.adapters.crow.CrowTerminalAdapter",
+                "mahavishnu.terminal.backends.crow.CrowTerminalAdapter",
                 MagicMock(return_value=fake_adapter),
             ),
         ):
-            fn = registered_mcp.tools["mahavishnu_terminal_switch_adapter"]
+            fn = registered_mcp.tools["mahavishnu_terminal_switch_backend"]
             result = await fn(adapter_name="crow")
         assert result["status"] == "success"
         assert result["new_adapter"] == "crow"
@@ -851,7 +851,7 @@ class TestTerminalSwitchAdapter:
                 mock_manager.switch_adapter = AsyncMock(
                     side_effect=RuntimeError("boom")
                 )
-                fn = registered_mcp.tools["mahavishnu_terminal_switch_adapter"]
+                fn = registered_mcp.tools["mahavishnu_terminal_switch_backend"]
                 result = await fn(adapter_name="tmux")
         assert result["status"] == "error"
         assert "Failed to switch adapter: boom" in result["message"]
@@ -865,7 +865,7 @@ class TestTerminalSwitchAdapter:
                 "mahavishnu.mcp.tools.terminal_tools.TmuxTerminalAdapter",
                 MagicMock(return_value=fake_adapter),
             ):
-                fn = registered_mcp.tools["mahavishnu_terminal_switch_adapter"]
+                fn = registered_mcp.tools["mahavishnu_terminal_switch_backend"]
                 result = await fn(adapter_name="tmux")
         assert result["status"] == "success"
         # migrate_sessions should default to False when not specified

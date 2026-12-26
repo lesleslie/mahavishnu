@@ -522,29 +522,29 @@ Close a terminal session.
 
 Close all terminal sessions.
 
-### `terminal_switch_adapter` ✅
+### `terminal_switch_backend` ✅
 
-**Signature:** `async def terminal_switch_adapter(adapter_name: str, migrate_sessions: bool)`
+**Signature:** `async def terminal_switch_backend(adapter_name: str, migrate_sessions: bool)`
 
 **Source:** `terminal_tools.py:191`
 
-Hot-switch to a different terminal adapter without restart.
+Hot-switch to a different terminal backend without restart.
 
-### `terminal_current_adapter` ✅
+### `terminal_current_backend` ✅
 
-**Signature:** `async def terminal_current_adapter()`
+**Signature:** `async def terminal_current_backend()`
 
 **Source:** `terminal_tools.py:267`
 
-Get information about the current terminal adapter.
+Get information about the current terminal backend.
 
-### `terminal_list_adapters` ✅
+### `terminal_list_backends` ✅
 
-**Signature:** `async def terminal_list_adapters()`
+**Signature:** `async def terminal_list_backends()`
 
 **Source:** `terminal_tools.py:275`
 
-List all available terminal adapters.
+List all available terminal backends.
 
 ______________________________________________________________________
 

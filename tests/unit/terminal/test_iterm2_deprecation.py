@@ -7,7 +7,7 @@ import warnings
 
 import pytest
 
-from mahavishnu.terminal.adapters.mock import MockTerminalAdapter
+from mahavishnu.terminal.backends.mock import MockTerminalAdapter
 
 pytestmark = pytest.mark.unit
 
@@ -17,7 +17,7 @@ def cfg() -> MagicMock:
     config = MagicMock()
     terminal = config.terminal
     terminal.enabled = True
-    terminal.adapter_preference = "iterm2"
+    terminal.backend_preference = "iterm2"
     terminal.max_concurrent_sessions = 5
     terminal.default_columns = 120
     terminal.default_rows = 30

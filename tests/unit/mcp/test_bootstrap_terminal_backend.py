@@ -1,7 +1,7 @@
 """Regression tests for MCP-bootstrap terminal adapter selection.
 
 Root cause under test: ``mahavishnu.mcp.bootstrap.init_terminal_manager``
-read ``terminal.adapter_preference`` into a local, compared it only against
+read ``terminal.backend_preference`` into a local, compared it only against
 ``"iterm2"``, and then assigned ``MockTerminalAdapter()`` on *both* branches.
 Every MCP server boot therefore ran pools against the mock adapter regardless
 of configuration, so ``pool_execute`` hung until timeout waiting for a
@@ -40,7 +40,7 @@ def _server_with_preference(preference: str) -> SimpleNamespace:
     return SimpleNamespace(
         app=SimpleNamespace(
             config=SimpleNamespace(
-                terminal=TerminalSettings(enabled=True, adapter_preference=preference),
+                terminal=TerminalSettings(enabled=True, backend_preference=preference),
             ),
         ),
         mcp_client=None,
@@ -51,14 +51,14 @@ def test_tmux_preference_does_not_silently_fall_back_to_mock(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: pathlib.Path,
 ) -> None:
-    """adapter_preference='tmux' must yield the tmux adapter, not the mock.
+    """backend_preference='tmux' must yield the tmux adapter, not the mock.
 
     This is the regression that made pools no-ops: the mock adapter returns
     canned output that never contains the completion marker
     ``GenericShellWorker._monitor_completion`` polls for.
     """
     monkeypatch.setattr(
-        "mahavishnu.terminal.adapters.tmux.TmuxTerminalAdapter",
+        "mahavishnu.terminal.backends.tmux.TmuxTerminalAdapter",
         _FakeTmuxTerminalAdapter,
     )
     monkeypatch.setattr(
@@ -72,7 +72,7 @@ def test_tmux_preference_does_not_silently_fall_back_to_mock(
     assert manager is not None, "terminal manager must initialize for tmux preference"
     assert manager.adapter.adapter_name == "tmux", (
         f"expected tmux adapter, got {manager.adapter.adapter_name!r} "
-        "- bootstrap is discarding adapter_preference"
+        "- bootstrap is discarding backend_preference"
     )
 
 

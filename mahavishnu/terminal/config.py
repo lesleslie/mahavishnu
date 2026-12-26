@@ -2,14 +2,19 @@
 
 from __future__ import annotations
 
-from pydantic import BaseModel, Field
+import logging
+from typing import Any
+
+from pydantic import BaseModel, Field, model_validator
+
+logger = logging.getLogger(__name__)
 
 
 class TerminalSettings(BaseModel):
     """Terminal manager settings.
 
     Configuration for terminal session management including
-    concurrency limits, output capture settings, adapter
+    concurrency limits, output capture settings, backend
     preferences, and connection pooling.
     """
 
@@ -19,9 +24,9 @@ class TerminalSettings(BaseModel):
             "Enable terminal management features. The spawn path "
             "(mahavishnu_pool_spawn, terminal manager) requires this; disabling "
             "it makes pool spawn fail with 'terminal_manager is not "
-            "available'. Default ``True`` because ``adapter_preference`` "
+            "available'. Default ``True`` because ``backend_preference`` "
             "defaults to ``mock`` — the manager has no real side effects "
-            "unless an operator explicitly opts in to a real adapter "
+            "unless an operator explicitly opts in to a real backend "
             "(tmux, crow)."
         ),
     )
@@ -55,24 +60,24 @@ class TerminalSettings(BaseModel):
         le=100,
         description="Maximum number of concurrent terminal sessions",
     )
-    adapter_preference: str = Field(
+    backend_preference: str = Field(
         default="mock",
-        description="Preferred adapter: mock, tmux, crow, or auto. Default mock is safe — no external dependencies until iTerm2/tmux/crow is explicitly configured.",
+        description="Preferred backend: mock, tmux, crow, or auto. Default mock is safe — no external dependencies until iTerm2/tmux/crow is explicitly configured.",
     )
     # NOTE (2026-09-27 audit): ``fallback_on_probe_failure`` had no consumer
     # in the Bodai ecosystem — the terminal manager either fails startup or
-    # uses ``adapter_preference`` directly. Removed.
-    # Crow adapter (bundled bodai-crow HTTP server). Defaults to disabled because
-    # the shipped settings/mahavishnu.yaml sets adapter_preference="tmux" and the
+    # uses ``backend_preference`` directly. Removed.
+    # Crow backend (bundled bodai-crow HTTP server). Defaults to disabled because
+    # the shipped settings/mahavishnu.yaml sets backend_preference="tmux" and the
     # CLI callers don't yet construct an mcp_client. Operators opt in by setting
     # crow_enabled=true (and providing an mcp_client at the CLI layer).
     # See: docs/followups/2026-06-29-crow-mcp-client-wiring.md
     crow_enabled: bool = Field(
         default=False,
         description=(
-            "Enable the bundled crow terminal adapter. When false and "
-            "adapter_preference='crow', the manager falls through to the mock "
-            "adapter rather than crashing with ConfigurationError. Requires "
+            "Enable the bundled crow terminal backend. When false and "
+            "backend_preference='crow', the manager falls through to the mock "
+            "backend rather than crashing with ConfigurationError. Requires "
             "mcp_client construction at the CLI layer when set to true."
         ),
     )
@@ -90,3 +95,19 @@ class TerminalSettings(BaseModel):
             "Prefect's local uvicorn."
         ),
     )
+
+    @model_validator(mode="before")
+    @classmethod
+    def _warn_deprecated_adapter_preference(cls, data: Any) -> Any:
+        """Warn when a config still carries the pre-rename ``adapter_preference``.
+
+        The key became ``backend_preference`` (Plan 6 Phase 3). It is not
+        honoured: the model falls back to the default, loudly. The settings
+        loader in ``mahavishnu.core.config`` warns for the YAML path, which
+        filters the unknown key before this model is constructed.
+        """
+        if isinstance(data, dict) and "adapter_preference" in data:
+            logger.warning(
+                "terminal.adapter_preference is deprecated; use terminal.backend_preference"
+            )
+        return data

@@ -44,7 +44,7 @@ from mahavishnu.core.config import get_settings
 from mahavishnu.mcp.protocols.message_bus import MessageBus
 from mahavishnu.pools import PoolConfig
 from mahavishnu.pools.manager import PoolManager
-from mahavishnu.terminal.adapters.mock import MockTerminalAdapter
+from mahavishnu.terminal.backends.mock import MockTerminalAdapter
 from mahavishnu.workers.pax_launch import (
     PAX_DATABASE_ENV,
     PAX_HOME_ENV,

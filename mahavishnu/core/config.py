@@ -3746,6 +3746,11 @@ def get_settings(project_root: str | Path | None = None) -> MahavishnuSettings:
             if service_extras:
                 merged["fleet_services"] = dict(service_extras)
 
+            # Plan 6 Phase 3: a config that still says
+            # ``terminal.adapter_preference`` must not fall back to the
+            # default silently -- the filter below drops the renamed key.
+            _warn_deprecated_terminal_keys(merged)
+
             # Per-subconfig key filter: drop keys not declared on the
             # target Pydantic model. The outer `k in MahavishnuSettings
             # .model_fields` filter only checks the top-level field is
@@ -3980,6 +3985,13 @@ def _mahavishnu_env_overlay() -> dict[str, Any]:
     as a string; downstream validation runs inside
     ``MahavishnuSettings(**merged)``).
     """
+    if _DEPRECATED_TERMINAL_ENV_KEY in os.environ:
+        # Plan 6 Phase 3: the resolver below drops the undeclared variable;
+        # name the rename so the operator knows why the default won.
+        logger.warning(
+            "terminal.adapter_preference is deprecated; use terminal.backend_preference"
+        )
+
     parsed: list[tuple[list[str], Any]] = []
     for key, value in os.environ.items():
         parts = _split_env_name(key)
@@ -4085,6 +4097,29 @@ def _resolve_pydantic_model_cls(annotation: Any) -> type[BaseModel] | None:
             if cls is not None:
                 return cls
     return None
+
+
+#: The pre-rename terminal preference key (Plan 6 Phase 3). A config that
+#: still carries it is not honoured -- it falls back to the default, loudly.
+_DEPRECATED_TERMINAL_KEY = "adapter_preference"
+
+#: The pre-rename env override for the same key.
+_DEPRECATED_TERMINAL_ENV_KEY = "MAHAVISHNU_TERMINAL__ADAPTER_PREFERENCE"
+
+
+def _warn_deprecated_terminal_keys(merged: dict[str, Any]) -> None:
+    """Warn when a loaded config still carries ``terminal.adapter_preference``.
+
+    The key became ``terminal.backend_preference`` (Plan 6 Phase 3). The
+    sub-config filter drops the unknown key, so without this warning the
+    operator's preference would fall back to the default silently. The
+    warning names the key that was ignored.
+    """
+    terminal = merged.get("terminal")
+    if isinstance(terminal, dict) and _DEPRECATED_TERMINAL_KEY in terminal:
+        logger.warning(
+            "terminal.adapter_preference is deprecated; use terminal.backend_preference"
+        )
 
 
 def _filter_subconfig_keys(
