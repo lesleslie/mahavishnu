@@ -48,6 +48,7 @@ decision states a rule; add the file to the list either way.
 | `technical-debt-roadmap.md` | The technical-debt roadmap for the fleet. | Active. |
 | `2026-12-25-worker-wrapper-boundary.md` | The worker adapter wraps `WorkerManager` as the leaf substrate, not a pool: pool selection, scaling, per-`CallerKind` quota, fitness-aware routing and queueing stay in `PoolManager`, workflow identity arrives as an opaque correlation id, and keeping `WorkerManager` preserves the nine worker MCP tools and the `workers_running` gauge. | Active — canonical; decided 2026-12-25. |
 | `2026-12-25-workflow-outcome-durable-seam.md` | Workflow outcomes stay on the substrate facade (`mahavishnu/core/workflow/outcome_writer.py` → `mahavishnu/core/substrate.py`); the durable seam is an awaited async PostgreSQL write through Oneiric's `PostgresDatabaseAdapter` using the canonical secret file, with `record_workflow_outcome` made async and awaited by its two callers, and the process-local backend remaining the fallback. | Active — canonical; decided 2026-12-25. |
+| `2026-12-26-fastmcp-4.2.9-override.md` | Session-Buddy 0.41.0 requires `fastmcp>=4.2.9`, while pydantic-ai-slim's `mcp` extra caps `fastmcp-slim[client]<4.2.6`. `[tool.uv].override-dependencies` admits `fastmcp>=4.2.9,<5` and `fastmcp-slim[client,server]>=4.2.9,<5`, accepting the kept-alive stdio leak that the cap guards against; the lock guard now pins those override specifiers. | Active — canonical; decided 2026-12-26. |
 
 The table carries a summary for every decision that states a **rule** a
 reader would otherwise have to find by reading the file. It is ordered by
@@ -236,6 +237,8 @@ Sorted oldest-first by filename.
 - `2026-12-25-workflow-outcome-durable-seam.md`
 
 - `2026-12-25-a2a-sdk-and-pax-sidecar.md`
+
+- `2026-12-26-fastmcp-4.2.9-override.md`
 
 - `README.md`
 

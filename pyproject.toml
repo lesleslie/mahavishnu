@@ -330,15 +330,14 @@ ecosystem = [
     # ``tasks_handoff_gate`` compares field-by-field. A lower floor
     # resolves to a session-buddy that cannot satisfy the handoff edge.
     #
-    # The floor is 0.38.1, not 0.38.0: 0.38.0's ``SessionBuddySettings``
+    # The floor was 0.38.1 because 0.38.0's ``SessionBuddySettings``
     # rejected operator-supplied ``cloud_sync`` credentials and raised
     # ``pydantic.ValidationError`` at import time, which killed the
     # mahavishnu MCP server before it bound port 8680 (28 launchd
     # restarts on 2026-11-06). The gate now degrades instead of dying,
-    # but the floor should still exclude the broken release — a lower
-    # floor re-resolves to the MINIMUM on every ``uv sync --upgrade``,
-    # which is how 0.38.0 came back in the first place.
-    "session-buddy>=0.38.1",
+    # but the floor should still exclude that broken release. Raised to
+    # 0.41.0 on 2026-12-26 to consume the published release.
+    "session-buddy>=0.41.0",
 ]
 
 # mcp-common sub-features (formerly `mcp-common[treesitter,llm]` extras).
@@ -397,14 +396,11 @@ vector = [
 #
 # The cost the carve-out took is the `mcp` extra's cap: from
 # pydantic-ai-slim 2.78.0 on, the extra holds `fastmcp-slim[client]`
-# below 4.2.6, so the lock's one resolution of fastmcp is 4.2.5 rather
-# than 4.2.7. uv resolves one version per package for the whole lock, so
-# this reaches every install from it -- including `uv sync --no-dev`,
-# which is what the MCP server runs on -- and not only the installs that
-# take the `ai` group. fastmcp-slim 4.2.5 also pulls `authlib` 1.9.11,
-# which 4.2.7 did not, so the lock gains one package in the production
-# closure. The decision record names what 4.2.5 gives up and what it
-# adds.
+# below 4.2.6, so the lock's one resolution of fastmcp was 4.2.5 rather
+# than 4.2.7. Session-Buddy 0.41.0 requires fastmcp>=4.2.9, so the
+# [tool.uv].override-dependencies entries below lift the cap to admit
+# that floor and accept the kept-alive stdio leak that cap guards
+# against — see docs/decisions/2026-12-26-fastmcp-4.2.9-override.md.
 ai = [
     "pydantic-ai-slim[mcp,openai,anthropic,google,groq]~=2.79",
 ]
@@ -1118,6 +1114,14 @@ unused-ignore-comment = "ignore"
 [tool.uv]
 override-dependencies = [
     "openai>=3.26.0",
+    # Session-Buddy 0.41.0 requires fastmcp>=4.2.9, while the `ai`
+    # group's pydantic-ai-slim[mcp] extra caps fastmcp-slim[client] below
+    # 4.2.6. The override admits the Session-Buddy floor and accepts the
+    # kept-alive stdio leak the cap guards against; the decision record
+    # is docs/decisions/2026-12-26-fastmcp-4.2.9-override.md. Both
+    # fastmcp-slim extras are kept because fastmcp pins [client,server].
+    "fastmcp>=4.2.9,<5",
+    "fastmcp-slim[client,server]>=4.2.9,<5",
 ]
 # 7-day dependency cooldown. A package published minutes ago has had no
 # time to be flagged, and a rolling window keeps a fresh compromise from

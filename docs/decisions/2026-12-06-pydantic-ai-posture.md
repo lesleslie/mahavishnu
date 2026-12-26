@@ -663,6 +663,13 @@ the resolution's closure. The cost it took is recorded beside it: the
 resolution, so it reaches every install — and that downgrade adds
 `authlib` 1.9.11 to the shipped closure.
 
+On 2026-12-26 the operator accepted overriding that `mcp`-extra cap so
+Session-Buddy 0.41.0 (which requires `fastmcp>=4.2.9`) resolves with the
+`ai` group: see `docs/decisions/2026-12-26-fastmcp-4.2.9-override.md`.
+The kept-alive stdio leak the cap guarded against is accepted in the
+shipped closure; the override and its guards are removed when upstream
+fastmcp fixes the leak or pydantic-ai lifts the cap.
+
 Independent reviewers have checked this record and the plan against the
 trees, over several rounds. Their findings are folded in, including the
 ones that corrected this record's own earlier claims: the `pyproject.toml`

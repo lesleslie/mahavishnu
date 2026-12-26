@@ -25,8 +25,10 @@ relationship the lock move rests on:
 - the resolved fastmcp satisfies the main declaration and clears the
   advisory floor (4.1.2 -- the declared pin admits 4.1.0 and 4.1.1, which
   carry both advisories the fastmcp carve-out names);
-- the resolved fastmcp stays **below** 4.2.6, the release that carries
-  the kept-alive stdio leak the upstream cap exists to prevent;
+- the [tool.uv].override-dependencies entries for fastmcp and
+  fastmcp-slim admit the Session-Buddy 0.41.0 floor (4.2.9) and keep
+  the <5 ceiling; this accepts the kept-alive stdio leak that the
+  upstream cap guarded against (decision 2026-12-26);
 - fastmcp and fastmcp-slim resolve to the same version, because fastmcp
   pins its slim package exactly;
 - the prefect floor is the first release that declares no orjson, the
@@ -87,14 +89,13 @@ FLOOR_EXCLUDES_PREDECESSOR = "2.78.0"
 #: that can see a downgrade.
 ADVISORY_FLOOR = "4.1.2"
 
-#: The first fastmcp release that carries the kept-alive stdio leak: from
-#: 4.2.6 a `Client`'s sampling, elicitation and roots callbacks hold the
-#: client, so a kept-alive stdio connection keeps its transport alive and
-#: the server never stops once the toolset is dropped
-#: (pydantic/pydantic-ai#15162, over PrefectHQ/fastmcp#6717). pydantic-ai
-#: caps `fastmcp-slim[client]<4.2.6` for exactly this reason, and 4.2.7
-#: still has it. The resolved fastmcp must stay below it.
-LEAK_CEILING = "4.2.6"
+#: The fastmcp floor Session-Buddy 0.41.0 requires. pydantic-ai-slim's
+#: `mcp` extra caps `fastmcp-slim[client]<4.2.6` because of the kept-alive
+#: stdio leak (pydantic/pydantic-ai#15162, over PrefectHQ/fastmcp#6717).
+#: The [tool.uv].override-dependencies entries admit this floor and
+#: accept that leak under docs/decisions/2026-12-26-fastmcp-4.2.9-override.md.
+FASTMCP_FLOOR = "4.2.9"
+FASTMCP_CEILING = "5.0.0"
 
 #: The two packages of the resolution's closure that the class-4 carve-out
 #: named. A resolution is gated by its whole closure, so both were exempt.
@@ -201,6 +202,17 @@ def _declared_pin(package: str) -> str:
         package,
         "[project].dependencies",
     )
+
+
+def _declared_override_requirement(package: str) -> str:
+    """Return the `[tool.uv].override-dependencies` requirement for a package."""
+    tool = cast("dict[str, object]", _pyproject()["tool"])
+    uv = cast("dict[str, object]", tool["uv"])
+    requirements = cast("list[str]", uv["override-dependencies"])
+    for requirement in requirements:
+        if _requirement_name(requirement) == package:
+            return requirement
+    pytest.fail(f"No {package} requirement in [tool.uv].override-dependencies")
 
 
 def _locked_version(package: str) -> str:
@@ -320,32 +332,35 @@ class TestTheShippedClosureIsConsistent:
             f"fastmcp carve-out names are fixed in {ADVISORY_FLOOR}"
         )
 
-    def test_the_locked_fastmcp_stays_below_the_leak_ceiling(self) -> None:
-        """The resolved fastmcp must stay below the release that leaks.
+    def test_the_fastmcp_override_admits_the_session_buddy_floor(self) -> None:
+        """The uv override must admit fastmcp 4.2.9 while preserving the ceiling.
 
-        From 4.2.6 a `Client`'s sampling, elicitation and roots callbacks
-        hold the client, so a kept-alive stdio connection keeps its
-        transport alive and the server never stops once the toolset is
+        Session-Buddy 0.41.0 requires fastmcp>=4.2.9, while the `ai`
+        group's pydantic-ai-slim[mcp] extra caps `fastmcp-slim[client]`
+        below 4.2.6 because fastmcp 4.2.6+ keeps a Client's sampling,
+        elicitation and roots callbacks alive after a stdio toolset is
         dropped (pydantic/pydantic-ai#15162, over PrefectHQ/fastmcp#6717).
-        pydantic-ai caps `fastmcp-slim[client]<4.2.6` for exactly this
-        reason, and the decision record makes that ceiling load-bearing:
-        the override it describes reinstates the leak.
-
-        Nothing else here would notice. The declared pin admits 4.2.6 and
-        4.2.7, so once the class-4 carve-out is deleted a routine
-        `uv lock --upgrade` taking a pydantic-ai-slim release that lifts
-        the cap would move the production closure -- `uv sync --no-dev`,
-        what the MCP server runs on -- to a leaking pair with every other
-        guard in this file still green.
+        The operator accepted the leak on 2026-12-26 (see
+        docs/decisions/2026-12-26-fastmcp-4.2.9-override.md); this guard
+        pins the override that carries that decision.
         """
-        resolved = Version(_locked_version("fastmcp"))
-        assert resolved < Version(LEAK_CEILING), (
-            f"uv.lock resolves fastmcp {resolved}, which is at or above "
-            f"{LEAK_CEILING} -- the release that carries the kept-alive "
-            "stdio server-process leak. Either upstream has fixed it (raise "
-            "this ceiling and record why) or the cap lifted (then the leak "
-            "is back in the shipped closure, which is a decision, not a "
-            "default)"
+        fastmcp_spec = SpecifierSet(
+            _specifier(_declared_override_requirement("fastmcp"))
+        )
+        assert fastmcp_spec.contains(Version(FASTMCP_FLOOR)), (
+            "the fastmcp override must admit the Session-Buddy 0.41.0 floor "
+            f"{FASTMCP_FLOOR}"
+        )
+        assert not fastmcp_spec.contains(Version(FASTMCP_CEILING)), (
+            f"the fastmcp override must stay below {FASTMCP_CEILING}"
+        )
+        slim_requirement = _declared_override_requirement("fastmcp-slim")
+        slim_spec = SpecifierSet(_specifier(slim_requirement))
+        assert slim_spec.contains(Version(FASTMCP_FLOOR))
+        assert not slim_spec.contains(Version(FASTMCP_CEILING))
+        extras = slim_requirement.partition("[")[2].partition("]")[0]
+        assert "client" in extras and "server" in extras, (
+            "the fastmcp-slim override must keep both extras that fastmcp pins"
         )
 
     def test_the_fastmcp_pair_resolves_together(self) -> None:
