@@ -14,7 +14,7 @@ if TYPE_CHECKING:
 # generating schemas, so types referenced from the tool signature need to
 # resolve outside ``TYPE_CHECKING``.
 from mahavishnu.core.capabilities import TraceId
-from mahavishnu.core.mcp_adapter import MCPClient
+from mahavishnu.core.mcp_bridge import MCPClient
 
 
 def register_get_capability_result(

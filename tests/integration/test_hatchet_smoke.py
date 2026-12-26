@@ -25,7 +25,7 @@ SKIP_REASON = "HATCHET_CLIENT_TOKEN not set — skipping live Hatchet test"
 @pytest.mark.asyncio
 async def test_hatchet_adapter_initialize_live():
     from mahavishnu.core.config import HatchetConfig
-    from mahavishnu.engines.hatchet_adapter_impl import HatchetAdapterImpl
+    from mahavishnu.engines.hatchet import HatchetAdapterImpl
 
     cfg = HatchetConfig()
     adapter = HatchetAdapterImpl(config=cfg)
@@ -40,7 +40,7 @@ async def test_hatchet_adapter_initialize_live():
 async def test_hatchet_adapter_type_and_capabilities():
     from mahavishnu.core.adapters_contract.base import AdapterType
     from mahavishnu.core.config import HatchetConfig
-    from mahavishnu.engines.hatchet_adapter_impl import HatchetAdapterImpl
+    from mahavishnu.engines.hatchet import HatchetAdapterImpl
 
     adapter = HatchetAdapterImpl(config=HatchetConfig())
     assert adapter.adapter_type == AdapterType.HATCHET

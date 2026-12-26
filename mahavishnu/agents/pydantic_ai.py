@@ -316,7 +316,7 @@ class PydanticAIAdapter[OutputT: BaseModel](OrchestratorAdapter):
         └────────────────────┘
 
     Example:
-        >>> from mahavishnu.adapters.ai.pydantic_ai_adapter import (
+        >>> from mahavishnu.agents.pydantic_ai import (
         ...     PydanticAIAdapter, PydanticAISettings, ModelConfig
         ... )
         >>> from pydantic import BaseModel

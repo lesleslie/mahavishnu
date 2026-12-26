@@ -90,7 +90,7 @@ overwrites the same records with no duplicates.
 
 > **8683 is retired.** Nothing listens on it. The substrate's canonical
 > MCP URL is `http://localhost:8680/mcp`
-> (`mahavishnu/core/mcp_adapter.py:49`), and
+> (`mahavishnu/core/mcp_bridge.py:49`), and
 > `tests/unit/test_mcp_substrate_rewire.py:53-61`
 > (`test_never_returns_the_retired_port`) asserts that no default may
 > point at 8683.

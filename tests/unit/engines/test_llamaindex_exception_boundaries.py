@@ -10,7 +10,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import httpx2 as httpx
 import pytest
 
-from mahavishnu.engines import llamaindex_adapter_impl as impl
+from mahavishnu.engines import llamaindex as impl
 
 if TYPE_CHECKING:
     from pathlib import Path

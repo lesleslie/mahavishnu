@@ -94,7 +94,7 @@ def test_capability_block_registers_four_core_tools() -> None:
             raising=False,
         )
         mp.setattr(
-            "mahavishnu.core.mcp_adapter.MCPClient",
+            "mahavishnu.core.mcp_bridge.MCPClient",
             MagicMock(side_effect=ValueError("invalid mcp url")),
             raising=False,
         )
@@ -126,7 +126,7 @@ def test_capability_block_skips_get_capability_result_when_mcp_init_fails() -> N
             raising=False,
         )
         mp.setattr(
-            "mahavishnu.core.mcp_adapter.MCPClient",
+            "mahavishnu.core.mcp_bridge.MCPClient",
             MagicMock(side_effect=ValueError("invalid mcp url")),
             raising=False,
         )
@@ -159,7 +159,7 @@ def test_capability_block_registers_get_capability_result_when_mcp_ok() -> None:
             raising=False,
         )
         mp.setattr(
-            "mahavishnu.core.mcp_adapter.MCPClient",
+            "mahavishnu.core.mcp_bridge.MCPClient",
             mcp_mock,
             raising=False,
         )

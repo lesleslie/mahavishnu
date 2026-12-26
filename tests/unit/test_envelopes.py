@@ -46,7 +46,7 @@ def _sample_env(trace_id: TraceId = _DEFAULT_TRACE_ID) -> CapabilityEnvelope:
 
 
 def _mcp_stub() -> AsyncMock:
-    """AsyncMock for MCPAdapter; put() is awaited, call_tool() is awaited."""
+    """AsyncMock for MCPBridge; put() is awaited, call_tool() is awaited."""
     return AsyncMock()
 
 

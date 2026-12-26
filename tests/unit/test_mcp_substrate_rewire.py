@@ -19,10 +19,10 @@ from unittest.mock import AsyncMock
 import pytest
 
 from mahavishnu.core.bootstrap import resolve_mcp_url
-from mahavishnu.core.mcp_adapter import (
+from mahavishnu.core.mcp_bridge import (
     DEFAULT_SUBSTRATE_MCP_URL,
     INTERNAL_SERVICE_USER_ID,
-    MCPAdapter,
+    MCPBridge,
     NoAnalyticsWriterError,
 )
 
@@ -110,7 +110,7 @@ class TestAnalyticsHasNoWriter:
 
     @pytest.mark.asyncio
     async def test_query_time_series_names_the_missing_metric(self) -> None:
-        adapter = MCPAdapter(base_url="http://localhost:8680/mcp")
+        adapter = MCPBridge(base_url="http://localhost:8680/mcp")
 
         with pytest.raises(NoAnalyticsWriterError) as excinfo:
             await adapter.query_time_series(
@@ -122,7 +122,7 @@ class TestAnalyticsHasNoWriter:
 
     @pytest.mark.asyncio
     async def test_aggregate_patterns_reports_the_missing_feed(self) -> None:
-        adapter = MCPAdapter(base_url="http://localhost:8680/mcp")
+        adapter = MCPBridge(base_url="http://localhost:8680/mcp")
 
         with pytest.raises(NoAnalyticsWriterError) as excinfo:
             await adapter.aggregate_patterns(start_date="2026-10-01")

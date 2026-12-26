@@ -6,12 +6,12 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 if TYPE_CHECKING:
-    from mahavishnu.engines.llamaindex_adapter_impl import LlamaIndexAdapter
+    from mahavishnu.engines.llamaindex import LlamaIndexAdapter
 
 
 def _make_adapter() -> "LlamaIndexAdapter":
     """Return a LlamaIndexAdapter with a minimal mock config."""
-    from mahavishnu.engines.llamaindex_adapter_impl import LlamaIndexAdapter
+    from mahavishnu.engines.llamaindex import LlamaIndexAdapter
 
     mock_config = MagicMock()
     mock_config.llamaindex = MagicMock()
@@ -34,7 +34,7 @@ def test_vector_backend_is_opensearch_when_opensearch_available() -> None:
 
     with (
         patch(
-            "mahavishnu.engines.llamaindex_adapter_impl.OpensearchVectorStore",
+            "mahavishnu.engines.llamaindex.OpensearchVectorStore",
             return_value=mock_store,
         ),
         patch(
@@ -58,7 +58,7 @@ def test_vector_backend_is_turbovec_when_opensearch_unavailable_and_turbovec_ins
 
     with (
         patch(
-            "mahavishnu.engines.llamaindex_adapter_impl.OpensearchVectorStore",
+            "mahavishnu.engines.llamaindex.OpensearchVectorStore",
             side_effect=ConnectionError("OpenSearch down"),
         ),
         patch.dict(
@@ -85,7 +85,7 @@ def test_vector_backend_is_memory_implicit_when_neither_available() -> None:
 
     with (
         patch(
-            "mahavishnu.engines.llamaindex_adapter_impl.OpensearchVectorStore",
+            "mahavishnu.engines.llamaindex.OpensearchVectorStore",
             side_effect=ConnectionError("OpenSearch down"),
         ),
         patch.dict("sys.modules", {"turbovec": None}),

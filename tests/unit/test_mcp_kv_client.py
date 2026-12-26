@@ -13,7 +13,7 @@ The adapter calls the self-hosted KV tools (``mahavishnu_kv_get`` /
 ``_put`` / ``_list`` / ``_delete``) on mahavishnu's own MCP server. Those
 tools are gated by ``require_mcp_auth``, so every call carries the
 internal service identity — see
-``mahavishnu.core.mcp_adapter.INTERNAL_SERVICE_USER_ID``.
+``mahavishnu.core.mcp_bridge.INTERNAL_SERVICE_USER_ID``.
 """
 
 from __future__ import annotations
@@ -23,7 +23,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from mcp_common.exceptions import MCPServerError
 import pytest
 
-from mahavishnu.core.mcp_adapter import INTERNAL_SERVICE_USER_ID
+from mahavishnu.core.mcp_bridge import INTERNAL_SERVICE_USER_ID
 from mahavishnu.core.state_backends.mcp_kv import MCPKvClient, MCPKvConfig
 
 
@@ -42,7 +42,7 @@ def _make_client(
     mock_client.aclose = AsyncMock()
 
     cfg = MCPKvConfig(enabled=enabled)
-    with patch("mahavishnu.core.mcp_adapter.MCPClient", return_value=mock_client):
+    with patch("mahavishnu.core.mcp_bridge.MCPClient", return_value=mock_client):
         client = MCPKvClient(base_url="http://localhost:8680/mcp", config=cfg)
     client._client = mock_client  # belt-and-braces
     return client

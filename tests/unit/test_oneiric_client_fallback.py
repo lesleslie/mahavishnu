@@ -67,7 +67,7 @@ def test_get_and_set_mcp_client_cache(monkeypatch: pytest.MonkeyPatch) -> None:
             self.base_url = base_url
 
     monkeypatch.setattr(
-        "mahavishnu.core.mcp_adapter.MCPClient", _MCPClient, raising=False
+        "mahavishnu.core.mcp_bridge.MCPClient", _MCPClient, raising=False
     )
     oc._mcp_clients.clear()
 

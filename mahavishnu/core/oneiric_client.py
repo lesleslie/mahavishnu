@@ -17,9 +17,9 @@ import logging
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
-    from .mcp_adapter import MCPClient
+    from .mcp_bridge import MCPClient
 
-from .mcp_adapter import DEFAULT_SUBSTRATE_MCP_URL
+from .mcp_bridge import DEFAULT_SUBSTRATE_MCP_URL
 
 logger = logging.getLogger(__name__)
 
@@ -67,7 +67,7 @@ ONEIRIC_ADAPTER_REGISTRY_BASE_URL = "http://localhost:8681/mcp"
 
 def get_mcp_client(base_url: str | None = None, token: str | None = None) -> MCPClient:
     """Return a cached MCP MCP client."""
-    from .mcp_adapter import MCPClient
+    from .mcp_bridge import MCPClient
 
     resolved_base_url = (base_url or _default_mcp_base_url).rstrip("/")
     cache_key = (resolved_base_url, token)

@@ -21,7 +21,7 @@ from unittest.mock import patch
 
 import pytest
 
-from mahavishnu.engines import llamaindex_adapter_impl as impl
+from mahavishnu.engines import llamaindex as impl
 
 
 class _Config:

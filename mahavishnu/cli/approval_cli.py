@@ -168,7 +168,7 @@ async def list_approval_history(
     # that owns the ``approval-history/`` namespace.
     from mahavishnu.core.bootstrap import resolve_mcp_url
     from mahavishnu.core.config import get_settings
-    from mahavishnu.core.mcp_adapter import MCPClient
+    from mahavishnu.core.mcp_bridge import MCPClient
 
     try:
         base_url = resolve_mcp_url(get_settings())

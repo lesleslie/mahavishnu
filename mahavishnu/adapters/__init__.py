@@ -5,7 +5,7 @@ Pydantic-AI. Prefect, Agno, LlamaIndex, and Pgvector remain available through
 their canonical implementation modules.
 """
 
-from mahavishnu.adapters.ai.pydantic_ai_adapter import (
+from mahavishnu.agents.pydantic_ai import (
     AgentResult,
     AgentStatus,
     FallbackStrategy,

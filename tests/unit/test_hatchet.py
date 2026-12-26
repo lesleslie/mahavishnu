@@ -54,7 +54,7 @@ def test_classify_task_agent_loop():
 
 from unittest.mock import AsyncMock, MagicMock
 
-from mahavishnu.engines.hatchet_adapter_impl import HatchetAdapterImpl
+from mahavishnu.engines.hatchet import HatchetAdapterImpl
 
 
 def _openapi_exception(message: str) -> Exception:
@@ -283,7 +283,7 @@ def test_hatchet_run_id_reads_the_nested_run_display_name():
     """
     from types import SimpleNamespace
 
-    from mahavishnu.engines.hatchet_adapter_impl import _hatchet_run_id
+    from mahavishnu.engines.hatchet import _hatchet_run_id
 
     details = SimpleNamespace(run=SimpleNamespace(display_name="agent-loop-abc123"))
 
@@ -293,7 +293,7 @@ def test_hatchet_run_id_reads_the_nested_run_display_name():
 def test_hatchet_run_id_still_reads_the_flat_shape():
     from types import SimpleNamespace
 
-    from mahavishnu.engines.hatchet_adapter_impl import _hatchet_run_id
+    from mahavishnu.engines.hatchet import _hatchet_run_id
 
     assert _hatchet_run_id(SimpleNamespace(run_id="flat-1")) == "flat-1"
     assert _hatchet_run_id({"run_id": "dict-1"}) == "dict-1"
@@ -302,7 +302,7 @@ def test_hatchet_run_id_still_reads_the_flat_shape():
 def test_hatchet_run_output_reads_the_nested_run_output():
     from types import SimpleNamespace
 
-    from mahavishnu.engines.hatchet_adapter_impl import _hatchet_run_output
+    from mahavishnu.engines.hatchet import _hatchet_run_output
 
     details = SimpleNamespace(run=SimpleNamespace(output={"text": "hi"}))
 
@@ -319,7 +319,7 @@ def test_initialize_uses_the_embedded_engine_when_configured(monkeypatch):
 
     hatchet_sdk = pytest.importorskip("hatchet_sdk")
 
-    from mahavishnu.engines.hatchet_adapter_impl import HatchetAdapterImpl
+    from mahavishnu.engines.hatchet import HatchetAdapterImpl
 
     calls: dict = {}
 

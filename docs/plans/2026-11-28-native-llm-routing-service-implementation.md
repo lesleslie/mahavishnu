@@ -2108,7 +2108,7 @@ The **code-level** sites confirmed by reading:
 | `mahavishnu/workers/cloud_worker.py:81` | `model = "MiniMax-M4"` | worker default |
 | `mahavishnu/engines/goal_team_factory.py:89` + 9 call sites | `model: str = "qwen3-8b-q4_k_m"` | dataclass default — the literal is the local Qwen id, not a MiniMax one; the earlier reading of it as `MiniMax-M3` was stale |
 | `mahavishnu/engines/agno_teams/config.py:96` (+ `:76`, `:148`, `:155`, `:305`, `:316`, `:328`, `:346`) | `default="MiniMax-M4"` | CLI/field default |
-| `mahavishnu/engines/llamaindex_adapter_impl.py:514`, `:532`, `:1728` | `llm_model="qwen3-8b-q4_k_m"` | fallback model |
+| `mahavishnu/engines/llamaindex.py:514`, `:532`, `:1728` | `llm_model="qwen3-8b-q4_k_m"` | fallback model |
 | `mahavishnu/engines/agno_adapter_impl.py:351` | `base_url or "http://localhost:8081"` | provider URL |
 | `mahavishnu/workers/cloud_worker.py:42` | `MINIMAX_OPENAI_BASE_URL = "https://api.minimax.io/v1"` | module constant |
 | `mahavishnu/workers/capabilities/_probes.py:235` | `"minimax": ("MINIMAX_API_KEY", "https://api.minimax.io/v1/models")` | provider table |

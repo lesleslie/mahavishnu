@@ -185,12 +185,12 @@ class TestMCPClientHelpers:
 
         fake_client = SimpleNamespace(base_url="http://example.com/mcp")
         mock_mcp = MagicMock(return_value=fake_client)
-        mock_module = ModuleType("mahavishnu.core.mcp_adapter")
+        mock_module = ModuleType("mahavishnu.core.mcp_bridge")
         mock_module.MCPClient = mock_mcp
 
         with (
             patch.object(mod, "_mcp_clients", {}),
-            patch.dict("sys.modules", {"mahavishnu.core.mcp_adapter": mock_module}),
+            patch.dict("sys.modules", {"mahavishnu.core.mcp_bridge": mock_module}),
         ):
             c1 = mod.get_mcp_client("http://example.com/mcp")
             c2 = mod.get_mcp_client("http://example.com/mcp")
@@ -207,13 +207,13 @@ class TestMCPClientHelpers:
 
         fake_client = SimpleNamespace(base_url="http://default:8683/mcp")
         mock_mcp = MagicMock(return_value=fake_client)
-        mock_module = ModuleType("mahavishnu.core.mcp_adapter")
+        mock_module = ModuleType("mahavishnu.core.mcp_bridge")
         mock_module.MCPClient = mock_mcp
 
         with (
             patch.object(mod, "_mcp_clients", {}),
             patch.object(mod, "_default_mcp_base_url", "http://default:8683/mcp"),
-            patch.dict("sys.modules", {"mahavishnu.core.mcp_adapter": mock_module}),
+            patch.dict("sys.modules", {"mahavishnu.core.mcp_bridge": mock_module}),
         ):
             c = mod.get_mcp_client()
             assert c.base_url == "http://default:8683/mcp"
@@ -226,12 +226,12 @@ class TestMCPClientHelpers:
 
         fake_client = SimpleNamespace(base_url="http://example.com/mcp")
         mock_mcp = MagicMock(return_value=fake_client)
-        mock_module = ModuleType("mahavishnu.core.mcp_adapter")
+        mock_module = ModuleType("mahavishnu.core.mcp_bridge")
         mock_module.MCPClient = mock_mcp
 
         with (
             patch.object(mod, "_mcp_clients", {}),
-            patch.dict("sys.modules", {"mahavishnu.core.mcp_adapter": mock_module}),
+            patch.dict("sys.modules", {"mahavishnu.core.mcp_bridge": mock_module}),
         ):
             mod.get_mcp_client("http://example.com/mcp", token="secret")
             mock_mcp.assert_called_once_with(

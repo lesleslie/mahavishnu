@@ -59,7 +59,7 @@ class TestRegisterComponentEndpointSyncFallback:
 
     def test_transport_failure_is_non_fatal(self, monkeypatch, caplog):
         monkeypatch.setattr(
-            "mahavishnu.core.mcp_adapter.MCPClient",
+            "mahavishnu.core.mcp_bridge.MCPClient",
             self._client(ConnectionRefusedError("down")),
         )
         with caplog.at_level(logging.WARNING):
@@ -70,7 +70,7 @@ class TestRegisterComponentEndpointSyncFallback:
 
     def test_unexpected_error_propagates(self, monkeypatch):
         monkeypatch.setattr(
-            "mahavishnu.core.mcp_adapter.MCPClient", self._client(KeyError("defect"))
+            "mahavishnu.core.mcp_bridge.MCPClient", self._client(KeyError("defect"))
         )
         with pytest.raises(KeyError):
             bootstrap._register_component_endpoint(

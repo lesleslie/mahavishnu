@@ -11,7 +11,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from mcp_common.exceptions import MCPServerError
 import pytest
 
-from mahavishnu.core.mcp_adapter import INTERNAL_SERVICE_USER_ID
+from mahavishnu.core.mcp_bridge import INTERNAL_SERVICE_USER_ID
 from mahavishnu.core.state_backends.mcp import (
     _MCP_FAILURE_THRESHOLD,
     MCPStateBackend,
@@ -34,7 +34,7 @@ def _make_backend(
 
     config = MCPStateConfig(enabled=enabled)
     # Patch at the source so the local import inside __init__ picks up the mock
-    with patch("mahavishnu.core.mcp_adapter.MCPClient", return_value=mock_client):
+    with patch("mahavishnu.core.mcp_bridge.MCPClient", return_value=mock_client):
         backend = MCPStateBackend(base_url="http://localhost:8683/mcp", config=config)
 
     # Also replace after construction in case the local import resolved earlier

@@ -9,7 +9,7 @@ silently skipped when the optional `ai` dependency group is missing.
 
 from __future__ import annotations
 
-import builtins
+import importlib
 import sys
 from typing import TYPE_CHECKING
 
@@ -19,7 +19,7 @@ if TYPE_CHECKING:
 from mahavishnu.core.config import MahavishnuSettings
 from mahavishnu.engines import load_engine_registrations
 
-_PYDANTIC_AI_MOD = "mahavishnu.adapters.ai.pydantic_ai_adapter"
+_PYDANTIC_AI_MOD = "mahavishnu.agents.pydantic_ai"
 
 
 def test_every_engine_location_has_a_bootstrap_registration_path() -> None:
@@ -55,21 +55,20 @@ def test_load_engine_registrations_skips_pydantic_ai_when_ai_dep_missing(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """When the `ai` dependency group isn't installed, pydantic_ai is silently skipped."""
-    # Force a fresh import: ``mahavishnu.adapters/__init__.py`` eagerly
-    # imports the pydantic_ai adapter, so once it has been loaded anywhere
-    # in the test session, ``__import__`` is never called again and the
-    # monkeypatch below wouldn't fire. Drop both parent + leaf modules.
-    for mod in (_PYDANTIC_AI_MOD, "mahavishnu.adapters.ai", "mahavishnu.adapters"):
-        monkeypatch.delitem(sys.modules, mod, raising=False)
-
-    real_import = builtins.__import__
-
-    def fake_import(name: str, *args, **kwargs):
-        if name == _PYDANTIC_AI_MOD:
-            raise ImportError(f"No module named {name!r}")
-        return real_import(name, *args, **kwargs)
-
-    monkeypatch.setattr(builtins, "__import__", fake_import)
+    # ``load_engine_registrations`` resolves each engine with
+    # ``importlib.import_module``, which never routes through
+    # ``builtins.__import__`` -- and since the module moved to
+    # ``mahavishnu.agents``, no package initialiser in the chain imports it
+    # with an ``import`` statement either. ``None`` in ``sys.modules`` is the
+    # interpreter's own "this module cannot be imported" signal, so
+    # ``import_module`` raises ImportError for this one path.
+    #
+    # ``mahavishnu/adapters/__init__.py`` still imports the module eagerly,
+    # so load that package first: with the leaf blocked, a later import of
+    # any ``mahavishnu.adapters.*`` engine would fail on the package
+    # initialiser rather than on the engine itself.
+    importlib.import_module("mahavishnu.adapters")
+    monkeypatch.setitem(sys.modules, _PYDANTIC_AI_MOD, None)
     s = MahavishnuSettings()
     regs = load_engine_registrations(s)
     ids = {r.engine_id for r in regs}

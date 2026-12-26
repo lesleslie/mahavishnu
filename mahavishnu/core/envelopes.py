@@ -6,7 +6,7 @@ before persistence — see MAHAVISHNU_REDACT_FIELDS env var (comma-separated
 field names whose values are scrubbed before mcp.put).
 
 All envelope operations are async (AGENTS.md "all orchestration-layer I/O
-is async"). MCPClient is at mahavishnu/core/mcp_adapter.py:18; its
+is async"). MCPClient is at mahavishnu/core/mcp_bridge.py:18; its
 public API is ``async def put(self, key, value, ttl=None)`` plus the
 ``async def call_tool(self, name, arguments: dict[str, Any])`` shim used
 for get/list_keys.
@@ -25,7 +25,7 @@ from mahavishnu.core.capabilities import (
 from mahavishnu.core.errors import ErrorCode, MahavishnuError
 
 if TYPE_CHECKING:
-    from mahavishnu.core.mcp_adapter import MCPClient
+    from mahavishnu.core.mcp_bridge import MCPClient
 
 
 _REDACTED = "<redacted>"

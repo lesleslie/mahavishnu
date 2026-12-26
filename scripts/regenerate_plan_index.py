@@ -1413,7 +1413,7 @@ def _run_phase_b(
     from mahavishnu.plan_index.rebuild import PlanIndexRebuilder
     from mahavishnu.plan_index.store import PlanIndexStore
 
-    from mahavishnu.core.mcp_adapter import MCPClient
+    from mahavishnu.core.mcp_bridge import MCPClient
 
     async def _upsert() -> tuple[int, int, list]:
         client = MCPClient(base_url=mcp_url, timeout=30.0)

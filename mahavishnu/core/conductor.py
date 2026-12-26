@@ -44,7 +44,7 @@ from mahavishnu.core.errors import ErrorCode, MahavishnuError, ValidationError
 if TYPE_CHECKING:
     from types import ModuleType
 
-    from mahavishnu.core.mcp_adapter import MCPClient
+    from mahavishnu.core.mcp_bridge import MCPClient
 
 logger = logging.getLogger(__name__)
 

@@ -15,10 +15,10 @@
 
 | Adapter | Status | Implementation |
 |---------|--------|----------------|
-| **LlamaIndex** | ✅ Production-ready | `mahavishnu/engines/llamaindex_adapter_impl.py` |
+| **LlamaIndex** | ✅ Production-ready | `mahavishnu/engines/llamaindex.py` |
 | **Prefect** | ✅ Production-ready | `mahavishnu/engines/prefect_adapter_impl.py` |
 | **Agno** | ✅ Production-ready | `mahavishnu/engines/agno_adapter_impl.py` |
-| **Hatchet** | ✅ Production-ready | `mahavishnu/engines/hatchet_adapter_impl.py` |
+| **Hatchet** | ✅ Production-ready | `mahavishnu/engines/hatchet.py` |
 
 > **Note on line counts.** Line counts rot fast; rely on the production-ready status above. For a current measure at any time, run `wc -l mahavishnu/engines/*_impl.py`.
 
@@ -109,10 +109,10 @@ Mahavishnu
 │
 ├── Adapters (mahavishnu/engines/)
 │   ├── base.py                 # Abstract base adapter
-│   ├── llamaindex_adapter_impl.py   # ✅ Production-ready
+│   ├── llamaindex.py   # ✅ Production-ready
 │   ├── prefect_adapter_impl.py      # ✅ Production-ready
 │   ├── agno_adapter_impl.py         # ✅ Production-ready
-│   └── hatchet_adapter_impl.py      # ✅ Production-ready
+│   └── hatchet.py      # ✅ Production-ready
 │
 ├── MCP Server (mahavishnu/mcp/)
 │   ├── server_core.py          # FastMCP server
@@ -133,7 +133,7 @@ ______________________________________________________________________
 
 ### 1. LlamaIndex Adapter
 
-**File**: `mahavishnu/engines/llamaindex_adapter_impl.py`
+**File**: `mahavishnu/engines/llamaindex.py`
 **Status**: ✅ Production-ready (RAG pipelines, semantic search)
 
 **Capabilities**:
@@ -169,7 +169,7 @@ The historical "stub only" narrative was superseded when the full implementation
 
 ### 4. Hatchet Adapter
 
-**File**: `mahavishnu/engines/hatchet_adapter_impl.py`
+**File**: `mahavishnu/engines/hatchet.py`
 **Status**: ✅ Production-ready (durable Hatchet workflows)
 
 Hatchet provides an alternative durable workflow runtime; see the implementation for current capabilities and supported task classes.
@@ -667,10 +667,10 @@ ______________________________________________________________________
 | `mahavishnu/core/app.py` | Main application class | Complete |
 | `mahavishnu/core/config.py` | Configuration with Oneiric | Complete |
 | `mahavishnu/core/adapters/base.py` | Abstract adapter interface | Complete |
-| `mahavishnu/engines/llamaindex_adapter_impl.py` | LlamaIndex adapter | Complete (production-ready) |
+| `mahavishnu/engines/llamaindex.py` | LlamaIndex adapter | Complete (production-ready) |
 | `mahavishnu/engines/prefect_adapter_impl.py` | Prefect adapter | Complete (production-ready) |
 | `mahavishnu/engines/agno_adapter_impl.py` | Agno adapter | Complete (production-ready) |
-| `mahavishnu/engines/hatchet_adapter_impl.py` | Hatchet adapter | Complete (production-ready) |
+| `mahavishnu/engines/hatchet.py` | Hatchet adapter | Complete (production-ready) |
 | `mahavishnu/mcp/server_core.py` | MCP server | Complete |
 | `mahavishnu/mcp/tools/terminal_tools.py` | Terminal management | Complete |
 | `mahavishnu/cli.py` | CLI application | Complete |

@@ -121,7 +121,7 @@ def test_every_capability_state_is_produced() -> None:
     from mahavishnu.adapters.orchestration.worker import WorkerOrchestratorAdapter
     from mahavishnu.core.capabilities_loader import load_capabilities_from_settings
     from mahavishnu.core.config import MahavishnuSettings
-    from mahavishnu.engines.hatchet_adapter_impl import HatchetAdapterImpl
+    from mahavishnu.engines.hatchet import HatchetAdapterImpl
     from mahavishnu.mcp.tools.capability_tools import _worker_engine_registrations
 
     settings = MahavishnuSettings.model_validate(

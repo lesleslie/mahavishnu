@@ -24,7 +24,7 @@ was retired per ``docs/plans/2026-09-16-mcp-mcp-retirement-plan.md``;
 plan_index was left with no backend). Routing
 ``PlanIndexStore`` through the new tools works because the seam —
 ``MCPClient.call_tool`` returning the unwrapped tool return value
-(see ``mahavishnu.core.mcp_adapter``) — finally matches the
+(see ``mahavishnu.core.mcp_bridge``) — finally matches the
 ``Protocol`` shape that ``PlanIndexStore`` declares.
 
 The new tools wrap their return in ``{"ok": True, ...}`` envelopes
@@ -43,7 +43,7 @@ import httpx2 as httpx
 from mcp.shared.exceptions import MCPError
 from mcp_common.exceptions import MCPServerError
 
-from mahavishnu.core.mcp_adapter import INTERNAL_SERVICE_USER_ID, MCPClient
+from mahavishnu.core.mcp_bridge import INTERNAL_SERVICE_USER_ID, MCPClient
 
 #: Failures an ``MCPClient.call_tool`` round trip can raise: typed MCP
 #: client errors (``MCPServerError`` subclasses and the transport's

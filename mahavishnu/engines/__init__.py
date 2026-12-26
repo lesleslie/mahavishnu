@@ -37,13 +37,13 @@ _LAZY_IMPORTS: dict[str, tuple[str, str]] = {
     "GoalDrivenTeamFactory": (".goal_team_factory", "GoalDrivenTeamFactory"),
     "ParsedGoal": (".goal_team_factory", "ParsedGoal"),
     "SkillConfig": (".goal_team_factory", "SkillConfig"),
-    "LlamaIndexAdapter": (".llamaindex_adapter_impl", "LlamaIndexAdapter"),
+    "LlamaIndexAdapter": (".llamaindex", "LlamaIndexAdapter"),
     "PrefectAdapter": ("mahavishnu.adapters.orchestration.prefect", "PrefectAdapter"),
 }
 
 _LAZY_MODULES = {
     "goal_team_factory",
-    "llamaindex_adapter_impl",
+    "llamaindex",
 }
 
 
@@ -103,15 +103,15 @@ _ENGINE_LOCATIONS: list[tuple[str, str, str, dict[str, object]]] = [
     ("prefect", "mahavishnu.adapters.orchestration.prefect", "PrefectAdapter", {}),
     (
         "llamaindex",
-        "mahavishnu.engines.llamaindex_adapter_impl",
+        "mahavishnu.engines.llamaindex",
         "LlamaIndexAdapter",
         {},
     ),
     ("agno", "mahavishnu.adapters.orchestration.agno", "AgnoAdapter", {}),
-    ("hatchet", "mahavishnu.engines.hatchet_adapter_impl", "HatchetAdapterImpl", {}),
+    ("hatchet", "mahavishnu.engines.hatchet", "HatchetAdapterImpl", {}),
     (
         "pydantic_ai",
-        "mahavishnu.adapters.ai.pydantic_ai_adapter",
+        "mahavishnu.agents.pydantic_ai",
         "PydanticAIAdapter",
         {},
     ),

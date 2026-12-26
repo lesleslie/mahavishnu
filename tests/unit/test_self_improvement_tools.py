@@ -520,7 +520,7 @@ class TestSelfImprovementGenerateVerification:
         mock_app.settings.verification_enabled = False
 
         with patch(
-            "mahavishnu.core.mcp_adapter.MCPAdapter",
+            "mahavishnu.core.mcp_bridge.MCPBridge",
             return_value=mcp_client,
         ):
             result = await tools.self_improvement_generate(

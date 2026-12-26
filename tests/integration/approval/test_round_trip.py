@@ -79,7 +79,7 @@ def _server_kv_surface(monkeypatch: pytest.MonkeyPatch) -> None:
     from the process-local store the producer wrote to — the transport is
     faked, the data path is not.
     """
-    from mahavishnu.core import bootstrap, mcp_adapter
+    from mahavishnu.core import bootstrap, mcp_bridge
 
     class _StubMCPClient:
         """Stand-in for the HTTP client the consumer uses to reach the server."""
@@ -118,7 +118,7 @@ def _server_kv_surface(monkeypatch: pytest.MonkeyPatch) -> None:
         async def aclose(self) -> None:
             return None
 
-    monkeypatch.setattr(mcp_adapter, "MCPClient", _StubMCPClient)
+    monkeypatch.setattr(mcp_bridge, "MCPClient", _StubMCPClient)
     monkeypatch.setattr(
         bootstrap,
         "resolve_mcp_url",

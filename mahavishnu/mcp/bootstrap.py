@@ -1027,7 +1027,7 @@ def _register_capability_block(server: FastMCPServer) -> None:
     still register successfully in that mode.
     """
     from ..core.bootstrap import resolve_mcp_url
-    from ..core.mcp_adapter import MCPClient
+    from ..core.mcp_bridge import MCPClient
     from ..mcp.tools.capability_tools import register_capability_tools
     from ..mcp.tools.get_capability_result_tool import register_get_capability_result
 
