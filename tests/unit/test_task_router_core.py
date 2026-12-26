@@ -13,7 +13,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from mahavishnu.core.adapters.base import (
+from mahavishnu.core.adapters_contract.base import (
     AdapterCapabilities,
     AdapterType,
     OrchestratorAdapter,

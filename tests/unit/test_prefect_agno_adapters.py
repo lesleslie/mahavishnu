@@ -11,12 +11,11 @@ import pytest
 prefect = pytest.importorskip("prefect", reason="prefect not installed")
 
 # Import PrefectAdapter from engines module (canonical implementation)
-from mahavishnu.core.config import PrefectConfig
-
 # Agno adapter is always available
 # Import AgnoAdapter from engines module (canonical implementation using Agno SDK)
-from mahavishnu.engines.agno_adapter_impl import AgnoAdapter
-from mahavishnu.engines.prefect_adapter_impl import PrefectAdapter
+from mahavishnu.adapters.orchestration.agno import AgnoAdapter
+from mahavishnu.adapters.orchestration.prefect import PrefectAdapter
+from mahavishnu.core.config import PrefectConfig
 
 
 @pytest.fixture
@@ -87,7 +86,9 @@ async def test_prefect_adapter_health_check(prefect_config):
     mock_client.read_health = AsyncMock(return_value={"status": "healthy"})
     mock_client.api_healthcheck = AsyncMock(return_value={"status": "healthy"})
 
-    with patch("mahavishnu.engines.prefect_adapter_impl.get_client") as mock_get_client:
+    with patch(
+        "mahavishnu.adapters.orchestration.prefect.get_client"
+    ) as mock_get_client:
         mock_get_client.return_value = MagicMock(
             __aenter__=AsyncMock(return_value=mock_client),
             __aexit__=AsyncMock(return_value=None),

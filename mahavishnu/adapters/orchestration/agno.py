@@ -32,14 +32,18 @@ import httpx2 as httpx
 from oneiric.adapters.metadata import AdapterMetadata
 from tenacity import retry, stop_after_attempt, wait_exponential
 
-from ..bifrost.cache_headers import (
+from ...bifrost.cache_headers import (
     TRAFFIC_CLASS_AGNO_ANTHROPIC,
     TRAFFIC_CLASS_AGNO_OPENAI,
     build_gateway_headers,
 )
-from ..bifrost.models import VIRTUAL_KEY_ENV
-from ..core.adapters.base import AdapterCapabilities, AdapterType, OrchestratorAdapter
-from ..core.capabilities import (
+from ...bifrost.models import VIRTUAL_KEY_ENV
+from ...core.adapters_contract.base import (
+    AdapterCapabilities,
+    AdapterType,
+    OrchestratorAdapter,
+)
+from ...core.capabilities import (
     Capability,
     CapabilityKind,
     CapabilityState,
@@ -53,7 +57,7 @@ from ..core.capabilities import (
 # because the two classes were distinct objects. That made `_get_agno_config`
 # return the engine's defaults (provider=llama_server) instead of the user-configured
 # values (provider=minimax).
-from ..core.config import (
+from ...core.config import (
     GATEWAY_ANTHROPIC_MODEL_ID,
     AgnoAdapterConfig,
     AgnoLLMConfig,
@@ -63,16 +67,16 @@ from ..core.config import (
     MemoryBackend,
     default_model_for,
 )
-from ..core.errors import (
+from ...core.errors import (
     AgnoError,
     ConfigurationError,
     ErrorCode,
 )
-from ..core.errors import (
+from ...core.errors import (
     TimeoutError as MahavishnuTimeoutError,
 )
-from ..core.model_routing import gateway_openai_base_url
-from .agno_fallback_model import FallbackModel
+from ...core.model_routing import gateway_openai_base_url
+from ...engines.agno_fallback_model import FallbackModel
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Generator
@@ -82,10 +86,10 @@ if TYPE_CHECKING:
     from agno.run.agent import RunOutput
     from agno.team import Team
 
-    from .agno_teams.config import TeamConfig
-    from .agno_teams.manager import AgentTeamManager, TeamRunResult
+    from ...engines.agno_teams.config import TeamConfig
+    from ...engines.agno_teams.manager import AgentTeamManager, TeamRunResult
 else:
-    from .agno_teams.manager import TeamRunResult
+    from ...engines.agno_teams.manager import TeamRunResult
 
 logger = logging.getLogger(__name__)
 
@@ -1045,7 +1049,7 @@ class NativeToolsRegistry:
 
         try:
             # Import native tools from agno_tools module
-            from .agno_tools import ALL_TOOLS
+            from ...engines.agno_tools import ALL_TOOLS
 
             self._tools = list(ALL_TOOLS)
             logger.debug(f"Loaded {len(self._tools)} native tools")
@@ -1181,7 +1185,7 @@ class AgnoAdapter(OrchestratorAdapter):
     Example:
         ```python
         from mahavishnu.core.config import MahavishnuSettings
-        from mahavishnu.engines.agno_adapter_impl import AgnoAdapter
+        from mahavishnu.adapters.orchestration.agno import AgnoAdapter
 
         settings = MahavishnuSettings()
         adapter = AgnoAdapter(config=settings)
@@ -1412,7 +1416,7 @@ class AgnoAdapter(OrchestratorAdapter):
 
     async def _initialize_team_manager(self) -> None:
         """Initialize the agent team manager for multi-agent orchestration."""
-        from .agno_teams.manager import AgentTeamManager
+        from ...engines.agno_teams.manager import AgentTeamManager
 
         # Get all tools (MCP + native)
         all_tools = self._get_all_tools()
@@ -2405,7 +2409,7 @@ def agno_adapter_entries() -> list[AdapterMetadata]:
         AdapterMetadata(
             category="orchestration",
             provider="agno",
-            factory="mahavishnu.engines.agno_adapter_impl.AgnoAdapter",
+            factory="mahavishnu.adapters.orchestration.agno.AgnoAdapter",
             description="Agno multi-agent AI orchestration engine",
             capabilities=[
                 "multi_agent",

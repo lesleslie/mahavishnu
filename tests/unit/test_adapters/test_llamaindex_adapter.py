@@ -1145,7 +1145,7 @@ class TestAdapterProperties:
         """Test adapter_type property returns correct type."""
         adapter = LlamaIndexAdapter(config=mock_config)
 
-        from mahavishnu.core.adapters.base import AdapterType
+        from mahavishnu.core.adapters_contract.base import AdapterType
 
         assert adapter.adapter_type == AdapterType.LLAMAINDEX
 

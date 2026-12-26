@@ -6,9 +6,9 @@ import inspect
 
 import pytest
 
-from oneiric.adapters.metadata import AdapterMetadata as DiscoveryAdapterMetadata
-from mahavishnu.core.adapters.base import AdapterMetadata
-from mahavishnu.core.adapters.worker import WorkerOrchestratorAdapter
+from mahavishnu.adapters.orchestration.agno import AgnoAdapter
+from mahavishnu.adapters.orchestration.prefect import PrefectAdapter
+from mahavishnu.adapters.orchestration.worker import WorkerOrchestratorAdapter
 from mahavishnu.core.compatibility import (
     CONTRACT_MATRIX,
     build_contract_report,
@@ -16,9 +16,7 @@ from mahavishnu.core.compatibility import (
     collect_tool_versions,
     is_concrete_adapter_contract,
 )
-from mahavishnu.engines.agno_adapter_impl import AgnoAdapter
 from mahavishnu.engines.llamaindex_adapter_impl import LlamaIndexAdapter
-from mahavishnu.engines.prefect_adapter_impl import PrefectAdapter
 
 
 def test_contract_matrix_covers_expected_surfaces() -> None:

@@ -13,8 +13,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from mahavishnu.adapters.orchestration.prefect import PrefectAdapter
 from mahavishnu.core.config import PrefectConfig
-from mahavishnu.engines.prefect_adapter_impl import PrefectAdapter
 from mahavishnu.engines.prefect_registry import (
     FlowRegistry,
     get_flow_registry,

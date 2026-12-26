@@ -29,7 +29,7 @@ except ImportError:
         return uuid7().hex
 
 
-from mahavishnu.core.adapters.base import (
+from mahavishnu.core.adapters_contract.base import (
     AdapterCapabilities,
     AdapterType,
     OrchestratorAdapter,

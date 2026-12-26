@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 
-from mahavishnu.core.adapters.base import OrchestratorAdapter
+from mahavishnu.core.adapters_contract.base import OrchestratorAdapter
 from mahavishnu.core.app import MahavishnuApp
 
 

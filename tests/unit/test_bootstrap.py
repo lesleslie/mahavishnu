@@ -511,12 +511,12 @@ class TestBootstrapDeepHelpers:
 
     def test_import_adapter_class_known_and_importerror(self, monkeypatch):
         fake_names = {
-            "prefect": ("mahavishnu.engines.prefect_adapter_impl", "PrefectAdapter"),
+            "prefect": ("mahavishnu.adapters.orchestration.prefect", "PrefectAdapter"),
             "llamaindex": (
                 "mahavishnu.engines.llamaindex_adapter_impl",
                 "LlamaIndexAdapter",
             ),
-            "agno": ("mahavishnu.engines.agno_adapter_impl", "AgnoAdapter"),
+            "agno": ("mahavishnu.adapters.orchestration.agno", "AgnoAdapter"),
             "hatchet": (
                 "mahavishnu.engines.hatchet_adapter_impl",
                 "HatchetAdapterImpl",
@@ -525,7 +525,10 @@ class TestBootstrapDeepHelpers:
                 "mahavishnu.adapters.ai.pydantic_ai_adapter",
                 "PydanticAIAdapter",
             ),
-            "worker": ("mahavishnu.core.adapters.worker", "WorkerOrchestratorAdapter"),
+            "worker": (
+                "mahavishnu.adapters.orchestration.worker",
+                "WorkerOrchestratorAdapter",
+            ),
         }
 
         created = {}
@@ -540,7 +543,7 @@ class TestBootstrapDeepHelpers:
             assert bootstrap._import_adapter_class(name) is expected
 
         monkeypatch.setitem(
-            sys.modules, "mahavishnu.engines.prefect_adapter_impl", None
+            sys.modules, "mahavishnu.adapters.orchestration.prefect", None
         )
         assert bootstrap._import_adapter_class("prefect") is None
         assert bootstrap._import_adapter_class("missing") is None

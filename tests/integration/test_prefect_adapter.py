@@ -7,7 +7,7 @@ import pytest
 # Skip if prefect is not installed (optional dependency)
 prefect = pytest.importorskip("prefect")
 
-from mahavishnu.engines.prefect_adapter_impl import PrefectAdapter, process_repository
+from mahavishnu.adapters.orchestration.prefect import PrefectAdapter, process_repository
 
 
 @pytest.mark.asyncio
@@ -21,7 +21,7 @@ async def test_process_repository_dynamic_quality_score():
 
     # Patch the code graph analyzer to return predictable results
     with patch(
-        "mahavishnu.engines.prefect_adapter_impl.CodeGraphAnalyzer"
+        "mahavishnu.adapters.orchestration.prefect.CodeGraphAnalyzer"
     ) as mock_analyzer_class:
         # Setup mock analyzer
         mock_analyzer = MagicMock()
@@ -84,7 +84,7 @@ async def test_process_repository_quality_check_integration():
     repo_path = "/fake/repo"
 
     with patch(
-        "mahavishnu.engines.prefect_adapter_impl._QualityControlImpl"
+        "mahavishnu.adapters.orchestration.prefect._QualityControlImpl"
     ) as mock_qc_class:
         # Setup mock QC
         mock_qc = MagicMock()
@@ -116,7 +116,9 @@ async def test_prefect_adapter_real_flow_run_ids():
     adapter = PrefectAdapter(config)
 
     # Mock Prefect client
-    with patch("mahavishnu.engines.prefect_adapter_impl.get_client") as mock_get_client:
+    with patch(
+        "mahavishnu.adapters.orchestration.prefect.get_client"
+    ) as mock_get_client:
         mock_client = mock_get_client.return_value
         mock_client.api_url = "http://prefect.local"
 

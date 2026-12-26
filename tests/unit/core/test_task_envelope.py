@@ -526,7 +526,7 @@ class TestWorkflowIdentityCarriesTheRoutingType:
         assert projected["prompt"] == "do the thing"
 
     def test_the_worker_projection_carries_the_keys_the_worker_reads(self) -> None:
-        # core/adapters/worker.py reads top-level worker_type, count,
+        # adapters/orchestration/worker.py reads top-level worker_type, count,
         # prompt, timeout and task_type. One projection hands each adapter
         # the shape it reads, so no adapter keeps a second source of truth.
         projected = _envelope(
@@ -833,7 +833,7 @@ class TestTheRouterBuildsTheEnvelope:
 
     @staticmethod
     def _router(adapter: Any) -> Any:
-        from mahavishnu.core.adapters.base import AdapterType
+        from mahavishnu.core.adapters_contract.base import AdapterType
         from mahavishnu.core.task_router import TaskRouter
 
         return TaskRouter(adapter_registry={AdapterType.PREFECT: adapter})
@@ -846,7 +846,7 @@ class TestTheRouterBuildsTheEnvelope:
 
     @pytest.mark.asyncio
     async def test_the_router_preserves_the_callers_params(self) -> None:
-        from mahavishnu.core.adapters.base import AdapterType
+        from mahavishnu.core.adapters_contract.base import AdapterType
 
         adapter = self._adapter()
         router = self._router(adapter)
@@ -864,7 +864,7 @@ class TestTheRouterBuildsTheEnvelope:
 
     @pytest.mark.asyncio
     async def test_the_router_task_carries_the_bounded_routing_type(self) -> None:
-        from mahavishnu.core.adapters.base import AdapterType
+        from mahavishnu.core.adapters_contract.base import AdapterType
 
         adapter = self._adapter()
         router = self._router(adapter)
@@ -877,7 +877,7 @@ class TestTheRouterBuildsTheEnvelope:
 
     @pytest.mark.asyncio
     async def test_the_router_task_id_carries_no_caller_fragment(self) -> None:
-        from mahavishnu.core.adapters.base import AdapterType
+        from mahavishnu.core.adapters_contract.base import AdapterType
 
         adapter = self._adapter()
         router = self._router(adapter)

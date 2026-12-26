@@ -18,7 +18,7 @@ or days"). It is finite and positive -- ``inf`` is a bound's absence
 spelled as a number -- but it is not capped above, because the public
 ``timeout`` parameter it carries had no bound before the envelope existed.
 ``leg_timeout_seconds`` bounds one leg (300 s, today's
-``core/adapters/worker.py`` default) and is capped at
+``adapters/orchestration/worker.py`` default) and is capped at
 :data:`MAX_TIMEOUT`. One field cannot carry both, and a single
 ``timeout: float = 300`` would cap unbounded workflows *and* leave
 ``trigger_workflow``'s public parameter without a home.
@@ -59,7 +59,7 @@ if TYPE_CHECKING:
 MAX_TIMEOUT: Final[float] = 3600.0
 
 #: Per-leg (per-worker, per-adapter-attempt) budget. Today's value is
-#: ``core/adapters/worker.py:209`` (``task.get("timeout", 300)``).
+#: ``adapters/orchestration/worker.py:209`` (``task.get("timeout", 300)``).
 LEG_TIMEOUT_SECONDS: Final[float] = 300.0
 
 #: The cap on a single prompt, taken from the pydantic-ai precedent
@@ -74,7 +74,7 @@ MAX_OPERATION_LENGTH: Final[int] = 100
 #: scope's *worker* fan-out: a scope may name more repos than this, but
 #: a single dispatch never mints more than this many workers -- the
 #: worker adapter clamps the count it spawns to it
-#: (``core/adapters/worker.py``), and the projection bounds the explicit
+#: (``adapters/orchestration/worker.py``), and the projection bounds the explicit
 #: count it supplies.
 MAX_COUNT: Final[int] = 50
 
@@ -83,7 +83,7 @@ MAX_COUNT: Final[int] = 50
 WORKER_ADAPTER: Final[str] = "worker"
 
 #: The worker type used when the envelope selects none. The adapter's own
-#: default (``core/adapters/worker.py:206``); a bare ``None`` reaches
+#: default (``adapters/orchestration/worker.py:206``); a bare ``None`` reaches
 #: ``resolve_worker_type`` and dies on it.
 DEFAULT_WORKER_TYPE: Final[str] = "terminal-claude"
 
@@ -215,7 +215,7 @@ def worker_task_projection(
     ``[repo_path]``), while the router lane passes the whole scope
     (``core/task_router.py:924``). A count derived from the scope would mint
     one fleet per repo in the first lane. The adapter caps what it mints
-    (``core/adapters/worker.py`` clamps to :data:`MAX_COUNT`).
+    (``adapters/orchestration/worker.py`` clamps to :data:`MAX_COUNT`).
 
     With no repos there is no ``len()`` to fall back on -- the adapter's
     default would be ``len([]) == 0`` and it rejects ``count < 1`` -- so an

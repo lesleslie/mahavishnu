@@ -676,8 +676,8 @@ async def _async_adapter_resolve(
 
 async def _build_prefect_adapter() -> Any:
     """Construct and initialize a PrefectAdapter for CLI use."""
+    from .adapters.orchestration.prefect import PrefectAdapter
     from .core.config import PrefectConfig
-    from .engines.prefect_adapter_impl import PrefectAdapter
 
     adapter = PrefectAdapter(PrefectConfig())
     await adapter.initialize()
@@ -1972,7 +1972,7 @@ async def _dispatch_dag_nodes(
     Raises:
         typer.Exit: code 1 when any dispatched node fails.
     """
-    from mahavishnu.core.adapters.worker import WorkerOrchestratorAdapter
+    from mahavishnu.adapters.orchestration.worker import WorkerOrchestratorAdapter
 
     nodes = [n for n in dag.nodes if n.capability_id == TERMINAL_EXECUTION_CAPABILITY]
     if not nodes:

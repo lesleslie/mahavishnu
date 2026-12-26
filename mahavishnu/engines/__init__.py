@@ -33,19 +33,17 @@ __all__ = [
 
 # Mapping of export name -> (relative_module, attribute_name)
 _LAZY_IMPORTS: dict[str, tuple[str, str]] = {
-    "AgnoAdapter": (".agno_adapter_impl", "AgnoAdapter"),
+    "AgnoAdapter": ("mahavishnu.adapters.orchestration.agno", "AgnoAdapter"),
     "GoalDrivenTeamFactory": (".goal_team_factory", "GoalDrivenTeamFactory"),
     "ParsedGoal": (".goal_team_factory", "ParsedGoal"),
     "SkillConfig": (".goal_team_factory", "SkillConfig"),
     "LlamaIndexAdapter": (".llamaindex_adapter_impl", "LlamaIndexAdapter"),
-    "PrefectAdapter": (".prefect_adapter_impl", "PrefectAdapter"),
+    "PrefectAdapter": ("mahavishnu.adapters.orchestration.prefect", "PrefectAdapter"),
 }
 
 _LAZY_MODULES = {
-    "agno_adapter_impl",
     "goal_team_factory",
     "llamaindex_adapter_impl",
-    "prefect_adapter_impl",
 }
 
 
@@ -102,14 +100,14 @@ def _make_stub_worker_manager():
 # (engine_id, import_path, class_name, init_kwargs). Resolved lazily so lean
 # installs (no `ai` dep group) don't hard-fail.
 _ENGINE_LOCATIONS: list[tuple[str, str, str, dict[str, object]]] = [
-    ("prefect", "mahavishnu.engines.prefect_adapter_impl", "PrefectAdapter", {}),
+    ("prefect", "mahavishnu.adapters.orchestration.prefect", "PrefectAdapter", {}),
     (
         "llamaindex",
         "mahavishnu.engines.llamaindex_adapter_impl",
         "LlamaIndexAdapter",
         {},
     ),
-    ("agno", "mahavishnu.engines.agno_adapter_impl", "AgnoAdapter", {}),
+    ("agno", "mahavishnu.adapters.orchestration.agno", "AgnoAdapter", {}),
     ("hatchet", "mahavishnu.engines.hatchet_adapter_impl", "HatchetAdapterImpl", {}),
     (
         "pydantic_ai",
@@ -119,7 +117,7 @@ _ENGINE_LOCATIONS: list[tuple[str, str, str, dict[str, object]]] = [
     ),
     (
         "worker",
-        "mahavishnu.core.adapters.worker",
+        "mahavishnu.adapters.orchestration.worker",
         "WorkerOrchestratorAdapter",
         {"worker_manager": _make_stub_worker_manager()},
     ),

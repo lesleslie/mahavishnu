@@ -451,9 +451,11 @@ against it, without gating anything yet.
    `crackerjack/mahavishnu/observability/adapter_runtime.py`. Both
    observe the Oneiric adapter registry's settings activation, so the
    word is their subject.
-   **Half done** — the mahavishnu copy carries the marker; the
-   crackerjack copy has no module docstring to carry it and is still
-   reported as R4.
+   **Done** — both modules carry `naming-exempt: rule-5c` in their module
+   docstrings. The crackerjack copy at
+   `crackerjack/mahavishnu/observability/adapter_runtime.py` already
+   carries the marker on `main` (crackerjack commit `5f0cdca6`); the
+   checker reports it `ok`. Phase 1 is closed.
 
 **The rules the checker enforces:**
 
@@ -513,6 +515,11 @@ counts; the unit tests pass; the decision record exists.
    to `core/adapters_contract/` or loses its `adapters/` name. The
    implementer picks the one that leaves the fewest imports broken and
    records the choice in the commit message.
+   **Done as `mahavishnu/core/adapters_contract/`** — `base.py` and
+   `__init__.py` moved together as a package, so the `OrchestratorAdapter`
+   contract stays a contract and its importers change one path segment
+   (`mahavishnu.core.adapters.base` → `mahavishnu.core.adapters_contract.base`).
+   No `mahavishnu/core/adapters/` directory remains.
 
 **Exit criteria:** the checker reports `R1: 0` and `R6: 0`; the three
 adapters still resolve through `oneiric_list_adapters`; the entry-point
@@ -924,10 +931,11 @@ ______________________________________________________________________
 
 ### Phase 2
 
-- [ ] `mahavishnu/adapters/orchestration/{prefect,agno,worker}.py` (new)
-- [ ] `mahavishnu/engines/{prefect,agno}_adapter_impl.py` (deleted)
-- [ ] `mahavishnu/core/adapters/worker.py` (deleted)
-- [ ] `mahavishnu/pyproject.toml` (entry points)
+- [x] `mahavishnu/adapters/orchestration/{prefect,agno,worker}.py` (new)
+- [x] `mahavishnu/engines/{prefect,agno}_adapter_impl.py` (deleted)
+- [x] `mahavishnu/core/adapters/worker.py` (deleted)
+- [x] `mahavishnu/pyproject.toml` (entry points)
+- [x] `mahavishnu/core/adapters_contract/{__init__,base}.py` (moved from `core/adapters/`)
 
 ### Phase 3
 

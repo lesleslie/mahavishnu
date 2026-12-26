@@ -23,8 +23,8 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from mahavishnu.core.adapters.base import AdapterType, OrchestratorAdapter
-from mahavishnu.core.adapters.worker import WorkerOrchestratorAdapter
+from mahavishnu.adapters.orchestration.worker import WorkerOrchestratorAdapter
+from mahavishnu.core.adapters_contract.base import AdapterType, OrchestratorAdapter
 from mahavishnu.core.capabilities import (
     DAGEdge,
     DAGNode,

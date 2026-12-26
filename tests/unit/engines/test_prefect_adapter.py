@@ -14,14 +14,14 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from mahavishnu.core.adapters.base import AdapterCapabilities, AdapterType
-from mahavishnu.core.config import MahavishnuSettings, PrefectConfig
-from mahavishnu.core.errors import ErrorCode, PrefectError
-from mahavishnu.engines.prefect_adapter_impl import (
+from mahavishnu.adapters.orchestration.prefect import (
     PrefectAdapter,
     _map_prefect_exception,
     process_repository,
 )
+from mahavishnu.core.adapters_contract.base import AdapterCapabilities, AdapterType
+from mahavishnu.core.config import MahavishnuSettings, PrefectConfig
+from mahavishnu.core.errors import ErrorCode, PrefectError
 
 # =============================================================================
 # Fixtures
@@ -548,7 +548,7 @@ class TestPrefectTasks:
     async def test_process_repository_handles_exception(self):
         """Test process_repository handles exceptions gracefully."""
         with patch(
-            "mahavishnu.engines.prefect_adapter_impl.CodeGraphAnalyzer",
+            "mahavishnu.adapters.orchestration.prefect.CodeGraphAnalyzer",
             side_effect=OSError("Analysis failed"),
         ):
             result = await process_repository.fn(

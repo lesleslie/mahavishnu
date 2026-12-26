@@ -15,7 +15,7 @@ import logging
 from pathlib import Path
 from typing import Any
 
-from mahavishnu.core.adapters.base import AdapterType
+from mahavishnu.core.adapters_contract.base import AdapterType
 from mahavishnu.core.atomic import atomic_write_text
 from mahavishnu.core.locked_state_store import (
     merge_records_locked,

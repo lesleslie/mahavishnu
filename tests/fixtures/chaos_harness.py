@@ -9,7 +9,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 from mcp_common.websocket import WebSocketProtocol
 
-from mahavishnu.core.adapters.base import (
+from mahavishnu.core.adapters_contract.base import (
     AdapterCapabilities,
     AdapterType,
     OrchestratorAdapter,

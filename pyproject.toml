@@ -171,9 +171,9 @@ dependencies = [
 mahavishnu = "mahavishnu._main_cli:app"
 
 [project.entry-points."oneiric.adapters"]
-prefect = "mahavishnu.engines.prefect_adapter_impl:prefect_adapter_entries"
-agno = "mahavishnu.engines.agno_adapter_impl:agno_adapter_entries"
-worker = "mahavishnu.core.adapters.worker:worker_adapter_entries"
+prefect = "mahavishnu.adapters.orchestration.prefect:prefect_adapter_entries"
+agno = "mahavishnu.adapters.orchestration.agno:agno_adapter_entries"
+worker = "mahavishnu.adapters.orchestration.worker:worker_adapter_entries"
 
 # Eval extension points — plan docs/plans/2026-10-03-eval-adapter-phase1.md.
 # Each group declares callable extension points that

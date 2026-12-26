@@ -46,7 +46,7 @@ import sys
 from typing import TYPE_CHECKING, Any, ClassVar, cast
 import uuid
 
-from mahavishnu.core.adapters.base import (
+from mahavishnu.core.adapters_contract.base import (
     AdapterType,
     OrchestratorAdapter,
 )

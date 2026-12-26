@@ -65,7 +65,7 @@ except ImportError:
 # Import code graph analyzer
 from mcp_common.code_graph import CodeGraphAnalyzer
 
-from ..core.adapters.base import (
+from ..core.adapters_contract.base import (
     AdapterCapabilities,
     AdapterType,
     OrchestratorAdapter,

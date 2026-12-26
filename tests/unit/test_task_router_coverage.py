@@ -25,7 +25,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 # ``mahavishnu.core.metrics_schema``, and reading the module attribute keeps
 # the ``is`` identity assertions below matching either way.
 from mahavishnu.core import task_router
-from mahavishnu.core.adapters.base import (
+from mahavishnu.core.adapters_contract.base import (
     AdapterCapabilities,
     AdapterType,
     OrchestratorAdapter,

@@ -24,7 +24,7 @@ Configuration (settings/mahavishnu.yaml):
 
 Example:
     ```python
-    from mahavishnu.engines.prefect_adapter_impl import PrefectAdapter
+    from mahavishnu.adapters.orchestration.prefect import PrefectAdapter
     from mahavishnu.core.config import PrefectConfig
 
     config = PrefectConfig(api_url="http://localhost:4200")
@@ -83,32 +83,32 @@ from tenacity import (
     wait_exponential,
 )
 
-from ..core.adapters.base import (
+from ...core.adapters_contract.base import (
     AdapterCapabilities,
     AdapterType,
     OrchestratorAdapter,
 )
-from ..core.capabilities import (
+from ...core.capabilities import (
     Capability,
     CapabilityKind,
     CapabilityState,
     CostHint,
     TypeSchema,
 )
-from ..core.config import PrefectConfig, get_settings
-from ..core.errors import (
+from ...core.config import PrefectConfig, get_settings
+from ...core.errors import (
     ErrorCode,
     ErrorTemplates,
     MahavishnuError,
     PrefectError,
 )
-from .prefect_models import (
+from ...engines.prefect_models import (
     DeploymentResponse,
     FlowRunResponse,
     WorkPoolResponse,
 )
-from .prefect_registry import FlowRegistry, get_flow_registry
-from .prefect_schedules import (
+from ...engines.prefect_registry import FlowRegistry, get_flow_registry
+from ...engines.prefect_schedules import (
     CronSchedule,
     IntervalSchedule,
     RRuleSchedule,
@@ -121,10 +121,10 @@ logger = logging.getLogger(__name__)
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator
 
-    from ..qc.checker import QualityControl
+    from ...qc.checker import QualityControl
 
 try:
-    from ..qc.checker import QualityControl as _QualityControlImpl
+    from ...qc.checker import QualityControl as _QualityControlImpl
 except ImportError:  # pragma: no cover - optional dependency path
     _QualityControlImpl: type[QualityControl] | None = None
 
@@ -602,7 +602,7 @@ class PrefectAdapter(OrchestratorAdapter):
 
     Example:
         ```python
-        from mahavishnu.engines.prefect_adapter_impl import PrefectAdapter
+        from mahavishnu.adapters.orchestration.prefect import PrefectAdapter
         from mahavishnu.core.config import PrefectConfig
 
         # Create adapter with configuration
@@ -1010,7 +1010,7 @@ class PrefectAdapter(OrchestratorAdapter):
                         name=deployment_name,
                         work_pool_name=self.config.work_pool or None,
                         entrypoint=(
-                            "mahavishnu.engines.prefect_adapter_impl:"
+                            "mahavishnu.adapters.orchestration.prefect:"
                             "process_repositories_flow"
                         ),
                     )
@@ -2393,7 +2393,7 @@ def prefect_adapter_entries() -> list[AdapterMetadata]:
         AdapterMetadata(
             category="orchestration",
             provider="prefect",
-            factory="mahavishnu.engines.prefect_adapter_impl.PrefectAdapter",
+            factory="mahavishnu.adapters.orchestration.prefect.PrefectAdapter",
             description="Prefect 3.x workflow orchestration engine",
             capabilities=[
                 "deploy_flows",

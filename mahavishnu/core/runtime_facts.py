@@ -30,7 +30,7 @@ import logging
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
-    from .adapters.base import OrchestratorAdapter
+    from .adapters_contract.base import OrchestratorAdapter
     from .app import MahavishnuApp
 
 

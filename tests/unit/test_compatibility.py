@@ -184,7 +184,7 @@ class TestToolVersionsContract:
 
 class TestIsConcreteAdapterContract:
     def test_abstract_adapter_returns_false(self):
-        from mahavishnu.core.adapters.base import OrchestratorAdapter
+        from mahavishnu.core.adapters_contract.base import OrchestratorAdapter
 
         assert is_concrete_adapter_contract(OrchestratorAdapter) is False
 
@@ -195,7 +195,7 @@ class TestIsConcreteAdapterContract:
         assert is_concrete_adapter_contract(NotAnAdapter) is False
 
     def test_concrete_subclass(self):
-        from mahavishnu.core.adapters.base import (
+        from mahavishnu.core.adapters_contract.base import (
             AdapterCapabilities,
             AdapterType,
             OrchestratorAdapter,
@@ -228,7 +228,7 @@ class TestIsConcreteAdapterContract:
     @pytest.mark.asyncio
     async def test_base_cleanup_returns_none(self):
         """OrchestratorAdapter.cleanup() default returns None (line 57 in base.py)."""
-        from mahavishnu.core.adapters.base import (
+        from mahavishnu.core.adapters_contract.base import (
             AdapterCapabilities,
             AdapterType,
             OrchestratorAdapter,

@@ -85,7 +85,7 @@ def suppress_prefect_console_shutdown_noise():
 
 # Try importing Mahavishnu modules for type hints
 try:
-    from mahavishnu.core.adapters.base import OrchestratorAdapter
+    from mahavishnu.core.adapters_contract.base import OrchestratorAdapter
     from mahavishnu.core.app import MahavishnuApp
     from mahavishnu.core.config import MahavishnuSettings
 

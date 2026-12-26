@@ -40,7 +40,7 @@ _HEALTH_DB = Path(__file__).parent.parent.parent / "data" / "health.db"
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from mahavishnu.core.adapters.base import OrchestratorAdapter
+    from mahavishnu.core.adapters_contract.base import OrchestratorAdapter
     from mahavishnu.core.routing_alerts import RoutingAlertManager
     from mahavishnu.core.routing_metrics import RoutingMetrics
 

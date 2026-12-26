@@ -1,4 +1,4 @@
-"""Unit tests for core.adapters.worker."""
+"""Unit tests for mahavishnu.adapters.orchestration.worker."""
 
 from __future__ import annotations
 
@@ -7,12 +7,12 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from mahavishnu.core.adapters.base import (
+import mahavishnu.adapters.orchestration.worker as wa
+from mahavishnu.core.adapters_contract.base import (
     AdapterCapabilities,
     AdapterType,
     OrchestratorAdapter,
 )
-import mahavishnu.core.adapters.worker as wa
 from mahavishnu.core.task_envelope import MAX_COUNT
 
 

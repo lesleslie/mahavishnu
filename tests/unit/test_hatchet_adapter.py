@@ -15,7 +15,7 @@ def test_hatchet_sdk_importable():
     assert hatchet is not None
 
 
-from mahavishnu.core.adapters.base import AdapterType
+from mahavishnu.core.adapters_contract.base import AdapterType
 
 
 def test_adapter_type_hatchet_exists():

@@ -35,7 +35,7 @@ from mahavishnu.core.errors import MahavishnuError
 from mahavishnu.core.task_envelope import worker_task_projection
 
 if TYPE_CHECKING:
-    from mahavishnu.core.adapters.base import OrchestratorAdapter
+    from mahavishnu.core.adapters_contract.base import OrchestratorAdapter
     from mahavishnu.core.mcp_adapter import MCPClient
 
 logger = logging.getLogger(__name__)
@@ -47,7 +47,7 @@ logger = logging.getLogger(__name__)
 _ADAPTER_EXECUTE_ERRORS: tuple[type[Exception], ...] = (MahavishnuError,)
 
 #: The worker adapter validates its task with ``ValueError``
-#: (``core/adapters/worker.py`` -- missing prompt, count < 1), so a contract
+#: (``adapters/orchestration/worker.py`` -- missing prompt, count < 1), so a contract
 #: failure from that adapter is persisted as a failed envelope. Scoped to the
 #: worker emitter so an unrelated engine's ``ValueError`` still propagates.
 _WORKER_ADAPTER_EXECUTE_ERRORS: tuple[type[Exception], ...] = (
@@ -279,7 +279,7 @@ async def _dispatch_with_envelope(
 async def emit_prefect_node(spec: NodeSpec, mcp: MCPClient) -> NodeHandle:
     """Dispatch a Prefect node.
 
-    Task shape mirrors :func:`mahavishnu.engines.prefect_adapter_impl.PrefectAdapter.execute`:
+    Task shape mirrors :func:`mahavishnu.adapters.orchestration.prefect.PrefectAdapter.execute`:
     ``{"type", "id", "prompt", "trace_id", "parent_envelope_ids"}``. The engine
     returns ``flow_run_id`` on completion.
     """
@@ -326,7 +326,7 @@ async def emit_llamaindex_node(spec: NodeSpec, mcp: MCPClient) -> NodeHandle:
 async def emit_agno_node(spec: NodeSpec, mcp: MCPClient) -> NodeHandle:
     """Dispatch an Agno node.
 
-    Task shape mirrors :func:`mahavishnu.engines.agno_adapter_impl.AgnoAdapter.execute`:
+    Task shape mirrors :func:`mahavishnu.adapters.orchestration.agno.AgnoAdapter.execute`:
     ``{"type", "id", "prompt"}``. The engine accepts ``task.get("type")``
     falling back to ``"default"``; we pick ``"agent_run"`` for explicitness.
     """
@@ -439,7 +439,7 @@ async def emit_worker_node(spec: NodeSpec, mcp: MCPClient) -> NodeHandle:
     :func:`mahavishnu.core.task_envelope.worker_task_projection`, the same
     projection :meth:`TaskEnvelope.for_adapter` uses for the ``worker``
     adapter: it supplies every top-level key
-    :func:`mahavishnu.core.adapters.worker.WorkerOrchestratorAdapter.execute`
+    :func:`mahavishnu.adapters.orchestration.worker.WorkerOrchestratorAdapter.execute`
     reads (``prompt``, ``count``, ``timeout``, ``worker_type``, ``task_type``
     and the server-derived ``permission_mode``). ``count`` resolves to 1 when
     ``repos`` is empty, because the adapter's own fallback (``len(repos)``)

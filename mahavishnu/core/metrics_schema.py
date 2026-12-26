@@ -19,7 +19,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from mahavishnu.core.adapters.base import AdapterType
+from mahavishnu.core.adapters_contract.base import AdapterType
 from mahavishnu.core.status import ExecutionStatus
 
 try:

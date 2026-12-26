@@ -5,11 +5,12 @@ from __future__ import annotations
 import inspect
 
 from oneiric.adapters.metadata import AdapterMetadata as DiscoveryAdapterMetadata
-from mahavishnu.core.adapters.base import AdapterMetadata, OrchestratorAdapter
-from mahavishnu.core.adapters.worker import WorkerOrchestratorAdapter
-from mahavishnu.engines.agno_adapter_impl import AgnoAdapter
+
+from mahavishnu.adapters.orchestration.agno import AgnoAdapter
+from mahavishnu.adapters.orchestration.prefect import PrefectAdapter
+from mahavishnu.adapters.orchestration.worker import WorkerOrchestratorAdapter
+from mahavishnu.core.adapters_contract.base import AdapterMetadata, OrchestratorAdapter
 from mahavishnu.engines.llamaindex_adapter_impl import LlamaIndexAdapter
-from mahavishnu.engines.prefect_adapter_impl import PrefectAdapter
 
 
 def test_adapter_metadata_is_re_exported() -> None:

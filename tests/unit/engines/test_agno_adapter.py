@@ -17,7 +17,14 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from mahavishnu.core.adapters.base import AdapterCapabilities, AdapterType
+from mahavishnu.adapters.orchestration.agno import (
+    AgentRunResult,
+    AgnoAdapter,
+    LLMProviderFactory,
+    MCPToolsRegistry,
+    TeamRunResult,
+)
+from mahavishnu.core.adapters_contract.base import AdapterCapabilities, AdapterType
 from mahavishnu.core.config import (
     AgnoAdapterConfig,
     AgnoLLMConfig,
@@ -27,13 +34,6 @@ from mahavishnu.core.config import (
     MemoryBackend,
 )
 from mahavishnu.core.errors import AgnoError, ConfigurationError
-from mahavishnu.engines.agno_adapter_impl import (
-    AgentRunResult,
-    AgnoAdapter,
-    LLMProviderFactory,
-    MCPToolsRegistry,
-    TeamRunResult,
-)
 
 # ============================================================================
 # Fixtures

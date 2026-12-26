@@ -21,17 +21,7 @@ import prefect
 from prefect.exceptions import ObjectNotFound, PrefectHTTPStatusError
 import pytest
 
-from mahavishnu.core.adapters.base import (
-    AdapterCapabilities,
-    AdapterType,
-    OrchestratorAdapter,
-)
-from mahavishnu.core.config import PrefectConfig
-from mahavishnu.core.errors import (
-    ErrorCode,
-    PrefectError,
-)
-from mahavishnu.engines.prefect_adapter_impl import (
+from mahavishnu.adapters.orchestration.prefect import (
     PrefectAdapter,
     _deployment_to_response,
     _flow_run_to_response,
@@ -42,6 +32,16 @@ from mahavishnu.engines.prefect_adapter_impl import (
     _work_pool_to_response,
     process_repositories_flow,
     process_repository,
+)
+from mahavishnu.core.adapters_contract.base import (
+    AdapterCapabilities,
+    AdapterType,
+    OrchestratorAdapter,
+)
+from mahavishnu.core.config import PrefectConfig
+from mahavishnu.core.errors import (
+    ErrorCode,
+    PrefectError,
 )
 from mahavishnu.engines.prefect_models import (
     DeploymentResponse,
@@ -326,7 +326,7 @@ class TestLifecycleManagement:
     ) -> None:
         """Test successful initialization."""
         with patch(
-            "mahavishnu.engines.prefect_adapter_impl.get_client"
+            "mahavishnu.adapters.orchestration.prefect.get_client"
         ) as mock_get_client:
             mock_get_client.return_value = MagicMock(
                 __aenter__=AsyncMock(return_value=mock_prefect_client),
@@ -346,7 +346,7 @@ class TestLifecycleManagement:
     ) -> None:
         """Test initialization when already initialized is no-op."""
         with patch(
-            "mahavishnu.engines.prefect_adapter_impl.get_client"
+            "mahavishnu.adapters.orchestration.prefect.get_client"
         ) as mock_get_client:
             mock_get_client.return_value = MagicMock(
                 __aenter__=AsyncMock(return_value=mock_prefect_client),
@@ -369,7 +369,7 @@ class TestLifecycleManagement:
     ) -> None:
         """Test shutdown cleans up resources."""
         with patch(
-            "mahavishnu.engines.prefect_adapter_impl.get_client"
+            "mahavishnu.adapters.orchestration.prefect.get_client"
         ) as mock_get_client:
             mock_get_client.return_value = MagicMock(
                 __aenter__=AsyncMock(return_value=mock_prefect_client),
@@ -674,7 +674,7 @@ class TestWorkflowExecution:
         prefect_adapter._wait_for_flow_run = AsyncMock(return_value=mock_flow_run)
 
         with patch(
-            "mahavishnu.engines.prefect_adapter_impl.get_client"
+            "mahavishnu.adapters.orchestration.prefect.get_client"
         ) as mock_get_client:
             mock_get_client.return_value = MagicMock(
                 __aenter__=AsyncMock(return_value=mock_prefect_client),
@@ -715,7 +715,7 @@ class TestWorkflowExecution:
         prefect_adapter._wait_for_flow_run = AsyncMock(return_value=mock_flow_run)
 
         with patch(
-            "mahavishnu.engines.prefect_adapter_impl.get_client"
+            "mahavishnu.adapters.orchestration.prefect.get_client"
         ) as mock_get_client:
             mock_get_client.return_value = MagicMock(
                 __aenter__=AsyncMock(return_value=mock_prefect_client),
@@ -741,7 +741,7 @@ class TestWorkflowExecution:
         )
 
         with patch(
-            "mahavishnu.engines.prefect_adapter_impl.get_client"
+            "mahavishnu.adapters.orchestration.prefect.get_client"
         ) as mock_get_client:
             mock_get_client.return_value = MagicMock(
                 __aenter__=AsyncMock(return_value=mock_prefect_client),
@@ -776,7 +776,7 @@ class TestHealthCheck:
     ) -> None:
         """Test get_health returns healthy status."""
         with patch(
-            "mahavishnu.engines.prefect_adapter_impl.get_client"
+            "mahavishnu.adapters.orchestration.prefect.get_client"
         ) as mock_get_client:
             mock_get_client.return_value = MagicMock(
                 __aenter__=AsyncMock(return_value=mock_prefect_client),
@@ -807,7 +807,7 @@ class TestHealthCheck:
         )
 
         with patch(
-            "mahavishnu.engines.prefect_adapter_impl.get_client"
+            "mahavishnu.adapters.orchestration.prefect.get_client"
         ) as mock_get_client:
             mock_get_client.return_value = MagicMock(
                 __aenter__=AsyncMock(return_value=mock_prefect_client),
@@ -833,7 +833,7 @@ class TestHealthCheck:
         )
 
         with patch(
-            "mahavishnu.engines.prefect_adapter_impl.get_client"
+            "mahavishnu.adapters.orchestration.prefect.get_client"
         ) as mock_get_client:
             mock_get_client.return_value = MagicMock(
                 __aenter__=AsyncMock(return_value=mock_prefect_client),
@@ -870,7 +870,7 @@ class TestDeploymentManagement:
         mock_prefect_client.create_deployment = AsyncMock(return_value=mock_deployment)
 
         with patch(
-            "mahavishnu.engines.prefect_adapter_impl.get_client"
+            "mahavishnu.adapters.orchestration.prefect.get_client"
         ) as mock_get_client:
             mock_get_client.return_value = MagicMock(
                 __aenter__=AsyncMock(return_value=mock_prefect_client),
@@ -904,7 +904,7 @@ class TestDeploymentManagement:
         mock_prefect_client.update_deployment = AsyncMock(return_value=mock_deployment)
 
         with patch(
-            "mahavishnu.engines.prefect_adapter_impl.get_client"
+            "mahavishnu.adapters.orchestration.prefect.get_client"
         ) as mock_get_client:
             mock_get_client.return_value = MagicMock(
                 __aenter__=AsyncMock(return_value=mock_prefect_client),
@@ -933,7 +933,7 @@ class TestDeploymentManagement:
         mock_prefect_client.delete_deployment = AsyncMock(return_value=None)
 
         with patch(
-            "mahavishnu.engines.prefect_adapter_impl.get_client"
+            "mahavishnu.adapters.orchestration.prefect.get_client"
         ) as mock_get_client:
             mock_get_client.return_value = MagicMock(
                 __aenter__=AsyncMock(return_value=mock_prefect_client),
@@ -958,7 +958,7 @@ class TestDeploymentManagement:
         mock_prefect_client.read_deployment = AsyncMock(return_value=mock_deployment)
 
         with patch(
-            "mahavishnu.engines.prefect_adapter_impl.get_client"
+            "mahavishnu.adapters.orchestration.prefect.get_client"
         ) as mock_get_client:
             mock_get_client.return_value = MagicMock(
                 __aenter__=AsyncMock(return_value=mock_prefect_client),
@@ -985,7 +985,7 @@ class TestDeploymentManagement:
         )
 
         with patch(
-            "mahavishnu.engines.prefect_adapter_impl.get_client"
+            "mahavishnu.adapters.orchestration.prefect.get_client"
         ) as mock_get_client:
             mock_get_client.return_value = MagicMock(
                 __aenter__=AsyncMock(return_value=mock_prefect_client),
@@ -1013,7 +1013,7 @@ class TestDeploymentManagement:
         mock_prefect_client.read_deployments = AsyncMock(return_value=[mock_deployment])
 
         with patch(
-            "mahavishnu.engines.prefect_adapter_impl.get_client"
+            "mahavishnu.adapters.orchestration.prefect.get_client"
         ) as mock_get_client:
             mock_get_client.return_value = MagicMock(
                 __aenter__=AsyncMock(return_value=mock_prefect_client),
@@ -1053,7 +1053,7 @@ class TestFlowRunManagement:
         )
 
         with patch(
-            "mahavishnu.engines.prefect_adapter_impl.get_client"
+            "mahavishnu.adapters.orchestration.prefect.get_client"
         ) as mock_get_client:
             mock_get_client.return_value = MagicMock(
                 __aenter__=AsyncMock(return_value=mock_prefect_client),
@@ -1082,7 +1082,7 @@ class TestFlowRunManagement:
         mock_prefect_client.read_flow_run = AsyncMock(return_value=mock_flow_run)
 
         with patch(
-            "mahavishnu.engines.prefect_adapter_impl.get_client"
+            "mahavishnu.adapters.orchestration.prefect.get_client"
         ) as mock_get_client:
             mock_get_client.return_value = MagicMock(
                 __aenter__=AsyncMock(return_value=mock_prefect_client),
@@ -1107,7 +1107,7 @@ class TestFlowRunManagement:
         mock_prefect_client.read_flow_runs = AsyncMock(return_value=[mock_flow_run])
 
         with patch(
-            "mahavishnu.engines.prefect_adapter_impl.get_client"
+            "mahavishnu.adapters.orchestration.prefect.get_client"
         ) as mock_get_client:
             mock_get_client.return_value = MagicMock(
                 __aenter__=AsyncMock(return_value=mock_prefect_client),
@@ -1135,7 +1135,7 @@ class TestFlowRunManagement:
         mock_prefect_client.set_flow_run_state = AsyncMock(return_value=None)
 
         with patch(
-            "mahavishnu.engines.prefect_adapter_impl.get_client"
+            "mahavishnu.adapters.orchestration.prefect.get_client"
         ) as mock_get_client:
             mock_get_client.return_value = MagicMock(
                 __aenter__=AsyncMock(return_value=mock_prefect_client),
@@ -1169,7 +1169,7 @@ class TestWorkPoolManagement:
         mock_prefect_client.read_work_pools = AsyncMock(return_value=[mock_work_pool])
 
         with patch(
-            "mahavishnu.engines.prefect_adapter_impl.get_client"
+            "mahavishnu.adapters.orchestration.prefect.get_client"
         ) as mock_get_client:
             mock_get_client.return_value = MagicMock(
                 __aenter__=AsyncMock(return_value=mock_prefect_client),
@@ -1195,7 +1195,7 @@ class TestWorkPoolManagement:
         mock_prefect_client.read_work_pool = AsyncMock(return_value=mock_work_pool)
 
         with patch(
-            "mahavishnu.engines.prefect_adapter_impl.get_client"
+            "mahavishnu.adapters.orchestration.prefect.get_client"
         ) as mock_get_client:
             mock_get_client.return_value = MagicMock(
                 __aenter__=AsyncMock(return_value=mock_prefect_client),
@@ -1229,7 +1229,7 @@ class TestScheduleManagement:
         mock_prefect_client.update_deployment = AsyncMock(return_value=mock_deployment)
 
         with patch(
-            "mahavishnu.engines.prefect_adapter_impl.get_client"
+            "mahavishnu.adapters.orchestration.prefect.get_client"
         ) as mock_get_client:
             mock_get_client.return_value = MagicMock(
                 __aenter__=AsyncMock(return_value=mock_prefect_client),
@@ -1275,7 +1275,7 @@ class TestScheduleManagement:
         )
 
         with patch(
-            "mahavishnu.engines.prefect_adapter_impl.get_client"
+            "mahavishnu.adapters.orchestration.prefect.get_client"
         ) as mock_get_client:
             mock_get_client.return_value = MagicMock(
                 __aenter__=AsyncMock(return_value=mock_prefect_client),
@@ -1299,7 +1299,7 @@ class TestScheduleManagement:
         mock_prefect_client.read_deployment = AsyncMock(return_value=mock_deployment)
 
         with patch(
-            "mahavishnu.engines.prefect_adapter_impl.get_client"
+            "mahavishnu.adapters.orchestration.prefect.get_client"
         ) as mock_get_client:
             mock_get_client.return_value = MagicMock(
                 __aenter__=AsyncMock(return_value=mock_prefect_client),
@@ -1340,7 +1340,7 @@ class TestScheduleManagement:
         )
 
         with patch(
-            "mahavishnu.engines.prefect_adapter_impl.get_client"
+            "mahavishnu.adapters.orchestration.prefect.get_client"
         ) as mock_get_client:
             mock_get_client.return_value = MagicMock(
                 __aenter__=AsyncMock(return_value=mock_prefect_client),
@@ -1469,7 +1469,7 @@ class TestErrorHandling:
         )
 
         with patch(
-            "mahavishnu.engines.prefect_adapter_impl.get_client"
+            "mahavishnu.adapters.orchestration.prefect.get_client"
         ) as mock_get_client:
             mock_get_client.return_value = MagicMock(
                 __aenter__=AsyncMock(return_value=mock_prefect_client),
@@ -1498,7 +1498,7 @@ class TestErrorHandling:
         )
 
         with patch(
-            "mahavishnu.engines.prefect_adapter_impl.get_client"
+            "mahavishnu.adapters.orchestration.prefect.get_client"
         ) as mock_get_client:
             mock_get_client.return_value = MagicMock(
                 __aenter__=AsyncMock(return_value=mock_prefect_client),
@@ -1530,7 +1530,7 @@ class TestErrorHandling:
         )
 
         with patch(
-            "mahavishnu.engines.prefect_adapter_impl.get_client"
+            "mahavishnu.adapters.orchestration.prefect.get_client"
         ) as mock_get_client:
             mock_get_client.return_value = MagicMock(
                 __aenter__=AsyncMock(return_value=mock_prefect_client),
@@ -1562,7 +1562,7 @@ class TestClientContextManager:
         adapter = PrefectAdapter(config=config)
 
         with patch(
-            "mahavishnu.engines.prefect_adapter_impl.get_client"
+            "mahavishnu.adapters.orchestration.prefect.get_client"
         ) as mock_get_client:
             mock_get_client.return_value = MagicMock(
                 __aenter__=AsyncMock(return_value=mock_prefect_client),
@@ -1578,7 +1578,7 @@ class TestClientContextManager:
     ) -> None:
         """Test client context falls back to shim when get_client fails."""
         with patch(
-            "mahavishnu.engines.prefect_adapter_impl.get_client",
+            "mahavishnu.adapters.orchestration.prefect.get_client",
             side_effect=RuntimeError("Cannot create client"),
         ):
             async with prefect_adapter._get_client_context() as client:
@@ -1617,7 +1617,7 @@ class TestPrefectTasksAndFlows:
     async def test_process_repository_with_exception(self) -> None:
         """Test process_repository handles exceptions gracefully."""
         with patch(
-            "mahavishnu.engines.prefect_adapter_impl.CodeGraphAnalyzer"
+            "mahavishnu.adapters.orchestration.prefect.CodeGraphAnalyzer"
         ) as mock_analyzer:
             mock_analyzer.side_effect = OSError("Analysis failed")
 
@@ -1639,7 +1639,7 @@ class TestEntryPoint:
 
     def test_prefect_adapter_entries_returns_list(self) -> None:
         """Test entry point returns list of adapter metadata."""
-        from mahavishnu.engines.prefect_adapter_impl import prefect_adapter_entries
+        from mahavishnu.adapters.orchestration.prefect import prefect_adapter_entries
 
         result = prefect_adapter_entries()
 
@@ -1652,7 +1652,7 @@ class TestEntryPoint:
         assert entry.provider == "prefect"
         assert entry.category == "orchestration"
         assert entry.factory == (
-            "mahavishnu.engines.prefect_adapter_impl.PrefectAdapter"
+            "mahavishnu.adapters.orchestration.prefect.PrefectAdapter"
         )
         assert "deploy_flows" in entry.capabilities
 
@@ -1670,7 +1670,7 @@ class TestNarrowedExceptionBoundaries:
             side_effect=NameError("a programming error")
         )
         with patch(
-            "mahavishnu.engines.prefect_adapter_impl.get_client"
+            "mahavishnu.adapters.orchestration.prefect.get_client"
         ) as mock_get_client:
             mock_get_client.return_value = MagicMock(
                 __aenter__=AsyncMock(return_value=mock_prefect_client),
@@ -1685,7 +1685,7 @@ class TestNarrowedExceptionBoundaries:
     @pytest.mark.asyncio
     async def test_process_repository_unexpected_error_propagates(self) -> None:
         with patch(
-            "mahavishnu.engines.prefect_adapter_impl.CodeGraphAnalyzer"
+            "mahavishnu.adapters.orchestration.prefect.CodeGraphAnalyzer"
         ) as mock_analyzer:
             mock_analyzer.side_effect = NameError("a programming error")
             with pytest.raises(NameError):
@@ -1698,7 +1698,7 @@ class TestNarrowedExceptionBoundaries:
         self, prefect_adapter: PrefectAdapter
     ) -> None:
         with patch(
-            "mahavishnu.engines.prefect_adapter_impl.get_client",
+            "mahavishnu.adapters.orchestration.prefect.get_client",
             side_effect=NameError("a programming error"),
         ):
             with pytest.raises(NameError):

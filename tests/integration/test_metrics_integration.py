@@ -12,7 +12,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from mahavishnu.core.adapters.base import AdapterType
+from mahavishnu.core.adapters_contract.base import AdapterType
 from mahavishnu.core.cost_optimizer import CostOptimizer
 from mahavishnu.core.metrics_schema import TaskType
 from mahavishnu.core.routing_metrics import (

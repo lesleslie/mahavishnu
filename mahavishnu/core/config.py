@@ -45,7 +45,7 @@ from pydantic_settings import (
 )
 
 from ..terminal.config import TerminalSettings
-from .adapters.base import AdapterType
+from .adapters_contract.base import AdapterType
 from .capabilities import require_utc_timestamp
 
 # EvalSettings is the nested model for the model-evaluation feature.
@@ -415,7 +415,7 @@ class AgnoToolsConfig(BaseModel):
     # ``MCPTools(transport="sse")`` is constructed. ``streamable-http``
     # is one of the Literal["stdio","sse","streamable-http"] values
     # accepted by ``MCPToolsRegistry.initialize`` (line 327 of
-    # engines/agno_adapter_impl.py), so the wiring is already in
+    # adapters/orchestration/agno.py), so the wiring is already in
     # place. Override per-env via
     # ``MAHAVISHNU_AGNO__TOOLS__MCP_TRANSPORT=streamable-http``
     # (or revert to "sse" if a downstream consumer breaks).

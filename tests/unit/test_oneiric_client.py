@@ -819,10 +819,10 @@ class TestPhase1EntryPointMigration:
 
     def test_three_engine_adapters_registered_with_correct_priorities(self) -> None:
         """prefect (90) > agno (85) > worker (75) — pinned 5-tuple ranking."""
-        from mahavishnu.engines.agno_adapter_impl import agno_adapter_entries
-        from mahavishnu.core.adapters.worker import worker_adapter_entries
-        from mahavishnu.engines.prefect_adapter_impl import prefect_adapter_entries
-        from oneiric.adapters.metadata import AdapterMetadata
+
+        from mahavishnu.adapters.orchestration.agno import agno_adapter_entries
+        from mahavishnu.adapters.orchestration.prefect import prefect_adapter_entries
+        from mahavishnu.adapters.orchestration.worker import worker_adapter_entries
 
         priorities = {
             md.provider: md.priority
@@ -842,10 +842,11 @@ class TestPhase1EntryPointMigration:
         ``module.path.ClassName`` because Oneiric's ``_import_factory``
         does ``rsplit(".", 1)``; the legacy colon form would fail.
         """
-        from mahavishnu.engines.agno_adapter_impl import agno_adapter_entries
-        from mahavishnu.core.adapters.worker import worker_adapter_entries
-        from mahavishnu.engines.prefect_adapter_impl import prefect_adapter_entries
         from oneiric.adapters.metadata import AdapterMetadata
+
+        from mahavishnu.adapters.orchestration.agno import agno_adapter_entries
+        from mahavishnu.adapters.orchestration.prefect import prefect_adapter_entries
+        from mahavishnu.adapters.orchestration.worker import worker_adapter_entries
 
         for fn, name in (
             (prefect_adapter_entries, "prefect"),

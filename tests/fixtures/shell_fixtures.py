@@ -9,6 +9,7 @@ from typing import Any
 from unittest.mock import MagicMock
 
 import pytest
+
 from scripts.bodai_paths import resolve_projects_root
 
 #: The projects root -- the directory that holds the fleet checkouts.
@@ -38,7 +39,7 @@ class ShellFixtures:
         return {
             "command": command,
             "exit_code": 0,
-            "stdout": '~/Projects/mahavishnu\n~/Projects/oneiric\n',
+            "stdout": "~/Projects/mahavishnu\n~/Projects/oneiric\n",
             "stderr": "",
             "timestamp": "2026-02-09T22:30:00",
         }
@@ -315,7 +316,7 @@ class ShellFixtures:
                 "timestamp": "2026-02-09T22:30:15",
                 "level": "INFO",
                 "workflow_id": "wf_a1b2c3d4_code_sweep",
-                "message": 'Started processing repository ~/Projects/mahavishnu',
+                "message": "Started processing repository ~/Projects/mahavishnu",
                 "logger": "mahavishnu.core.app",
             },
             {
@@ -330,14 +331,14 @@ class ShellFixtures:
                 "level": "ERROR",
                 "workflow_id": "wf_i9j0k1l2_refactor",
                 "message": "Failed to process repository: ImportError",
-                "logger": "mahavishnu.engines.prefect_adapter_impl",
+                "logger": "mahavishnu.adapters.orchestration.prefect",
             },
             {
                 "timestamp": "2026-02-09T22:30:30",
                 "level": "INFO",
                 "workflow_id": "wf_e5f6g7h8_test_gen",
                 "message": "Workflow completed successfully: 25 tests generated",
-                "logger": "mahavishnu.engines.agno_adapter_impl",
+                "logger": "mahavishnu.adapters.orchestration.agno",
             },
         ]
 

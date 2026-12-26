@@ -55,7 +55,7 @@ def dispatched(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
             seen.append({"task": task, "repos": repos})
             return {"status": "completed", "worker_count": 1, "successful": 1}
 
-    import mahavishnu.core.adapters.worker as worker_mod
+    import mahavishnu.adapters.orchestration.worker as worker_mod
 
     monkeypatch.setattr(worker_mod, "WorkerOrchestratorAdapter", _Adapter)
     return seen
@@ -144,7 +144,7 @@ async def test_partial_failure_exits_nonzero(
                 "failed": 1,
             }
 
-    import mahavishnu.core.adapters.worker as worker_mod
+    import mahavishnu.adapters.orchestration.worker as worker_mod
 
     monkeypatch.setattr(worker_mod, "WorkerOrchestratorAdapter", _Adapter)
 
@@ -167,7 +167,7 @@ async def test_adapter_exception_is_reported_not_raised(
         ) -> dict[str, Any]:
             raise RuntimeError("spawn refused")
 
-    import mahavishnu.core.adapters.worker as worker_mod
+    import mahavishnu.adapters.orchestration.worker as worker_mod
 
     monkeypatch.setattr(worker_mod, "WorkerOrchestratorAdapter", _Adapter)
 
@@ -195,7 +195,7 @@ async def test_worker_manager_is_closed(dispatched: list[dict[str, Any]]) -> Non
         ) -> dict[str, Any]:
             return {"status": "completed", "worker_count": 1, "successful": 1}
 
-    import mahavishnu.core.adapters.worker as worker_mod
+    import mahavishnu.adapters.orchestration.worker as worker_mod
 
     monkeypatch = pytest.MonkeyPatch()
     monkeypatch.setattr(worker_mod, "WorkerOrchestratorAdapter", _Adapter)

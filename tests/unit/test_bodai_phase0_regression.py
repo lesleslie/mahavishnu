@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from mahavishnu.core.adapters.base import (
+from mahavishnu.core.adapters_contract.base import (
     AdapterCapabilities,
     AdapterType,
     OrchestratorAdapter,
@@ -145,7 +145,7 @@ async def test_state_manager_list_workflows_across_restart(tmp_path: Path) -> No
 
 
 def test_agno_memory_defaults_to_none() -> None:
-    from mahavishnu.engines.agno_adapter_impl import AgnoMemoryConfig, MemoryBackend
+    from mahavishnu.adapters.orchestration.agno import AgnoMemoryConfig, MemoryBackend
 
     config = AgnoMemoryConfig()
     # Source default is True (per Field(default=True) at

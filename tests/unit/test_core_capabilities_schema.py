@@ -118,7 +118,7 @@ def test_capability_expiry_fields_require_timezone_and_normalise_to_utc() -> Non
 
 def test_every_capability_state_is_produced() -> None:
     """Each CapabilityState member is emitted by a real producer path."""
-    from mahavishnu.core.adapters.worker import WorkerOrchestratorAdapter
+    from mahavishnu.adapters.orchestration.worker import WorkerOrchestratorAdapter
     from mahavishnu.core.capabilities_loader import load_capabilities_from_settings
     from mahavishnu.core.config import MahavishnuSettings
     from mahavishnu.engines.hatchet_adapter_impl import HatchetAdapterImpl
