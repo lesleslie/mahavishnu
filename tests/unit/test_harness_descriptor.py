@@ -91,7 +91,7 @@ def test_transitional_claude_descriptor_is_the_moved_one() -> None:
     """
     assert CC_MODEL_SLOTS == {
         "ANTHROPIC_DEFAULT_OPUS_MODEL": "MiniMax-M4",
-        "ANTHROPIC_DEFAULT_SONNET_MODEL": "MiniMax-M3",
+        "ANTHROPIC_DEFAULT_SONNET_MODEL": "MiniMax-M3.1-Flash",
         "ANTHROPIC_DEFAULT_HAIKU_MODEL": "MiniMax-M3.1-Flash",
     }
     assert CLAUDE_CODE_HARNESS.label == "Claude Code"

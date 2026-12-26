@@ -410,11 +410,11 @@ event stream and Mahavishnu's `bodai_hook_bridge`.
 - **`mahavishnu/bifrost/models.py` is the harness descriptor** the design
   calls for, under a retired name. Its slot map was the right shape, and the
   ids have moved since it was written: `ANTHROPIC_DEFAULT_OPUS_MODEL` →
-  `MiniMax-M4`, `..._SONNET_MODEL` → `MiniMax-M3`, `..._HAIKU_MODEL` →
-  `MiniMax-M3.1-Flash`. (Updated 2026-12-06 — MiniMax-M4 shipped 2026-12-03
-  and is the fleet's opus equivalent, so M3 becomes the mid tier and
-  M3.1-Flash stays the fast tier. The operator's live slots in
-  `~/.claude/settings.json` carry that map.)
+  `MiniMax-M4`, `..._SONNET_MODEL` → `MiniMax-M3.1-Flash`,
+  `..._HAIKU_MODEL` → `MiniMax-M3.1-Flash`. (Updated 2026-12-06 —
+  MiniMax-M4 shipped 2026-12-03 and is the fleet's opus equivalent; updated
+  2026-12-26 — the sonnet slot moved to M3.1-Flash on 2026-12-13, matching the
+  operator's live slots in `~/.claude/settings.json`.)
 
 ## 4.5 Requirements
 
@@ -1121,7 +1121,7 @@ ______________________________________________________________________
 
 ### Task 8: Delete the semantic-cache modules
 
-> **Status (2026-12-19): not started.** `mahavishnu/bifrost/cache_headers.py` and `cache_eviction.py` are still present.
+> **Status (2026-12-26): done.** Landed in `9ae98790b` (`5423fcee6` records the deleted e2e test in the closed-plan artifact guard). Step 1's "only `toggles.py`" expectation was stale: `workers/cloud_worker.py`, `adapters/orchestration/agno.py`, `bifrost/__init__.py`, and `cli/bifrost_cli.py` also imported the cache modules, so the retirement carried through to them. The credential half moved to `mahavishnu/bifrost/gateway_auth.py`; `toggles.py` now only strips a legacy cache header; the cache-sweep CLI commands and launchd plist/template were removed. `toggles.apply()` keeps its signature.
 
 **Files:**
 
@@ -1140,19 +1140,19 @@ ______________________________________________________________________
 - Produces: `mahavishnu/bifrost/toggles.py` no longer imports
   `cache_headers`, and `toggles.apply()` keeps its signature.
 
-- [ ] **Step 1: Confirm nothing outside the cache imports them**
+- [x] **Step 1: Confirm nothing outside the cache imports them**
 
 Run: `grep -rn "cache_headers\|cache_eviction" --include="*.py" mahavishnu/ tests/ | grep -v "^mahavishnu/bifrost/cache_"`
 Expected: only the `toggles.py` import.
 
-- [ ] **Step 2: Delete the modules and their tests, and drop the import**
+- [x] **Step 2: Delete the modules and their tests, and drop the import**
 
-- [ ] **Step 3: Run the affected tests**
+- [x] **Step 3: Run the affected tests**
 
 Run: `.venv/bin/pytest tests/unit/test_bifrost_toggles.py -v`
 Expected: PASS — the toggle surface is untouched.
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add -A mahavishnu/bifrost/cache_headers.py mahavishnu/bifrost/cache_eviction.py mahavishnu/bifrost/toggles.py tests/unit/test_bifrost_cache_headers.py tests/unit/test_bifrost_cache_eviction.py tests/integration/test_bifrost_cache_eviction_e2e.py tests/integration/test_bifrost_semantic_cache_e2e.py
@@ -1163,7 +1163,7 @@ ______________________________________________________________________
 
 ### Task 9: Delete the control plane, the CLI surface and the config template
 
-> **Status (2026-12-19): not started.** The package, the CLI module and `config/bifrost/` are present. Carry the 198 keywords out of `config/bifrost/config.template.json` before deleting it (see Task 13).
+> **Status (2026-12-26): not started; Task 16 dependency satisfied.** Task 16 landed `fe3f17882`, so the harness descriptor no longer depends on `mahavishnu/bifrost/models.py`. The package, the CLI module and `config/bifrost/` are still present. Carry the 198 keywords out of `config/bifrost/config.template.json` before deleting it (see Task 13).
 
 **Files:**
 
@@ -1211,7 +1211,7 @@ ______________________________________________________________________
 
 ### Task 10: Retire the gateway's launch agents
 
-> **Status (2026-12-19): partly done.** `ai.bifrost.gateway` is unloaded and its plist is gone. `~/.claude/hooks/bifrost-anthropic-probe-guard.py` is still present, and the test does not exist.
+> **Status (2026-12-26): done.** Landed in `e0a543a59`. The repo hook and its unit test are deleted; `~/.claude/hooks/bifrost-anthropic-probe-guard.py` is gone and its single `PreToolUse` block was removed from `~/.claude/settings.json` (JSON validated); `launchctl list` reports 0 `ai.bifrost.gateway` jobs; `tests/unit/test_no_bifrost_config.py` has the probe-guard assertions (9 pass).
 
 **Files:**
 
@@ -1225,18 +1225,18 @@ ______________________________________________________________________
 
 - Produces: no `ai.bifrost.gateway` job, and no orphan probe guard hook.
 
-- [ ] **Step 1: Extend the test to assert the probe guard is gone**
+- [x] **Step 1: Extend the test to assert the probe guard is gone**
 
-- [ ] **Step 2: Delete the hook and confirm the job is unloaded**
+- [x] **Step 2: Delete the hook and confirm the job is unloaded**
 
 Run: `launchctl list | grep -c ai.bifrost.gateway` → 0.
 
-- [ ] **Step 3: Run the test**
+- [x] **Step 3: Run the test**
 
 Run: `.venv/bin/pytest tests/unit/test_no_bifrost_config.py -v`
 Expected: PASS.
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add -A .claude/hooks/bifrost-anthropic-probe-guard.py tests/unit/test_no_bifrost_config.py
@@ -1805,6 +1805,8 @@ ______________________________________________________________________
 
 ### Task 16: The harness descriptor module
 
+> **Status (2026-12-26): done.** Landed in `fe3f17882`. `mahavishnu/harness/descriptors.py` now owns `HarnessDescriptor`, `CC_MODEL_SLOTS`, `write_harness()` and the Pax `.env` descriptor factory; bifrost keeps a compatibility subclass until Task 9 deletes it. Installed Pax reads `OPENAI_BASE_URL`/`OPENAI_API_KEY` from the environment or `<launch_dir>/.env` (no model slots; `-m`/`PAX_MODEL`). The descriptor adds `settings_format` (`json-env` | `dotenv`). The Sonnet slot was aligned to `MiniMax-M3.1-Flash` on 2026-12-26 to match live settings/AGENTS.
+
 **Files:**
 
 - Create: `mahavishnu/harness/__init__.py`
@@ -1836,12 +1838,12 @@ installed Pax reads its gateway base URL, auth token and model setting.
 Task 17 passes `-m <model>` to `terminal-pax`; add the explicit Pax
 base-URL/token configuration path here rather than assuming Claude's
 `ANTHROPIC_BASE_URL` + three slot model is sufficient. The CLI
-`ANTHROPIC_DEFAULT_OPUS_MODEL` / `..._SONNET_MODEL` (`MiniMax-M3`) and
+`ANTHROPIC_DEFAULT_OPUS_MODEL` / `..._SONNET_MODEL` (`MiniMax-M3.1-Flash`) and
 `..._HAIKU_MODEL` (`MiniMax-M3.1-Flash`) map remains only as transitional
 Claude protocol-regression support while `terminal-claude` exists; do not
 add a Qwen/Codex/other-harness descriptor.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 ```python
 def test_descriptor_writes_base_url_and_slots(tmp_path: Path) -> None:
@@ -1850,19 +1852,19 @@ def test_descriptor_writes_base_url_and_slots(tmp_path: Path) -> None:
     # URL, the token and all three slots are present
 ```
 
-- [ ] **Step 2: Run it to verify it fails**
+- [x] **Step 2: Run it to verify it fails**
 
 Run: `.venv/bin/pytest tests/unit/test_harness_descriptor.py -v`
 Expected: FAIL — the module does not exist.
 
-- [ ] **Step 3: Move the descriptor out of `mahavishnu/bifrost/`**
+- [x] **Step 3: Move the descriptor out of `mahavishnu/bifrost/`**
 
-- [ ] **Step 4: Run the test to verify it passes**
+- [x] **Step 4: Run the test to verify it passes**
 
 Run: `.venv/bin/pytest tests/unit/test_harness_descriptor.py -v`
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add mahavishnu/harness/ tests/unit/test_harness_descriptor.py

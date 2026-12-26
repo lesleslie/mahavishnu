@@ -70,18 +70,17 @@ __all__ = [
 #: to when the harness talks to MiniMax directly.
 #:
 #: The slot ids are kept distinct because they are not interchangeable:
-#: the fleet serves ``MiniMax-M4`` for the opus slot, ``MiniMax-M3`` for the
-#: sonnet slot and ``MiniMax-M3.1-Flash`` for the haiku slot, so a haiku slot
-#: pointed at ``MiniMax-M4`` would move the fast slot onto the heavy model.
-#: (Updated 2026-12-06 -- MiniMax-M4 shipped 2026-12-03 and took the opus
-#: slot; M3 became the mid tier.)
+#: the fleet serves ``MiniMax-M4`` for the opus slot, ``MiniMax-M3.1-Flash``
+#: for the sonnet and haiku slots. (Updated 2026-12-06 -- MiniMax-M4 shipped
+#: 2026-12-03 and took the opus slot; updated 2026-12-26 -- the sonnet slot
+#: moved to ``MiniMax-M3.1-Flash`` on 2026-12-13 to match the operator's live
+#: ``~/.claude/settings.json``, which this map must not downgrade on a harness
+#: write.)
 #:
-#: Transitional only. The operator's live ``~/.claude/settings.json`` carries
-#: ``MiniMax-M3.1-Flash`` in the sonnet slot (2026-12-13), so writing this map
-#: changes that slot; the fleet's own Claude harness slots are not this map.
+#: Transitional only. The fleet's own Claude harness slots are not this map.
 CC_MODEL_SLOTS: dict[str, str] = {
     "ANTHROPIC_DEFAULT_OPUS_MODEL": "MiniMax-M4",
-    "ANTHROPIC_DEFAULT_SONNET_MODEL": "MiniMax-M3",
+    "ANTHROPIC_DEFAULT_SONNET_MODEL": "MiniMax-M3.1-Flash",
     "ANTHROPIC_DEFAULT_HAIKU_MODEL": "MiniMax-M3.1-Flash",
 }
 
