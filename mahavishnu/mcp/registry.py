@@ -5,7 +5,7 @@ server fleet and ``config/mcp/profiles.yaml`` groups those servers into
 task-shaped profiles. This module validates both files at load time and
 emits one structured INFO log line (``registry.loaded``).
 
-# req: REQ-MCP-001, REQ-MCP-002
+# req: REQ-MCP-001, REQ-MCP-002, REQ-MCP-006, REQ-MCP-009
 """
 
 from __future__ import annotations
