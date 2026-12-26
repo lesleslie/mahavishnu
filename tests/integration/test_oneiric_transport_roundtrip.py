@@ -18,7 +18,7 @@ from oneiric.domains.events import EventBridge
 from oneiric.runtime.events import EventEnvelope, EventHandler, HandlerResult
 import pytest
 
-from mahavishnu.core.events.eventbridge_adapter import EventBridgePublisher
+from mahavishnu.core.events.eventbridge_publisher import EventBridgePublisher
 from mahavishnu.core.events.mahavishnu_publisher import (
     publish_workflow_completed,
     publish_workflow_failed,

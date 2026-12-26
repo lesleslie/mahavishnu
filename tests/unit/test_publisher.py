@@ -268,7 +268,7 @@ class TestSafePublishCanonicalEnvelope:
 
     async def test_real_publisher_receives_canonical_wire_shape(self) -> None:
         from mahavishnu.core.events.contract import create_event_envelope
-        from mahavishnu.core.events.eventbridge_adapter import EventBridgePublisher
+        from mahavishnu.core.events.eventbridge_publisher import EventBridgePublisher
 
         bridge = _RecordingBridge()
         set_publisher(EventBridgePublisher(bridge))
@@ -295,7 +295,7 @@ class TestSafePublishCanonicalEnvelope:
 
     async def test_metric_label_carries_the_real_topic(self) -> None:
         from mahavishnu.core.events.contract import create_event_envelope
-        from mahavishnu.core.events.eventbridge_adapter import EventBridgePublisher
+        from mahavishnu.core.events.eventbridge_publisher import EventBridgePublisher
 
         bridge = _RecordingBridge()
         set_publisher(EventBridgePublisher(bridge))
@@ -350,7 +350,7 @@ class TestSafePublishCanonicalEnvelope:
         path) must not have it mangled by a second conversion.
         """
         from mahavishnu.core.events.canonical import create_oneiric_envelope
-        from mahavishnu.core.events.eventbridge_adapter import EventBridgePublisher
+        from mahavishnu.core.events.eventbridge_publisher import EventBridgePublisher
 
         bridge = _RecordingBridge()
         set_publisher(EventBridgePublisher(bridge))

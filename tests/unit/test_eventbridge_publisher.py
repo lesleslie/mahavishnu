@@ -1,10 +1,10 @@
-"""Unit tests for ``mahavishnu.core.events.eventbridge_adapter``.
+"""Unit tests for ``mahavishnu.core.events.eventbridge_publisher``.
 
-The adapter bridges ``publisher.publish(envelope)`` (the API the
+The publisher bridges ``publisher.publish(envelope)`` (the API the
 publisher module expects) and ``EventBridge.emit(topic, payload, headers)``
 (the API Oneiric's EventBridge exposes).
 
-Mirrors the parallel ``tests/unit/test_eventbridge_adapter.py`` in
+Mirrors the parallel ``tests/unit/test_eventbridge_publisher.py`` in
 Crackerjack and Akosha.
 """
 
@@ -15,21 +15,21 @@ from unittest.mock import AsyncMock, MagicMock
 
 from oneiric.runtime.events import EventEnvelope
 
-from mahavishnu.core.events.eventbridge_adapter import EventBridgePublisher
+from mahavishnu.core.events.eventbridge_publisher import EventBridgePublisher
 
 
-def test_adaptor_publish_calls_emit_with_envelope_fields() -> None:
+def test_publisher_publish_calls_emit_with_envelope_fields() -> None:
     """publish() unpacks the envelope and forwards to bridge.emit()."""
     bridge = MagicMock()
     bridge.emit = AsyncMock()
-    adapter = EventBridgePublisher(bridge)
+    publisher = EventBridgePublisher(bridge)
     envelope = EventEnvelope(
         topic="workflow.started",
         payload={"workflow_id": "wf-1", "metadata": {"adapter": "prefect"}},
         headers={"source": "mahavishnu", "event_id": "abc-123"},
     )
 
-    asyncio.run(adapter.publish(envelope))
+    asyncio.run(publisher.publish(envelope))
 
     bridge.emit.assert_awaited_once_with(
         "workflow.started",
@@ -38,11 +38,11 @@ def test_adaptor_publish_calls_emit_with_envelope_fields() -> None:
     )
 
 
-def test_adapter_does_not_mutate_envelope() -> None:
+def test_publisher_does_not_mutate_envelope() -> None:
     """EventBridgePublisher.publish does not mutate the caller's envelope."""
     bridge = MagicMock()
     bridge.emit = AsyncMock()
-    adapter = EventBridgePublisher(bridge)
+    publisher = EventBridgePublisher(bridge)
     envelope = EventEnvelope(
         topic="workflow.started",
         payload={"workflow_id": "wf-1"},
@@ -51,7 +51,7 @@ def test_adapter_does_not_mutate_envelope() -> None:
     original_payload = dict(envelope.payload)
     original_headers = dict(envelope.headers)
 
-    asyncio.run(adapter.publish(envelope))
+    asyncio.run(publisher.publish(envelope))
 
     assert envelope.payload == original_payload
     assert envelope.headers == original_headers

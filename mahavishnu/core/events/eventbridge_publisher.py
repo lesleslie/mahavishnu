@@ -1,11 +1,11 @@
-"""Oneiric EventBridge adapter for Mahavishnu.
+"""Oneiric EventBridge publisher for Mahavishnu.
 
 Bridges ``publisher.publish(envelope)`` (the API the publisher module
 expects) and ``EventBridge.emit(topic, payload, headers)`` (the API
 Oneiric's EventBridge exposes).
 
-Mirrors ``crackerjack.core.eventbridge_adapter`` and
-``akosha.observability.eventbridge_adapter``.
+Mirrors ``crackerjack.core.eventbridge_publisher`` and
+``akosha.observability.eventbridge_publisher``.
 
 This is the production injection point. Without it, the publisher
 module would have no production-compatible publisher to wire into.
@@ -23,11 +23,11 @@ if TYPE_CHECKING:
 
 
 class EventBridgePublisher:
-    """Adapter from ``publish(envelope)`` to ``EventBridge.emit(topic, payload, headers)``.
+    """Publisher from ``publish(envelope)`` to ``EventBridge.emit(topic, payload, headers)``.
 
     Implements the canonical Oneiric publisher protocol (defined as
     ``mahavishnu.core.events.canonical.OneiricEventPublisherProtocol``).
-    The adapter does not implement subscribe/unsubscribe -- it is a
+    The publisher does not implement subscribe/unsubscribe -- it is a
     pure publish relay.
 
     Args:
