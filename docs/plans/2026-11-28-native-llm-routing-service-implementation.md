@@ -786,8 +786,7 @@ Run: `.venv/bin/pytest tests/unit/test_no_bifrost_config.py -v`
 Expected: PASS.
 
 > **Actual (2026-12-26): PASS** — 5 passed
-> (`.venv/bin/python -m pytest tests/unit/test_no_bifrost_config.py -v
-> --no-cov`). The settings surface stays green with the block gone:
+> (`.venv/bin/python -m pytest tests/unit/test_no_bifrost_config.py -v --no-cov`). The settings surface stays green with the block gone:
 > `tests/unit/test_config.py`,
 > `tests/unit/test_mahavishnu_config.py`,
 > `tests/unit/test_unified_config.py`,

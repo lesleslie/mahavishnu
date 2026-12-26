@@ -17,8 +17,7 @@ authorization: authorized
 **Date**: 2026-12-24
 
 > **Status: complete (2026-12-26).** Phases 1–3 are done. On 2026-12-26
-> `python scripts/audit_scapy_enrichment.py --strict` exits 0 (`state:
-> wired`, 17 present / 0 missing), Flowscape `main` at `fe3c655` carries
+> `python scripts/audit_scapy_enrichment.py --strict` exits 0 (`state: wired`, 17 present / 0 missing), Flowscape `main` at `fe3c655` carries
 > the client provider and CLI wiring, and
 > `docs/feature-tracking/scapy-mcp-enrichment.md` is `status: wired`.
 

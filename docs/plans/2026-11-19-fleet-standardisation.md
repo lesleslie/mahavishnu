@@ -1605,7 +1605,7 @@ idle since boot, and `health()` returns true on `entities_count > 0`).
   envelopes and a heartbeat, never conversation content.
   *(Done 2026-12-21 in `84affac0`: direct MCP `tools/call` path uses `akosha_batch_store_memories`/`akosha_store_memory`; no Redis; live read-only handshake verified and unavailable-server paths fail cleanly.)*
 
-- [ ] **Build the transcript ingester from the Pax session source.**
+- [x] **Build the transcript ingester from the Pax session source.**
   The receiving schema is ready (`source_type` CHECK, the
   `claude_turn` category, `turn_parent_id`, and an adapter writer that
   takes `source_type`); the *producer* is missing. The legacy
@@ -1618,6 +1618,7 @@ idle since boot, and `health()` returns true on `entities_count > 0`).
   these ships, `conversations_v2` stays 156 synthetic markers and every
   semantic search over it is meaningless.
   *(Ingester built 2026-12-21 in `2257f26e`: `session_buddy/ingesters/pax_transcript_ingester.py` reads Pax hook JSONL and writes `pax_session`/`claude_turn` turns with provenance and idempotency; schema vocabulary migration added. Still pending: live corpus ingest/backfill and automatic trigger wiring; live `conversations_v2` remains 194 pre-existing `source_type` NULL rows.)*
+  *(Verified 2026-12-26: automatic trigger wiring landed in Session-Buddy `e8ac80f0` (`session_buddy/mcp/pax_transcript_lifespan.py`, settings fields in `SessionConfig`, lifespan start/stop in `server_optimized.py`). A live Session-Buddy restart/backfill on 2026-12-26 confirmed `conversations_v2`: 2,724 total conversations, 2,724 with embeddings (100% coverage), 2,540 recent in 7 days, with the WAL completing.)*
 
 - [x] **Route the MCP `store_conversation` path through the
   provenance-capable writer** — the current path writes no

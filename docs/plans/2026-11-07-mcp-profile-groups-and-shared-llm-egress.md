@@ -133,8 +133,7 @@ related_plans:
 >   servers) and `config/mcp/profiles.yaml` (2 profiles), resolves every
 >   profile member, finds no duplicate name, and logs `registry.loaded` at
 >   INFO. Every `.mcp.json` server is in the registry exactly once.
-> - **Phase 2.** `mahavishnu mcp list`, `profile list`, `profile show
->   web-dev` and `status` all work read-only against the registry; `status`
+> - **Phase 2.** `mahavishnu mcp list`, `profile list`, `profile show web-dev` and `status` all work read-only against the registry; `status`
 >   prints the per-server `reachable` column and names the one unreachable
 >   server rather than dropping it.
 > - **Phase 3.** `mahavishnu mcp use web-dev --dry-run` prints the
@@ -150,8 +149,7 @@ related_plans:
 >   healthy `oneiric` with `tool_profile: -`; live `tools/list` counts are
 >   mahavishnu 130, akosha 24, crackerjack 23, session-buddy 152 and oneiric
 >   18, and the in-tree profile counts are minimal 58, standard 115, full 177.
-> - **Phase 6.** The superseded plan carries `status: complete`, `role:
->   superseded`, `superseded_by` and the "RETIRED 2026-11-07" section;
+> - **Phase 6.** The superseded plan carries `status: complete`, `role: superseded`, `superseded_by` and the "RETIRED 2026-11-07" section;
 >   `docs/decisions/2026-11-07-mcp-tool-namespace-constraint.md` is indexed
 >   in `docs/decisions/README.md`; `config_mcp_clients` and `mcp_tool_logs`
 >   read 0 rows; no Pax config references `8471/mcp`; `PLAN_INDEX.md` shows
