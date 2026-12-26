@@ -22,7 +22,7 @@ class _FakeMCPClient:
                 "key": "workflow",
                 "provider": "prefect",
                 "version": "1.0.0",
-                "factory_path": "mahavishnu.engines.prefect_adapter_impl:PrefectAdapter",
+                "factory_path": "mahavishnu.adapters.orchestration.prefect:PrefectAdapter",
                 "capabilities": ["workflow"],
                 "metadata": {
                     "category": "workflow",
@@ -51,7 +51,10 @@ class _FakeMCPClient:
         if name == "oneiric_get_adapter_health":
             return {"success": True, "health": {"healthy": True}}
         if name == "oneiric_get_contract_info":
-            return {"ok": True, "tool_groups": {"adapter_registry": ["mahavishnu_list_adapters"]}}
+            return {
+                "ok": True,
+                "tool_groups": {"adapter_registry": ["mahavishnu_list_adapters"]},
+            }
         raise AssertionError(name)
 
 

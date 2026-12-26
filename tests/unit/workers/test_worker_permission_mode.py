@@ -16,7 +16,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from mahavishnu.core.adapters.worker import WorkerOrchestratorAdapter
+from mahavishnu.adapters.orchestration.worker import WorkerOrchestratorAdapter
 from mahavishnu.workers.manager import WorkerManager
 from mahavishnu.workers.registry import get_worker_config
 

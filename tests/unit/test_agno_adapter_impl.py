@@ -24,7 +24,27 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 import yaml
 
-from mahavishnu.core.adapters.base import (
+from mahavishnu.adapters.orchestration.agno import (
+    AgentRunResult,
+    AgnoAdapter,
+    LLMProviderFactory,
+    MCPToolsRegistry,
+    NativeToolsRegistry,
+    TeamRunResult,
+)
+from mahavishnu.adapters.orchestration.agno import (
+    AgnoLLMConfig as ImplAgnoLLMConfig,
+)
+from mahavishnu.adapters.orchestration.agno import (
+    AgnoMemoryConfig as ImplAgnoMemoryConfig,
+)
+from mahavishnu.adapters.orchestration.agno import (
+    AgnoToolsConfig as ImplAgnoToolsConfig,
+)
+from mahavishnu.adapters.orchestration.agno import (
+    MemoryBackend as ImplMemoryBackend,
+)
+from mahavishnu.core.adapters_contract.base import (
     AdapterCapabilities,
     AdapterType,
     OrchestratorAdapter,
@@ -41,26 +61,6 @@ from mahavishnu.core.errors import (
     AgnoError,
     ConfigurationError,
     ErrorCode,
-)
-from mahavishnu.engines.agno_adapter_impl import (
-    AgentRunResult,
-    AgnoAdapter,
-    LLMProviderFactory,
-    MCPToolsRegistry,
-    NativeToolsRegistry,
-    TeamRunResult,
-)
-from mahavishnu.engines.agno_adapter_impl import (
-    AgnoLLMConfig as ImplAgnoLLMConfig,
-)
-from mahavishnu.engines.agno_adapter_impl import (
-    AgnoMemoryConfig as ImplAgnoMemoryConfig,
-)
-from mahavishnu.engines.agno_adapter_impl import (
-    AgnoToolsConfig as ImplAgnoToolsConfig,
-)
-from mahavishnu.engines.agno_adapter_impl import (
-    MemoryBackend as ImplMemoryBackend,
 )
 
 # ============================================================================
@@ -254,7 +254,7 @@ def mock_settings(adapter_config: AgnoAdapterConfig) -> MagicMock:
     """Create mock MahavishnuSettings with Agno config.
 
     Uses adapter_config fixture with dict-based nested configs to avoid
-    type conflicts between mahavishnu.engines.agno_adapter_impl and mahavishnu.core.config types.
+    type conflicts between mahavishnu.adapters.orchestration.agno and mahavishnu.core.config types.
     """
     settings = MagicMock()
     settings.agno = adapter_config
@@ -2394,7 +2394,7 @@ class TestAgnoAdapterErrorHandling:
 
         with (
             patch(
-                "mahavishnu.engines.agno_adapter_impl.asyncio.gather",
+                "mahavishnu.adapters.orchestration.agno.asyncio.gather",
                 side_effect=_fail_on_gather,
             ),
             pytest.raises(AgnoError, match="Agno execution failed"),
@@ -2412,7 +2412,7 @@ class TestAgnoAdapterEntryPoint:
 
     def test_agno_adapter_entries(self) -> None:
         """Test entry point returns correct metadata."""
-        from mahavishnu.engines.agno_adapter_impl import agno_adapter_entries
+        from mahavishnu.adapters.orchestration.agno import agno_adapter_entries
 
         entries = agno_adapter_entries()
 
@@ -2423,7 +2423,7 @@ class TestAgnoAdapterEntryPoint:
         # subscript access.
         assert entry.category == "orchestration"
         assert entry.provider == "agno"
-        assert entry.factory == "mahavishnu.engines.agno_adapter_impl.AgnoAdapter"
+        assert entry.factory == "mahavishnu.adapters.orchestration.agno.AgnoAdapter"
         assert "multi_agent" in entry.capabilities
         assert "tool_use" in entry.capabilities
         assert entry.priority == 85
@@ -2447,16 +2447,16 @@ class TestAgnoAdapterAPIURL:
 
     def test_api_url_from_settings(self) -> None:
         """Test API URL extracted from settings with explicit config."""
-        from mahavishnu.core.config import LLMProvider
-        from mahavishnu.engines.agno_adapter_impl import (
+        from mahavishnu.adapters.orchestration.agno import (
             AgnoAdapterConfig as ImplAgnoAdapterConfig,
         )
-        from mahavishnu.engines.agno_adapter_impl import (
+        from mahavishnu.adapters.orchestration.agno import (
             AgnoLLMConfig as ImplAgnoLLMConfig,
         )
-        from mahavishnu.engines.agno_adapter_impl import (
+        from mahavishnu.adapters.orchestration.agno import (
             AgnoToolsConfig as ImplAgnoToolsConfig,
         )
+        from mahavishnu.core.config import LLMProvider
 
         config = ImplAgnoAdapterConfig(
             enabled=True,
@@ -2469,16 +2469,16 @@ class TestAgnoAdapterAPIURL:
 
     def test_api_url_fallback_to_mcp_server_url(self) -> None:
         """Test API URL falls back to mcp_server_url from tools config."""
-        from mahavishnu.core.config import LLMProvider
-        from mahavishnu.engines.agno_adapter_impl import (
+        from mahavishnu.adapters.orchestration.agno import (
             AgnoAdapterConfig as ImplAgnoAdapterConfig,
         )
-        from mahavishnu.engines.agno_adapter_impl import (
+        from mahavishnu.adapters.orchestration.agno import (
             AgnoLLMConfig as ImplAgnoLLMConfig,
         )
-        from mahavishnu.engines.agno_adapter_impl import (
+        from mahavishnu.adapters.orchestration.agno import (
             AgnoToolsConfig as ImplAgnoToolsConfig,
         )
+        from mahavishnu.core.config import LLMProvider
 
         # Default config has mcp_server_url of http://localhost:8677/mcp
         config = ImplAgnoAdapterConfig(

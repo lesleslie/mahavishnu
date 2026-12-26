@@ -16,14 +16,14 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from mahavishnu.core.errors import AgnoError, ConfigurationError
-from mahavishnu.engines.agno_adapter_impl import (
+from mahavishnu.adapters.orchestration.agno import (
     AgnoAdapter,
     AgnoAdapterConfig,
     AgnoLLMConfig,
     LLMProvider,
     LLMProviderFactory,
 )
+from mahavishnu.core.errors import AgnoError, ConfigurationError
 
 # ============================================================================
 # Fixtures

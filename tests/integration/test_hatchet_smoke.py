@@ -38,7 +38,7 @@ async def test_hatchet_adapter_initialize_live():
 @pytest.mark.skipif(not os.environ.get("HATCHET_CLIENT_TOKEN"), reason=SKIP_REASON)
 @pytest.mark.asyncio
 async def test_hatchet_adapter_type_and_capabilities():
-    from mahavishnu.core.adapters.base import AdapterType
+    from mahavishnu.core.adapters_contract.base import AdapterType
     from mahavishnu.core.config import HatchetConfig
     from mahavishnu.engines.hatchet_adapter_impl import HatchetAdapterImpl
 

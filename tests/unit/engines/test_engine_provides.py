@@ -11,12 +11,12 @@ from typing import Any
 
 import pytest
 
-from mahavishnu.core.adapters.worker import WorkerOrchestratorAdapter
+from mahavishnu.adapters.orchestration.agno import AgnoAdapter
+from mahavishnu.adapters.orchestration.prefect import PrefectAdapter
+from mahavishnu.adapters.orchestration.worker import WorkerOrchestratorAdapter
 from mahavishnu.core.capabilities import Capability
-from mahavishnu.engines.agno_adapter_impl import AgnoAdapter
 from mahavishnu.engines.hatchet_adapter_impl import HatchetAdapterImpl
 from mahavishnu.engines.llamaindex_adapter_impl import LlamaIndexAdapter
-from mahavishnu.engines.prefect_adapter_impl import PrefectAdapter
 
 # -----------------------------------------------------------------------------
 # Stub WorkerManager so WorkerOrchestratorAdapter can be constructed in tests

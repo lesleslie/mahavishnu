@@ -182,7 +182,7 @@ from .workflow_execution import (
 
 if TYPE_CHECKING:
     from ..terminal.manager import TerminalManager
-    from .adapters.base import OrchestratorAdapter
+    from .adapters_contract.base import OrchestratorAdapter
     from .config import MahavishnuSettings
 
 try:

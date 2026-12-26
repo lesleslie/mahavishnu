@@ -33,7 +33,7 @@ from pathlib import Path
 
 import pytest
 
-from mahavishnu.engines.agno_adapter_impl import (
+from mahavishnu.adapters.orchestration.agno import (
     _BIFROST_LOG_PATH,
     _bifrost_dispatch_heartbeat,
     _resolve_dispatch_heartbeat_args,
@@ -72,7 +72,7 @@ def tmp_bifrost_log(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """
     log_path = tmp_path / "bifrost.log"
     monkeypatch.setattr(
-        "mahavishnu.engines.agno_adapter_impl._BIFROST_LOG_PATH", log_path
+        "mahavishnu.adapters.orchestration.agno._BIFROST_LOG_PATH", log_path
     )
     return log_path
 
@@ -263,7 +263,7 @@ def test_heartbeat_log_writes_under_home_default(
     # the other tests in this module (smoke-check the fixture
     # contract).
     monkeypatch.setattr(
-        "mahavishnu.engines.agno_adapter_impl._BIFROST_LOG_PATH",
+        "mahavishnu.adapters.orchestration.agno._BIFROST_LOG_PATH",
         expected.parent / "bifrost.test.log",
     )
     _bifrost_dispatch_heartbeat(

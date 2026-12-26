@@ -178,7 +178,7 @@ __all__ = [
 # (master counter, latency histogram, failures counter). Phase G
 # (REQ-007) adds the local-dispatch counter that the
 # ``_bifrost_dispatch_heartbeat`` wrapper in
-# ``mahavishnu/engines/agno_adapter_impl.py`` increments on local-target
+# ``mahavishnu/adapters/orchestration/agno.py`` increments on local-target
 # dispatches. All four series register against the per-server
 # ``CollectorRegistry`` (the discipline from
 # ``docs/decisions/mcp-backend-wiring-discipline.md``: no allowlist
@@ -313,7 +313,7 @@ def bifrost_dispatch_total(*, outcome: str, provider: str, route_class: str) -> 
 
     Phase A (v1.5 Bifrost spec §5.5). Called from the
     ``_bifrost_dispatch_heartbeat`` wrapper in
-    ``mahavishnu/engines/agno_adapter_impl.py`` on every Bifrost
+    ``mahavishnu/adapters/orchestration/agno.py`` on every Bifrost
     dispatch (both success and failure paths).
     """
     registry = get_bifrost_metrics_registry()
@@ -373,7 +373,7 @@ def bifrost_local_dispatch_total(
 
     Phase G (REQ-007). Called from the
     ``_bifrost_dispatch_heartbeat`` wrapper in
-    ``mahavishnu/engines/agno_adapter_impl.py`` when the
+    ``mahavishnu/adapters/orchestration/agno.py`` when the
     dispatch's resolved base_url matches
     ``settings.bifrost.local_provider_url`` (i.e. the
     llama-server target). The label set is normalized to match

@@ -4,7 +4,7 @@ Background
 ----------
 The Agno config schema (LLMProvider, MemoryBackend, AgnoLLMConfig,
 AgnoMemoryConfig, AgnoToolsConfig, AgnoAdapterConfig) lived as duplicates
-in `mahavishnu.core.config` AND `mahavishnu.engines.agno_adapter_impl`.
+in `mahavishnu.core.config` AND `mahavishnu.adapters.orchestration.agno`.
 Python sees duplicate class definitions as distinct objects, so
 `isinstance(config.agno, AgnoAdapterConfig)` always failed when the
 engine's local AgnoAdapterConfig was on the right-hand side. That caused
@@ -25,7 +25,7 @@ from pathlib import Path
 import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
-ENGINE_FILE = REPO_ROOT / "mahavishnu" / "engines" / "agno_adapter_impl.py"
+ENGINE_FILE = REPO_ROOT / "mahavishnu" / "adapters" / "orchestration" / "agno.py"
 CONFIG_FILE = REPO_ROOT / "mahavishnu" / "core" / "config.py"
 
 CANONICAL_CLASSES = (
@@ -68,15 +68,15 @@ def test_canonical_class_is_identity_equal_across_modules(cls_name: str) -> None
     the duplicate, `isinstance(config.agno, AgnoAdapterConfig)` will return
     False even when `config.agno` looks like an AgnoAdapterConfig.
     """
+    from mahavishnu.adapters.orchestration import agno as engine_module
     from mahavishnu.core import config as config_module
-    from mahavishnu.engines import agno_adapter_impl as engine_module
 
     config_cls = getattr(config_module, cls_name, None)
     engine_cls = getattr(engine_module, cls_name, None)
 
     assert config_cls is not None, f"{cls_name} not found in mahavishnu.core.config"
     assert engine_cls is not None, (
-        f"{cls_name} not importable from mahavishnu.engines.agno_adapter_impl. "
+        f"{cls_name} not importable from mahavishnu.adapters.orchestration.agno. "
         f"Did the import statement get removed?"
     )
     assert config_cls is engine_cls, (
@@ -93,8 +93,8 @@ def test_agno_adapter_sees_user_configured_provider() -> None:
     setting `agno.llm.provider: minimax` in local.yaml should propagate to
     `adapter.agno_config.llm.provider`.
     """
+    from mahavishnu.adapters.orchestration.agno import AgnoAdapter
     from mahavishnu.core.config import MahavishnuSettings
-    from mahavishnu.engines.agno_adapter_impl import AgnoAdapter
 
     settings = MahavishnuSettings()
     adapter = AgnoAdapter(config=settings)

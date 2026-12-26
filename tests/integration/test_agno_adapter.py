@@ -5,8 +5,8 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from mahavishnu.adapters.orchestration.agno import AgnoAdapter
 from mahavishnu.core.errors import ConfigurationError
-from mahavishnu.engines.agno_adapter_impl import AgnoAdapter
 
 
 @pytest.mark.asyncio
@@ -22,7 +22,7 @@ async def test_agno_adapter_requires_llm_configuration():
 
     # Mock Agno import to force fallback
     with patch(
-        "mahavishnu.engines.agno_adapter_impl.AgnoAdapter._create_agent"
+        "mahavishnu.adapters.orchestration.agno.AgnoAdapter._create_agent"
     ) as mock_create:
         # Make _create_agent fall back to MockAgent
         async def side_effect(task_type):
@@ -162,7 +162,7 @@ async def test_agno_adapter_parallel_execution():
 
     # Force MockAgent usage by mocking _create_agent to trigger ImportError
     with patch(
-        "mahavishnu.engines.agno_adapter_impl.AgnoAdapter._create_agent"
+        "mahavishnu.adapters.orchestration.agno.AgnoAdapter._create_agent"
     ) as mock_create:
 
         async def side_effect(task_type):
@@ -205,7 +205,7 @@ async def test_agno_adapter_handles_errors_gracefully():
 
     # Mock a repository that raises an error
     with patch(
-        "mahavishnu.engines.agno_adapter_impl.AgnoAdapter._process_single_repo"
+        "mahavishnu.adapters.orchestration.agno.AgnoAdapter._process_single_repo"
     ) as mock_process:
 
         async def side_effect(repo, task):

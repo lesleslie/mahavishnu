@@ -2,7 +2,7 @@
 
 import pytest
 
-from mahavishnu.core.adapters.base import (
+from mahavishnu.core.adapters_contract.base import (
     OrchestratorAdapter,
 )
 from mahavishnu.engines.llamaindex_adapter_impl import LlamaIndexAdapter

@@ -29,7 +29,7 @@ failing CI is the load-bearing signal — do not remove any of the three.
 - Prefect demo uses ``prefect.flow_runs.wait_for_flow_run`` (the
   top-level function), not ``client.wait_for_flow_run`` (which doesn't
   exist on ``PrefectClient`` in 3.x — see
-  ``mahavishnu/engines/prefect_adapter_impl.py`` for the fix).
+  ``mahavishnu/adapters/orchestration/prefect.py`` for the fix).
 """
 
 from __future__ import annotations

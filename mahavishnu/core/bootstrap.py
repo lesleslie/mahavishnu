@@ -346,7 +346,7 @@ def _register_component_endpoint(
 def _import_adapter_class(name: str) -> type | None:
     try:
         if name == "prefect":
-            from ..engines.prefect_adapter_impl import PrefectAdapter
+            from ..adapters.orchestration.prefect import PrefectAdapter
 
             return PrefectAdapter
         if name == "llamaindex":
@@ -354,7 +354,7 @@ def _import_adapter_class(name: str) -> type | None:
 
             return LlamaIndexAdapter
         if name == "agno":
-            from ..engines.agno_adapter_impl import AgnoAdapter
+            from ..adapters.orchestration.agno import AgnoAdapter
 
             return AgnoAdapter
         if name == "hatchet":
@@ -366,7 +366,7 @@ def _import_adapter_class(name: str) -> type | None:
 
             return PydanticAIAdapter
         if name == "worker":
-            from .adapters.worker import WorkerOrchestratorAdapter
+            from ..adapters.orchestration.worker import WorkerOrchestratorAdapter
 
             return WorkerOrchestratorAdapter
     except ImportError:

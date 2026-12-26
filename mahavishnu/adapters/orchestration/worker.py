@@ -7,16 +7,20 @@ from typing import Any
 
 from oneiric.adapters.metadata import AdapterMetadata
 
-from ...workers.manager import WorkerManager
-from ...workers.registry import get_worker_config, resolve_worker_type
-from ..adapters.base import AdapterCapabilities, AdapterType, OrchestratorAdapter
-from ..capabilities import (
+from ...core.adapters_contract.base import (
+    AdapterCapabilities,
+    AdapterType,
+    OrchestratorAdapter,
+)
+from ...core.capabilities import (
     Capability,
     CapabilityKind,
     CapabilityState,
     TypeSchema,
 )
-from ..task_envelope import MAX_COUNT
+from ...core.task_envelope import MAX_COUNT
+from ...workers.manager import WorkerManager
+from ...workers.registry import get_worker_config, resolve_worker_type
 
 
 def _is_one_shot(worker_type: str) -> bool:
@@ -385,7 +389,7 @@ def worker_adapter_entries() -> list[AdapterMetadata]:
         AdapterMetadata(
             category="orchestration",
             provider="worker",
-            factory="mahavishnu.core.adapters.worker.WorkerOrchestratorAdapter",
+            factory="mahavishnu.adapters.orchestration.worker.WorkerOrchestratorAdapter",
             description="Worker-based task execution for AI workers",
             capabilities=[
                 "task_execution",

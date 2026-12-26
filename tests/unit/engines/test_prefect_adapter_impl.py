@@ -27,7 +27,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from mahavishnu.engines.prefect_adapter_impl import (
+from mahavishnu.adapters.orchestration.prefect import (
     PrefectAdapter,
     _coerce_seconds,
     _flow_run_to_response,
@@ -46,7 +46,7 @@ def test_wait_for_flow_run_module_alias_imports_prefect_flow_runs() -> None:
     what the adapter used to do. Pin the import path."""
     import prefect
 
-    from mahavishnu.engines import prefect_adapter_impl
+    from mahavishnu.adapters.orchestration import prefect as prefect_adapter_impl
 
     assert hasattr(prefect_adapter_impl, "_wait_for_flow_run_module")
     # Must NOT exist on the top-level prefect package.
@@ -280,7 +280,7 @@ async def test_get_client_context_routes_prefect_settings_before_factory_creatio
 
     with temporary_settings({PREFECT_API_KEY: "outer-key"}):
         with patch(
-            "mahavishnu.engines.prefect_adapter_impl.get_client",
+            "mahavishnu.adapters.orchestration.prefect.get_client",
             side_effect=fake_get_client,
         ):
             async with adapter._get_client_context() as client:

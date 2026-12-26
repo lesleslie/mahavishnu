@@ -14,7 +14,8 @@ from mcp_common.fastmcp import FastMCP
 from pydantic import ValidationError
 import pytest
 
-from mahavishnu.core.adapters.base import (
+from mahavishnu.adapters.orchestration.worker import WorkerOrchestratorAdapter
+from mahavishnu.core.adapters_contract.base import (
     ENVELOPE_REQUIRED_FIELDS,
     EXECUTION_ENVELOPE_FIELDS,
     AdapterType,
@@ -23,7 +24,6 @@ from mahavishnu.core.adapters.base import (
     ExecutionEnvelope,
     rollup_execution_costs,
 )
-from mahavishnu.core.adapters.worker import WorkerOrchestratorAdapter
 from mahavishnu.core.app import MahavishnuApp
 from mahavishnu.core.config import MahavishnuSettings
 from mahavishnu.core.status import ExecutionLifecycle, WorkerStatus

@@ -39,7 +39,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from types import TracebackType
 
-    from ..engines.agno_adapter_impl import AgnoAdapter
+    from ..adapters.orchestration.agno import AgnoAdapter
     from ..websocket.server import MahavishnuWebSocketServer
 
 

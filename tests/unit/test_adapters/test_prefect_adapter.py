@@ -21,12 +21,12 @@ import pytest
 # Skip if prefect is not installed (optional dependency)
 prefect = pytest.importorskip("prefect", reason="prefect not installed")
 
-from mahavishnu.core.errors import ErrorCode, PrefectError
-from mahavishnu.engines.prefect_adapter_impl import (
+from mahavishnu.adapters.orchestration.prefect import (
     PrefectAdapter,
     process_repositories_flow,
     process_repository,
 )
+from mahavishnu.core.errors import ErrorCode, PrefectError
 
 # ============================================================================
 # Fixtures
@@ -204,7 +204,7 @@ async def test_process_repository_code_sweep(
 ):
     """Test processing a single repository for code sweep."""
     with patch(
-        "mahavishnu.engines.prefect_adapter_impl.CodeGraphAnalyzer",
+        "mahavishnu.adapters.orchestration.prefect.CodeGraphAnalyzer",
         return_value=mock_code_graph_analyzer,
     ):
         result = await process_repository.fn(
@@ -223,7 +223,7 @@ async def test_process_repository_code_sweep_complexity_analysis(
 ):
     """Test code sweep identifies complex functions."""
     with patch(
-        "mahavishnu.engines.prefect_adapter_impl.CodeGraphAnalyzer",
+        "mahavishnu.adapters.orchestration.prefect.CodeGraphAnalyzer",
         return_value=mock_code_graph_analyzer,
     ):
         result = await process_repository.fn(
@@ -253,7 +253,7 @@ async def test_process_repository_code_sweep_complexity_analysis(
 async def test_process_repository_quality_check(sample_repo_path, mock_qc_checker):
     """Test processing repository for quality check."""
     with patch(
-        "mahavishnu.engines.prefect_adapter_impl._QualityControlImpl",
+        "mahavishnu.adapters.orchestration.prefect._QualityControlImpl",
         return_value=mock_qc_checker,
     ):
         result = await process_repository.fn(
@@ -389,7 +389,7 @@ async def test_adapter_execute_code_sweep(prefect_config, sample_repo_path):
     mock_client.api_url = "http://localhost:4200"
 
     with patch(
-        "mahavishnu.engines.prefect_adapter_impl.get_client", return_value=mock_client
+        "mahavishnu.adapters.orchestration.prefect.get_client", return_value=mock_client
     ):
         result = await adapter.execute(
             task={"type": "code_sweep", "id": "test_123"}, repos=[sample_repo_path]
@@ -436,7 +436,7 @@ async def test_adapter_execute_multiple_repos(prefect_config, tmp_path):
     mock_client.api_url = "http://localhost:4200"
 
     with patch(
-        "mahavishnu.engines.prefect_adapter_impl.get_client",
+        "mahavishnu.adapters.orchestration.prefect.get_client",
         return_value=MagicMock(
             __aenter__=AsyncMock(return_value=mock_client),
             __aexit__=AsyncMock(return_value=None),
@@ -497,7 +497,7 @@ async def test_adapter_execute_with_failures(prefect_config, tmp_path):
     mock_client.api_url = "http://localhost:4200"
 
     with patch(
-        "mahavishnu.engines.prefect_adapter_impl.get_client",
+        "mahavishnu.adapters.orchestration.prefect.get_client",
         return_value=MagicMock(
             __aenter__=AsyncMock(return_value=mock_client),
             __aexit__=AsyncMock(return_value=None),
@@ -535,7 +535,7 @@ async def test_adapter_execute_flow_failure(prefect_config, sample_repo_path):
     mock_client.api_url = "http://localhost:4200"
 
     with patch(
-        "mahavishnu.engines.prefect_adapter_impl.get_client", return_value=mock_client
+        "mahavishnu.adapters.orchestration.prefect.get_client", return_value=mock_client
     ):
         result = await adapter.execute(
             task={"type": "code_sweep", "id": "test_flow_fail"},
@@ -558,7 +558,7 @@ async def test_adapter_execute_exception_handling(prefect_config, sample_repo_pa
     )
 
     with patch(
-        "mahavishnu.engines.prefect_adapter_impl.get_client",
+        "mahavishnu.adapters.orchestration.prefect.get_client",
         return_value=MagicMock(
             __aenter__=AsyncMock(return_value=mock_client),
             __aexit__=AsyncMock(return_value=None),
@@ -623,7 +623,7 @@ async def test_execute_retry_on_transient_failure(prefect_config, sample_repo_pa
 
     with (
         patch(
-            "mahavishnu.engines.prefect_adapter_impl.get_client",
+            "mahavishnu.adapters.orchestration.prefect.get_client",
             return_value=MagicMock(
                 __aenter__=AsyncMock(return_value=mock_client),
                 __aexit__=AsyncMock(return_value=None),
@@ -671,7 +671,9 @@ async def test_get_health_includes_prefect_details(prefect_config):
     mock_client.read_health = AsyncMock(return_value={"status": "healthy"})
     mock_client.api_healthcheck = AsyncMock(return_value={"status": "healthy"})
 
-    with patch("mahavishnu.engines.prefect_adapter_impl.get_client") as mock_get_client:
+    with patch(
+        "mahavishnu.adapters.orchestration.prefect.get_client"
+    ) as mock_get_client:
         mock_get_client.return_value = MagicMock(
             __aenter__=AsyncMock(return_value=mock_client),
             __aexit__=AsyncMock(return_value=None),
@@ -729,7 +731,7 @@ async def test_flow_run_id_tracking(prefect_config, sample_repo_path):
     mock_client.api_url = "http://localhost:4200"
 
     with patch(
-        "mahavishnu.engines.prefect_adapter_impl.get_client",
+        "mahavishnu.adapters.orchestration.prefect.get_client",
         return_value=MagicMock(
             __aenter__=AsyncMock(return_value=mock_client),
             __aexit__=AsyncMock(return_value=None),
@@ -772,7 +774,7 @@ async def test_flow_run_url_generation(prefect_config, sample_repo_path):
     mock_client.api_url = "http://localhost:4200"
 
     with patch(
-        "mahavishnu.engines.prefect_adapter_impl.get_client",
+        "mahavishnu.adapters.orchestration.prefect.get_client",
         return_value=MagicMock(
             __aenter__=AsyncMock(return_value=mock_client),
             __aexit__=AsyncMock(return_value=None),
@@ -815,7 +817,7 @@ async def test_execute_with_empty_repo_list(prefect_config):
     mock_client.api_url = "http://localhost:4200"
 
     with patch(
-        "mahavishnu.engines.prefect_adapter_impl.get_client", return_value=mock_client
+        "mahavishnu.adapters.orchestration.prefect.get_client", return_value=mock_client
     ):
         result = await adapter.execute(
             task={"type": "code_sweep", "id": "test_empty"}, repos=[]
@@ -855,7 +857,7 @@ async def test_execute_with_missing_task_id(prefect_config, sample_repo_path):
     mock_client.api_url = "http://localhost:4200"
 
     with patch(
-        "mahavishnu.engines.prefect_adapter_impl.get_client", return_value=mock_client
+        "mahavishnu.adapters.orchestration.prefect.get_client", return_value=mock_client
     ):
         result = await adapter.execute(
             task={"type": "code_sweep"},  # No id
@@ -912,7 +914,7 @@ async def test_full_prefect_workflow(
     adapter._wait_for_flow_run = AsyncMock(return_value=mock_flow_run)
 
     with patch(
-        "mahavishnu.engines.prefect_adapter_impl.get_client",
+        "mahavishnu.adapters.orchestration.prefect.get_client",
         return_value=MagicMock(
             __aenter__=AsyncMock(return_value=mock_client),
             __aexit__=AsyncMock(return_value=None),

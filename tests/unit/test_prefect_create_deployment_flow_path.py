@@ -30,8 +30,8 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
+from mahavishnu.adapters.orchestration.prefect import PrefectAdapter
 from mahavishnu.core.config import PrefectConfig
-from mahavishnu.engines.prefect_adapter_impl import PrefectAdapter
 
 if TYPE_CHECKING:
     from pathlib import Path

@@ -29,7 +29,7 @@ from monitoring.metrics import (
     mahavishnu_workflows_total,
 )
 
-from .adapters.base import ExecutionEnvelope
+from .adapters_contract.base import ExecutionEnvelope
 from .capabilities import _TRACE_ID_ADAPTER, TraceId
 from .conductor import StageExecutionError, _dispatch_dag_waves
 from .conductor_types import NodeControl, NodeHandle

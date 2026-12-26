@@ -1799,7 +1799,7 @@ class TestWorkersExecute:
         with (
             patch("mahavishnu.workers.WorkerManager") as mock_wm_cls,
             patch(
-                "mahavishnu.core.adapters.worker.WorkerOrchestratorAdapter",
+                "mahavishnu.adapters.orchestration.worker.WorkerOrchestratorAdapter",
                 _StubAdapter,
             ),
         ):
