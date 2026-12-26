@@ -909,7 +909,7 @@ blocker for an installed fleet.
   already equals the target width —
   `test_openai_dimensions_omitted_when_target_width_equals_native`,
   `test_openai_leg_refuses_width_its_capability_cannot_request`.)*
-- [ ] **Make the OpenAI-compatible leg generic over
+- [x] **Make the OpenAI-compatible leg generic over
   `(base_url, model, dimensions, auth)`.** The chain has separate code
   paths per provider today — `openai_gateway`, `openai_direct`,
   `llama_embed`, `llama_server` — each with its own request builder.
@@ -922,6 +922,13 @@ blocker for an installed fleet.
   adapter module, and it keeps the self-hosted option alive as a
   *possibility* even though this machine cannot run one (Intel i5 at
   2.0 GHz, no CUDA — see §1.2).
+  *(Verified 2026-12-26 — Oneiric `9f1fd98`:
+  `oneiric/adapters/embedding/openai_compatible.py` defines one
+  `OpenAICompatibleLegConfig` over `(base_url, model, dimensions, auth)`
+  with shared `validate_width_capability`/request builder and an
+  `OpenAICompatibleHTTPLeg`; `llama_cpp` uses the bare-root HTTP leg and
+  `openai_direct` the shared leg config;
+  `tests/adapters/embedding/test_openai_compatible.py`.)*
 - [ ] **Make the fallback a hard failure.** `initialize()` never raises;
   it always lands on the 384-wide mock (`:130-136`).
   `OpenAIEmbeddingAdapter.init()` (`openai.py:84-86`) already raises
@@ -1377,7 +1384,7 @@ the detail. The fleet-relevant additions:
   rebuild `conversations` at 1024 (it holds 0 rows, so this is close to
   free; `hot.db` is 894 MB and needs `hot.db` **and** `hot.db.wal`
   backed up together).
-  *(Code path done in `027f19d`/`c9b6b84`; live `warm.db` is a 0-row `BIGINT[384]` held by the running Akosha server and rebuilds to 1024 on its next startup — restart/rebuild pending.)*
+  *(Code path done in `027f19d`/`c9b6b84`; live `warm.db` remains a 0-row `BIGINT[384]`. On 2026-12-26 Akosha was restarted via `mcp-ctl` and was healthy, but `warm.db` stayed `BIGINT[384]` (0 rows) because the running Akosha uses installed Oneiric 0.42.1, which fell back to mock (384) and lacks the fleet contract/direct-OpenAI leg. The live rebuild is now blocked on the Oneiric release + consumer pin, not merely a restart.)*
 
 - [x] **Parameterize the one hard-coded width left in Akosha's executable
   path: `embedding INT8[384]`** at `storage/warm_store.py:77`.
@@ -1442,7 +1449,7 @@ the detail. The fleet-relevant additions:
   `tests/unit/storage/test_embedding_space_persistence.py` (Akosha),
   `tests/unit/services/test_vector_store.py` (Crackerjack).)*
 
-- [ ] **Add the rerank stage to the retrieval pipeline.**
+- [x] **Add the rerank stage to the retrieval pipeline.**
   `retrieve (vector) → fuse with FTS (RRF) → rerank → top-k`. The
   rerank leg is a separately configured model with **its own** space
   id, deliberately *not* the index space (§1.2), so the ranker can be
@@ -1452,6 +1459,13 @@ the detail. The fleet-relevant additions:
   the ranker's model and space id separately, and the search response
   carries `rerank: {model, applied, reordered}` so the stage is
   observable rather than invisible.
+  *(Verified 2026-12-26 — Akosha `ccdd470`: stage boundary in
+  `akosha/processing/rerank.py` (pass-through; populator deferred); search
+  response carries `rerank: {model, applied, reordered}`; `/health`
+  `checks.retrieval` reports index and ranker spaces separately; tests
+  `tests/unit/processing/test_rerank.py`,
+  `tests/unit/mcp/test_search_rerank.py`,
+  `tests/unit/test_health_retrieval_space.py`.)*
 
 - [x] **The Redis subscriber.** Per-process consumer name → XAUTOCLAIM the
   660 pending entries → delete the 405,790 stale consumers in pages →
@@ -1495,7 +1509,7 @@ the detail. The fleet-relevant additions:
 
 **Progress 2026-12-21 (Batch 8):** landed on akosha main: `c9b6b84` (store-memory), `4f8a793` (analytics-feeds), `d07ccb0` (redis-subscriber), `027f19d` (warm-width), each independently reviewed. Still open: Phase 0 live warm.db rebuild/server restart, stored-vector space ids, rerank stage, metrics_substrate tool/declared_pairs decisions, Phase 2.
 
-**Verified 2026-12-26:** stored-vector space ids landed on akosha main in `6622b58` and crackerjack main in `1cb0b9ca` (see the ticked box above). Still open: Phase 0 live warm.db rebuild/server restart, rerank stage, `metrics_substrate` tool/`declared_pairs` decisions, Phase 2.
+**Verified 2026-12-26:** stored-vector space ids landed on akosha main in `6622b58` and crackerjack main in `1cb0b9ca`, and the rerank stage boundary landed on akosha main in `ccdd470` (see the ticked boxes above). Still open: Phase 0 live warm.db rebuild (blocked on the Oneiric release + consumer pin), `metrics_substrate` tool/`declared_pairs` decisions, Phase 2.
 
 ### 3.5 Session-Buddy
 
