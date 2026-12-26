@@ -358,7 +358,7 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 | [`docs/plans/2026-12-24-continuity-recall-all.md`](2026-12-24-continuity-recall-all.md) | 2026-12-24 | `complete` | `implementation` |  | `authorized` | `continuity-contract` | Continuity recall-all: read-only federated Kit and Session-Buddy recall |
 | [`docs/plans/2026-12-24-penny-pax-iterm2-hud-fields.md`](2026-12-24-penny-pax-iterm2-hud-fields.md) | 2026-12-24 | `complete` | `implementation` |  | `authorized` | `pax-adoption` | Penny Pax iTerm2 HUD field system |
 | [`docs/plans/2026-12-24-penny-sb-kit-phase3-knowledge.md`](2026-12-24-penny-sb-kit-phase3-knowledge.md) | 2026-12-24 | `complete` | `implementation` |  | `authorized` | `continuity-contract` | Penny / Session-Buddy / Bodai-Kit Phase 3: reviewed candidates and fix writeback |
-| [`docs/plans/2026-12-24-scapy-mcp-enrichment-wiring.md`](2026-12-24-scapy-mcp-enrichment-wiring.md) | 2026-12-24 | `active` | `canonical` |  | `authorized` | `scapy-mcp-enrichment-wiring` | Scapy-mcp enrichment wiring — the gate that names what is missing |
+| [`docs/plans/2026-12-24-scapy-mcp-enrichment-wiring.md`](2026-12-24-scapy-mcp-enrichment-wiring.md) | 2026-12-24 | `complete` | `canonical` |  | `authorized` | `scapy-mcp-enrichment-wiring` | Scapy-mcp enrichment wiring — the gate that names what is missing |
 | [`docs/plans/2026-12-23-penny-sb-kit-phase1-readonly.md`](2026-12-23-penny-sb-kit-phase1-readonly.md) | 2026-12-23 | `complete` | `implementation` |  | `authorized` | `continuity-contract` | Penny / Session-Buddy / Bodai-Kit Phase 1: read-only surface and skills |
 | [`docs/plans/2026-12-23-penny-sb-kit-phase2-lifecycle.md`](2026-12-23-penny-sb-kit-phase2-lifecycle.md) | 2026-12-23 | `complete` | `implementation` |  | `authorized` | `continuity-contract` | Penny / Session-Buddy / Bodai-Kit Phase 2: lifecycle and capture |
 | [`docs/plans/2026-12-20-oneiric-runtime-registry-and-feeds.md`](2026-12-20-oneiric-runtime-registry-and-feeds.md) | 2026-12-20 | `active` | `implementation` |  | `authorized` | `oneiric-runtime-registry` | Oneiric runtime registry, store writers, and truthful substrate feeds Implementation Plan |
@@ -653,10 +653,10 @@ Counts of entries per (lifecycle, role) cell across all 10 stores. Useful as a s
 
 | Role \\ Lifecycle | draft | active | partial | shipped | complete | Total |
 |---|---|---|---|---|---|---|
-| `canonical` | 5 | 107 | 2 | 2 | 29 | **145** |
+| `canonical` | 5 | 106 | 2 | 2 | 30 | **145** |
 | `implementation` | 2 | 15 | 1 | 3 | 29 | **50** |
 | `umbrella` | · | · | · | · | · | **0** |
 | `historical` | · | · | · | · | 34 | **34** |
 | `superseded` | · | · | 1 | · | 33 | **34** |
 
-| **Total** | **7** | **122** | **4** | **5** | **125** | **263** |
+| **Total** | **7** | **121** | **4** | **5** | **126** | **263** |
