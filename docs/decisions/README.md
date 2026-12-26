@@ -44,6 +44,7 @@ decision states a rule; add the file to the list either way.
 | `2026-08-28-cross-repo-fanout-cwd-isolation.md` | A cross-repo fanout runs each worker in its own checkout, so a worker cannot edit a sibling repository's tree. | Active. |
 | `wire-up-contract.md` | The contract CLAUDE.md's Process Discipline depends on: every plan uses `docs/plans/TEMPLATE.md`; every phase deliverable carries an Integration Contract (triggered from / returns to / demonstrable by / rollback signal / observability added); `scripts/audit_orphans.py` runs before a feature is declared complete; and `{built, wired, adopted}` is tracked per feature. | Active — canonical. |
 | `mcp-backend-wiring-discipline.md` | The MCP backend wiring discipline: every registered tool needs a working data feed and an `tests/integration/test_<tool>_e2e.py` asserting non-empty results, and `/health` aggregates per-feed state and returns 503 on degraded. | Active. |
+| `2026-11-23-dependency-vs-exposure.md` | A component that *calls* an MCP server is a **dependency**; a component that *serves* an MCP surface is an **exposure**, and only the second changes the trust boundary, so only serving takes the server-mode gate. A consumer-side dependency is still a first-class component under `mcp-backend-wiring-discipline.md` §7, not a bypass, and the security distinction does not settle the GDPR question: controller/processor (Articles 4(7)–(8)) follows purpose and means, not locality. | Active — canonical; decided 2026-11-23, written 2026-12-26. |
 | `tool-description-rubric.md` | The six-criterion rubric a tool description must satisfy before it is accepted. | Active. |
 | `frontmatter-tool-restriction-convention.md` | How the fleet's agent frontmatter is spelled: **one line per key** (no folded block, no value that continues on the next line), a description that cannot be a plain scalar is **singly quoted**, and both `tools` and `allowed-tools` are read by the harness — so the fleet keeps the spelling it has (14 of the 61 agent definition files the validator checks use `tools:`, none uses `allowed-tools:`) until the operator confirms the rename. 47 of those 61 files declare no tool restriction: a **report**, not an error. | Active — decided 2026-12-11; the 56 folded agent descriptions were converted the same day, and `scripts/tool_frontmatter_validator.py` now fails on the form. |
 | `technical-debt-roadmap.md` | The technical-debt roadmap for the fleet. | Active. |
@@ -184,6 +185,8 @@ Sorted oldest-first by filename.
 - `2026-11-22-registry-scope-and-private-component-withholding.md`
 
 - `2026-11-23-adapter-naming-convention.md`
+
+- `2026-11-23-dependency-vs-exposure.md`
 
 - `2026-11-23-execution-index-naming.md`
 

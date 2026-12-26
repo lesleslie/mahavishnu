@@ -175,6 +175,7 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 | [`docs/decisions/2026-11-28-pax-and-bodai-memory.md`](../../docs/decisions/2026-11-28-pax-and-bodai-memory.md) | 2026-11-28 | `active` | `canonical` | `decision` |  | `pax-harness` | 2026-11-28-pax-and-bodai-memory.md |
 | [`docs/decisions/2026-11-27-native-llm-routing-service.md`](../../docs/decisions/2026-11-27-native-llm-routing-service.md) | 2026-11-27 | `active` | `canonical` | `decision` |  | `llm-routing` | 2026-11-27-native-llm-routing-service.md |
 | [`docs/decisions/2026-11-23-adapter-naming-convention.md`](../../docs/decisions/2026-11-23-adapter-naming-convention.md) | 2026-11-23 | `active` | `canonical` |  |  | `adapter-naming-convention` | "Adapter" names one thing in the Bodai fleet: a registered Oneiric adapter |
+| [`docs/decisions/2026-11-23-dependency-vs-exposure.md`](../../docs/decisions/2026-11-23-dependency-vs-exposure.md) | 2026-11-23 | `active` | `canonical` | `decision` |  | `mcp-dependency-vs-exposure` | A Consumer-Side MCP Dependency Is Not an MCP Exposure |
 | [`docs/decisions/2026-11-23-execution-index-naming.md`](../../docs/decisions/2026-11-23-execution-index-naming.md) | 2026-11-23 | `active` | `canonical` |  |  | `execution-index-naming` | The initiative is EXECUTION_INDEX, and the repository name comes from the package |
 | [`docs/decisions/2026-11-22-fleet-plan-execution-deferral.md`](../../docs/decisions/2026-11-22-fleet-plan-execution-deferral.md) | 2026-11-22 | `complete` | `canonical` | `decision` |  | `plan-execution-deferral` | 2026 11 22 fleet plan execution deferral |
 | [`docs/decisions/2026-11-22-registry-scope-and-private-component-withholding.md`](../../docs/decisions/2026-11-22-registry-scope-and-private-component-withholding.md) | 2026-11-22 | `active` | `canonical` |  |  | `registry-scope-private-withholding` | 2026 11 22 registry scope and private component withholding |
@@ -521,7 +522,7 @@ Reports on past work (e.g., plan-audit documents). The audit itself is not a wor
 | [`docs/audit-inventory/2026-11-28-doc-contradiction-audit.md`](../../docs/audit-inventory/2026-11-28-doc-contradiction-audit.md) | 2026-11-28 | Documentation contradiction and drift audit — 2026-11-28 |
 | [`docs/plans/2026-11-27-pydantic-ai-fleet-adoption.md`](2026-11-27-pydantic-ai-fleet-adoption.md) | 2026-11-27 | Pydantic AI adoption across the fleet |
 
-### `decision` (111 entries)
+### `decision` (112 entries)
 
 Durable decision records — covers both ADRs in `docs/adr/` and repo-local policies in `docs/decisions/`.
 
@@ -558,6 +559,7 @@ Durable decision records — covers both ADRs in `docs/adr/` and repo-local poli
 | [`docs/decisions/2026-11-28-mcp-run-tools-are-not-callable.md`](../../docs/decisions/2026-11-28-mcp-run-tools-are-not-callable.md) | 2026-11-28 | The MCP Run-Tools Cannot Run Anything |
 | [`docs/decisions/2026-11-28-pax-and-bodai-memory.md`](../../docs/decisions/2026-11-28-pax-and-bodai-memory.md) | 2026-11-28 | 2026-11-28-pax-and-bodai-memory.md |
 | [`docs/decisions/2026-11-27-native-llm-routing-service.md`](../../docs/decisions/2026-11-27-native-llm-routing-service.md) | 2026-11-27 | 2026-11-27-native-llm-routing-service.md |
+| [`docs/decisions/2026-11-23-dependency-vs-exposure.md`](../../docs/decisions/2026-11-23-dependency-vs-exposure.md) | 2026-11-23 | A Consumer-Side MCP Dependency Is Not an MCP Exposure |
 | [`docs/decisions/2026-11-22-fleet-plan-execution-deferral.md`](../../docs/decisions/2026-11-22-fleet-plan-execution-deferral.md) | 2026-11-22 | 2026 11 22 fleet plan execution deferral |
 | [`docs/decisions/2026-11-21-verdict-parser-single-candidate.md`](../../docs/decisions/2026-11-21-verdict-parser-single-candidate.md) | 2026-11-21 | A reviewer's reply is read only when one block could be the answer |
 | [`docs/decisions/2026-11-20-bifrost-config-store-lock-contention.md`](../../docs/decisions/2026-11-20-bifrost-config-store-lock-contention.md) | 2026-11-20 | 2026 11 20 bifrost config store lock contention |
@@ -651,10 +653,10 @@ Counts of entries per (lifecycle, role) cell across all 10 stores. Useful as a s
 
 | Role \\ Lifecycle | draft | active | partial | shipped | complete | Total |
 |---|---|---|---|---|---|---|
-| `canonical` | 5 | 106 | 2 | 2 | 29 | **144** |
+| `canonical` | 5 | 107 | 2 | 2 | 29 | **145** |
 | `implementation` | 2 | 15 | 1 | 3 | 29 | **50** |
 | `umbrella` | · | · | · | · | · | **0** |
 | `historical` | · | · | · | · | 34 | **34** |
 | `superseded` | · | · | 1 | · | 33 | **34** |
 
-| **Total** | **7** | **121** | **4** | **5** | **125** | **262** |
+| **Total** | **7** | **122** | **4** | **5** | **125** | **263** |

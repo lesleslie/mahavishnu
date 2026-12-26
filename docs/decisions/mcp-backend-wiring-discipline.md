@@ -6,7 +6,7 @@ date: 2026-09-05
 last_reviewed: 2026-09-06
 superseded_by:
 topic: bodai-mcp-surface-standardization
-amended_by: "2026-09-06 — §7 Consumer-side aggregation added (trigger: ADR 0016 L1 BLOCKER B4 in docs/adr/0016-multi-agent-review.md)"
+amended_by: "2026-09-06 — §7 Consumer-side aggregation added (trigger: ADR 0016 L1 BLOCKER B4, the ADR 0016 Multi-Agent Review)"
 ---
 
 # MCP Backend Wiring Discipline
@@ -84,19 +84,19 @@ Replace "registered tool count" with "working tool count" in dashboards, READMEs
 
 ### 7. Consumer-side aggregation (amended 2026-09-06)
 
-**Trigger:** the 6-agent multi-agent review of ADR 0016 (`docs/adr/0016-multi-agent-review.md`) L1 BLOCKER B4 found that the policy as written scopes to "MCP servers" only (per §1: *"Applies to: akosha, mahavishnu, oneiric, session-buddy, crackerjack, neo4j-mcp, and every other Bodai MCP server"*). The scapy-mcp enrichment integration in Flowscape v1 is **consumer-side** — Flowscape *calls* scapy-mcp, it does not expose scapy-mcp-shaped tools to other clients. The L1 reviewer's finding: this policy needs an explicit consumer-side coverage, not a bypass.
+**Trigger:** the 6-agent multi-agent review of ADR 0016 (the ADR 0016 Multi-Agent Review) L1 BLOCKER B4 found that the policy as written scopes to "MCP servers" only (per §1: *"Applies to: akosha, mahavishnu, oneiric, session-buddy, crackerjack, neo4j-mcp, and every other Bodai MCP server"*). A consumer-side integration — a Bodai component that *calls* an external MCP server as an enrichment provider — is not an MCP server: it exposes no MCP surface to other clients. The L1 reviewer's finding: this policy needs an explicit consumer-side coverage, not a bypass.
 
-**Amendment:** every Bodai component that consumes an external MCP server as an enrichment provider, plugin, or external dependency (Flowscape calling scapy-mcp is the first case; unifi-mcp-in-v2 is the second planned) MUST:
+**Amendment:** every Bodai component that consumes an external MCP server as an enrichment provider, plugin, or external dependency (a consumer-side enrichment provider is the first case; a consumer-side aggregation over an external MCP server is the second planned) MUST:
 
 - **7.1 — Register the dependency in `settings/ecosystem.yaml` with a `path` and `mcp:` field, just like the MCP servers themselves.** Consumer-side aggregations are first-class components, not "vendor libraries". The `mahavishnu list-repos` exit gate that applies to MCP servers (`docs/plans/2026-09-06-registry-manifest-migration.md` Task 1) applies equally to consumer-side aggregations.
-- **7.2 — Expose the same four feed observability signals** that §3 mandates for MCP servers: `feed.entities_count`, `feed.last_updated_timestamp`, `feed.errors_total`, `cycles_total`. For Flowscape's enrichment surface, these are `flowscape.enrichment.{entities_count, last_updated_timestamp, errors_total, cycles_total}` (per ADR 0016 v2 §"Operational SLOs and Feed Observability"). The no-op default (when `enrichment.scapy_mcp_enabled = false`) emits `0`/`now()`/`0`/`0` so "registered but disabled" looks identical to "registered and producing" — *not* "absent" — per the wiring-discipline audit posture.
-- **7.3 — `flowscape doctor --enrichment` (or equivalent per-component health check) surfaces the consumer-side feed state** with the same envelope as the MCP-server `/health` does. Exit codes: 0=healthy, 1=degraded, 2=dead, 3=not_registered. The doctor output schema is documented in ADR 0016 v2 §"`flowscape doctor --enrichment` output envelope".
+- **7.2 — Expose the same four feed observability signals** that §3 mandates for MCP servers: `feed.entities_count`, `feed.last_updated_timestamp`, `feed.errors_total`, `cycles_total`. For a consumer's enrichment surface, these are `<component>.enrichment.{entities_count, last_updated_timestamp, errors_total, cycles_total}`. The no-op default (when the consumer's enrichment is disabled, e.g. `enrichment.<upstream>_enabled = false`) emits `0`/`now()`/`0`/`0` so "registered but disabled" looks identical to "registered and producing" — *not* "absent" — per the wiring-discipline audit posture.
+- **7.3 — A per-component health check (`doctor --enrichment` or equivalent) surfaces the consumer-side feed state** with the same envelope as the MCP-server `/health` does. Exit codes: 0=healthy, 1=degraded, 2=dead, 3=not_registered. The consuming component documents its own output schema.
 - **7.4 — Consumer-side aggregation enters the same `/health` aggregator** when the consuming component ships server-mode. Until then, the doctor command is the visible surface.
 - **7.5 — The consumer-side aggregation has the same end-to-end smoke test in CI as a server-side tool** (§2): spin up the consuming component AND the upstream MCP server in subprocesses; warmup window; call the consumer-side enrichment call; assert non-empty (when the provider is registered) or explicitly-empty-but-healthy (when the no-op default is in effect).
 
-**Example:** Flowscape v1 with scapy-mcp enrichment implements §7.1–§7.5 as follows: scapy-mcp is registered in `mahavishnu/settings/ecosystem.yaml` (per Plan 0a Task 1 commit `4bae6c24`); `EnrichmentRegistry` emits the four signals per §7.2; `flowscape doctor --enrichment` is the doctor surface per §7.3; `/health` aggregation deferred to Phase 7b.2 when server-mode ships; the integration test in `tests/integration/test_enrichment.py` calls a FastMCP in-memory mock scapy-mcp and asserts non-empty enrichment values per §7.5.
+**Example:** a consumer v1 with an external MCP enrichment provider implements §7.1–§7.5 as follows: the upstream provider is registered in `settings/ecosystem.yaml` with a `path` and `mcp:` field per §7.1; the consumer's enrichment registry emits the four signals per §7.2; `doctor --enrichment` is the doctor surface per §7.3; `/health` aggregation is deferred until the consumer ships server-mode; the integration test calls a FastMCP in-memory mock of the upstream provider and asserts non-empty enrichment values per §7.5.
 
-**Why this amendment matters:** the original §1 was written assuming every Bodai MCP server is server-side. The scapy-mcp integration exposes a new topology (one Bodai component calling another as a dependency). Without §7, that topology would slip through the wiring-discipline audit silently — exactly the failure pattern §1 was written to prevent.
+**Why this amendment matters:** the original §1 was written assuming every Bodai MCP server is server-side. A consumer-side integration exposes a new topology (one Bodai component calling another as a dependency). Without §7, that topology would slip through the wiring-discipline audit silently — exactly the failure pattern §1 was written to prevent.
 
 ## Status
 

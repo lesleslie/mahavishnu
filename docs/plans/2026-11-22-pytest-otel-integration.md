@@ -230,7 +230,7 @@ provider can no longer be swapped per test, use one session-scoped
 | oneiric | 29 | 0 | 6 | 29/37 |
 | mcp-common | 27 | 0 | 8 | 27/37 |
 
-mcp-common is the narrowest — `flowscape` uses oneiric + crackerjack but not
+mcp-common is the narrowest — one repository uses oneiric + crackerjack but not
 mcp-common, and 8 repos have no mcp-common at all.
 
 **crackerjack wins on four compounding grounds:**
