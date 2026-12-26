@@ -8,9 +8,9 @@ mandatory ``sessionId`` on every notification) — *not* the A2A conventions.
 ## Design rules
 
 - **Snake-case Pydantic field names are not used;** the wire format preserves
-  ACP's camelCase (``sessionUpdate``, ``mcpCapabilities``, ``sessionId``). Per
-  ``mahavishnu/a2a/card.py``, we annotate with ``# noqa: N815`` to silence
-  the camelCase linter rule rather than rename fields.
+  ACP's camelCase (``sessionUpdate``, ``mcpCapabilities``, ``sessionId``). As
+  with the external A2A protocol models, we annotate with ``# noqa: N815`` to
+  silence the camelCase linter rule rather than rename fields.
 - **All inbound models use ``extra="forbid"``** so that unknown fields are
   rejected at the Pydantic layer before they reach the dispatcher. This is the
   spec-drift guard: if ACP adds a field we don't model, clients that send it

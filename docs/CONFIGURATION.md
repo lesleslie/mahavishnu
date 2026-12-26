@@ -342,13 +342,14 @@ See `docs/decisions/2026-12-04-verified-identity-channel.md`.
 
 ### `a2a.*`
 
-**`a2a`** (Agent-to-Agent):
+**`a2a`** (Agent-to-Agent, official `a2a-sdk`, spec 1.0 with 0.3 compatibility):
 
-- `enabled` — `bool`, default `False`; enables A2A support.
+- `enabled` — `bool`, default `False`; mounts the inbound A2A JSON-RPC server on the MCP HTTP app (agent card at `/.well-known/agent-card.json`, JSON-RPC at `/`).
+- `base_url` — `str`, default `http://localhost:8680`; base URL advertised on the agent card's JSON-RPC interface.
 - `require_auth` — `bool`, default `True`; requires a bearer token for task endpoints.
 - `task_timeout_seconds` — `float`, default `600.0`; task timeout.
 - `card` — `A2ACardSettings`, default agent card with name `Mahavishnu`, description `Bodai ecosystem orchestrator`, streaming `True`, push notifications `False`.
-- `agents` — `list[A2AAgentEntry]`, default `[]`; outbound agent registry.
+- `agents` — `list[A2AAgentEntry]`, default `[]`; outbound agent registry consumed by `mahavishnu a2a send <name> <prompt>` (`mahavishnu a2a agents` lists it). The shipped config registers `pax` → `http://127.0.0.1:8695` (the Penny-Pax A2A sidecar), authenticating with `PAX_A2A_TOKEN`.
 
 ### `workers.*` and `worker_registry.*`
 

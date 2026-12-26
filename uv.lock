@@ -34,6 +34,30 @@ uv = "2099-12-31T23:59:59Z"
 overrides = [{ name = "openai", specifier = ">=3.26.0" }]
 
 [[package]]
+name = "a2a-sdk"
+version = "1.4.1"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "google-api-core" },
+    { name = "googleapis-common-protos" },
+    { name = "httpx" },
+    { name = "json-rpc" },
+    { name = "packaging" },
+    { name = "protobuf" },
+    { name = "pydantic" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/da/91/945751cf26550653fc500c20a04e1865c19a3ae5f84cd4bf3b5883004d15/a2a_sdk-1.4.1.tar.gz", hash = "sha256:46b43ed5610e6aa5b6a927404d88ab1c3d90a366a222f6bf98210351c6834fa6", size = 469964, upload-time = "2026-12-08T11:13:58.872Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/0a/e4/7fcc3799dec6c6543225e098cb4de9c925a07a817bbefd11fd9f1b2ae12c/a2a_sdk-1.4.1-py3-none-any.whl", hash = "sha256:8f08c76a6e2cab98c06aa3325f0f30a73f6c23eee7b7c573ad64083a4e912ff0", size = 312469, upload-time = "2026-12-08T11:13:57.598Z" },
+]
+
+[package.optional-dependencies]
+http-server = [
+    { name = "sse-starlette" },
+    { name = "starlette" },
+]
+
+[[package]]
 name = "agno"
 version = "3.3.3"
 source = { registry = "https://pypi.org/simple" }
@@ -2668,6 +2692,15 @@ wheels = [
 ]
 
 [[package]]
+name = "json-rpc"
+version = "1.15.3"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/4c/8a/ed4d1a0e4c9cd23d946e533f8fb33a2cbe0b27cc1f99519ad004cd17bbd8/json_rpc-1.15.3.tar.gz", hash = "sha256:50888459ef937829c4cf13bdfdf734163d2e8927dd541f045b79638a56fad450", size = 37973, upload-time = "2026-12-05T23:04:44.543Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/e6/c7/4a8ad141f4997ca4a06173a6bafe4a084b5bc52dcf895885b1b83fc1b6bd/json_rpc-1.15.3-py2.py3-none-any.whl", hash = "sha256:4829eccb08c8d023e54defb5c8c4bd7ff95fb347cfe26441e626b75f12d05fd3", size = 50539, upload-time = "2026-12-05T23:04:43.368Z" },
+]
+
+[[package]]
 name = "jsonpatch"
 version = "1.48"
 source = { registry = "https://pypi.org/simple" }
@@ -3280,6 +3313,9 @@ dependencies = [
 ]
 
 [package.dev-dependencies]
+a2a = [
+    { name = "a2a-sdk", extra = ["http-server"] },
+]
 ai = [
     { name = "pydantic-ai-slim", extra = ["anthropic", "google", "groq", "mcp", "openai"] },
 ]
@@ -3303,6 +3339,7 @@ content-ingest = [
     { name = "tree-sitter-python" },
 ]
 dev = [
+    { name = "a2a-sdk", extra = ["http-server"] },
     { name = "aiosqlite" },
     { name = "anyio" },
     { name = "bandit" },
@@ -3409,6 +3446,7 @@ requires-dist = [
 ]
 
 [package.metadata.requires-dev]
+a2a = [{ name = "a2a-sdk", extras = ["http-server"], specifier = ">=1.4.1" }]
 ai = [{ name = "pydantic-ai-slim", extras = ["mcp", "openai", "anthropic", "google", "groq"], specifier = "~=2.79" }]
 cache = [
     { name = "anyio", specifier = ">=4.11.0" },
@@ -3426,6 +3464,7 @@ content-ingest = [
     { name = "tree-sitter-python", specifier = ">=0.25.0" },
 ]
 dev = [
+    { name = "a2a-sdk", extras = ["http-server"], specifier = ">=1.4.1" },
     { name = "aiosqlite", specifier = ">=0.22.1" },
     { name = "anyio", specifier = ">=4.11.0" },
     { name = "bandit", specifier = ">=1.9.4" },

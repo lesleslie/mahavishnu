@@ -675,6 +675,20 @@ mahavishnu settle status [--run-ref <ref>]
 mahavishnu settle start  --run-ref <ref> --bindings <json>
 ```
 
+## A2A Client
+
+```bash
+mahavishnu a2a agents                                      # List a2a.agents registry entries
+mahavishnu a2a send pax "explain this change"              # Send a task to a registered A2A agent
+mahavishnu a2a send pax "follow up" --context-id <ctx-id>  # Continue an A2A context
+mahavishnu a2a send pax "slow task" --timeout 60           # Override the request timeout (seconds)
+```
+
+Agents come from `a2a.agents` in `settings/mahavishnu.yaml`; each entry carries
+`name`, `url`, `description`, and an optional `api_key_env` naming the env var
+that holds its bearer token. The shipped entry `pax` points at the Penny-Pax A2A
+sidecar (`http://127.0.0.1:8695`).
+
 ## Testing & Quality
 
 ```bash

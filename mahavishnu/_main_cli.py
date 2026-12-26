@@ -12,6 +12,9 @@ import uuid
 
 import typer
 
+# Import outbound A2A client CLI
+from .cli.a2a_cli import add_a2a_commands
+
 # Import backup and recovery CLI
 from .cli.backup_cli import add_backup_commands
 from .cli.base import MahavishnuCLI
@@ -1714,6 +1717,9 @@ add_index_commands(app)
 
 # Add fleet Pax profile commands
 add_pax_commands(app)
+
+# Add outbound A2A client commands
+add_a2a_commands(app)
 
 # Add model-evaluation commands
 add_eval_commands(app)

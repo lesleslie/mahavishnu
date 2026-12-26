@@ -245,6 +245,7 @@ dev = [
     # the `ecosystem` group for the full rationale.
     "crackerjack>=0.96.5",
     {include-group = "ai"},
+    {include-group = "a2a"},
     {include-group = "cache"},
     {include-group = "content-ingest"},
     {include-group = "storage-pg"},
@@ -271,6 +272,14 @@ dev = [
 # oneiric's ``cache`` PEP 735 group (PEP 735 doesn't propagate to
 # consumers) — declared locally so the hook bridge can actually
 # publish without a silent ImportError on first use.
+# A2A (Agent-to-Agent) server + outbound client. The reference SDK
+# (a2a-sdk, spec 1.0 with 0.3 compatibility). The HTTP-server extra brings
+# starlette/sse-starlette for the inbound JSON-RPC routes; the task store is
+# the SDK's in-memory store, so no SQL driver is needed here.
+a2a = [
+    "a2a-sdk[http-server]>=1.4.1",
+]
+
 cache = [
     "coredis>=6.9.0",
     # coredis drives its per-connection reader/writer tasks inside an

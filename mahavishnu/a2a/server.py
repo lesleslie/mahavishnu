@@ -1,31 +1,47 @@
+"""Mahavishnu's inbound A2A server, built on the official ``a2a-sdk``.
+
+The server exposes the JSON-RPC A2A interface (spec 1.0 with 0.3
+compatibility): an agent card at ``/.well-known/agent-card.json`` and task
+operations at ``/`` (``message/send``, ``message/stream``, ``tasks/get``,
+``tasks/cancel``, ``tasks/resubscribe``). Inbound tasks are dispatched
+through the ``execute_fn`` callback the bootstrap block supplies, which fans
+them out to the first available worker.
+"""
+
 from __future__ import annotations
 
 import asyncio
-import json
 import secrets
-from typing import TYPE_CHECKING
-import uuid
+from typing import TYPE_CHECKING, Any
 
+from a2a.helpers import new_task, new_text_part
+from a2a.server.agent_execution import AgentExecutor, RequestContext
+from a2a.server.request_handlers import DefaultRequestHandler
+from a2a.server.routes import create_agent_card_routes, create_jsonrpc_routes
+from a2a.server.tasks import InMemoryTaskStore, TaskUpdater
+from a2a.types import a2a_pb2
+from a2a.utils.constants import PROTOCOL_VERSION_1_0
 from oneiric.core.logging import get_logger
 from starlette.applications import Starlette
 from starlette.middleware import Middleware
-from starlette.responses import JSONResponse, Response, StreamingResponse
-from starlette.routing import Route
+from starlette.responses import Response
 
-from mahavishnu.a2a.card import A2ACapabilities, A2ASkill, AgentCard
 from mahavishnu.core.status import WorkerStatus
 
-logger = get_logger(__name__)
-
 if TYPE_CHECKING:
-    from collections.abc import AsyncGenerator
-    from typing import Any
-
-    from starlette.requests import Request
+    from a2a.server.events import EventQueue
     from starlette.types import ASGIApp, Receive, Scope, Send
 
     from mahavishnu.core.config import A2ASettings
-    from mahavishnu.workers.base import WorkerResult
+
+logger = get_logger(__name__)
+
+AGENT_CARD_URL = "/.well-known/agent-card.json"
+RPC_PATH = "/"
+PUBLIC_PATHS = frozenset({AGENT_CARD_URL})
+EMPTY_PROMPT_MESSAGE = "A2A message has no text to act on."
+TIMEOUT_MESSAGE = "Task execution timed out"
+FAILURE_MESSAGE = "Task execution failed"
 
 
 # ─── auth middleware ──────────────────────────────────────────────────────────
@@ -34,18 +50,26 @@ if TYPE_CHECKING:
 class _A2ABearerMiddleware:
     """Pure ASGI Bearer-token guard for A2A task endpoints.
 
-    /.well-known/agent.json is intentionally public (A2A spec requirement).
-    All other routes require ``Authorization: Bearer <token>``.
-    Uses pure ASGI (not BaseHTTPMiddleware) so StreamingResponse is unaffected.
+    ``/.well-known/agent-card.json`` is intentionally public (A2A spec
+    requirement). All other routes require ``Authorization: Bearer <token>``.
+    Uses pure ASGI (not BaseHTTPMiddleware) so the JSON-RPC streaming response
+    is unaffected.
     """
 
-    def __init__(self, app: ASGIApp, *, auth_token: str) -> None:
+    def __init__(
+        self,
+        app: ASGIApp,
+        *,
+        auth_token: str,
+        public_paths: frozenset[str] = PUBLIC_PATHS,
+    ) -> None:
         self.app = app
         self._token = auth_token
+        self._public_paths = public_paths
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope["type"] == "http" and scope.get("path") != "/.well-known/agent.json":
-            headers = dict(scope.get("headers", []))
+        if scope["type"] == "http" and scope.get("path") not in self._public_paths:
+            headers = {k.lower(): v for k, v in scope.get("headers", [])}
             auth = headers.get(b"authorization", b"").decode()
             expected = f"Bearer {self._token}"
             # Use ``secrets.compare_digest`` for constant-time comparison —
@@ -64,7 +88,7 @@ class _A2ABearerMiddleware:
         await self.app(scope, receive, send)
 
 
-# ─── private helpers ──────────────────────────────────────────────────────────
+# ─── helpers ──────────────────────────────────────────────────────────────────
 
 
 def _get_version() -> str:
@@ -76,146 +100,110 @@ def _get_version() -> str:
         return "0.0.0"
 
 
-def _extract_prompt(task_data: dict[str, Any]) -> str:
-    """Extract the first text part from a Google A2A task message."""
-    parts = task_data.get("message", {}).get("parts", [])
-    return next((p.get("text", "") for p in parts if p.get("type") == "text"), "")
+def _build_agent_card(settings: A2ASettings, base_url: str) -> a2a_pb2.AgentCard:
+    """Build the A2A agent card advertised at the well-known route."""
+    card = settings.card
+    return a2a_pb2.AgentCard(
+        name=card.name,
+        description=card.description,
+        version=card.version or _get_version(),
+        supported_interfaces=[
+            a2a_pb2.AgentInterface(
+                url=f"{base_url.rstrip('/')}{RPC_PATH}",
+                protocol_binding="JSONRPC",
+                protocol_version=PROTOCOL_VERSION_1_0,
+            )
+        ],
+        capabilities=a2a_pb2.AgentCapabilities(
+            streaming=card.capabilities.streaming,
+            push_notifications=card.capabilities.pushNotifications,
+        ),
+        default_input_modes=["text/plain"],
+        default_output_modes=["text/plain"],
+        skills=[
+            a2a_pb2.AgentSkill(
+                id=skill["id"],
+                name=skill["name"],
+                description=skill["description"],
+                tags=[skill["id"]],
+            )
+            for skill in card.skills
+        ],
+    )
 
 
-def _result_to_a2a(task_id: str, result: WorkerResult) -> dict[str, Any]:
-    if result.status == WorkerStatus.COMPLETED:
-        return {
-            "id": task_id,
-            "status": {"state": "completed"},
-            "artifacts": [{"parts": [{"type": "text", "text": result.output or ""}]}],
-            "final": True,
-        }
-    return {
-        "id": task_id,
-        "status": {"state": "failed", "message": result.error or "Worker failed"},
-        "final": True,
-    }
+async def _finish(updater: TaskUpdater, method: str, text: str) -> None:
+    """Publish a terminal status update without masking an already-terminal task."""
+    message = updater.new_agent_message([new_text_part(text)])
+    try:
+        await getattr(updater, method)(message=message)
+    except RuntimeError:
+        logger.debug("A2A task %s was already terminal", updater.task_id)
 
 
-def _error_to_a2a(task_id: str, error: str) -> dict[str, Any]:
-    return {
-        "id": task_id,
-        "status": {"state": "failed", "message": error},
-        "final": True,
-    }
+# ─── executor ─────────────────────────────────────────────────────────────────
 
 
-def _sse_event(
-    task_id: str,
-    state: str,
-    *,
-    final: bool,
-    result: WorkerResult | None = None,
-    error: str | None = None,
-) -> str:
-    payload: dict[str, Any] = {
-        "id": task_id,
-        "status": {"state": state},
-        "final": final,
-    }
-    if result is not None:
-        payload["artifacts"] = [
-            {"parts": [{"type": "text", "text": result.output or ""}]}
-        ]
-    if error:
-        payload["status"]["message"] = error
-    return f"data: {json.dumps(payload)}\n\n"
+class _WorkerAgentExecutor(AgentExecutor):
+    """Dispatch inbound A2A tasks through Mahavishnu's worker ``execute_fn``."""
 
+    def __init__(self, execute_fn: Any, *, timeout_seconds: float = 600.0) -> None:
+        self._execute_fn = execute_fn
+        self._timeout_seconds = timeout_seconds
 
-# ─── route factories ──────────────────────────────────────────────────────────
-
-
-def _agent_card_handler(settings: A2ASettings):
-    async def handler(request: Request) -> JSONResponse:
-        card = AgentCard(
-            name=settings.card.name,
-            description=settings.card.description,
-            url=str(request.base_url).rstrip("/"),
-            version=settings.card.version or _get_version(),
-            capabilities=A2ACapabilities(
-                streaming=settings.card.capabilities.streaming,
-                pushNotifications=settings.card.capabilities.pushNotifications,
-            ),
-            skills=[A2ASkill(**s) for s in settings.card.skills],
+    async def execute(self, context: RequestContext, event_queue: EventQueue) -> None:
+        """Run the prompt through ``execute_fn`` and publish A2A task updates."""
+        task_id = context.task_id or ""
+        context_id = context.context_id or ""
+        updater = TaskUpdater(event_queue, task_id, context_id)
+        history = [context.message] if context.message is not None else []
+        await event_queue.enqueue_event(
+            new_task(task_id, context_id, a2a_pb2.TASK_STATE_SUBMITTED, history=history)
         )
-        return JSONResponse(card.model_dump())
-
-    return handler
-
-
-# Module-level set keeps background tasks alive until they complete (prevents GC).
-_background_tasks: set[asyncio.Task[None]] = set()
-
-
-def _tasks_send_handler(execute_fn: Any):
-    async def handler(request: Request) -> JSONResponse:
-        task_data = await request.json()
-        task_id: str = task_data.get("id", str(uuid.uuid4()))
-        prompt = _extract_prompt(task_data)
+        prompt = context.get_user_input().strip()
+        if not prompt:
+            await _finish(updater, "reject", EMPTY_PROMPT_MESSAGE)
+            return
+        await updater.start_work()
         try:
-            result = await execute_fn({"prompt": prompt})
-            return JSONResponse(_result_to_a2a(task_id, result))
+            async with asyncio.timeout(self._timeout_seconds):
+                result = await self._execute_fn({"prompt": prompt})
+        except TimeoutError:
+            logger.warning(
+                "A2A task timed out (%.0fs) for task_id=%s",
+                self._timeout_seconds,
+                task_id,
+            )
+            await _finish(updater, "failed", TIMEOUT_MESSAGE)
+            return
+        except asyncio.CancelledError:
+            raise
         except Exception:  # HTTP handler — every task failure surfaces as a structured A2A failed response, never a stack trace
-            logger.exception("A2A /tasks/send handler error")
-            return JSONResponse(_error_to_a2a(task_id, "Task execution failed"))
-
-    return handler
-
-
-def _tasks_send_subscribe_handler(execute_fn: Any, timeout: float = 600.0):
-    async def handler(request: Request) -> StreamingResponse:
-        task_data = await request.json()
-        task_id: str = task_data.get("id", str(uuid.uuid4()))
-        prompt = _extract_prompt(task_data)
-        queue: asyncio.Queue[str | None] = asyncio.Queue(maxsize=64)
-
-        async def run_and_emit() -> None:
-            await queue.put(_sse_event(task_id, "working", final=False))
+            logger.exception("A2A task handler error")
+            await _finish(updater, "failed", FAILURE_MESSAGE)
+            return
+        if result.status == WorkerStatus.COMPLETED:
             try:
-                result = await asyncio.wait_for(
-                    execute_fn({"prompt": prompt}), timeout=timeout
+                await updater.add_artifact(
+                    [new_text_part(result.output or "")],
+                    name="response",
+                    last_chunk=True,
                 )
-                await queue.put(
-                    _sse_event(task_id, "completed", final=True, result=result)
-                )
-            except TimeoutError:
-                logger.warning(
-                    "A2A task timed out (%.0fs) for task_id=%s", timeout, task_id
-                )
-                await queue.put(
-                    _sse_event(
-                        task_id, "failed", final=True, error="Task execution timed out"
-                    )
-                )
-            except Exception:  # HTTP handler — every task failure surfaces as a structured A2A failed SSE event, never breaks the event stream
-                logger.exception("A2A /tasks/sendSubscribe handler error")
-                await queue.put(
-                    _sse_event(
-                        task_id, "failed", final=True, error="Task execution failed"
-                    )
-                )
-            finally:
-                await queue.put(None)
+                await updater.complete()
+            except RuntimeError:
+                logger.debug("A2A task %s was already terminal", task_id)
+            return
+        await _finish(updater, "failed", result.error or "Worker failed")
 
-        task = asyncio.create_task(run_and_emit())
-        _background_tasks.add(task)
-        task.add_done_callback(_background_tasks.discard)
-
-        async def event_generator() -> AsyncGenerator[str]:
-            while True:
-                item = await queue.get()
-                if item is None:
-                    break
-                yield item
-
-        return StreamingResponse(event_generator(), media_type="text/event-stream")
-
-    return handler
+    async def cancel(self, context: RequestContext, event_queue: EventQueue) -> None:
+        """Mark the task canceled; the framework cancels the running execute."""
+        updater = TaskUpdater(
+            event_queue, context.task_id or "", context.context_id or ""
+        )
+        try:
+            await updater.cancel()
+        except RuntimeError:
+            logger.debug("A2A task %s was already terminal", context.task_id)
 
 
 # ─── public factory ───────────────────────────────────────────────────────────
@@ -226,30 +214,24 @@ def build_a2a_router(
     execute_fn: Any,
     auth_token: str | None = None,
 ) -> Starlette:
-    """Build a Starlette sub-application exposing Google A2A routes.
+    """Build a Starlette sub-application exposing the A2A JSON-RPC interface.
 
     When ``settings.require_auth`` is True and ``auth_token`` is provided,
-    ``/tasks/send`` and ``/tasks/sendSubscribe`` require ``Authorization: Bearer <token>``.
-    ``/.well-known/agent.json`` is always public per the A2A spec.
+    ``message/send`` and ``message/stream`` (and the other task operations)
+    require ``Authorization: Bearer <token>``. ``/.well-known/agent-card.json``
+    is always public per the A2A spec.
     """
+    card = _build_agent_card(settings, settings.base_url)
+    handler = DefaultRequestHandler(
+        agent_executor=_WorkerAgentExecutor(
+            execute_fn, timeout_seconds=settings.task_timeout_seconds
+        ),
+        task_store=InMemoryTaskStore(),
+        agent_card=card,
+    )
     routes = [
-        Route(
-            "/.well-known/agent.json",
-            endpoint=_agent_card_handler(settings),
-            methods=["GET"],
-        ),
-        Route(
-            "/tasks/send",
-            endpoint=_tasks_send_handler(execute_fn),
-            methods=["POST"],
-        ),
-        Route(
-            "/tasks/sendSubscribe",
-            endpoint=_tasks_send_subscribe_handler(
-                execute_fn, settings.task_timeout_seconds
-            ),
-            methods=["POST"],
-        ),
+        *create_agent_card_routes(card),
+        *create_jsonrpc_routes(handler, rpc_url=RPC_PATH, enable_v0_3_compat=True),
     ]
     middleware: list[Middleware] = []
     if settings.require_auth:

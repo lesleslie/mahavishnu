@@ -427,10 +427,12 @@ caller_quota:
   default: 60  # Default quota per caller_kind per window (1-10000)
   window_seconds: 60  # Rolling quota window in seconds (60-86400)
 
-# A2A (Agent-to-Agent) protocol — Google A2A spec
-# Set enabled: true and add agent entries to activate
+# A2A (Agent-to-Agent) protocol — official a2a-sdk (spec 1.0, 0.3 compat)
+# `enabled: true` mounts the inbound A2A server on the MCP HTTP app.
+# `agents` is the outbound registry used by `mahavishnu a2a send <name> <prompt>`.
 a2a:
   enabled: false
+  base_url: "http://localhost:8680"
   card:
     name: "Mahavishnu"
     description: "Bodai ecosystem orchestrator"
@@ -439,8 +441,12 @@ a2a:
       streaming: true
       pushNotifications: false
     skills: []
-  agents: []
-  # Example agent entry:
+  agents:
+    - name: "pax"
+      url: "http://127.0.0.1:8695"
+      description: "Penny-Pax A2A sidecar (pydantic-ai-pax stock coding agent)"
+      api_key_env: "PAX_A2A_TOKEN"
+  # Example external agent entry:
   # agents:
   #   - name: "codegen-agent"
   #     url: "http://agent.example.com"

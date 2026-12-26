@@ -1605,6 +1605,14 @@ class A2ASettings(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     enabled: bool = False
+    base_url: str = Field(
+        default="http://localhost:8680",
+        description=(
+            "Base URL advertised on the A2A agent card's JSON-RPC interface. "
+            "The A2A routes are mounted on the MCP server's HTTP app "
+            "(default port 8680)."
+        ),
+    )
     component_name: str = Field(
         default="a2a",
         description=(
