@@ -487,7 +487,9 @@ class TestLiveFleet:
 @pytest.mark.parametrize(
     ("rule", "expected"),
     [
-        ("R1", 3),
+        # R1 and R6 fell from 3 to 0 when Plan 6 Phase 2 moved
+        # mahavishnu's three registered adapters to canonical paths.
+        ("R1", 0),
         # R2 rose from 78 when the scope stopped being a list of names. A
         # repository with an ``adapters/`` package that was never scanned
         # had five modules sitting at the wrong depth, and nothing was
@@ -497,7 +499,7 @@ class TestLiveFleet:
         # the three modules are no longer under an ``adapters/`` directory.
         ("R2", 80),
         ("R3", 4),
-        ("R6", 3),
+        ("R6", 0),
     ],
 )
 def test_the_measured_violation_counts_hold(rule: str, expected: int):
