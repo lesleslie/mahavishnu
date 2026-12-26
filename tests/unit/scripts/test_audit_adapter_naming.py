@@ -499,7 +499,10 @@ class TestLiveFleet:
         # the three modules are no longer under an ``adapters/`` directory.
         # It fell from 80 to 70 when Plan 6 Phase 5.2 moved session-buddy's
         # ``session_buddy/adapters/`` package to ``session_buddy/stores/``.
-        ("R2", 70),
+        # It fell from 70 to 54 when Plan 6 Phase 5.3 moved fastblocks'
+        # ``fastblocks/adapters/templates/htmy_components/`` package to
+        # ``fastblocks/templates/htmy_components/``.
+        ("R2", 54),
         ("R3", 4),
         ("R6", 0),
     ],

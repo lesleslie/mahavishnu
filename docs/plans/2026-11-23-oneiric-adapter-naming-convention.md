@@ -981,8 +981,14 @@ Progress 2026-12-26: §5.1 landed — mahavishnu `5162e40aa` renamed
 already-existing `eventbridge_publisher.py` modules (the planned target path was
 occupied; both classes were already named `EventBridgePublisher`). §5.2 landed in
 session-buddy (`7154b90f`): `session_buddy/adapters/` → `stores/` with the
-planned module renames and store-test renames. §5.3–5.5 and the §5.4 test review
-remain open.
+planned module renames and store-test renames. §5.3 and §5.5 landed —
+mahavishnu `ab94aade3` (MCP bridge, LlamaIndex/Hatchet engines, Pydantic AI
+agent, example); crackerjack `e6ba6c1bc` (sqlite store, config source, MCP
+settings; the anti-AI-flavor wrapper folded into the existing module);
+session-buddy `2d2bf5555` (sqlite store, memory guard, example); and fastblocks
+`7629c9d58` (htmy_components moved to `templates/`, landing route renamed).
+§5.4 test-module review and the remaining R4 rows (fastblocks test admin,
+splashstand MCP adapter modules) remain open.
 
 ### Phase 6
 
