@@ -461,6 +461,75 @@ def test_typing_clears_the_horse_race() -> None:
     assert not launcher._pets_on_screen(state)
 
 
+def test_camel_caravan_is_rare_slow_and_walks_left_only() -> None:
+    import random
+
+    launcher = _load_module(_LAUNCHER, "pax_penny_pax_launcher_test")
+    assert 0 < launcher.CAMEL_SCENE_CHANCE < launcher.LLAMA_SCENE_CHANCE
+    assert launcher.CAMEL_STEP_SECONDS[0] > launcher.LLAMA_STEP_SECONDS[0]
+    assert launcher.CAMEL_STEP_SECONDS[1] > launcher.LLAMA_STEP_SECONDS[1]
+
+    state = launcher._PetsState()
+    state.rng = random.Random(7)
+    launcher._spawn_camels(state, 0.0, 60)
+
+    assert state.scene == "camels"
+    assert 3 <= len(state.camels) <= 5
+    rightmost = 60 - 2 - launcher.PET_WIDTH
+    assert all(camel.x >= rightmost for camel in state.camels)
+
+    last_xs = {id(camel): camel.x for camel in state.camels}
+    now = 0.0
+    leftmost = rightmost
+    moved = 0
+    while launcher._advance_camels(state, now, 60):
+        now += 0.02
+        assert now < 120
+        for camel in state.camels:
+            previous = last_xs.get(id(camel), camel.x)
+            assert camel.x <= previous
+            if camel.x < previous:
+                moved += 1
+            last_xs[id(camel)] = camel.x
+            leftmost = min(leftmost, camel.x)
+
+    assert moved > 0
+    assert leftmost < rightmost // 2
+    assert state.camels == []
+    assert state.scene is None
+    assert not launcher._pets_on_screen(state)
+
+
+def test_start_scene_can_pick_the_camel_caravan() -> None:
+    launcher = _load_module(_LAUNCHER, "pax_penny_pax_launcher_test")
+    state = launcher._PetsState()
+    state.rng = types.SimpleNamespace(
+        random=lambda: 0.93,
+        uniform=lambda low, high: low,
+        randint=lambda low, high: low,
+    )
+
+    launcher._start_scene(state, 0.0, 60)
+
+    assert state.scene == "camels"
+    assert len(state.camels) == launcher.CAMEL_CARAVAN_SIZE[0]
+
+
+def test_typing_clears_the_camel_caravan() -> None:
+    import random
+
+    launcher = _load_module(_LAUNCHER, "pax_penny_pax_launcher_test")
+    state = launcher._PetsState()
+    state.rng = random.Random(7)
+    launcher._spawn_camels(state, 0.0, 60)
+    launcher._pets_flee_right(state, 0.0)
+
+    assert state.camels == []
+    assert launcher._advance_camels(state, 0.0, 60) is False
+    assert state.scene is None
+    assert not launcher._pets_on_screen(state)
+
+
 def test_iterm2_plugin_does_not_set_a_badge(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

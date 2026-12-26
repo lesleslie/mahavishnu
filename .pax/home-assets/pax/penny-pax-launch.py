@@ -897,10 +897,12 @@ UFO_GLYPH = "🛸"
 BUTTERFLY_GLYPH = "🦋"
 HUMMINGBIRD_GLYPH = "🐦"
 HORSE_GLYPH = "🏇"
+LLAMA_GLYPH = "🦙"
+CAMEL_GLYPH = "🐪"
 CRITTER_GLYPHS = ("🧙", "🐻", "🧚", "👽")
 MOO_TEXT = "moo"
 PET_WIDTH = 2
-"""Prompt pets: idle scenes on the empty prompt row — a cat (with a chasing dog or a yarn ball), a mooing cow, a mushroom thief, a UFO flying across, a butterfly or a flock of them fluttering across, a hummingbird hovering on through, or a horse race galloping left."""
+"""Prompt pets: idle scenes on the empty prompt row — a cat (with a chasing dog or a yarn ball), a mooing cow, a mushroom thief, a UFO flying across, a butterfly or a flock of them fluttering across, a hummingbird hovering on through, a horse race galloping left, a pack of llamas ambling left, or a rare caravan of camels plodding left."""
 CAT_APPEAR_SECONDS = (20.0, 75.0)
 CAT_SCENE_CHANCE = 0.3
 YARN_SCENE_CHANCE = 0.11
@@ -949,13 +951,27 @@ RACE_SPACING = 5
 RACE_GALLOP_SECONDS = (0.05, 0.1)
 RACE_SURGE_CHANCE = 0.25
 RACE_PACE_RANGE = (0.85, 1.2)
+LLAMA_SCENE_CHANCE = 0.04
+LLAMA_PACK_SIZE = (2, 4)
+LLAMA_SPACING = 4
+LLAMA_STEP_SECONDS = (0.35, 0.65)
+LLAMA_GRAZE_CHANCE = 0.08
+LLAMA_GRAZE_SECONDS = (0.8, 1.8)
+LLAMA_PACE_RANGE = (0.85, 1.25)
+CAMEL_SCENE_CHANCE = 0.02
+CAMEL_CARAVAN_SIZE = (3, 5)
+CAMEL_SPACING = 6
+CAMEL_STEP_SECONDS = (0.55, 0.95)
+CAMEL_PAUSE_CHANCE = 0.08
+CAMEL_PAUSE_SECONDS = (1.0, 2.2)
+CAMEL_PACE_RANGE = (0.9, 1.2)
 PET_GAP = 1
 PET_LEAVE_SECONDS = 0.05
 PET_LEAVE_STEP = 3
 
 
 class _Flutter:
-    """One butterfly in a flock or one horse in a race: where it is, its pace, and when it next moves."""
+    """One actor in a group scene (butterfly, horse, llama, camel): where it is, its pace, and when it next moves."""
 
     __slots__ = ("next_step", "pace", "x")
 
@@ -973,6 +989,7 @@ class _PetsState:
         "butterfly_leaving",
         "butterfly_next_step",
         "butterfly_x",
+        "camels",
         "cow_direction",
         "cow_leaving",
         "cow_mode",
@@ -1007,6 +1024,7 @@ class _PetsState:
         "hummingbird_target",
         "hummingbird_x",
         "leaving",
+        "llamas",
         "mushroom_x",
         "next_appear",
         "next_step",
@@ -1030,7 +1048,7 @@ class _PetsState:
 
     def __init__(self) -> None:
         self.scene: str | None = None
-        """The active idle scene: `cat`, `yarn`, `cow`, `mushroom`, `ufo`, `butterfly`, `butterflies`, `hummingbird`, `race`, or None between scenes."""
+        """The active idle scene: `cat`, `yarn`, `cow`, `mushroom`, `ufo`, `butterfly`, `butterflies`, `hummingbird`, `race`, `llamas`, `camels`, or None between scenes."""
         self.next_appear: float | None = None
         self.dog_enabled = os.environ.get("PENNY_DOG") != "0"
         seed = os.environ.get("PENNY_CAT_SEED")
@@ -1103,6 +1121,10 @@ class _PetsState:
         self.hummingbird_leaving = False
         # Horse-race scene.
         self.race: list[_Flutter] = []
+        # Llama-pack scene.
+        self.llamas: list[_Flutter] = []
+        # Camel-caravan scene.
+        self.camels: list[_Flutter] = []
 
 
 def _pets_state(prompt: Any) -> _PetsState:
@@ -1155,6 +1177,8 @@ def _pets_on_screen(state: _PetsState) -> bool:
         or bool(state.flock)
         or state.hummingbird_x is not None
         or bool(state.race)
+        or bool(state.llamas)
+        or bool(state.camels)
     )
 
 
@@ -1184,6 +1208,8 @@ def _pets_clear(state: _PetsState) -> None:
     state.flock = []
     state.flock_leaving = False
     state.race = []
+    state.llamas = []
+    state.camels = []
     state.hummingbird_x = None
     state.hummingbird_mode = "enter"
     state.hummingbird_hover_until = 0.0
@@ -1242,6 +1268,10 @@ def _pets_due(state: _PetsState, now: float) -> float | None:
         times.append(flutter.next_step)
     for horse in state.race:
         times.append(horse.next_step)
+    for llama in state.llamas:
+        times.append(llama.next_step)
+    for camel in state.camels:
+        times.append(camel.next_step)
     if state.hummingbird_x is not None:
         times.append(state.hummingbird_next_step)
         if state.hummingbird_mode == "hover":
@@ -1396,6 +1426,36 @@ def _spawn_race(state: _PetsState, now: float, width: int) -> None:
     ]
 
 
+def _spawn_llamas(state: _PetsState, now: float, width: int) -> None:
+    """A small pack of llamas ambles in from the right edge and walks slowly left across the prompt."""
+    rightmost = width - 2 - PET_WIDTH
+    state.scene = "llamas"
+    state.next_appear = None
+    state.llamas = [
+        _Flutter(
+            rightmost + LLAMA_SPACING * index,
+            now + state.rng.uniform(0.2, 0.6) + 0.35 * index,
+            state.rng.uniform(*LLAMA_PACE_RANGE),
+        )
+        for index in range(state.rng.randint(*LLAMA_PACK_SIZE))
+    ]
+
+
+def _spawn_camels(state: _PetsState, now: float, width: int) -> None:
+    """A slow caravan of camels enters from the right edge and plods left, the way they face."""
+    rightmost = width - 2 - PET_WIDTH
+    state.scene = "camels"
+    state.next_appear = None
+    state.camels = [
+        _Flutter(
+            rightmost + CAMEL_SPACING * index,
+            now + state.rng.uniform(0.3, 0.8) + 0.6 * index,
+            state.rng.uniform(*CAMEL_PACE_RANGE),
+        )
+        for index in range(state.rng.randint(*CAMEL_CARAVAN_SIZE))
+    ]
+
+
 def _start_scene(state: _PetsState, now: float, width: int) -> None:
     """Pick the next idle prompt scene; cats are the most frequent, then the rest in share."""
     if width < 16:
@@ -1411,6 +1471,8 @@ def _start_scene(state: _PetsState, now: float, width: int) -> None:
         (FLOCK_SCENE_CHANCE, _spawn_flock),
         (HUMMINGBIRD_SCENE_CHANCE, _spawn_hummingbird),
         (RACE_SCENE_CHANCE, _spawn_race),
+        (LLAMA_SCENE_CHANCE, _spawn_llamas),
+        (CAMEL_SCENE_CHANCE, _spawn_camels),
     )
     limit = 0.0
     for chance, spawn in bounds:
@@ -1470,6 +1532,12 @@ def _pets_flee_right(state: _PetsState, now: float) -> None:
         # Horses only run the way they face (leftward), so typing makes the race vanish
         # rather than driving them back the other way.
         state.race = []
+    if state.llamas:
+        # Llamas only walk the way they face (leftward), so typing makes the pack vanish.
+        state.llamas = []
+    if state.camels:
+        # Camels only walk the way they face (leftward), so typing makes the caravan vanish.
+        state.camels = []
     if (
         state.scene == "mushroom"
         or state.critter_x is not None
@@ -1863,6 +1931,60 @@ def _advance_race(state: _PetsState, now: float, width: int) -> bool:
     return True
 
 
+def _advance_llamas(state: _PetsState, now: float, width: int) -> bool:
+    """The llamas amble left only — the way their glyph faces — pausing now and then to graze."""
+    if not state.llamas:
+        _pets_clear(state)
+        return False
+    remaining: list[_Flutter] = []
+    for llama in state.llamas:
+        if now >= llama.next_step:
+            if state.rng.random() < LLAMA_GRAZE_CHANCE:
+                llama.next_step = (
+                    now + state.rng.uniform(*LLAMA_GRAZE_SECONDS) * llama.pace
+                )
+            else:
+                llama.x -= 1
+                llama.next_step = (
+                    now + state.rng.uniform(*LLAMA_STEP_SECONDS) * llama.pace
+                )
+        if llama.x <= 0:
+            continue
+        remaining.append(llama)
+    state.llamas = remaining
+    if not state.llamas:
+        _pets_clear(state)
+        return False
+    return True
+
+
+def _advance_camels(state: _PetsState, now: float, width: int) -> bool:
+    """The caravan plods left only — the way the camels face — pausing now and then."""
+    if not state.camels:
+        _pets_clear(state)
+        return False
+    remaining: list[_Flutter] = []
+    for camel in state.camels:
+        if now >= camel.next_step:
+            if state.rng.random() < CAMEL_PAUSE_CHANCE:
+                camel.next_step = (
+                    now + state.rng.uniform(*CAMEL_PAUSE_SECONDS) * camel.pace
+                )
+            else:
+                camel.x -= 1
+                camel.next_step = (
+                    now + state.rng.uniform(*CAMEL_STEP_SECONDS) * camel.pace
+                )
+        if camel.x <= 0:
+            continue
+        remaining.append(camel)
+    state.camels = remaining
+    if not state.camels:
+        _pets_clear(state)
+        return False
+    return True
+
+
 def _advance_yarn(state: _PetsState, now: float, width: int) -> bool:
     if state.yarn_x is None and not state.visible:
         _pets_clear(state)
@@ -1996,6 +2118,10 @@ def _pets_advance(prompt: Any, module: ModuleType) -> bool:
         return _advance_hummingbird(state, now, width)
     if state.scene == "race":
         return _advance_race(state, now, width)
+    if state.scene == "llamas":
+        return _advance_llamas(state, now, width)
+    if state.scene == "camels":
+        return _advance_camels(state, now, width)
     if state.scene == "cat":
         return _advance_cat(state, now, width)
     if not idle:
@@ -2115,6 +2241,14 @@ def _pets_overlay(
         # Horses only run the way they face; typing ends the race on the spot.
         state.race = []
         return row
+    elif state.scene == "llamas" and typing:
+        # Llamas only walk the way they face; typing ends the walk on the spot.
+        state.llamas = []
+        return row
+    elif state.scene == "camels" and typing:
+        # Camels only walk the way they face; typing ends the caravan on the spot.
+        state.camels = []
+        return row
     elif state.leaving or typing:
         if state.visible or state.dog_x is not None:
             state.leaving = True
@@ -2180,6 +2314,12 @@ def _pets_overlay(
     if state.scene == "race":
         for horse in sorted(state.race, key=lambda one: one.x):
             items.append((horse.x, glyph(HORSE_GLYPH)))
+    if state.scene == "llamas":
+        for llama in sorted(state.llamas, key=lambda one: one.x):
+            items.append((llama.x, glyph(LLAMA_GLYPH)))
+    if state.scene == "camels":
+        for camel in sorted(state.camels, key=lambda one: one.x):
+            items.append((camel.x, glyph(CAMEL_GLYPH)))
     items.sort()
     if not items:
         return row
