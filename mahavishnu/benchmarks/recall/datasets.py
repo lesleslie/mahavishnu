@@ -10,6 +10,20 @@ A recall dataset is a JSONL file, one JSON object per line:
 most-preferred first; the runner records the rank of the first one that
 appears in the surface's result list.
 
+Two raw public-dataset formats are also read from a ``.json`` file (the
+shapes the upstream datasets ship in):
+
+- LongMemEval (``longmemeval_oracle.json``): a list of question objects with
+  ``question_id``, ``question`` and ``answer_session_ids``.
+- LoCoMo (``locomo10.json``): a list of conversation objects with
+  ``sample_id`` and a ``qa`` list whose entries carry ``question`` and
+  ``evidence`` dialogue-turn ids (``D1:3``). A question with an empty
+  ``evidence`` list is unlabelled and skipped.
+
+A raw dataset's labels are ids of *its own* corpus. They only score against
+a surface once that corpus has been indexed into it under the same ids; the
+harness does not ingest a corpus.
+
 Datasets live in ``--dataset-dir`` (default: the ``datasets/`` directory
 beside this module). A missing or malformed dataset is a
 ``dataset_fetch_failed`` condition: the caller exits non-zero and never
@@ -58,33 +72,40 @@ class RecallQuestion(BaseModel):
 
 
 def find_dataset(name: str, dataset_dir: Path | None = None) -> Path:
-    """Resolve a dataset name (``smoke``) or a path to its JSONL file.
+    """Resolve a dataset name (``smoke``) or a path to its dataset file.
 
-    A name with no ``.jsonl`` suffix is looked up under ``dataset_dir``
-    (or ``DEFAULT_DATASET_DIR``); a path is taken as given.
+    A name with no suffix is looked up under ``dataset_dir`` (or
+    ``DEFAULT_DATASET_DIR``) as ``<name>.jsonl``, falling back to
+    ``<name>.json`` when only that exists; a path is taken as given.
     """
     candidate = Path(name).expanduser()
-    if candidate.suffix == ".jsonl" or candidate.is_absolute():
+    if candidate.suffix in {".jsonl", ".json"} or candidate.is_absolute():
         return candidate
     root = dataset_dir if dataset_dir is not None else DEFAULT_DATASET_DIR
-    return root / f"{name}.jsonl"
+    jsonl = root / f"{name}.jsonl"
+    raw_json = root / f"{name}.json"
+    if not jsonl.exists() and raw_json.exists():
+        return raw_json
+    return jsonl
 
 
 def discover_datasets(
     dataset_dir: Path | None = None, *, include_fixtures: bool = False
 ) -> list[Path]:
-    """Return labelled JSONL datasets in ``dataset_dir``, sorted by name.
+    """Return labelled JSONL/JSON datasets in ``dataset_dir``, sorted by name.
 
     Fixture datasets (``FIXTURE_DATASETS``) are excluded unless
     ``include_fixtures`` is set: they are smoke fixtures, not a labelled
     benchmark, and must never become the published baseline.
     """
     root = dataset_dir if dataset_dir is not None else DEFAULT_DATASET_DIR
-    return sorted(
+    paths = [
         path
-        for path in root.glob("*.jsonl")
+        for pattern in ("*.jsonl", "*.json")
+        for path in root.glob(pattern)
         if path.is_file() and (include_fixtures or path.stem not in FIXTURE_DATASETS)
-    )
+    ]
+    return sorted(paths)
 
 
 def select_datasets(
@@ -116,14 +137,184 @@ def select_datasets(
     return unique
 
 
-def load_dataset(path: Path) -> list[RecallQuestion]:
-    """Load and validate every question in the JSONL dataset at ``path``.
+def _string_list(value: Any) -> list[str]:
+    """Return the non-empty strings in a list value, or ``[]`` for anything else."""
+    if not isinstance(value, list):
+        return []
+    return [item for item in value if isinstance(item, str) and item]
+
+
+def _read_json(path: Path) -> Any:
+    """Read and parse a whole JSON file.
 
     Raises:
-        RecallDatasetLoadError: If the file is missing, a line is not valid
-            JSON, a line does not validate as a question, or the file holds
-            no questions.
+        RecallDatasetLoadError: If the file cannot be read or is not valid JSON.
     """
+    try:
+        raw = path.read_text(encoding="utf-8")
+    except OSError as exc:
+        raise RecallDatasetLoadError(
+            f"dataset_fetch_failed: {path}: cannot read dataset ({exc})",
+            path=path,
+        ) from exc
+    try:
+        return json.loads(raw)
+    except json.JSONDecodeError as exc:
+        raise RecallDatasetLoadError(
+            f"{path}: invalid JSON ({exc.msg})",
+            path=path,
+        ) from exc
+
+
+def parse_longmemeval(
+    payload: Any, *, path: Path | None = None
+) -> list[RecallQuestion]:
+    """Convert a LongMemEval question list into :class:`RecallQuestion` rows.
+
+    One row per question: ``question_id`` is the id, ``question`` the query
+    and ``answer_session_ids`` the expected ids (the haystack sessions the
+    answer rests on). A question without a non-empty ``answer_session_ids``
+    list is not labelled and fails the load.
+
+    Raises:
+        RecallDatasetLoadError: If the payload is not a non-empty list or a
+            question is missing its id, query or expected ids.
+    """
+    where = path or Path("longmemeval")
+    label = str(where)
+    if not isinstance(payload, list) or not payload:
+        raise RecallDatasetLoadError(
+            f"{label}: expected a non-empty list of questions", path=where
+        )
+    questions: list[RecallQuestion] = []
+    for index, item in enumerate(payload):
+        if not isinstance(item, dict):
+            raise RecallDatasetLoadError(
+                f"{label}: item {index}: expected a question object", path=where
+            )
+        qid = item.get("question_id")
+        query = item.get("question")
+        expected = _string_list(item.get("answer_session_ids"))
+        if not isinstance(qid, str) or not qid:
+            raise RecallDatasetLoadError(
+                f"{label}: item {index}: missing question_id", path=where
+            )
+        if not isinstance(query, str) or not query.strip():
+            raise RecallDatasetLoadError(
+                f"{label}: item {index}: missing question", path=where
+            )
+        if not expected:
+            raise RecallDatasetLoadError(
+                f"{label}: item {index}: missing answer_session_ids", path=where
+            )
+        questions.append(RecallQuestion(id=qid, query=query, expected_ids=expected))
+    return questions
+
+
+def parse_locomo(payload: Any, *, path: Path | None = None) -> list[RecallQuestion]:
+    """Convert LoCoMo conversations into :class:`RecallQuestion` rows.
+
+    Each conversation's ``qa`` entries become questions. The id is
+    ``<sample_id>:<qa index>``, the query is ``question`` and the expected
+    ids are the ``evidence`` dialogue-turn ids (``D1:3``) — the ``dia_id``
+    values a surface must return. A question whose ``evidence`` list is
+    empty is unlabelled and skipped.
+
+    Raises:
+        RecallDatasetLoadError: If the payload is not a list, a conversation
+            is malformed, or no labelled question is found.
+    """
+    where = path or Path("locomo")
+    label = str(where)
+    if not isinstance(payload, list) or not payload:
+        raise RecallDatasetLoadError(
+            f"{label}: expected a non-empty list of conversations", path=where
+        )
+    questions: list[RecallQuestion] = []
+    for index, conversation in enumerate(payload):
+        if not isinstance(conversation, dict):
+            raise RecallDatasetLoadError(
+                f"{label}: conversation {index}: expected an object", path=where
+            )
+        sample_id = conversation.get("sample_id")
+        qa = conversation.get("qa")
+        if not isinstance(sample_id, str) or not sample_id:
+            raise RecallDatasetLoadError(
+                f"{label}: conversation {index}: missing sample_id", path=where
+            )
+        if not isinstance(qa, list):
+            raise RecallDatasetLoadError(
+                f"{label}: conversation {index}: missing qa list", path=where
+            )
+        for qa_index, item in enumerate(qa):
+            if not isinstance(item, dict):
+                raise RecallDatasetLoadError(
+                    f"{label}: conversation {index} qa {qa_index}: expected an object",
+                    path=where,
+                )
+            query = item.get("question")
+            if not isinstance(query, str) or not query.strip():
+                raise RecallDatasetLoadError(
+                    f"{label}: conversation {index} qa {qa_index}: missing question",
+                    path=where,
+                )
+            expected = _string_list(item.get("evidence"))
+            if not expected:
+                continue  # an unlabelled question cannot be scored
+            questions.append(
+                RecallQuestion(
+                    id=f"{sample_id}:{qa_index}", query=query, expected_ids=expected
+                )
+            )
+    if not questions:
+        raise RecallDatasetLoadError(
+            f"{label}: contains no labelled questions", path=where
+        )
+    return questions
+
+
+def _is_raw_json_dataset(payload: Any) -> bool:
+    """Return whether a JSON document is a supported raw dataset shape."""
+    return isinstance(payload, list) and bool(payload) and isinstance(payload[0], dict)
+
+
+def _parse_raw_json(payload: Any, path: Path) -> list[RecallQuestion]:
+    """Dispatch a raw public-dataset JSON document by its shape.
+
+    Raises:
+        RecallDatasetLoadError: If the document matches neither shape.
+    """
+    if _is_raw_json_dataset(payload):
+        first = payload[0]
+        if "question_id" in first or "answer_session_ids" in first:
+            return parse_longmemeval(payload, path=path)
+        if "sample_id" in first and "qa" in first:
+            return parse_locomo(payload, path=path)
+    if isinstance(payload, list) and not payload:
+        raise RecallDatasetLoadError(f"{path}: contains no questions", path=path)
+    raise RecallDatasetLoadError(
+        f"{path}: unsupported JSON dataset shape; expected a LongMemEval question "
+        "list (question_id/answer_session_ids) or a LoCoMo conversation list "
+        "(sample_id/qa)",
+        path=path,
+    )
+
+
+def load_dataset(path: Path) -> list[RecallQuestion]:
+    """Load and validate every question in the dataset at ``path``.
+
+    A ``.jsonl`` file is read as harness JSONL, one question per line. A
+    ``.json`` file is read as a raw LongMemEval or LoCoMo document and
+    converted (:func:`parse_longmemeval`, :func:`parse_locomo`).
+
+    Raises:
+        RecallDatasetLoadError: If the file is missing, a line or document is
+            not valid JSON, a question does not validate, the JSON shape is
+            unsupported, or the file holds no questions.
+    """
+    if path.suffix == ".json":
+        return _parse_raw_json(_read_json(path), path)
+
     try:
         raw = path.read_text(encoding="utf-8")
     except OSError as exc:

@@ -27,6 +27,17 @@ def _question_line(qid: str = "q1", expected: str = "exp") -> str:
     )
 
 
+def _longmemeval_item(
+    qid: str = "q1", expected: list[str] | None = None
+) -> dict[str, Any]:
+    """Return one LongMemEval question object."""
+    return {
+        "question_id": qid,
+        "question": "what happened",
+        "answer_session_ids": ["answer_s1"] if expected is None else expected,
+    }
+
+
 # ---------------------------------------------------------------------------
 # datasets
 # ---------------------------------------------------------------------------
@@ -129,6 +140,93 @@ def test_select_datasets_all_with_only_fixtures_raises(tmp_path: Any) -> None:
 
     with pytest.raises(datasets.RecallDatasetLoadError, match="no labelled datasets"):
         datasets.select_datasets(["all"], tmp_path)
+
+
+def test_load_dataset_reads_longmemeval_json(tmp_path: Any) -> None:
+    """A raw LongMemEval question list loads into RecallQuestion rows."""
+    path = tmp_path / "longmemeval.json"
+    path.write_text(
+        json.dumps(
+            [
+                _longmemeval_item(),
+                _longmemeval_item("q2", ["answer_s2", "answer_s3"]),
+            ]
+        ),
+        encoding="utf-8",
+    )
+
+    questions = datasets.load_dataset(path)
+
+    assert [q.id for q in questions] == ["q1", "q2"]
+    assert questions[0].query == "what happened"
+    assert questions[1].expected_ids == ["answer_s2", "answer_s3"]
+
+
+def test_longmemeval_question_without_answer_sessions_fails(tmp_path: Any) -> None:
+    """An unlabelled LongMemEval question is a load error, not a scored row."""
+    path = tmp_path / "longmemeval.json"
+    path.write_text(json.dumps([_longmemeval_item(expected=[])]), encoding="utf-8")
+
+    with pytest.raises(datasets.RecallDatasetLoadError, match="answer_session_ids"):
+        datasets.load_dataset(path)
+
+
+def test_load_dataset_reads_locomo_json(tmp_path: Any) -> None:
+    """LoCoMo qa entries become RecallQuestions with dia_id evidence."""
+    path = tmp_path / "locomo.json"
+    payload = [
+        {
+            "sample_id": "conv-1",
+            "qa": [
+                {"question": "when?", "evidence": ["D1:3"], "category": 2},
+                {"question": "unlabelled", "evidence": []},
+                {"question": "where?", "evidence": ["D2:1", "D2:2"]},
+            ],
+        }
+    ]
+    path.write_text(json.dumps(payload), encoding="utf-8")
+
+    questions = datasets.parse_locomo(payload, path=path)
+
+    assert [q.id for q in questions] == ["conv-1:0", "conv-1:2"]
+    assert questions[0].expected_ids == ["D1:3"]
+    assert questions[1].query == "where?"
+    assert questions[1].expected_ids == ["D2:1", "D2:2"]
+    assert datasets.load_dataset(path) == questions
+
+
+def test_load_dataset_rejects_unsupported_json_shape(tmp_path: Any) -> None:
+    """A JSON document that is neither LongMemEval nor LoCoMo fails loudly."""
+    path = tmp_path / "other.json"
+    path.write_text(json.dumps({"not": "a dataset"}), encoding="utf-8")
+
+    with pytest.raises(
+        datasets.RecallDatasetLoadError, match="unsupported JSON dataset shape"
+    ):
+        datasets.load_dataset(path)
+
+
+def test_select_datasets_all_includes_raw_json(tmp_path: Any) -> None:
+    """A raw .json dataset is labelled and is found by ``all``."""
+    (tmp_path / "longmemeval.json").write_text(
+        json.dumps([_longmemeval_item()]), encoding="utf-8"
+    )
+    (tmp_path / "smoke.jsonl").write_text(_question_line(), encoding="utf-8")
+
+    assert [p.name for p in datasets.discover_datasets(tmp_path)] == [
+        "longmemeval.json"
+    ]
+    assert [p.name for p in datasets.select_datasets(["all"], tmp_path)] == [
+        "longmemeval.json"
+    ]
+
+
+def test_find_dataset_falls_back_to_raw_json(tmp_path: Any) -> None:
+    """A bare name resolves to an existing .json when there is no .jsonl."""
+    (tmp_path / "locomo.json").write_text("[]", encoding="utf-8")
+
+    assert datasets.find_dataset("locomo", tmp_path) == tmp_path / "locomo.json"
+    assert datasets.find_dataset("absent", tmp_path) == tmp_path / "absent.jsonl"
 
 
 # ---------------------------------------------------------------------------
