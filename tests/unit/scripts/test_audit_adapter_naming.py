@@ -497,7 +497,9 @@ class TestLiveFleet:
         # R2 fell from 83 to 80 when Plan 6 Phase 3 moved mahavishnu's
         # ``terminal/adapters/{crow,mock,tmux}.py`` to ``terminal/backends/``:
         # the three modules are no longer under an ``adapters/`` directory.
-        ("R2", 80),
+        # It fell from 80 to 70 when Plan 6 Phase 5.2 moved session-buddy's
+        # ``session_buddy/adapters/`` package to ``session_buddy/stores/``.
+        ("R2", 70),
         ("R3", 4),
         ("R6", 0),
     ],
