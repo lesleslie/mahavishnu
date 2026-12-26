@@ -8,7 +8,9 @@ any more:
 * the plist generator emits no retired key, and drops the retired keys when
   it rewrites a plist;
 * the gateway's own launch agents are not installed;
-* the shipped settings carry no live ``bifrost:`` block.
+* the shipped settings carry no live ``bifrost:`` block;
+* the probe guard that kept a client off the gateway's Anthropic surface is
+  gone, and no Claude Code settings file still registers it.
 
 Two of those assertions are about the operator's own machine
 (``~/Library/LaunchAgents`` and the generator under ``~/.claude``), so they
@@ -16,7 +18,7 @@ skip when the thing they inspect is not there. The settings assertion is
 repo-relative and always runs.
 
 Plan: ``docs/plans/2026-11-28-native-llm-routing-service-implementation.md``
-(Task 3).
+(Task 3, extended by Task 10).
 """
 
 from __future__ import annotations
@@ -57,6 +59,22 @@ SETTINGS_FILES = (
     "settings/mahavishnu.yaml",
     "settings/mahavishnu.yaml.example",
 )
+
+#: The hook that kept a client off the retired gateway's Anthropic
+#: surface. It existed only to guard a gateway that no longer runs.
+PROBE_GUARD_FILENAME = "bifrost-anthropic-probe-guard.py"
+
+#: The repository's copy of that hook.
+REPO_PROBE_GUARD = Path(".claude") / "hooks" / PROBE_GUARD_FILENAME
+
+#: The operator's installed copy of that hook.
+HOME_PROBE_GUARD = Path.home() / ".claude" / "hooks" / PROBE_GUARD_FILENAME
+
+#: The repository's Claude Code settings file.
+REPO_CLAUDE_SETTINGS = Path(".claude") / "settings.json"
+
+#: The operator's Claude Code settings file.
+HOME_CLAUDE_SETTINGS = Path.home() / ".claude" / "settings.json"
 
 _RETIRED_KEY_RE = re.compile(rf"{RETIRED_KEY_PREFIX}[A-Z0-9_]*")
 
@@ -210,3 +228,58 @@ def test_no_bifrost_launch_agent_or_settings_block() -> None:
         document = yaml.safe_load(settings_path.read_text(encoding="utf-8"))
         assert isinstance(document, dict), f"{relative} is not a mapping"
         assert "bifrost" not in document, f"{relative} still declares a bifrost block"
+
+
+def test_the_probe_guard_hook_is_gone() -> None:
+    """The retired gateway's probe guard is gone from the repository.
+
+    The hook existed to stop a client asking the gateway's Anthropic
+    surface for a model it does not serve. The gateway is gone, so the
+    hook has nothing to guard.
+    """
+    hook = REPO_ROOT / REPO_PROBE_GUARD
+    assert not hook.exists(), f"{hook} still exists"
+
+
+def test_the_installed_probe_guard_hook_is_gone() -> None:
+    """The operator's installed copy of the probe guard is gone too.
+
+    Skipped when the operator keeps no ``~/.claude/hooks`` directory, so a
+    machine that never had the hook still behaves like CI.
+    """
+    hooks_dir = HOME_PROBE_GUARD.parent
+    if not hooks_dir.is_dir():
+        pytest.skip(f"{hooks_dir} does not exist on this machine")
+
+    assert not HOME_PROBE_GUARD.exists(), f"{HOME_PROBE_GUARD} is still installed"
+
+
+def test_the_repo_claude_settings_do_not_register_the_probe_guard() -> None:
+    """The repository's Claude Code settings name no probe guard.
+
+    A registration left behind would make Claude Code run a hook whose
+    script no longer exists, on every Bash call.
+    """
+    settings_path = REPO_ROOT / REPO_CLAUDE_SETTINGS
+    if not settings_path.is_file():
+        pytest.skip(f"{settings_path} is not present in this checkout")
+
+    document = settings_path.read_text(encoding="utf-8")
+    assert PROBE_GUARD_FILENAME not in document, (
+        f"{settings_path} still registers {PROBE_GUARD_FILENAME}"
+    )
+
+
+def test_the_operator_claude_settings_do_not_register_the_probe_guard() -> None:
+    """The operator's Claude Code settings name no probe guard either.
+
+    Skipped when the operator keeps no Claude Code settings file, so a
+    machine that never had one still behaves like CI.
+    """
+    if not HOME_CLAUDE_SETTINGS.is_file():
+        pytest.skip(f"{HOME_CLAUDE_SETTINGS} is not present on this machine")
+
+    document = HOME_CLAUDE_SETTINGS.read_text(encoding="utf-8")
+    assert PROBE_GUARD_FILENAME not in document, (
+        f"{HOME_CLAUDE_SETTINGS} still registers {PROBE_GUARD_FILENAME}"
+    )
