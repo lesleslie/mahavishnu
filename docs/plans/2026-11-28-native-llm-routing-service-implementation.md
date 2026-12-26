@@ -432,10 +432,11 @@ ______________________________________________________________________
 **Goal:** Preserve what the gateway knows before it is gone, and remove
 every trace of it from the fleet's configuration.
 
-> **Status (2026-12-19).** Tasks 1 and 2 are done, and the gateway they
-> needed is now stopped. Task 3 is partly done: the two launch agents and
-> their plists are gone, but its test and the `bifrost:` settings block are
-> not.
+> **Status (2026-12-26).** Tasks 1 and 2 are done, and the gateway they
+> needed is now stopped. Task 3 is done too: the two launch agents and
+> their plists are gone, the `bifrost:` settings block left
+> `settings/mahavishnu.yaml` in the config sweep (`e6ebfa9ce`), and
+> `tests/unit/test_no_bifrost_config.py` guards the surface.
 
 **Why first:** the corpus capture has an expiry condition — it can only be
 captured while the gateway is serving, and the gateway is serving *now*
@@ -660,13 +661,22 @@ ______________________________________________________________________
 
 ### Task 3: Remove the retired gateway's configuration from the fleet
 
-> **Status (2026-12-19): partly done.** Step 3's outcome holds: neither launch agent is loaded and neither plist is on disk. Still to do: `tests/unit/test_no_bifrost_config.py` does not exist, and `settings/mahavishnu.yaml:118` still carries the `bifrost:` block.
+> **Status (2026-12-26): done.** Step 3's outcome holds: neither launch
+> agent is loaded and neither plist is on disk. The `bifrost:` block left
+> `settings/mahavishnu.yaml` in the config sweep (`e6ebfa9ce`, 2026-12-19)
+> — earlier than this note said — so the remaining work was the guard test:
+> `tests/unit/test_no_bifrost_config.py` now asserts that no fleet plist
+> declares a retired `ONEIRIC_BIFROST_*` key, that the plist generator emits
+> none and drops the retired ones when it rewrites a plist, that the two
+> `ai.bifrost.*` plists are absent, and that the shipped settings carry no
+> live `bifrost:` key.
 
 **Files:**
 
 - Modify: `~/.claude/scripts/mcp-launchd/mcp-ctl.sh` (already changed — see
   the note below)
-- Modify: `settings/mahavishnu.yaml` (remove the live `bifrost:` block)
+- Modify: `settings/mahavishnu.yaml` (remove the live `bifrost:` block —
+  already done by the config sweep, `e6ebfa9ce`)
 - Delete: `~/Library/LaunchAgents/ai.bifrost.gateway.plist`,
   `~/Library/LaunchAgents/ai.bifrost.cache-sweep.plist`
 - Test: `tests/unit/test_no_bifrost_config.py`
@@ -713,7 +723,7 @@ ______________________________________________________________________
 > - `mahavishnu/core/health.py` probes the gateway's `/health` and exposes
 >   `HealthResponse.bifrost`; both go with the gateway.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 ```python
 def test_no_fleet_service_declares_a_bifrost_setting() -> None:
@@ -729,13 +739,34 @@ def test_no_bifrost_launch_agent_or_settings_block() -> None:
     # has no live `bifrost:` key
 ```
 
-- [ ] **Step 2: Run it to verify it fails**
+> **Implemented (2026-12-26)** in `tests/unit/test_no_bifrost_config.py`,
+> which covers the sketch above in five tests:
+> `test_no_fleet_service_declares_a_bifrost_setting` (the fleet's
+> `com.mcp.*.plist` files), `test_generator_emits_no_retired_bifrost_setting`
+> (the generator's `_server_env_lines` output, run out of
+> `~/.claude/scripts/mcp-launchd/mcp-ctl.sh`),
+> `test_generator_drops_the_retired_keys_when_it_rewrites_a_plist` (the
+> `_RETIRED_ENV_KEYS` filter),
+> `test_retired_key_scan_reports_a_planted_key` (the control that proves the
+> scan is not vacuous), and `test_no_bifrost_launch_agent_or_settings_block`
+> (the two plists are absent, and neither `settings/mahavishnu.yaml` nor
+> `settings/mahavishnu.yaml.example` declares a `bifrost:` key).
+
+- [x] **Step 2: Run it to verify it fails**
 
 Run: `.venv/bin/pytest tests/unit/test_no_bifrost_config.py -v`
 Expected: FAIL — the `ai.bifrost.*` plists are still on disk and
 `settings/mahavishnu.yaml:111` still carries a live `bifrost:` block. The
 `ONEIRIC_BIFROST_*` half of the first test already passes; it is the
 verification half, not the failing half.
+
+> **Actual (2026-12-26): PASS, not FAIL.** The expected failure was no
+> longer reachable: the launch agents went on 2026-11-28 (Step 3) and the
+> config sweep (`e6ebfa9ce`, 2026-12-19) removed the `bifrost:` block, so
+> there was no retired surface left to trip the new test. The detector is
+> proven instead by `test_retired_key_scan_reports_a_planted_key`, which
+> plants a `ONEIRIC_BIFROST_ENABLED` plist in a temporary directory and
+> asserts the scan reports it: the guard fails when the surface is there.
 
 - [x] **Step 3: Unload and remove the two dead launch agents**
 
@@ -749,17 +780,37 @@ rm -f ~/Library/LaunchAgents/ai.bifrost.gateway.plist \
 The gateway process goes with the bootout: `bifrost-http-0` is launchd's
 child, so the port 8471 listener disappears with the job.
 
-- [ ] **Step 4: Run the test to verify it passes**
+- [x] **Step 4: Run the test to verify it passes**
 
 Run: `.venv/bin/pytest tests/unit/test_no_bifrost_config.py -v`
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+> **Actual (2026-12-26): PASS** — 5 passed
+> (`.venv/bin/python -m pytest tests/unit/test_no_bifrost_config.py -v
+> --no-cov`). The settings surface stays green with the block gone:
+> `tests/unit/test_config.py`,
+> `tests/unit/test_mahavishnu_config.py`,
+> `tests/unit/test_unified_config.py`,
+> `tests/unit/test_config_source_resolution.py`,
+> `tests/unit/test_config_xdg_loader.py`,
+> `tests/unit/test_config_validator_cli.py`,
+> `tests/unit/test_feature_flags.py` and `tests/unit/config/` — 287 passed;
+> `tests/unit/test_doc_claims.py`, `tests/unit/test_audit_doc_drift.py`,
+> `tests/unit/test_phase_f_migration.py`,
+> `tests/unit/cli/test_cli_wireup_invariants.py`,
+> `tests/unit/test_health_bifrost.py` and
+> `tests/unit/hooks/test_bifrost_anthropic_probe_guard.py` — 127 passed.
+
+- [x] **Step 5: Commit**
 
 ```bash
-git add tests/unit/test_no_bifrost_config.py settings/mahavishnu.yaml
+git add tests/unit/test_no_bifrost_config.py docs/plans/2026-11-28-native-llm-routing-service-implementation.md
 git commit -m "test(routing): no fleet service declares a retired Bifrost setting"
 ```
+
+> `settings/mahavishnu.yaml` is not in the commit: the config sweep
+> (`e6ebfa9ce`) had already removed the `bifrost:` block, so there is
+> nothing left to change there.
 
 ______________________________________________________________________
 
