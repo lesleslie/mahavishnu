@@ -962,8 +962,13 @@ so the canonical file is the one edited.
 
 ### Phase 4
 
-- [ ] `{mahavishnu,oneiric,crackerjack,session_buddy,akosha}/shell/component.py` (new)
-- [ ] `{mahavishnu,oneiric,crackerjack,session_buddy,akosha}/shell/adapter.py` (deleted)
+- [x] `{mahavishnu,oneiric,crackerjack,session_buddy,akosha}/shell/component.py` (new)
+- [x] `{mahavishnu,oneiric,crackerjack,session_buddy,akosha}/shell/adapter.py` (deleted)
+
+Phase 4 landed 2026-12-26 in all five repos: mahavishnu `d5fce5a6f`,
+oneiric `014c3256c`, crackerjack `4fc16b89`, session-buddy `097d9498c`,
+akosha `6237cf8e`. Each repo's shell class keeps its name; the shell tests
+pass in each repo and the checker reports no `shell/` R4 rows.
 
 ### Phase 5
 

@@ -1,4 +1,4 @@
-"""Mahavishnu admin shell adapter."""
+"""Mahavishnu admin shell component."""
 
 import logging
 

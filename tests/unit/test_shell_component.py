@@ -1,6 +1,6 @@
-"""Unit tests for mahavishnu.shell.adapter.
+"""Unit tests for mahavishnu.shell.component.
 
-Complements ``tests/unit/test_shell.py`` by exercising the adapter's
+Complements ``tests/unit/test_shell.py`` by exercising the component's
 behavioural contracts that the existing file does not pin down:
 - identity of the objects placed in the shell namespace,
 - the async-wrapping semantics of the helper closures,
@@ -12,10 +12,10 @@ The base ``AdminShell`` from oneiric is initialised with a mock
 workflow state.
 
 Run standalone:
-    python tests/unit/test_shell_adapter.py
+    python tests/unit/test_shell_component.py
 
 Run with pytest:
-    pytest tests/unit/test_shell_adapter.py
+    pytest tests/unit/test_shell_component.py
 """
 
 from __future__ import annotations
@@ -26,7 +26,7 @@ import pytest
 
 from mahavishnu.core.app import MahavishnuApp
 from mahavishnu.core.status import WorkflowStatus
-from mahavishnu.shell.adapter import MahavishnuShell
+from mahavishnu.shell.component import MahavishnuShell
 from mahavishnu.shell.formatters import LogFormatter, RepoFormatter, WorkflowFormatter
 from mahavishnu.shell.magics import MahavishnuMagics
 
@@ -106,9 +106,9 @@ def test_ps_helper_runs_via_run_sync(shell: MahavishnuShell) -> None:
     loop -- where ``asyncio.run`` refuses to start a second one.
     """
     with (
-        patch("mahavishnu.shell.adapter.ps") as mock_ps,
+        patch("mahavishnu.shell.component.ps") as mock_ps,
         patch(
-            "mahavishnu.shell.adapter.run_sync", side_effect=_close_awaitable
+            "mahavishnu.shell.component.run_sync", side_effect=_close_awaitable
         ) as mock_run,
     ):
         shell.namespace["ps"]()
@@ -126,8 +126,8 @@ def test_errors_helper_passes_default_limit_through(
     """``errors()`` with no argument must default to limit=10; the
     closure forwards arguments verbatim to ``errors(shell.app, limit)``."""
     with (
-        patch("mahavishnu.shell.adapter.errors") as mock_errors,
-        patch("mahavishnu.shell.adapter.run_sync", side_effect=_close_awaitable),
+        patch("mahavishnu.shell.component.errors") as mock_errors,
+        patch("mahavishnu.shell.component.run_sync", side_effect=_close_awaitable),
     ):
         shell.namespace["errors"]()
 
@@ -138,8 +138,8 @@ def test_errors_helper_propagates_explicit_limit(
     shell: MahavishnuShell,
 ) -> None:
     with (
-        patch("mahavishnu.shell.adapter.errors") as mock_errors,
-        patch("mahavishnu.shell.adapter.run_sync", side_effect=_close_awaitable),
+        patch("mahavishnu.shell.component.errors") as mock_errors,
+        patch("mahavishnu.shell.component.run_sync", side_effect=_close_awaitable),
     ):
         shell.namespace["errors"](5)
 
@@ -150,10 +150,10 @@ def test_top_and_sync_helpers_wrap_via_run_sync(
     shell: MahavishnuShell,
 ) -> None:
     with (
-        patch("mahavishnu.shell.adapter.top") as mock_top,
-        patch("mahavishnu.shell.adapter.sync") as mock_sync,
+        patch("mahavishnu.shell.component.top") as mock_top,
+        patch("mahavishnu.shell.component.sync") as mock_sync,
         patch(
-            "mahavishnu.shell.adapter.run_sync", side_effect=_close_awaitable
+            "mahavishnu.shell.component.run_sync", side_effect=_close_awaitable
         ) as mock_run,
     ):
         shell.namespace["top"]()
@@ -237,7 +237,7 @@ def test_register_magics_calls_super_and_registers_magics(
 
     with (
         patch.object(MahavishnuShell.__mro__[1], "_register_magics") as mock_super,
-        patch("mahavishnu.shell.adapter.MahavishnuMagics") as mock_cls,
+        patch("mahavishnu.shell.component.MahavishnuMagics") as mock_cls,
     ):
         mock_instance = MagicMock(spec=MahavishnuMagics)
         mock_cls.return_value = mock_instance

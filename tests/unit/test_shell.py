@@ -13,8 +13,8 @@ from mahavishnu.shell.shell_commands import errors, ps, sync, top
 
 
 @pytest.mark.unit
-class TestShellAdapter:
-    """Test MahavishnuShell adapter initialization and configuration."""
+class TestShellComponent:
+    """Test MahavishnuShell component initialization and configuration."""
 
     def test_shell_initialization(self):
         """Test shell initializes with MahavishnuApp."""

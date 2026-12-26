@@ -842,6 +842,14 @@ ______________________________________________________________________
 
 ### Task 4: The catalogue schema and a loader that works
 
+> **Status (2026-12-26): done.** The `ProviderConfig` fields and the shipped
+> catalogue already landed on oneiric main in `af0b1fa`;
+> `get_enabled_providers()` now validates every declared provider
+> (Oneiric `216e20c`), `tests/adapters/llm/test_catalogue.py` adds six tests,
+> and `tests/routing/test_catalogue.py` was updated for the plan-literal
+> whole-file validation. Evidence: `pytest tests/adapters/llm tests/routing
+> -q` → 292 passed.
+
 **Files:**
 
 - Modify: `oneiric/adapters/llm/config.py` (`ProviderConfig`, `LLMSettings`)
@@ -871,7 +879,7 @@ ______________________________________________________________________
   Bifrost template and the live gateway seed carried; decision rule 7 gives
   the catalogue a canonical home for it, and this is that home.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 ```python
 def test_catalogue_loads_a_provider_with_template_fields(tmp_path: Path) -> None:
@@ -881,24 +889,24 @@ def test_catalogue_loads_a_provider_with_template_fields(tmp_path: Path) -> None
     # returns it rather than raising
 ```
 
-- [ ] **Step 2: Run it to verify it fails**
+- [x] **Step 2: Run it to verify it fails**
 
 Run: `oneiric/.venv/bin/pytest tests/adapters/llm/test_catalogue.py -v`
 Expected: FAIL with `ValidationError` on the extra fields.
 
-- [ ] **Step 3: Implement the schema change**
+- [x] **Step 3: Implement the schema change**
 
 Add the two optional fields to `ProviderConfig`, and make
 `get_enabled_providers()` validate every declared provider rather than
 only the `fallback_chain` members — the latent failure has to be fixed
 deliberately, not discovered in production.
 
-- [ ] **Step 4: Run the test to verify it passes**
+- [x] **Step 4: Run the test to verify it passes**
 
 Run: `oneiric/.venv/bin/pytest tests/adapters/llm/test_catalogue.py -v`
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add oneiric/adapters/llm/config.py oneiric/settings/providers.yaml oneiric/tests/adapters/llm/test_catalogue.py

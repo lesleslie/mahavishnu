@@ -15,7 +15,7 @@ __all__ = ["LogFormatter", "MahavishnuShell", "RepoFormatter", "WorkflowFormatte
 
 # Mapping of export name -> (relative_module, attribute_name)
 _LAZY_IMPORTS: dict[str, tuple[str, str]] = {
-    "MahavishnuShell": (".adapter", "MahavishnuShell"),
+    "MahavishnuShell": (".component", "MahavishnuShell"),
     "WorkflowFormatter": (".formatters", "WorkflowFormatter"),
     "LogFormatter": (".formatters", "LogFormatter"),
     "RepoFormatter": (".formatters", "RepoFormatter"),
