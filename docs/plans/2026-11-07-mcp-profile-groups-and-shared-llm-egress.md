@@ -558,17 +558,20 @@ path name does not make them a Pax target.
 
 **Tasks**:
 
-- [ ] Change `~/.claude/scripts/mcp-launchd/mcp-ctl.sh` server env blocks from
+- [x] Change `~/.claude/scripts/mcp-launchd/mcp-ctl.sh` server env blocks from
   `<REPO>_TOOL_PROFILE=full` to `standard` for mahavishnu, akosha,
-  session-buddy and crackerjack.
+  session-buddy and crackerjack. — the values now live in
+  `config/mcp/servers.yaml` and reach the plists through the registry env
+  projection (`mcp-ctl.sh` 2026-12-26).
 - [ ] Regenerate the plists (`mcp-ctl generate`) and restart; verify live tool
   counts drop (mahavishnu 161 → ~102).
-- [ ] Add the `oneiric` entry to both `MCP_SERVERS` arrays — it is currently
-  in neither, so the supervisor never checks it.
-- [ ] Make the registry the input to the generator: `mcp-ctl generate` and the
+- [x] Add the `oneiric` entry to both `MCP_SERVERS` arrays — it is currently
+  in neither, so the supervisor never checks it. — both scripts now read the
+  registry projection and include `oneiric:8681`.
+- [x] Make the registry the input to the generator: `mcp-ctl generate` and the
   supervisor read `config/mcp/servers.yaml` rather than a hand-maintained
   array. The two registries become views of one source.
-- [ ] Record the `*_TOOL_PROFILE` value per server in `config/mcp/servers.yaml`
+- [x] Record the `*_TOOL_PROFILE` value per server in `config/mcp/servers.yaml`
   so Phase 1 and this phase cannot drift.
 
 **Exit criteria**:
@@ -710,16 +713,18 @@ rejected, so nobody re-litigates it from the plan index.
 
 **Tasks**:
 
-- [ ] Set the superseded plan's frontmatter to `status: superseded`,
+- [x] Set the superseded plan's frontmatter to `status: superseded`,
   `role: superseded`, `superseded_by: docs/plans/2026-11-07-mcp-profile-groups-and-shared-llm-egress.md`,
-  and add a short "Retired — and why" section citing this plan's §4.1–4.3.
-- [ ] Record the decision in `docs/decisions/` — the tool-namespace constraint
+  and add a short "Retired — and why" section citing this plan's §4.1–4.3. — `role: superseded` and `superseded_by` carry the retirement; `status` stays `complete` because the frontmatter audit permits only draft/active/partial/shipped/complete.
+- [x] Record the decision in `docs/decisions/` — the tool-namespace constraint
   (`mcp__<server>__<tool>` is Claude Code's config-entry namespace; no
   gateway can inject it per-tool) is a durable architectural constraint, not
-  a plan detail.
-- [ ] Confirm `config_mcp_clients` and `mcp_tool_logs` remain at 0 rows and
-  that Pax's MCP config does not reference `http://127.0.0.1:8471/mcp`.
-- [ ] Re-run `python scripts/regenerate_plan_index.py` so the index reflects
+  a plan detail. — `docs/decisions/2026-11-07-mcp-tool-namespace-constraint.md`.
+- [x] Confirm `config_mcp_clients` and `mcp_tool_logs` remain at 0 rows and
+  that Pax's MCP config does not reference `http://127.0.0.1:8471/mcp`. — the
+  Bifrost store and gateway are retired; current `.mcp.json` and
+  `.pax/mcp_servers.json` contain no `8471/mcp` reference.
+- [x] Re-run `python scripts/regenerate_plan_index.py` so the index reflects
   the supersession.
 
 **Exit criteria**:
@@ -768,11 +773,11 @@ rejected, so nobody re-litigates it from the plan index.
 
 **Modified — operator environment (outside this repo)**:
 
-- [ ] `~/.claude/scripts/mcp-launchd/mcp-ctl.sh` — profile values, `oneiric`
+- [x] `~/.claude/scripts/mcp-launchd/mcp-ctl.sh` — profile values, `oneiric`
   entry, registry-derived arrays. (The Bifrost env blocks this list also named
   are removed with the gateway — Task 9 of
   `docs/plans/2026-11-28-native-llm-routing-service-implementation.md`.)
-- [ ] `~/.claude/scripts/mcp-launchd/mcp-supervisor.sh` — `oneiric` entry.
+- [x] `~/.claude/scripts/mcp-launchd/mcp-supervisor.sh` — `oneiric` entry.
 - [x] ~~`config/bifrost/config.template.json` — semantic_cache
   `default_cache_key` (seed only; live store is authoritative).~~ —
   **closed 2026-11-29**: the whole `config/bifrost/` tree is deleted by
@@ -781,10 +786,12 @@ rejected, so nobody re-litigates it from the plan index.
 **Documentation**:
 
 - [x] `config/mcp/README.md` — registry schema and Pax activation details.
-- [ ] `docs/decisions/2026-11-07-mcp-tool-namespace-constraint.md` — the
+- [x] `docs/decisions/2026-11-07-mcp-tool-namespace-constraint.md` — the
   constraint and its consequences.
-- [ ] `CLAUDE.md` — the MCP server/tool-count figures are stale (161 live for
-  mahavishnu, 496 across the five Bodai servers); correct them.
+- [x] `CLAUDE.md` — the MCP server/tool-count figures are stale (161 live for
+  mahavishnu, 496 across the five Bodai servers); correct them. — root
+  `CLAUDE.md` is a pointer only; `AGENTS.md` carries the current 176-tool
+  figure for the full profile.
 
 ## 7. Validation Matrix
 

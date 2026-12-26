@@ -18,6 +18,7 @@ decision states a rule; add the file to the list either way.
 ## Files
 
 | `2026-12-25-a2a-sdk-and-pax-sidecar.md` | A2A moves to the official `a2a-sdk` (spec 1.0, 0.3 compat) on both sides: the inbound server replaces the hand-rolled routes (same `execute_fn` dispatch, constant-time bearer guard, card at `/.well-known/agent-card.json`, `a2a.base_url` on the card), and `A2AClient` finally consumes `a2a.agents` (`MHV-310` unknown agent, `MHV-311` remote failure) behind `mahavishnu a2a agents|send`. The shipped `pax` entry points at Penny-Pax's A2A sidecar (`127.0.0.1:8695`, `PAX_A2A_TOKEN`). MCP and ACP are unchanged. | Active — 2026-12-25; `mahavishnu/a2a/server.py`, `mahavishnu/a2a/client.py`, `mahavishnu/cli/a2a_cli.py`. |
+| `2026-11-07-mcp-tool-namespace-constraint.md` | MCP aggregation proxies cannot preserve the host's `mcp__<server>__<tool>` namespace: the `__` separator comes from the per-server config entry, not the tool name, and renaming breaks exact-match `KNOWN_TOOLS` and agent references. Keep one entry per server; reduce the tool surface with profile subsetting, not a gateway. | Active — 2026-11-07; the Bifrost MCP gateway is retired and `config/mcp/servers.yaml` is the single registry (Phase 6 of `2026-11-07-mcp-profile-groups-and-shared-llm-egress.md`). |
 | `2026-10-03-mainautopush.md` | The auto-push decision. After a squash-merge to local `main`, the pipeline pushes `main` → `origin/main`. **The merge gate's exact invocation lives here** — `crackerjack run -v -f` — and the code pins the same string at `mahavishnu/core/merge_to_main.py::CRACKERJACK_INVOCATION`. | Active — canonical; the authority CLAUDE.md names for the merge workflow. |
 | `2026-10-03-trunk-based-agent-review.md` | The trunk-based agent-review workflow: a worker creates a worktree, commits, and runs an ensemble review (2 specialised agents + 1 random generalist) before the merge. Names the stage; the sibling decision names the gate command. | Active — canonical; the gate command is `crackerjack run -v -f`, per `2026-10-03-mainautopush.md`. |
 | `2026-12-12-execution-index-generator-direct-commit.md` | The one exception to the ensemble-review workflow: the execution-index generator and its inputs are committed **directly to `main`** by the operator, because a branch that changes the generator cannot pass stage 3's generator check — a remediation no single commit can satisfy. Verified by the gate's static checks, the index's own tests and the index check; the SessionEnd hook and the `mahavishnu_merge_to_main` MCP tool never take that path; the route does not extend to any other code; and the exception is reviewed with the plan's other phases rather than standing as a permanent hole in the workflow. | Superseded — 2026-12-23; B6 landed on `main` at `0a239c065`, so the exception expired per its own revisit trigger and the workflow stands unqualified. |
@@ -149,6 +150,8 @@ Sorted oldest-first by filename.
 - `2026-11-05-terminal-codex-worker-and-bifrost-routing.md` *(superseded 2026-12-14 by `2026-12-14-pax-only-worker-surfaces.md`)*
 
 - `2026-11-07-bifrost-complexity-router.md` *(no rule summary above)*
+
+- `2026-11-07-mcp-tool-namespace-constraint.md` *(rule summary above)*
 
 - `2026-11-08-bifrost-cache-layers.md` *(no rule summary above)*
 
