@@ -275,9 +275,11 @@ unified pgvector warm tier.
 
 **Tasks:**
 
-- [ ] Create `mahavishnu/benchmarks/recall/` with a dataset loader for
+- [x] Create `mahavishnu/benchmarks/recall/` with a dataset loader for
   LongMemEval (R@5, 500 questions) and LoCoMo (R@10), plus a MemBench
-  slice if it runs within the time budget.
+  slice if it runs within the time budget. — 2026-12-26: raw LongMemEval
+  and LoCoMo loaders in `datasets.py`; MemBench slice not included
+  (optional).
 - [ ] Write a runner that queries the **live MCP surfaces** — not internal
   functions — so the harness measures what an agent actually gets:
   `mcp__akosha__akosha_search_all_systems`,
@@ -690,3 +692,44 @@ ______________________________________________________________________
 - `session_buddy/memory/causal.py` — the existing decay primitive Phase 3 builds on.
 - `docs/decisions/wire-up-contract.md` — the policy the Integration Contract blocks implement.
 - `docs/plans/TEMPLATE.md` — the template this plan follows.
+
+## Progress Notes
+
+### 2026-12-26 — Phase 1: raw dataset loaders added; baseline blocked on corpus and surfaces
+
+- The harness (`mahavishnu/benchmarks/recall/`, commits `405cc4725` and
+  `b9ab209ec`) and its `recall_benchmark` `/health` feed have landed.
+- Added raw-format loaders in `datasets.py`: LongMemEval (`question_id` /
+  `question` / `answer_session_ids`) and LoCoMo (`sample_id` + `qa`,
+  `evidence` `dia_id` ids; questions with an empty `evidence` list are
+  skipped as unlabelled). `discover_datasets` and `find_dataset` now accept
+  `.json`. The real downloaded files load to 500 LongMemEval questions and
+  1982 LoCoMo questions.
+- Both datasets are legitimately fetchable (verified 2026-12-26, not present
+  locally): `xiaowu0162/longmemeval` on HuggingFace (`longmemeval_oracle`
+  15.4 MB, 500 questions; `longmemeval_s` 278 MB; the card marks the old
+  repo deprecated in favour of `longmemeval-cleaned`) and
+  `snap-research/locomo` `data/locomo10.json` on GitHub (2.8 MB, 10
+  conversations, 1986 qa, 4 without evidence).
+- **Blocker — no baseline can be published yet.** A raw dataset's
+  `expected_ids` are ids of its own corpus (LongMemEval haystack session
+  ids, LoCoMo `dia_id` values). The live surfaces hold neither corpus and
+  the harness has no ingest step, so a run scores 0.000 as a
+  non-measurement, not a recall figure:
+  - `akosha_search_all_systems` answers from the mahavishnu-websocket hot
+    store only (`system_id="mahavishnu"`) and currently returns its
+    placeholder row (`conversation_id: "none"`), which the parser filters to
+    zero ids. A two-question LongMemEval probe on 2026-12-26 recorded
+    `returned_ids: []` and R@5/R@10 = 0.000.
+  - `mahavishnu_hybrid_search` is registered only in the `full` tool profile
+    (`mahavishnu/mcp/tools/profiles.py`); the live server runs
+    `MAHAVISHNU_TOOL_PROFILE=standard` and answers `Unknown tool`.
+  - `session_buddy_search_conversations` returns markdown with no ids, so
+    the surface stays `pending`. Scoreable Session-Buddy ids need a
+    Session-Buddy response change (separate repo); the Session-Buddy
+    baseline the success signal asks for is not reachable from this repo
+    alone.
+- Still open: a published baseline (`baseline.json` / `RESULTS.md`) measured
+  against a populated surface, the floor gate's real floor, and a
+  corpus-indexing path for a benchmark dataset (not specified by Phase 1;
+  needs an operator decision).
