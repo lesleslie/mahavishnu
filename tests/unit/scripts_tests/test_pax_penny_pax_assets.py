@@ -79,6 +79,9 @@ def _install_pax_stubs(monkeypatch: pytest.MonkeyPatch) -> type:
         def __init__(self, **kwargs: object) -> None:
             self.__dict__.update(kwargs)
 
+        def __class_getitem__(cls, item: object) -> type:
+            return cls
+
     capabilities = types.ModuleType("pydantic_ai.capabilities")
     capabilities.AbstractCapability = AbstractCapability  # type: ignore[attr-defined]
     capabilities.AgentCapability = Capability  # type: ignore[attr-defined]
@@ -88,25 +91,35 @@ def _install_pax_stubs(monkeypatch: pytest.MonkeyPatch) -> type:
     messages.ToolReturnPart = ToolReturnPart  # type: ignore[attr-defined]
     pydantic_ai = types.ModuleType("pydantic_ai")
     pydantic_ai.capabilities = capabilities  # type: ignore[attr-defined]
+    pydantic_ai.DeferredToolRequestsEvent = Placeholder  # type: ignore[attr-defined]
+    pydantic_ai.DeferredToolResultsEvent = Placeholder  # type: ignore[attr-defined]
     pydantic_ai.messages = messages  # type: ignore[attr-defined]
+    pydantic_ai.RunContext = Placeholder  # type: ignore[attr-defined]
 
     commands = types.ModuleType("pydantic_ai_pax.commands")
     commands.Command = Placeholder  # type: ignore[attr-defined]
     plugins = types.ModuleType("pydantic_ai_pax.plugins")
     for name in (
-        "ConversationChanged",
         "CommandEnd",
+        "ConversationChanged",
+        "FieldRow",
         "HistoryReplaced",
+        "ModelFieldSource",
         "NoSettings",
         "PluginHost",
         "SessionEnd",
         "SessionStart",
+        "SettingsMenu",
         "StatusSegment",
+        "TaskProgress",
         "TurnEnd",
         "TurnStart",
     ):
         setattr(plugins, name, Placeholder)
     plugins.Plugin = Plugin  # type: ignore[attr-defined]
+    sign_in = types.ModuleType("pydantic_ai_pax.plugins.sign_in")
+    sign_in.SIGNING_IN = "signing_in"  # type: ignore[attr-defined]
+    plugins.sign_in = sign_in  # type: ignore[attr-defined]
     process_plugins = types.ModuleType("pydantic_ai_pax.plugins.process_plugins")
     process_plugins.handled_session = Placeholder  # type: ignore[attr-defined]
     planning = types.ModuleType("pydantic_ai_harness.planning")
@@ -118,7 +131,14 @@ def _install_pax_stubs(monkeypatch: pytest.MonkeyPatch) -> type:
         "TaskStatus",
     ):
         setattr(planning, name, Placeholder)
+    ask_user = types.ModuleType("pydantic_ai_harness.ask_user")
+    ask_user.AskUserAnsweredEvent = Placeholder  # type: ignore[attr-defined]
+    ask_user.AskUserRequestedEvent = Placeholder  # type: ignore[attr-defined]
+    permissions = types.ModuleType("pydantic_ai_harness.permissions")
+    permissions.permission_requests = lambda requests: []  # type: ignore[attr-defined]
     pydantic_ai_harness = types.ModuleType("pydantic_ai_harness")
+    pydantic_ai_harness.ask_user = ask_user  # type: ignore[attr-defined]
+    pydantic_ai_harness.permissions = permissions  # type: ignore[attr-defined]
     pydantic_ai_harness.planning = planning  # type: ignore[attr-defined]
     builtin_plugins = types.ModuleType("pydantic_ai_pax.builtin_plugins")
     plugin_planning = types.ModuleType("pydantic_ai_pax.builtin_plugins.planning")
@@ -144,6 +164,8 @@ def _install_pax_stubs(monkeypatch: pytest.MonkeyPatch) -> type:
         "pydantic_ai.capabilities": capabilities,
         "pydantic_ai.messages": messages,
         "pydantic_ai_harness": pydantic_ai_harness,
+        "pydantic_ai_harness.ask_user": ask_user,
+        "pydantic_ai_harness.permissions": permissions,
         "pydantic_ai_harness.planning": planning,
         "pydantic_ai_pax": pydantic_ai_pax,
         "pydantic_ai_pax.builtin_plugins": builtin_plugins,
@@ -152,6 +174,7 @@ def _install_pax_stubs(monkeypatch: pytest.MonkeyPatch) -> type:
         "pydantic_ai_pax.commands": commands,
         "pydantic_ai_pax.plugins": plugins,
         "pydantic_ai_pax.plugins.process_plugins": process_plugins,
+        "pydantic_ai_pax.plugins.sign_in": sign_in,
         "pydantic_ai_pax.ui": ui,
         "pydantic_ai_pax.ui.terminal_osc": terminal_osc,
     }.items():
