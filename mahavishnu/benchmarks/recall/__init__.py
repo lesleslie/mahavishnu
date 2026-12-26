@@ -8,9 +8,10 @@ Entry point: ``python -m mahavishnu.benchmarks.recall.run``.
 
 Still open before Phase 1's exit criteria are met:
 
-- labelled datasets (LongMemEval / LoCoMo) and a published baseline —
-  no dataset, so no ``baseline.json`` / ``RESULTS.md`` yet;
-- the ``recall_benchmark`` health-feed entry on ``/health``;
+- a published baseline — the loaders read harness JSONL and raw
+  LongMemEval/LoCoMo JSON, but the live surfaces hold no LongMemEval or
+  LoCoMo corpus and the Session-Buddy surface is pending structured ids, so
+  no ``baseline.json`` / ``RESULTS.md`` exists yet (see ``datasets/README.md``);
 - a Crackerjack hook so the floor gate runs inside ``crackerjack run -v -f``
   (pytest alone runs under ``-t``);
 - the ``akosha_search_code_patterns`` surface, deliberately omitted: it is
@@ -23,6 +24,8 @@ from mahavishnu.benchmarks.recall.datasets import (
     RecallQuestion,
     find_dataset,
     load_dataset,
+    parse_locomo,
+    parse_longmemeval,
     select_datasets,
 )
 from mahavishnu.benchmarks.recall.scoring import rank_of_first_match, recall_at_k
@@ -33,6 +36,8 @@ __all__ = [
     "RecallQuestion",
     "find_dataset",
     "load_dataset",
+    "parse_locomo",
+    "parse_longmemeval",
     "rank_of_first_match",
     "recall_at_k",
     "select_datasets",
