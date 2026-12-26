@@ -106,7 +106,8 @@ mahavishnu mcp use web-dev --dry-run # print entry-level diff, write nothing
 mahavishnu mcp sync                  # re-apply the active profile idempotently
 mahavishnu mcp launcher --view ctl   # service:module:port:priority:process_type:checkout
 mahavishnu mcp launcher --view supervisor  # service:port:priority:tool_profile
-mahavishnu mcp launcher --view env --server mahavishnu  # KEY=VALUE env lines
+mahavishnu mcp launcher --view env  # service:KEY=VALUE for all launcher envs
+mahavishnu mcp launcher --view env --server mahavishnu  # KEY=VALUE for one server
 ```
 
 `mcp list` prints the `TOOL_PROFILE` column (`-` when no `*_TOOL_PROFILE` env
@@ -119,9 +120,9 @@ stdio servers, unreachable servers, and errors show `-`, and failures log
 `--view ctl` renders `service:module:port:priority:process_type:checkout`
 (empty checkout when unset), `--view supervisor` renders
 `service:port:priority:tool_profile` (`-` when unset), and `--view env`
-requires `--server` matching a registry server name or `launcher_service` and
-prints each env entry as `KEY=VALUE`. Missing `--server` or an unknown name
-exits non-zero.
+prints `service:KEY=VALUE` for every launcher service with env; adding
+`--server` (a registry server name or `launcher_service`) prints just that
+server's `KEY=VALUE` lines. An unknown `--server` name exits non-zero.
 
 `mahavishnu mcp status` also keeps the legacy local-server status block for
 the `mahavishnu` MCP server lifecycle (`start`/`stop`/`restart`/`health`), and

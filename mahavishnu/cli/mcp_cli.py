@@ -355,8 +355,12 @@ def _resolve_launcher_server(registry: McpRegistry, name: str) -> McpServer | No
 
 def _render_launcher_env(registry: McpRegistry, server: str | None) -> None:
     if server is None:
-        typer.echo("ERROR: --server is required for launcher view 'env'.", err=True)
-        raise typer.Exit(code=1)
+        for entry in registry.servers.values():
+            if entry.launcher is None:
+                continue
+            for key, value in entry.env.items():
+                typer.echo(f"{entry.launcher_service}:{key}={value}")
+        return
     entry = _resolve_launcher_server(registry, server)
     if entry is None:
         typer.echo(f"ERROR: Unknown launcher server: {server}", err=True)

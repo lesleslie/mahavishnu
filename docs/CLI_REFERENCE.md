@@ -71,6 +71,7 @@ mahavishnu mcp use web-dev --scope user   # Opt-in: pydantic-ai-pax/mcp.json
 mahavishnu mcp sync                  # Re-apply the recorded active profile idempotently
 mahavishnu mcp launcher --view ctl   # Registry-derived launcher row per launchd server
 mahavishnu mcp launcher --view supervisor  # service:port:priority:tool_profile rows
+mahavishnu mcp launcher --view env  # service:KEY=VALUE for all launcher envs
 mahavishnu mcp launcher --view env --server <name>  # Print one server's env entries
 ```
 

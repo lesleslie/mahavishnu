@@ -285,6 +285,13 @@ def test_mcp_launcher_views_and_env(tmp_path: Path, monkeypatch) -> None:
     assert by_service.exit_code == 0, by_service.output
     assert by_service.output.strip() == "BETA_TOKEN=x"
 
+    all_env = runner.invoke(mcp_app, ["launcher", "--view", "env"])
+    assert all_env.exit_code == 0, all_env.output
+    assert all_env.output.splitlines() == [
+        "alpha:ALPHA_TOOL_PROFILE=standard",
+        "beta-svc:BETA_TOKEN=x",
+    ]
+
 
 def test_mcp_launcher_views_write_only_contract_rows_to_stdout() -> None:
     ctl = runner.invoke(mcp_app, ["launcher", "--view", "ctl"])
@@ -314,14 +321,17 @@ def test_mcp_launcher_views_write_only_contract_rows_to_stdout() -> None:
     for line in env_lines:
         assert re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=.*", line), line
 
+    bulk_env = runner.invoke(mcp_app, ["launcher", "--view", "env"])
+    assert bulk_env.exit_code == 0, bulk_env.output
+    bulk_lines = bulk_env.stdout.splitlines()
+    assert "mahavishnu:MAHAVISHNU_TOOL_PROFILE=standard" in bulk_lines
+    for line in bulk_lines:
+        assert re.fullmatch(r"[^:\s]+:[A-Za-z_][A-Za-z0-9_]*=.*", line), line
+
 
 def test_mcp_launcher_env_errors_and_invalid_view(tmp_path: Path, monkeypatch) -> None:
     registry = _launcher_registry(tmp_path)
     monkeypatch.setattr(mcp_cli, "load_registry", lambda *_a, **_k: registry)
-
-    missing = runner.invoke(mcp_app, ["launcher", "--view", "env"])
-    assert missing.exit_code == 1
-    assert "--server" in missing.output
 
     unknown = runner.invoke(mcp_app, ["launcher", "--view", "env", "--server", "nope"])
     assert unknown.exit_code == 1
