@@ -2,7 +2,7 @@
 status: active
 role: implementation
 date: 2026-11-22
-last_reviewed: 2026-12-24
+last_reviewed: 2026-12-26
 topic: pytest-observability
 title: "Pytest runs emit OpenTelemetry spans into the Bodai substrate"
 authorization: authorized
@@ -386,6 +386,39 @@ constructions. No pytest plugin, no flags, no export in this phase
 
 Add the opt-in exporter, the per-test span, and the `service.namespace`
 handling.
+
+> **Progress — 2026-12-26.** The opt-in `pytest11` plugin shell landed on
+> crackerjack `main` at `b39c83de` (`crackerjack/pytest_otel.py`):
+> `--otel-test-spans` and `--otel-test-spans-endpoint`, an OTLP/HTTP
+> exporter on a `SimpleSpanProcessor`, resource attributes
+> `service.name="<repo>-tests"`, `service.namespace="bodai"`,
+> `deployment.environment="test"`, one `pytest.test` span per test, and
+> deferral to a tracer provider already installed at `pytest_configure`.
+> Tests: `tests/unit/test_pytest_otel.py`.
+>
+> The `crackerjack run` wiring landed at `5f17c29f`: the same two flags on
+> `Options` and the shared CLI options table, forwarded into the pytest
+> command by `TestCommandBuilder`, both off by default, so an unflagged
+> run builds the same command as before. Tests:
+> `tests/cli/test_otel_test_spans_wiring.py`.
+>
+> **Phase 2 remains open — 2026-12-26.** Three caveats, none of them
+> closed:
+>
+> 1. Auto-discovery reads crackerjack's installed entry-point metadata,
+>    so a consumer environment keeps its old surface until crackerjack is
+>    reinstalled. Measured in mahavishnu's venv on 2026-12-26: crackerjack
+>    0.96.7 advertises no `pytest11` entry point and `pytest --help` lists
+>    neither flag.
+> 2. The deferral check runs once, in `pytest_configure`. Akosha's
+>    session-scoped autouse fixture installs its provider later
+>    (`akosha/tests/conftest.py`), so the plugin cannot defer to it and
+>    the write-once global (§4.2) decides which provider survives; §6.4 #1
+>    is not closed.
+> 3. The Integration Contract's proof is still absent: no recorded
+>    end-to-end run in which `akosha_search_spans` returns these spans
+>    from `spans_substrate`, and no `akosha_otlp_spans_rejected_total` /
+>    `_dlq_rows` check.
 
 #### Integration Contract
 
