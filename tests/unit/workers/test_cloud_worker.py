@@ -17,10 +17,6 @@ from mcp_common.exceptions import MCPServerError
 from oneiric.adapters.llm import AllProvidersExhaustedError, FallbackChain
 import pytest
 
-from mahavishnu.bifrost.cache_headers import (
-    TRAFFIC_CLASS_WORKER,
-    resolve_cache_bucket,
-)
 from mahavishnu.core.model_routing import (
     MODELS_CONFIG_PATH_ENV,
     _reset_routing_cache,
@@ -289,58 +285,21 @@ class TestBuildFallbackChainGatewayHeaders:
         captured = self._capture(monkeypatch)
         assert captured[0].providers["minimax"]["default_headers"] == {}
 
-    def test_cache_type_follows_the_configured_mode(
+    def test_no_cache_headers_reach_the_request(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """``direct`` reaches the request as ``x-bf-cache-type: direct``."""
-        _enable_bifrost(monkeypatch, routes=("qwen_route",))
-        monkeypatch.setenv("BIFROST_VIRTUAL_KEY", "sk-bf-test-key")
-        monkeypatch.setenv("ONEIRIC_BIFROST_CACHE_MODE", "direct")
+        """A gateway-routed request carries no ``x-bf-cache-*`` header.
 
-        captured = self._capture(monkeypatch)
-        headers = captured[0].providers["minimax"]["default_headers"]
-        assert headers["x-bf-cache-type"] == "direct"
-        # The bucket is derived from the traffic class and the credential
-        # the request presents, so it is not the shared default.
-        assert headers["x-bf-cache-key"] == resolve_cache_bucket(
-            TRAFFIC_CLASS_WORKER, "sk-bf-test-key"
-        )
-        assert headers["x-bf-cache-key"] != "default"
-
-    def test_semantic_mode_leaves_the_lookup_to_the_gateway(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """``semantic`` must not pin the lookup to the semantic path.
-
-        Sending ``x-bf-cache-type`` limits the lookup to one path. Leaving
-        it off is Bifrost's documented default -- the free exact-match path
-        first, similarity as the fallback -- and the only order in which a
-        request over the embedding model's input ceiling still gets a
-        lookup at all.
+        The semantic cache is retired with decision rule 1 in
+        ``docs/decisions/2026-11-27-native-llm-routing-service.md``: its hit
+        rate never topped 2%. The credential is the whole header set.
         """
         _enable_bifrost(monkeypatch, routes=("qwen_route",))
         monkeypatch.setenv("BIFROST_VIRTUAL_KEY", "sk-bf-test-key")
-        monkeypatch.setenv("ONEIRIC_BIFROST_CACHE_MODE", "semantic")
 
         captured = self._capture(monkeypatch)
         headers = captured[0].providers["minimax"]["default_headers"]
-        assert "x-bf-cache-type" not in headers
-        assert headers["x-bf-cache-key"] == resolve_cache_bucket(
-            TRAFFIC_CLASS_WORKER, "sk-bf-test-key"
-        )
-
-    def test_off_mode_suppresses_the_cache_write(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """``cache_mode: off`` becomes ``x-bf-cache-no-store``."""
-        _enable_bifrost(monkeypatch, routes=("qwen_route",))
-        monkeypatch.setenv("BIFROST_VIRTUAL_KEY", "sk-bf-test-key")
-        monkeypatch.setenv("ONEIRIC_BIFROST_CACHE_MODE", "off")
-
-        captured = self._capture(monkeypatch)
-        headers = captured[0].providers["minimax"]["default_headers"]
-        assert headers["x-bf-cache-no-store"] == "true"
-        assert "x-bf-cache-type" not in headers
+        assert not [name for name in headers if name.startswith("x-bf-cache")]
 
     def test_no_virtual_key_yields_no_virtual_key_header(
         self, monkeypatch: pytest.MonkeyPatch
@@ -349,29 +308,17 @@ class TestBuildFallbackChainGatewayHeaders:
 
         An empty ``x-bf-vk`` would still 401; sending nothing keeps the
         failure honest and lets the worker log the misconfiguration.
-
-        The CACHE headers are still sent, though. ``cache_mode`` is an
-        operator retention control: if a missing credential also dropped
-        ``x-bf-cache-no-store``, then ``cache_mode: off`` would silently
-        become "cache everything" and the gateway would write the prompt
-        and response into the shared cache.
         """
         _enable_bifrost(monkeypatch, routes=("qwen_route",))
         monkeypatch.delenv("BIFROST_VIRTUAL_KEY", raising=False)
         monkeypatch.setattr(
-            "mahavishnu.bifrost.cache_headers.resolve_virtual_key", lambda: None
+            "mahavishnu.bifrost.gateway_auth.resolve_virtual_key", lambda: None
         )
 
         captured = self._capture(monkeypatch)
         headers = captured[0].providers["minimax"]["default_headers"]
         assert "x-bf-vk" not in headers
-        # No credential means the gateway rejects the request anyway, but
-        # the bucket is still derived rather than shared.
-        assert headers["x-bf-cache-key"] == resolve_cache_bucket(
-            TRAFFIC_CLASS_WORKER, None
-        )
-        assert headers["x-bf-cache-key"] != "default"
-        assert "x-bf-cache-type" not in headers
+        assert not [name for name in headers if name.startswith("x-bf-cache")]
 
 
 class TestDefaultModelIsNotRetired:

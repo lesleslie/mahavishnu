@@ -32,11 +32,7 @@ import httpx2 as httpx
 from oneiric.adapters.metadata import AdapterMetadata
 from tenacity import retry, stop_after_attempt, wait_exponential
 
-from ...bifrost.cache_headers import (
-    TRAFFIC_CLASS_AGNO_ANTHROPIC,
-    TRAFFIC_CLASS_AGNO_OPENAI,
-    build_gateway_headers,
-)
+from ...bifrost.gateway_auth import build_gateway_headers
 from ...bifrost.models import VIRTUAL_KEY_ENV
 from ...core.adapters_contract.base import (
     AdapterCapabilities,
@@ -599,15 +595,12 @@ class LLMProviderFactory:
         #
         # When the request is routed through the Bifrost gateway it needs
         # the gateway's ``x-bf-vk`` header -- the gateway rejects a
-        # provider key -- and the ``x-bf-cache-*`` headers that make the
-        # operator's ``cache_mode`` setting mean something. The same
-        # header builder the cloud worker uses serves both callers, so
-        # there is one definition of what a gateway request carries.
+        # provider key. The same header builder the cloud worker uses
+        # serves both callers, so there is one definition of what a
+        # gateway request carries.
         default_headers: dict[str, str] = {}
         if endpoint.via_gateway and endpoint.base_url:
-            default_headers = build_gateway_headers(
-                endpoint.base_url, traffic_class=TRAFFIC_CLASS_AGNO_OPENAI
-            )
+            default_headers = build_gateway_headers(endpoint.base_url)
 
         # Use id= parameter (NOT model=) per the Agno v3.1.x API
         return OpenAIChat(
@@ -654,9 +647,7 @@ class LLMProviderFactory:
         # anthropic surface authenticates the same way.
         default_headers: dict[str, str] = {}
         if endpoint.via_gateway and endpoint.base_url:
-            default_headers = build_gateway_headers(
-                endpoint.base_url, traffic_class=TRAFFIC_CLASS_AGNO_ANTHROPIC
-            )
+            default_headers = build_gateway_headers(endpoint.base_url)
         # Claude (Anthropic) is constructed via the Anthropic SDK which
         # reads ``ANTHROPIC_BASE_URL`` at client init. The oneiric
         # Bifrost router's anthropic_base_url is pre-formatted

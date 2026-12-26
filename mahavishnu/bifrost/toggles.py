@@ -27,8 +27,12 @@ from typing import Any
 import typer
 
 from . import models
-from .cache_headers import CACHE_KEY_HEADER, resolve_cache_bucket
-from .models import VIRTUAL_KEY_ENV, VIRTUAL_KEY_HEADER, HarnessDescriptor
+from .models import (
+    CACHE_KEY_HEADER,
+    VIRTUAL_KEY_ENV,
+    VIRTUAL_KEY_HEADER,
+    HarnessDescriptor,
+)
 from .paths import DEFAULT_BIFROST_HOST, DEFAULT_BIFROST_PORT
 
 GATE_ENV = "BIFROST_CTL_NO_CC_URL_REWRITE"
@@ -284,15 +288,17 @@ def _harness_header_prefixes(harness: HarnessDescriptor) -> list[str]:
     """The custom-header prefixes this toggle owns for ``harness``.
 
     Everything listed here is written by the toggle, so ``direct`` removes
-    all of it: the virtual key, the route signal, and the cache bucket.
-    Leaving any of them behind points at a gateway the harness is no longer
-    talking to.
+    all of it: the virtual key, the route signal, and the retired cache
+    bucket. Leaving any of them behind points at a gateway the harness is
+    no longer talking to.
     """
     prefixes = [f"{VIRTUAL_KEY_HEADER}:"]
     if harness.route_header is not None:
         prefixes.append(f"{harness.route_header[0]}:")
-    if harness.cache_traffic_class is not None:
-        prefixes.append(f"{CACHE_KEY_HEADER}:")
+    # The cache bucket is never written any more -- the semantic cache is
+    # retired -- but a header an earlier version left behind still has to
+    # be recognised, so that it can be stripped.
+    prefixes.append(f"{CACHE_KEY_HEADER}:")
     return prefixes
 
 
@@ -397,43 +403,15 @@ def _read_route_header(
     return _read_custom_header(settings, harness, header)
 
 
-def _set_cache_header(
-    settings: dict[str, Any], harness: HarnessDescriptor, principal: str | None
-) -> None:
-    """Write the cache-bucket header for this harness.
-
-    The bucket is **derived** from the traffic class and the credential the
-    request will present -- never chosen by the caller -- so it is never the
-    gateway's shared ``default`` namespace. Without the header, a request
-    falls back to the plugin's ``default_cache_key``, where Claude Code's
-    sessions share a namespace with the rest of the fleet and with each
-    other.
-
-    Args:
-        settings: The harness settings to write into.
-        harness: The harness whose sink and traffic class to use.
-        principal: The credential the request will present. The virtual key
-            when the toggle is writing one, otherwise the credential already
-            in the settings -- the bucket must follow the credential that
-            actually authenticates the request.
-    """
-    if harness.cache_traffic_class is None:
-        return
-    bucket = resolve_cache_bucket(harness.cache_traffic_class, principal)
-    _upsert_custom_header(settings, harness, CACHE_KEY_HEADER, bucket)
-
-
 def _read_cache_header(
     settings: dict[str, Any], harness: HarnessDescriptor
 ) -> str | None:
     """Read this harness's cache-bucket header value, or ``None``.
 
-    The value is read even for a harness that does not use the response
-    cache, so a header left behind by an earlier version can be found and
-    removed.
+    The semantic cache is retired, so the only state this can find is a
+    bucket header an earlier version wrote. It is read for every harness
+    precisely so that such a header can be found and removed.
     """
-    if harness.cache_traffic_class is None:
-        return None
     return _read_custom_header(settings, harness, CACHE_KEY_HEADER)
 
 
@@ -472,34 +450,21 @@ def _clear_cache_header(settings: dict[str, Any], harness: HarnessDescriptor) ->
             generation.pop("customHeaders", None)
 
 
-def _sync_cache_header(
-    settings: dict[str, Any], harness: HarnessDescriptor, principal: str | None
-) -> str:
-    """Make the harness's cache-bucket header match what it should carry.
+def _remove_cache_header(settings: dict[str, Any], harness: HarnessDescriptor) -> str:
+    """Remove the retired cache-bucket header, reporting the change.
 
-    A harness that does not use the response cache must not carry the
-    header at all: with the plugin's ``default_cache_key`` unset, a
-    request that names no bucket does not reach the cache at all, which
-    is what keeps the harness out of it. A harness that does use the
-    cache carries a bucket derived from the credential that will
-    authenticate the request.
+    The semantic cache is gone, so the header is never written. A bucket
+    header an earlier version left in the settings is still removed: it
+    names a namespace nothing reads any more.
 
     Returns:
         A short description of the change, or ``""`` when nothing was
         needed.
     """
-    if harness.cache_traffic_class is None:
+    if _read_cache_header(settings, harness) is None:
         return ""
-    if not harness.cache_enabled:
-        if _read_cache_header(settings, harness) is None:
-            return ""
-        _clear_cache_header(settings, harness)
-        return f"{CACHE_KEY_HEADER}: removed"
-    bucket = resolve_cache_bucket(harness.cache_traffic_class, principal)
-    if _read_cache_header(settings, harness) == bucket:
-        return ""
-    _set_cache_header(settings, harness, principal)
-    return f"{CACHE_KEY_HEADER}: {bucket}"
+    _clear_cache_header(settings, harness)
+    return f"{CACHE_KEY_HEADER}: removed"
 
 
 def _set_credential(
@@ -507,11 +472,10 @@ def _set_credential(
 ) -> None:
     """Write the ``x-bf-vk`` header to the sink this harness actually reads.
 
-    The route header and the cache bucket are deliberately **not** written
-    here. Neither is a credential: the route header is a routing signal and
-    the cache bucket is a derived namespace, and coupling them to the
-    credential meant a host with no virtual key available never received
-    them -- see :func:`_set_route_header` and :func:`_set_cache_header`.
+    The route header is deliberately **not** written here. It is not a
+    credential: it is a routing signal, and coupling it to the credential
+    meant a host with no virtual key available never received it -- see
+    :func:`_set_route_header`.
     """
     _upsert_custom_header(settings, harness, VIRTUAL_KEY_HEADER, virtual_key)
 
@@ -526,11 +490,10 @@ def _read_credential(
 def _pop_credential(settings: dict[str, Any], harness: HarnessDescriptor) -> None:
     """Remove only our headers, leaving any other custom headers intact.
 
-    The virtual key, the route header and the cache bucket are all ours.
-    The route header is a signal that selects a provider on the gateway, and
-    the cache bucket names a namespace on it; leaving either behind after
-    ``direct`` keeps pointing at a gateway the harness is no longer talking
-    to.
+    The virtual key, the route header and the retired cache bucket are all
+    ours. The route header is a signal that selects a provider on the
+    gateway; leaving it behind after ``direct`` keeps pointing at a gateway
+    the harness is no longer talking to.
     """
     prefixes = _harness_header_prefixes(harness)
 
@@ -744,45 +707,14 @@ def _bifrost_route_installed(
     return _read_route_header(settings, harness) == route_header[1]
 
 
-def _bifrost_principal(
-    settings: dict[str, Any],
-    harness: HarnessDescriptor,
-    virtual_key: str | None,
-) -> str | None:
-    """The credential the request will present.
+def _bifrost_cache_clean(current_bucket: str | None) -> bool:
+    """Whether the retired cache-bucket header is already absent.
 
-    The virtual key when the toggle is writing one, otherwise the one
-    already in the settings. The cache bucket is derived from it, so it
-    has to be the credential that actually authenticates the request.
+    The semantic cache is retired, so the only correct state is "no bucket
+    header": a header left behind by an earlier version reads as something
+    to remove, not something to keep in sync.
     """
-    return virtual_key or _read_credential(settings, harness)
-
-
-def _bifrost_expected_bucket(
-    harness: HarnessDescriptor, principal: str | None
-) -> str | None:
-    """The cache bucket this harness should carry, if it uses the cache."""
-    if harness.cache_traffic_class is None:
-        return None
-    return resolve_cache_bucket(harness.cache_traffic_class, principal)
-
-
-def _bifrost_cache_installed(
-    harness: HarnessDescriptor,
-    current_bucket: str | None,
-    expected_bucket: str | None,
-) -> bool:
-    """Whether the cache-bucket header is already in the right state.
-
-    A harness that does not use the response cache is "installed" when no
-    bucket header is present -- so a header left behind by an earlier
-    version reads as something to remove, not something to keep in sync.
-    """
-    if not harness.cache_enabled:
-        return current_bucket is None
-    if harness.cache_traffic_class is None:
-        return True
-    return current_bucket == expected_bucket
+    return current_bucket is None
 
 
 def _bifrost_already_configured(
@@ -834,8 +766,7 @@ def _bifrost_install_routing(
     harness: HarnessDescriptor,
     route_header: tuple[str, str] | None,
     route_installed: bool,
-    cache_installed: bool,
-    principal: str | None,
+    cache_clean: bool,
     virtual_key: str | None,
     dry_run: bool,
 ) -> None:
@@ -851,8 +782,8 @@ def _bifrost_install_routing(
         header, value = route_header
         _set_route_header(settings, harness)
         installed.append(f"{header}: {value}")
-    if not cache_installed:
-        change = _sync_cache_header(settings, harness, principal)
+    if not cache_clean:
+        change = _remove_cache_header(settings, harness)
         if change:
             installed.append(change)
     if dry_run:
@@ -875,8 +806,7 @@ def _bifrost_write_endpoint_and_routing(
     virtual_key: str | None,
     route_header: tuple[str, str] | None,
     route_installed: bool,
-    cache_installed: bool,
-    principal: str | None,
+    cache_clean: bool,
 ) -> None:
     """Point the harness at Bifrost and install the routing concerns.
 
@@ -886,13 +816,8 @@ def _bifrost_write_endpoint_and_routing(
     host with a stale credential in its settings never receives it, the
     gateway rule never fires, and the provider choice stays ambiguous.
 
-    The cache bucket is derived, not chosen, and it belongs to this
-    harness's own namespace rather than the gateway's shared default.
-    It travels with the route header because both are routing concerns
-    rather than credentials. The bucket follows the credential that will
-    actually authenticate the request: the virtual key when the toggle is
-    writing one, otherwise the one already in the settings. A harness
-    that does not use the response cache has the header removed instead.
+    A retired cache bucket is removed rather than written: the semantic
+    cache is gone, and the header names a namespace nothing reads.
     """
     _set_url(settings, harness, url)
     if virtual_key:
@@ -901,8 +826,8 @@ def _bifrost_write_endpoint_and_routing(
         _warn_no_virtual_key(harness)
     if route_header is not None and not route_installed:
         _set_route_header(settings, harness)
-    if not cache_installed:
-        _sync_cache_header(settings, harness, principal)
+    if not cache_clean:
+        _remove_cache_header(settings, harness)
 
 
 def _bifrost_report_written(
@@ -943,27 +868,23 @@ def _action_bifrost(
 
     route_header = harness.route_header
     route_installed = _bifrost_route_installed(settings, harness)
-    principal = _bifrost_principal(settings, harness, virtual_key)
-    expected_bucket = _bifrost_expected_bucket(harness, principal)
-    current_bucket = _read_cache_header(settings, harness)
-    cache_installed = _bifrost_cache_installed(harness, current_bucket, expected_bucket)
+    cache_clean = _bifrost_cache_clean(_read_cache_header(settings, harness))
     already_configured = _bifrost_already_configured(
         settings, harness, existing, url, virtual_key
     )
     strays = _stray_headers(settings, harness)
 
-    if already_configured and route_installed and cache_installed:
+    if already_configured and route_installed and cache_clean:
         _bifrost_finish_configured(settings, harness, url, strays, dry_run)
         return
 
-    if already_configured and (not route_installed or not cache_installed):
+    if already_configured and (not route_installed or not cache_clean):
         _bifrost_install_routing(
             settings,
             harness,
             route_header,
             route_installed,
-            cache_installed,
-            principal,
+            cache_clean,
             virtual_key,
             dry_run,
         )
@@ -986,8 +907,7 @@ def _action_bifrost(
         virtual_key,
         route_header,
         route_installed,
-        cache_installed,
-        principal,
+        cache_clean,
     )
     _bifrost_report_written(settings, harness, url, dry_run)
 
@@ -998,7 +918,7 @@ def _present_harness_headers(
     """The harness-owned custom headers currently set, by header name.
 
     Everything here is something the toggle wrote, so ``direct`` removes all
-    of it: the virtual key, the route signal, and the cache bucket.
+    of it: the virtual key, the route signal, and the retired cache bucket.
     """
     present: list[str] = []
     if _read_credential(settings, harness) is not None:
@@ -1008,10 +928,7 @@ def _present_harness_headers(
         and _read_route_header(settings, harness) is not None
     ):
         present.append(harness.route_header[0])
-    if (
-        harness.cache_traffic_class is not None
-        and _read_cache_header(settings, harness) is not None
-    ):
+    if _read_cache_header(settings, harness) is not None:
         present.append(CACHE_KEY_HEADER)
     return present
 
@@ -1213,14 +1130,12 @@ def _action_status(harness: HarnessDescriptor) -> None:
         typer.echo(
             f"{header} header: {current if current else 'absent'} (expected {value!r})"
         )
-    if harness.cache_traffic_class is not None:
-        bucket = _read_cache_header(settings, harness)
-        if bucket:
-            typer.echo(f"{CACHE_KEY_HEADER} header: {bucket}")
-        elif harness.cache_enabled:
-            typer.echo(f"{CACHE_KEY_HEADER} header: absent")
-        else:
-            typer.echo(f"{CACHE_KEY_HEADER} header: absent (response cache off)")
+    bucket = _read_cache_header(settings, harness)
+    if bucket:
+        typer.echo(
+            f"{CACHE_KEY_HEADER} header: {bucket} (retired -- the semantic "
+            "cache is gone; re-run the toggle to strip it)"
+        )
     typer.echo(
         f"backup at {harness.backup_path}: {'yes' if harness.backup_path.exists() else 'no'}"
     )
