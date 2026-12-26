@@ -975,6 +975,15 @@ pass in each repo and the checker reports no `shell/` R4 rows.
 - [ ] the 35 product modules in §5.1–5.5, each with its test modules
 - [ ] the 25 flagged test modules, and a decision recorded for each of the 281 review items
 
+Progress 2026-12-26: §5.1 landed — mahavishnu `5162e40aa` renamed
+`core/events/eventbridge_adapter.py` to `eventbridge_publisher.py`; crackerjack
+`13b5e1ac` and akosha `f54d2e4b0` folded `EventBridgePublisher` into their
+already-existing `eventbridge_publisher.py` modules (the planned target path was
+occupied; both classes were already named `EventBridgePublisher`). §5.2 landed in
+session-buddy (`7154b90f`): `session_buddy/adapters/` → `stores/` with the
+planned module renames and store-test renames. §5.3–5.5 and the §5.4 test review
+remain open.
+
 ### Phase 6
 
 - [ ] `crackerjack/languages/` (new), `crackerjack/adapters/` (deleted)

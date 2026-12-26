@@ -916,6 +916,11 @@ ______________________________________________________________________
 
 ### Task 5: Task-routing keys match regardless of case
 
+> **Status (2026-12-26): done.** The case-insensitive lookup landed in `af0b1fa`;
+> the plan-named `test_task_routing_key_matches_regardless_of_case` was added in
+> Oneiric `dafbab6`. No production change was required; Step 2's expected failure
+> was not observable because the lookup was already casefolded on main.
+
 **Files:**
 
 - Modify: `oneiric/adapters/llm/config.py` (`ProviderConfig.task_routing`)
@@ -932,7 +937,7 @@ ______________________________________________________________________
 plus two meta-keys (`FALLBACK`, `FALLBACK_HIGHSPEED`), and a lowercase task
 type paired with an upper-case key silently misses today.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 ```python
 def test_task_routing_key_matches_regardless_of_case() -> None:
@@ -942,23 +947,23 @@ def test_task_routing_key_matches_regardless_of_case() -> None:
     # and resolve_task_routing("not_a_task") is None
 ```
 
-- [ ] **Step 2: Run it to verify it fails**
+- [x] **Step 2: Run it to verify it fails**
 
 Run: `oneiric/.venv/bin/pytest tests/adapters/llm/test_catalogue.py -k case -v`
 Expected: FAIL — the lookup misses.
 
-- [ ] **Step 3: Implement the case-normalised lookup**
+- [x] **Step 3: Implement the case-normalised lookup**
 
 Normalise both sides with `.casefold()` at lookup time; keep the catalogue
 file itself upper-case so the shipped defaults read the way the fleet names
 its categories.
 
-- [ ] **Step 4: Run the test to verify it passes**
+- [x] **Step 4: Run the test to verify it passes**
 
 Run: `oneiric/.venv/bin/pytest tests/adapters/llm/test_catalogue.py -v`
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add oneiric/adapters/llm/config.py oneiric/tests/adapters/llm/test_catalogue.py
@@ -969,6 +974,9 @@ ______________________________________________________________________
 
 ### Task 6: The alias map, at catalogue level
 
+> **Status (2026-12-26): done.** The resolver and catalogue landed in `af0b1fa`;
+> `tests/routing/test_resolver.py` was added in `dafbab6`.
+
 **Files:**
 
 - Create: `oneiric/routing/catalogue.py`
@@ -977,7 +985,7 @@ ______________________________________________________________________
 
 **Interfaces:**
 
-- Consumes: `ProviderSpec.alias_map` in the shipped catalogue.
+- Consumes: `Catalogue.alias_map` in the shipped catalogue.
 
 - Produces: `resolve_model_id(model_id: str, catalogue: Catalogue) -> str`
   — returns the resolved id, or **the input unchanged** when the catalogue
@@ -985,8 +993,8 @@ ______________________________________________________________________
   `alias_map: Mapping[str, str]` and `fallback_chain: tuple[str, ...]`.
 
   `ProviderSpec` is introduced here and is the catalogue's per-provider
-  record: `name`, `base_url`, `api_key_env`, `models`, `alias_map`,
-  `task_routing`, `wire_format` and `fallback_chain`. `wire_format` is
+  record: `name`, `base_url`, `api_key_env`, `models`, `task_routing` and
+  `wire_format`. `wire_format` is
   `Surface.ANTHROPIC` or `Surface.OPENAI` — the two upstreams are **not**
   interchangeable, and the Anthropic-native one returns genuine Anthropic
   responses with signed thinking blocks while the chat-completions one
@@ -998,7 +1006,7 @@ ______________________________________________________________________
   only maps HTTP paths onto it. Task 20's `oneiric/gateway/surfaces.py`
   consumes this enum rather than defining its own.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 ```python
 def test_unknown_model_id_passes_through_unchanged() -> None:
@@ -1006,23 +1014,23 @@ def test_unknown_model_id_passes_through_unchanged() -> None:
     # assert resolve_model_id("some-model-we-do-not-host", catalogue) == "some-model-we-do-not-host"
 ```
 
-- [ ] **Step 2: Run it to verify it fails**
+- [x] **Step 2: Run it to verify it fails**
 
 Run: `oneiric/.venv/bin/pytest tests/routing/test_resolver.py -v`
 Expected: FAIL — the module does not exist.
 
-- [ ] **Step 3: Implement the resolver**
+- [x] **Step 3: Implement the resolver**
 
 `resolve_model_id` looks the id up in the alias map and returns the mapped
 value on a hit; on a miss it returns the input verbatim. The ten `claude-*`
 → `MiniMax-*` entries live in the catalogue file, not in code.
 
-- [ ] **Step 4: Run the test to verify it passes**
+- [x] **Step 4: Run the test to verify it passes**
 
 Run: `oneiric/.venv/bin/pytest tests/routing/test_resolver.py -v`
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add oneiric/routing/ oneiric/tests/routing/test_resolver.py
@@ -1032,6 +1040,11 @@ git commit -m "feat(oneiric): the catalogue resolves model ids through one alias
 ______________________________________________________________________
 
 ### Task 7: Ship the catalogue in the wheel, with an XDG override layer
+
+> **Status (2026-12-26): done.** The packaged catalogue and `load_catalogue`
+> landed in `af0b1fa`; `dafbab6` added the `routing` PEP 735 dependency group
+> (`pydantic-ai-slim[typesafe]~=2.71`) and `tests/routing/test_catalogue_packaging.py`
+> (wheel contents, `importlib.resources`, XDG override, optional dependency).
 
 **Files:**
 
@@ -1047,7 +1060,7 @@ ______________________________________________________________________
   reading the packaged defaults and overlaying
   `~/.config/oneiric/local.yaml` when it exists.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 ```python
 def test_catalogue_ships_in_the_wheel() -> None:
@@ -1056,24 +1069,24 @@ def test_catalogue_ships_in_the_wheel() -> None:
     # and that importlib.resources can read it
 ```
 
-- [ ] **Step 2: Run it to verify it fails**
+- [x] **Step 2: Run it to verify it fails**
 
 Run: `oneiric/.venv/bin/pytest tests/routing/test_catalogue_packaging.py -v`
 Expected: FAIL — the catalogue is not packaged.
 
-- [ ] **Step 3: Implement the packaging and the loader**
+- [x] **Step 3: Implement the packaging and the loader**
 
 Add `artifacts = ["oneiric/schemas/*.md", "oneiric/settings/*.yaml"]` to
 `[tool.hatch.build.targets.wheel]`, and add the optional dependency group
 `routing = ["pydantic-ai-slim[typesafe]~=2.71"]` — optional so Oneiric takes
 no **mandatory** new dependency.
 
-- [ ] **Step 4: Run the test to verify it passes**
+- [x] **Step 4: Run the test to verify it passes**
 
 Run: `oneiric/.venv/bin/pytest tests/routing/test_catalogue_packaging.py -v`
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add oneiric/pyproject.toml oneiric/routing/__init__.py oneiric/tests/routing/test_catalogue_packaging.py
