@@ -1,5 +1,5 @@
 ---
-status: active
+status: complete
 role: implementation
 kind: plan
 date: 2026-11-07
@@ -122,6 +122,57 @@ related_plans:
 >   the new decision entry and line 402 shows the superseded plan as
 >   `complete` / `superseded`; `EXECUTION_INDEX.md` was already current and is
 >   unchanged.
+
+> **2026-12-26 — Closed as `complete` (independent re-verification).**
+> Every §9 decision-rule bullet was re-verified on branch
+> `exec-index/plan1-closeout` (base `99b6fb9d3`, no code change) against the
+> live tree and the five live Bodai servers — no service was restarted and no
+> MCP config was written.
+>
+> - **Phase 1.** `load_registry()` parses `config/mcp/servers.yaml` (28
+>   servers) and `config/mcp/profiles.yaml` (2 profiles), resolves every
+>   profile member, finds no duplicate name, and logs `registry.loaded` at
+>   INFO. Every `.mcp.json` server is in the registry exactly once.
+> - **Phase 2.** `mahavishnu mcp list`, `profile list`, `profile show
+>   web-dev` and `status` all work read-only against the registry; `status`
+>   prints the per-server `reachable` column and names the one unreachable
+>   server rather than dropping it.
+> - **Phase 3.** `mahavishnu mcp use web-dev --dry-run` prints the
+>   entry-level diff and writes nothing (no config, no backup, no state).
+>   `tests/integration/test_mcp_profile_activation.py` asserts that `url`
+>   survives, unowned entries are untouched, the backup is written, the state
+>   file records the profile and its members, a dry run writes no state and
+>   does not move the write counter, and `sync` is idempotent.
+> - **Phase 4.** The registry carries `standard` for the four profile-gated
+>   servers; `mahavishnu mcp launcher --view ctl|supervisor|env` projects
+>   `oneiric:oneiric:8681:1:Standard:`, `oneiric:8681:1:-` and the four
+>   `*_TOOL_PROFILE=standard` rows; the supervisor state file carries a
+>   healthy `oneiric` with `tool_profile: -`; live `tools/list` counts are
+>   mahavishnu 130, akosha 24, crackerjack 23, session-buddy 152 and oneiric
+>   18, and the in-tree profile counts are minimal 58, standard 115, full 177.
+> - **Phase 6.** The superseded plan carries `status: complete`, `role:
+>   superseded`, `superseded_by` and the "RETIRED 2026-11-07" section;
+>   `docs/decisions/2026-11-07-mcp-tool-namespace-constraint.md` is indexed
+>   in `docs/decisions/README.md`; `config_mcp_clients` and `mcp_tool_logs`
+>   read 0 rows; no Pax config references `8471/mcp`; `PLAN_INDEX.md` shows
+>   the superseded plan as `complete`/`superseded`.
+> - **The tool-name contract is intact.** `tests/unit/test_skill_mcp_validator.py`
+>   (16) and `tests/unit/test_mcp_tool_surface.py` (7) pass, so the
+>   exact-match `KNOWN_TOOLS` allowlist still resolves against the surface.
+> - **Fleet-wide checks that are still red are red on `main` too, and belong
+>   to another plan.** `scripts/audit_requirements.py` reports 8 orphans and 0
+>   phantoms; every orphan is declared by
+>   `docs/plans/2026-11-07-archived-requirements-registry.md`, and the same 8
+>   orphans are reported on `main` at `99b6fb9d3`. No requirement of this
+>   plan is orphaned or phantom. The §7 row
+>   `python -m pytest tests/integration/test_audit_requirements.py` therefore
+>   fails with the identical assertion on `main` (`1 failed, 3 passed`) —
+>   pre-existing, outside this plan's scope, and not caused by it.
+>   `scripts/audit_orphans.py` finds no orphan in `mahavishnu/cli/mcp_cli.py`
+>   or `mahavishnu/mcp/pax_config.py`; the `allowed_in` flag on
+>   `mahavishnu/mcp/registry.py` is a scanner blind spot (it scans production
+>   entry points only) — the method is exercised by
+>   `tests/unit/mcp/test_registry.py`, so it is not dead code.
 
 > **Plan scope**: replace the superseded plan's *MCP aggregation* phase with
 > **configuration-time profile groups** — named sets of MCP servers (`web-dev`,
