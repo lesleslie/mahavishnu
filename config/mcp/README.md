@@ -9,7 +9,7 @@ groups those servers into task-shaped profiles.
 views derived from this registry, not independent sources of truth. Add or
 change a server here first; a server that is not in `servers.yaml` is not
 part of the fleet. Every launchd-managed server carries `launcher:` metadata
-(including launchd-only servers such as `mermaid` and `porkbun-dns`), so the
+(including launchd-only servers such as `opera-cloud` and `porkbun-dns`), so the
 launcher and supervisor rows come from one place.
 
 A working `.mcp.json` at the repo root is machine-local and gitignored

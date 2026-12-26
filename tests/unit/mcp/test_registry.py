@@ -64,7 +64,7 @@ def test_checked_in_registry_loads_and_logs() -> None:
     with capture_logs() as logs:
         registry = load_registry()
 
-    assert len(registry.servers) == 30
+    assert len(registry.servers) == 28
     assert set(registry.profiles) == {"bodai-full", "web-dev"}
     bodai = {server.name for server in registry.servers_in_profile("bodai-full")}
     assert bodai == {
@@ -78,7 +78,7 @@ def test_checked_in_registry_loads_and_logs() -> None:
     assert web_dev == {"chrome-devtools", "playwright", "fetch"}
     loaded = [entry for entry in logs if entry.get("event") == "registry.loaded"]
     assert len(loaded) == 1
-    assert loaded[0]["servers"] == 30
+    assert loaded[0]["servers"] == 28
     assert loaded[0]["profiles"] == 2
     assert loaded[0]["log_level"] == "info"
 
@@ -92,10 +92,8 @@ def test_checked_in_registry_launcher_and_tool_profiles() -> None:
     launcher_names = {
         name for name, server in registry.servers.items() if server.launcher
     }
-    assert len(launcher_names) == 23
+    assert len(launcher_names) == 21
     assert {
-        "mermaid",
-        "n8n",
         "opera-cloud",
         "porkbun-dns",
         "porkbun-domain",
@@ -131,12 +129,6 @@ def test_checked_in_registry_launcher_and_tool_profiles() -> None:
     assert raindropio.launcher is not None
     assert raindropio.launcher.process_type == "Standard"
     assert raindropio.launcher_port == 3034
-
-    mermaid = registry.servers["mermaid"]
-    assert mermaid.url == "http://localhost:3033/mcp"
-    assert mermaid.health is None
-    assert mermaid.launcher is not None
-    assert mermaid.launcher.module == "mermaid_mcp"
 
 
 def test_checked_in_registry_covers_dot_mcp_json_sample_once() -> None:

@@ -19,8 +19,7 @@ related:
 Mahavishnu carried the fleet's only A2A implementation: a disabled,
 inbound-only, pre-0.3 hand-rolled server (`mahavishnu/a2a/server.py`) whose
 `a2a.agents` registry had no consumer. The Pax harness had no A2A surface,
-and penny-pax now owns a sidecar (`penny_pax/a2a/`, `python -m penny_pax a2a
-serve`) that wraps Pax's stock coding agent on `127.0.0.1:8695`.
+and penny-pax now owns a sidecar (`penny_pax/a2a/`, `python -m penny_pax a2a serve`) that wraps Pax's stock coding agent on `127.0.0.1:8695`.
 
 ## Decision
 

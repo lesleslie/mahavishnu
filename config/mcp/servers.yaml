@@ -129,14 +129,6 @@ servers:
       priority: 3
       process_type: Background
       checkout: mailgun-mcp
-  - name: mermaid
-    transport: http
-    url: http://localhost:3033/mcp
-    enabled_by_default: true
-    launcher:
-      module: mermaid_mcp
-      priority: 3
-      process_type: Background
   - name: minimax-coding-plan
     transport: stdio
     command: uvx
@@ -154,14 +146,6 @@ servers:
       MINIMAX_API_HOST: https://api.minimax.io
       MINIMAX_API_KEY: "${MINIMAX_API_KEY}"
     enabled_by_default: true
-  - name: n8n
-    transport: http
-    url: http://localhost:3044/mcp
-    enabled_by_default: true
-    launcher:
-      module: n8n_mcp
-      priority: 3
-      process_type: Background
   - name: neo4j
     transport: http
     url: http://localhost:3045/mcp
