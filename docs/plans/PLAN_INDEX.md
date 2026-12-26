@@ -192,6 +192,7 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 | [`docs/decisions/2026-11-08-bifrost-cache-layers.md`](../../docs/decisions/2026-11-08-bifrost-cache-layers.md) | 2026-11-08 | `complete` | `superseded` | `decision` |  | `bifrost-cache-layers` | 2026-11-08-bifrost-cache-layers.md |
 | [`docs/decisions/2026-11-08-mcp-tool-component-prefix-convention.md`](../../docs/decisions/2026-11-08-mcp-tool-component-prefix-convention.md) | 2026-11-08 | `active` | `canonical` | `decision` |  | `mcp-tool-naming` | MCP Tool Names Carry a Component Prefix |
 | [`docs/decisions/2026-11-07-bifrost-complexity-router.md`](../../docs/decisions/2026-11-07-bifrost-complexity-router.md) | 2026-11-07 | `complete` | `superseded` | `decision` |  | `bifrost-complexity-router` | 2026-11-07-bifrost-complexity-router.md |
+| [`docs/decisions/2026-11-07-mcp-tool-namespace-constraint.md`](../../docs/decisions/2026-11-07-mcp-tool-namespace-constraint.md) | 2026-11-07 | `active` | `canonical` | `decision` |  | `mcp-tool-namespace` | MCP Tool Names Are Namespaced by Config Entry |
 | [`docs/decisions/2026-11-05-external-skill-pattern-port.md`](../../docs/decisions/2026-11-05-external-skill-pattern-port.md) | 2026-11-05 | `active` | `canonical` |  |  | `convergence-control-plane` | Decision: Absorb External Agent-Skill Patterns; Do Not Install the Packs |
 | [`docs/decisions/2026-11-05-per-component-cold-storage-buckets.md`](../../docs/decisions/2026-11-05-per-component-cold-storage-buckets.md) | 2026-11-05 | `active` | `canonical` | `decision` |  | `per-component-cold-storage-buckets` | Per-component cold-storage buckets |
 | [`docs/decisions/2026-11-05-simdjson-abi-bump-breaks-node.md`](../../docs/decisions/2026-11-05-simdjson-abi-bump-breaks-node.md) | 2026-11-05 | `active` | `canonical` | `decision` |  | `simdjson-abi-bump-breaks-node` | `simdjson` ABI bump breaks `node` — pin it, and rebuild node against it |
@@ -520,7 +521,7 @@ Reports on past work (e.g., plan-audit documents). The audit itself is not a wor
 | [`docs/audit-inventory/2026-11-28-doc-contradiction-audit.md`](../../docs/audit-inventory/2026-11-28-doc-contradiction-audit.md) | 2026-11-28 | Documentation contradiction and drift audit — 2026-11-28 |
 | [`docs/plans/2026-11-27-pydantic-ai-fleet-adoption.md`](2026-11-27-pydantic-ai-fleet-adoption.md) | 2026-11-27 | Pydantic AI adoption across the fleet |
 
-### `decision` (110 entries)
+### `decision` (111 entries)
 
 Durable decision records — covers both ADRs in `docs/adr/` and repo-local policies in `docs/decisions/`.
 
@@ -569,6 +570,7 @@ Durable decision records — covers both ADRs in `docs/adr/` and repo-local poli
 | [`docs/decisions/2026-11-08-bifrost-cache-layers.md`](../../docs/decisions/2026-11-08-bifrost-cache-layers.md) | 2026-11-08 | 2026-11-08-bifrost-cache-layers.md |
 | [`docs/decisions/2026-11-08-mcp-tool-component-prefix-convention.md`](../../docs/decisions/2026-11-08-mcp-tool-component-prefix-convention.md) | 2026-11-08 | MCP Tool Names Carry a Component Prefix |
 | [`docs/decisions/2026-11-07-bifrost-complexity-router.md`](../../docs/decisions/2026-11-07-bifrost-complexity-router.md) | 2026-11-07 | 2026-11-07-bifrost-complexity-router.md |
+| [`docs/decisions/2026-11-07-mcp-tool-namespace-constraint.md`](../../docs/decisions/2026-11-07-mcp-tool-namespace-constraint.md) | 2026-11-07 | MCP Tool Names Are Namespaced by Config Entry |
 | [`docs/decisions/2026-11-05-per-component-cold-storage-buckets.md`](../../docs/decisions/2026-11-05-per-component-cold-storage-buckets.md) | 2026-11-05 | Per-component cold-storage buckets |
 | [`docs/decisions/2026-11-05-simdjson-abi-bump-breaks-node.md`](../../docs/decisions/2026-11-05-simdjson-abi-bump-breaks-node.md) | 2026-11-05 | `simdjson` ABI bump breaks `node` — pin it, and rebuild node against it |
 | [`docs/decisions/2026-11-05-terminal-codex-worker-and-bifrost-routing.md`](../../docs/decisions/2026-11-05-terminal-codex-worker-and-bifrost-routing.md) | 2026-11-05 | The terminal-codex worker stays, and codex joins the Bifrost gateway |
@@ -649,10 +651,10 @@ Counts of entries per (lifecycle, role) cell across all 10 stores. Useful as a s
 
 | Role \\ Lifecycle | draft | active | partial | shipped | complete | Total |
 |---|---|---|---|---|---|---|
-| `canonical` | 5 | 105 | 2 | 2 | 29 | **143** |
+| `canonical` | 5 | 106 | 2 | 2 | 29 | **144** |
 | `implementation` | 2 | 15 | 1 | 3 | 29 | **50** |
 | `umbrella` | · | · | · | · | · | **0** |
 | `historical` | · | · | · | · | 34 | **34** |
 | `superseded` | · | · | 1 | · | 33 | **34** |
 
-| **Total** | **7** | **120** | **4** | **5** | **125** | **261** |
+| **Total** | **7** | **121** | **4** | **5** | **125** | **262** |

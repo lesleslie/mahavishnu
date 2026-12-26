@@ -3,7 +3,7 @@ status: complete
 role: superseded
 kind: plan
 date: 2026-10-19
-last_reviewed: 2026-11-07
+last_reviewed: 2026-12-26
 superseded_by: docs/plans/2026-11-07-mcp-profile-groups-and-shared-llm-egress.md
 blocks_on: []
 related:
