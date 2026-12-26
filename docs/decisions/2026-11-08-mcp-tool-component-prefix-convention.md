@@ -15,7 +15,10 @@ title: "MCP tool names carry a component prefix across the Bodai fleet"
 
 A live audit of the five Bodai core MCP servers (2026-11-07) found 496 tools
 with 464 distinct names: **15 names appear on more than one server**, 47
-tools in total. Plan: `docs/plans/2026-11-07-mcp-tool-disambiguation.md`.
+tools in total. Plan: `docs/plans/2026-11-07-mcp-tool-disambiguation.md`. The
+checked-in fleet snapshot today is 513 tools across the same five servers
+(mahavishnu 177, session-buddy 226, crackerjack 53, akosha 39, oneiric 18;
+`tests/fixtures/mcp_surface/tools_list.json`).
 
 The audit also established three things that constrain the answer:
 

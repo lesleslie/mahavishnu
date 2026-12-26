@@ -316,7 +316,7 @@ ______________________________________________________________________
 
 ## 2. MCP Write Surface
 
-Mahavishnu's MCP write surface is **broad**: 176 tools organized into 40
+Mahavishnu's MCP write surface is **broad**: 177 tools organized into 40
 profile-gated groups. Every group is gated by `MAHAVISHNU_TOOL_PROFILE` (`full` / `standard`
 / `minimal`). The first cluster below covers the **always-on core tools**
 (`_register_tools` in `server_core.py:211`), the second cluster lists
@@ -744,7 +744,7 @@ what's wired today.
 | **Oneiric `parent_hash` chain for adapter versions** | `oneiric/mcp/adapter_registry.py` has `AdapterRecord.version_history` (append-only); no parent-hash linking | Caller-supplied semver, no integrity check | Track Workstream D parent-hash migration |
 | **`PoolSelector.PEER_AFFINITY` ACL provider wiring in production** | `PoolManager.__init__` accepts an `acl_provider`; production wiring defaults to `DEFAULT_ACL_PROVIDER` (deny) | `PEER_AFFINITY` always falls back to `LEAST_LOADED` in production until an ACL provider is wired | Wire `mahavishnu/auth.py::get_peer_models_acl_provider` into `PoolManager`; add `tests/integration/test_pool_routing_peer_affinity.py::test_production_acl_provider_wired` |
 | **`worktree_tools` always-registered** | `register_worktree_tools` is gated by `app.worktree_coordinator is not None`; not by profile | Some deployments see `worktree_manage`; others don't | Track feature flag in `app.worktree_coordinator` initialization; document in `mahavishnu/mcp/tool_versions.py` |
-| **`FULL_GROUPS` documentation drift** | `tool_versions.py` lists 176 tools; `profiles.py` lists 24 registration entries beyond STANDARD (10 `_register_*` methods + 14 inline `mahavishnu_jot_*` keys). The `MINIMAL+STANDARD+FULL` lists in `profiles.py` enumerate registration entries, not individual tools. A tool count of 176 is not directly recoverable from the profile lists | Operators reading `profiles.py` may underestimate the FULL surface | Add a docstring note + an explicit count assertion in `tests/unit/mcp/test_profiles.py` |
+| **`FULL_GROUPS` documentation drift** | `tool_versions.py` lists 177 tools; `profiles.py` lists 24 registration entries beyond STANDARD (10 `_register_*` methods + 14 inline `mahavishnu_jot_*` keys). The `MINIMAL+STANDARD+FULL` lists in `profiles.py` enumerate registration entries, not individual tools. A tool count of 177 is not directly recoverable from the profile lists | Operators reading `profiles.py` may underestimate the FULL surface | Add a docstring note + an explicit count assertion in `tests/unit/mcp/test_profiles.py` |
 
 ### Tool-profile documentation drift (specific finding)
 
@@ -1157,7 +1157,7 @@ invariants apply:
 |---------|------------------------|----------|----------------|
 | `MINIMAL` | 27 core + 9 health + 3 ecosystem = **39** | Boot probes only; no orchestration | Calling `pool_route_execute` returns "tool not found" — callers must check `discover_tools` first |
 | `STANDARD` | MINIMAL + 12 groups (terminal/pool/worker/worker-contract/repository-messaging/git-analytics/session-buddy/primitive/budget/ecosystem-publish-url/eval/capability) = **MINIMAL + ~51 tools** (~90 total) | Daily development; most operational workflows | `otel_*` not available; metric dashboards return empty. Adapter tools are not a Mahavishnu profile concern at all — use `mcp__oneiric__*` |
-| `FULL` (default) | STANDARD + 24 registration entries (10 `_register_*` groups: otel/self-improvement/clone/goal-team/treesitter/pycharm/search/plan/bodai-activity/merge, plus 14 inline `mahavishnu_jot_*` keys) = **176 tools** | Production; observability + code indexing | High context overhead per Claude Code session; consider `STANDARD` for CI/headless agents |
+| `FULL` (default) | STANDARD + 24 registration entries (10 `_register_*` groups: otel/self-improvement/clone/goal-team/treesitter/pycharm/search/plan/bodai-activity/merge, plus 14 inline `mahavishnu_jot_*` keys) = **177 tools** | Production; observability + code indexing | High context overhead per Claude Code session; consider `STANDARD` for CI/headless agents |
 
 **Profile migration gotcha**: tool names in `tool_versions.py::DEPRECATED_TOOLS`
 (`health_check_service`, `get_liveness`, `get_readiness`,

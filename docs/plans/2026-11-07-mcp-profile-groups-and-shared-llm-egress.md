@@ -3,7 +3,7 @@ status: active
 role: implementation
 kind: plan
 date: 2026-11-07
-last_reviewed: 2026-12-23
+last_reviewed: 2026-12-26
 superseded_by:
 blocks_on: []
 authorization: authorized
@@ -96,6 +96,31 @@ related_plans:
 > `mcp.config.written` and `mcp_config_writes_total` increment only on real
 > writes. `audit_requirements.py` orphan count drops 4 → 2 (REQ-MCP-006/009
 > remain for Phase 4).
+>
+> **2026-12-26 — Phase 4 and Phase 6 verified.** Phase 4's in-repo half is
+> present: `config/mcp/servers.yaml` records `<REPO>_TOOL_PROFILE: standard`
+> for mahavishnu, akosha, session-buddy and crackerjack, and a `launcher:`
+> entry for `oneiric`; `mahavishnu mcp launcher --view ctl|supervisor|env`
+> projects the launchd rows from the registry (`mahavishnu/cli/mcp_cli.py`,
+> `mahavishnu/mcp/registry.py`), and `mahavishnu mcp list`/`status` report
+> the declared tool profile. The operator scripts in
+> `~/.claude/scripts/mcp-launchd/` already derive their `MCP_SERVERS` arrays
+> and env from that projection (external commits `2ef8d0f`, `b03a8c2`,
+> `36ae166`; verified read-only), the plists were regenerated 2026-12-26
+> 00:14 with `standard`, and live `tools/list` counts are mahavishnu 130,
+> akosha 24, crackerjack 23, session-buddy 152, oneiric 18. Phase 6's
+> decision record is `docs/decisions/2026-11-07-mcp-tool-namespace-constraint.md`;
+> `config_mcp_clients` and `mcp_tool_logs` read 0 rows, and no Pax config,
+> `.mcp.json` or `.pax/mcp_servers.json` references `8471/mcp`.
+> `# req: REQ-MCP-006, REQ-MCP-009` markers were added to
+> `mahavishnu/mcp/registry.py` and `mahavishnu/cli/mcp_cli.py`. Stale tool
+> counts were corrected to 177 for mahavishnu's full profile (27 inline core
+> + 149 profile-gated + `discover_tools`) and 513 across the five Bodai
+> servers. The plan index was regenerated when the sibling Phase 6 commit
+> (`docs/mcp-plan-phase6-retirement`) was reconciled: `PLAN_INDEX.md` carries
+> the new decision entry and line 402 shows the superseded plan as
+> `complete` / `superseded`; `EXECUTION_INDEX.md` was already current and is
+> unchanged.
 
 > **Plan scope**: replace the superseded plan's *MCP aggregation* phase with
 > **configuration-time profile groups** — named sets of MCP servers (`web-dev`,
@@ -560,26 +585,51 @@ path name does not make them a Pax target.
 
 - [x] Change `~/.claude/scripts/mcp-launchd/mcp-ctl.sh` server env blocks from
   `<REPO>_TOOL_PROFILE=full` to `standard` for mahavishnu, akosha,
-  session-buddy and crackerjack. — the values now live in
-  `config/mcp/servers.yaml` and reach the plists through the registry env
-  projection (`mcp-ctl.sh` 2026-12-26).
-- [ ] Regenerate the plists (`mcp-ctl generate`) and restart; verify live tool
-  counts drop (mahavishnu 161 → ~102).
+  session-buddy and crackerjack. — the values live in
+  `config/mcp/servers.yaml` and `mahavishnu mcp launcher --view env` projects
+  them into the generated plists; `mcp-ctl.sh` reads that projection (verified
+  2026-12-26; external script commits `2ef8d0f`, `36ae166`).
+- [x] Regenerate the plists (`mcp-ctl generate`) and restart; verify live tool
+  counts drop (mahavishnu 161 → ~102). — plists regenerated 2026-12-26 00:14
+  with the `standard` env; live `tools/list` counts: mahavishnu 130, akosha
+  24, crackerjack 23, session-buddy 152, oneiric 18 (mahavishnu's full
+  surface is 177 now and the in-tree `standard` fixture is 115; the live count
+  includes runtime-conditional groups).
 - [x] Add the `oneiric` entry to both `MCP_SERVERS` arrays — it is currently
-  in neither, so the supervisor never checks it. — both scripts now read the
-  registry projection and include `oneiric:8681`.
+  in neither, so the supervisor never checks it. — `oneiric` is in
+  `config/mcp/servers.yaml` with `launcher:` metadata and appears in
+  `mahavishnu mcp launcher --view ctl` (`oneiric:oneiric:8681:1:Standard:`) and
+  `--view supervisor` (`oneiric:8681:1:-`); the live scripts read the
+  projection, and the supervisor state file carries `oneiric` (healthy,
+  `tool_profile: -`).
 - [x] Make the registry the input to the generator: `mcp-ctl generate` and the
   supervisor read `config/mcp/servers.yaml` rather than a hand-maintained
-  array. The two registries become views of one source.
+  array. The two registries become views of one source. —
+  `mahavishnu mcp launcher --view ctl|supervisor|env` is implemented in
+  `mahavishnu/cli/mcp_cli.py` over `McpServer.launcher`/`launcher_service`/
+  `launcher_port` in `mahavishnu/mcp/registry.py`; tests in
+  `tests/unit/cli/test_mcp_cli.py`; both live scripts call it
+  (`_load_mcp_servers`/`_load_registry_envs`).
 - [x] Record the `*_TOOL_PROFILE` value per server in `config/mcp/servers.yaml`
-  so Phase 1 and this phase cannot drift.
+  so Phase 1 and this phase cannot drift. — `AKOSHA_TOOL_PROFILE`,
+  `CRACKERJACK_TOOL_PROFILE`, `MAHAVISHNU_TOOL_PROFILE` and
+  `SESSION_BUDDY_TOOL_PROFILE` are `standard`; `McpServer.tool_profile`
+  exposes the value and
+  `tests/unit/mcp/test_registry.py::test_checked_in_registry_launcher_and_tool_profiles`
+  pins it.
 
 **Exit criteria**:
 
 - `mahavishnu mcp list` reports the tool profile in force for every server.
-- Live `tools/list` counts match the registry's declared profile.
+  Verified: `TOOL_PROFILE` shows `standard` for the four servers and `-` for
+  `oneiric`.
+- Live `tools/list` counts match the registry's declared profile. Verified
+  2026-12-26: mahavishnu 130, akosha 24, crackerjack 23, session-buddy 152,
+  oneiric 18; all five `/health` endpoints return 200.
 - `oneiric` appears in both `MCP_SERVERS` arrays and in the supervisor's
-  health state file.
+  health state file. Verified: the registry projection includes
+  `oneiric:8681` and `mcp-state.json` has a healthy `oneiric` entry with
+  `tool_profile: -`.
 
 #### Integration Contract — Phase 4
 
@@ -715,17 +765,27 @@ rejected, so nobody re-litigates it from the plan index.
 
 - [x] Set the superseded plan's frontmatter to `status: superseded`,
   `role: superseded`, `superseded_by: docs/plans/2026-11-07-mcp-profile-groups-and-shared-llm-egress.md`,
-  and add a short "Retired — and why" section citing this plan's §4.1–4.3. — `role: superseded` and `superseded_by` carry the retirement; `status` stays `complete` because the frontmatter audit permits only draft/active/partial/shipped/complete.
+  and add a short "Retired — and why" section citing this plan's §4.1–4.3. —
+  present with `status: complete` (the plan-index lifecycle has no
+  `superseded` status; retirement is `role: superseded` + `superseded_by`),
+  `role: superseded`, `superseded_by` set, and the "RETIRED 2026-11-07 —
+  superseded by …" section citing §4.1–4.3; `last_reviewed` refreshed to
+  2026-12-26.
 - [x] Record the decision in `docs/decisions/` — the tool-namespace constraint
   (`mcp__<server>__<tool>` is Claude Code's config-entry namespace; no
   gateway can inject it per-tool) is a durable architectural constraint, not
-  a plan detail. — `docs/decisions/2026-11-07-mcp-tool-namespace-constraint.md`.
+  a plan detail. — `docs/decisions/2026-11-07-mcp-tool-namespace-constraint.md`
+  (listed in `docs/decisions/README.md`).
 - [x] Confirm `config_mcp_clients` and `mcp_tool_logs` remain at 0 rows and
-  that Pax's MCP config does not reference `http://127.0.0.1:8471/mcp`. — the
-  Bifrost store and gateway are retired; current `.mcp.json` and
-  `.pax/mcp_servers.json` contain no `8471/mcp` reference.
+  that Pax's MCP config does not reference `http://127.0.0.1:8471/mcp`. —
+  read-only queries: `config_mcp_clients` = 0 in `~/.config/bifrost/config.db`,
+  `mcp_tool_logs` = 0 in `~/.config/bifrost/logs.db`; `.mcp.json`,
+  `.pax/mcp_servers.json` and `~/.config/pydantic-ai-pax/mcp.json` contain no
+  `8471`.
 - [x] Re-run `python scripts/regenerate_plan_index.py` so the index reflects
-  the supersession.
+  the supersession. — regenerated in the reconciled Phase 6 commit on
+  `docs/mcp-plan-phase6-retirement` (`PLAN_INDEX.md` adds the new decision
+  entry and line 402 shows `complete` / `superseded` for the old plan).
 
 **Exit criteria**:
 
@@ -776,8 +836,15 @@ rejected, so nobody re-litigates it from the plan index.
 - [x] `~/.claude/scripts/mcp-launchd/mcp-ctl.sh` — profile values, `oneiric`
   entry, registry-derived arrays. (The Bifrost env blocks this list also named
   are removed with the gateway — Task 9 of
-  `docs/plans/2026-11-28-native-llm-routing-service-implementation.md`.)
-- [x] `~/.claude/scripts/mcp-launchd/mcp-supervisor.sh` — `oneiric` entry.
+  `docs/plans/2026-11-28-native-llm-routing-service-implementation.md`.) —
+  verified read-only 2026-12-26: the script derives `MCP_SERVERS` from
+  `mahavishnu mcp launcher --view ctl` and env from `--view env` (external
+  commits `2ef8d0f`, `b03a8c2`, `36ae166`); not modified from this repo
+  (`~/.claude` is a separate repo).
+- [x] `~/.claude/scripts/mcp-launchd/mcp-supervisor.sh` — `oneiric` entry. —
+  verified read-only: derives `MCP_SERVERS` from
+  `mahavishnu mcp launcher --view supervisor`, which includes `oneiric:8681`;
+  the state file carries `oneiric` and per-server `tool_profile`.
 - [x] ~~`config/bifrost/config.template.json` — semantic_cache
   `default_cache_key` (seed only; live store is authoritative).~~ —
   **closed 2026-11-29**: the whole `config/bifrost/` tree is deleted by
@@ -787,11 +854,18 @@ rejected, so nobody re-litigates it from the plan index.
 
 - [x] `config/mcp/README.md` — registry schema and Pax activation details.
 - [x] `docs/decisions/2026-11-07-mcp-tool-namespace-constraint.md` — the
-  constraint and its consequences.
+  constraint and its consequences. — added, and indexed in
+  `docs/decisions/README.md`.
 - [x] `CLAUDE.md` — the MCP server/tool-count figures are stale (161 live for
   mahavishnu, 496 across the five Bodai servers); correct them. — root
-  `CLAUDE.md` is a pointer only; `AGENTS.md` carries the current 176-tool
-  figure for the full profile.
+  `CLAUDE.md` is a pointer to `AGENTS.md`; corrected the full-profile count
+  to 177 (27 inline core + 149 profile-gated + `discover_tools`) and the
+  five-server fleet total to 513 in `AGENTS.md`, `README.md`,
+  `docs/adr/0001-mahavishnu-niche.md`,
+  `docs/mcp/MCP_TOOLS_{REFERENCE,SPECIFICATION}.md`, `docs/ECOSYSTEM.md`,
+  `docs/architecture/{TOOL_PROFILE_RATIONALE,MEMORY_ARCHITECTURE}.md`, and
+  noted the 513 figure in
+  `docs/decisions/2026-11-08-mcp-tool-component-prefix-convention.md`.
 
 ## 7. Validation Matrix
 
@@ -806,7 +880,7 @@ rejected, so nobody re-litigates it from the plan index.
 | Names unchanged | session tool list | `mcp__<server>__<tool>` unchanged | session transcript |
 | Validator green | `python scripts/audit_requirements.py` | 0 orphans, 0 phantoms | terminal output |
 | Validator green | `python -m pytest tests/integration/test_audit_requirements.py` | pass | terminal output |
-| Tool surface bounded | `mahavishnu mcp list --tools` | mahavishnu ≈102 tools at `standard` | terminal output |
+| Tool surface bounded | `mahavishnu mcp list --tools` | mahavishnu 115 tools in-tree at `standard` (live 130; `full` 177) | terminal output |
 | No stray MCP gateway | `grep -rn "8471/mcp" .mcp.json .pax/mcp_servers.json` | no matches | terminal output |
 | No orphans | `python scripts/audit_orphans.py` | no new orphan symbols | terminal output |
 

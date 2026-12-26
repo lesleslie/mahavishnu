@@ -36,7 +36,7 @@ Mahavishnu is repo-centric orchestration infrastructure optimized for the Bodai 
 - **Multi-pool orchestration**: Horizontal scaling across local, delegated, cloud workers
 - **WebSocket infrastructure**: Real-time workflow monitoring
 - **Content ingestion**: Webpages, blogs, books, OpenTelemetry traces
-- **MCP tools**: 176 tools registered on a `full`-profile server (27 inline core + 148 profile-gated + `discover_tools`, across 40 profile-gated groups).
+- **MCP tools**: 177 tools registered on a `full`-profile server (27 inline core + 149 profile-gated + `discover_tools`, across 40 profile-gated groups). The five Bodai servers total 513 tools in the checked-in surface snapshot (`tests/fixtures/mcp_surface/tools_list.json`).
 
 **Product posture**: Internal-first. MCP-first. Control-plane scope.
 
@@ -567,7 +567,7 @@ outside its own unit tests imports it, so its tools are absent from
 | `learning_pipeline_tools.py` | 5 | Dead, and deliberately so — `docs/decisions/2026-10-29-learning-pipeline-tools-authz-block.md` blocks the wiring branch on an authentication-identity fix. ADR 012 assigns the pipeline itself to mahavishnu. |
 
 `mcp__mahavishnu__mahavishnu_get_tool_versions` does not list these 5 names.
-The map holds exactly the 176 served names, and
+The map holds exactly the 177 served names, and
 `scripts/check_mcp_tool_surface.py` keeps it that way: the script
 checks the fleet's `tools/list` for empty descriptions, duplicate bare
 names, registry drift and parameter-signature drift, and
@@ -647,7 +647,7 @@ Every subcommand module lives in `mahavishnu/cli/`. Entry point: `mahavishnu/_ma
 
 Mahavishnu's public surface is MCP tools and a CLI — not a web API.
 
-- The MCP server is the product surface: the FastMCP server is assembled in `mahavishnu/mcp/server_core.py`, with one tool module per domain under `mahavishnu/mcp/tools/`. The version registry holds 176 tool names (`mahavishnu/mcp/tool_versions.py`); `scripts/check_mcp_tool_surface.py` is the authority on whether that set matches what the server actually serves.
+- The MCP server is the product surface: the FastMCP server is assembled in `mahavishnu/mcp/server_core.py`, with one tool module per domain under `mahavishnu/mcp/tools/`. The version registry holds 177 tool names (`mahavishnu/mcp/tool_versions.py`); `scripts/check_mcp_tool_surface.py` is the authority on whether that set matches what the server actually serves.
 - The server exposes `/mcp` and three HTTP routes on the same listener (`mahavishnu/mcp/bootstrap.py`): `GET /health`, `GET /healthz`, `GET /metrics`. The default endpoint is `http://localhost:8680/mcp` (`DEFAULT_SUBSTRATE_MCP_URL` in `mahavishnu/core/mcp_adapter.py`); start it with `mahavishnu mcp start --port 8680`.
 - Tool availability is profile-gated by `MAHAVISHNU_TOOL_PROFILE` (`full`, `standard`, `minimal`), mapped in `mahavishnu/mcp/tools/profiles.py`. `discover_tools` is always registered, so a tool outside the active profile can still be found.
 - The CLI is a Typer app (`mahavishnu/_main_cli.py`) whose sub-apps live in their own modules — `pool`, `workflow`, `worktree`, `terminal`, `monitor`, `metrics`, `backup`, `production`, `ingest`, `coord`, `quality`, `launchd`, `eval`, `settle`. `docs/CLI_REFERENCE.md` is the per-command reference, and it lists the commands that do *not* exist as explicitly as the ones that do.
@@ -666,7 +666,7 @@ All MCP tools are registered in `mahavishnu/mcp/tools/` using FastMCP decorators
 
 Tools are gated by the `MAHAVISHNU_TOOL_PROFILE` environment variable:
 
-- `full` (default): All 40 profile-gated groups + 27 inline core tools + `discover_tools` = 176 registered tools
+- `full` (default): All 40 profile-gated groups + 27 inline core tools + `discover_tools` = 177 registered tools
 - `standard`: Core 12 groups (terminal, pool, worker, messaging, git, session-buddy, coordination, ecosystem, health, capability, ...)
 - `minimal`: Health probes only
 
@@ -674,7 +674,7 @@ Profile configuration is in `mahavishnu/mcp/tools/profiles.py`. A `discover_tool
 
 ## Tool Preferences
 
-This project ships a Mahavishnu control plane with 176 MCP tools (148 profile-gated + 27 inline core + `discover_tools`) across 40 profile-gated groups. For non-trivial work, prefer Mahavishnu workers over direct local invocations.
+This project ships a Mahavishnu control plane with 177 MCP tools (149 profile-gated + 27 inline core + `discover_tools`) across 40 profile-gated groups. For non-trivial work, prefer Mahavishnu workers over direct local invocations.
 
 ### When to use Mahavishnu workers
 
