@@ -1,9 +1,9 @@
 ---
-status: active
+status: complete
 role: canonical
 topic: scapy-mcp-enrichment-wiring
 date: 2026-12-24
-last_reviewed: 2026-12-24
+last_reviewed: 2026-12-26
 owner: mahavishnu-orchestrator
 scope: mahavishnu — the gate that names what the scapy-mcp enrichment wiring still lacks
 requirements:
@@ -16,8 +16,11 @@ authorization: authorized
 
 **Date**: 2026-12-24
 
-> **Status: active.** Phase 1 is done. Phases 2 and 3 are open and are
-> owned by Flowscape, not by this repository.
+> **Status: complete (2026-12-26).** Phases 1–3 are done. On 2026-12-26
+> `python scripts/audit_scapy_enrichment.py --strict` exits 0 (`state:
+> wired`, 17 present / 0 missing), Flowscape `main` at `fe3c655` carries
+> the client provider and CLI wiring, and
+> `docs/feature-tracking/scapy-mcp-enrichment.md` is `status: wired`.
 
 ## 1. Outcome
 
@@ -30,8 +33,8 @@ python scripts/audit_scapy_enrichment.py --strict
 ```
 
 The command exits 0 only when every surface the wiring depends on is in
-place in the repository that owns it. Today it exits 1 and names seven
-absent surfaces.
+place in the repository that owns it. Before the 2026-12-26 wiring landed
+it exited 1 and named seven absent surfaces; it now exits 0.
 
 ## 2. Goals
 
