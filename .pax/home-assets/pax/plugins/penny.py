@@ -75,7 +75,7 @@ SWEEP_INTERVAL = 0.05
 # starts. At 0.35s that read as "down" whenever sessions overlapped, so
 # the budget must clear the slowest healthy response with headroom.
 STARTUP_BUDGET = 3.0
-STAR_SECONDS = 5.0
+STAR_SECONDS = 4.2
 STAR_PAUSE = 0.35
 STAR_INTERVAL = 0.1
 STAR_DENSITY = 0.05

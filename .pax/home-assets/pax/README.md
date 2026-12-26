@@ -246,7 +246,7 @@ codes. All slow work runs in tracked background tasks cancelled on session end.
 | `PENNY_SPLASH_FRAMES` | Path to startup splash frames JSON; falls back to `PENNY_WELCOME_FRAMES`, then `~/.config/pydantic-ai-pax/penny-splash/frames.json` |
 | `PENNY_WELCOME_FRAMES` | Path to welcome-panel video frames JSON; falls back to `PENNY_SPLASH_FRAMES`, then `~/.config/pydantic-ai-pax/penny-splash/frames.json` |
 | `PENNY_WELCOME_VIDEO=1` | Play the welcome video frames inside the welcome panel |
-| `PENNY_STARS_SECONDS` | Seconds the welcome stars twinkle (0–15, default 5) |
+| `PENNY_STARS_SECONDS` | Seconds the welcome stars twinkle (0–15, default 4.2) |
 | `PENNY_STAR_SEED` | Repeatable star layout; unset means fresh each start |
 | `PENNY_DIFF_EVENT_CHARS` / `PENNY_DIFF_SOURCE_CHARS` / `PENNY_DIFF_LINE_PAIRS` | Raised diff limits |
 | `MAHAVISHNU_HEALTH_URL` / `SESSION_BUDDY_HEALTH_URL` / `BODAI_KIT_HEALTH_URL` / `AKOSHA_HEALTH_URL` / `CRACKERJACK_HEALTH_URL` / `ONEIRIC_HEALTH_URL` | Startup snapshot endpoints; each overrides that component's `/health` probe and, minus `/health`, its `/mcp` probe (Bodai-Kit is health-only) |
