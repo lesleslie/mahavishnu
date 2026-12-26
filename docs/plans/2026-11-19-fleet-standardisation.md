@@ -797,7 +797,7 @@ blocker for an installed fleet.
 
 **Then the chain itself.**
 
-- [ ] **Finish the August hybrid-embeddings design**, with the leg list
+- [x] **Finish the August hybrid-embeddings design**, with the leg list
   corrected for the operator's decisions:
   \- **Remove the Ollama leg.** It is in the approved design
   (`:59`); Ollama has since been retired fleet-wide.
@@ -819,10 +819,18 @@ blocker for an installed fleet.
   \- **Model2Vec (256) and the mock (384) leave the semantic chain.**
   The mock becomes a **startup failure** in any tier that holds
   semantic vectors.
-  *(Partly done 2026-12-26: the direct-OpenAI leg, leg-order seam and
-  `:8081` default landed in Oneiric `cf6f69b`/`8976338`, and Ollama is
-  already absent from the chain (`be936c5`); Model2Vec and the mock remain
-  in the chain and the mock is still the default fallback.)*
+  *(Verified 2026-12-26 — Oneiric `a708fa9`,
+  `feat/oneiric-embedding-hard-failure`: the direct-OpenAI leg first, the
+  leg-order seam, the `:8081` default and Ollama's absence landed earlier in
+  `cf6f69b`/`8976338`/`be936c5`; `a708fa9` removes Model2Vec and the mock
+  from the chain — `EmbeddingBackend` and `EmbeddingSettings` drop
+  `model2vec`/`mock` and the five model2vec/mock fields, `_probe_order()`
+  is `openai_direct → llama_cpp → minimax`, and `initialize()` raises
+  `LifecycleError` instead of falling back to a mock. Tests:
+  `test_initialize_raises_when_all_probes_fail`,
+  `test_initialize_raises_hard_when_no_leg_reachable`,
+  `test_embed_trace_propagates_encode_failure`,
+  `test_no_mock_fallback_embedding_helper`.)*
 - [x] **Add the legs at the chain's real seam.** The order is decided in
   one place — `EmbeddingService.initialize()`'s `probe_order` tuple
   (`adapters/observability/embeddings.py:109-113`). The OpenAI legs go
@@ -929,15 +937,20 @@ blocker for an installed fleet.
   `OpenAICompatibleHTTPLeg`; `llama_cpp` uses the bare-root HTTP leg and
   `openai_direct` the shared leg config;
   `tests/adapters/embedding/test_openai_compatible.py`.)*
-- [ ] **Make the fallback a hard failure.** `initialize()` never raises;
+- [x] **Make the fallback a hard failure.** `initialize()` never raises;
   it always lands on the 384-wide mock (`:130-136`).
   `OpenAIEmbeddingAdapter.init()` (`openai.py:84-86`) already raises
   `LifecycleError` — and already *calls* `embed_text("initialization     test")`, so it is a real reachability probe. That is the natural
   gate; wire it into the chain.
-  *(Partial 2026-12-26 — Oneiric `cf6f69b`: `mock_fallback=False` makes
-  `initialize()` raise when every probe fails
-  (`test_initialize_mock_fallback_disabled_raises`), but the default remains
-  `True` and the mock still lands at 1024.)*
+  *(Verified 2026-12-26 — Oneiric `a708fa9`/`b1ba5b6`,
+  `feat/oneiric-embedding-hard-failure`: `initialize()` raises
+  `LifecycleError` when no semantic leg answers and leaves the service
+  `uninitialized`; the mock fallback, its settings fields and
+  `_generate_fallback_embedding` are deleted, and `embed_trace` propagates
+  an encode failure (`test_embed_trace_propagates_encode_failure`).
+  `OTelStorageAdapter.init()` awaits `self._embedding_service.initialize()`
+  (`b1ba5b6`), so adapter startup fails when no leg is reachable
+  (`tests/adapters/observability/test_otel_unit.py`).)*
 - [x] **Add `FLEET_EMBEDDING_MODEL` / `_DIM` / `_SPACE` constants and a
   construction-time cross-check** that a configured width equals
   `FLEET_EMBEDDING_DIM`.
@@ -1019,7 +1032,8 @@ blocker for an installed fleet.
   `Literal["openai_direct","llama_cpp","minimax","model2vec","mock"]`
   used by both `SubstrateSettings.embedding__backend` (default `llama_cpp`)
   and `EmbeddingSettings.backend`, matching the legs `EmbeddingService`
-  can select.)*
+  can select; `a708fa9` later narrows that `Literal` to the three semantic
+  legs, dropping `model2vec` and `mock`.)*
 - [x] **`EmbeddingSettings` is a plain `pydantic.BaseModel`, not
   `BaseSettings`** — it reads **nothing** from the environment today.
   It needs a `from_env()` factory (or to become a `BaseSettings`).
@@ -1498,18 +1512,31 @@ the detail. The fleet-relevant additions:
   building the writer, or the writer produces rows no consumer can see.
   *(Done 2026-12-21 in `c9b6b84`: shared `mcp_tool_call`/`session_memory` constants, aging filter matches top-level or nested task_class over spans and memories, pushed rows carry lineage.)*
 
-- [ ] `suppress(Exception)` around the feed count (a raised query reads as
+- [x] `suppress(Exception)` around the feed count (a raised query reads as
   zero); `local_traces_feed` counts `query_traces` only while claiming
   `spans_substrate` too; `metrics_substrate` has 1,000 rows and **no MCP
   tool reads it**; `fitness_analyzer` has no `declared_pairs`;
   `discover_tools` is mcp-common's, not Akosha's.
-  *(Partly done 2026-12-21 in `4f8a793`: suppress blocks replaced with logged error state, `local_traces_feed` counts both conversations and spans, `metrics_feed` rollup added, duplicate legacy `discover_tools` removed. Remaining: dedicated `metrics_substrate` MCP read tool, `declared_pairs` inventory in `settings/akosha.yaml`, discover_tools schema contract.)*
+  *(Verified 2026-12-26 — Akosha `a12277c`, `feat/akosha-feed-truthfulness`:
+  the first two landed in `4f8a793`; `a12277c` adds `MetricsQuery` and the
+  bounded newest-first `akosha_search_metrics` MCP tool over
+  `metrics_substrate`, the curated `spans_substrate.declared_pairs`
+  inventory in `settings/akosha.yaml` using the real
+  `mcp_tool_call:<tool>` emitter vocabulary, an empty-inventory
+  distinction in `akosha_run_fitness_analysis`, `local_traces_feed`
+  timestamps and last-error derived from the OTLP receiver instead of the
+  code-graph poller, and a pinned mcp-common `discover_tools` input-schema
+  contract. Tests: `tests/unit/storage/test_metrics_query.py`,
+  `tests/unit/mcp/test_search_metrics_tool.py`,
+  `tests/unit/mcp/test_fitness_wiring.py`,
+  `tests/unit/test_health_feed_counts.py`,
+  `tests/unit/test_wiring.py::test_w0_discover_tools_schema`.)*
 
 - [ ] **Phase 2** — the unified pgvector warm tier.
 
 **Progress 2026-12-21 (Batch 8):** landed on akosha main: `c9b6b84` (store-memory), `4f8a793` (analytics-feeds), `d07ccb0` (redis-subscriber), `027f19d` (warm-width), each independently reviewed. Still open: Phase 0 live warm.db rebuild/server restart, stored-vector space ids, rerank stage, metrics_substrate tool/declared_pairs decisions, Phase 2.
 
-**Verified 2026-12-26:** stored-vector space ids landed on akosha main in `6622b58` and crackerjack main in `1cb0b9ca`, and the rerank stage boundary landed on akosha main in `ccdd470` (see the ticked boxes above). Still open: Phase 0 live warm.db rebuild (blocked on the Oneiric release + consumer pin), `metrics_substrate` tool/`declared_pairs` decisions, Phase 2.
+**Verified 2026-12-26:** stored-vector space ids landed on akosha main in `6622b58` and crackerjack main in `1cb0b9ca`, the rerank stage boundary in `ccdd470`, and feed truthfulness (`akosha_search_metrics`/`MetricsQuery`, `declared_pairs` inventory, trace-feed timestamps, fitness truthfulness, `discover_tools` schema pin) in `a12277c` (see the ticked boxes above). Still open: Phase 0 live warm.db rebuild (blocked on the Oneiric release + consumer pin), Phase 2.
 
 ### 3.5 Session-Buddy
 
