@@ -15,7 +15,6 @@ import pytest
 import typer
 
 from mahavishnu.bifrost import models, toggles
-from mahavishnu.bifrost.cache_headers import resolve_cache_bucket
 from mahavishnu.bifrost.complexity_report import CHEAP_MODEL
 
 
@@ -61,12 +60,9 @@ def _harness(key: str, settings_path: Path) -> models.HarnessDescriptor:
 #: The route line the Claude Code harness carries alongside the virtual key.
 _ROUTE_LINE = f"{models.ROUTE_HEADER}: {models.ROUTE_ANTHROPIC_NATIVE}"
 
-#: The cache-bucket line a harness that uses the gateway's response cache
-#: carries. The bucket is derived from the traffic class and the credential,
-#: so it is computed the same way here rather than hard-coded. Claude Code
-#: does not carry one -- see ``models.CC_HARNESS`` -- so Qwen is the harness
-#: that exercises the bucket.
-_QWEN_CACHE_LINE = f"x-bf-cache-key: {resolve_cache_bucket(models.CACHE_TRAFFIC_CLASS_QWEN_CODE, 'sk-vk-TEST')}"
+#: A cache-bucket line as an earlier version of the toggle wrote it. The
+#: semantic cache is retired, so this is only ever a value to be stripped.
+_STALE_CACHE_LINE = "x-bf-cache-key: claude-code:0123456789ab"
 
 
 def _write(path: Path, body: dict[str, Any]) -> None:
@@ -75,16 +71,6 @@ def _write(path: Path, body: dict[str, Any]) -> None:
 
 def _read(path: Path) -> dict[str, Any]:
     return json.loads(path.read_text(encoding="utf-8"))
-
-
-def _cache_bucket(settings: dict[str, Any]) -> str | None:
-    """The cache-bucket header value in a harness's settings, if present."""
-    for line in _header_lines(
-        settings.get("env", {}).get("ANTHROPIC_CUSTOM_HEADERS", "")
-    ):
-        if line.startswith("x-bf-cache-key:"):
-            return line.split(":", 1)[1].strip()
-    return None
 
 
 def test_cc_writes_url_and_appends_virtual_key(
@@ -711,13 +697,12 @@ def test_qwen_writes_the_route_header(
     assert headers[models.ROUTE_HEADER] == models.ROUTE_ANTHROPIC_NATIVE
 
 
-def test_qwen_writes_its_own_cache_bucket(
-    tmp_path: Path, backup_dir: Path, vk: str
-) -> None:
-    """Qwen must not land in the gateway's shared cache namespace either.
+def test_qwen_writes_no_cache_bucket(tmp_path: Path, backup_dir: Path, vk: str) -> None:
+    """No harness writes a cache bucket any more.
 
-    Same reason as Claude Code's bucket: without one, Qwen's entries share
-    the plugin's ``default_cache_key`` with the rest of the fleet.
+    The semantic cache is retired, so the toggle writes no
+    ``x-bf-cache-key`` for any harness -- the header names a namespace
+    nothing reads.
     """
     settings = tmp_path / "settings.json"
     _write(settings, _qwen_settings())
@@ -726,10 +711,7 @@ def test_qwen_writes_its_own_cache_bucket(
 
     entry = _read(settings)["modelProviders"]["anthropic"][0]
     headers = entry["generationConfig"]["customHeaders"]
-    expected = resolve_cache_bucket(models.CACHE_TRAFFIC_CLASS_QWEN_CODE, "sk-vk-TEST")
-    assert headers["x-bf-cache-key"] == expected
-    assert expected.startswith("qwen-code:")
-    assert expected != "default"
+    assert "x-bf-cache-key" not in headers
 
 
 def test_qwen_direct_removes_its_headers(
@@ -999,22 +981,9 @@ def test_the_model_sink_removes_the_route_header(
 def test_cc_writes_no_cache_bucket(tmp_path: Path, backup_dir: Path, vk: str) -> None:
     """Claude Code must not engage the gateway's response cache.
 
-    Measured against this gateway over 48h: Claude Code carried 11,077 of
-    11,103 requests, and the response cache served 43 of them -- $2.60 a
-    month against a $4,832 bill. It cost every consulted request an
-    embedding round trip and failed 59% of them outright, because a
-    Claude Code turn carries more text than the embedding model's
-    8192-token input ceiling.
-
-    It also carried a correctness hazard the bucket could not close: the
-    bucket is one static string, every Claude Code session on the host
-    shares it, and Bifrost scopes entries by virtual key and *user* --
-    and Claude Code sends no user id. Two cross-session cache hits were
-    measured in 24h, one session served another's response.
-
-    The provider's prompt cache is a different layer and is untouched: it
-    caches the request's token prefix upstream and no header this toggle
-    writes reaches it.
+    The semantic cache is retired: its hit rate never topped 2%, and the
+    header it selected on named a namespace the gateway no longer reads.
+    The toggle therefore writes no bucket for any harness.
     """
     settings = tmp_path / "settings.json"
     _write(
@@ -1035,20 +1004,18 @@ def test_cc_removes_a_cache_bucket_left_by_an_earlier_version(
 ) -> None:
     """A stale bucket header must be taken out, not left in place.
 
-    The header names a namespace on the gateway. With the plugin's
-    ``default_cache_key`` unset, a request that names no bucket does not
-    reach the cache at all -- so the header has to actually go, or the
-    harness keeps using a cache it was moved off.
+    The header names a namespace the gateway no longer reads. It has to
+    actually go, or the harness keeps carrying a header for a cache it was
+    moved off.
     """
     settings = tmp_path / "settings.json"
-    stale = resolve_cache_bucket(models.CACHE_TRAFFIC_CLASS_CLAUDE_CODE, "sk-vk-TEST")
     _write(
         settings,
         {
             "env": {
                 "ANTHROPIC_BASE_URL": "https://api.minimax.io/anthropic",
                 "ANTHROPIC_CUSTOM_HEADERS": (
-                    f"x-bf-vk: sk-vk-TEST\n{_ROUTE_LINE}\nx-bf-cache-key: {stale}"
+                    f"x-bf-vk: sk-vk-TEST\n{_ROUTE_LINE}\n{_STALE_CACHE_LINE}"
                 ),
             }
         },
@@ -1062,52 +1029,25 @@ def test_cc_removes_a_cache_bucket_left_by_an_earlier_version(
     assert _ROUTE_LINE in headers
 
 
-def test_the_cache_bucket_is_derived_from_the_credential(
-    tmp_path: Path, backup_dir: Path, vk: str, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """The bucket follows the credential, so a rotated key gets a new one.
-
-    A bucket is derived, never chosen by the caller, so whoever holds the
-    credential cannot name a bucket it does not hold the key for. It also
-    means a rotated key lands in a different namespace than the one the
-    old key populated.
-    """
-    settings = tmp_path / "settings.json"
-    _write(settings, {"model": {"generationConfig": {"customHeaders": {}}}})
-
-    def bucket() -> str:
-        return _read(settings)["model"]["generationConfig"]["customHeaders"][
-            "x-bf-cache-key"
-        ]
-
-    toggles.apply(_harness("qwen", settings), "bifrost")
-    first = bucket()
-
-    monkeypatch.setenv(models.VIRTUAL_KEY_ENV, "sk-vk-ROTATED")
-    toggles.apply(_harness("qwen", settings), "bifrost", force=True)
-    second = bucket()
-
-    assert first != second
-    assert second == resolve_cache_bucket(
-        models.CACHE_TRAFFIC_CLASS_QWEN_CODE, "sk-vk-ROTATED"
-    )
-
-
 def test_direct_removes_the_cache_bucket(
     tmp_path: Path, backup_dir: Path, vk: str
 ) -> None:
-    """``direct`` must take the cache bucket with it.
+    """``direct`` must take a stale cache bucket with it.
 
     The bucket names a namespace on the gateway; leaving it behind keeps
     pointing at a gateway the harness is no longer talking to.
     """
     settings = tmp_path / "settings.json"
-    _write(settings, {"model": {"generationConfig": {"customHeaders": {}}}})
-
-    toggles.apply(_harness("qwen", settings), "bifrost")
-    assert _read(settings)["model"]["generationConfig"]["customHeaders"][
-        "x-bf-cache-key"
-    ], "the bucket must be there before it can be removed"
+    _write(
+        settings,
+        {
+            "model": {
+                "generationConfig": {
+                    "customHeaders": {"x-bf-cache-key": "qwen-code:0123456789ab"}
+                }
+            }
+        },
+    )
 
     toggles.apply(_harness("qwen", settings), "direct")
 
@@ -1140,39 +1080,7 @@ def test_qwen_writes_to_the_generic_block_without_a_provider_entry(
     headers = _read(settings)["model"]["generationConfig"]["customHeaders"]
     assert models.VIRTUAL_KEY_HEADER in headers
     assert headers[models.ROUTE_HEADER] == models.ROUTE_ANTHROPIC_NATIVE
-    assert headers["x-bf-cache-key"].startswith("qwen-code:")
-
-
-def test_status_reports_the_cache_bucket(
-    tmp_path: Path, backup_dir: Path, vk: str, capsys: pytest.CaptureFixture[str]
-) -> None:
-    """``status`` reports the bucket a harness that uses the cache carries."""
-    settings = tmp_path / "settings.json"
-    _write(settings, {"model": {"generationConfig": {"customHeaders": {}}}})
-
-    toggles.apply(_harness("qwen", settings), "bifrost")
-    toggles.apply(_harness("qwen", settings), "status")
-
-    out = capsys.readouterr().out
-    assert "x-bf-cache-key header:" in out
-    assert "qwen-code:" in out
-
-
-def test_status_reports_that_claude_code_skips_the_response_cache(
-    tmp_path: Path, backup_dir: Path, vk: str, capsys: pytest.CaptureFixture[str]
-) -> None:
-    """The status line must say *why* the bucket is absent."""
-    settings = tmp_path / "settings.json"
-    _write(
-        settings, {"env": {"ANTHROPIC_BASE_URL": "https://api.minimax.io/anthropic"}}
-    )
-
-    toggles.apply(_harness("cc", settings), "bifrost")
-    toggles.apply(_harness("cc", settings), "status")
-
-    out = capsys.readouterr().out
-    assert "x-bf-cache-key header: absent" in out
-    assert "response cache off" in out
+    assert "x-bf-cache-key" not in headers
 
 
 def test_status_reports_the_route_header(

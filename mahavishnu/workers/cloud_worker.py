@@ -28,11 +28,7 @@ from oneiric.adapters.llm import (
 
 from mahavishnu.core.status import WorkerStatus
 
-from ..bifrost.cache_headers import (
-    TRAFFIC_CLASS_WORKER,
-    VIRTUAL_KEY_HEADER,
-    build_gateway_headers,
-)
+from ..bifrost.gateway_auth import VIRTUAL_KEY_HEADER, build_gateway_headers
 from ..core.model_routing import (
     TaskCategory,
     classify_task,
@@ -210,23 +206,13 @@ def _build_fallback_chain(config: CloudWorkerConfig) -> FallbackChain:
     # with "401 - virtual key is required". The virtual key travels in
     # ``x-bf-vk``; the provider key stays in ``Authorization`` and is
     # ignored by the gateway (it selects upstream keys from its own
-    # config store). The same header set carries the cache headers that
-    # make ``cache_mode`` effective.
+    # config store).
     #
-    # The cache headers are emitted even when the virtual key is missing:
-    # ``cache_mode`` is an operator retention control, and a missing
-    # credential must not invert it. build_gateway_headers owns that
-    # decision and logs why it withheld the credential.
-    #
-    # The traffic class scopes the cache bucket. The worker is one
-    # traffic class; the Agno adapter's OpenAI and Anthropic surfaces
-    # are others, so a prompt carried over one protocol cannot be served
-    # a response cached under the other.
-    gateway_headers = (
-        build_gateway_headers(minimax_base_url, traffic_class=TRAFFIC_CLASS_WORKER)
-        if via_gateway
-        else {}
-    )
+    # The retired semantic cache used to add the ``x-bf-cache-*`` headers
+    # here; it is gone, so the credential is the whole header set.
+    # build_gateway_headers owns that decision and logs why it withheld
+    # the credential.
+    gateway_headers = build_gateway_headers(minimax_base_url) if via_gateway else {}
     if via_gateway and VIRTUAL_KEY_HEADER not in gateway_headers:
         # Fail loud: without the virtual key every gateway call returns
         # "401 - virtual key is required". Logging it here points at the

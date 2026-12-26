@@ -538,29 +538,6 @@ def test_demo_stub_loop_no_longer_registers_workflow_engine_and_worker() -> None
     assert "workflow-engine-and-worker" not in stub_names
 
 
-def test_bifrost_cache_sweep_command_is_registered() -> None:
-    """``mahavishnu bifrost cache-sweep`` must be reachable.
-
-    req: REQ-BIFROST-042
-
-    The launchd timer in ``config/launchd/ai.bifrost.cache-sweep.plist``
-    invokes this command. If the registration is dropped, the timer
-    starts failing silently — the store grows unbounded again, which is
-    exactly the failure the sweep exists to prevent.
-    """
-    from click.testing import CliRunner
-
-    from mahavishnu._main_cli import app
-
-    runner = CliRunner()
-    result = runner.invoke(app, ["bifrost", "cache-sweep", "--help"])
-    assert result.exit_code == 0, result.output
-    assert "--dry-run" in result.output, (
-        "bifrost cache-sweep is missing --dry-run; the operator can no "
-        "longer inspect the backlog without deleting it."
-    )
-
-
 # ============================================================================
 # Phase 8 (REQ-C11 / REQ-C12) — new demos and the inventory that moves with them
 # ============================================================================

@@ -250,31 +250,30 @@ def test_semantic_cache_threshold_is_a_valid_cosine(
 def test_claude_codes_exclusion_from_the_cache_holds(
     plugin_config: dict[str, Any],
 ) -> None:
-    """Claude Code engages no response cache, and that depends on *this*.
+    """No harness carries cache configuration any more.
 
-    The Claude Code harness sends no ``x-bf-cache-key``, so it reaches the
-    cache only if the plugin's ``default_cache_key`` names one. With it
-    unset, ``resolveCacheKey`` returns false and the plugin exits before any
-    lookup or write -- which is exactly what keeps Claude Code out of the
-    response cache (and out of the cross-session bleed a shared bucket
-    allows).
-
-    Set a default and Claude Code would land in it, with every session on
-    the host in the same namespace. The two facts are coupled, so they are
-    asserted together: changing either one without the other breaks the
-    exclusion silently.
+    The semantic cache is retired with decision rule 1 in
+    ``docs/decisions/2026-11-27-native-llm-routing-service.md``, so the
+    toggle writes no ``x-bf-cache-key`` for any harness and no harness
+    descriptor carries a cache knob. The exclusion that used to depend on
+    the plugin's ``default_cache_key`` staying unset now holds
+    structurally: the header is never written, and one left by an earlier
+    version is stripped.
     """
     from mahavishnu.bifrost import models
 
     assert not plugin_config.get("default_cache_key"), (
-        "the plugin sets default_cache_key, so the Claude Code harness -- which "
-        "sends no x-bf-cache-key -- falls into it instead of bypassing the "
-        "cache, and every session on the host shares that namespace"
+        "the plugin sets default_cache_key, so a request that names no "
+        "bucket falls into it instead of bypassing the cache, and every "
+        "session on the host shares that namespace"
     )
-    assert models.CC_HARNESS.cache_enabled is False, (
-        "the Claude Code harness engages the response cache again; with the "
-        "bucket's default unset that is a per-session namespace, but the "
-        "cross-session bleed it was removed for is measured to still occur"
+    cache_fields = sorted(
+        name
+        for name in models.HarnessDescriptor.__dataclass_fields__
+        if "cache" in name
+    )
+    assert not cache_fields, (
+        f"the harness descriptor carries cache configuration again: {cache_fields}"
     )
 
 
