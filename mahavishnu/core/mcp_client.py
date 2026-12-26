@@ -7,10 +7,10 @@ is the Mahavishnu-side thin wrapper.
 
 Design constraints (from 2026-06-27-mcp-substrate-implementation.md):
 
-* Keep the existing ``mcp_adapter.py`` surface (``put``/``call_tool``/
+* Keep the existing ``mcp_bridge.py`` surface (``put``/``call_tool``/
   ``query_time_series``/``aggregate_patterns``) untouched. ``execute`` and
   ``query`` are additive.
-* Connection pooling: if a ``MCPClient`` (or ``MCPAdapter``-shaped
+* Connection pooling: if a ``MCPClient`` (or ``MCPBridge``-shaped
   object exposing ``call_tool``) is supplied, reuse it. Otherwise this
   module opens its own ``CommonMCPClient`` (one per instance).
 * All I/O is async.

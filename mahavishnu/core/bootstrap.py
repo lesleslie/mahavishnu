@@ -19,7 +19,7 @@ from .config import (
     _merge_env_overlay,
 )
 from .errors import ConfigurationError, ValidationError
-from .mcp_adapter import DEFAULT_SUBSTRATE_MCP_URL
+from .mcp_bridge import DEFAULT_SUBSTRATE_MCP_URL
 from .repository_surface import validate_path
 from .self_heal import HealRecordStore
 from .self_heal.record_store import HEAL_RECORD_STATE_PATH
@@ -315,7 +315,7 @@ def _register_component_endpoint(
         import httpx2 as httpx
         from mcp_common.exceptions import MCPServerError
 
-        from .mcp_adapter import MCPClient
+        from .mcp_bridge import MCPClient
 
         client = MCPClient(base_url=mcp_state._client._base_url, internal=True)  # ty: ignore[missing-attribute]
         try:
@@ -350,7 +350,7 @@ def _import_adapter_class(name: str) -> type | None:
 
             return PrefectAdapter
         if name == "llamaindex":
-            from ..engines.llamaindex_adapter_impl import LlamaIndexAdapter
+            from ..engines.llamaindex import LlamaIndexAdapter
 
             return LlamaIndexAdapter
         if name == "agno":
@@ -358,11 +358,11 @@ def _import_adapter_class(name: str) -> type | None:
 
             return AgnoAdapter
         if name == "hatchet":
-            from ..engines.hatchet_adapter_impl import HatchetAdapterImpl
+            from ..engines.hatchet import HatchetAdapterImpl
 
             return HatchetAdapterImpl
         if name == "pydantic_ai":
-            from ..adapters.ai.pydantic_ai_adapter import PydanticAIAdapter
+            from ..agents.pydantic_ai import PydanticAIAdapter
 
             return PydanticAIAdapter
         if name == "worker":
@@ -403,7 +403,7 @@ def _instantiate_adapters(
             if adapter_name == "hatchet":
                 config_arg = app.config.hatchet
             elif adapter_name == "pydantic_ai":
-                from ..adapters.ai.pydantic_ai_adapter import PydanticAISettings
+                from ..agents.pydantic_ai import PydanticAISettings
 
                 config_arg = PydanticAISettings()
             else:
@@ -927,7 +927,7 @@ def resolve_mcp_url(config: Any) -> str:
 
     Resolution order: the ``health.dependencies.mcp`` override, then
     ``tools.mcp_server_url`` (mahavishnu's own MCP server), then
-    :data:`~mahavishnu.core.mcp_adapter.DEFAULT_SUBSTRATE_MCP_URL`.
+    :data:`~mahavishnu.core.mcp_bridge.DEFAULT_SUBSTRATE_MCP_URL`.
 
     The substrate is mahavishnu's **own** server: the KV and
     durable-state tools it speaks (``mahavishnu_kv_*``) are registered
@@ -960,7 +960,7 @@ def _register_internal_service_user(rbac_manager: Any) -> None:
     ecosystem-state permissions the KV tools gate on, and nothing more.
     It is created once and left in place across restarts.
     """
-    from mahavishnu.core.mcp_adapter import INTERNAL_SERVICE_USER_ID
+    from mahavishnu.core.mcp_bridge import INTERNAL_SERVICE_USER_ID
 
     if INTERNAL_SERVICE_USER_ID in getattr(rbac_manager, "users", {}):
         return

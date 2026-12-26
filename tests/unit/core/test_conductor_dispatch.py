@@ -388,7 +388,7 @@ async def test_emit_pydantic_ai_node_handles_missing_dep_group(
     """When the ``ai`` PEP 735 group is not installed the dispatcher returns a ``failed`` handle and persists the error in ``io_out``."""
     # Force the lazy import to fail by hiding the module.
     monkeypatch.setitem(
-        __import__("sys").modules, "mahavishnu.adapters.ai.pydantic_ai_adapter", None
+        __import__("sys").modules, "mahavishnu.agents.pydantic_ai", None
     )
     adapters.pop("pydantic_ai", None)
     _register(adapters)

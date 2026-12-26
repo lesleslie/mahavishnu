@@ -47,7 +47,7 @@ from typing import TYPE_CHECKING, Any, Literal
 from oneiric.core.logging import get_logger
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from mahavishnu.core.mcp_adapter import DEFAULT_SUBSTRATE_MCP_URL
+from mahavishnu.core.mcp_bridge import DEFAULT_SUBSTRATE_MCP_URL
 from mahavishnu.core.state_backends.mcp import _MCP_SUBSTRATE_ERRORS
 
 if TYPE_CHECKING:

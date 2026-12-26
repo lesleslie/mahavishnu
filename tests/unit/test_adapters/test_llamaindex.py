@@ -43,8 +43,8 @@ sys_modules = {
 # Apply mocks before importing adapter
 with patch.dict("sys.modules", sys_modules):
     # Make LLAMAINDEX_AVAILABLE True in the imported module
-    import mahavishnu.engines.llamaindex_adapter_impl as adapter_module
-    from mahavishnu.engines.llamaindex_adapter_impl import (
+    import mahavishnu.engines.llamaindex as adapter_module
+    from mahavishnu.engines.llamaindex import (
         LlamaIndexAdapter,
         LlamaIndexEmbeddingError,
         LlamaIndexIndexNotFoundError,

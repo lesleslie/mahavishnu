@@ -10,7 +10,7 @@ from mahavishnu.adapters.orchestration.agno import AgnoAdapter
 from mahavishnu.adapters.orchestration.prefect import PrefectAdapter
 from mahavishnu.adapters.orchestration.worker import WorkerOrchestratorAdapter
 from mahavishnu.core.adapters_contract.base import AdapterMetadata, OrchestratorAdapter
-from mahavishnu.engines.llamaindex_adapter_impl import LlamaIndexAdapter
+from mahavishnu.engines.llamaindex import LlamaIndexAdapter
 
 
 def test_adapter_metadata_is_re_exported() -> None:

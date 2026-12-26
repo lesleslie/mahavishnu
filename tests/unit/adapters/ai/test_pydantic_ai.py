@@ -16,7 +16,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from mahavishnu.adapters.ai.pydantic_ai_adapter import (
+from mahavishnu.agents.pydantic_ai import (
     MAX_AGENTS,
     MAX_PROMPT_LENGTH,
     AgentStatus,

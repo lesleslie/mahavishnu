@@ -376,7 +376,7 @@ vector = [
     "turbovec[llama-index]>=1.1.2",
 ]
 
-# Optional: Pydantic AI agent runtime (mahavishnu.adapters.ai.pydantic_ai_adapter).
+# Optional: Pydantic AI agent runtime (mahavishnu.agents.pydantic_ai).
 # Lazy-imported at runtime; install only when the pydantic_ai adapter is used.
 #
 # The floor is `~=2.79`, not `>=2.79`: a minor floor, so any 2.x from

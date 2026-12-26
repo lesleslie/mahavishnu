@@ -13,7 +13,7 @@ from mcp.shared.exceptions import MCPError
 from mcp_common.exceptions import MCPServerError
 
 from mahavishnu.core.loop_helpers import detect_until_dry as _detect_until_dry
-from mahavishnu.core.mcp_adapter import DEFAULT_SUBSTRATE_MCP_URL
+from mahavishnu.core.mcp_bridge import DEFAULT_SUBSTRATE_MCP_URL
 from mahavishnu.core.state_backends.mcp import MCPStateBackend, MCPStateConfig
 from mahavishnu.core.verification import (
     Consensus,

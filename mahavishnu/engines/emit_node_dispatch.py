@@ -11,7 +11,7 @@ on import. Tests pass a fresh adapter registry to ``register(...)`` per test
 (not module-level) — see the ``feedback-workflow-parallel-same-repo-no-isolation``
 and test-coverage-review rule on shared mutable state.
 
-Lazy import of :mod:`mahavishnu.adapters.ai.pydantic_ai_adapter` is required
+Lazy import of :mod:`mahavishnu.agents.pydantic_ai` is required
 because the ``ai`` PEP 735 dependency group is optional
 (see AGENTS.md "Optional Dependency Groups (PEP 735)").
 """
@@ -36,7 +36,7 @@ from mahavishnu.core.task_envelope import worker_task_projection
 
 if TYPE_CHECKING:
     from mahavishnu.core.adapters_contract.base import OrchestratorAdapter
-    from mahavishnu.core.mcp_adapter import MCPClient
+    from mahavishnu.core.mcp_bridge import MCPClient
 
 logger = logging.getLogger(__name__)
 
@@ -303,7 +303,7 @@ async def emit_prefect_node(spec: NodeSpec, mcp: MCPClient) -> NodeHandle:
 async def emit_llamaindex_node(spec: NodeSpec, mcp: MCPClient) -> NodeHandle:
     """Dispatch a LlamaIndex node.
 
-    Task shape mirrors :func:`mahavishnu.engines.llamaindex_adapter_impl.LlamaIndexAdapter.execute`:
+    Task shape mirrors :func:`mahavishnu.engines.llamaindex.LlamaIndexAdapter.execute`:
     ``{"type", "id", "params": {"prompt", "trace_id"}}``. Defaults to ``type="ingest"``
     until ``CapabilitySpec.io_in`` exposes a downstream query hint.
     """
@@ -346,7 +346,7 @@ async def emit_agno_node(spec: NodeSpec, mcp: MCPClient) -> NodeHandle:
 async def emit_hatchet_node(spec: NodeSpec, mcp: MCPClient) -> NodeHandle:
     """Dispatch a Hatchet node.
 
-    Task shape mirrors :func:`mahavishnu.engines.hatchet_adapter_impl.HatchetAdapterImpl.execute`:
+    Task shape mirrors :func:`mahavishnu.engines.hatchet.HatchetAdapterImpl.execute`:
     ``{"prompt", "workflow_name", "timeout"}``. The engine returns ``run_id``
     on completion.
     """
@@ -383,7 +383,7 @@ async def emit_pydanticai_node(spec: NodeSpec, mcp: MCPClient) -> NodeHandle:
     event list.
     """
     try:
-        from mahavishnu.adapters.ai.pydantic_ai_adapter import (
+        from mahavishnu.agents.pydantic_ai import (
             PydanticAIAdapter,
         )
     except ImportError as exc:

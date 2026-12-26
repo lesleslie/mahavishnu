@@ -390,7 +390,7 @@ class TestComponentEndpointRegistration:
 
         fake_client = FakeClient("http://mcp")
         monkeypatch.setattr(
-            "mahavishnu.core.mcp_adapter.MCPClient",
+            "mahavishnu.core.mcp_bridge.MCPClient",
             lambda base_url, internal=False: fake_client,
         )
 
@@ -488,7 +488,7 @@ class TestBootstrapDeepHelpers:
             lambda: (_ for _ in ()).throw(RuntimeError("no loop")),
         )
 
-        fake_module = types.ModuleType("mahavishnu.core.mcp_adapter")
+        fake_module = types.ModuleType("mahavishnu.core.mcp_bridge")
 
         class FakeMCPClient:
             def __init__(self, base_url, internal=False):
@@ -498,7 +498,7 @@ class TestBootstrapDeepHelpers:
                 raise RuntimeError("write failed")
 
         fake_module.MCPClient = FakeMCPClient
-        monkeypatch.setitem(sys.modules, "mahavishnu.core.mcp_adapter", fake_module)
+        monkeypatch.setitem(sys.modules, "mahavishnu.core.mcp_bridge", fake_module)
 
         mcp_state = SimpleNamespace(_client=SimpleNamespace(_base_url="http://mcp"))
 
@@ -513,16 +513,16 @@ class TestBootstrapDeepHelpers:
         fake_names = {
             "prefect": ("mahavishnu.adapters.orchestration.prefect", "PrefectAdapter"),
             "llamaindex": (
-                "mahavishnu.engines.llamaindex_adapter_impl",
+                "mahavishnu.engines.llamaindex",
                 "LlamaIndexAdapter",
             ),
             "agno": ("mahavishnu.adapters.orchestration.agno", "AgnoAdapter"),
             "hatchet": (
-                "mahavishnu.engines.hatchet_adapter_impl",
+                "mahavishnu.engines.hatchet",
                 "HatchetAdapterImpl",
             ),
             "pydantic_ai": (
-                "mahavishnu.adapters.ai.pydantic_ai_adapter",
+                "mahavishnu.agents.pydantic_ai",
                 "PydanticAIAdapter",
             ),
             "worker": (
@@ -607,7 +607,7 @@ class TestBootstrapDeepHelpers:
         assert "prefect" in app.adapters and "hatchet" in app.adapters
 
     def test_instantiate_pydantic_ai_passes_its_own_settings(self):
-        from mahavishnu.adapters.ai.pydantic_ai_adapter import PydanticAISettings
+        from mahavishnu.agents.pydantic_ai import PydanticAISettings
 
         received = []
 

@@ -686,7 +686,7 @@ def _no_cloud_keys(monkeypatch) -> None:
 def test_pydantic_ai_model_config_falls_through_when_llama_probe_fails(
     monkeypatch,
 ) -> None:
-    from mahavishnu.adapters.ai.pydantic_ai_adapter import PydanticAIAdapterError
+    from mahavishnu.agents.pydantic_ai import PydanticAIAdapterError
 
     _no_cloud_keys(monkeypatch)
 
@@ -702,7 +702,7 @@ def test_pydantic_ai_model_config_falls_through_when_llama_probe_fails(
 def test_pydantic_ai_model_config_falls_through_on_a_malformed_models_body(
     monkeypatch,
 ) -> None:
-    from mahavishnu.adapters.ai.pydantic_ai_adapter import PydanticAIAdapterError
+    from mahavishnu.agents.pydantic_ai import PydanticAIAdapterError
 
     _no_cloud_keys(monkeypatch)
     # ``data.get`` raises AttributeError when the body is a JSON list.

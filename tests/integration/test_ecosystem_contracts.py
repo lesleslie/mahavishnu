@@ -16,7 +16,7 @@ from mahavishnu.core.compatibility import (
     collect_tool_versions,
     is_concrete_adapter_contract,
 )
-from mahavishnu.engines.llamaindex_adapter_impl import LlamaIndexAdapter
+from mahavishnu.engines.llamaindex import LlamaIndexAdapter
 
 
 def test_contract_matrix_covers_expected_surfaces() -> None:

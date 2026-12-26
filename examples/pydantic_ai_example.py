@@ -8,7 +8,7 @@ This script demonstrates:
 - MCP tool integration
 - Agent chaining
 
-Run with: python examples/pydantic_ai_adapter_example.py
+Run with: python examples/pydantic_ai_example.py
 """
 
 from __future__ import annotations
@@ -35,7 +35,7 @@ _sys.modules["examples._bifrost_setup"] = _module
 _spec.loader.exec_module(_module)
 _module.configure_bifrost_env()
 
-from mahavishnu.adapters.ai.pydantic_ai_adapter import (
+from mahavishnu.agents.pydantic_ai import (
     FallbackStrategy,
     MCPToolConfig,
     ModelConfig,

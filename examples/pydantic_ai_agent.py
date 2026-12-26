@@ -23,7 +23,7 @@ from typing import Any
 
 # Set OPENAI_API_KEY (Bodai vkey) so Pydantic-AI's OpenAIProvider
 # authenticates against the local Bifrost gateway. Same importlib
-# bootstrap as in pydantic_ai_adapter_example — see that file for
+# bootstrap as in pydantic_ai_example — see that file for
 # the rationale.
 import importlib.util as _il
 import sys as _sys

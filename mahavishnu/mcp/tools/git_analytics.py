@@ -73,7 +73,7 @@ def register_git_analytics_tools(
         """Get git velocity dashboard across multiple repositories."""
         try:
             # Query MCP for git metrics (time-series data)
-            from ...core.mcp_adapter import MCPAdapter
+            from ...core.mcp_bridge import MCPBridge
 
             app = getattr(server, "app", None)
             if not app:
@@ -82,7 +82,7 @@ def register_git_analytics_tools(
                     "error": "App instance not available in server context",
                 }
 
-            mcp = MCPAdapter(app.mcp_url)
+            mcp = MCPBridge(app.mcp_url)
 
             # Calculate date threshold
             threshold_date = datetime.now(UTC) - timedelta(days=days_back)
@@ -156,7 +156,7 @@ def register_git_analytics_tools(
     ) -> dict[str, Any]:
         """Get repository health metrics including PRs and branches."""
         try:
-            from ...core.mcp_adapter import MCPAdapter
+            from ...core.mcp_bridge import MCPBridge
 
             app = getattr(server, "app", None)
             if not app:
@@ -165,7 +165,7 @@ def register_git_analytics_tools(
                     "error": "App instance not available in server context",
                 }
 
-            mcp = MCPAdapter(app.mcp_url)
+            mcp = MCPBridge(app.mcp_url)
             repo_name = repo_path.split("/")[-1]
 
             # Query git metrics from MCP
@@ -244,7 +244,7 @@ def register_git_analytics_tools(
         correlated result set, with no ``run_metadata`` field.
         """
         try:
-            from ...core.mcp_adapter import MCPAdapter
+            from ...core.mcp_bridge import MCPBridge
 
             app = getattr(server, "app", None)
             if not app:
@@ -253,7 +253,7 @@ def register_git_analytics_tools(
                     "error": "App instance not available in server context",
                 }
 
-            mcp = MCPAdapter(app.mcp_url)
+            mcp = MCPBridge(app.mcp_url)
 
             # Query all metrics for the analysis period
             threshold_date = (datetime.now(UTC) - timedelta(days=days_back)).isoformat()

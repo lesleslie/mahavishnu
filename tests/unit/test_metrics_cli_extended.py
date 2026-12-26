@@ -238,7 +238,7 @@ def test_fetch_mcp_entries_and_commands() -> None:
     # JSON-encoded payload the CLI decodes.
     client.kv_list.return_value = [("a", json.dumps({"x": 1}))]
     fake = SimpleNamespace(MCPClient=MagicMock(return_value=client))
-    with patch.dict("sys.modules", {"mahavishnu.core.mcp_adapter": fake}):
+    with patch.dict("sys.modules", {"mahavishnu.core.mcp_bridge": fake}):
         assert asyncio.run(m._fetch_mcp_entries("u", "p")) == [
             {"key": "a", "value": {"x": 1}}
         ]

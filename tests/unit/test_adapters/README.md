@@ -142,7 +142,7 @@ This test suite provides comprehensive coverage for all three Mahavishnu orchest
 
 - Full Prefect workflow
 
-### LlamaIndexAdapter Tests (`test_llamaindex_adapter.py`)
+### LlamaIndexAdapter Tests (`test_llamaindex.py`)
 
 **Total Tests**: 40+
 
@@ -222,7 +222,7 @@ pytest tests/unit/test_adapters/test_agno_adapter.py -v
 pytest tests/unit/test_adapters/test_prefect_adapter.py -v
 
 # LlamaIndex adapter only
-pytest tests/unit/test_adapters/test_llamaindex_adapter.py -v
+pytest tests/unit/test_adapters/test_llamaindex.py -v
 ```
 
 ### Run with Coverage
@@ -231,7 +231,7 @@ pytest tests/unit/test_adapters/test_llamaindex_adapter.py -v
 pytest tests/unit/test_adapters/ \
   --cov=mahavishnu.engines.agno_adapter_impl \
   --cov=mahavishnu.engines.prefect_adapter_impl \
-  --cov=mahavishnu.engines.llamaindex_adapter_impl \
+  --cov=mahavishnu.engines.llamaindex \
   --cov-report=html \
   --cov-report=term
 ```

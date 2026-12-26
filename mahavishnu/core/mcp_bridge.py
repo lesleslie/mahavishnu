@@ -244,7 +244,7 @@ class NoAnalyticsWriterError(RuntimeError):
     """
 
 
-class MCPAdapter:
+class MCPBridge:
     """Analytics adapter for the metric series mahavishnu used to read.
 
     Retained as the seam the MCP tools call, but every query now raises
@@ -295,4 +295,4 @@ class MCPAdapter:
         )
 
 
-__all__ = ["MCPAdapter", "MCPClient"]
+__all__ = ["MCPBridge", "MCPClient"]

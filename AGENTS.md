@@ -648,7 +648,7 @@ Every subcommand module lives in `mahavishnu/cli/`. Entry point: `mahavishnu/_ma
 Mahavishnu's public surface is MCP tools and a CLI — not a web API.
 
 - The MCP server is the product surface: the FastMCP server is assembled in `mahavishnu/mcp/server_core.py`, with one tool module per domain under `mahavishnu/mcp/tools/`. The version registry holds 177 tool names (`mahavishnu/mcp/tool_versions.py`); `scripts/check_mcp_tool_surface.py` is the authority on whether that set matches what the server actually serves.
-- The server exposes `/mcp` and three HTTP routes on the same listener (`mahavishnu/mcp/bootstrap.py`): `GET /health`, `GET /healthz`, `GET /metrics`. The default endpoint is `http://localhost:8680/mcp` (`DEFAULT_SUBSTRATE_MCP_URL` in `mahavishnu/core/mcp_adapter.py`); start it with `mahavishnu mcp start --port 8680`.
+- The server exposes `/mcp` and three HTTP routes on the same listener (`mahavishnu/mcp/bootstrap.py`): `GET /health`, `GET /healthz`, `GET /metrics`. The default endpoint is `http://localhost:8680/mcp` (`DEFAULT_SUBSTRATE_MCP_URL` in `mahavishnu/core/mcp_bridge.py`); start it with `mahavishnu mcp start --port 8680`.
 - Tool availability is profile-gated by `MAHAVISHNU_TOOL_PROFILE` (`full`, `standard`, `minimal`), mapped in `mahavishnu/mcp/tools/profiles.py`. `discover_tools` is always registered, so a tool outside the active profile can still be found.
 - The CLI is a Typer app (`mahavishnu/_main_cli.py`) whose sub-apps live in their own modules — `pool`, `workflow`, `worktree`, `terminal`, `monitor`, `metrics`, `backup`, `production`, `ingest`, `coord`, `quality`, `launchd`, `eval`, `settle`. `docs/CLI_REFERENCE.md` is the per-command reference, and it lists the commands that do *not* exist as explicitly as the ones that do.
 - Two sibling JSON-RPC protocols sit beside MCP: `mahavishnu/a2a/` (the official `a2a-sdk` inbound server + outbound `A2AClient` over `a2a.agents`, surfaced by `mahavishnu a2a agents|send`) and `mahavishnu/acp/` (protocol, auth, events, server).
@@ -1014,19 +1014,19 @@ optional groups below.
 | Group | Use it for | Install |
 |-------|-----------|---------|
 | `a2a` | The official A2A SDK (`a2a-sdk[http-server]>=1.4.1`, spec 1.0 with 0.3 compatibility): Mahavishnu's inbound A2A server (`mahavishnu/a2a/server.py`) and outbound client (`mahavishnu/a2a/client.py`). | `uv sync --group a2a` |
-| `ai` | The Pydantic AI agent runtime (`mahavishnu.adapters.ai.pydantic_ai_adapter`). Lazy-imported at runtime; only needed when that adapter is enabled. | `uv sync --group ai` |
+| `ai` | The Pydantic AI agent runtime (`mahavishnu.agents.pydantic_ai`). Lazy-imported at runtime; only needed when that adapter is enabled. | `uv sync --group ai` |
 | `cache` | Redis Streams transport — `coredis` + `anyio` for `mahavishnu/core/events/redis_stream_group.py` and the Oneiric queued publisher in `mahavishnu/bodai_hook_bridge.py`. | `uv sync --group cache` |
 | `compression` | `turboquant-pro` — the quantised content-ingest compressor (`mahavishnu/ingesters/turboquant_compressor.py`). | `uv sync --group compression` |
 | `compression-zstd` | `zstandard` — streaming `tar.zst` in the worktree storage providers (`mahavishnu/core/worktree_providers/`). | `uv sync --group compression-zstd` |
 | `content-ingest` | PDF, EPUB, trafilatura readability extraction, and the scoring behind the quality scorer's `RELEVANCE` and `TECHNICAL_PRECISION` metrics. The base `content_ingester.py` lazy-imports `pypdf`/`ebooklib`; `trafilatura` powers the web-extract escalation path; `textblob` supplies the bundled sentiment lexicon and POS tagger that `quality_scorer.score_relevance` uses (corpus-free — no NLTK corpora are downloaded); `tree-sitter` parses the code blocks that `code_precision.score_technical_precision` measures (a missing parser means that language is not measured, not a failure). | `uv sync --group content-ingest` |
 | `ecosystem` | The sibling Bodai servers — `akosha`, `crackerjack`, `session-buddy` — installed so local development runs against the real components. | `uv sync --group ecosystem` |
 | `gpu` | **Empty since 2026-10-24.** The RunPod SDK moved out of the project: `runpod` needs `boto3>=1.43.97` while oneiric 0.33.2 needs `aiobotocore[boto3]==2.25.1` → `boto3<1.40.62`, and `uv lock` resolves every dependency group, so the group had to leave the project entirely to unblock the oneiric floor. Operators who want the RunPod provider install it themselves. | `uv pip install "runpod>=2.0.0rc1"` |
-| `hatchet` | The Hatchet workflow engine SDK, used by the Hatchet adapter (`mahavishnu/engines/hatchet_adapter_impl.py`). | `uv sync --group hatchet` |
+| `hatchet` | The Hatchet workflow engine SDK, used by the Hatchet adapter (`mahavishnu/engines/hatchet.py`). | `uv sync --group hatchet` |
 | `shepherd` | The Shepherd OS-level worker jail (`shepherd-ai`); `mahavishnu/workers/shepherd_backend.py` lazy-imports the SDK so a lean install does not pull pygit2. | `uv sync --group shepherd` |
 | `storage-pg` | PostgreSQL pgvector adapter with HNSW (`mahavishnu.adapters.pgvector_adapter`). Lazy-imported; only needed for the PostgreSQL OTel storage backend. | `uv sync --group storage-pg` |
 | `treesitter` | Tree-sitter parsing for the MCP treesitter tools (`mahavishnu/mcp/tools/treesitter_tools.py`). | `uv sync --group treesitter` |
 | `tui` | The optional Textual terminal UI (`textual>=8.2.8`), lazily imported behind `TUI_AVAILABLE`. | `uv sync --group tui` |
-| `vector` | `turbovec[llama-index]` — the vector store used by the LlamaIndex adapter (`mahavishnu/engines/llamaindex_adapter_impl.py`). | `uv sync --group vector` |
+| `vector` | `turbovec[llama-index]` — the vector store used by the LlamaIndex adapter (`mahavishnu/engines/llamaindex.py`). | `uv sync --group vector` |
 
 `dev` already pulls in `a2a`, `ai`, `cache`, `compression-zstd`, `content-ingest`,
 `hatchet`, `shepherd` and `storage-pg` via `{include-group = ...}`, so the test

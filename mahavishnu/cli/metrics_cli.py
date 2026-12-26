@@ -28,7 +28,7 @@ import typer
 from yaml import YAMLError  # PyYAML is a required dependency (pyproject.toml)
 
 from mahavishnu.core.async_patterns import run_sync
-from mahavishnu.core.mcp_adapter import DEFAULT_SUBSTRATE_MCP_URL
+from mahavishnu.core.mcp_bridge import DEFAULT_SUBSTRATE_MCP_URL
 from mahavishnu.mcp.crow.path_security import resolve_public_addresses
 
 if TYPE_CHECKING:
@@ -1106,7 +1106,7 @@ async def _fetch_mcp_entries(
     gracefully (mirrors :class:`MCPStateBackend` semantics).
     """
     try:
-        from mahavishnu.core.mcp_adapter import MCPClient
+        from mahavishnu.core.mcp_bridge import MCPClient
         from mahavishnu.mcp.internal_auth import is_loopback_url
     except ImportError as exc:
         raise RuntimeError("MCPClient not importable; cannot query MCP") from exc

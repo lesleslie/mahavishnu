@@ -11,7 +11,7 @@ import subprocess
 from typing import TYPE_CHECKING, Any
 
 from mahavishnu.core.errors import MahavishnuError
-from mahavishnu.core.mcp_adapter import DEFAULT_SUBSTRATE_MCP_URL
+from mahavishnu.core.mcp_bridge import DEFAULT_SUBSTRATE_MCP_URL
 from mahavishnu.core.verification import (
     Consensus,
     Proposal,
@@ -514,9 +514,9 @@ class SelfImprovementTools:
                 "mcp_url",
                 DEFAULT_SUBSTRATE_MCP_URL,
             )
-            from mahavishnu.core.mcp_adapter import MCPAdapter
+            from mahavishnu.core.mcp_bridge import MCPBridge
 
-            client = MCPAdapter(base_url=mcp_url)
+            client = MCPBridge(base_url=mcp_url)
             patterns = await client.aggregate_patterns(
                 start_date=datetime.now(UTC).date().isoformat(),
                 min_occurrences=3,
@@ -570,9 +570,9 @@ class SelfImprovementTools:
                 "mcp_url",
                 DEFAULT_SUBSTRATE_MCP_URL,
             )
-            from mahavishnu.core.mcp_adapter import MCPAdapter
+            from mahavishnu.core.mcp_bridge import MCPBridge
 
-            client = MCPAdapter(base_url=mcp_url)
+            client = MCPBridge(base_url=mcp_url)
             records = await client.query_time_series(
                 metric_type="fix-failures",
                 entity_id=fingerprint,
@@ -662,9 +662,9 @@ class SelfImprovementTools:
                 "mcp_url",
                 DEFAULT_SUBSTRATE_MCP_URL,
             )
-            from mahavishnu.core.mcp_adapter import MCPAdapter
+            from mahavishnu.core.mcp_bridge import MCPBridge
 
-            client = MCPAdapter(base_url=mcp_url)
+            client = MCPBridge(base_url=mcp_url)
             records = await client.query_time_series(
                 metric_type="improvement-records",
                 entity_id="all",

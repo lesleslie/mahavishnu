@@ -1,11 +1,11 @@
-"""Tests for core/mcp_adapter.py — MCPClient and MCPAdapter.
+"""Tests for core/mcp_bridge.py — MCPClient and MCPBridge.
 
 Phase 3 (REQ-004): mocked at the CommonMCPClient.call_tool boundary
 instead of httpx2.AsyncClient.post.
 
 ``MCPClient.put`` writes through the self-hosted ``mahavishnu_kv_put``
 tool on mahavishnu's own MCP server, with the internal service identity.
-``MCPAdapter`` — the analytics seam — has no provider: the metric series
+``MCPBridge`` — the analytics seam — has no provider: the metric series
 it used to read have no writer in the fleet, so every query raises
 ``NoAnalyticsWriterError`` naming the series.
 """
@@ -17,9 +17,9 @@ from unittest.mock import AsyncMock, MagicMock
 from mcp.types import CallToolResult, TextContent
 import pytest
 
-from mahavishnu.core.mcp_adapter import (
+from mahavishnu.core.mcp_bridge import (
     INTERNAL_SERVICE_USER_ID,
-    MCPAdapter,
+    MCPBridge,
     MCPClient,
     NoAnalyticsWriterError,
 )
@@ -187,20 +187,20 @@ class TestMCPClientClose:
 
 
 # ---------------------------------------------------------------------------
-# MCPAdapter
+# MCPBridge
 # ---------------------------------------------------------------------------
 
 
-class TestMCPAdapterInit:
+class TestMCPBridgeInit:
     def test_creates_client(self):
-        adapter = MCPAdapter("http://localhost:8680", timeout=5.0)
+        adapter = MCPBridge("http://localhost:8680", timeout=5.0)
         assert isinstance(adapter.client, MCPClient)
         assert adapter.client.base_url == "http://localhost:8680"
         assert adapter.client.timeout == 5.0
 
 
 @pytest.mark.asyncio
-class TestMCPAdapterQueryTimeSeries:
+class TestMCPBridgeQueryTimeSeries:
     """The analytics series have no writer, so a query must say so.
 
     Returning an empty list would read as "the series exists but has no
@@ -208,7 +208,7 @@ class TestMCPAdapterQueryTimeSeries:
     """
 
     async def test_raises_naming_the_metric(self):
-        adapter = MCPAdapter("http://localhost:8680")
+        adapter = MCPBridge("http://localhost:8680")
 
         with pytest.raises(NoAnalyticsWriterError) as excinfo:
             await adapter.query_time_series("git_velocity", "repo1")
@@ -216,7 +216,7 @@ class TestMCPAdapterQueryTimeSeries:
         assert "git_velocity" in str(excinfo.value)
 
     async def test_does_not_call_the_substrate(self):
-        adapter = MCPAdapter("http://localhost:8680")
+        adapter = MCPBridge("http://localhost:8680")
         adapter.client.call_tool = AsyncMock(return_value=[])
 
         with pytest.raises(NoAnalyticsWriterError):
@@ -226,11 +226,11 @@ class TestMCPAdapterQueryTimeSeries:
 
 
 @pytest.mark.asyncio
-class TestMCPAdapterAggregatePatterns:
+class TestMCPBridgeAggregatePatterns:
     """Same for the aggregated pattern feed."""
 
     async def test_raises(self):
-        adapter = MCPAdapter("http://localhost:8680")
+        adapter = MCPBridge("http://localhost:8680")
 
         with pytest.raises(NoAnalyticsWriterError) as excinfo:
             await adapter.aggregate_patterns("2026-01-01", min_occurrences=3)
@@ -238,7 +238,7 @@ class TestMCPAdapterAggregatePatterns:
         assert "pattern" in str(excinfo.value)
 
     async def test_does_not_call_the_substrate(self):
-        adapter = MCPAdapter("http://localhost:8680")
+        adapter = MCPBridge("http://localhost:8680")
         adapter.client.call_tool = AsyncMock(return_value=[])
 
         with pytest.raises(NoAnalyticsWriterError):

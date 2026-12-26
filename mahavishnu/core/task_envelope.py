@@ -63,7 +63,7 @@ MAX_TIMEOUT: Final[float] = 3600.0
 LEG_TIMEOUT_SECONDS: Final[float] = 300.0
 
 #: The cap on a single prompt, taken from the pydantic-ai precedent
-#: (``adapters/ai/pydantic_ai_adapter.py:55``) rather than invented.
+#: (``agents/pydantic_ai.py:55``) rather than invented.
 MAX_PROMPT_LENGTH: Final[int] = 100000
 
 #: The cap on the operation string — free-form, but not unbounded.
@@ -151,7 +151,7 @@ ADAPTER_WORKFLOW_NAMES: Final[dict[str, str]] = {
 #: This table is a copy of the engine's branch names -- the engines
 #: import core, so core cannot import them. A source-level guard in
 #: ``tests/unit/core/test_task_envelope.py`` asserts the copy still
-#: matches ``engines/llamaindex_adapter_impl.py``.
+#: matches ``engines/llamaindex.py``.
 ADAPTER_TASK_TYPES: Final[dict[str, frozenset[str]]] = {
     "llamaindex": frozenset({"ingest", "query", "ingest_and_query"}),
 }
@@ -159,7 +159,7 @@ ADAPTER_TASK_TYPES: Final[dict[str, frozenset[str]]] = {
 #: The type an adapter falls back to when the operation is not in its
 #: vocabulary -- the type it runs when the key is absent. llamaindex's
 #: own default is "ingest"
-#: (``engines/llamaindex_adapter_impl.py`` reads ``task.get("type", "ingest")``).
+#: (``engines/llamaindex.py`` reads ``task.get("type", "ingest")``).
 ADAPTER_DEFAULT_TASK_TYPE: Final[dict[str, str]] = {
     "llamaindex": "ingest",
 }

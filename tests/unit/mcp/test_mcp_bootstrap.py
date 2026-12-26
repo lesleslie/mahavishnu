@@ -936,7 +936,7 @@ def test_capability_block_skips_reader_when_registration_fails(
     but the reader registration itself blows up.
     """
     from mahavishnu.core import bootstrap as core_bootstrap
-    from mahavishnu.core import mcp_adapter
+    from mahavishnu.core import mcp_bridge
     from mahavishnu.mcp.tools import capability_tools, get_capability_result_tool
 
     core_register = MagicMock()
@@ -944,7 +944,7 @@ def test_capability_block_skips_reader_when_registration_fails(
     monkeypatch.setattr(
         core_bootstrap, "resolve_mcp_url", MagicMock(return_value="http://d")
     )
-    monkeypatch.setattr(mcp_adapter, "MCPClient", MagicMock())
+    monkeypatch.setattr(mcp_bridge, "MCPClient", MagicMock())
     monkeypatch.setattr(
         get_capability_result_tool,
         "register_get_capability_result",

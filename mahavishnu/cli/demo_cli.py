@@ -1231,7 +1231,7 @@ async def _run_pydantic_ai_demo(
     ``ANTHROPIC_API_KEY``/``OPENAI_API_KEY``/``MINIMAX_API_KEY`` are the
     user's responsibility for cloud providers).
     """
-    from mahavishnu.adapters.ai.pydantic_ai_adapter import (
+    from mahavishnu.agents.pydantic_ai import (
         PydanticAIAdapter,
         PydanticAISettings,
     )
@@ -1308,7 +1308,7 @@ def _resolve_demo_pydantic_ai_model_config() -> tuple[Any, dict[str, str]]:
     llama_server; cloud providers rely on whatever the user already
     exported).
     """
-    from mahavishnu.adapters.ai.pydantic_ai_adapter import (
+    from mahavishnu.agents.pydantic_ai import (
         ModelConfig,
         PydanticAIAdapterError,
     )
@@ -2020,7 +2020,7 @@ async def _run_hatchet_demo(
     the engine does not know comes back as a 500 from the Hatchet API, which
     reads like a server fault rather than a missing definition.
     """
-    from mahavishnu.engines.hatchet_adapter_impl import HatchetAdapterImpl
+    from mahavishnu.engines.hatchet import HatchetAdapterImpl
 
     settings = _default_settings_getter()
     task = {

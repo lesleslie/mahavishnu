@@ -31,7 +31,7 @@ import httpx2 as httpx
 from mcp.shared.exceptions import MCPError
 from mcp_common.exceptions import MCPServerError
 
-from mahavishnu.core.mcp_adapter import INTERNAL_SERVICE_USER_ID
+from mahavishnu.core.mcp_bridge import INTERNAL_SERVICE_USER_ID
 
 logger = logging.getLogger(__name__)
 
@@ -150,7 +150,7 @@ class MCPStateBackend:
     """
 
     def __init__(self, base_url: str, config: MCPStateConfig | None = None) -> None:
-        from mahavishnu.core.mcp_adapter import MCPClient
+        from mahavishnu.core.mcp_bridge import MCPClient
 
         self._client = MCPClient(base_url=base_url, internal=True)
         self._config = config or MCPStateConfig()

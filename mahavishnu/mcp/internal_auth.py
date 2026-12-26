@@ -149,7 +149,7 @@ def is_loopback_url(url: str) -> bool:
     name or address keeps the credential on this host, and anything else
     would carry it off-machine.
 
-    Used by :class:`mahavishnu.core.mcp_adapter.MCPClient` to refuse
+    Used by :class:`mahavishnu.core.mcp_bridge.MCPClient` to refuse
     attaching the credential to a non-loopback URL.
     """
     from urllib.parse import urlparse

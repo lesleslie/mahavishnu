@@ -67,7 +67,7 @@ def _token(user_id: str = "alice") -> str:
 
 
 class _FakeMCPClient:
-    """Stand-in for ``mahavishnu.core.mcp_adapter.MCPClient``.
+    """Stand-in for ``mahavishnu.core.mcp_bridge.MCPClient``.
 
     The CLI imports the client lazily inside the function, so patching
     the attribute on the source module reaches it.
@@ -126,7 +126,7 @@ def fake_client(monkeypatch: pytest.MonkeyPatch) -> _FakeMCPClient:
         instance.internal = internal
         return instance
 
-    monkeypatch.setattr("mahavishnu.core.mcp_adapter.MCPClient", factory)
+    monkeypatch.setattr("mahavishnu.core.mcp_bridge.MCPClient", factory)
     return instance
 
 

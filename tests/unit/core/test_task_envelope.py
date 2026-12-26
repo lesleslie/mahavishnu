@@ -806,7 +806,7 @@ class TestTheOperationIsResolvedAgainstTheAdapter:
         """
         from pathlib import Path
 
-        import mahavishnu.engines.llamaindex_adapter_impl as module
+        import mahavishnu.engines.llamaindex as module
 
         tree = ast.parse(Path(module.__file__).read_text())
         literals = {

@@ -241,11 +241,11 @@ class TestCapabilityRegistrationBoundaries:
     def test_invalid_mcp_url_skips_reader_but_keeps_core_tools(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        from mahavishnu.core import mcp_adapter
+        from mahavishnu.core import mcp_bridge
 
         core_register, reader_register = self._patch_core_registrations(monkeypatch)
         monkeypatch.setattr(
-            mcp_adapter, "MCPClient", _raiser(ValueError("invalid mcp url"))
+            mcp_bridge, "MCPClient", _raiser(ValueError("invalid mcp url"))
         )
 
         server = _StubServer(self._config())
@@ -257,10 +257,10 @@ class TestCapabilityRegistrationBoundaries:
     def test_mcp_init_unexpected_error_propagates(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        from mahavishnu.core import mcp_adapter
+        from mahavishnu.core import mcp_bridge
 
         self._patch_core_registrations(monkeypatch)
-        monkeypatch.setattr(mcp_adapter, "MCPClient", _raiser(KeyError("defect")))
+        monkeypatch.setattr(mcp_bridge, "MCPClient", _raiser(KeyError("defect")))
 
         server = _StubServer(self._config())
         with pytest.raises(KeyError, match="defect"):
@@ -284,7 +284,7 @@ class TestCapabilityRegistrationBoundaries:
         self._patch_core_registrations(monkeypatch)
         monkeypatch.setattr(core_bootstrap_module, "resolve_mcp_url", lambda _c: "u")
         monkeypatch.setattr(
-            "mahavishnu.core.mcp_adapter.MCPClient", lambda **kwargs: object()
+            "mahavishnu.core.mcp_bridge.MCPClient", lambda **kwargs: object()
         )
         monkeypatch.setattr(
             "mahavishnu.mcp.tools.get_capability_result_tool.register_get_capability_result",
@@ -302,7 +302,7 @@ class TestCapabilityRegistrationBoundaries:
         self._patch_core_registrations(monkeypatch)
         monkeypatch.setattr(core_bootstrap_module, "resolve_mcp_url", lambda _c: "u")
         monkeypatch.setattr(
-            "mahavishnu.core.mcp_adapter.MCPClient", lambda **kwargs: object()
+            "mahavishnu.core.mcp_bridge.MCPClient", lambda **kwargs: object()
         )
         monkeypatch.setattr(
             "mahavishnu.mcp.tools.get_capability_result_tool.register_get_capability_result",
