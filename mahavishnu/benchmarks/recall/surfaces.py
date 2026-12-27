@@ -138,7 +138,7 @@ def parse_hybrid_search_ids(payload: Any) -> list[str]:
     """
     items = _items(
         payload,
-        ("results", "items", "content"),
+        ("result", "results", "items", "content"),
         label="mahavishnu_hybrid_search",
     )
     ids: list[str] = []

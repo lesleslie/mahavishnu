@@ -310,6 +310,13 @@ def test_parse_hybrid_search_ids_prefers_metadata_corpus_id() -> None:
     assert surfaces.parse_hybrid_search_ids(payload) == ["answer_1", "uuid-2"]
 
 
+def test_parse_hybrid_search_ids_from_fastmcp_result_wrapper() -> None:
+    """FastMCP wraps a list return value under ``result``."""
+    payload = {"result": [{"id": "uuid-1", "metadata": {"corpus_id": "answer_1"}}]}
+
+    assert surfaces.parse_hybrid_search_ids(payload) == ["answer_1"]
+
+
 def test_parsers_reject_unparsable_payloads() -> None:
     """A markdown-only or unknown answer is an error, never a silent zero."""
     with pytest.raises(surfaces.SurfaceCallError, match="no ranked result list"):
