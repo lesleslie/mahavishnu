@@ -201,6 +201,10 @@ class TestHybridSearchEngine:
         assert isinstance(results, list)
         # Results should be empty since we mocked empty fetch
         assert len(results) == 0
+        # asyncpg has no vector codec registered here: the query parameter must
+        # be a pgvector text literal, not a Python list.
+        assert isinstance(mock_conn.fetch.call_args.args[1], str)
+        assert mock_conn.fetch.call_args.args[1].startswith("[")
 
     @pytest.mark.asyncio
     async def test_lexical_fallback(
@@ -270,8 +274,11 @@ class TestHybridSearchEngine:
             repository="mahavishnu",
         )
 
-        # Verify execute was called
+        # Verify execute was called with the embedding as a pgvector literal
         assert mock_conn.execute.called
+        embedding_call = mock_conn.execute.call_args_list[-1]
+        assert isinstance(embedding_call.args[3], str)
+        assert embedding_call.args[3].startswith("[")
 
     @pytest.mark.asyncio
     async def test_index_document_rejects_wrong_embedding_width(

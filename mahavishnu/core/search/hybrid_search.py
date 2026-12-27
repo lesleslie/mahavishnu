@@ -182,6 +182,11 @@ class HybridSearchResult(BaseModel):
 # =============================================================================
 
 
+def _vector_literal(embedding: list[float]) -> str:
+    """Render an embedding as a pgvector text literal for asyncpg."""
+    return "[" + ",".join(str(float(value)) for value in embedding) + "]"
+
+
 class HybridSearchEngine:
     """Hybrid search engine combining semantic and lexical search.
 
@@ -447,6 +452,7 @@ class HybridSearchEngine:
             List of HybridSearchResult
         """
         pool = await self._get_pool()
+        query_vector = _vector_literal(query_embedding)
 
         # SQL query from plan (lines 260-275)
         sql = """
@@ -473,7 +479,7 @@ class HybridSearchEngine:
         async with self._acquire_connection(pool) as conn:
             rows = await conn.fetch(
                 sql,
-                query_embedding,  # $1
+                query_vector,  # $1
                 query,  # $2
                 repository,  # $3
                 self.config.semantic_weight,  # $4
@@ -676,7 +682,7 @@ class HybridSearchEngine:
                         doc_id,
                         embedding_result.model,
                         embedding_result.dimension,
-                        embedding,
+                        _vector_literal(embedding),
                         now,
                     )
 
