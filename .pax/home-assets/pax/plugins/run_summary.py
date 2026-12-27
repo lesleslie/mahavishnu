@@ -29,6 +29,14 @@ The summary is drawn in the `detailed` and `grouped` tool-call styles, and by
 delegated tasks' renderers. In `compact` mode Pax hides the enclosing `run_code`
 header when the snippet calls tools, so only snippets without nested calls get
 this line there; shell summaries are left to compact mode's own folding.
+
+For a delegated task, its direct tool calls get the same summary lines Pax
+draws in the main transcript: `read_file` and `list_files` name the path and
+line range they inspect, `shell` gets its command summary, and other tools
+show their arguments. `edit_file` and `write_file` show their path and then
+their diff, rendered like Pax's own diff rows (`write_file`'s diff comes from
+its change request). `delegate_task`, `ask_parent` and the other task and
+question tools keep the lifecycle rows Pax already shows for them.
 """
 
 from __future__ import annotations
@@ -40,6 +48,11 @@ from typing import TYPE_CHECKING
 
 from pydantic_ai import AgentStreamEvent, FunctionToolCallEvent
 from pydantic_ai.capabilities import AgentCapability, Capability
+from pydantic_ai_harness.file_system import (
+    FileChangeRequestedEvent,
+    FileEditedEvent,
+    FileWrittenEvent,
+)
 from pydantic_ai_harness.shell import CommandStartedEvent
 from pydantic_ai_pax.plugins import NoSettings, Plugin, PluginHost, TaskProgress
 from pydantic_ai_pax.ui.rendering import theme
@@ -52,6 +65,15 @@ if TYPE_CHECKING:
 TOOL_COLORS: dict[str, str] = {
     "run_code": "bold #2A55FF",
     "shell": "bold #A06BFF",
+    "read_file": f"bold {theme.SUCCESS}",
+    "file_info": f"bold {theme.SUCCESS}",
+    "list_directory": f"bold {theme.SUCCESS}",
+    "list_files": f"bold {theme.SUCCESS}",
+    "find_files": f"bold {theme.SUCCESS}",
+    "search_files": f"bold {theme.SUCCESS}",
+    "grep": f"bold {theme.SUCCESS}",
+    "edit_file": "bold #FF9E2E",
+    "write_file": "bold #FF9E2E",
     "read_pax_docs": f"bold {theme.THINKING}",
     "search_pax_docs": f"bold {theme.THINKING}",
     "load_capability": f"bold {theme.THINKING}",
@@ -129,6 +151,21 @@ _NO_GENERIC_WRAP = _TOOL_NAMES | frozenset(
     }
 )
 """Tools with Pax display of their own (file tools, shell, tasks, questions) left on the default header."""
+_TASK_LIFECYCLE_TOOLS = frozenset(
+    {
+        "ask_user_question",
+        "delegate_task",
+        "list_tasks",
+        "check_task",
+        "message_task",
+        "answer_task",
+        "cancel_task",
+        "ask_parent",
+    }
+)
+"""Task and question tools whose rows Pax draws for a delegated task, so a call gets no summary line."""
+_DIFF_TOOL_NAMES = frozenset({"edit_file", "write_file"})
+"""File-writing tools whose summary line is followed by the diff drawn from their file event."""
 _PYTHON_NAMES = frozenset(
     {
         "abs",
@@ -866,6 +903,87 @@ def _run_code_summary(event: FunctionToolCallEvent) -> RenderableType | None:
     return _header("run_code", summary) if summary is not None else None
 
 
+def _inspection_summary(event: FunctionToolCallEvent) -> str | None:
+    """What a `read_file` or `list_files` call reads or lists, as Pax's own header shows it."""
+    args = event.part.args_as_dict()
+    path = args.get("path")
+    if event.part.tool_name == "read_file":
+        if not isinstance(path, str) or not path:
+            return None
+        offset = args.get("offset", 1)
+        if not isinstance(offset, int) or isinstance(offset, bool) or offset < 1:
+            offset = 1
+        limit = args.get("limit")
+        details = ""
+        if isinstance(limit, int) and not isinstance(limit, bool):
+            details = f" lines {offset}-{offset + min(limit, 2000) - 1}"
+        elif offset > 1:
+            details = f" from line {offset}"
+        return _clean(f"{path}{details}")
+    parts = [path if isinstance(path, str) and path else "."]
+    glob = args.get("glob")
+    if isinstance(glob, str) and glob:
+        parts.append(glob)
+    if args.get("recursive") is False:
+        parts.append("not recursive")
+    limit = args.get("limit")
+    if isinstance(limit, int) and not isinstance(limit, bool):
+        parts.append(f"first {limit}")
+    return _clean(" ".join(parts))
+
+
+def _task_call_summary(event: FunctionToolCallEvent) -> RenderableType | None:
+    """A delegated task's direct tool call, drawn as the summary line Pax shows in the main transcript."""
+    name = event.part.tool_name
+    if name == "run_code":
+        return _run_code_summary(event)
+    if name in _DOC_TOOL_NAMES:
+        summary = _args_summary(event)
+        return _header(name, summary) if summary is not None else None
+    if name in _TASK_LIFECYCLE_TOOLS:
+        return None
+    if name in _DIFF_TOOL_NAMES:
+        path = event.part.args_as_dict().get("path")
+        return _header(name, _clean(path)) if isinstance(path, str) and path else None
+    if name == "shell":
+        command = event.part.args_as_dict().get("command")
+        if not isinstance(command, str) or not command.strip():
+            return None
+        summary = _shell_summary(command) or _clip(command.splitlines()[0], 80)
+        return _header("shell", summary)
+    if name in ("read_file", "list_files"):
+        summary = _inspection_summary(event)
+        return _header(name, summary) if summary else None
+    summary = _args_summary(event)
+    return _header(name, summary) if summary is not None else None
+
+
+def _terminal_safe(text: str) -> str:
+    """`text` with every control character made inert, keeping newlines and tabs."""
+    return "".join(
+        char if char.isprintable() or char in "\n\t" else " " for char in text
+    )
+
+
+class _ToolDiff:
+    """A file tool's diff drawn like Pax's own diff rows, with a note when the event was clipped."""
+
+    def __init__(self, diff: str, *, truncated: bool = False) -> None:
+        self.diff = diff
+        self.truncated = truncated
+
+    def __rich_console__(
+        self, console: Console, options: ConsoleOptions
+    ) -> RenderResult:
+        safe_diff = _terminal_safe(self.diff).rstrip("\n")
+        if safe_diff:
+            rendered = theme.diff_renderer(width=options.max_width).render(safe_diff)
+            if rendered:
+                yield Text.from_ansi(rendered)
+        if self.truncated:
+            yield Text("Diff truncated.", style=theme.color(theme.MUTED))
+
+
 class RunSummary(Plugin):
     """Show what each `run_code` snippet or shell command is for, in place of its raw text."""
 
@@ -873,6 +991,8 @@ class RunSummary(Plugin):
         super().__init__(host, settings)
         self._shell_calls: set[str] = set()
         """Shell calls whose header this plugin drew, so their `CommandStartedEvent` is swallowed."""
+        self._changes: dict[str, FileChangeRequestedEvent] = {}
+        """Each delegated task's proposed file write, so its diff prints when the file is written."""
 
     def get_capabilities(self) -> Sequence[AgentCapability[None]]:
         return (Capability[None](instructions=PURPOSE_INSTRUCTIONS),)
@@ -921,5 +1041,45 @@ class RunSummary(Plugin):
             return self._shell_call(event)
         return _summary_for(event)
 
+    def _remember_change(self, event: FileChangeRequestedEvent) -> None:
+        """Keep a delegated task's write request so its diff prints with the file event."""
+        if not event.tool_call_id or event.operation != "write":
+            return
+        self._changes[event.tool_call_id] = event
+        while len(self._changes) > 256:
+            self._changes.pop(next(iter(self._changes)))
+
+    def _take_write(self, event: FileWrittenEvent) -> FileChangeRequestedEvent | None:
+        """The uncancelled write request for `event`, if one was recorded."""
+        change = (
+            self._changes.pop(event.tool_call_id, None) if event.tool_call_id else None
+        )
+        if (
+            change is None
+            or change.cancelled
+            or change.path != event.path
+            or change.root_dir != event.root_dir
+        ):
+            return None
+        return change
+
+    def _task_diff(self, diff: str, *, truncated: bool) -> RenderableType | None:
+        return (
+            _ToolDiff(diff, truncated=truncated) if diff.strip() or truncated else None
+        )
+
     def render_task(self, event: TaskProgress) -> RenderableType | None:
-        return _summary_for(event.event)
+        inner = event.event
+        if isinstance(inner, FileChangeRequestedEvent):
+            self._remember_change(inner)
+            return None
+        if isinstance(inner, FileEditedEvent):
+            return self._task_diff(inner.diff, truncated=inner.truncated)
+        if isinstance(inner, FileWrittenEvent):
+            change = self._take_write(inner)
+            if change is None:
+                return None
+            return self._task_diff(change.diff, truncated=change.truncated)
+        if isinstance(inner, FunctionToolCallEvent):
+            return _task_call_summary(inner)
+        return None
