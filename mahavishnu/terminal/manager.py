@@ -9,8 +9,6 @@ import os
 from typing import TYPE_CHECKING, Any
 import warnings
 
-from oneiric.adapters.llm.bifrost import RouteKind, get_router
-
 from ..core.errors import MahavishnuError
 from ..workers.pax_launch import PAX_DATABASE_ENV, PAX_HOME_ENV, PAX_WORKER_TYPE
 from .config import TerminalSettings
@@ -113,50 +111,13 @@ def resolve_env_allowlist(
 
 
 def _resolve_worker_env(worker_type: str) -> dict[str, str]:
-    """Build the per-worker env-var dict for Bifrost-wired CLI workers.
+    """Build the per-worker env-var dict for CLI workers.
 
-    Phase 3 (REQ-BIFROST-006) wiring — URL-rewriter via the oneiric
-    ``BifrostLLMRouter`` (per the bifrost plan §4.7, the URL
-    rewriter was chosen over the chain-member pivot because
-    Bifrost is a transparent proxy and putting it in the chain
-    would compound retry/circuit-breaker logic):
-
-    - When the router is disabled (``enabled=False``), return an
-      empty dict (the cloud tier is bypassed; local CLI workers
-      see no env override). This is the structural dead-flag fix
-      (REQ-BIFROST-003): no caller can produce inert wiring because
-      the conditional collapses to ``None`` — not to a flag.
-    - For ``terminal-claude`` workers when the router is routed
-      for ``RouteKind.CLAUDE_ROUTE``: inject
-      ``ANTHROPIC_BASE_URL=<router.anthropic_base_url>`` so the
-      Claude Code CLI itself routes through Bifrost's
-      Anthropic-compatible endpoint at :8471/anthropic.
-
-    Returns a plain dict suitable for the
-    ``create_session(env=...)`` chain through the tmux adapter.
-
-    The prior ``bifrost: BifrostConfig | None`` parameter is
-    dropped (REQ-BIFROST-004, F-03 fix) — caller-spoofable
-    settings were a real attack surface (a caller could pass a
-    ``BifrostConfig(enabled=True, base_url=...)`` to override the
-    file-config). The router is the single source of truth.
+    The retired Bifrost gateway no longer injects a base URL override;
+    CLI workers inherit the operator's own direct-provider configuration
+    unchanged.  Returns an empty dict for every worker type.
     """
-    router = get_router()
-    if not router._settings.enabled:
-        # Dead-flag regression (REQ-BIFROST-003): enabled=False is
-        # the only path to an empty env dict. No flag is set but
-        # unreachable; the conditional collapses to a real None.
-        return {}
-
-    env: dict[str, str] = {}
-    if worker_type == "terminal-claude":
-        if RouteKind.CLAUDE_ROUTE in router._settings.routes:
-            # The router's anthropic_base_url is pre-formatted
-            # ``<gateway>/anthropic`` (matches the v1.5 spec), so
-            # no suffix is needed — the gateway routes
-            # ``<base>/anthropic/v1/messages`` internally.
-            env["ANTHROPIC_BASE_URL"] = str(router._settings.anthropic_base_url)
-    return env
+    return {}
 
 
 # The durable-worker contract emits canonical ``EventEnvelope`` instances
@@ -221,12 +182,8 @@ class TerminalManager:
             adapter: Terminal adapter backend
             config: Optional terminal settings
 
-        The prior ``bifrost: BifrostConfig | None = None`` parameter
-        is removed (REQ-BIFROST-023) — caller-spoofable settings
-        were a real attack surface. Per-worker env-injection in
-        ``launch_sessions`` now consults the oneiric
-        ``BifrostLLMRouter`` directly (the canonical source of
-        truth) instead of accepting a per-call config.
+        Per-worker env injection is direct-provider only; the retired
+        gateway is not consulted.
         """
         self.adapter = adapter
         self.config = config or TerminalSettings()
@@ -395,8 +352,7 @@ class TerminalManager:
 
         Phase D (REQ-004): the per-worker env dict is built via
         :func:`_resolve_worker_env` and forwarded to the adapter
-        so spawned panes inherit the Bifrost env override (when
-        ``bifrost.enabled`` and the route flag is set). The
+        so spawned panes inherit any per-worker env override. The
         ``worker_type`` parameter selects which opt-in flag is
         consulted.
 

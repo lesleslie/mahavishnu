@@ -28,11 +28,9 @@ from oneiric.adapters.llm import (
 
 from mahavishnu.core.status import WorkerStatus
 
-from ..core.gateway_auth import VIRTUAL_KEY_HEADER, build_gateway_headers
 from ..core.model_routing import (
     TaskCategory,
     classify_task,
-    gateway_openai_base_url,
     get_rate_limiter,
     resolve_llama_server_routing,
     resolve_minimax_reasoning_effort,
@@ -60,8 +58,8 @@ def _start_errors() -> tuple[type[Exception], ...]:
     """Errors ``CloudWorker.start()`` can raise while building its chain.
 
     Provider configuration is validated by pydantic (``ValidationError`` is
-    a ``ValueError`` subclass, including oneiric's ``BifrostLLMSettings``
-    and ``ProviderConfig`` guards), the optional ``openai`` SDK is imported
+    a ``ValueError`` subclass, including oneiric's ``ProviderConfig`` guards),
+    the optional ``openai`` SDK is imported
     (``ImportError``), and its client is constructed (``OpenAIError``).
     ``OSError`` covers TLS/CA-bundle and socket failures outside the
     local-fallback probe's own ``httpx.HTTPError`` handling.
@@ -165,32 +163,13 @@ class CloudWorkerConfig:
 
 
 def _resolve_minimax_endpoint(config: CloudWorkerConfig) -> tuple[str, bool]:
-    """Resolve the MiniMax provider's base_url and whether it is the gateway.
+    """Resolve the MiniMax provider's direct base_url.
 
-    Phase 2 of the bifrost plan (2026-10-17, REQ-BIFROST-008):
-    when the oneiric ``BifrostLLMRouter`` returns a URL for the
-    OPENAI provider (router is enabled + OPENAI route is configured),
-    the worker routes through the gateway. The FallbackChainAdapter's
-    provider ``base_url`` is the OpenAI-compatible API root, so it
-    must end in ``/v1`` -- see
-    :func:`mahavishnu.core.model_routing.gateway_openai_base_url` for why
-    the suffix is applied idempotently.
-
-    Falls back to ``config.minimax_url`` (from the ``MINIMAX_BASE_URL``
-    env var or the public default) when the router is not enabled
-    or the OPENAI route is not configured.
-
-    Returns:
-        ``(base_url, via_gateway)``. The flag is ``True`` only when the
-        URL came from the router, i.e. when the request will hit the
-        Bifrost gateway and therefore needs the gateway virtual key.
+    The worker uses the configured direct provider endpoint
+    (``MINIMAX_BASE_URL`` or the public OpenAI-compatible default).
+    The retired Bifrost gateway is never consulted, so the returned
+    ``via_gateway`` flag is always ``False``.
     """
-    from oneiric.adapters.llm.bifrost import get_router
-    from oneiric.adapters.llm.llm_interface import LLMProvider
-
-    resolved = get_router().resolve(LLMProvider.OPENAI)
-    if resolved is not None:
-        return gateway_openai_base_url(resolved), True
     return config.minimax_url, False
 
 
@@ -198,37 +177,12 @@ def _build_fallback_chain(config: CloudWorkerConfig) -> FallbackChainAdapter:
     minimax_routing = routing_to_task_map(
         config.model_routing or resolve_minimax_routing()
     )
-    minimax_base_url, via_gateway = _resolve_minimax_endpoint(config)
-    # req: REQ-BIFROST-035
-    #
-    # A Bifrost-routed call authenticates with the gateway virtual key,
-    # not the provider's own key -- the gateway rejects a provider key
-    # with "401 - virtual key is required". The virtual key travels in
-    # ``x-bf-vk``; the provider key stays in ``Authorization`` and is
-    # ignored by the gateway (it selects upstream keys from its own
-    # config store).
-    #
-    # The retired semantic cache used to add the ``x-bf-cache-*`` headers
-    # here; it is gone, so the credential is the whole header set.
-    # build_gateway_headers owns that decision and logs why it withheld
-    # the credential.
-    gateway_headers = build_gateway_headers(minimax_base_url) if via_gateway else {}
-    if via_gateway and VIRTUAL_KEY_HEADER not in gateway_headers:
-        # Fail loud: without the virtual key every gateway call returns
-        # "401 - virtual key is required". Logging it here points at the
-        # credential rather than at a confusing downstream auth error.
-        # build_gateway_headers has already logged the specific reason
-        # (missing credential, or a target the credential may not cross).
-        logger.warning(
-            "Routing through the Bifrost gateway without a virtual key; "
-            "set BIFROST_VIRTUAL_KEY (the gateway will reject these calls)"
-        )
+    minimax_base_url, _via_gateway = _resolve_minimax_endpoint(config)
     providers: dict[str, dict[str, object]] = {
         "minimax": {
             "name": "minimax",
             "base_url": minimax_base_url,
             "api_key": "${MINIMAX_API_KEY}",
-            "default_headers": gateway_headers,
             "require_auth": True,
             "task_routing": minimax_routing,
             # Per-model thinking depth, from the operator config

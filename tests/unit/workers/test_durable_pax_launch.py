@@ -23,7 +23,6 @@ from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from oneiric.adapters.llm.bifrost import RouteKind
 import pytest
 
 from mahavishnu.core.errors import ValidationError
@@ -429,75 +428,50 @@ class TestLaunchWorkerTool:
         assert manager.spawn.call_args.kwargs["cwd"] == str(tmp_path.resolve())
 
 
-def _router(*, enabled: bool, routes: set[RouteKind]) -> SimpleNamespace:
-    return SimpleNamespace(
-        _settings=SimpleNamespace(
-            enabled=enabled,
-            routes=routes,
-            anthropic_base_url="http://127.0.0.1:8471/anthropic",
-        )
-    )
-
-
 class TestTerminalManagerLaunch:
     """The pool path: the terminal manager narrows Pax and nothing else."""
 
     async def test_pax_session_gets_the_allowlist(self) -> None:
         adapter = MagicMock(adapter_name="mock")
         adapter.launch_session = AsyncMock(return_value="s-1")
-        with patch(
-            "mahavishnu.terminal.manager.get_router",
-            return_value=_router(enabled=False, routes=set()),
-        ):
-            await TerminalManager(adapter).launch_sessions(
-                "pax",
-                worker_type="terminal-pax",
-                env_overrides={"MAHAVISHNU_PAX_MODEL": "test:m"},
-            )
+        await TerminalManager(adapter).launch_sessions(
+            "pax",
+            worker_type="terminal-pax",
+            env_overrides={"MAHAVISHNU_PAX_MODEL": "test:m"},
+        )
         kwargs = adapter.launch_session.call_args.kwargs
         assert kwargs["env_allowlist"] >= PAX_ENV_ALLOWLIST
         assert "MAHAVISHNU_OPERATOR_CREDENTIAL" not in kwargs["env_allowlist"]
         assert "MAHAVISHNU_AUTH_SECRET" not in kwargs["env_allowlist"]
         assert kwargs["env"] == {"MAHAVISHNU_PAX_MODEL": "test:m"}
 
-    async def test_claude_session_keeps_bifrost_injection_and_inheritance(
+    async def test_claude_session_keeps_inheritance_without_gateway_injection(
         self,
     ) -> None:
         adapter = MagicMock(adapter_name="mock")
         adapter.launch_session = AsyncMock(return_value="s-1")
-        with patch(
-            "mahavishnu.terminal.manager.get_router",
-            return_value=_router(enabled=True, routes={RouteKind.CLAUDE_ROUTE}),
-        ):
-            await TerminalManager(adapter).launch_sessions(
-                "claude",
-                worker_type="terminal-claude",
-                env_overrides={"MAHAVISHNU_PROMPT_FILE": "/tmp/p"},
-            )
+        await TerminalManager(adapter).launch_sessions(
+            "claude",
+            worker_type="terminal-claude",
+            env_overrides={"MAHAVISHNU_PROMPT_FILE": "/tmp/p"},
+        )
         adapter.launch_session.assert_awaited_once_with(
             "claude",
             80,
             24,
             worker_type="terminal-claude",
-            env={
-                "ANTHROPIC_BASE_URL": "http://127.0.0.1:8471/anthropic",
-                "MAHAVISHNU_PROMPT_FILE": "/tmp/p",
-            },
+            env={"MAHAVISHNU_PROMPT_FILE": "/tmp/p"},
         )
 
     async def test_cwd_is_forwarded_only_when_set(self) -> None:
         adapter = MagicMock(adapter_name="mock")
         adapter.launch_session = AsyncMock(return_value="s-1")
-        with patch(
-            "mahavishnu.terminal.manager.get_router",
-            return_value=_router(enabled=False, routes=set()),
-        ):
-            manager = TerminalManager(adapter)
-            await manager.launch_sessions("c", worker_type="terminal-claude")
-            assert "cwd" not in adapter.launch_session.call_args.kwargs
-            await manager.launch_sessions(
-                "c", worker_type="terminal-claude", cwd="/srv/repo"
-            )
+        manager = TerminalManager(adapter)
+        await manager.launch_sessions("c", worker_type="terminal-claude")
+        assert "cwd" not in adapter.launch_session.call_args.kwargs
+        await manager.launch_sessions(
+            "c", worker_type="terminal-claude", cwd="/srv/repo"
+        )
         assert adapter.launch_session.call_args.kwargs["cwd"] == "/srv/repo"
 
 

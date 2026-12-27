@@ -68,23 +68,6 @@ from mahavishnu.core.errors import (
 # ============================================================================
 
 
-@pytest.fixture(autouse=True)
-def _disable_bifrost_router(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Keep the oneiric Bifrost router out of this module's tests.
-
-    The router reads ``ONEIRIC_BIFROST_*`` from the ambient environment, so
-    on a developer machine with Bifrost enabled the factory would resolve a
-    gateway URL and swap the provider's API key for the gateway virtual key
-    — making these assertions depend on the developer's shell. Pinning a
-    disabled router keeps the suite hermetic; the gateway path is covered
-    explicitly by ``TestBifrostGatewayRouting``.
-    """
-    from oneiric.adapters.llm.bifrost import BifrostLLMRouter, BifrostLLMSettings
-
-    disabled = BifrostLLMRouter(BifrostLLMSettings(enabled=False))
-    monkeypatch.setattr("oneiric.adapters.llm.bifrost.get_router", lambda: disabled)
-
-
 def _fail_on_gather(*coros, **_kwargs):
     """Close the coroutines the mocked ``asyncio.gather`` never awaited.
 
@@ -994,7 +977,6 @@ class TestLLMProviderChain:
         )
 
         assert endpoint.base_url == "http://localhost:8081"
-        assert endpoint.via_gateway is False
         assert endpoint.api_key_env is None
 
     def test_fallback_does_not_inherit_primary_credential(self) -> None:
@@ -1071,95 +1053,18 @@ class TestLLMProviderChain:
 
 
 # ============================================================================
-# Test Bifrost Gateway Routing
+# Direct provider endpoint routing
 # ============================================================================
 
 
-class TestBifrostGatewayRouting:
-    """Routing through Bifrost changes both the URL and the credential.
+class TestDirectProviderRouting:
+    """Endpoints resolve directly from settings or the Oneiric catalogue."""
 
-    Bifrost validates a *virtual key* — a provider's own API key is
-    rejected with ``401 virtual_key_required`` — so a gateway-routed call
-    must authenticate with the gateway virtual key, not the provider key.
-    """
-
-    @staticmethod
-    def _enable_gateway(monkeypatch: pytest.MonkeyPatch, base_url: str) -> None:
-        """Route the oneiric Bifrost router at ``base_url``."""
-        from oneiric.adapters.llm.bifrost import (
-            BifrostLLMRouter,
-            BifrostLLMSettings,
-            RouteKind,
-        )
-
-        router = BifrostLLMRouter(
-            BifrostLLMSettings(
-                enabled=True,
-                base_url=base_url,
-                routes={RouteKind.QWEN_ROUTE},
-            )
-        )
-        monkeypatch.setattr("oneiric.adapters.llm.bifrost.get_router", lambda: router)
-
-    def test_gateway_routes_url_and_virtual_key(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """A gateway-routed call targets the gateway and uses the virtual key."""
-        self._enable_gateway(monkeypatch, "http://127.0.0.1:8471/v1")
-
+    def test_minimax_uses_catalogue_direct_endpoint(self) -> None:
         config = ImplAgnoLLMConfig(provider=LLMProvider.MINIMAX)
         factory = LLMProviderFactory(config)
 
-        with patch.dict(
-            os.environ,
-            {"MINIMAX_API_KEY": "provider-key", "BIFROST_VIRTUAL_KEY": "virtual-key"},
-        ):
-            with patch("agno.models.openai.OpenAIChat") as mock_cls:
-                mock_cls.return_value = MagicMock()
-
-                factory.create_model()
-
-                call_kwargs = mock_cls.call_args[1]
-                assert call_kwargs["base_url"] == "http://127.0.0.1:8471/v1"
-                assert call_kwargs["api_key"] == "virtual-key"
-
-    def test_missing_virtual_key_falls_back(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """Without the gateway virtual key the gateway is unusable."""
-        self._enable_gateway(monkeypatch, "http://127.0.0.1:8471/v1")
-
-        config = ImplAgnoLLMConfig(
-            provider=LLMProvider.MINIMAX,
-            fallback_providers=[LLMProvider.LLAMA_SERVER],
-        )
-        factory = LLMProviderFactory(config)
-
-        with patch.dict(os.environ, {"MINIMAX_API_KEY": "provider-key"}, clear=True):
-            with patch("agno.models.openai.like.OpenAIChat") as mock_cls:
-                mock_cls.return_value = MagicMock()
-
-                factory.create_model()
-
-                call_kwargs = mock_cls.call_args[1]
-                assert call_kwargs["base_url"] == "http://localhost:8081"
-
-    def test_explicit_base_url_overrides_the_gateway(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """An operator base_url wins over the router and keeps the provider key."""
-        self._enable_gateway(monkeypatch, "http://127.0.0.1:8471/v1")
-
-        config = ImplAgnoLLMConfig(
-            provider=LLMProvider.MINIMAX,
-            base_url="https://api.minimax.io/v1",
-        )
-        factory = LLMProviderFactory(config)
-
-        with patch.dict(
-            os.environ,
-            {"MINIMAX_API_KEY": "provider-key", "BIFROST_VIRTUAL_KEY": "virtual-key"},
-        ):
+        with patch.dict(os.environ, {"MINIMAX_API_KEY": "provider-key"}):
             with patch("agno.models.openai.OpenAIChat") as mock_cls:
                 mock_cls.return_value = MagicMock()
 
@@ -1169,8 +1074,32 @@ class TestBifrostGatewayRouting:
                 assert call_kwargs["base_url"] == "https://api.minimax.io/v1"
                 assert call_kwargs["api_key"] == "provider-key"
 
-    def test_no_router_leaves_sdk_default_endpoint(self) -> None:
-        """With no router and no override, the SDK default endpoint is used."""
+    def test_explicit_base_url_overrides_catalogue(self) -> None:
+        """An operator base_url wins and keeps the provider key."""
+        config = ImplAgnoLLMConfig(
+            provider=LLMProvider.MINIMAX,
+            base_url="https://mini.example/v1",
+        )
+        factory = LLMProviderFactory(config)
+
+        with patch.dict(os.environ, {"MINIMAX_API_KEY": "provider-key"}):
+            with patch("agno.models.openai.OpenAIChat") as mock_cls:
+                mock_cls.return_value = MagicMock()
+
+                factory.create_model()
+
+                call_kwargs = mock_cls.call_args[1]
+                assert call_kwargs["base_url"] == "https://mini.example/v1"
+                assert call_kwargs["api_key"] == "provider-key"
+
+    def test_no_catalogue_route_leaves_sdk_default_endpoint(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """With no catalogue route and no override, the SDK default is used."""
+        monkeypatch.setattr(
+            "mahavishnu.adapters.orchestration.agno._catalogue_base_url",
+            lambda provider, model_id: None,
+        )
         config = ImplAgnoLLMConfig(provider=LLMProvider.MINIMAX)
         factory = LLMProviderFactory(config)
 

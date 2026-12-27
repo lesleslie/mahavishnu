@@ -30,21 +30,6 @@ from mahavishnu.core.errors import AgnoError, ConfigurationError
 # ============================================================================
 
 
-@pytest.fixture(autouse=True)
-def _disable_bifrost_router(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Keep the oneiric Bifrost router out of this module's tests.
-
-    The router reads ``ONEIRIC_BIFROST_*`` from the ambient environment, so
-    on a developer machine with Bifrost enabled the factory would resolve a
-    gateway URL and swap the provider's API key for the gateway virtual key
-    — making the "no API key" assertions depend on the developer's shell.
-    """
-    from oneiric.adapters.llm.bifrost import BifrostLLMRouter, BifrostLLMSettings
-
-    disabled = BifrostLLMRouter(BifrostLLMSettings(enabled=False))
-    monkeypatch.setattr("oneiric.adapters.llm.bifrost.get_router", lambda: disabled)
-
-
 @pytest.fixture
 def mock_config():
     """Create mock configuration that provides AgnoAdapterConfig via .agno attribute."""
@@ -511,7 +496,7 @@ async def test_retry_on_transient_failure(mock_config):
         nonlocal call_count
         call_count += 1
         if call_count == 1:
-            raise Exception("Transient error")
+            raise RuntimeError("Transient error")
         return await original_create(*args, **kwargs) if False else mock_agent_result
 
     with (

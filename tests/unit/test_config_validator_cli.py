@@ -10,7 +10,6 @@ import typer
 
 from mahavishnu.cli.config_validator import (
     RuntimeValidationCheck,
-    _bifrost_schema_dump,
     _deep_merge,
     _dependency_health_url,
     _ensure_http_url,
@@ -959,20 +958,3 @@ class TestConfigValidatorNarrowBoundaries:
         ):
             with pytest.raises(RuntimeError, match="unexpected"):
                 await run_validation(config_dir="/some/path")
-
-    def test_bifrost_schema_dump_reports_settings_error(self):
-        with patch(
-            "mahavishnu.cli.config_validator.get_router",
-            side_effect=ValueError("bad bifrost env"),
-        ):
-            assert _bifrost_schema_dump() == {
-                "_error": "settings load failed: bad bifrost env"
-            }
-
-    def test_bifrost_schema_dump_propagates_unexpected_error(self):
-        with patch(
-            "mahavishnu.cli.config_validator.get_router",
-            side_effect=KeyError("unexpected"),
-        ):
-            with pytest.raises(KeyError):
-                _bifrost_schema_dump()

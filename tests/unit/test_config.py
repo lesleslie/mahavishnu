@@ -714,7 +714,7 @@ def test_shipped_config_emits_no_dropped_key_warnings(
 # Phase 7 (REQ-BIFROST-012): the mahavishnu ``BifrostConfig`` class is
 # deleted. The oneiric ``BifrostLLMSettings`` (mounted via the router)
 # is the single source of truth. Production code reads through
-# ``get_router()._settings.<field>`` (see ``mahavishnu/health.py``,
+# direct provider settings (see ``mahavishnu/health.py``,
 # ``mahavishnu/core/health.py``, ``mahavishnu/cli/config_validator.py``,
 # ``mahavishnu/observability/prometheus_metrics.py``).
 # ----------------------------------------------------------------------------
@@ -728,7 +728,7 @@ class TestBifrostConfigRemoved:
 
         REQ-BIFROST-012: the class is removed from
         ``mahavishnu/core/config.py``. Any import path that references
-        it must be updated to read from ``oneiric.adapters.llm.bifrost``
+        it must be updated to read from the direct provider configuration
         instead.
         """
         import pytest
@@ -740,7 +740,7 @@ class TestBifrostConfigRemoved:
         """``MahavishnuSettings`` no longer exposes a ``bifrost`` field.
 
         The mount was removed in Phase 7; production code reads
-        through ``get_router()._settings`` directly. We assert
+        from direct provider settings. We assert
         against the model's *schema* (``model_fields``) rather
         than the instance, because ``MahavishnuSettings`` uses
         ``extra="allow"`` — extra keys on the instance are kept
@@ -751,5 +751,5 @@ class TestBifrostConfigRemoved:
 
         assert "bifrost" not in MahavishnuSettings.model_fields, (
             "MahavishnuSettings.bifrost must be removed in Phase 7; "
-            "production code reads from get_router()._settings instead"
+            "production code reads from direct provider settings instead"
         )

@@ -11,12 +11,6 @@ from urllib.parse import urlparse
 
 import httpx2 as httpx
 
-from mahavishnu.core.gateway_auth import (
-    DEFAULT_BIFROST_PORT,
-    VIRTUAL_KEY_ENV,
-    VIRTUAL_KEY_HEADER,
-)
-
 from ._safe import safe_error_for_user
 from ._states import WorkerCheck
 
@@ -43,10 +37,7 @@ def _check_endpoint_scheme(endpoint: str, *, has_secret: bool) -> str | None:
     must use https:// for token-bearing requests.
 
     Loopback is exempt: traffic to 127.0.0.1 never crosses a network, so there
-    is nothing to eavesdrop on. The Bifrost gateway is served over loopback
-    http and is the reason this exemption exists -- without it every probe of a
-    perfectly healthy local gateway reports ``insecure_endpoint`` and the
-    capability is scored unavailable.
+    is nothing to eavesdrop on.
     """
     if not endpoint or not has_secret:
         return None
@@ -114,34 +105,14 @@ async def _probe_auth_presence(names: list[str]) -> WorkerCheck:
     )
 
 
-def _is_bifrost_endpoint(endpoint: str) -> bool:
-    """True when ``endpoint`` addresses the local Bifrost gateway.
-
-    Bifrost is a gateway, not a provider: it does not accept an upstream
-    provider key, and reads virtual keys *exclusively* from its own
-    ``x-bf-vk`` header. A header-differential probe confirmed no
-    ``Authorization: Bearer`` form is honoured. Probing it the upstream way
-    returns 401 forever, which reports a healthy gateway as unreachable.
-    """
-    parsed = urlparse(endpoint)
-    return _is_loopback(parsed.hostname) and parsed.port == DEFAULT_BIFROST_PORT
-
-
 def _probe_auth_headers(
     provider: str, env_var: str, endpoint: str
 ) -> tuple[dict[str, str] | None, str]:
-    """Build the headers for a provider probe, or explain why we cannot.
+    """Build the headers for a direct-provider probe, or explain why we cannot.
 
     Returns ``(headers, "")`` on success and ``(None, reason)`` when the
-    required credential is absent. Bifrost probes use the gateway's virtual
-    key; direct-provider probes keep the upstream bearer token.
+    required credential is absent.
     """
-    if _is_bifrost_endpoint(endpoint):
-        virtual_key = os.environ.get(VIRTUAL_KEY_ENV)
-        if not virtual_key:
-            return None, f"missing {VIRTUAL_KEY_ENV}"
-        return {VIRTUAL_KEY_HEADER: virtual_key}, ""
-
     token = os.environ.get(env_var)
     if not token:
         return None, "missing"
@@ -180,57 +151,13 @@ def resolve_probe_endpoint(
     provider: str,
     settings: MahavishnuSettings | None = None,
 ) -> str:
-    """Resolve the provider probe endpoint, routing through Bifrost when enabled.
+    """Return the direct provider endpoint for ``provider``.
 
-    Per REQ-BIFROST-007: when the oneiric ``BifrostLLMRouter``
-    returns a URL for the OPENAI provider (router is enabled +
-    OPENAI route is configured) **and** ``provider == "minimax"``,
-    the probe goes to ``<router.base_url>/v1/models`` (the Bifrost
-    gateway's OpenAI-compatible /v1/models endpoint). Otherwise the
-    literal ``PROVIDER_PROBES[provider][1]`` is returned (so the
-    probe dictionary stays stable for tests and operator
-    inspection).
-
-    The ``settings`` parameter is preserved for API stability; the
-    oneiric router reads its own config from the environment. A
-    ``settings.bifrost`` section, when present, is honored as a
-    precedence override — if it is explicitly disabled, the probe
-    stays direct.
-
-    The provider set is the four in ``PROVIDER_PROBES``: ``minimax``,
-    ``anthropic``, ``openai``, ``qwen``. For non-minimax providers
-    the helper is a passthrough regardless of the bifrost flag
-    (per the v1.5 amendment — only the cloud-tier MiniMax path is
-    routed through Bifrost; the other providers stay direct).
+    The retired Bifrost gateway is no longer consulted; probes always use
+    the direct provider endpoint from ``PROVIDER_PROBES``.  The ``settings``
+    parameter is preserved for API stability.
     """
-    from oneiric.adapters.llm.bifrost import get_router
-    from oneiric.adapters.llm.llm_interface import LLMProvider
-
-    # ``MahavishnuSettings`` no longer carries a ``bifrost`` section —
-    # the legacy ``BifrostConfig`` Pydantic shadow was deleted in Phase 7
-    # and the oneiric ``BifrostLLMSettings`` (behind ``get_router()``) is
-    # the single source of truth. Read the operator override defensively
-    # so a missing section — or one without an ``enabled`` flag — means
-    # "not explicitly disabled" and the probe keeps its normal routing.
-    bifrost_section = getattr(settings, "bifrost", None)
-    settings_disables_bifrost = (
-        settings is not None
-        and bifrost_section is not None
-        and not getattr(bifrost_section, "enabled", True)
-    )
-    if settings_disables_bifrost or provider != "minimax":
-        return PROVIDER_PROBES[provider][1]
-    resolved = get_router().resolve(LLMProvider.OPENAI)
-    if resolved is not None:
-        # The router's base URL already carries the OpenAI-compatible ``/v1``
-        # suffix when it points at Bifrost (``OPENAI_BASE_URL`` convention), so
-        # unconditionally appending another produced ``/v1/v1/models`` -- a
-        # path Bifrost does not serve, which reported a healthy gateway as
-        # unreachable. Mirrors the same guard in ``terminal/manager.py``.
-        base = resolved.rstrip("/")
-        if not base.endswith("/v1"):
-            base += "/v1"
-        return f"{base}/models"
+    del settings
     return PROVIDER_PROBES[provider][1]
 
 

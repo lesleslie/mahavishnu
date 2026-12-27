@@ -52,7 +52,6 @@ from ...core.capabilities import (
 # return the engine's defaults (provider=llama_server) instead of the user-configured
 # values (provider=minimax).
 from ...core.config import (
-    GATEWAY_ANTHROPIC_MODEL_ID,
     AgnoAdapterConfig,
     AgnoLLMConfig,
     AgnoMemoryConfig,
@@ -69,8 +68,6 @@ from ...core.errors import (
 from ...core.errors import (
     TimeoutError as MahavishnuTimeoutError,
 )
-from ...core.gateway_auth import VIRTUAL_KEY_ENV, build_gateway_headers
-from ...core.model_routing import gateway_openai_base_url
 from ...engines.agno_fallback_model import FallbackModel
 
 if TYPE_CHECKING:
@@ -104,48 +101,46 @@ _CLIENT_CLOSE_ERRORS: tuple[type[Exception], ...] = (httpx.HTTPError, OSError)
 
 
 # ============================================================================
-# Bifrost routing helpers (oneiric.router integration)
+# Direct provider endpoint helpers
 # ============================================================================
 
 
-@contextmanager
-def _anthropic_base_url_ctx(explicit_base_url: str | None = None) -> Generator[None]:
-    """Module-level helper backing
-    :meth:`LLMProviderFactory._anthropic_base_url_ctx`.
+def _catalogue_base_url(provider: LLMProvider, model_id: str) -> str | None:
+    """Resolve a provider's direct endpoint from the Oneiric routing catalogue.
 
-    Resolves the oneiric Bifrost router's ``ANTHROPIC_BASE_URL``,
-    sets it for the duration of the ``with`` block, and restores
-    the prior value on exit (or removes the env var if it was
-    previously unset). No-op when the router is not routed.
-
-    Args:
-        explicit_base_url: An operator-supplied endpoint, used verbatim
-            and taking precedence over the router. When None the router
-            is consulted.
-
-    The Anthropic SDK reads ``ANTHROPIC_BASE_URL`` at client
-    ``__init__`` time. Scoping the mutation to the ``Claude(...)``
-    call avoids:
-
-    - permanent ``os.environ`` mutation across the process
-      lifetime (sibling workers / probes / diagnostics would see
-      the stale gateway URL after the first Anthropic factory call),
-    - test pollution — the prior value is restored on ``__exit__``
-      so other test classes are not affected by a test that set
-      the env var.
+    Uses ``oneiric.routing.resolve_provider`` for the model and wire protocol;
+    returns ``None`` when the catalogue has no matching direct provider (so the
+    SDK's own default endpoint applies).  The retired Bifrost gateway is never
+    consulted.
     """
-    from oneiric.adapters.llm.bifrost import get_router
-    from oneiric.adapters.llm.llm_interface import LLMProvider
+    from oneiric.routing import Surface, load_catalogue, resolve_provider
+    from yaml import YAMLError
 
-    if explicit_base_url is not None:
-        resolved: str | None = explicit_base_url
-    else:
-        resolved = get_router().resolve(LLMProvider.ANTHROPIC)
-    if resolved is None:
+    surface = Surface.ANTHROPIC if provider is LLMProvider.ANTHROPIC else Surface.OPENAI
+    try:
+        catalogue = load_catalogue()
+        spec = resolve_provider(model_id, surface, catalogue)
+    except LookupError, OSError, TypeError, ValueError, YAMLError:
+        return None
+    return str(spec.base_url) if spec.base_url else None
+
+
+@contextmanager
+def _anthropic_base_url_ctx(
+    explicit_base_url: str | None = None,
+) -> Generator[None]:
+    """Scope ``ANTHROPIC_BASE_URL`` to an explicitly resolved endpoint.
+
+    The Anthropic SDK reads ``ANTHROPIC_BASE_URL`` at client ``__init__`` time.
+    Setting it only for the duration of the ``Claude(...)`` call avoids process-
+    wide env mutation and test pollution.  A ``None`` URL leaves the SDK's own
+    default endpoint in place.
+    """
+    if explicit_base_url is None:
         yield
         return
     previous = os.environ.get("ANTHROPIC_BASE_URL")
-    os.environ["ANTHROPIC_BASE_URL"] = resolved
+    os.environ["ANTHROPIC_BASE_URL"] = explicit_base_url
     try:
         yield
     finally:
@@ -186,23 +181,12 @@ class _ResolvedEndpoint:
     Attributes:
         base_url: The endpoint base URL, or ``None`` to use the Agno SDK
             provider's own default (e.g. ``https://api.openai.com/v1``).
-        via_gateway: True when the URL came from the oneiric Bifrost
-            router rather than an operator override. The gateway
-            authenticates with a *virtual key* — it rejects a provider's
-            own API key with ``401 virtual_key_required`` — so the
-            credential differs from the direct-provider case.
         api_key_env: Environment variable holding the credential.
             ``None`` for local providers that need no authentication.
-        gateway_model_id: Model id the gateway's provider surface serves,
-            when it differs from the provider's own catalogue. The
-            gateway's ``anthropic`` provider is Anthropic-protocol
-            *shaped* but MiniMax-backed, so it serves MiniMax model ids.
     """
 
     base_url: str | None
-    via_gateway: bool
     api_key_env: str | None
-    gateway_model_id: str | None = None
 
 
 class LLMProviderFactory:
@@ -230,13 +214,9 @@ class LLMProviderFactory:
         Args:
             config: LLM configuration specifying provider and model settings.
 
-        The prior ``bifrost: BifrostConfig | None = None`` parameter
-        was removed in Phase 7 (REQ-BIFROST-005). The factory now
-        consults the oneiric ``BifrostLLMRouter`` directly via
-        ``get_router()._settings`` — caller-spoofable settings were
-        a real attack surface (a caller could pass
-        ``BifrostConfig(enabled=True, base_url=...)`` to override
-        the file-config). The router is the single source of truth.
+        Endpoints resolve from an explicit operator ``base_url``, then the
+        Oneiric routing catalogue's direct provider declarations, then the
+        Agno SDK's own default.
         """
         self.config = config
         self._model_instance = None
@@ -307,42 +287,19 @@ class LLMProviderFactory:
             and "model_id" in self.config.model_fields_set
         ):
             return self.config.model_id
-        if endpoint.gateway_model_id is not None:
-            return endpoint.gateway_model_id
         if provider == self.config.provider:
             return self.config.model_id
         return default_model_for(provider)
-
-    def _gateway_url(self, provider: LLMProvider) -> str | None:
-        """The Bifrost gateway URL for ``provider``, or None when not routed.
-
-        Returns None when the router is disabled or the provider's route is
-        not configured — in which case the caller falls back to the
-        provider's own public endpoint.
-        """
-        from oneiric.adapters.llm.bifrost import get_router
-        from oneiric.adapters.llm.llm_interface import LLMProvider as OneiricLLMProvider
-
-        if provider is LLMProvider.ANTHROPIC:
-            resolved = get_router().resolve(OneiricLLMProvider.ANTHROPIC)
-            return str(resolved) if resolved is not None else None
-
-        resolved = get_router().resolve(OneiricLLMProvider.OPENAI)
-        if resolved is None:
-            return None
-        return gateway_openai_base_url(resolved)
 
     def _resolve_endpoint(self, provider: LLMProvider) -> _ResolvedEndpoint:
         """Resolve the endpoint and credential for ``provider``.
 
         Resolution order:
 
-        1. ``self.config.base_url`` — explicit operator override. Not
-           treated as a gateway URL, so the provider's own API key is used.
-        2. The oneiric Bifrost router — when enabled and the matching
-           route is configured. The gateway validates a *virtual key*
-           (``BIFROST_VIRTUAL_KEY``), not the provider's own key, so this
-           resolves the credential to the virtual key.
+        1. ``self.config.base_url`` — explicit operator override, used
+           verbatim with the provider's own API key.
+        2. The Oneiric routing catalogue — the direct provider declaration
+           for the provider's wire protocol and model.
         3. The provider's public API — ``base_url=None`` lets the Agno SDK
            use its own default endpoint.
 
@@ -363,7 +320,6 @@ class LLMProviderFactory:
             base_url = self.config.base_url if is_primary else None
             return _ResolvedEndpoint(
                 base_url=base_url or "http://localhost:8081",
-                via_gateway=False,
                 api_key_env=None,
             )
 
@@ -378,23 +334,11 @@ class LLMProviderFactory:
         else:
             api_key_env = self._PROVIDER_API_KEY_ENV.get(provider)
 
-        # Likewise, an explicit base_url overrides the gateway only for
-        # the provider it was configured for.
         if is_primary and self.config.base_url:
-            return _ResolvedEndpoint(self.config.base_url, False, api_key_env)
+            return _ResolvedEndpoint(self.config.base_url, api_key_env)
 
-        gateway_url = self._gateway_url(provider)
-        if gateway_url is not None:
-            gateway_model_id = (
-                GATEWAY_ANTHROPIC_MODEL_ID
-                if provider is LLMProvider.ANTHROPIC
-                else None
-            )
-            return _ResolvedEndpoint(
-                gateway_url, True, VIRTUAL_KEY_ENV, gateway_model_id
-            )
-
-        return _ResolvedEndpoint(None, False, api_key_env)
+        model_id = self._model_id_for(provider, _ResolvedEndpoint(None, api_key_env))
+        return _ResolvedEndpoint(_catalogue_base_url(provider, model_id), api_key_env)
 
     def _provider_available(
         self, provider: LLMProvider, endpoint: _ResolvedEndpoint
@@ -491,11 +435,10 @@ class LLMProviderFactory:
                 continue
 
             logger.info(
-                "Agno LLM provider available: provider=%s model_id=%s base_url=%s gateway=%s",
+                "Agno LLM provider available: provider=%s model_id=%s base_url=%s",
                 provider,
                 model_id,
                 endpoint.base_url or "<sdk default>",
-                endpoint.via_gateway,
             )
             built.append((provider, model))
 
@@ -572,10 +515,7 @@ class LLMProviderFactory:
 
         Routing (resolved by :meth:`_resolve_endpoint`):
         - ``self.config.base_url`` (explicit) wins always.
-        - Else if the oneiric Bifrost router is enabled+routed
-          (REQ-BIFROST-002), routes through the gateway at
-          ``<router.base_url>/v1`` (the Bifrost OpenAI-compatible
-          provider) and authenticates with the gateway virtual key.
+        - Else the Oneiric routing catalogue's direct provider URL.
         - Else falls back to the SDK default (no base_url — the
           Agno OpenAIChat resolves to ``https://api.openai.com/v1``).
 
@@ -590,23 +530,11 @@ class LLMProviderFactory:
 
         api_key = self._get_api_key(endpoint.api_key_env)
 
-        # req: REQ-BIFROST-035, REQ-BIFROST-037
-        #
-        # When the request is routed through the Bifrost gateway it needs
-        # the gateway's ``x-bf-vk`` header -- the gateway rejects a
-        # provider key. The same header builder the cloud worker uses
-        # serves both callers, so there is one definition of what a
-        # gateway request carries.
-        default_headers: dict[str, str] = {}
-        if endpoint.via_gateway and endpoint.base_url:
-            default_headers = build_gateway_headers(endpoint.base_url)
-
         # Use id= parameter (NOT model=) per the Agno v3.1.x API
         return OpenAIChat(
             id=model_id,
             api_key=api_key,
             base_url=endpoint.base_url,
-            default_headers=default_headers,
             temperature=self.config.temperature,
             max_tokens=self.config.max_tokens,
         )
@@ -618,15 +546,8 @@ class LLMProviderFactory:
 
         Routing (resolved by :meth:`_resolve_endpoint`):
         - ``self.config.base_url`` (explicit) wins always.
-        - Else if the oneiric Bifrost router is enabled+routed
-          (REQ-BIFROST-002), sets ``ANTHROPIC_BASE_URL`` from
-          ``get_router().resolve(LLMProvider.ANTHROPIC)`` so the
-          Anthropic SDK picks it up at client construction. The
-          router already returns the gateway's anthropic path
-          (``<base>/anthropic``), so no suffix is appended here.
-          The env-var mutation is scoped to the ``Claude(...)`` call
-          via :meth:`_anthropic_base_url_ctx` — the prior value
-          (or absence) is restored on context exit.
+        - Else the Oneiric routing catalogue's direct Anthropic-protocol
+          provider endpoint, scoped through ``ANTHROPIC_BASE_URL``.
         - Else falls back to the SDK default (no env var set — the
           Agno Claude resolves to ``https://api.anthropic.com``).
 
@@ -640,22 +561,12 @@ class LLMProviderFactory:
         from agno.models.anthropic import Claude
 
         api_key = self._get_api_key(endpoint.api_key_env)
-        # req: REQ-BIFROST-035, REQ-BIFROST-037
-        #
-        # Same gateway header set as the OpenAI path -- the gateway's
-        # anthropic surface authenticates the same way.
-        default_headers: dict[str, str] = {}
-        if endpoint.via_gateway and endpoint.base_url:
-            default_headers = build_gateway_headers(endpoint.base_url)
         # Claude (Anthropic) is constructed via the Anthropic SDK which
-        # reads ``ANTHROPIC_BASE_URL`` at client init. The oneiric
-        # Bifrost router's anthropic_base_url is pre-formatted
-        # ``<base>/anthropic`` (matches the v1.5 spec).
+        # reads ``ANTHROPIC_BASE_URL`` at client init.
         with self._anthropic_base_url_ctx(explicit_base_url=endpoint.base_url):
             return Claude(
                 id=model_id,
                 api_key=api_key,
-                default_headers=default_headers,
                 temperature=self.config.temperature,
                 max_tokens=self.config.max_tokens,
             )
@@ -670,9 +581,7 @@ class LLMProviderFactory:
         passed to satisfy the OpenAIChat client.
 
         llama-server is the canonical *local fallback* provider
-        (default ``http://localhost:8081``); it is not part of the Bifrost
-        cloud-tier routing, and the Bifrost router is intentionally
-        ignored here.
+        (default ``http://localhost:8081``) and is always direct.
 
         Args:
             model_id: llama.cpp model identifier (e.g., 'qwen3-8b-q4_k_m', 'llama2')
@@ -695,14 +604,9 @@ class LLMProviderFactory:
         """Create MiniMax model instance using the OpenAI-compatible endpoint.
 
         Routing (resolved by :meth:`_resolve_endpoint`):
-        - ``self.config.base_url`` (explicit) wins always — used by
-          the Phase G local llama-server path.
-        - Else if the oneiric Bifrost router is enabled+routed,
-          routes through the gateway at ``<router.base_url>/v1`` and
-          authenticates with the gateway virtual key.
-        - Else falls back to the public MiniMax OpenAI-compatible
-          endpoint (the SDK's built-in default; no ``base_url``
-          is passed).
+        - ``self.config.base_url`` (explicit) wins always.
+        - Else the Oneiric routing catalogue's direct MiniMax endpoint.
+        - Else falls back to the SDK default (no ``base_url`` passed).
 
         Args:
             model_id: MiniMax model identifier (e.g., 'MiniMax-M4'). Note: 'MiniMax highspeed' is not a valid model name on minimax's API — use 'MiniMax-M4', 'DeepSeek-Flash' or 'MiniMax-M3.1-Flash' instead.
@@ -743,13 +647,10 @@ class LLMProviderFactory:
           a test that set the env var.
 
         Args:
-            explicit_base_url: An operator-supplied endpoint, used
-                verbatim. When None the oneiric Bifrost router is
-                consulted instead.
+            explicit_base_url: A resolved endpoint, used verbatim.
 
-        If neither an explicit URL nor a routed gateway is available, the
-        context manager is a no-op and the SDK default
-        (``https://api.anthropic.com``) takes over.
+        A ``None`` URL leaves the context manager a no-op so the SDK
+        default (``https://api.anthropic.com``) takes over.
         """
         return _anthropic_base_url_ctx(explicit_base_url)
 
@@ -1353,7 +1254,7 @@ class AgnoAdapter(OrchestratorAdapter):
 
             # Initialize LLM provider factory. Phase 7 removed the
             # ``bifrost`` kwarg — the factory now consults
-            # ``get_router()._settings`` directly.
+            # the Oneiric routing catalogue directly.
             self._llm_factory = LLMProviderFactory(self.agno_config.llm)
 
             # Initialize MCP tools registry
@@ -1785,7 +1686,7 @@ class AgnoAdapter(OrchestratorAdapter):
         """Compatibility helper that returns the configured LLM model."""
         if self._llm_factory is None:
             # Phase 7 removed the ``bifrost`` kwarg — the factory now
-            # consults ``get_router()._settings`` directly. Legacy
+            # consults the Oneiric routing catalogue directly. Legacy
             # callers that pre-date the oneiric router still get
             # direct routing when the router is disabled.
             self._llm_factory = LLMProviderFactory(

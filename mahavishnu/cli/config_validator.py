@@ -9,7 +9,6 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
-from oneiric.adapters.llm.bifrost import get_router
 import typer
 import yaml
 
@@ -539,52 +538,14 @@ def add_config_validation_commands(app: typer.Typer) -> None:
             report = await run_validation(config_dir=config_dir, full=full)
 
             if json_output:
-                # Phase A (v1.5 Bifrost spec §5.1): include the bifrost
-                # schema dump in the JSON output as a sibling key.
-                # ``auth_env`` is excluded to avoid leaking the env-var
-                # name (per the plan's hard-rule for /health).
-                report["bifrost_schema"] = _bifrost_schema_dump()
                 typer.echo(json.dumps(report, indent=2, default=str))
             else:
                 _print_validation_report(report)
-                _print_bifrost_schema()
 
             if not report["valid"]:
                 raise typer.Exit(code=1)
 
         run_sync(_validate())
-
-
-def _bifrost_schema_dump() -> dict[str, object]:
-    """Return the BifrostLLMSettings projected to its public shape.
-
-    The oneiric ``model_dump`` override excludes the ``auth_env``
-    field by default (via ``_SENSITIVE_FIELDS``) — see
-    REQ-BIFROST-017. The plan's hard-rule for /health.bifrost.config
-    is "don't leak the env-var name"; the centralized Pydantic-level
-    exclude replaces the three per-call sites that previously
-    spelled out ``exclude={"auth_env"}``.
-    """
-    try:
-        return get_router()._settings.model_dump()
-    except (OSError, ValueError, RuntimeError) as exc:  # settings load failure
-        return {"_error": f"settings load failed: {exc}"}
-
-
-def _print_bifrost_schema() -> None:
-    """Render the bifrost: block as a YAML-style key/value dump.
-
-    Phase A (v1.5 Bifrost spec §5.1) deliverable for
-    ``mahavishnu config validate``: the operator sees the resolved
-    bifrost settings (14 fields, with ``auth_env`` redacted).
-    """
-    typer.echo("\nBifrost settings (settings.bifrost, auth_env redacted):")
-    schema = _bifrost_schema_dump()
-    if "_error" in schema:
-        typer.echo(f"  [warn] {schema['_error']}")
-        return
-    for key, value in schema.items():
-        typer.echo(f"  {key}: {value}")
 
 
 @dataclass(slots=True)
