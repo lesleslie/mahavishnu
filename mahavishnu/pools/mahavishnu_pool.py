@@ -212,7 +212,7 @@ class MahavishnuPool(BasePool):
         session_buddy_client: Any = None,
         settings: Any = None,
         *,
-        pax_model_resolver: PaxModelResolver | None = None,
+        pax_model_resolver: PaxModelResolver | None = resolve_catalogue_pax_model,
     ):
         """Initialize MahavishnuPool.
 
@@ -222,6 +222,9 @@ class MahavishnuPool(BasePool):
             session_buddy_client: Optional Session-Buddy MCP client
             settings: Settings used for the worker capability check.
                 Resolved from the project when not supplied.
+            pax_model_resolver: Route lookup handed to terminal-pax workers
+                that receive no explicit model. Defaults to the catalogue
+                resolver; ``None`` makes such workers refuse.
         """
         super().__init__(config)
         self.terminal_manager = terminal_manager

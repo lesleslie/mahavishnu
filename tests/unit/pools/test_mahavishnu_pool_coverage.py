@@ -13,6 +13,7 @@ from mahavishnu.core.status import PoolStatus, WorkerStatus
 from mahavishnu.pools.base import PoolConfig
 from mahavishnu.pools.mahavishnu_pool import MahavishnuPool
 from mahavishnu.workers.base import WorkerResult
+from mahavishnu.workers.pax_launch import resolve_catalogue_pax_model
 from mahavishnu.workers.registry import (
     WORKER_REGISTRY,
     RuntimeKind,
@@ -714,3 +715,18 @@ def test_resolve_settings_unexpected_error_propagates(
     monkeypatch.setattr("mahavishnu.core.config.get_settings", _boom)
     with pytest.raises(ZeroDivisionError, match="bug"):
         mahavishnu_pool._resolve_settings()
+
+
+def test_default_pax_model_resolver_is_catalogue() -> None:
+    """A directly constructed pool resolves Pax models via the catalogue."""
+    config = PoolConfig(
+        name="pax-default",
+        pool_type="mahavishnu",
+        worker_type="terminal-pax",
+    )
+    with patch(
+        "mahavishnu.pools.mahavishnu_pool.WorkerManager",
+        return_value=MagicMock(),
+    ):
+        pool = MahavishnuPool(config, MagicMock())
+    assert pool._pax_model_resolver is resolve_catalogue_pax_model
