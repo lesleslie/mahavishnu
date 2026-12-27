@@ -14,7 +14,7 @@ chat-completion request through the Bifrost gateway:
   * Pydantic-AI reads ``OPENAI_API_KEY`` and ``OPENAI_BASE_URL`` from
     the environment when the ``OpenAIProvider`` is constructed.
   * Bifrost accepts the bodai-pi-pool vkey as the Authorization Bearer
-    token, routes the request to the configured provider (MiniMax-M3
+    token, routes the request to the configured provider (DeepSeek-Flash
     by default), records it in the request log, and returns a
     chat-completion response in OpenAI's wire format.
 

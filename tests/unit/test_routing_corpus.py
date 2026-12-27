@@ -69,7 +69,7 @@ def _rows(base: datetime) -> tuple[tuple[object, ...], ...]:
         (
             "row-1",
             "minimax-anthropic",
-            "MiniMax-M3",
+            "DeepSeek-Flash",
             "MiniMax-M3.1-Flash",
             2,
             1,
@@ -109,7 +109,7 @@ def _rows(base: datetime) -> tuple[tuple[object, ...], ...]:
         (
             "row-3",
             "minimax-anthropic",
-            "MiniMax-M3",
+            "DeepSeek-Flash",
             None,
             0,
             0,
@@ -234,7 +234,7 @@ def test_repeated_decisions_are_counted_not_duplicated(tmp_path: Path) -> None:
         row = (
             "row-4",
             "minimax-anthropic",
-            "MiniMax-M3",
+            "DeepSeek-Flash",
             "MiniMax-M3.1-Flash",
             2,
             1,

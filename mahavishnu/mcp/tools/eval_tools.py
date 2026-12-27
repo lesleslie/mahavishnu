@@ -87,7 +87,7 @@ def _lookup(
     A bare ``registry[name]`` raises ``KeyError``, which the tool's
     guard flattens to ``{"error": "internal error"}`` -- a server
     fault, reported for what is almost always a client mistake. The
-    likeliest mistake is naming a *model* (``MiniMax-M3``) where a
+    likeliest mistake is naming a *model* (``DeepSeek-Flash``) where a
     *backend* (``mahavishnu.mock``) is wanted, so the message says
     what was wanted and lists what exists.
 

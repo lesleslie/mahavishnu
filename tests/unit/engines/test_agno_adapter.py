@@ -112,7 +112,7 @@ class TestAgnoLLMConfig:
         """Test default LLM configuration values."""
         config = AgnoLLMConfig()
         assert config.provider == LLMProvider.MINIMAX
-        assert config.model_id == "MiniMax-M3"
+        assert config.model_id == "MiniMax-M4"
         assert config.base_url is None
         assert config.fallback_providers == []
         assert config.temperature == 0.7

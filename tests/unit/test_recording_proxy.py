@@ -37,7 +37,7 @@ SSE_EVENTS = (
 
 REQUEST_BODY = json.dumps(
     {
-        "model": "MiniMax-M3",
+        "model": "DeepSeek-Flash",
         "max_tokens": 64,
         "messages": [{"role": "user", "content": "say hello"}],
         "tools": [{"name": "bash", "description": "run a command"}],

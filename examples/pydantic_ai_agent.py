@@ -191,14 +191,14 @@ class MahavishnuDeps:
 # (notably the local Mahavishnu MCP on port 8680) and dumps every tool
 # schema into the system prompt. With ~173 tools, that prompt weighs in
 # at ~23K tokens, which exceeds the context budget of small-context
-# OpenAI models (gpt-4o is 8K). We pin the agent to "MiniMax-M3"
+# OpenAI models (gpt-4o is 8K). We pin the agent to "DeepSeek-Flash"
 # explicitly so Bifrost routes to a 256K-context provider — the
 # ~23K-token tool listing fits comfortably with room for the user
 # prompt and the assistant's reply. The shim above sets
 # OPENAI_BASE_URL=http://127.0.0.1:8471/v1 so Bifrost receives the
 # request and resolves the model name.
 pydantic_agent = Agent[MahavishnuDeps, str](
-    model="openai:MiniMax-M3",
+    model="openai:DeepSeek-Flash",
     deps_type=MahavishnuDeps,
     system_prompt=(
         "You are an orchestration assistant that manages repositories "

@@ -190,7 +190,7 @@ fi
 
 # ---- 6. chat completion (max_tokens=1) ---------------------------------------
 
-CHAT_BODY='{"model":"MiniMax-M3","max_tokens":1,"messages":[{"role":"user","content":"."}]}'
+CHAT_BODY='{"model":"DeepSeek-Flash","max_tokens":1,"messages":[{"role":"user","content":"."}]}'
 RES="$(http_probe "$API_HOST/v1/chat/completions" -X POST \
   -H "Authorization: Bearer $MINIMAX_API_KEY" -H "Content-Type: application/json" \
   -d "$CHAT_BODY")"

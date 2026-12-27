@@ -432,7 +432,7 @@ async def test_an_unknown_model_backend_names_the_alternatives(
 ) -> None:
     """A model name where a backend name belongs is a client error.
 
-    The likeliest mistake is naming a model (``MiniMax-M3``) where a
+    The likeliest mistake is naming a model (``DeepSeek-Flash``) where a
     backend (``mahavishnu.mock``) is wanted. That must read as a
     client error with the available names, not as a server fault.
     """
@@ -445,11 +445,11 @@ async def test_an_unknown_model_backend_names_the_alternatives(
     result = await _call(
         mcp,
         "eval_run_suite",
-        {"suite": str(dataset), "model": "MiniMax-M3"},
+        {"suite": str(dataset), "model": "DeepSeek-Flash"},
     )
     assert result["status"] == "error"
     assert result["error_type"] == "EvalEngineError"
-    assert "unknown model backend 'MiniMax-M3'" in result["error"]
+    assert "unknown model backend 'DeepSeek-Flash'" in result["error"]
     assert "mahavishnu.mock" in result["error"]
 
 

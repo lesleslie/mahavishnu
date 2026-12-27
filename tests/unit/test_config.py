@@ -165,7 +165,7 @@ def test_models_yaml_defaults_to_minimax() -> None:
     #     warn -- every resolved id is one a provider block actually names,
     #     so a typo'd model id is still caught.
     # Historical note: minimax's API does not expose a distinct
-    # MiniMax-M3-highspeed variant (verified 2026-09-16; minimax returns
+    # MiniMax highspeed variant (verified 2026-09-16; minimax returns
     # error 2013 "unknown model"), so the latency bucket moved to
     # MiniMax-M3.1-Flash on 2026-10-19. For a real speed differential,
     # point MAHAVISHNU_MODELS_PATH at a file that routes them elsewhere --

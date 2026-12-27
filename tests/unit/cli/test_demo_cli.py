@@ -450,7 +450,7 @@ def _agno_settings_mock() -> MagicMock:
     """Settings stub exposing just what the agno demo reads."""
     settings_mock = MagicMock()
     settings_mock.agno.llm.provider.value = "minimax"
-    settings_mock.agno.llm.model_id = "MiniMax-M3"
+    settings_mock.agno.llm.model_id = "DeepSeek-Flash"
     return settings_mock
 
 

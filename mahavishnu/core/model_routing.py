@@ -231,7 +231,7 @@ DEFAULT_LLAMA_SERVER_ROUTING: dict[TaskCategory, str] = dict.fromkeys(
 # multimodal input). The remaining categories stay on MiniMax-M4, the deep
 # production model (shipped 2026-12-03; 1M context, multimodal, tool
 # calling, always-on reasoning with a live reasoning_effort dial).
-# MiniMax-M3-highspeed does not exist (verified 2026-09-16, error 2013);
+# MiniMax highspeed does not exist (verified 2026-09-16, error 2013);
 # do not reintroduce that name. M2.7 / M2.7-highspeed are retired
 # (MiniMax closes them to new users 2026-10-19 and retires them
 # 2026-11-18), so the fallback chain is M4 / M3 / M3.1-Flash with the local

@@ -13,7 +13,7 @@ Workflow::
         --label-a direct \\
         --base-a https://api.minimax.io/v1 \\
         --allow-remote-base \\
-        --model MiniMax-M3 \\
+        --model DeepSeek-Flash \\
         --runs 5 \\
         > perf-baseline.json
 
@@ -21,7 +21,7 @@ Workflow::
     python scripts/bifrost_perf_compare.py \\
         --label-a bifrost \\
         --base-a http://127.0.0.1:8471/v1 \\
-        --model MiniMax-M3 \\
+        --model DeepSeek-Flash \\
         --runs 5 \\
         > perf-bifrost.json
 
@@ -58,7 +58,7 @@ import urllib.request
 from dataclasses import asdict, dataclass
 
 
-DEFAULT_MODEL: str = "MiniMax-M3"
+DEFAULT_MODEL: str = "DeepSeek-Flash"
 DEFAULT_PROMPT: str = "Reply with a single word: hi"
 DEFAULT_RUNS: int = 5
 DEFAULT_TIMEOUT: float = 30.0

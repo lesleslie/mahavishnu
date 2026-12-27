@@ -194,7 +194,7 @@ PROVIDER_DEFAULT_MODEL: dict[LLMProvider, str] = {
 #:
 #: There is no real Anthropic API key in this deployment, so the gateway's
 #: Anthropic surface is the only Anthropic-protocol backend available.
-GATEWAY_ANTHROPIC_MODEL_ID = "minimax-anthropic/MiniMax-M3"
+GATEWAY_ANTHROPIC_MODEL_ID = "minimax-anthropic/DeepSeek-Flash"
 
 
 def default_model_for(provider: LLMProvider) -> str:
@@ -232,7 +232,7 @@ class AgnoLLMConfig(BaseModel):
         agno:
           llm:
             provider: minimax
-            model_id: MiniMax-M3
+            model_id: DeepSeek-Flash
             fallback_providers: [llama_server]
             temperature: 0.7
     """
@@ -320,7 +320,7 @@ class AgnoLLMConfig(BaseModel):
         """Resolve ``model_id`` from the provider when the operator did not pin one.
 
         ``model_id`` is provider-scoped, so a shared default would send
-        ``MiniMax-M3`` to llama-server (or the local Qwen id to the MiniMax API,
+        ``DeepSeek-Flash`` to llama-server (or the local Qwen id to the MiniMax API,
         which rejects unknown model names). When the model id is left
         unset, it is derived from ``provider`` instead.
 
@@ -464,7 +464,7 @@ class AgnoAdapterConfig(BaseModel):
           enabled: true
           llm:
             provider: minimax
-            model_id: MiniMax-M3
+            model_id: DeepSeek-Flash
             fallback_providers: [llama_server]
           memory:
             enabled: true
@@ -3092,7 +3092,7 @@ class MahavishnuSettings(BaseSettings):
             enabled: true
             llm:
                 provider: minimax
-                model_id: MiniMax-M3
+                model_id: DeepSeek-Flash
                 fallback_providers: [llama_server]
 
     Example Environment Variables:

@@ -87,7 +87,7 @@ groups:
           description: |
             The local llama-server target has been failing more than
             50% of dispatches over the last 1 minute. Traffic IS
-            falling back to the cloud (``minimax-openai/MiniMax-M3``
+            falling back to the cloud (``minimax-openai/DeepSeek-Flash``
             via the ``route-background`` / ``route-classify``
             fallbacks), so this is warning-level — not page-level.
             Likely root causes: the launchd plist is in crash-loop,

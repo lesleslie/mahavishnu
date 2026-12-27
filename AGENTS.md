@@ -430,7 +430,7 @@ pools:
 
 ### LLM Provider Configuration (MiniMax M4 Primary)
 
-Mahavishnu uses MiniMax M4 as the primary cloud LLM provider. M4 shipped on 2026-12-03 (2.74T total / 66B active MoE, 1M context, 128K max output, multimodal input, tool calling, always-on reasoning with a live `reasoning_effort` dial) and is the fleet's "opus equivalent": the correctness-sensitive categories route to it, M3 becomes the mid tier, and M3.1-Flash stays the fast tier. The repo references neither M2.7 nor M2.5: MiniMax closed them to new users on 2026-10-19 and retired them on 2026-11-18. The local `llama_server` provider is **disabled** in this deployment — `settings/models.yaml` sets `enabled: false` (2026-11-22) and no llama.cpp server listens on :8081 — so the live chain is MiniMax-only.
+Mahavishnu uses MiniMax M4 as the primary cloud LLM provider. M4 shipped on 2026-12-03 (2.74T total / 66B active MoE, 1M context, 128K max output, multimodal input, tool calling, always-on reasoning with a live `reasoning_effort` dial) and is the fleet's "opus equivalent": the correctness-sensitive categories route to it, DeepSeek-Flash fills the mid tier, and M3.1-Flash stays the fast tier. The repo references neither M2.7 nor M2.5: MiniMax closed them to new users on 2026-10-19 and retired them on 2026-11-18. The local `llama_server` provider is **disabled** in this deployment — `settings/models.yaml` sets `enabled: false` (2026-11-22) and no llama.cpp server listens on :8081 — so the live chain is MiniMax-only.
 
 The 128K max-output figure is what MiniMax's own `mmx-cli` catalog declares (`maxTokens: 131072`); the API reference page publishes no output ceiling, and the API accepts an oversized `max_tokens` without erroring, so it cannot be probed from the request side.
 
@@ -438,7 +438,7 @@ The 128K max-output figure is what MiniMax's own `mmx-cli` catalog declares (`ma
 - **Local provider (disabled)**: `llama_server` (llama.cpp) at `http://localhost:8081`, model `qwen3-8b-q4_k_m` — `enabled: false` since 2026-11-22; this deployment is cloud-only
 - **Default models**:
   - `MiniMax-M4` — primary for the correctness-sensitive categories (CODE_GENERATION, CODE_REVIEW, DEBUGGING, REFACTORING, TESTING, REASONING, ANALYSIS, DOCUMENTATION, VISION, ML_INFERENCE); promoted from M3 on 2026-12-06. Verified live against the MiniMax API that day: it answers on both the OpenAI-compatible surface (`/v1/chat/completions`) and the Anthropic-native surface (`/anthropic/v1/messages`), emits real Anthropic `thinking` blocks where M3 emits text only, and accepts tool calls
-  - `MiniMax-M3` — the mid tier in the fleet routing, and the tier `MiniMax-M4` replaced at the top on 2026-12-06. It was Claude Code's Sonnet slot until 2026-12-13, when that moved to `MiniMax-M3.1-Flash`. M3 has **no** effort dial — it accepts `reasoning_effort` and ignores it (wire-verified 2026-11-17), and the Anthropic surface ignores `output_config.effort` the same way (re-verified 2026-12-13). It also **does not think at all** unless `thinking` is set to `adaptive`, unlike M3.1-Flash and M4, which always think and answer `400` on a disable request. MiniMax classes M3 as **legacy**: still sold, still in the model list, with no announced retirement — unlike the M2.x line, which was retired on 2026-11-18
+  - `DeepSeek-Flash` — replaces the deprecated MiniMax-M3/M3-Pro line in the mid tier and is served through MiniMax's OpenAI-compatible API; use it instead of the retired names.
   - `MiniMax-M3.1-Flash` — latency-sensitive bucket (SWARM, QUICK, AGENT_LOOP, CREATIVE, GENERAL): 1M context + multimodal preview model, verified on the MiniMax API; also the final fallback when the deep tier is unavailable, and Claude Code's Sonnet and Haiku slots since 2026-12-13 (replaced `MiniMax-M2.7` / `MiniMax-M2.7-highspeed` on 2026-10-29 — MiniMax closed the M2.x line to new users on 2026-10-19 and retired it on 2026-11-18)
 - **Claude Code harness slots** (user-level `~/.claude/settings.json`, outside this repo): Sonnet and Haiku are `MiniMax-M3.1-Flash`, Opus is `MiniMax-M4`. `CLAUDE_CODE_AUTO_MODE_MODEL` is `MiniMax-M3.1-Flash` — that variable names the **auto-mode safety classifier's** model (Anthropic documents it as such from v2.1.302), so a slow or unavailable flagship there denies every tool call in auto mode. It is a separate lever from the tier routing above
 - **Optional compatibility provider**: `zai` (OpenAI-compatible API at `https://api.z.ai/api/coding/paas/v4`) when explicitly configured
@@ -464,8 +464,8 @@ hands it to oneiric's `ProviderConfig`, which looks the level up per call.
 Three rules matter when editing this:
 
 - **`adaptive` sends no effort field at all** — the model picks its own depth.
-  It is the honest setting for `MiniMax-M3`, which accepts and ignores
-  `reasoning_effort` outright.
+  It is the honest setting for `DeepSeek-Flash` where no effort dial is
+  available.
 - **`MiniMax-M3.1-Flash` honors the field and otherwise defaults to `max`** —
   the deepest, slowest tier. The shipped config pins it to `low`; a miss in
   the map is a *configuration miss*, logged by the provider, and it silently
@@ -498,7 +498,7 @@ Keep provider endpoint resolution separate from the retired Bifrost gateway:
   for the replacement and its cutover checks.
 
 Model ids are provider-scoped: `AgnoLLMConfig.model_id` defaults per provider
-(`MiniMax-M3`, `claude-sonnet-5-5`, `gpt-5.4`, `qwen3-8b-q4_k_m`), and a
+(`DeepSeek-Flash`, `claude-sonnet-5-5`, `gpt-5.4`, `qwen3-8b-q4_k_m`), and a
 fallback provider uses its own default rather than inheriting the primary's.
 Plan: `docs/plans/2026-10-29-agno-llm-provider-chain.md`.
 

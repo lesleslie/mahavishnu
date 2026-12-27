@@ -331,7 +331,7 @@ class TestDefaultModelIsNotRetired:
     """
 
     def test_default_model_is_current(self) -> None:
-        assert CloudWorkerConfig().model == "MiniMax-M3"
+        assert CloudWorkerConfig().model == "MiniMax-M4"
 
     def test_default_model_is_not_a_retired_m2_model(self) -> None:
         model = CloudWorkerConfig().model
@@ -393,7 +393,7 @@ class TestReasoningEffortPolicy:
             monkeypatch,
             "minimax:\n"
             "  reasoning_effort:\n"
-            "    'MiniMax-M3': 'adaptive'\n"
+            "    'DeepSeek-Flash': 'adaptive'\n"
             "    'MiniMax-M3.1-Flash': 'low'\n",
         )
 
@@ -412,14 +412,14 @@ class TestReasoningEffortPolicy:
         assert len(captured) == 1
         raw = captured[0].providers["minimax"]
         assert raw["reasoning_effort"] == {
-            "MiniMax-M3": "adaptive",
+            "DeepSeek-Flash": "adaptive",
             "MiniMax-M3.1-Flash": "low",
         }
         # The same dict oneiric hands to ProviderConfig -- so this asserts
         # the policy survives validation, not merely that it was copied.
         provider_config = ProviderConfig(**raw)
         assert provider_config.reasoning_effort == {
-            "MiniMax-M3": "adaptive",
+            "DeepSeek-Flash": "adaptive",
             "MiniMax-M3.1-Flash": "low",
         }
 
@@ -448,7 +448,7 @@ class TestReasoningEffortPolicy:
             "  task_routing:\n"
             "    SWARM: 'MiniMax-M3.1-Flash-v2'\n"
             "  reasoning_effort:\n"
-            "    'MiniMax-M3': 'adaptive'\n",
+            "    'DeepSeek-Flash': 'adaptive'\n",
         )
 
         chain = _build_fallback_chain(CloudWorkerConfig())
@@ -662,7 +662,7 @@ async def test_store_result_expected_error_is_logged() -> None:
         status=WorkerStatus.COMPLETED,
         output="ok",
         duration_seconds=1.0,
-        metadata={"model": "MiniMax-M3", "provider": "minimax"},
+        metadata={"model": "DeepSeek-Flash", "provider": "minimax"},
     )
     await worker._store_result_in_session_buddy(result, {"prompt": "hi"})
     assert len(client.calls) == 1

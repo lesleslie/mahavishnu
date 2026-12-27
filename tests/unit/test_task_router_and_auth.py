@@ -245,10 +245,10 @@ class TestGetModelForTask:
         model, category = get_model_for_task(
             "Compare REST vs GraphQL",
             DEFAULT_MINIMAX_ROUTING,
-            "MiniMax-M3",
+            "DeepSeek-Flash",
         )
         assert category == TaskCategory.REASONING
-        assert model == "MiniMax-M3"
+        assert model == DEFAULT_MINIMAX_ROUTING[TaskCategory.REASONING]
 
     def test_default_model_fallback(self):
         custom_routing: dict[TaskCategory, str] = {}
@@ -263,11 +263,11 @@ class TestGetModelForTask:
         model, category = get_model_for_task(
             "describe image",
             DEFAULT_MINIMAX_ROUTING,
-            "MiniMax-M3",
+            "DeepSeek-Flash",
             context={"has_image": True},
         )
         assert category == TaskCategory.VISION
-        assert model == "MiniMax-M3"
+        assert model == DEFAULT_MINIMAX_ROUTING[TaskCategory.VISION]
 
     def test_returns_tuple(self):
         result = get_model_for_task("test this", DEFAULT_MINIMAX_ROUTING, "default")

@@ -50,7 +50,7 @@ def _hermetic_routing(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
 
 
 #: A models.yaml whose only configured model is the flash model — the
-#: stable "MiniMax-M3" is deliberately absent so the drift check fires.
+#: stable "MiniMax-M4" is deliberately absent so the drift check fires.
 _CONFIG_WITHOUT_STABLE_MODEL = """
 default_provider: "minimax"
 minimax:
@@ -66,7 +66,7 @@ default_provider: "minimax"
 minimax:
   enabled: true
   task_routing:
-    CODE_GENERATION: "MiniMax-M3"
+    CODE_GENERATION: "MiniMax-M4"
 llama_server:
   enabled: true
   task_routing:
@@ -133,11 +133,11 @@ class TestResolveModelId:
         with caplog.at_level(logging.WARNING):
             model = resolve_model_id(TaskCategory.CODE_GENERATION, config_path=config)
 
-        assert model == "MiniMax-M3"
+        assert model == "MiniMax-M4"
         assert len(caplog.records) == 1
         record = caplog.records[0]
         assert record.levelno == logging.WARNING
-        assert "MiniMax-M3" in record.getMessage()
+        assert "MiniMax-M4" in record.getMessage()
         assert "code_generation" in record.getMessage()
 
     def test_flash_model_absent_from_configured_routing_warns(self, tmp_path, caplog):
@@ -155,7 +155,7 @@ class TestResolveModelId:
         with caplog.at_level(logging.WARNING):
             model = resolve_model_id(TaskCategory.CODE_GENERATION, config_path=missing)
 
-        assert model == "MiniMax-M3"
+        assert model == "MiniMax-M4"
         assert len(caplog.records) == 1
         assert "Could not read model routing config" in caplog.records[0].getMessage()
 
@@ -165,7 +165,7 @@ class TestResolveModelId:
         with caplog.at_level(logging.WARNING):
             model = resolve_model_id(TaskCategory.CODE_GENERATION, config_path=config)
 
-        assert model == "MiniMax-M3"
+        assert model == "MiniMax-M4"
         assert len(caplog.records) == 1
         assert "Could not read model routing config" in caplog.records[0].getMessage()
 
@@ -175,7 +175,7 @@ class TestResolveModelId:
         with caplog.at_level(logging.WARNING):
             model = resolve_model_id(TaskCategory.CODE_GENERATION, config_path=config)
 
-        assert model == "MiniMax-M3"
+        assert model == "MiniMax-M4"
         assert len(caplog.records) == 1
         assert "is not a mapping" in caplog.records[0].getMessage()
 
@@ -185,7 +185,7 @@ class TestResolveModelId:
         with caplog.at_level(logging.WARNING):
             model = resolve_model_id(TaskCategory.CODE_GENERATION, config_path=config)
 
-        assert model == "MiniMax-M3"
+        assert model == "MiniMax-M4"
         assert len(caplog.records) == 1
         assert (
             "is not present in the routing configured in"

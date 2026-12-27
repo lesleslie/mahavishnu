@@ -524,7 +524,7 @@ def test_llm_as_judge_baseline_recorded() -> None:
 
     This test is intentionally a skeleton — wiring the actual LLM call
     belongs in a follow-on plan once the team decides on the
-    MiniMax-M3 vs. local-qwen3.5 choice. Recording the gate here so
+    DeepSeek-Flash vs. local-qwen3.5 choice. Recording the gate here so
     the future implementer has a known contract.
     """
     pytest.fail(

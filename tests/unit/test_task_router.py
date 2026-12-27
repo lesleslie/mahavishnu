@@ -255,7 +255,7 @@ class TestGetModelForTask:
         Covers SWARM, QUICK, AGENT_LOOP, CREATIVE, and GENERAL — the
         categories that historically wanted a speed-tier model. They
         now route to ``MiniMax-M3.1-Flash`` (added 2026-10-19; verified
-        available on the MiniMax API). The earlier ``MiniMax-M3-highspeed``
+        available on the MiniMax API). The earlier ``MiniMax highspeed``
         variant does not exist on the MiniMax API (returns error 2013,
         verified 2026-09-16); if any of these regress to that stale
         name in YAML or code, this test fires.
@@ -264,10 +264,10 @@ class TestGetModelForTask:
         - Pre 2026-09-16: asserted ``"highspeed" in model`` (the OLD
           behavior); CI went red once the routing collapsed to M3.
         - Post 2026-09-16 fix (commit 9d337b30): asserted all five
-          categories route to ``MiniMax-M3``.
+          categories route to ``DeepSeek-Flash``.
         - Post 2026-10-19 update: re-routed the latency bucket to
           ``MiniMax-M3.1-Flash``. This test now pins that routing.
-        - Post 2026-12-06 update: the deep tier moved from ``MiniMax-M3`` to
+        - Post 2026-12-06 update: the deep tier moved from ``DeepSeek-Flash`` to
           ``MiniMax-M4``. The latency bucket is unchanged.
         """
         latency_cats = (
@@ -288,7 +288,7 @@ class TestGetModelForTask:
                 f"assertion AND DEFAULT_MINIMAX_ROUTING together."
             )
             assert "highspeed" not in model, (
-                f"{cat} resolved to a non-existent MiniMax-M3-highspeed "
+                f"{cat} resolved to a non-existent MiniMax highspeed "
                 f"variant — that model name is rejected with error "
                 f"2013 by the MiniMax API. Got {model!r}."
             )

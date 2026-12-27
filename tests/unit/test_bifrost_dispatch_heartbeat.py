@@ -88,7 +88,7 @@ def test_heartbeat_appends_compact_caller_id_envelope(
     """
     _bifrost_dispatch_heartbeat(
         provider="minimax",
-        model="MiniMax-M3",
+        model="DeepSeek-Flash",
         route_class="default",
         outcome="success",
         latency_seconds=0.42,
@@ -105,7 +105,7 @@ def test_heartbeat_appends_compact_caller_id_envelope(
     parsed = json.loads(line)
     assert parsed["caller_id"] == "mahavishnu"
     assert parsed["provider"] == "minimax"
-    assert parsed["model"] == "MiniMax-M3"
+    assert parsed["model"] == "DeepSeek-Flash"
     assert parsed["outcome"] == "success"
     assert parsed["latency_seconds"] == pytest.approx(0.42)
 
@@ -120,7 +120,7 @@ def test_heartbeat_increments_master_counter(
     """
     _bifrost_dispatch_heartbeat(
         provider="minimax",
-        model="MiniMax-M3",
+        model="DeepSeek-Flash",
         route_class="default",
         outcome="success",
         latency_seconds=0.1,
@@ -148,7 +148,7 @@ def test_heartbeat_failure_path_increments_failures_counter(
     """
     _bifrost_dispatch_heartbeat(
         provider="minimax",
-        model="MiniMax-M3",
+        model="DeepSeek-Flash",
         route_class="default",
         outcome="failure",
         latency_seconds=5.0,
@@ -182,7 +182,7 @@ def test_heartbeat_local_flag_routes_to_local_counter(
     # Non-local dispatch — local counter stays at 0.
     _bifrost_dispatch_heartbeat(
         provider="minimax",
-        model="MiniMax-M3",
+        model="DeepSeek-Flash",
         route_class="default",
         outcome="success",
         latency_seconds=0.1,
@@ -223,7 +223,7 @@ def test_resolve_dispatch_heartbeat_args_local_flag() -> None:
     def _config(provider_value: str, base_url: str | None) -> MagicMock:
         cfg = MagicMock()
         cfg.provider = LLMProvider(provider_value)
-        cfg.model_id = "MiniMax-M3"
+        cfg.model_id = "DeepSeek-Flash"
         cfg.base_url = base_url
         return cfg
 
@@ -236,7 +236,7 @@ def test_resolve_dispatch_heartbeat_args_local_flag() -> None:
         cfg = _config("minimax", url)
         provider, model, route_class, is_local = _resolve_dispatch_heartbeat_args(cfg)
         assert provider == "minimax"
-        assert model == "MiniMax-M3"
+        assert model == "DeepSeek-Flash"
         assert route_class == "default"
         assert is_local is True, f"expected is_local=True for base_url={url!r}"
 

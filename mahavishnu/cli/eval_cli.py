@@ -12,7 +12,7 @@ Commands:
 
 **``--model`` names a backend, not a model.** The registry publishes
 backend names (``mahavishnu.mock``, and whatever a distribution
-registers under ``mahavishnu.eval.model_backends``). ``MiniMax-M3`` is
+registers under ``mahavishnu.eval.model_backends``). ``DeepSeek-Flash`` is
 a model *name*; it is what a backend is asked to call, not a backend.
 The default is ``mahavishnu.mock``, which needs no credential and
 echoes the prompt back -- useful for checking that a dataset loads and

@@ -89,7 +89,7 @@ minimax:
   # found low passing the same 83 hidden tests as max for 72% fewer output
   # tokens.
   #
-  # MiniMax-M3 accepts `reasoning_effort` and ignores it (no effort dial on
+  # DeepSeek-Flash accepts `reasoning_effort` and ignores it (no effort dial on
   # that model), so "adaptive" is the honest setting for it. MiniMax-M3.1-Flash
   # honours the field and otherwise defaults to "max" -- the deepest, slowest
   # tier -- so it is pinned to "low" here for the latency-sensitive bucket.
@@ -104,7 +104,7 @@ minimax:
   # value: MiniMax accepts only low, medium, high, xhigh, max.
   reasoning_effort:
     "MiniMax-M4": "high"
-    "MiniMax-M3": "adaptive"
+    "DeepSeek-Flash": "adaptive"
     "MiniMax-M3.1-Flash": "low"
 
 # =============================================================================

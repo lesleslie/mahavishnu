@@ -705,7 +705,7 @@ class LLMProviderFactory:
           is passed).
 
         Args:
-            model_id: MiniMax model identifier (e.g., 'MiniMax-M4'). Note: 'MiniMax-M3-highspeed' is not a valid model name on minimax's API — use 'MiniMax-M4', 'MiniMax-M3' or 'MiniMax-M3.1-Flash' instead.
+            model_id: MiniMax model identifier (e.g., 'MiniMax-M4'). Note: 'MiniMax highspeed' is not a valid model name on minimax's API — use 'MiniMax-M4', 'DeepSeek-Flash' or 'MiniMax-M3.1-Flash' instead.
             endpoint: Resolved endpoint and credential.
 
         Returns:
