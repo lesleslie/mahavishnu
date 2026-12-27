@@ -63,6 +63,40 @@ round 1 that the worktree's review state has no `sweep_list`; after round
 1 confirm `.review-state.json` has an anchored `sweep_list`, and after
 rounds 2 and 3 confirm the same anchors are reused.
 
+## Automation helper
+
+`scripts/measure_review_sweep_list.py` automates worktree preparation,
+round capture validation, and the paired report. It never runs the review
+rounds or fabricates missing measurements.
+
+```bash
+# Prepare the record and the two detached worktrees (outside the repo)
+python scripts/measure_review_sweep_list.py prepare \
+  --repo /Users/les/Projects/mahavishnu \
+  --branch "$BRANCH" --record /tmp/b5-measurement.json \
+  --worktrees-dir /tmp/review-b5
+
+# After each real review round, collect its captured log and state
+python scripts/measure_review_sweep_list.py collect \
+  --record /tmp/b5-measurement.json --arm without --round 1 \
+  --log /tmp/review-b5/without-round-1.log \
+  --state /tmp/review-b5/without/.review-state.json
+python scripts/measure_review_sweep_list.py collect \
+  --record /tmp/b5-measurement.json --arm with --round 1 \
+  --log /tmp/review-b5/with-round-1.log \
+  --state /tmp/review-b5/with/.review-state.json
+
+# Render the report; exits 1 until all six rounds are present and valid
+python scripts/measure_review_sweep_list.py report \
+  --record /tmp/b5-measurement.json \
+  --markdown /tmp/b5-report.md --json-out /tmp/b5-report.json
+```
+
+The collector enforces the runbook's invariants: sequential rounds per arm,
+no sweep list in the without-list arm, an anchor matching the branch commit
+in the with-list arm, and the same sweep-list signature reused across rounds
+2 and 3. It preserves `-` for unmeasured fields and refuses to invent zero.
+
 ## Recording each round
 
 Capture these from the round's operator output and review artifacts:
