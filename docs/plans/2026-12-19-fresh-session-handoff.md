@@ -4,7 +4,7 @@ role: canonical
 kind: plan
 topic: fresh-session-handoff
 date: 2026-12-19
-last_reviewed: 2026-12-19
+last_reviewed: 2026-12-27
 owner: operator
 authorization: authorized
 scope: mahavishnu — a gate-formatter drift pre-flight, the two unpushed repos, and the two Session-Buddy storage bugs
@@ -12,9 +12,14 @@ scope: mahavishnu — a gate-formatter drift pre-flight, the two unpushed repos,
 
 # Fresh-session prompt — two follow-ups from the 2026-12-19 session
 
-> **Status note (2026-12-19):** Task 1 landed in `ff9a8c7c1`
-> (`merge: feat/gate-format-drift-preflight -> main`). Task 2 (2a–2c)
-> remains, and the pushes in Task 2a await the operator's decision.
+> **Status note (2026-12-27, superseding the 2026-12-19 note):** Task 1
+> landed in `ff9a8c7c1` (`merge: feat/gate-format-drift-preflight -> main`).
+> Task 2b and Task 2c are resolved on `session-buddy` `main` — 2b by
+> `f67993e9`, `84affac0` and `e8ccf75a`, 2c by `607b1291` — and each
+> section records the evidence and what is still unverified. **Task 2a (the
+> pushes) is still open and is the operator's decision**: its commit lists
+> are a 2026-12-19 snapshot, so re-read live state before presenting the
+> choice.
 
 Copy everything below this line into the new session.
 
@@ -236,10 +241,11 @@ minimal-profile fix, and their style: companion). Options:
 **Ask Les.** Present the choice with the concrete commit lists, and say what
 each option means for the peer session. Do not guess.
 
-### 2b. The Akosha memory sync is broken on BOTH paths (`m#17870`)
+### 2b. The Akosha memory sync was broken on BOTH paths (`m#17870`) — resolved in code
 
-**Nothing from the operator's Session-Buddy reaches the cloud today.** The
-operator's 271 reflections are backed up nowhere.
+**As of 2026-12-19, nothing from the operator's Session-Buddy reached the
+cloud.** The operator's 271 reflections were backed up nowhere. Whether
+they are backed up now is unverified — see the resolution note below.
 
 The sync is *automatic*, not on-demand: `session_buddy/storage/akosha_sync.py`'s
 `HybridAkoshaSync` uploads on session end, via
@@ -261,14 +267,66 @@ It fails twice over:
    retried twice. The fallback is not a fallback to a working thing; it is a
    second broken path.
 
-So: fix the S3 adapter call against the current oneiric API, and fix the
-fallback's URL (or make `auto` fail loudly rather than falling back to a
-nonsense endpoint). Verify by **actually reading a reflection back from the
-cloud** — not by checking that the call returns without raising.
+The 2026-12-19 ask was to fix the S3 adapter call against the current
+oneiric API, to fix the fallback's URL (or make `auto` fail loudly rather
+than falling back to a nonsense endpoint), and to verify by **actually
+reading a reflection back from the cloud** — not by checking that the call
+returns without raising. The first two are done; the read-back is not.
 
-Still open and adjacent: **what causes the Akosha R2 endpoint's `400 Bad Request`?** The same broken-fallback question. Answer it.
+**Resolved in code (recorded 2026-12-27).** The cloud path's adapter
+defects and the nonsense fallback are fixed on `session-buddy` `main`:
 
-### 2c. The reflection.duckdb WAL is poisoned (`m#17865`, `m#17870`)
+- **`f67993e9`** (2026-12-19, `merge: feature/r2-cloud-sync -> main`; a
+  single-parent landing whose branch commit `65a3fc5c` is not itself an
+  ancestor of `main`). `session_buddy/storage/cloud_sync.py` now builds
+  `S3StorageSettings(bucket=…, region=…, endpoint_url=…, access_key_id=…, secret_access_key=…)`, constructs `S3StorageAdapter(settings=…)`
+  (`:334-343`), calls `await adapter.init()` (`:348`), uploads with `key=`
+  and an explicit `content_type` (`:569-573`), and releases the client in
+  `finally: await self.aclose()` (`:284-307`). Region is forwarded even
+  when it is the literal `"auto"` R2 requires, and the endpoint is always
+  forwarded. Credentials moved to Session-Buddy's own namespace
+  (`SESSION_BUDDY_CLOUD_SYNC__CLOUD_ACCESS_KEY_ID` / `_SECRET_ACCESS_KEY`
+  / `_SYSTEM_ID`), env-sourced only.
+- **The fallback is removed, not repaired.** `akosha_config.py`'s
+  `should_use_http` is False whenever cloud is configured (`:339-366`),
+  `enable_fallback` is deprecated (`:163-169`), and
+  `HybridAkoshaSync.sync_memories` in auto mode has no fallback — a failed
+  cloud upload raises `HybridSyncError` (`akosha_sync.py:1099-1187`). The
+  HTTP path resolves its URL through `resolve_akosha_mcp_url()`
+  (`akosha_mcp.py:57-63`), which "never consults `config.cloud_endpoint`",
+  called from `akosha_sync.py:95-97`.
+- **`84affac0`** (2026-12-21) repaired the Akosha MCP push client itself:
+  JSON-RPC `tools/call` at `/mcp`, stateful streamable-HTTP transport,
+  bounded timeouts, and `system_id` under launchd.
+- **`e8ccf75a`** (2026-12-26) — `Path("~/.config/secrets.env").expanduser()`
+  in `session_buddy/cli/base.py:175` and `server_optimized.py:1462`. The
+  unexpanded path never resolved, so a launchd-managed server loaded 0
+  secrets, left `SESSION_BUDDY_CLOUD_SYNC__CLOUD_*` unset, and failed
+  every end-of-session sync with `NoCredentialsError`.
+- **Tests on `main`:** `tests/unit/storage/test_cloud_sync.py`
+  (`TestCreateS3Adapter`, `TestAdapterLifecycle`, `TestOneiricS3Contract`,
+  driven by an injected `_RecordingS3Adapter` — "no real cloud connection
+  is made"), `tests/unit/storage/test_akosha_config.py`, and
+  `tests/cli/test_start_server_handler.py` (pins the expanded secrets
+  path). `f67993e9`'s message records 684 passing tests across
+  `tests/unit/storage`, `tests/unit/mcp/tools/memory` and
+  `tests/unit/test_akosha_sync.py`, with 7 failures identical on the base
+  commit `da1859e0`.
+
+**Not established — do not claim it.** Nothing in the repo evidences a live
+upload or a read-back: the unit tests inject a recording adapter, and
+`tests/integration/test_akosha_sync_integration.py` says it uses "mocked
+cloud services". Whether the operator's `~/.config/secrets.env` defines the
+`SESSION_BUDDY_CLOUD_SYNC__CLOUD_*` keys was not inspected — it holds
+secrets. **A live upload plus a read-back from the bucket is still the
+outstanding verification for 2b.**
+
+The `400 Bad Request` question is moot rather than answered: the POST that
+produced it can no longer happen — `auto` never selects HTTP when cloud is
+configured, and the HTTP path resolves Akosha's MCP URL, never the bucket.
+The endpoint's own 400 was never diagnosed with a live request.
+
+### 2c. The reflection.duckdb WAL was poisoned (`m#17865`, `m#17870`) — resolved in code
 
 **A read-write open of the store fails; a read-only open works.** The
 mechanism: DuckDB takes an exclusive file lock, so a second writer on the
@@ -300,6 +358,45 @@ fleet's instance (port 8679) was given its own store, and why the fleet
 profile's mount was pointed back at the operator's instance (`:8678`) so the
 two share memory in one direction. **If you fix the WAL, do not break that
 topology** — one writer, and the shared instance is the one that writes.
+
+**Resolved in code (recorded 2026-12-27).** `607b1291` (2026-11-30,
+`fix(memory): a poisoned WAL must not take the server down with it`)
+rewrote `session_buddy/memory/duckdb_open.py`:
+
+- The CHECKPOINT probe runs in a **child process** that connects with the
+  parent's configuration, reports its verdict on stdout, and leaves
+  through `os._exit` (`:53-89`, `:175-236`). DuckDB answers a failed
+  checkpoint by invalidating the instance, and tearing an invalidated
+  instance down aborts the process natively — no `except` clause can catch
+  it, so the `with suppress(Exception): conn.close()` that stood in front
+  of the recovery was not a safety net. In a child, the abort is the
+  answer.
+- The probe runs **before this process connects** (DuckDB holds a file
+  lock, so a child cannot open the file while the parent holds it) and
+  **once per database path per process** (`:514-555`).
+- Recovery keeps the writes: `flush_poisoned_wal` drops the HNSW indexes,
+  checkpoints, and recreates them from their own `CREATE INDEX`
+  statements (`:447-511`). `purge_wal` is the last resort, and an
+  "unknown index type" failure is explicitly not treated as WAL poison
+  (`:553-580`).
+- **Tests on `main`:** `tests/unit/memory/test_duckdb_open.py` — the probe
+  reports a healthy and a poisoned database, gets the parent's connection
+  configuration, a probe that never answered counts as healthy, the WAL's
+  writes survive the flush, and hostile index names and columns are
+  refused.
+
+**The one-writer topology is intact.** A probe that gives no verdict —
+including a child that cannot open the file because the operator's live
+instance holds the lock — is treated as healthy and no WAL is discarded
+(`:226-236`), so only the process that will hold the connection recovers
+or writes.
+
+**Not established.** This record is a reading of the committed code and
+tests on `session-buddy` `main`; no test run and no open of the operator's
+live `reflection.duckdb` was performed for it. The related Session-Buddy
+task `t-01a1b77b1747700ebbecae01de6bf625` — task reflections invisible to
+`tasks_get`/`tasks_list` while present on disk — is untouched by these
+commits and stays open.
 
 ______________________________________________________________________
 
