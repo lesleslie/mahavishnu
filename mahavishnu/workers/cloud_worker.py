@@ -28,7 +28,7 @@ from oneiric.adapters.llm import (
 
 from mahavishnu.core.status import WorkerStatus
 
-from ..bifrost.gateway_auth import VIRTUAL_KEY_HEADER, build_gateway_headers
+from ..core.gateway_auth import VIRTUAL_KEY_HEADER, build_gateway_headers
 from ..core.model_routing import (
     TaskCategory,
     classify_task,

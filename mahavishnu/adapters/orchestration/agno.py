@@ -32,8 +32,6 @@ import httpx2 as httpx
 from oneiric.adapters.metadata import AdapterMetadata
 from tenacity import retry, stop_after_attempt, wait_exponential
 
-from ...bifrost.gateway_auth import build_gateway_headers
-from ...bifrost.models import VIRTUAL_KEY_ENV
 from ...core.adapters_contract.base import (
     AdapterCapabilities,
     AdapterType,
@@ -71,6 +69,7 @@ from ...core.errors import (
 from ...core.errors import (
     TimeoutError as MahavishnuTimeoutError,
 )
+from ...core.gateway_auth import VIRTUAL_KEY_ENV, build_gateway_headers
 from ...core.model_routing import gateway_openai_base_url
 from ...engines.agno_fallback_model import FallbackModel
 

@@ -3,9 +3,9 @@
 req: REQ-ROUTING-016
 
 :func:`write_harness` is the single writer. The descriptor it writes through
-is the one ``mahavishnu/bifrost/models.py`` used to define under a retired
-name; the slot map moved with it, and ``mahavishnu.bifrost`` now extends this
-class instead of defining its own. Nothing here imports ``mahavishnu.bifrost``.
+is the one the retired gateway package's ``models.py`` used to define under a
+retired name; the slot map moved here with it, and the gateway-era subclass
+went when Plan #9 Task 9 deleted that package. Nothing here imports it.
 
 **Forward scope is Pax.** What installed Pax reads, verified on 2026-12-26
 against ``pydantic-ai-pax 1.0.1.dev301`` and its bundled docs:

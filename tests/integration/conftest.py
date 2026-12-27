@@ -15,20 +15,20 @@ that should NOT cost an import for the 200+ tests that don't touch
 Redis. Keeping it in its own conftest file scopes the import to the
 few tests that opt in via the ``redis_client`` parameter.
 
-Phase G (v1.5 Bifrost spec): the ``bifrost_reachable`` and
-``llama_server_reachable`` fixtures are the operator-side skip
-guards promised by the plan's §5 Phase E (Bifrost) and §5 Phase G
-(llama-server) risks. They run ``lsof -nP -iTCP:<port> -sTCP:LISTEN``
+Phase G (v1.5 Bifrost spec): the ``llama_server_reachable`` fixture is
+the operator-side skip guard promised by the plan's §5 Phase G
+(llama-server) risk. It runs ``lsof -nP -iTCP:<port> -sTCP:LISTEN``
 to probe port reachability and ``pytest.skip(...)`` when the service
 is not running locally. e2e tests opt in via the fixture parameter;
 the skip is silent (not a failure) per the plan's risk-mitigation
-language.
+language. The sibling ``bifrost_reachable`` and
+``bifrost_embeddings_usable`` guards went with the gateway's e2e
+tests when Plan #9 Task 9 deleted the retired control plane.
 """
 
 from __future__ import annotations
 
 import asyncio
-import os
 import shutil
 import socket
 import subprocess
@@ -60,8 +60,8 @@ def _port_listening(port: int) -> bool:
     """Return ``True`` when ``lsof`` reports a LISTEN on the given port.
 
     Uses ``lsof -nP -iTCP:<port> -sTCP:LISTEN`` (the project's
-    pre-flight convention for the Bifrost / llama-server risk
-    mitigations). Falls back to a TCP-connect probe when ``lsof`` is
+    pre-flight convention for the llama-server risk
+    mitigation). Falls back to a TCP-connect probe when ``lsof`` is
     not on PATH (e.g. minimal CI containers) so the skip-fixture is
     still useful in lean environments.
     """
@@ -88,84 +88,6 @@ def _port_listening(port: int) -> bool:
 
 
 @pytest.fixture(scope="session")
-def bifrost_reachable() -> bool:
-    """Session-scoped guard: True when Bifrost is listening on :8471.
-
-    e2e tests that depend on the Bifrost gateway being up should
-    take this fixture; the fixture skips the test (rather than
-    fails) when the gateway is not running locally. The skip
-    reason follows the project convention ``pytest.skip(reason)``
-    so the operator-visible skip message names the missing service.
-    """
-    if not _port_listening(8471):
-        pytest.skip("Bifrost gateway not reachable on 127.0.0.1:8471")
-    return True
-
-
-@pytest.fixture(scope="session")
-def bifrost_embeddings_usable() -> bool:
-    """Session-scoped guard: the embedding credential can serve requests.
-
-    The Bifrost semantic cache can only answer with a *similarity* hit
-    when it can call an embedding model. When the operator's embedding
-    credential cannot serve requests -- a rejected key (401) or an
-    exhausted account balance (429 ``insufficient_quota``) -- the cache
-    degrades to exact matching and reports every lookup as ``direct``.
-
-    That is a condition of the account, not a defect in this repository,
-    so the live e2e tests that measure a similarity hit skip and name
-    the cause, exactly as the sibling fixtures in this file skip when the
-    gateway or the virtual key is absent. Every other status still
-    fails: a 400 from a routing bug and a 500 from the gateway are real
-    defects and must not be hidden behind a skip.
-    """
-    import requests
-
-    from mahavishnu.bifrost.gateway import load_secrets_env
-    from mahavishnu.bifrost.live_config import live_store_path, read_plugin_config
-
-    # The RUNNING gateway's configuration lives in the SQLite store the
-    # gateway loaded, not in the first-run seed beside it. Reading the
-    # seed answers a different question: what the template said, which
-    # is not what the gateway is serving.
-    store = live_store_path()
-    if not store.exists():
-        pytest.skip(f"live Bifrost config store not present at {store}")
-    plugin_config = read_plugin_config("semantic_cache")
-    if plugin_config is None:
-        pytest.skip("the Bifrost config store holds no semantic_cache plugin config")
-    model: object = plugin_config.get("embedding_model")
-    if not isinstance(model, str) or not model:
-        pytest.skip("live semantic_cache config declares no embedding_model")
-
-    api_key = os.environ.get("OPENAI_API_KEY", "").strip()
-    if not api_key:
-        api_key = load_secrets_env().get("OPENAI_API_KEY", "").strip()
-    if not api_key:
-        pytest.skip("OPENAI_API_KEY is not available")
-
-    response = requests.post(
-        "https://api.openai.com/v1/embeddings",
-        json={"model": model, "input": "semantic cache liveness probe"},
-        headers={
-            "Authorization": f"Bearer {api_key}",
-            "Content-Type": "application/json",
-        },
-        timeout=30,
-    )
-    if response.status_code in (401, 429):
-        pytest.skip(
-            f"embedding model {model!r} is not usable with the configured "
-            f"credential (HTTP {response.status_code}): {response.text[:300]}"
-        )
-    assert response.status_code == 200, (
-        f"embedding model {model!r} is not usable with the configured "
-        f"credential (HTTP {response.status_code}): {response.text[:300]}"
-    )
-    return True
-
-
-@pytest.fixture(scope="session")
 def llama_server_reachable() -> bool:
     """Session-scoped guard: True when llama-server is listening on :8081.
 
@@ -175,8 +97,8 @@ def llama_server_reachable() -> bool:
     process is absent. Per the plan §5 Phase G exit criteria, the
     e2e test ``test_llama_server_health_endpoint`` IS the gate
     that catches a future plist regression; this fixture is the
-    general-purpose skip-guard for the other 5 e2e tests in
-    ``test_bifrost_local_provider_e2e.py``.
+    general-purpose skip-guard for the tests that need the process
+    to be up.
     """
     if not _port_listening(8081):
         pytest.skip("llama-server not reachable on 127.0.0.1:8081")

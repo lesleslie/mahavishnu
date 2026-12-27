@@ -253,60 +253,13 @@ set and `docs/cookbook/workflows.md` for worked examples
 of multi-substrate recipes. The broader pool/worker/terminal
 subsystem reference is in `docs/pools/POOL_REFERENCE.md`.
 
-## Bifrost Gateway
+## Bifrost Gateway (retired)
 
-`mahavishnu bifrost` manages the local Bifrost LLM gateway (port 8471) and
-points client harnesses at it. Replaces the retired `scripts/bifrost*` tools.
-
-### Lifecycle
-
-- `mahavishnu bifrost install` — install the launchd plist
-- `mahavishnu bifrost start` — start via launchd; repoint harnesses once ready
-- `mahavishnu bifrost stop` — restore harness endpoints, then stop
-- `mahavishnu bifrost restart` — restart, keeping client routing intact
-- `mahavishnu bifrost rebootstrap` — re-seed config from the repo template, then restart
-- `mahavishnu bifrost status` — service state, port binding, harness routing
-
-### Client routing
-
-- `mahavishnu bifrost cc-url {bifrost|direct|status}` — Claude Code
-- `mahavishnu bifrost qwen-url {bifrost|direct|status}` — Qwen Code
-- `mahavishnu bifrost policy` — bind addresses and per-harness credential state
-- `mahavishnu bifrost credential-source` — where the virtual key is read from
-
-Both toggles send the virtual key in the header Bifrost expects: Claude Code via
-`ANTHROPIC_CUSTOM_HEADERS` (`x-bf-vk: …`), Qwen Code via
-`model.generationConfig.customHeaders`. Supply the key with
-`$BIFROST_VIRTUAL_KEY` or `--virtual-key-file` — never `--virtual-key`, which
-would expose it via `ps` and shell history.
-
-### Verification
-
-- `mahavishnu bifrost verify-gate` — confirm Qwen Code actually routes
-  through Bifrost
-
-The gate runs the `qwen` CLI once — directly, not through a registry worker; the
-`terminal-qwen` row was retired by the row review of 2026-12-15 — and waits for
-a matching row in Bifrost's structured request log
-(`~/.config/bifrost/logs.db`). A row qualifies
-only when `virtual_key_name` is `bodai-pi-pool`, `status` is `success`, and
-the model is `qwen3-8b-q4_k_m` — the sole model the `llama-server` provider
-serves, so concurrent Claude Code traffic can never satisfy it.
-
-### Complexity router
-
-- `mahavishnu bifrost complexity-report [--hours N] [--json] [--fail-on-hazard] [--db PATH]` — price the complexity router over a window
-
-Reports how many requests were classified, how many reused a stored session
-tier rather than paying for a decision-model call, what that cost in tokens,
-and how the routing engine's `session-affinity` binding changed the outcome:
-the rule's intent carried out, the tier's instruction overruled, or the
-classification paid for and not acted on. Reads `~/.config/bifrost/logs.db`
-read-only. `--fail-on-hazard` exits 1 when the session binding overruled a
-tier, so it can be used as a monitor. See
-`docs/plans/.archive/2026-11-07-bifrost-complexity-accounting.md`.
-
-Exit codes: `0` pass, `1` fail, `2` precondition unmet, `3` log store missing.
+`mahavishnu bifrost` does not exist. The gateway was retired on 2026-11-27,
+and its control plane, this CLI surface and `config/bifrost/` were deleted on
+2026-12-26 (Plan #9 Task 9). There is no replacement command: the fleet's LLM
+calls go through Oneiric's provider chain, and the gateway credential helpers
+that survive live in `mahavishnu/core/gateway_auth.py`.
 
 ## Workers
 

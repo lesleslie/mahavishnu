@@ -72,7 +72,7 @@ logger = logging.getLogger(__name__)
 #: ``noqa`` on the closing parenthesis -- a line ruff does not report
 #: the diagnostic on, so the suppression stops applying and BLE001
 #: fires anyway. The same pattern is used in
-#: ``mahavishnu/bifrost/gateway_auth.py``.
+#: ``mahavishnu/core/gateway_auth.py``.
 _PUBLISHER_ERRORS = (Exception,)
 
 

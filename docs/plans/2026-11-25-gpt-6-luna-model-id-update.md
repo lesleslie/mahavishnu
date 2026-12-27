@@ -182,7 +182,10 @@ remove the retired Bifrost model entries without touching live SQLite.
 - Modify: `config/bifrost/README.md`
 - Modify: `tests/unit/test_bifrost_config_template.py`
 - Modify: `tests/unit/test_bifrost_verify_gate.py`
-- Modify: `tests/integration/test_bifrost_local_provider_e2e.py`
+- Modify: `tests/integration/test_bifrost_local_provider_e2e.py` (deleted
+  2026-12-26 with the retired gateway's control plane — the superseding
+  plan's Task 9 removed
+  `tests/integration/test_bifrost_local_provider_e2e.py`)
 - Modify: `tests/integration/test_bifrost_semantic_cache_e2e.py` (deleted
   2026-12-26 with the semantic cache — the superseding plan's Task 8
   removed `tests/integration/test_bifrost_semantic_cache_e2e.py`)

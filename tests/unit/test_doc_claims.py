@@ -19,11 +19,15 @@ files. Directories matched by ``.gitignore`` (notably ``**/.archive/``)
 are absent here, which is exactly the point of requirement 11: a citation
 into an untracked directory cannot be resolved by anyone else.
 
-req: REQ-DOCDRIFT-001, REQ-DOCDRIFT-002, REQ-DOCDRIFT-003,
+req: REQ-DOCDRIFT-002, REQ-DOCDRIFT-003,
      REQ-DOCDRIFT-004, REQ-DOCDRIFT-005, REQ-DOCDRIFT-006,
      REQ-DOCDRIFT-007, REQ-DOCDRIFT-008, REQ-DOCDRIFT-009,
      REQ-DOCDRIFT-010, REQ-DOCDRIFT-011, REQ-DOCDRIFT-012,
      REQ-DOCDRIFT-013
+
+REQ-DOCDRIFT-001 guarded the retired gateway's config template against the
+operator's live seed. Plan #9 Task 9 deleted that template, so the guard has
+nothing left to read and went with it.
 """
 
 from __future__ import annotations
@@ -140,60 +144,6 @@ def _tracked(rel_path: str) -> bool:
         check=False,
     )
     return result.returncode == 0
-
-
-# ---------------------------------------------------------------------------
-# REQ-DOCDRIFT-001 -- Bifrost's template carries the live seed's policy
-# ---------------------------------------------------------------------------
-
-
-def test_bifrost_template_carries_the_live_seed_policy() -> None:
-    """The tracked template must not contradict the operator's live config.
-
-    ``mahavishnu bifrost rebootstrap`` copies the template over the live
-    gateway config, so anything retired in the template comes back on the
-    next re-seed. The live seed is the policy the operator is running.
-    """
-    # req: REQ-DOCDRIFT-001
-    template = json.loads(
-        (REPO_ROOT / "config" / "bifrost" / "config.template.json").read_text(
-            encoding="utf-8"
-        )
-    )
-    raw = (REPO_ROOT / "config" / "bifrost" / "config.template.json").read_text(
-        encoding="utf-8"
-    )
-    for retired in (
-        "gpt-5.6-luna",
-        "gpt-5.4-mini",
-        "text-embedding-3-small",
-        "llama-server",
-        "qwen3",
-    ):
-        assert retired not in raw, (
-            f"{retired!r} is retired but still in the tracked template; a "
-            "re-bootstrap would put it back into the live gateway config"
-        )
-
-    openai_models = [
-        model
-        for key in template["providers"]["openai"]["keys"]
-        for model in key["models"]
-    ]
-    assert sorted(openai_models) == sorted(
-        ["gpt-5.4", "gpt-6-luna", "gpt-5.3-codex", "text-embedding-3-large"]
-    ), "the OpenAI key allowlist must carry exactly the live policy's models"
-
-    # Every routing rule's fallback chain names a provider the template
-    # configures. A chain that names a retired provider is inert.
-    providers = template["providers"]
-    for rule in template["governance"]["routing_rules"]:
-        for fallback in rule.get("fallbacks") or []:
-            provider_id = fallback.split("/", 1)[0]
-            assert provider_id in providers, (
-                f"{rule['id']} falls back to {fallback!r}, whose provider the "
-                "template does not configure"
-            )
 
 
 # ---------------------------------------------------------------------------

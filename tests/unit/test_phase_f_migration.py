@@ -25,9 +25,10 @@ def test_models_yaml_bifrost_block_deleted() -> None:
     Phase F replaces the structurally-misplaced block (outside the
     MahavishnuSettings envelope) with the proper mount on
     settings/mahavishnu.yaml → bifrost.* (Phase A). The model literal
-    routing rules in config/bifrost/config.template.json still
-    reference the model name (``qwen3-8b-q4_k_m``); those are
-    Bifrost-side routing rules, not settings.yaml fields.
+    routing rules in the retired gateway's config template referenced the
+    model name (``qwen3-8b-q4_k_m``); those were Bifrost-side routing
+    rules, not settings.yaml fields, and Plan #9 Task 9 deleted the
+    template with the rest of the control plane.
     """
     text = MODELS_YAML.read_text(encoding="utf-8")
     # The block is a 4-line stanza starting with "bifrost:" at column 0.

@@ -6,7 +6,8 @@ wire-up from ``mahavishnu/_main_cli.py``. Pairs with the comment markers
 ``_main_cli.py`` — if any of the three markers disappears (CLI module
 import, ``_main_cli.py`` comment block, this test), the wire-up is
 silently lost and the demo or launchd command is unreachable from the
-operator shell.
+operator shell. The retired gateway's group is pinned the other way round:
+Plan #9 Task 9 deleted it, and it must not come back.
 
 Plan: ``~/.claude/plans/dazzling-waddling-ullman.md``
 """
@@ -54,22 +55,20 @@ def test_launchd_subcommands_wired_in_main_cli() -> None:
     )
 
 
-def test_bifrost_subcommands_wired_in_main_cli() -> None:
-    """``mahavishnu bifrost`` must register on the root CLI.
+def test_bifrost_subcommands_stay_retired() -> None:
+    """``mahavishnu bifrost`` must not register on the root CLI.
 
-    Sibling to ``test_launchd_subcommands_wired_in_main_cli`` — same
-    anti-revert pattern. Added with the Phase 1 Bifrost CLI consolidation
-    (req: REQ-BIFROST-024); without this the new sub-app could be silently
-    dropped and the retired ``scripts/bifrost*`` tools would look like the
-    only remaining entry point.
+    The inverse of the anti-revert pattern above: Plan #9 Task 9 deleted
+    the gateway's control plane and this CLI surface, so a registration
+    would resurrect a command whose package no longer exists.
     """
     from mahavishnu._main_cli import app
 
     registered = {grp.name for grp in app.registered_groups if grp.name}
-    assert "bifrost" in registered, (
-        "bifrost sub-app silently missing from _main_cli.app.registered_groups. "
-        'Re-add `from .cli.bifrost_cli import bifrost_app; app.add_typer(bifrost_app, name="bifrost")` '
-        "in the `=== BIFROST SUB-COMMANDS ===` block."
+    assert "bifrost" not in registered, (
+        "bifrost sub-app is registered on _main_cli.app.registered_groups "
+        "again. Plan #9 Task 9 deleted the retired gateway's CLI module and "
+        "its package; re-adding the group would resurrect a retired surface."
     )
 
 
