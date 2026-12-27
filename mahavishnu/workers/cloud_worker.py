@@ -1,6 +1,6 @@
-"""Cloud AI worker — two-tier FallbackChain (MiniMax → llama-server).
+"""Cloud AI worker — two-tier FallbackChainAdapter (MiniMax → llama-server).
 
-Delegates all LLM dispatch to oneiric.adapters.llm.FallbackChain, which
+Delegates all LLM dispatch to oneiric.adapters.llm.FallbackChainAdapter, which
 handles per-provider retry, circuit breaking, and fail-closed auth checks.
 Intelligent task classification via classify_task() feeds the task_type
 field so each provider selects the right model from its routing table.
@@ -21,7 +21,7 @@ from mcp.shared.exceptions import MCPError
 from mcp_common.exceptions import MCPServerError
 from oneiric.adapters.llm import (
     AllProvidersExhaustedError,
-    FallbackChain,
+    FallbackChainAdapter,
     LLMError,
     LLMSettings,
 )
@@ -82,7 +82,7 @@ _RATE_LIMIT_METRIC_ERRORS: tuple[type[Exception], ...] = (
     ValueError,
 )
 
-#: ``FallbackChain.execute`` retries every provider internally and raises
+#: ``FallbackChainAdapter.execute`` retries every provider internally and raises
 #: ``AllProvidersExhaustedError`` (the installed oneiric contract) once all
 #: tiers fail. Anything else is a bug and propagates.
 _CHAIN_EXECUTE_ERRORS: tuple[type[Exception], ...] = (AllProvidersExhaustedError,)
@@ -91,7 +91,7 @@ _CHAIN_EXECUTE_ERRORS: tuple[type[Exception], ...] = (AllProvidersExhaustedError
 def _provider_health_errors() -> tuple[type[Exception], ...]:
     """Errors one provider's ``health_check()`` can escape with.
 
-    ``OpenAICompatibleProvider.health_check`` catches the built-in probe
+    ``OpenAICompatibleAdapter.health_check`` catches the built-in probe
     failures itself (``OSError``, ``TimeoutError``, ``ValueError``,
     ``TypeError``, ``AttributeError``, ``KeyError``, ``IndexError``,
     ``RuntimeError``). What can escape is the provider's ``LLMError`` when
@@ -146,7 +146,7 @@ class CloudWorkerConfig:
     )
     # RunPod Public Endpoint id (``moonshot-kimi``, ``granite-4-0-h-small``,
     # ``qwen3-32b-awq`` etc.). Optional — when unset, the runpod_public
-    # provider is not added to the FallbackChain and the worker behaves
+    # provider is not added to the FallbackChainAdapter and the worker behaves
     # exactly as before (minimax → llama_server only).
     runpod_public_endpoint_id: str = field(
         default_factory=lambda: os.getenv("RUNPOD_PUBLIC_ENDPOINT_ID", "")
@@ -170,7 +170,7 @@ def _resolve_minimax_endpoint(config: CloudWorkerConfig) -> tuple[str, bool]:
     Phase 2 of the bifrost plan (2026-10-17, REQ-BIFROST-008):
     when the oneiric ``BifrostLLMRouter`` returns a URL for the
     OPENAI provider (router is enabled + OPENAI route is configured),
-    the worker routes through the gateway. The FallbackChain's
+    the worker routes through the gateway. The FallbackChainAdapter's
     provider ``base_url`` is the OpenAI-compatible API root, so it
     must end in ``/v1`` -- see
     :func:`mahavishnu.core.model_routing.gateway_openai_base_url` for why
@@ -194,7 +194,7 @@ def _resolve_minimax_endpoint(config: CloudWorkerConfig) -> tuple[str, bool]:
     return config.minimax_url, False
 
 
-def _build_fallback_chain(config: CloudWorkerConfig) -> FallbackChain:
+def _build_fallback_chain(config: CloudWorkerConfig) -> FallbackChainAdapter:
     minimax_routing = routing_to_task_map(
         config.model_routing or resolve_minimax_routing()
     )
@@ -275,10 +275,10 @@ def _build_fallback_chain(config: CloudWorkerConfig) -> FallbackChain:
         providers=providers,
         fallback_chain=fallback_order,
     )
-    chain = FallbackChain.from_settings(settings)
+    chain = FallbackChainAdapter.from_settings(settings)
     if len(chain._providers) < 2:
         logger.error(
-            "FallbackChain built with only %d provider(s); check MINIMAX_API_KEY and local server URLs.",
+            "FallbackChainAdapter built with only %d provider(s); check MINIMAX_API_KEY and local server URLs.",
             len(chain._providers),
         )
     return chain
@@ -291,7 +291,7 @@ def _build_fallback_chain(config: CloudWorkerConfig) -> FallbackChain:
 # for the design). The audit's static scanner cannot see parenthesized
 # imports / __all__ entries / class-body references across files.
 class CloudWorker(BaseWorker):
-    """Worker that executes tasks via a two-tier FallbackChain.
+    """Worker that executes tasks via a two-tier FallbackChainAdapter.
 
     Provider order: MiniMax (primary cloud) → llama-server/qwen3-8b-q4_k_m
     (local fallback).
@@ -312,7 +312,7 @@ class CloudWorker(BaseWorker):
         self.config = config or CloudWorkerConfig()
         self._worker_id = worker_id or f"cloud-{int(time.time())}"
         self.session_buddy_client = session_buddy_client
-        self._chain: FallbackChain | None = None
+        self._chain: FallbackChainAdapter | None = None
         self._start_time: float | None = None
         self.metadata: dict[str, Any] = {}
         self.required_env: list[str] = ["MINIMAX_API_KEY"]
@@ -379,7 +379,7 @@ class CloudWorker(BaseWorker):
         return False
 
     async def execute(self, task: dict[str, Any]) -> WorkerResult:
-        """Execute a task via the three-tier FallbackChain.
+        """Execute a task via the three-tier FallbackChainAdapter.
 
         Args:
             task: Task specification with keys:

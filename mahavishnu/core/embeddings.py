@@ -6,7 +6,7 @@ The original implementation in this file owned its own mock-only
 chain refactor in oneiric
 (``oneiric/docs/plans/2026-08-22-hybrid-embeddings-design.md``), the
 canonical embedding service lives in
-``oneiric.adapters.observability.embeddings.EmbeddingService``.
+``oneiric.observability.embeddings.EmbeddingService``.
 
 This shim:
 
@@ -40,14 +40,14 @@ from typing import TYPE_CHECKING, Any
 
 import numpy as np
 from oneiric.adapters.embedding.openai import OpenAIEmbeddingAdapter
-from oneiric.adapters.observability.embeddings import (
+from oneiric.observability.embeddings import (
     EmbeddingService as _OneiricEmbeddingService,
 )
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-    from oneiric.adapters.observability.embedding_settings import (
+    from oneiric.observability.embedding_settings import (
         EmbeddingSettings as _OneiricEmbeddingSettings,
     )
 
@@ -69,7 +69,7 @@ class EmbeddingProvider(StrEnum):
     See ``oneiric/docs/plans/2026-08-22-hybrid-embeddings-design.md``.
 
     Use ``EmbeddingSettings`` from
-    ``oneiric.adapters.observability.embedding_settings`` to configure
+    ``oneiric.observability.embedding_settings`` to configure
     which legs participate in the probe chain.
     """
 
@@ -96,7 +96,7 @@ class EmbeddingResult:
     """Result envelope returned by ``EmbeddingService.embed``.
 
     Retained for backward compatibility. New code should use
-    ``oneiric.adapters.observability.embeddings.EmbeddingService``
+    ``oneiric.observability.embeddings.EmbeddingService``
     directly and read ``backend_name()`` / ``dimension()`` /
     ``is_available()`` from the service.
     """

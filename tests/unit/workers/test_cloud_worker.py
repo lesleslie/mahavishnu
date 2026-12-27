@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Any, cast
 from unittest.mock import patch
 
 from mcp_common.exceptions import MCPServerError
-from oneiric.adapters.llm import AllProvidersExhaustedError, FallbackChain
+from oneiric.adapters.llm import AllProvidersExhaustedError, FallbackChainAdapter
 import pytest
 
 from mahavishnu.core.model_routing import (
@@ -57,7 +57,7 @@ def _enable_bifrost(
 
 def _captured_minimax_url(captured_settings: list) -> str:
     """Return the minimax provider's ``base_url`` from a captured
-    ``LLMSettings`` instance. Patches ``FallbackChain.from_settings``
+    ``LLMSettings`` instance. Patches ``FallbackChainAdapter.from_settings``
     to record the constructed settings so the test can inspect the
     per-provider URLs without touching the chain's private state.
     """
@@ -140,9 +140,9 @@ class TestBuildFallbackChainBifrostRouting:
 
         captured: list = []
         real_from_settings = None
-        from oneiric.adapters.llm import FallbackChain
+        from oneiric.adapters.llm import FallbackChainAdapter
 
-        real_from_settings = FallbackChain.from_settings
+        real_from_settings = FallbackChainAdapter.from_settings
 
         def capture(settings):
             captured.append(settings)
@@ -152,7 +152,7 @@ class TestBuildFallbackChainBifrostRouting:
             minimax_url="https://api.minimax.io/v1",
             llama_server_url="http://localhost:8081",
         )
-        with patch.object(FallbackChain, "from_settings", side_effect=capture):
+        with patch.object(FallbackChainAdapter, "from_settings", side_effect=capture):
             _build_fallback_chain(config)
 
         assert len(captured) == 1
@@ -176,9 +176,9 @@ class TestBuildFallbackChainBifrostRouting:
         reset_router_for_tests()
 
         captured: list = []
-        from oneiric.adapters.llm import FallbackChain
+        from oneiric.adapters.llm import FallbackChainAdapter
 
-        real_from_settings = FallbackChain.from_settings
+        real_from_settings = FallbackChainAdapter.from_settings
 
         def capture(settings):
             captured.append(settings)
@@ -188,7 +188,7 @@ class TestBuildFallbackChainBifrostRouting:
             minimax_url="https://api.minimax.io/v1",
             llama_server_url="http://localhost:8081",
         )
-        with patch.object(FallbackChain, "from_settings", side_effect=capture):
+        with patch.object(FallbackChainAdapter, "from_settings", side_effect=capture):
             _build_fallback_chain(config)
 
         assert len(captured) == 1
@@ -203,12 +203,12 @@ class TestBuildFallbackChainBifrostRouting:
     ) -> None:
         """The router's CLAUDE_ROUTE only affects the Agno factory's
         ``ANTHROPIC_BASE_URL`` injection. The CloudWorker's
-        FallbackChain has no Anthropic tier — its anthropic support
+        FallbackChainAdapter has no Anthropic tier — its anthropic support
         is the legacy/removed path. With the new oneiric routing,
         the chain is a 2-tier minimax → llama_server; the chain
         providers dict has no anthropic entry.
         """
-        from oneiric.adapters.llm import FallbackChain
+        from oneiric.adapters.llm import FallbackChainAdapter
         from oneiric.adapters.llm.bifrost import reset_router_for_tests
 
         monkeypatch.setenv("ONEIRIC_BIFROST_ENABLED", "true")
@@ -217,14 +217,14 @@ class TestBuildFallbackChainBifrostRouting:
         reset_router_for_tests()
 
         captured: list = []
-        real_from_settings = FallbackChain.from_settings
+        real_from_settings = FallbackChainAdapter.from_settings
 
         def capture(settings):
             captured.append(settings)
             return real_from_settings(settings)
 
         config = CloudWorkerConfig()
-        with patch.object(FallbackChain, "from_settings", side_effect=capture):
+        with patch.object(FallbackChainAdapter, "from_settings", side_effect=capture):
             _build_fallback_chain(config)
 
         assert "anthropic" not in captured[0].providers
@@ -248,16 +248,16 @@ class TestBuildFallbackChainGatewayHeaders:
     @staticmethod
     def _capture(monkeypatch: pytest.MonkeyPatch) -> list:
         """Build the chain with ``LLMSettings`` captured."""
-        from oneiric.adapters.llm import FallbackChain
+        from oneiric.adapters.llm import FallbackChainAdapter
 
         captured: list = []
-        real_from_settings = FallbackChain.from_settings
+        real_from_settings = FallbackChainAdapter.from_settings
 
         def capture(settings):
             captured.append(settings)
             return real_from_settings(settings)
 
-        with patch.object(FallbackChain, "from_settings", side_effect=capture):
+        with patch.object(FallbackChainAdapter, "from_settings", side_effect=capture):
             _build_fallback_chain(CloudWorkerConfig())
         return captured
 
@@ -398,15 +398,15 @@ class TestReasoningEffortPolicy:
         )
 
         captured: list = []
-        from oneiric.adapters.llm import FallbackChain
+        from oneiric.adapters.llm import FallbackChainAdapter
 
-        real_from_settings = FallbackChain.from_settings
+        real_from_settings = FallbackChainAdapter.from_settings
 
         def capture(settings):
             captured.append(settings)
             return real_from_settings(settings)
 
-        with patch.object(FallbackChain, "from_settings", side_effect=capture):
+        with patch.object(FallbackChainAdapter, "from_settings", side_effect=capture):
             _build_fallback_chain(CloudWorkerConfig())
 
         assert len(captured) == 1
@@ -522,7 +522,7 @@ async def test_execute_start_expected_errors_return_failed(
     monkeypatch.setenv("MINIMAX_API_KEY", "test-key")
     worker = CloudWorker(config=CloudWorkerConfig(), worker_id="cloud-test")
 
-    def _broken_chain(_config: CloudWorkerConfig) -> FallbackChain:
+    def _broken_chain(_config: CloudWorkerConfig) -> FallbackChainAdapter:
         raise error
 
     monkeypatch.setattr(cloud_worker_mod, "_build_fallback_chain", _broken_chain)
@@ -539,7 +539,7 @@ async def test_execute_start_unexpected_error_propagates(
     monkeypatch.setenv("MINIMAX_API_KEY", "test-key")
     worker = CloudWorker(config=CloudWorkerConfig(), worker_id="cloud-test")
 
-    def _broken_chain(_config: CloudWorkerConfig) -> FallbackChain:
+    def _broken_chain(_config: CloudWorkerConfig) -> FallbackChainAdapter:
         raise RuntimeError("unexpected start bug")
 
     monkeypatch.setattr(cloud_worker_mod, "_build_fallback_chain", _broken_chain)
@@ -563,7 +563,7 @@ async def test_rate_limit_metric_expected_error_is_best_effort(
         cloud_worker_mod, "get_rate_limiter", lambda: _RejectingLimiter()
     )
     worker = _running_worker()
-    worker._chain = cast("FallbackChain", _FakeChain())
+    worker._chain = cast("FallbackChainAdapter", _FakeChain())
     result = await worker.execute({"prompt": "hi"})
     assert result.status is WorkerStatus.FAILED
     assert "Rate limit exceeded" in (result.error or "")
@@ -585,7 +585,7 @@ async def test_rate_limit_metric_unexpected_error_propagates(
         cloud_worker_mod, "get_rate_limiter", lambda: _RejectingLimiter()
     )
     worker = _running_worker()
-    worker._chain = cast("FallbackChain", _FakeChain())
+    worker._chain = cast("FallbackChainAdapter", _FakeChain())
     with pytest.raises(KeyError, match="unexpected metric bug"):
         await worker.execute({"prompt": "hi"})
 
@@ -597,7 +597,7 @@ async def test_execute_chain_exhausted_error_returns_failed(
     monkeypatch.setattr(cloud_worker_mod, "get_rate_limiter", lambda: None)
     worker = _running_worker()
     worker._chain = cast(
-        "FallbackChain", _FakeChain(AllProvidersExhaustedError("all down"))
+        "FallbackChainAdapter", _FakeChain(AllProvidersExhaustedError("all down"))
     )
     result = await worker.execute({"prompt": "hi"})
     assert result.status is WorkerStatus.FAILED
@@ -612,7 +612,7 @@ async def test_execute_chain_unexpected_error_propagates(
     monkeypatch.setattr(cloud_worker_mod, "get_rate_limiter", lambda: None)
     worker = _running_worker()
     worker._chain = cast(
-        "FallbackChain", _FakeChain(RuntimeError("unexpected chain bug"))
+        "FallbackChainAdapter", _FakeChain(RuntimeError("unexpected chain bug"))
     )
     with pytest.raises(RuntimeError, match="unexpected chain bug"):
         await worker.execute({"prompt": "hi"})
@@ -622,7 +622,7 @@ async def test_execute_chain_unexpected_error_propagates(
 async def test_health_check_provider_timeout_is_unhealthy() -> None:
     worker = _running_worker()
     worker._chain = cast(
-        "FallbackChain",
+        "FallbackChainAdapter",
         _FakeHealthChain(
             [
                 _FakeProvider("minimax", TimeoutError("slow")),
@@ -642,7 +642,7 @@ async def test_health_check_provider_timeout_is_unhealthy() -> None:
 async def test_health_check_unexpected_provider_error_propagates() -> None:
     worker = _running_worker()
     worker._chain = cast(
-        "FallbackChain",
+        "FallbackChainAdapter",
         _FakeHealthChain([_FakeProvider("minimax", RuntimeError("probe bug"))]),
     )
     with pytest.raises(RuntimeError, match="probe bug"):

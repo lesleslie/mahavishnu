@@ -166,7 +166,7 @@ class TestHybridChainEmbeddingService:
             return False
 
         monkeypatch.setattr(
-            "oneiric.adapters.observability.embeddings.EmbeddingService._probe_llama_cpp",
+            "oneiric.observability.embeddings.EmbeddingService._probe_llama_cpp",
             fake_probe,
         )
         service = EmbeddingService(config=EmbeddingConfig())
@@ -181,7 +181,7 @@ class TestHybridChainEmbeddingService:
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """A probe leg returning non-1024 vectors is rejected."""
-        from oneiric.adapters.observability.embedding_settings import (
+        from oneiric.observability.embedding_settings import (
             EmbeddingSettings,
         )
 
@@ -192,7 +192,7 @@ class TestHybridChainEmbeddingService:
             return True
 
         monkeypatch.setattr(
-            "oneiric.adapters.observability.embeddings.EmbeddingService._probe_llama_cpp",
+            "oneiric.observability.embeddings.EmbeddingService._probe_llama_cpp",
             fake_probe,
         )
         settings = EmbeddingSettings(mock_dimension=1024, llama_cpp_enabled=True)
@@ -342,7 +342,7 @@ class TestEmbeddingProviderEnum:
     """``EmbeddingProvider`` is retained as a StrEnum for backward compat.
 
     New code should configure backends via
-    ``oneiric.adapters.observability.embedding_settings.EmbeddingSettings``
+    ``oneiric.observability.embedding_settings.EmbeddingSettings``
     and let the probe chain select the active backend.
     """
 

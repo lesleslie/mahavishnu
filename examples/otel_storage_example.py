@@ -18,7 +18,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from oneiric.adapters.observability import OTelStorageAdapter, OTelStorageSettings
+from oneiric.observability import OTelStorageAdapter, OTelStorageSettings
 
 from mahavishnu.core.config import MahavishnuSettings
 

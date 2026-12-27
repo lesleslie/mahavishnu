@@ -24,7 +24,7 @@ import types
 from typing import Any, Literal, Union, get_args, get_origin
 from urllib.parse import urlsplit
 
-from oneiric.adapters.observability.settings import (
+from oneiric.observability.settings import (
     OTelStorageSettings as _OneiricOTelStorageSettings,
 )
 from oneiric.core.substrate_settings import SubstrateSettings
@@ -942,7 +942,7 @@ class OTelStorageConfig(_OneiricOTelStorageSettings):
 
     Inherits the canonical connection-string / embedding / batching /
     circuit-breaker fields from
-    ``oneiric.adapters.observability.settings.OTelStorageSettings`` (the
+    ``oneiric.observability.settings.OTelStorageSettings`` (the
     upstream Bodai shared settings) and layers on two mahavishnu-only
     extensions:
 

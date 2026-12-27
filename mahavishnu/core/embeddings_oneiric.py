@@ -12,7 +12,7 @@ The resolved :class:`EmbeddingConfig` is wired into the oneiric
 embedding client settings: the fleet model, width and credential map
 onto ``oneiric.adapters.embedding.openai.OpenAIEmbeddingSettings``, and
 the width also sizes the deterministic mock fallback via
-``oneiric.adapters.observability.embedding_settings.EmbeddingSettings``
+``oneiric.observability.embedding_settings.EmbeddingSettings``
 (non-fleet probe legs are disabled by default so the fallback always
 matches the fleet index width).
 
@@ -34,7 +34,7 @@ from pathlib import Path
 from typing import Any
 
 from oneiric.adapters.embedding.openai import OpenAIEmbeddingSettings
-from oneiric.adapters.observability.embedding_settings import (
+from oneiric.observability.embedding_settings import (
     EmbeddingSettings as _OneiricEmbeddingSettings,
 )
 from oneiric.core.logging import get_logger
