@@ -1076,6 +1076,14 @@ def _register_capability_block(server: FastMCPServer) -> None:
         )
 
 
+def _register_hybrid_search_block(server: FastMCPServer) -> None:
+    """Register only ``mahavishnu_hybrid_search`` at the STANDARD tier."""
+    from ..mcp.tools.search_tools import register_hybrid_search_tool
+
+    register_hybrid_search_tool(server.server)
+    logger.info("Registered mahavishnu_hybrid_search (standard profile)")
+
+
 def _register_search_block(server: FastMCPServer) -> None:
     """Register the search-tools group (mahavishnu_hybrid_search + mahavishnu_cross_repo_search).
 
@@ -1088,9 +1096,9 @@ def _register_search_block(server: FastMCPServer) -> None:
     """
     from ..mcp.tools.search_tools import register_search_tools
 
-    register_search_tools(server.server)
+    register_search_tools(server.server, include_hybrid_search=False)
     logger.info(
-        "Registered search-tools group (mahavishnu_hybrid_search + mahavishnu_cross_repo_search)"
+        "Registered remaining search-tools group"
     )
 
 
@@ -1309,6 +1317,7 @@ _OPTIONAL_TOOL_BLOCKS: tuple[tuple[str, Callable[[FastMCPServer], None]], ...] =
     ("_register_pycharm_tools", _register_pycharm_block),
     ("_register_primitive_tools", _register_primitive_block),
     ("_register_capability_tools", _register_capability_block),
+    ("_register_hybrid_search_tool", _register_hybrid_search_block),
     ("_register_search_tools", _register_search_block),
     # Event-bus activity tool — reads the Oneiric EventBridge stream and
     # groups envelopes by publishing source. FULL-tier, so the
@@ -1779,6 +1788,11 @@ def _register_capability_tools(server: FastMCPServer) -> None:
     this group by name without knowing the implementation details.
     """
     _register_capability_block(server)
+
+
+def _register_hybrid_search_tool(server: FastMCPServer) -> None:
+    """Per-group dispatch entry for ``REGISTRATION_MAP`` (hybrid search tool)."""
+    _register_hybrid_search_block(server)
 
 
 def _register_search_tools(server: FastMCPServer) -> None:

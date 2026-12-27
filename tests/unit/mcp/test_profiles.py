@@ -75,6 +75,7 @@ def test_standard_includes_core_tool_groups() -> None:
         "_register_git_analytics_tools",
         "_register_session_buddy_tools",
         "_register_primitive_tools",
+        "_register_hybrid_search_tool",
     }
     assert expected_groups.issubset(set(STANDARD_REGISTRATIONS))
 
@@ -141,7 +142,7 @@ def test_profile_registration_counts_are_canonical() -> None:
 
     These are the numbers quoted across the MCP docs and the tool-count
     summaries; a drift here means a profile silently changed its exposed
-    surface. MINIMAL 4 / STANDARD 16 / FULL 40.
+    surface. MINIMAL 4 / STANDARD 17 / FULL 41.
 
     The counts drifted once before this test was accurate: the
     self-hosted KV group joined MINIMAL and the capability group was
@@ -156,11 +157,13 @@ def test_profile_registration_counts_are_canonical() -> None:
     exist only as Claude Code slash commands.
 
     STANDARD went 17 → 16 and FULL 41 → 40 on 2026-12-15 when the
-    OpenHands group was removed with the OpenHands worker.
+    OpenHands group was removed with the OpenHands worker. STANDARD went
+    16 → 17 and FULL 40 → 41 when ``mahavishnu_hybrid_search`` was exposed
+    at the standard tier.
     """
     assert len(MINIMAL_REGISTRATIONS) == 4
-    assert len(STANDARD_REGISTRATIONS) == 16
-    assert len(FULL_REGISTRATIONS) == 40
+    assert len(STANDARD_REGISTRATIONS) == 17
+    assert len(FULL_REGISTRATIONS) == 41
 
 
 def test_openhands_tools_absent_from_all_profiles() -> None:

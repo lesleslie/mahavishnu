@@ -381,11 +381,18 @@ async def _broadcast_cross_repo_result(
 # =============================================================================
 
 
-def register_search_tools(mcp: FastMCP) -> None:
-    """Register hybrid search tools with MCP server.
+def register_search_tools(
+    mcp: FastMCP,
+    *,
+    include_hybrid_search: bool = True,
+    include_other_search_tools: bool = True,
+) -> None:
+    """Register search tools with MCP server.
 
     Args:
         mcp: FastMCP server instance
+        include_hybrid_search: Register ``mahavishnu_hybrid_search``.
+        include_other_search_tools: Register the remaining search tools.
     """
     # Global search engine instance (lazy initialization)
     _search_engine: HybridSearchEngine | None = None
@@ -399,51 +406,57 @@ def register_search_tools(mcp: FastMCP) -> None:
             _search_engine = HybridSearchEngine(database=db, config=config)
         return _search_engine
 
-    @mcp.tool()
-    async def mahavishnu_hybrid_search(
-        query: str,
-        repository: str | None = None,
-        limit: int = 20,
-        semantic_weight: float = 0.7,
-        lexical_weight: float = 0.3,
-        min_score: float = 0.5,
-    ) -> list[dict[str, Any]]:
-        """Search across documents using hybrid semantic + lexical search."""
-        try:
-            # Create config with custom weights
-            config = HybridSearchConfig(
-                semantic_weight=semantic_weight,
-                lexical_weight=lexical_weight,
-                default_limit=limit,
-                min_score=min_score,
-            )
+    if include_hybrid_search:
+        @mcp.tool()
+        async def mahavishnu_hybrid_search(
+            query: str,
+            repository: str | None = None,
+            limit: int = 20,
+            semantic_weight: float = 0.7,
+            lexical_weight: float = 0.3,
+            min_score: float = 0.5,
+        ) -> list[dict[str, Any]]:
+            """Search across documents using hybrid semantic + lexical search."""
+            try:
+                # Create config with custom weights
+                config = HybridSearchConfig(
+                    semantic_weight=semantic_weight,
+                    lexical_weight=lexical_weight,
+                    default_limit=limit,
+                    min_score=min_score,
+                )
 
-            # Get search engine with custom config
-            engine = await get_search_engine()
-            engine.config = config  # Update config for this search
+                # Get search engine with custom config
+                engine = await get_search_engine()
+                engine.config = config  # Update config for this search
 
-            # Execute search
-            results = await engine.search(
-                query=query,
-                repository=repository,
-                limit=limit,
-            )
+                # Execute search
+                results = await engine.search(
+                    query=query,
+                    repository=repository,
+                    limit=limit,
+                )
 
-            # Convert to dict for JSON serialization
-            return [result.model_dump() for result in results]
+                # Convert to dict for JSON serialization
+                return [result.model_dump() for result in results]
 
-        except (
-            Exception
-        ) as e:  # MCP tool error handler — broad catch is the documented contract
-            logger.exception(
-                "mahavishnu_hybrid_search tool failed",
-                extra={
-                    "query": query[:100],
-                    "repository": repository,
-                    "error": str(e),
-                },
-            )
-            raise
+            except (
+                Exception
+            ) as e:  # MCP tool error handler — broad catch is the documented contract
+                logger.exception(
+                    "mahavishnu_hybrid_search tool failed",
+                    extra={
+                        "query": query[:100],
+                        "repository": repository,
+                        "error": str(e),
+                    },
+                )
+                raise
+
+
+    if not include_other_search_tools:
+        logger.info("Registered hybrid search MCP tools")
+        return
 
     @mcp.tool()
     async def mahavishnu_index_document(
@@ -678,4 +691,13 @@ def register_search_tools(mcp: FastMCP) -> None:
 # Module-level registration for auto-discovery
 # =============================================================================
 
-__all__ = ["register_search_tools"]
+
+def register_hybrid_search_tool(mcp: FastMCP) -> None:
+    """Register only ``mahavishnu_hybrid_search`` (STANDARD profile)."""
+    register_search_tools(
+        mcp,
+        include_hybrid_search=True,
+        include_other_search_tools=False,
+    )
+
+__all__ = ["register_hybrid_search_tool", "register_search_tools"]

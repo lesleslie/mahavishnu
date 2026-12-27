@@ -923,7 +923,7 @@ class TestOptionalToolBlockGating:
 
         bootstrap._register_search_block(server)  # ty: ignore[invalid-argument-type]
 
-        register.assert_called_once_with(server.server)
+        register.assert_called_once_with(server.server, include_hybrid_search=False)
 
 
 def test_capability_block_skips_reader_when_registration_fails(
