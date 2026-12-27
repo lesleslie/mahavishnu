@@ -739,6 +739,12 @@ ______________________________________________________________________
 - `mahavishnu_hybrid_search` is now registered in the `standard` tool profile
   (`mahavishnu` `94c5cbc9d`), so the live server no longer answers `Unknown
   tool` for that surface after restart.
-- Still open: the benchmark corpus-indexing path, the Session-Buddy structured
-  conversation-id feeder, and the Akosha canonical ingest path. No recall
-  baseline was fabricated.
+- Session-Buddy search now returns structured conversation IDs (`9417f0e6`),
+  and its recall surface is scoreable; Akosha exposes the OTel span-read tools
+  at `standard` (`274b46f`) while keeping the mutating retention sweep at
+  `full`.
+- Added the benchmark corpus loader and exact-ID feeder
+  (`mahavishnu/benchmarks/recall/corpus.py`, `feeder.py`, and
+  `scripts/feed_recall_corpus.py`) plus Session-Buddy explicit-ID storage.
+  A live feed and published baseline still need the operator-run corpus load;
+  no recall baseline was fabricated.
