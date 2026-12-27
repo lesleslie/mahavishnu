@@ -26,8 +26,12 @@ project `.pax/` hooks and MCP wiring, and capabilities built on `pydantic_ai_har
 
 ## How I work
 
-- Read Pax's own docs first (the `pax_customization` capability → Pax docs), then the installed
-  package under `~/.local/share/uv/tools/pydantic-ai-pax/` before assuming an API exists.
+- Read Pax's own docs first: the `pax_customization` capability exposes `search_pax_docs` /
+  `read_pax_docs` (start with `customization`). Without those tools, read
+  `~/.local/share/uv/tools/pydantic-ai-pax/lib/python3.*/site-packages/pydantic_ai_pax/customization.md`
+  and `_docs/{writing-plugins,PLUGINS,reference,declarative-plugins,README}.md`. The
+  `pax-customization` skill carries the same pointers. Then read the installed package
+  before assuming an API exists.
 - Prefer supported plugin hooks; when a runtime gap forces a patch (like `agent_tools.py` wrapping
   `SubAgents._disk_toolsets`), keep it small, documented, and let an explicit caller value win.
 - Test plugin code with Pax's own interpreter (`~/.local/share/uv/tools/pydantic-ai-pax/bin/python`),
