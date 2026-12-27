@@ -745,5 +745,19 @@ ______________________________________________________________________
 - Added the benchmark corpus loader and exact-ID feeder
   (`mahavishnu/benchmarks/recall/corpus.py`, `feeder.py`, and
   `scripts/feed_recall_corpus.py`) plus Session-Buddy explicit-ID storage.
-  A live feed and published baseline still need the operator-run corpus load;
-  no recall baseline was fabricated.
+
+### 2026-12-27 — first measured baseline: LongMemEval oracle on Akosha
+
+- Indexed all 940 LongMemEval-oracle corpus sessions into an isolated updated
+  Akosha server under their exact expected ids and ran all 500 questions
+  through the live MCP surface.
+- Published `baseline.json` and `RESULTS.md`: `akosha_search_all_systems`
+  R@5 = 0.012, R@10 = 0.012, 0 errors; per-question records are committed
+  under `results/longmemeval_oracle/akosha_search_all_systems/`.
+- **LoCoMo id collision found:** `dia_id` values repeat across LoCoMo samples
+  (all 10 samples start at `D1:1`), so the current raw parser's expected ids
+  are not globally unique. LongMemEval was used for the first baseline;
+  LoCoMo needs sample-scoped ids before it can be scored truthfully.
+- Still open: Session-Buddy and Mahavishnu surface baselines (Session-Buddy
+  embedding feed was too slow to complete in this pass; Mahavishnu live
+  profile was not re-pointed).
