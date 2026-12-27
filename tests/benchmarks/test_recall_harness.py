@@ -298,6 +298,18 @@ def test_parse_hybrid_search_ids_from_results() -> None:
     assert surfaces.parse_hybrid_search_ids(payload) == ["m1", "m2"]
 
 
+def test_parse_hybrid_search_ids_prefers_metadata_corpus_id() -> None:
+    """A document's UUID id yields to its canonical corpus id in metadata."""
+    payload = {
+        "results": [
+            {"id": "uuid-1", "metadata": {"corpus_id": "answer_1"}},
+            {"id": "uuid-2", "metadata": {}},
+        ]
+    }
+
+    assert surfaces.parse_hybrid_search_ids(payload) == ["answer_1", "uuid-2"]
+
+
 def test_parsers_reject_unparsable_payloads() -> None:
     """A markdown-only or unknown answer is an error, never a silent zero."""
     with pytest.raises(surfaces.SurfaceCallError, match="no ranked result list"):

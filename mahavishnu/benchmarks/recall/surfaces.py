@@ -130,15 +130,31 @@ def parse_session_buddy_ids(payload: Any) -> list[str]:
 
 
 def parse_hybrid_search_ids(payload: Any) -> list[str]:
-    """Parse ordered ids from ``mahavishnu_hybrid_search`` results."""
-    return _ids_from_items(
-        _items(
-            payload,
-            ("results", "items", "content"),
-            label="mahavishnu_hybrid_search",
-        ),
-        _HYBRID_ID_KEYS,
+    """Parse ordered ids from ``mahavishnu_hybrid_search`` results.
+
+    Hybrid-search documents have UUID primary keys; a benchmark corpus row
+    keeps its canonical id in ``metadata.corpus_id``. Prefer that id when
+    present and fall back to the normal row id keys otherwise.
+    """
+    items = _items(
+        payload,
+        ("results", "items", "content"),
+        label="mahavishnu_hybrid_search",
     )
+    ids: list[str] = []
+    for item in items:
+        corpus_id: str | None = None
+        if isinstance(item, dict):
+            metadata = item.get("metadata")
+            if isinstance(metadata, dict):
+                value = metadata.get("corpus_id")
+                if isinstance(value, str) and value not in _PLACEHOLDER_IDS:
+                    corpus_id = value
+        if corpus_id is not None:
+            ids.append(corpus_id)
+        else:
+            ids.extend(_ids_from_items([item], _HYBRID_ID_KEYS))
+    return ids
 
 
 #: Every surface the benchmark scores today, in reporting order.
