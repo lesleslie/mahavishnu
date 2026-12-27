@@ -351,7 +351,7 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 
 | Path | Date | Status | Role | Kind | Authorization | Topic | Title |
 |---|---|---|---|---|---|---|---|
-| [`docs/plans/EXECUTION_INDEX.md`](EXECUTION_INDEX.md) | 2026-12-26 | `active` | `canonical` | `reference` |  | `execution-index` | Execution Index — Advisory ranking for open plans |
+| [`docs/plans/EXECUTION_INDEX.md`](EXECUTION_INDEX.md) | 2026-12-27 | `active` | `canonical` | `reference` |  | `execution-index` | Execution Index — Advisory ranking for open plans |
 | [`docs/plans/2026-12-24-continuity-action-bridges.md`](2026-12-24-continuity-action-bridges.md) | 2026-12-24 | `complete` | `implementation` |  | `authorized` | `continuity-contract` | Continuity action bridges: explicit Kit loop and Session-Buddy task actions |
 | [`docs/plans/2026-12-24-continuity-model-list.md`](2026-12-24-continuity-model-list.md) | 2026-12-24 | `complete` | `implementation` |  | `authorized` | `continuity-contract` | Continuity model list: read-only Kit model registry display |
 | [`docs/plans/2026-12-24-continuity-policy-guard.md`](2026-12-24-continuity-policy-guard.md) | 2026-12-24 | `complete` | `implementation` |  | `authorized` | `continuity-contract` | Continuity policy guard: explicit Session-Buddy lint preflight for Kit candidates |
@@ -501,7 +501,7 @@ Index pages or reference docs (README files). Permanent fixtures; never a work i
 
 | Path | Date | Title |
 |---|---|---|
-| [`docs/plans/EXECUTION_INDEX.md`](EXECUTION_INDEX.md) | 2026-12-26 | Execution Index — Advisory ranking for open plans |
+| [`docs/plans/EXECUTION_INDEX.md`](EXECUTION_INDEX.md) | 2026-12-27 | Execution Index — Advisory ranking for open plans |
 | [`docs/feature-tracking/2026-12-05-verified-identity-channel.md`](../../docs/feature-tracking/2026-12-05-verified-identity-channel.md) | 2026-12-05 | Feature: verified-identity-channel |
 | [`docs/plans/2026-11-07-archived-requirements-registry.md`](2026-11-07-archived-requirements-registry.md) | 2026-11-07 | Archived requirements registry — declarations carried forward from retired plans |
 | [`docs/decisions/workflows/README.md`](../../docs/decisions/workflows/README.md) | 2026-10-11 | Workflow decisions |

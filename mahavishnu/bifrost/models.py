@@ -103,6 +103,7 @@ class HarnessDescriptor(_HarnessDescriptor):
     credential_sink: str = "env"
     restart_note: str = ""
     route_header: tuple[str, str] | None = None
+
     @property
     def url_env_var(self) -> str:
         """Retired name for :attr:`base_url_key`, which the toggle still uses."""

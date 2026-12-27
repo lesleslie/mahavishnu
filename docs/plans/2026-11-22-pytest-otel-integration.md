@@ -316,6 +316,9 @@ scope proves too large for one sitting.
 1. **akosha's autouse conftest fixture** (`akosha/tests/conftest.py:14`)
    installs a provider with no exporter. The plugin must detect an existing
    provider and defer to it, or akosha's tests need adjusting.
+   **Resolved 2026-12-26** by the existing provider-reuse branch in
+   `akosha.observability.tracing.setup_telemetry`, not by a conftest change
+   (see the Phase 2 Progress block).
 2. **xdist session duplication** — N workers produce N session-scoped
    objects. Each test is its own trace root (no shared session span), so
    traces do not collide (§9 #2).
@@ -402,23 +405,37 @@ handling.
 > run builds the same command as before. Tests:
 > `tests/cli/test_otel_test_spans_wiring.py`.
 >
-> **Phase 2 remains open — 2026-12-26.** Three caveats, none of them
-> closed:
+> **Live proof — 2026-12-26.** With
+> `PYTHONPATH=/Users/les/Projects/crackerjack` (the current source — the
+> crackerjack 0.96.7 installed in the Akosha and Mahavishnu envs is stale and
+> advertises no `pytest11` entry point), Akosha ran
+> `pytest tests/unit/processing/test_rerank.py -q --no-cov -p crackerjack.pytest_otel --otel-test-spans --otel-test-spans-endpoint http://127.0.0.1:4318/v1/traces`
+> with 26 passed. A temporary APFS CoW clone of Akosha's `hot.db` showed 26
+> rows in `spans_substrate` with `service_name='akosha-tests'`,
+> `service_namespace='bodai'` and `span_name='pytest.test'`; `_dlq_rows` had 0
+> total and 0 matching rows (the `akosha_otlp_spans_rejected_total` counter was
+> not read).
 >
-> 1. Auto-discovery reads crackerjack's installed entry-point metadata,
->    so a consumer environment keeps its old surface until crackerjack is
->    reinstalled. Measured in mahavishnu's venv on 2026-12-26: crackerjack
->    0.96.7 advertises no `pytest11` entry point and `pytest --help` lists
->    neither flag.
-> 2. The deferral check runs once, in `pytest_configure`. Akosha's
->    session-scoped autouse fixture installs its provider later
->    (`akosha/tests/conftest.py`), so the plugin cannot defer to it and
->    the write-once global (§4.2) decides which provider survives; §6.4 #1
->    is not closed.
-> 3. The Integration Contract's proof is still absent: no recorded
->    end-to-end run in which `akosha_search_spans` returns these spans
->    from `spans_substrate`, and no `akosha_otlp_spans_rejected_total` /
->    `_dlq_rows` check.
+> **Provider ordering (§6.4 #1) — resolved 2026-12-26.** Akosha's original
+> `tests/conftest.py` is already compatible with the plugin: with the plugin
+> enabled, `tests/unit/test_tracing.py` passed 53 tests, because
+> `akosha.observability.tracing.setup_telemetry` reuses an already-installed
+> non-proxy tracer provider while still initializing `_tracer` / `_meter`. A
+> proposed conftest deferral that skipped `setup_telemetry` entirely was tested
+> and discarded: it leaves `_tracer` / `_meter` as `None` and would break the
+> `get_tracer()` / `get_meter()` tests. §6.4 #1 is resolved by that existing
+> provider-reuse branch, not by a conftest change.
+>
+> **Phase 2 remains open — 2026-12-26.** Two caveats, neither closed:
+>
+> 1. Consumer environments still need crackerjack reinstalled or published:
+>    auto-discovery reads installed entry-point metadata, which 0.96.7 does not
+>    carry (measured in mahavishnu's venv on 2026-12-26 — no `pytest11` entry
+>    point, and `pytest --help` lists neither flag).
+> 2. The Integration Contract's proof is substrate-level only. The live Akosha
+>    MCP server's `standard` profile (24 tools) does not expose
+>    `akosha_search_spans`, so verification read the cloned `hot.db`; the exact
+>    MCP query proof awaits profile exposure or an operator choice.
 
 #### Integration Contract
 
