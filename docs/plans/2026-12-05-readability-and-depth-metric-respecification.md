@@ -290,6 +290,15 @@ readability, before any readability code is written.
   [−0.373, 0.217]. Every interval includes zero and the new slice's
   kappa is above 0.6, so neither branch has fired: the slice still
   needs extending.
+
+  Progress 2026-12-27: operator approved a history-based best-guess
+  extension; the slice is now 45 documents (35 copied from corpus/sample
+  or verification history, annotated `synthetic:history-best-guess`; 10
+  from `synthetic:linden-keel`). Against `score_readability`: history group
+  −0.279 (95% CI [−0.560, 0.060], n=35); linden-keel +0.113 [−0.556,
+  0.694]; corpus agreement 42/44 exact, kappa 0.923. The history labels
+  are not independent, and every interval still includes zero, so this
+  task stays open pending independent labels or a larger pool.
 - [x] Record the finding in `data/ml/CORPUS_STATE.md` (§The readability
   slice), replacing the current misattribution.
 

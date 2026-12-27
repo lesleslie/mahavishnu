@@ -336,6 +336,16 @@ the synthetic forty-four −0.085 [−0.373, 0.217]. Every interval includes
 zero, so the sign of the metric's correlation with readability labels is
 not established on any slice.
 
+On 2026-12-27 the slice was extended from 10 to 45 documents with 35
+history-based best-guess labels (`synthetic:history-best-guess`), copied
+from existing corpus/sample or verification history rather than produced
+by an independent annotation pass. The extended slice agrees 42/44 exactly
+with the corpus labels (kappa 0.923) and the history-based group correlates
+−0.279 with `score_readability` (95% CI [−0.560, 0.060], n=35); the
+linden-keel ten remains +0.113 [−0.556, 0.694]. The best-guess labels are
+not independent evidence, and every interval still includes zero, so the
+sign remains open pending independent labels or a larger candidate pool.
+
 ## Adding a sample
 
 1. Read the rubric first — `docs/ml/CONTENT_QUALITY_EVAL_RUBRIC.md`.
