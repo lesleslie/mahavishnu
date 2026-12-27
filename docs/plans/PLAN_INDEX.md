@@ -381,7 +381,7 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 | [`docs/plans/2026-11-23-oneiric-adapter-naming-convention.md`](2026-11-23-oneiric-adapter-naming-convention.md) | 2026-11-23 | `active` | `canonical` |  | `authorized` | `oneiric-adapter-naming` | Oneiric Adapter Naming Convention |
 | [`docs/plans/2026-11-23-private-product-doc-relocation.md`](2026-11-23-private-product-doc-relocation.md) | 2026-11-23 | `active` | `implementation` |  | `authorized` | `private-product-doc-relocation` | Private Product Doc Relocation |
 | [`docs/plans/2026-11-22-cross-repo-requirement-stamping.md`](2026-11-22-cross-repo-requirement-stamping.md) | 2026-11-22 | `complete` | `implementation` |  | `authorized` | `convergence-control-plane` | Cross-repo requirement stamping |
-| [`docs/plans/2026-11-22-fleet-green-baseline-repair.md`](2026-11-22-fleet-green-baseline-repair.md) | 2026-11-22 | `active` | `implementation` |  | `authorized` | `fleet-green-baseline` | Fleet Green Baseline Repair |
+| [`docs/plans/2026-11-22-fleet-green-baseline-repair.md`](2026-11-22-fleet-green-baseline-repair.md) | 2026-11-22 | `complete` | `implementation` |  | `authorized` | `fleet-green-baseline` | Fleet Green Baseline Repair |
 | [`docs/plans/2026-11-22-heal-loop-consolidation.md`](2026-11-22-heal-loop-consolidation.md) | 2026-11-22 | `complete` | `implementation` |  |  | `routing-composition` | Heal loop consolidation |
 | [`docs/plans/2026-11-22-mcp-surface-prefix-consistency.md`](2026-11-22-mcp-surface-prefix-consistency.md) | 2026-11-22 | `complete` | `superseded` |  |  | `mcp-tool-disambiguation` | MCP surface prefix and allowlist consistency |
 | [`docs/plans/2026-11-22-pytest-otel-integration.md`](2026-11-22-pytest-otel-integration.md) | 2026-11-22 | `active` | `implementation` |  | `authorized` | `pytest-observability` | Pytest runs emit OpenTelemetry spans into the Bodai substrate |
@@ -654,9 +654,9 @@ Counts of entries per (lifecycle, role) cell across all 10 stores. Useful as a s
 | Role \\ Lifecycle | draft | active | partial | shipped | complete | Total |
 |---|---|---|---|---|---|---|
 | `canonical` | 5 | 106 | 2 | 2 | 30 | **145** |
-| `implementation` | 2 | 14 | 1 | 3 | 30 | **50** |
+| `implementation` | 2 | 13 | 1 | 3 | 31 | **50** |
 | `umbrella` | · | · | · | · | · | **0** |
 | `historical` | · | · | · | · | 34 | **34** |
 | `superseded` | · | · | 1 | · | 33 | **34** |
 
-| **Total** | **7** | **120** | **4** | **5** | **127** | **263** |
+| **Total** | **7** | **119** | **4** | **5** | **128** | **263** |

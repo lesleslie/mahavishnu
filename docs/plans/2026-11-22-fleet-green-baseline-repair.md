@@ -1,8 +1,8 @@
 ---
-status: active
+status: complete
 role: implementation
 date: 2026-11-22
-last_reviewed: 2026-12-19
+last_reviewed: 2026-12-27
 superseded_by:
 blocks_on: []
 authorization: authorized
@@ -42,6 +42,12 @@ requirements:
 ---
 
 # Fleet Green Baseline Repair
+
+> **Closed 2026-12-27.** The last open item — the retired Bifrost gateway's
+> `config/bifrost/config.template.json`, its two production copiers and its
+> six content readers — was satisfied by Plan #9 Task 9's gateway deletion:
+> `git ls-files config/bifrost mahavishnu/bifrost` is empty and no code or
+> test reference to the template or copiers remains.
 
 > **Bifrost conditioning removed 2026-11-28.** The Bifrost gateway was shut
 > down on 2026-11-27 and Claude Code was repointed at
@@ -1393,7 +1399,7 @@ the plan and the spec together, as that row requires, and it sits in the
   embedding provider, and a block that teaches the settings class has
   to parse. It fails against the old document.
 
-- [ ] **mahavishnu — the retired gateway's
+- [x] **mahavishnu — the retired gateway's
   `config/bifrost/config.template.json` goes with it.** The gateway was
   retired on 2026-11-27
   (`docs/decisions/2026-11-27-native-llm-routing-service.md`) and nothing
