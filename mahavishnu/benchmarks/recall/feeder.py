@@ -100,6 +100,17 @@ async def feed_akosha(
     }
 
 
+def _session_buddy_stored(result: Any, doc_id: str) -> bool:
+    if isinstance(result, str):
+        return "✅" in result
+    if isinstance(result, dict):
+        text = result.get("result") or result.get("message")
+        if isinstance(text, str) and "✅" in text:
+            return True
+        return result.get("status") == "stored" or result.get("id") == doc_id
+    return False
+
+
 async def feed_session_buddy(
     documents: Sequence[CorpusDocument],
     call_tool: CallTool,
@@ -137,10 +148,7 @@ async def feed_session_buddy(
                     },
                 )
             )
-            if (isinstance(result, str) and "✅" in result) or (
-                isinstance(result, dict)
-                and (result.get("status") == "stored" or result.get("id") == doc.id)
-            ):
+            if _session_buddy_stored(result, doc.id):
                 stored += 1
             else:
                 failures.append({"id": doc.id, "error": _error_from(result)})

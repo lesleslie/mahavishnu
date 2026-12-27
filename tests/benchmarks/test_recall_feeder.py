@@ -83,6 +83,16 @@ async def test_feed_session_buddy_forwards_explicit_conversation_id() -> None:
 
 
 @pytest.mark.asyncio
+async def test_feed_session_buddy_accepts_result_wrapper() -> None:
+    async def call_tool(tool: str, arguments: dict[str, Any]) -> Any:
+        return {"result": "✅ Conversation stored successfully!"}
+
+    result = await feed_session_buddy([_doc()], call_tool)
+    assert result["stored"] == 1
+    assert result["failed"] == 0
+
+
+@pytest.mark.asyncio
 async def test_feed_session_buddy_records_failure() -> None:
     async def failing(tool: str, arguments: dict[str, Any]) -> Any:
         return "❌ Failed to store conversation: disk full"
