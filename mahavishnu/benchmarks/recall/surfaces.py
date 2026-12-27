@@ -45,6 +45,9 @@ _HYBRID_ID_KEYS = ("id", "memory_id", "evidence_id", "conversation_id")
 #: Id values that are placeholders, not identities.
 _PLACEHOLDER_IDS = frozenset({"", "none"})
 
+#: Per-tool MCP deadline; embedding-backed surfaces can exceed 5 seconds.
+_CALL_TIMEOUT_S = 60.0
+
 
 class SurfaceCallError(RuntimeError):
     """A surface could not be called, answered with an error, or was unparsable."""
@@ -252,7 +255,11 @@ async def call_surface(
 
         url = surface_url(surface, settings)
         client = client_factory(base_url=url, timeout=30.0)
-        raw = await client.call_tool(surface.tool, {"query": query, "limit": limit})
+        raw = await client.call_tool(
+            surface.tool,
+            {"query": query, "limit": limit},
+            timeout=_CALL_TIMEOUT_S,
+        )
         payload = unwrap_call_tool_result(raw)
     except SurfaceCallError:
         raise

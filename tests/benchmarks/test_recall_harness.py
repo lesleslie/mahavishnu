@@ -377,9 +377,17 @@ class _FakeClient:
         self.error = error
         self.closed = False
         self.calls: list[tuple[str, dict[str, Any]]] = []
+        self.timeouts: list[float | None] = []
 
-    async def call_tool(self, tool: str, arguments: dict[str, Any]) -> Any:
+    async def call_tool(
+        self,
+        tool: str,
+        arguments: dict[str, Any],
+        *,
+        timeout: float | None = None,
+    ) -> Any:
         self.calls.append((tool, arguments))
+        self.timeouts.append(timeout)
         if self.error is not None:
             raise self.error
         return self.payload
@@ -405,6 +413,7 @@ async def test_call_surface_returns_ids_and_closes() -> None:
     assert client.calls == [
         ("akosha_search_all_systems", {"query": "query", "limit": 10})
     ]
+    assert client.timeouts == [60.0]
     assert client.closed is True
 
 
