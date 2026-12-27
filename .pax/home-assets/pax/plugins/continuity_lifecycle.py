@@ -530,9 +530,10 @@ class ContinuityLifecycle(Plugin):
             logger.debug("Kit presence close failed (%s)", exc.reason)
 
     def _sb_args(self, context: _ConversationContext) -> dict[str, object]:
-        if context.directory is None:
-            return {}
-        return {"working_directory": str(context.directory)}
+        args: dict[str, object] = {"session_id": context.conversation_id}
+        if context.directory is not None:
+            args["working_directory"] = str(context.directory)
+        return args
 
     async def _sb_start(self, context: _ConversationContext) -> None:
         # req: REQ-CONTLIFE-003

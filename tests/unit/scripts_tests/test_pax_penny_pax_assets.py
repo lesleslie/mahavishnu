@@ -1958,7 +1958,10 @@ async def test_continuity_lifecycle_registers_and_closes_only_own_presence(
     assert sb_calls == [
         (
             "session_buddy_start",
-            {"working_directory": "/tmp/projects/mahavishnu"},
+            {
+                "session_id": "conv-test-conversation",
+                "working_directory": "/tmp/projects/mahavishnu",
+            },
         )
     ]
     assert plugin._presence_session_id == "conv:server-presence"
@@ -1972,7 +1975,10 @@ async def test_continuity_lifecycle_registers_and_closes_only_own_presence(
     )
     assert sb_calls[-1] == (
         "session_buddy_end",
-        {"working_directory": "/tmp/projects/mahavishnu"},
+        {
+            "session_id": "conv-test-conversation",
+            "working_directory": "/tmp/projects/mahavishnu",
+        },
     )
     assert plugin._presence_session_id is None
 
@@ -2025,7 +2031,10 @@ async def test_continuity_lifecycle_presence_uses_token_without_wake_and_fails_o
     assert sb_calls == [
         (
             "session_buddy_start",
-            {"working_directory": "/tmp/projects/mahavishnu"},
+            {
+                "session_id": "conv-test-conversation",
+                "working_directory": "/tmp/projects/mahavishnu",
+            },
         )
     ]
     assert plugin._presence_session_id is None
