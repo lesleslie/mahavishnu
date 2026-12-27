@@ -24,10 +24,10 @@ import types
 from typing import Any, Literal, Union, get_args, get_origin
 from urllib.parse import urlsplit
 
+from oneiric.core.substrate_settings import SubstrateSettings
 from oneiric.observability.settings import (
     OTelStorageSettings as _OneiricOTelStorageSettings,
 )
-from oneiric.core.substrate_settings import SubstrateSettings
 from pydantic import (
     AliasChoices,
     BaseModel,

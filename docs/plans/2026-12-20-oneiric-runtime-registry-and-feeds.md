@@ -3,7 +3,7 @@ status: active
 role: implementation
 kind: plan
 date: 2026-12-20
-last_reviewed: 2026-12-21
+last_reviewed: 2026-12-27
 superseded_by:
 blocks_on: []
 authorization: authorized
@@ -75,7 +75,7 @@ ______________________________________________________________________
   - `mcp_common.clients.common_mcp_client.tool_result_payload(result: Any) -> tuple[bool, dict[str, Any]]` — returns `(ok, payload)`: use dict `result.structuredContent` if present; else if `result.content` is non-empty and a text block exists, try JSON parsing it (`dict` uses parsed value; list/scalar/non-JSON becomes `{"text": text}`); empty content or no text block yields `{}`; never raises `IndexError`/`AttributeError`; `ok` is `False` when `result.isError` or `payload.get("success") is False`.
   - `CommonMCPClient(base_url, timeout=30.0, token=None)` raises `ValueError` when `token` is set and the URL host is not in `{"127.0.0.1", "::1", "localhost"}`; wraps transport/connection failures as `MCPClientConnectionError(MCPClientError)` exported from both `mcp_common.clients.common_mcp_client` and `mcp_common.clients.__init__` alongside `MCPClientHTTPError`/`MCPClientTimeoutError`. The MCP streamable-HTTP SDK raises `CancelledError` (and may surface a cancel-scope `RuntimeError`) from its task group on a failed connect: establish the session across a child-task boundary so a connect failure translates to `MCPClientConnectionError` while a genuine caller cancellation still propagates (`CancelledError`), and test with a real closed loopback port plus an external `task.cancel()`. `call_tool(name, arguments, *, timeout=5.0)` **enforces** the per-call timeout (e.g. `asyncio.wait_for` around `session.call_tool`, `timeout=None` disables it), and `_ensure_session` always constructs `httpx.AsyncClient(timeout=self.timeout, event_hooks=...)` even when `token` is `None`.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```python
 # tests/auth/test_local_token.py
@@ -192,27 +192,29 @@ def test_resolve_principal_supports_fastmcp_session_state_fallback(monkeypatch) 
     # contextvar-seeded principal wins; both missing -> None
 ```
 
-- [ ] **Step 2: Run the tests to verify they fail**
+- [x] **Step 2: Run the tests to verify they fail**
 
 Run: `cd mcp-common && uv run pytest tests/auth/test_local_token.py tests/clients/test_common_mcp_client_helpers.py -v`
 Expected: FAIL (`ImportError` / missing module).
 
-- [ ] **Step 3: Implement the token store, provider, resolver, and helpers**
+- [x] **Step 3: Implement the token store, provider, resolver, and helpers**
 
 `local_token.py`: JSON schema `{"version": 1, "tokens": {<sha256>: {"component","token_id","permissions","created_at","expires_at","revoked_at"}}}`; atomic temp + fsync + `os.replace`; refuse files/dirs with group/other bits or wrong owner; `os.lstat` and reject symlinks/non-regular; plaintext token created with `os.open(..., O_CREAT|O_EXCL|O_WRONLY, 0o600)` then atomic replace for rotation; `component` validated by `COMPONENT_RE`; permissions validated against `Permission` values, non-empty, deduped (any non-empty subset valid, including write-only); `expires_at` ISO UTC, inclusive expiry (`now >= expires_at`); `ttl_days=None` writes `expires_at: null`, provider maps it to fixed `datetime(9999,12,31,tzinfo=UTC)`. Provider re-stats and validates permissions/owner/symlink on every `verify_token` and offloads the synchronous `lstat`/read/cache-key work via `asyncio.to_thread` (same for `health()`), caches parsed JSON on `(st_ino, st_mode, st_uid, st_ctime_ns, st_mtime_ns, st_size)`, treats missing/empty/corrupt/unsafe as auth failures (never JSONDecodeError), rejects unknown permission strings with `TokenInvalidError`, returns `Principal(issuer="oneiric-local", subject=component, permissions=frozenset(...), expires_at=..., raw_claims={"component":..., "token_id":..., "auth_provider":"local_token"})`, never logs token/hash. `health()` returns `ProviderHealth(name="local_token", state="healthy", ...)` if registry readable/valid, or `state="dead"` with generic `last_error` otherwise (no path/token/hash). Add public `async resolve_principal()` (shared with decorator), `tool_result_payload` (empty/non-dict safe), loopback guard in `CommonMCPClient.__init__`, `MCPClientConnectionError` (including the SDK connect-failure `CancelledError`/cancel-scope path while re-raising genuine external cancellation), per-call timeout enforcement, and client HTTP timeout/event hooks regardless of token. Resolve service tokens from async callers with `await asyncio.to_thread(resolve_service_token, ...)`.
 
-- [ ] **Step 4: Run the tests to verify they pass**
+- [x] **Step 4: Run the tests to verify they pass**
 
 Run: `cd mcp-common && uv run pytest tests/auth/test_local_token.py tests/clients/test_common_mcp_client_helpers.py -v`
 Expected: PASS; `uv run ruff check mcp_common tests` clean.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 cd mcp-common
 git add mcp_common/auth/local_token.py mcp_common/auth/providers/local_token.py mcp_common/auth/exceptions.py mcp_common/auth/context.py mcp_common/clients/common_mcp_client.py tests/auth/test_local_token.py tests/clients/test_common_mcp_client_helpers.py
 git commit -m "feat(auth): add local token provider, resolver, and MCP result helper"
 ```
+
+**Landed (2026-12-27):** `mcp-common` local `main` carries Task 1 as squash-merge `54bdbcf` (`merge: feat/plan16-task1-local-token -> main`); its tree is identical to branch tip `eb46d65` ("validate local token registry directory"), which sits on `2522a02`. Steps 1–5 are done. The release that would carry this work is still gated — see Task 2.
 
 ______________________________________________________________________
 
@@ -232,7 +234,7 @@ ______________________________________________________________________
 
 - Produces: `validate_auth_config` accepts enabled auth with `identity_providers={"local_token": IdentityProviderSpec(type="local_token")}` and no secret; `validate_auth_config` does not require the `tokens_file` to exist.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```python
 def test_validate_auth_config_accepts_local_token_without_secret() -> None:
@@ -245,21 +247,21 @@ def test_identity_provider_config_accepts_local_token_type() -> None:
     IdentityProviderConfig(name="local_token", type="local_token")
 ```
 
-- [ ] **Step 2: Run to verify failure**
+- [x] **Step 2: Run to verify failure**
 
 Run: `cd mcp-common && uv run pytest tests/auth/test_identity.py tests/auth/test_config.py -k local_token -v`
 Expected: FAIL with `ValidationError` / validator rejection.
 
-- [ ] **Step 3: Implement the Literal additions, bump version, update CHANGELOG**
+- [x] **Step 3: Implement the Literal additions, bump version, update CHANGELOG**
 
 Add `"local_token"` in both Literals; bump to `0.38.0`; CHANGELOG bullet names `LocalTokenIdentityProvider`, `resolve_service_token`, `tool_result_payload`, and the loopback guard. `validate_auth_config` needs no secret for `local_token` (it already only requires one for `jwt`).
 
-- [ ] **Step 4: Run the full auth tests and build**
+- [x] **Step 4: Run the full auth tests and build**
 
 Run: `cd mcp-common && uv run pytest tests/auth/ -q && uv run ruff check mcp_common tests && uv build`
 Expected: PASS and a built 0.38.0 artifact.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 cd mcp-common
@@ -270,6 +272,10 @@ git commit -m "feat(auth): validate local_token provider type and release 0.38.0
 - [ ] **Step 6: Publish gate (stop for operator approval)**
 
 Ask the operator for approval to publish `mcp-common 0.38.0` (`uv publish` / the repo's release flow). Do not publish without approval. If the operator prefers local development instead, they may authorize adding `[tool.uv.sources] mcp-common = { path = "../mcp-common", editable = true }` in the five repos; record that choice before continuing. Tasks 3–13 are blocked until 0.38.0 resolves from the index or a local source.
+
+**Landed (2026-12-27):** `mcp-common` local `main` carries the code half as squash-merge `74c2fa3` (`merge: feat/plan16-task2-local-token-type -> main`, branch tip `05a0e50`): `local_token` is an accepted type in `IdentityProviderSpec` and `IdentityProviderConfig`, with validation tests, and the CHANGELOG entry sits under `## [Unreleased]`. Review verification: 41 focused auth/client tests passed, and ruff, format and ty were clean on the changed files.
+
+**Version and publish semantics:** Steps 3 and 4 are checked for the literals, tests and changelog only. No version bump was made — `mcp-common/pyproject.toml` already declares `0.39.0` — and no version carrying `local_token` has been published: the released `0.39.0` predates this work and the changelog entry is still under `## [Unreleased]`. Step 6 stays open for the operator.
 
 ______________________________________________________________________
 
@@ -291,7 +297,7 @@ ______________________________________________________________________
 
 - Produces: `OneiricMCPAuthConfig(BaseModel)` fields `enabled: bool = False`, `service_name: str = "oneiric"`, `default_provider: str | None = None`, `trusted_issuers: list[str] = []`, `providers: dict[str, dict[str, Any]] = {}`, `model_config = ConfigDict(extra="ignore")`. YAML layers bind `auth:`; env/dotenv sources exclude `auth:` (including nested `ONEIRIC_AUTH__*`), so only `from_env()` applies `ONEIRIC_AUTH_*`.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```python
 def test_yaml_auth_block_binds_from_project_layer(tmp_path) -> None:
@@ -329,27 +335,31 @@ def test_profile_is_still_stripped_from_yaml_and_env(tmp_path, monkeypatch) -> N
 
 Update existing tests: `test_auth_field_exclusion.py` (env exclusion still holds), `test_oneiric_manifest_source.py` (strip_auth env helper still removes auth+profile; YAML wrapper now removes only profile), `test_cli_xdg_loader.py` (expect XDG auth block to bind now; update the provider_configs test to `extra="ignore"` behavior and `_load_auth_from_settings` to `model_dump`), `test_load_settings_xdg.py` / `test_core_config*.py` for the Pydantic model.
 
-- [ ] **Step 2: Run to verify failure**
+- [x] **Step 2: Run to verify failure**
 
 Run: `cd oneiric && uv run pytest tests/unit/test_auth_yaml_binding.py tests/unit/test_auth_field_exclusion.py tests/unit/test_oneiric_manifest_source.py tests/unit/test_cli_xdg_loader.py -v`
 Expected: FAIL (YAML auth not bound / old expectations).
 
-- [ ] **Step 3: Implement the Pydantic model, source split, and pin bump**
+- [x] **Step 3: Implement the Pydantic model, source split, and pin bump**
 
 Model fields and config above. Split `_sources.py` helpers: YAML wrappers (`_AuthExcludingYamlSource`) pop only `profile`; env/dotenv wrappers continue to pop `auth` and `profile`; keep `strip_auth` for the env helper and update its docstring/tests. `_load_auth_from_settings` uses `settings.auth.model_dump()`. Add the auth block to committed `settings/oneiric.yaml`. Bump `mcp-common>=0.38.0` in `oneiric/pyproject.toml` and regenerate `uv.lock`. Do **not** restart the live Oneiric service while implementing Tasks 3–13; it is restarted only in Task 14 after the live YAML backup and migration.
 
-- [ ] **Step 4: Run to verify pass**
+- [x] **Step 4: Run to verify pass**
 
 Run: `cd oneiric && uv run pytest tests/unit/test_auth_yaml_binding.py tests/unit/test_auth_field_exclusion.py tests/unit/test_oneiric_manifest_source.py tests/unit/test_cli_xdg_loader.py tests/unit/test_load_settings_xdg.py tests/unit/test_core_config.py tests/unit/test_core_config_branches.py -v`
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 cd oneiric
 git add oneiric/mcp/config.py oneiric/core/_sources.py oneiric/core/config.py oneiric/cli/mcp.py settings/oneiric.yaml pyproject.toml uv.lock tests/unit/test_auth_yaml_binding.py tests/unit/test_auth_field_exclusion.py tests/unit/test_oneiric_manifest_source.py tests/unit/test_cli_xdg_loader.py tests/unit/test_load_settings_xdg.py tests/unit/test_core_config.py tests/unit/test_core_config_branches.py
 git commit -m "feat(config): bind auth block from YAML layers and pin mcp-common 0.38.0"
 ```
+
+**Landed (2026-12-27):** `oneiric` local `main` carries Task 3 as squash-merge `a110d94` (`merge: feat/plan16-task3-auth-yaml -> main`); its tree is identical to branch tip `94c0fc7` ("bind the auth block from the YAML layers"). YAML `auth:` now binds through the Pydantic `OneiricMCPAuthConfig`, the source split strips only `profile` from YAML while env and dotenv sources still strip `auth` and `profile`, the committed `settings/oneiric.yaml` carries the auth block, and `_load_auth_from_settings` reads `settings.auth.model_dump()`. Review verification: 35 focused tests passed after the rebase.
+
+**Pin deviation:** the `mcp-common` floor was left at `>=0.39.0` — already above this plan's `0.38.0`, so lowering it would regress the floor — and `oneiric/uv.lock` was not touched. No live `~/.config/oneiric/local.yaml` edit and no Oneiric restart; the running process predates the merge.
 
 ______________________________________________________________________
 
@@ -1203,3 +1213,12 @@ While the new Oneiric CLI is still installed, **first** revoke/remove credential
 - [ ] **Step 6: Record the rollout result**
 
 Report token issuance, health body, registry counts by origin, each component's `status=ok` confirmation, and any follow-up (e.g. components that did not push because they were not restarted).
+
+## Progress Notes
+
+### 2026-12-27 — Tasks 1–3 landed
+
+- **Task 1** is on `mcp-common` local `main` (`54bdbcf`); **Task 2**'s literals, tests and changelog are on `mcp-common` local `main` (`74c2fa3`); **Task 3** is on `oneiric` local `main` (`a110d94`). Each landed as a squash merge of its `feat/plan16-task*` branch.
+- **No release carries `local_token` yet.** `mcp-common` declares `0.39.0`, the released `0.39.0` predates this work, and the changelog entry is still under `## [Unreleased]`. Task 2 Step 6 (publish gate) is open for the operator.
+- **Task 5 depends on that release.** Oneiric's provider wiring needs an `mcp-common` that actually contains `local_token`, published or locally sourced.
+- **Still open:** Tasks 4–14, including token provisioning, the live `~/.config/oneiric/local.yaml` migration and the Oneiric restart, which stay in Task 14.

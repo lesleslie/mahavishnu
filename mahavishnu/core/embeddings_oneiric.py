@@ -34,10 +34,10 @@ from pathlib import Path
 from typing import Any
 
 from oneiric.adapters.embedding.openai import OpenAIEmbeddingSettings
+from oneiric.core.logging import get_logger
 from oneiric.observability.embedding_settings import (
     EmbeddingSettings as _OneiricEmbeddingSettings,
 )
-from oneiric.core.logging import get_logger
 from pydantic import BaseModel, Field, SecretStr
 import yaml
 
