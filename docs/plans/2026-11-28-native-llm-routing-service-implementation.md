@@ -1369,6 +1369,8 @@ ______________________________________________________________________
 
 ### Task 12: The routing package and its catalogue resolver
 
+> **Status (2026-12-27): done.** Oneiric resolver landed in `af0b1fa`; its pinned resolver tests and `routing` extra merged via `35f91a5`; `tests/routing tests/adapters/llm/test_catalogue.py` passed (27).
+
 **Files:**
 
 - Create: `oneiric/routing/__init__.py` (extended)
@@ -1385,7 +1387,7 @@ ______________________________________________________________________
   `resolve_provider(model_id: str, surface: Surface) -> ProviderSpec` —
   `Surface` and `ProviderSpec` both come from Task 6.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 ```python
 def test_task_model_resolves_through_the_catalogue() -> None:
@@ -1393,19 +1395,19 @@ def test_task_model_resolves_through_the_catalogue() -> None:
     # assert resolve_task_model("simple", catalogue) == "MiniMax-M3.1-Flash"
 ```
 
-- [ ] **Step 2: Run it to verify it fails**
+- [x] **Step 2: Run it to verify it fails**
 
 Run: `oneiric/.venv/bin/pytest tests/routing/test_resolver.py -k task -v`
 Expected: FAIL — the function does not exist.
 
-- [ ] **Step 3: Implement the resolver functions**
+- [x] **Step 3: Implement the resolver functions**
 
-- [ ] **Step 4: Run the test to verify it passes**
+- [x] **Step 4: Run the test to verify it passes**
 
 Run: `oneiric/.venv/bin/pytest tests/routing/test_resolver.py -v`
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add oneiric/routing/ oneiric/tests/routing/test_resolver.py
@@ -1415,6 +1417,8 @@ git commit -m "feat(oneiric): the routing package resolves tasks and providers f
 ______________________________________________________________________
 
 ### Task 13: The classifier — a decision model, with the keyword fallback
+
+> **Status (2026-12-27): done.** Landed in Oneiric `1480e3f`: `Tier`, `TierDecision`, `JevClassifier` (lazy TypeSafe import), `KeywordClassifier` over the preserved 198-phrase table, and `classify_tier` fallback.
 
 **Files:**
 
@@ -1485,7 +1489,7 @@ classifier on any error**, recording `source="keyword"`.
 > exception in Task 14a stands; Task 14a's Step 0 decides whether it still
 > does.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 ```python
 async def test_classifier_falls_back_to_keyword_when_jev_errors() -> None:
@@ -1494,12 +1498,12 @@ async def test_classifier_falls_back_to_keyword_when_jev_errors() -> None:
     # tier with source == "keyword"
 ```
 
-- [ ] **Step 2: Run it to verify it fails**
+- [x] **Step 2: Run it to verify it fails**
 
 Run: `oneiric/.venv/bin/pytest tests/routing/test_classifier.py -v`
 Expected: FAIL — the module does not exist.
 
-- [ ] **Step 3: Implement the classifier**
+- [x] **Step 3: Implement the classifier**
 
 Use `pydantic_ai.models.decision.DecisionModelSettings` with
 `decision_boolean_threshold` and `decision_route_threshold`; the tier
@@ -1507,12 +1511,12 @@ taxonomy is a `Literal` output type, which the Decisions protocol answers
 as a distribution with a confidence. Import the decision model **lazily**,
 so the module imports without the `typesafe` extra installed.
 
-- [ ] **Step 4: Run the test to verify it passes**
+- [x] **Step 4: Run the test to verify it passes**
 
 Run: `oneiric/.venv/bin/pytest tests/routing/test_classifier.py -v`
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add oneiric/routing/classifier.py oneiric/pyproject.toml oneiric/tests/routing/test_classifier.py
@@ -1522,6 +1526,8 @@ git commit -m "feat(oneiric): classify request complexity with a decision model 
 ______________________________________________________________________
 
 ### Task 14: The tier policy — downward only
+
+> **Status (2026-12-27): done.** Landed in Oneiric `1480e3f`: downward-only `tier_selector` keeps the caller model for MEDIUM/COMPLEX and returns the catalogue SIMPLE route.
 
 **Files:**
 
@@ -1551,7 +1557,7 @@ It never upgrades a request and never overrides an explicit model choice.
 > step: Mahavishnu picks one model and launches a subprocess. This selector
 > is therefore not wired to `terminal-pax`; see Task 14a.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 ```python
 async def test_selector_never_overrides_the_callers_model() -> None:
@@ -1561,22 +1567,22 @@ async def test_selector_never_overrides_the_callers_model() -> None:
     # MiniMax-M4 -- not the concise model
 ```
 
-- [ ] **Step 2: Run it to verify it fails**
+- [x] **Step 2: Run it to verify it fails**
 
 Run: `oneiric/.venv/bin/pytest tests/routing/test_selector.py -v`
 Expected: FAIL — the module does not exist.
 
-- [ ] **Step 3: Implement the selector**
+- [x] **Step 3: Implement the selector**
 
 `ctx.model` is the caller's model; the selector reads `ctx.prompt`,
 classifies it, and returns `ctx.model` for anything but `SIMPLE`.
 
-- [ ] **Step 4: Run the test to verify it passes**
+- [x] **Step 4: Run the test to verify it passes**
 
 Run: `oneiric/.venv/bin/pytest tests/routing/test_selector.py -v`
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add oneiric/routing/selector.py oneiric/tests/routing/test_selector.py
@@ -1586,6 +1592,8 @@ git commit -m "feat(oneiric): the tier policy downgrades and never overrides the
 ______________________________________________________________________
 
 ### Task 14a: `terminal-pax` keeps the deterministic resolver (conditional exception to decision rule 12)
+
+> **Status (2026-12-27): done.** Step 0 re-confirmed **STILL VALID** by two independent read-only reviews (MiniMax-M3-Pro; `minimax:DeepSeek-Flash`, both served via the MiniMax platform because Anthropic and OpenAI credits were exhausted) and recorded against rule 12. Added `classify_task_scored` / `TaskClassification`; unmatched prompts (`top_score == 0`) now resolve through the catalogue `FALLBACK` route and log `source=keyword-unmatched` beside the resolved model. Focused tests: 65 passed; ruff and ty clean.
 
 > **Status (added 2026-12-19).** The operator approved an exception to rule
 > 12 of `docs/decisions/2026-11-27-native-llm-routing-service.md` (Jev
@@ -1641,7 +1649,7 @@ ______________________________________________________________________
 
 Step 0 is a gate: nothing below it runs until it records a verdict.
 
-- [ ] **Step 0: Re-confirm the exception with a multi-agent review**
+- [x] **Step 0: Re-confirm the exception with a multi-agent review**
 
 Before any code, run a read-only review with at least two independent
 reviewers on different providers. Ask each to re-check the three reasons
@@ -1661,7 +1669,7 @@ exception still hold?
 
 Either way, the verdict and the reviewers' names go into the decision record.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```python
 def test_unmatched_prompt_resolves_to_the_fallback_route() -> None:
@@ -1677,13 +1685,13 @@ def test_classify_task_scored_reports_the_margin() -> None:
     # prompt that matches one category only
 ```
 
-- [ ] **Step 2: Run them to verify they fail**
+- [x] **Step 2: Run them to verify they fail**
 
 Run: `uv run pytest tests/unit/workers/test_pax_model_resolution.py tests/unit/test_task_router.py -v`
 Expected: FAIL. `classify_task_scored` does not exist, and an unmatched
 prompt resolves to `minimax:MiniMax-M3.1-Flash`.
 
-- [ ] **Step 3: Implement**
+- [x] **Step 3: Implement**
 
 Add `classify_task_scored` from the scores `classify_task` already builds
 (`model_routing.py:609-630`). In `resolve_catalogue_pax_model`, resolve an
@@ -1692,12 +1700,12 @@ instead of `GENERAL`, and log which path answered (`keyword` or
 `keyword-unmatched`) beside the resolved model. Change no catalogue entry:
 `GENERAL` keeps its route for every other consumer.
 
-- [ ] **Step 4: Run the tests to verify they pass**
+- [x] **Step 4: Run the tests to verify they pass**
 
 Run: `uv run pytest tests/unit/workers/test_pax_model_resolution.py tests/unit/test_task_router.py tests/unit/workers/test_pax_launch.py -v`
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add mahavishnu/core/model_routing.py mahavishnu/workers/pax_launch.py \
@@ -1724,6 +1732,8 @@ ______________________________________________________________________
 
 ### Task 15: The provider chain — framework fallback plus the fleet's breaker
 
+> **Status (2026-12-27): done.** Landed in Oneiric `1480e3f`: `provider_chain` composes `ModelFallback` with `CircuitBreaker`, exact chain `minimax-anthropic:MiniMax-M3` → `minimax-anthropic:MiniMax-M3.1-Flash` → `openai:gpt-6-luna`.
+
 **Files:**
 
 - Create: `oneiric/routing/chain.py`
@@ -1746,7 +1756,7 @@ and holds no state; the fleet's `CircuitBreaker` is *don't-call-this-one-for-now
 survives between calls. Pydantic AI has no equivalent, so the breaker is
 extracted and composed — not replaced.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 ```python
 def test_chain_never_crosses_surfaces() -> None:
@@ -1754,19 +1764,19 @@ def test_chain_never_crosses_surfaces() -> None:
     # assert no chain entry is the chat-completions-only upstream
 ```
 
-- [ ] **Step 2: Run it to verify it fails**
+- [x] **Step 2: Run it to verify it fails**
 
 Run: `oneiric/.venv/bin/pytest tests/routing/test_chain.py -v`
 Expected: FAIL — the module does not exist.
 
-- [ ] **Step 3: Implement the chain builder**
+- [x] **Step 3: Implement the chain builder**
 
-- [ ] **Step 4: Run the test to verify it passes**
+- [x] **Step 4: Run the test to verify it passes**
 
 Run: `oneiric/.venv/bin/pytest tests/routing/test_chain.py -v`
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add oneiric/routing/chain.py oneiric/adapters/llm/fallback.py oneiric/tests/routing/test_chain.py

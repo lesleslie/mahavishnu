@@ -66,11 +66,15 @@ def resolve_catalogue_pax_model(prompt: str) -> str | None:
     )
     from yaml import YAMLError
 
-    from mahavishnu.core.model_routing import classify_task
+    from mahavishnu.core.model_routing import classify_task_scored
 
     try:
         catalogue = load_catalogue()
-        model = resolve_task_model(classify_task(prompt).value, catalogue)
+        classification = classify_task_scored(prompt)
+        unmatched = classification.top_score == 0
+        task_key = "FALLBACK" if unmatched else classification.category.value
+        route_source = "keyword-unmatched" if unmatched else "keyword"
+        model = resolve_task_model(task_key, catalogue)
         if model is None:
             return None
         provider = resolve_provider(model, Surface.OPENAI, catalogue)
@@ -93,6 +97,12 @@ def resolve_catalogue_pax_model(prompt: str) -> str | None:
         or provider.api_key.get_secret_value() != key
     ):
         return None
+    logger.info(
+        "pax_routing_resolved source=%s task=%s model=%s",
+        route_source,
+        task_key,
+        model,
+    )
     return f"minimax:{model}"
 
 

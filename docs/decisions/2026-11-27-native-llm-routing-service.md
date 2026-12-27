@@ -259,6 +259,20 @@ record the deployment shape, which remains open — see §6.
     logical call" figure in the Pydantic docs, which belongs to code mode and
     structured-output retry multiplication, not to the decision model.
 
+    **`terminal-pax` exception (re-confirmed 2026-12-27).** Under Plan #9
+    Task 14a, `terminal-pax` keeps the deterministic `TaskCategory` resolver
+    and does not call Jev. Two independent read-only reviews —
+    MiniMax-M3-Pro and `minimax:DeepSeek-Flash`, both served through the
+    MiniMax platform because Anthropic and OpenAI credits were exhausted —
+    re-checked the three reasons against current code and both returned
+    **STILL VALID**: every `terminal-pax` path resolves once and spawns a
+    subprocess with no in-process `SelectModel` step; the resolver keys on
+    `TaskCategory` and runs only when no caller model exists; and Jev is
+    hosted with no operator egress approval or labelled `terminal-pax` prompt
+    set. The known unmatched-prompt weakness is fixed by resolving
+    `top_score == 0` through the catalogue's `FALLBACK` route. Re-entry
+    criteria remain those in Plan #9 Task 14a.
+
 13. **The fail-open anti-goal is narrowed to the library path, and the
     narrowing is explicit.** Internal services call the router in process and
     never touch the gateway process, so a gateway outage cannot reach them.

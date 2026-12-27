@@ -21,7 +21,7 @@ def catalogue_path(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
   providers:
     minimax-openai:
       models: {test: canary-model}
-      task_routing: {general: canary-model}
+      task_routing: {general: canary-model, fallback: canary-model}
 """
     )
     monkeypatch.setenv("ONEIRIC_CONFIG", str(path))

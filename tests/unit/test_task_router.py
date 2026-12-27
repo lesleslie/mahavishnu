@@ -21,6 +21,7 @@ from mahavishnu.core.model_routing import (
     RateLimiter,
     TaskCategory,
     classify_task,
+    classify_task_scored,
     configure_rate_limiter,
     gateway_openai_base_url,
     get_model_for_task,
@@ -65,6 +66,17 @@ class TestClassifyTask:
     def test_empty_prompt_returns_general(self):
         """Empty prompt must return GENERAL category."""
         assert classify_task("") == TaskCategory.GENERAL
+
+    def test_classify_task_scored_reports_the_margin(self):
+        """The score classify_task already computes is exposed, not recomputed."""
+        unmatched = classify_task_scored("tidy the thing up")
+        assert unmatched.category is TaskCategory.GENERAL
+        assert unmatched.top_score == 0
+        assert unmatched.margin == 0
+        single = classify_task_scored("add a docstring to this helper")
+        assert single.category is TaskCategory.DOCUMENTATION
+        assert single.top_score > 0
+        assert single.margin > 0
 
     def test_code_generation_keywords(self):
         """Prompts with code generation keywords are classified correctly."""

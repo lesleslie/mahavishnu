@@ -579,21 +579,21 @@ def routing_to_task_map(routing: dict[TaskCategory, str]) -> dict[str, str]:
     return {cat.value: model for cat, model in routing.items()}
 
 
-def classify_task(prompt: str, context: dict[str, Any] | None = None) -> TaskCategory:
-    """Classify a task based on prompt content.
+@dataclass(frozen=True)
+class TaskClassification:
+    """Task category with the match score and margin behind it."""
 
-    Analyzes the prompt text for keywords and patterns to determine
-    the most appropriate task category for model routing.
+    category: TaskCategory
+    top_score: int
+    margin: int
 
-    Args:
-        prompt: The task prompt to classify
-        context: Optional additional context (file types, repo info, etc.)
 
-    Returns:
-        The most likely TaskCategory for this task
-    """
+def classify_task_scored(
+    prompt: str, context: dict[str, Any] | None = None
+) -> TaskClassification:
+    """Classify a task and expose the score margin behind the category."""
     if not prompt:
-        return TaskCategory.GENERAL
+        return TaskClassification(TaskCategory.GENERAL, 0, 0)
 
     prompt_lower = prompt.lower()
 
@@ -602,9 +602,9 @@ def classify_task(prompt: str, context: dict[str, Any] | None = None) -> TaskCat
         if context.get("has_image") or context.get("file_type", "").startswith(
             "image/"
         ):
-            return TaskCategory.VISION
+            return TaskClassification(TaskCategory.VISION, 1, 1)
         if context.get("embedding") or context.get("vector"):
-            return TaskCategory.EMBEDDING
+            return TaskClassification(TaskCategory.EMBEDDING, 1, 1)
 
     # Score each category based on pattern matches
     scores: dict[TaskCategory, int] = dict.fromkeys(TaskCategory, 0)
@@ -617,7 +617,7 @@ def classify_task(prompt: str, context: dict[str, Any] | None = None) -> TaskCat
     # Find the category with the highest score
     max_score = max(scores.values())
     if max_score == 0:
-        return TaskCategory.GENERAL
+        return TaskClassification(TaskCategory.GENERAL, 0, 0)
 
     # Return the first category in TaskCategory declaration order with the highest score.
     # Tie-breaking is intentional: enum declaration order defines routing priority.
@@ -625,9 +625,22 @@ def classify_task(prompt: str, context: dict[str, Any] | None = None) -> TaskCat
     # (e.g. QUICK, GENERAL). Add pattern specificity to avoid unwanted ties.
     for category, score in scores.items():
         if score == max_score:
-            return category
+            runner_up = max(
+                (
+                    other_score
+                    for other_category, other_score in scores.items()
+                    if other_category is not category
+                ),
+                default=0,
+            )
+            return TaskClassification(category, max_score, max_score - runner_up)
 
-    return TaskCategory.GENERAL
+    return TaskClassification(TaskCategory.GENERAL, 0, 0)
+
+
+def classify_task(prompt: str, context: dict[str, Any] | None = None) -> TaskCategory:
+    """Classify a task based on prompt content."""
+    return classify_task_scored(prompt, context).category
 
 
 def get_model_for_task(
@@ -772,7 +785,9 @@ __all__ = [
     "RateLimitConfig",
     "RateLimiter",
     "TaskCategory",
+    "TaskClassification",
     "classify_task",
+    "classify_task_scored",
     "configure_rate_limiter",
     "gateway_openai_base_url",
     "get_model_for_task",

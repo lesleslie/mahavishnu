@@ -9,6 +9,8 @@ route", while the pool and MCP-tool paths (which hold a resolver) worked.
 
 from __future__ import annotations
 
+import logging
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -173,3 +175,71 @@ async def test_manager_explicit_model_kwarg_wins_over_resolver() -> None:
 def test_manager_defaults_to_the_catalogue_resolver() -> None:
     """The CLI builds a bare WorkerManager, so the default must be the route."""
     assert _manager()._pax_model_resolver is resolve_catalogue_pax_model
+
+
+class _FakeKey:
+    def __init__(self, value: str) -> None:
+        self._value = value
+
+    def get_secret_value(self) -> str:
+        return self._value
+
+
+def _stub_catalogue_routes(
+    monkeypatch: pytest.MonkeyPatch, routes: dict[str, str]
+) -> list[str]:
+    from oneiric import routing
+
+    tasks: list[str] = []
+    monkeypatch.setattr(routing, "load_catalogue", lambda: object())
+
+    def resolve_task_model(task: str, catalogue: Any) -> str | None:
+        tasks.append(task)
+        return routes.get(str(task).upper())
+
+    monkeypatch.setattr(routing, "resolve_task_model", resolve_task_model)
+    provider = SimpleNamespace(
+        name="minimax-openai",
+        base_url="https://api.minimax.io/v1",
+        api_key=_FakeKey("test-key"),
+    )
+    monkeypatch.setattr(
+        routing,
+        "resolve_provider",
+        lambda model, surface, catalogue: provider,
+    )
+    monkeypatch.setenv("MINIMAX_API_KEY", "test-key")
+    monkeypatch.delenv("MINIMAX_BASE_URL", raising=False)
+    return tasks
+
+
+def test_unmatched_prompt_resolves_to_the_fallback_route(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    tasks = _stub_catalogue_routes(
+        monkeypatch,
+        {"FALLBACK": "MiniMax-M4", "GENERAL": "MiniMax-M3.1-Flash"},
+    )
+    with caplog.at_level(logging.INFO, logger="mahavishnu.workers.pax_launch"):
+        model = resolve_catalogue_pax_model("tidy the thing up")
+    assert model == "minimax:MiniMax-M4"
+    assert tasks == ["FALLBACK"]
+    assert "source=keyword-unmatched" in caplog.text
+
+
+def test_matched_prompt_keeps_its_category_route(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    tasks = _stub_catalogue_routes(
+        monkeypatch,
+        {
+            "CODE_GENERATION": "MiniMax-M4",
+            "FALLBACK": "MiniMax-M3.1-Flash",
+            "GENERAL": "MiniMax-M3.1-Flash",
+        },
+    )
+    with caplog.at_level(logging.INFO, logger="mahavishnu.workers.pax_launch"):
+        model = resolve_catalogue_pax_model("write a function to sort a list")
+    assert model == "minimax:MiniMax-M4"
+    assert tasks == ["code_generation"]
+    assert "source=keyword" in caplog.text
