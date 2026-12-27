@@ -2,7 +2,7 @@
 status: active
 role: implementation
 date: 2026-11-22
-last_reviewed: 2026-12-26
+last_reviewed: 2026-12-27
 topic: pytest-observability
 title: "Pytest runs emit OpenTelemetry spans into the Bodai substrate"
 authorization: authorized
@@ -416,6 +416,19 @@ handling.
 > total and 0 matching rows (the `akosha_otlp_spans_rejected_total` counter was
 > not read).
 >
+> **Release and auto-discovery proof — 2026-12-27.** Crackerjack's minor
+> release 0.97.0 is published and installed in the Mahavishnu, Akosha,
+> Oneiric, and Session-Buddy venvs; each advertises the `pytest11` entry
+> point `crackerjack-otel-test-spans`. With no `PYTHONPATH` and no
+> `-p crackerjack.pytest_otel`, Akosha's `pytest --help` lists
+> `--otel-test-spans` and `--otel-test-spans-endpoint`, and
+> `pytest tests/unit/processing/test_rerank.py -q --no-cov --otel-test-spans --otel-test-spans-endpoint http://127.0.0.1:4318/v1/traces`
+> passed 26 tests with the plugin listed as `crackerjack-0.97.0`. A fresh
+> APFS CoW clone of Akosha's `hot.db` showed 52 `akosha-tests` spans in
+> total — the 26 from 2026-12-26 plus these 26 — all with
+> `service_namespace='bodai'` and `span_name='pytest.test'`, and
+> `_dlq_rows` at 0.
+>
 > **Provider ordering (§6.4 #1) — resolved 2026-12-26.** Akosha's original
 > `tests/conftest.py` is already compatible with the plugin: with the plugin
 > enabled, `tests/unit/test_tracing.py` passed 53 tests, because
@@ -426,16 +439,17 @@ handling.
 > `get_tracer()` / `get_meter()` tests. §6.4 #1 is resolved by that existing
 > provider-reuse branch, not by a conftest change.
 >
-> **Phase 2 remains open — 2026-12-26.** Two caveats, neither closed:
+> **Phase 2 remains open — 2026-12-27.** Caveat 1 is closed; caveat 2
+> stands:
 >
-> 1. Consumer environments still need crackerjack reinstalled or published:
->    auto-discovery reads installed entry-point metadata, which 0.96.7 does not
->    carry (measured in mahavishnu's venv on 2026-12-26 — no `pytest11` entry
->    point, and `pytest --help` lists neither flag).
+> 1. **Closed — consumer reinstall/publish.** The 0.97.0 release carries the
+>    `pytest11` entry point, so consumer venvs advertise it and auto-discovery
+>    needs no `PYTHONPATH` and no `-p` (proof above).
 > 2. The Integration Contract's proof is substrate-level only. The live Akosha
->    MCP server's `standard` profile (24 tools) does not expose
->    `akosha_search_spans`, so verification read the cloned `hot.db`; the exact
->    MCP query proof awaits profile exposure or an operator choice.
+>    MCP server's `standard` profile still does not expose
+>    `akosha_search_spans` — 24 tools, re-counted 2026-12-27 — so verification
+>    read the cloned `hot.db`; the exact MCP query proof awaits profile
+>    exposure or an operator choice.
 
 #### Integration Contract
 
