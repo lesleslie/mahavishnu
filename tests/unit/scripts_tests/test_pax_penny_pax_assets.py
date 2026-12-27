@@ -523,6 +523,33 @@ def test_camel_caravan_is_rare_slow_and_walks_left_only() -> None:
     assert not launcher._pets_on_screen(state)
 
 
+def test_camel_caravan_stays_bunched_together() -> None:
+    from itertools import pairwise
+    import random
+
+    launcher = _load_module(_LAUNCHER, "pax_penny_pax_launcher_test")
+    state = launcher._PetsState()
+    state.rng = random.Random(5)
+    launcher._spawn_camels(state, 0.0, 60)
+
+    rightmost = 60 - 2 - launcher.PET_WIDTH
+    max_gap = 0
+    max_visible = 0
+    now = 0.0
+    while launcher._advance_camels(state, now, 60):
+        now += 0.02
+        assert now < 120
+        xs = sorted(camel.x for camel in state.camels if 0 <= camel.x <= rightmost)
+        max_visible = max(max_visible, len(xs))
+        for ahead, behind in pairwise(xs):
+            gap = behind - ahead
+            assert gap >= launcher.CAMEL_MIN_GAP
+            max_gap = max(max_gap, gap)
+
+    assert max_visible >= 3
+    assert 0 < max_gap <= launcher.CAMEL_MAX_GAP
+
+
 def test_start_scene_can_pick_the_camel_caravan() -> None:
     launcher = _load_module(_LAUNCHER, "pax_penny_pax_launcher_test")
     state = launcher._PetsState()

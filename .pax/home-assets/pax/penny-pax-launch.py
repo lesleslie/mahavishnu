@@ -967,11 +967,15 @@ LLAMA_GRAZE_SECONDS = (0.8, 1.8)
 LLAMA_PACE_RANGE = (0.85, 1.25)
 CAMEL_SCENE_CHANCE = 0.02
 CAMEL_CARAVAN_SIZE = (3, 5)
-CAMEL_SPACING = 6
+CAMEL_SPACING = 4
+CAMEL_MAX_GAP = 5
+"""Widest gap (cells) between adjacent camels before the caravan waits for the trailing one."""
+CAMEL_MIN_GAP = 3
+"""Smallest gap (cells) a camel keeps behind the one ahead."""
 CAMEL_STEP_SECONDS = (0.55, 0.95)
-CAMEL_PAUSE_CHANCE = 0.08
-CAMEL_PAUSE_SECONDS = (1.0, 2.2)
-CAMEL_PACE_RANGE = (0.9, 1.2)
+CAMEL_PAUSE_CHANCE = 0.05
+CAMEL_PAUSE_SECONDS = (0.6, 1.4)
+CAMEL_PACE_RANGE = (0.95, 1.08)
 PET_GAP = 1
 PET_LEAVE_SECONDS = 0.05
 PET_LEAVE_STEP = 3
@@ -1445,14 +1449,14 @@ def _spawn_llamas(state: _PetsState, now: float, width: int) -> None:
 
 
 def _spawn_camels(state: _PetsState, now: float, width: int) -> None:
-    """A slow caravan of camels enters from the right edge and plods left, the way they face."""
+    """A slow caravan of camels enters from the right edge, bunched close together, and plods left."""
     rightmost = width - 2 - PET_WIDTH
     state.scene = "camels"
     state.next_appear = None
     state.camels = [
         _Flutter(
             rightmost + CAMEL_SPACING * index,
-            now + state.rng.uniform(0.3, 0.8) + 0.6 * index,
+            now + state.rng.uniform(0.2, 0.6) + 0.25 * index,
             state.rng.uniform(*CAMEL_PACE_RANGE),
         )
         for index in range(state.rng.randint(*CAMEL_CARAVAN_SIZE))
@@ -1944,14 +1948,37 @@ def _advance_llamas(state: _PetsState, now: float, width: int) -> bool:
 
 
 def _advance_camels(state: _PetsState, now: float, width: int) -> bool:
-    """The caravan plods left only — the way the camels face — pausing now and then."""
+    """The caravan plods left only — the way the camels face — keeping close together as it pauses now and then."""
     if not state.camels:
         _pets_clear(state)
         return False
+    ordered = sorted(state.camels, key=lambda one: one.x)
+    ahead_of = {
+        id(camel): ordered[index - 1]
+        for index, camel in enumerate(ordered)
+        if index > 0
+    }
+    behind_of = {
+        id(camel): ordered[index + 1]
+        for index, camel in enumerate(ordered)
+        if index + 1 < len(ordered)
+    }
     remaining: list[_Flutter] = []
     for camel in state.camels:
         if now >= camel.next_step:
-            if state.rng.random() < CAMEL_PAUSE_CHANCE:
+            ahead = ahead_of.get(id(camel))
+            behind = behind_of.get(id(camel))
+            ahead_gap = camel.x - ahead.x if ahead is not None else 0
+            behind_gap = behind.x - camel.x if behind is not None else 0
+            too_close = ahead is not None and ahead_gap <= CAMEL_MIN_GAP
+            straggling = ahead is not None and ahead_gap >= CAMEL_MAX_GAP
+            behind_waits = behind is not None and behind_gap >= CAMEL_MAX_GAP
+            if too_close or behind_waits:
+                # Hold this tick so the caravan closes up instead of drifting apart.
+                camel.next_step = (
+                    now + state.rng.uniform(*CAMEL_STEP_SECONDS) * camel.pace
+                )
+            elif not straggling and state.rng.random() < CAMEL_PAUSE_CHANCE:
                 camel.next_step = (
                     now + state.rng.uniform(*CAMEL_PAUSE_SECONDS) * camel.pace
                 )
