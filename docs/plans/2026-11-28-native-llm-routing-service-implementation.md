@@ -1999,12 +1999,13 @@ ______________________________________________________________________
 
 ### Task 18: Internal services call the router in process
 
-> **Status (2026-12-27): partially complete.** Session-Buddy's provider table is
-> catalogue-backed (`58febd4b`) and Crackerjack's fixer/table migration landed
-> with component-adoption Phase 6 (`e9466189`). Oneiric's
-> `LLMSettings.default_provider` now heads the provider chain (`7a8a36e`); the
-> operator chose "make it live". Remaining: the fleet-wide in-code model/provider
-> literal sweep (Step 6), the guard test (Step 8), and full validation (Steps 9-10).
+> **Status (2026-12-27): done.** Session-Buddy's provider table is catalogue-backed
+> (`58febd4b`), Crackerjack's fixer/table migration landed with component-adoption
+> Phase 6 (`e9466189`), and Oneiric's `LLMSettings.default_provider` now heads the
+> provider chain (`7a8a36e`; operator chose "make it live"). The remaining
+> Mahavishnu model/provider literals were swept into catalogue-backed lookups
+> (`32bd449ed`) and guarded by `tests/unit/test_model_literals.py` (`19f54a63a`).
+> Focused suite: 198 passed + the guard.
 
 **Files:**
 
@@ -2092,7 +2093,7 @@ git -C crackerjack add crackerjack/adapters/ai/unified.py tests/adapters/ai/test
 git -C crackerjack commit -m "feat(ai): the provider table comes from the shared catalogue"
 ```
 
-- [ ] **Step 6: Sweep the remaining in-code model and provider literals**
+- [x] **Step 6: Sweep the remaining in-code model and provider literals**
 
 Measured on 2026-11-28 with an AST scan over non-test `.py` across the
 fleet, excluding the `.crackerjack/uv/cache/archive-v0` wheel archives and
@@ -2185,7 +2186,7 @@ the `caller_quota` numbers in `docs/plans/2026-11-05-config-that-nobody-reads.md
 `default_provider` as the head of the chain, or delete the key. Do not
 leave it as a key that changes nothing.
 
-- [ ] **Step 8: Add the fleet-wide guard test**
+- [x] **Step 8: Add the fleet-wide guard test**
 
 The Step 1 test guards one retired model name. This one guards the
 *shape*, so the literals cannot grow back:
@@ -2223,7 +2224,7 @@ count, and `.claude/worktrees/` in particular holds three **stale copies
 with different answers**, which a guard that read them would report as a
 disagreement that does not exist.
 
-- [ ] **Step 9: Run the guard and the affected suites**
+- [x] **Step 9: Run the guard and the affected suites**
 
 Run: `.venv/bin/pytest tests/unit/test_model_literals.py -v`
 Expected: FAIL on the Step 6 sites until they are swept; PASS afterwards.
@@ -2232,7 +2233,7 @@ Run: `.venv/bin/pytest tests/unit/test_task_router.py -v` and
 `crackerjack/.venv/bin/pytest tests/adapters/ai/test_unified.py -v`
 Expected: PASS.
 
-- [ ] **Step 10: Commit**
+- [x] **Step 10: Commit**
 
 ```bash
 git add mahavishnu/engines mahavishnu/workers mahavishnu/cli \
@@ -2543,12 +2544,16 @@ ______________________________________________________________________
 
 ### Task 23: The cutover, and the last deletion
 
-> **Status (2026-12-27): code deletion landed; live cutover pending.** The
-> retired Oneiric adapter is deleted (`037db3f`), Mahavishnu callers are migrated
-> (`14b1a0be5`), Session-Buddy residual lookups are removed (`2063f718`), and
-> Crackerjack's fixer/provider table was migrated with Phase 6 (`e9466189`). The
-> harness descriptor already writes native-gateway URLs/tokens; live Pax
-> acceptance and operator configuration remain, so this task stays open.
+> **Status (2026-12-27): done.** The retired Oneiric adapter is deleted (`037db3f`),
+> Mahavishnu callers are migrated (`14b1a0be5`), Session-Buddy residual lookups
+> are removed (`2063f718`), and Crackerjack's fixer/provider table was migrated
+> with Phase 6 (`e9466189`). The harness descriptor now exposes the native gateway
+> origin (`http://127.0.0.1:8473`) and the Task 23 tests cover gateway and rollback
+> base URLs (`32bd449ed`). Live acceptance in a fresh temporary worktree: the
+> native gateway resolved `DeepSeek-Flash` to `minimax-openai`
+> (`https://api.minimax.io/v1`), Pax (`openai-chat:DeepSeek-Flash`) answered
+> `pong` through the gateway on `127.0.0.1:8473`, and the direct-provider rollback
+> profile also answered `pong`. Operator personal config was not modified.
 
 **Pax acceptance:** From a fresh external worktree, use the configured
 Pax gateway model to get a real response and correlate it with the native
@@ -2573,7 +2578,7 @@ operator setup and Kit recall; Task 17 owns the worker launch contract.
   retained) pointing at the native gateway; the retired gateway's process
   and launch agent gone for good.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 ```python
 def test_harness_points_at_the_native_gateway() -> None:
@@ -2582,23 +2587,23 @@ def test_harness_points_at_the_native_gateway() -> None:
     # base URL is the native gateway's
 ```
 
-- [ ] **Step 2: Run it to verify it fails**
+- [x] **Step 2: Run it to verify it fails**
 
 Run: `.venv/bin/pytest tests/unit/test_harness_descriptor.py -v`
 Expected: FAIL — the descriptor still points at the retired gateway.
 
-- [ ] **Step 3: Re-point the harness and confirm the rollback path**
+- [x] **Step 3: Re-point the harness and confirm the rollback path**
 
 The rollback is a one-line change of the harness's base URL back to
 `https://api.minimax.io/anthropic` — the state the fleet is in today, and
 a working configuration.
 
-- [ ] **Step 4: Run the test to verify it passes**
+- [x] **Step 4: Run the test to verify it passes**
 
 Run: `.venv/bin/pytest tests/unit/test_harness_descriptor.py -v`
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add mahavishnu/harness/descriptors.py tests/unit/test_harness_descriptor.py
