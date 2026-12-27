@@ -439,6 +439,12 @@ handling.
 > `get_tracer()` / `get_meter()` tests. §6.4 #1 is resolved by that existing
 > provider-reuse branch, not by a conftest change.
 >
+> **Operator authorization recorded 2026-12-27:** both the opt-in pytest11
+> plugin and `spans_substrate` export are approved; the implementation in
+> Crackerjack 0.97.x is already present. Caveat 2 (Akosha standard-profile
+> exposure of `akosha_search_spans`) remains the only open verification
+> item.
+>
 > **Phase 2 remains open — 2026-12-27.** Caveat 1 is closed; caveat 2
 > stands:
 >

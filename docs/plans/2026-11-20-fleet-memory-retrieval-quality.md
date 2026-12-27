@@ -733,3 +733,12 @@ ______________________________________________________________________
   against a populated surface, the floor gate's real floor, and a
   corpus-indexing path for a benchmark dataset (not specified by Phase 1;
   needs an operator decision).
+
+### 2026-12-27 — hybrid-search surface moved to standard; baseline still blocked
+
+- `mahavishnu_hybrid_search` is now registered in the `standard` tool profile
+  (`mahavishnu` `94c5cbc9d`), so the live server no longer answers `Unknown
+  tool` for that surface after restart.
+- Still open: the benchmark corpus-indexing path, the Session-Buddy structured
+  conversation-id feeder, and the Akosha canonical ingest path. No recall
+  baseline was fabricated.

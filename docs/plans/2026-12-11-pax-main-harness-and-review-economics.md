@@ -488,16 +488,17 @@ convergence plan's Phase 4. The worktree smoke verified the local operator model
 and Kit recall for Vishnu, not fleet-wide trust or the service account
 environment. Before B5's value is called measured, verify a readable
 persisted record and a real captured review; fixture coverage is not
-spend evidence. B5's sweep-list code and tests are on
-`feat/review-econ-b5` (anchored review sweep list, `REQ-REVECON-003`);
-its live acceptance measurement — the same diff reviewed with and
-without the list over at least three rounds each, compared against B1's
-baseline — is operator-run and still open. B6's generator, rendering and
+spend evidence. B5's sweep-list code and tests are merged on local main
+at `69c5b16f1` (anchored review sweep list, `REQ-REVECON-003`); its live
+acceptance measurement — the same diff reviewed with and without the list
+over at least three rounds each, compared against B1's baseline — is
+operator-run and still open. The measurement runbook is
+`docs/runbooks/review-sweep-list-measurement.md`. B6's generator, rendering and
 spec changes already landed on `main` via direct commit `0a239c065` and
 merge record `360be9727`; its candidate branches
 (`fix/execution-index-honest-ranking`, `integrate/honest-ranking`) are
 stale and superseded — do not merge, reuse or delete them. Remaining
-plan work is B5's merge and its live measurement; the pre-existing
+plan work is B5's live measurement; the pre-existing
 missing frontmatter declarations and markers for `REQ-REVECON-001`,
 `002` and `004` were added on 2026-12-24. The A1/A1b paths in the
 table below are historical branch touches; the current Pax-preferred
@@ -1448,3 +1449,12 @@ stops and says so; it does not implement around a stale finding.
   no new `REQ-REVECON` orphan or phantom.
 - **Still open.** B5's live acceptance measurement remains operator-run.
   The plan stays `active`.
+
+### 2026-12-27 — B5 merged locally; operator measurement runbook published
+
+- **B5 code.** Merged `feat/review-econ-b5` to local main at `69c5b16f1`
+  (sweep-list code and tests).
+- **Runbook.** `docs/runbooks/review-sweep-list-measurement.md` records the
+  paired with/without three-round procedure and the B1 cost fields to capture.
+- **Still open.** The operator-run live measurement remains open; the plan
+  stays active.
