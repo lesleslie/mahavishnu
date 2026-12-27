@@ -902,7 +902,9 @@ CAMEL_GLYPH = "🐪"
 CRITTER_GLYPHS = ("🧙", "🐻", "🧚", "👽")
 MOO_TEXT = "moo"
 PET_WIDTH = 2
-"""Prompt pets: idle scenes on the empty prompt row — a cat (with a chasing dog or a yarn ball), a mooing cow, a mushroom thief, a UFO flying across, a butterfly or a flock of them fluttering across, a hummingbird hovering on through, a horse race galloping left, a pack of llamas ambling left, or a rare caravan of camels plodding left."""
+"""Prompt pets: idle scenes on the empty prompt row — a cat (with a chasing dog or a yarn ball), a mooing cow, a mushroom thief, a UFO flying across, a butterfly or a flock of them fluttering across, a hummingbird hovering on through, a horse race galloping left, a pack of llamas ambling left, or a rare caravan of camels plodding left. Animals drawn facing one way (cat, dog, cow, horse, llama, camel) only travel the way their glyph faces — enter from the right edge and leave at the left — while forward-facing glyphs may enter and leave from either edge."""
+ANIMAL_FACING = -1
+"""Which way the prompt-pet animal glyphs face: left, as emoji draw them. A facing-right glyph would use 1."""
 CAT_APPEAR_SECONDS = (20.0, 75.0)
 CAT_SCENE_CHANCE = 0.3
 YARN_SCENE_CHANCE = 0.11
@@ -915,9 +917,12 @@ RACE_SCENE_CHANCE = 0.08
 CAT_WALK_SECONDS = (0.07, 0.14)
 CAT_PAUSE_SECONDS = (0.5, 1.8)
 CAT_PAUSE_CHANCE = 0.1
-CAT_TURN_CHANCE = 0.08
+CAT_BACK_CHANCE = 0.08
+"""Chance a cat's step is a small hop back toward its tail rather than forward, before carrying on left."""
 CHASE_SECONDS = 0.08
 DOG_STEP = 2
+DOG_BACK_CHANCE = 0.05
+"""Chance the chasing dog checks its step with a small hop back before carrying on left."""
 DOG_APPEAR_SECONDS = (3.0, 10.0)
 DOG_CHANCE = 0.55
 CAT_BAT_SECONDS = 0.25
@@ -925,6 +930,8 @@ YARN_ROLL_SECONDS = 0.05
 YARN_ROLL_CELLS = (3, 7)
 YARN_CAT_ARRIVE_SECONDS = (0.4, 1.2)
 COW_STEP_SECONDS = 0.4
+COW_BACK_CHANCE = 0.08
+"""Chance a cow's step is a small hop back before it carries on left."""
 COW_STAND_SECONDS = (6.0, 12.0)
 COW_MOO_SECONDS = 1.6
 COW_MOO_GAP = (2.2, 4.0)
@@ -1283,12 +1290,13 @@ def _pets_due(state: _PetsState, now: float) -> float | None:
 
 
 def _spawn_cat(state: _PetsState, now: float, width: int) -> None:
+    rightmost = width - 2 - PET_WIDTH
     state.scene = "cat"
     state.next_appear = None
     state.visible = True
     state.leaving = False
-    state.direction = 1 if state.rng.random() < 0.5 else -1
-    state.x = 0 if state.direction > 0 else width - 2 - PET_WIDTH
+    state.direction = ANIMAL_FACING
+    state.x = rightmost
     state.next_step = now + state.rng.uniform(0.2, 0.6)
     state.dog_x = None
     state.dog_appear_at = (
@@ -1308,14 +1316,9 @@ def _spawn_cow(state: _PetsState, now: float, width: int) -> None:
     state.cow_mode = "walk"
     state.cow_moo_until = 0.0
     state.cow_next_step = now + COW_STEP_SECONDS
-    if state.rng.random() < 0.5:
-        state.cow_x = 0
-        state.cow_direction = 1
-        state.cow_target = state.rng.randint(low, high)
-    else:
-        state.cow_x = rightmost
-        state.cow_direction = -1
-        state.cow_target = state.rng.randint(high, max(high, rightmost - low))
+    state.cow_x = rightmost
+    state.cow_direction = ANIMAL_FACING
+    state.cow_target = state.rng.randint(low, high)
 
 
 def _spawn_mushroom(state: _PetsState, now: float, width: int) -> None:
@@ -1484,32 +1487,25 @@ def _start_scene(state: _PetsState, now: float, width: int) -> None:
 
 
 def _pets_flee_right(state: _PetsState, now: float) -> None:
-    """Typing sends everything on the prompt running right ahead of the text."""
+    """Typing sends forward-facing actors running right ahead of the text, and ends the left-facing animals' scenes."""
     if state.scene == "cat" or state.visible or state.dog_x is not None:
-        if (state.visible or state.dog_x is not None) and not state.leaving:
-            # A cat left of the dog turns and chases it out; a pursuing dog keeps following its
-            # fleeing cat; either way both lead the text off the right edge.
-            state.leaving = True
-            state.direction = 1
-            state.next_step = min(state.next_step, now)
-            if state.dog_x is not None:
-                state.dog_direction = 1
-                state.dog_next_step = min(state.dog_next_step, now)
-    if state.cow_x is not None and not state.cow_leaving:
-        state.cow_leaving = True
-        state.cow_direction = 1
+        # Cats and dogs only move the way they face (left), so typing ends the scene.
+        state.visible = False
+        state.dog_x = None
+        state.dog_appear_at = None
+        state.leaving = False
+    if state.cow_x is not None:
+        # Cows only walk the way they face (left), so typing ends the scene.
+        state.cow_x = None
         state.cow_moo_until = 0.0
-        state.cow_next_step = min(state.cow_next_step, now)
-    if state.yarn_x is not None and not state.yarn_leaving:
-        # The cat bats the yarn ahead of itself, and both run off to the right.
-        state.yarn_leaving = True
-        state.yarn_direction = 1
+    if state.yarn_x is not None or state.scene == "yarn":
+        # The yarn cat only walks the way it faces (left), so typing ends the scene.
+        state.visible = False
+        state.yarn_x = None
         state.yarn_roll_left = 0
         state.yarn_bat_until = 0.0
-        state.yarn_next_step = min(state.yarn_next_step, now)
         state.yarn_arrive_at = None
-        if state.visible:
-            state.yarn_x = max(state.yarn_x, state.x + PET_WIDTH + PET_GAP)
+        state.leaving = False
     if state.ufo_x is not None and not state.ufo_leaving:
         state.ufo_leaving = True
         state.ufo_direction = 1
@@ -1560,15 +1556,21 @@ def _pets_flee_right(state: _PetsState, now: float) -> None:
             state.next_appear = None
 
 
+def _backing_step(x: int, rightmost: int, rng: Any, chance: float) -> bool:
+    """Whether a left-facing animal hops one cell back toward its tail this tick, never off the right edge."""
+    return x < rightmost and rng.random() < chance
+
+
 def _advance_cat(state: _PetsState, now: float, width: int) -> bool:
+    """The cat and its chasing dog walk left only — the way their glyphs face — with the odd small hop back."""
+    rightmost = width - 2 - PET_WIDTH
     if not state.visible:
         if state.dog_x is not None:
-            step = PET_LEAVE_STEP if state.leaving else DOG_STEP
-            interval = PET_LEAVE_SECONDS if state.leaving else CHASE_SECONDS
             if now >= state.dog_next_step:
-                state.dog_x += (1 if state.leaving else state.dog_direction) * step
-                state.dog_next_step = now + interval
-                if state.dog_x <= 0 or 2 + state.dog_x >= width:
+                state.dog_direction = ANIMAL_FACING
+                state.dog_x += DOG_STEP * state.dog_direction
+                state.dog_next_step = now + CHASE_SECONDS
+                if state.dog_x <= 0:
                     state.dog_x = None
             if state.dog_x is None:
                 _pets_clear(state)
@@ -1576,72 +1578,55 @@ def _advance_cat(state: _PetsState, now: float, width: int) -> bool:
             return True
         _pets_clear(state)
         return False
-    if state.leaving:
-        if now >= state.next_step:
-            state.next_step = now + PET_LEAVE_SECONDS
-            state.dog_next_step = state.next_step
-            state.x += PET_LEAVE_STEP
-            if 2 + state.x >= width:
-                state.visible = False
-            if state.dog_x is not None:
-                state.dog_x += PET_LEAVE_STEP
-                if 2 + state.dog_x >= width:
-                    state.dog_x = None
-        if not state.visible and state.dog_x is None:
-            _pets_clear(state)
-            return False
-        return True
     if state.dog_x is not None:
         if now >= state.next_step:
-            direction = -1 if state.dog_x > state.x else 1
-            state.dog_direction = direction
-            state.x += direction
-            if (direction < 0 and state.x <= 0) or (
-                direction > 0 and 2 + state.x >= width
-            ):
+            state.direction = ANIMAL_FACING
+            state.dog_direction = ANIMAL_FACING
+            room = state.dog_x >= state.x + 1 + PET_WIDTH + PET_GAP
+            state.x += (
+                1
+                if room
+                and _backing_step(state.x, rightmost, state.rng, CAT_BACK_CHANCE)
+                else -1
+            )
+            if state.x <= 0:
                 state.visible = False
             if state.visible:
-                if direction < 0:
+                if _backing_step(state.dog_x, rightmost, state.rng, DOG_BACK_CHANCE):
+                    state.dog_x += 1
+                else:
                     state.dog_x = max(
                         state.dog_x - DOG_STEP, state.x + PET_WIDTH + PET_GAP
                     )
-                else:
-                    state.dog_x = min(
-                        state.dog_x + DOG_STEP, state.x - PET_WIDTH - PET_GAP
-                    )
+                state.dog_x = min(state.dog_x, rightmost)
             else:
-                state.dog_x += direction * DOG_STEP
+                state.dog_x -= DOG_STEP
             state.next_step = now + CHASE_SECONDS
             state.dog_next_step = state.next_step
-            if state.dog_x <= 0 or 2 + state.dog_x >= width:
+            if state.dog_x <= 0:
                 state.dog_x = None
             if not state.visible and state.dog_x is None:
                 _pets_clear(state)
                 return False
         return True
     if state.dog_appear_at is not None and now >= state.dog_appear_at:
-        state.dog_appear_at = None
-        rightmost = width - 2 - PET_WIDTH
-        if state.x < rightmost / 2:
+        if state.x + PET_WIDTH + PET_GAP <= rightmost:
+            state.dog_appear_at = None
             state.dog_x = rightmost
-            state.dog_direction = -1
-        else:
-            state.dog_x = 0
-            state.dog_direction = 1
-        state.next_step = now + 0.15
-        return True
+            state.dog_direction = ANIMAL_FACING
+            state.next_step = now + 0.15
+            return True
     if now < state.next_step:
         return True
     if state.rng.random() < CAT_PAUSE_CHANCE:
         state.next_step = now + state.rng.uniform(*CAT_PAUSE_SECONDS)
         return True
-    if state.rng.random() < CAT_TURN_CHANCE:
-        state.direction = -state.direction
-    state.x += state.direction
+    state.direction = ANIMAL_FACING
+    state.x += (
+        1 if _backing_step(state.x, rightmost, state.rng, CAT_BACK_CHANCE) else -1
+    )
     state.next_step = now + state.rng.uniform(*CAT_WALK_SECONDS)
-    if (state.direction < 0 and state.x <= 0) or (
-        state.direction > 0 and 2 + state.x >= width
-    ):
+    if state.x <= 0:
         state.visible = False
     if not state.visible and state.dog_x is None:
         _pets_clear(state)
@@ -1650,23 +1635,22 @@ def _advance_cat(state: _PetsState, now: float, width: int) -> bool:
 
 
 def _advance_cow(state: _PetsState, now: float, width: int) -> bool:
+    """The cow walks left only — the way its glyph faces — with the odd small hop back, stands to moo, then leaves left."""
+    rightmost = width - 2 - PET_WIDTH
     if state.cow_x is None:
         _pets_clear(state)
         return False
-    if state.cow_leaving:
-        if now >= state.cow_next_step:
-            state.cow_next_step = now + PET_LEAVE_SECONDS
-            state.cow_x += PET_LEAVE_STEP
-            state.cow_moo_until = 0.0
-            if 2 + state.cow_x >= width:
-                _pets_clear(state)
-                return False
-        return True
     if state.cow_mode == "walk":
         if now >= state.cow_next_step:
             state.cow_next_step = now + COW_STEP_SECONDS
-            if state.cow_x != state.cow_target:
-                state.cow_direction = 1 if state.cow_target > state.cow_x else -1
+            if (
+                state.cow_x > state.cow_target
+                and state.cow_x < rightmost
+                and state.rng.random() < COW_BACK_CHANCE
+            ):
+                state.cow_x += 1
+            elif state.cow_x != state.cow_target:
+                state.cow_direction = ANIMAL_FACING
                 state.cow_x += state.cow_direction
             if state.cow_x == state.cow_target:
                 state.cow_mode = "stand"
@@ -1681,17 +1665,18 @@ def _advance_cow(state: _PetsState, now: float, width: int) -> bool:
             state.cow_next_moo = now + state.rng.uniform(*COW_MOO_GAP)
         if now >= state.cow_stand_until:
             state.cow_mode = "leave"
-            rightmost = width - 2 - PET_WIDTH
-            state.cow_direction = -1 if state.cow_x < rightmost / 2 else 1
+            state.cow_direction = ANIMAL_FACING
             state.cow_next_step = now + COW_STEP_SECONDS
             state.cow_moo_until = 0.0
         return True
     if now >= state.cow_next_step:
         state.cow_next_step = now + COW_STEP_SECONDS
-        state.cow_x += state.cow_direction
-        if (state.cow_direction < 0 and state.cow_x <= 0) or (
-            state.cow_direction > 0 and 2 + state.cow_x >= width
-        ):
+        if state.cow_x < rightmost and state.rng.random() < COW_BACK_CHANCE:
+            state.cow_x += 1
+        else:
+            state.cow_direction = ANIMAL_FACING
+            state.cow_x += state.cow_direction
+        if state.cow_x <= 0:
             _pets_clear(state)
             return False
     return True
@@ -1986,24 +1971,11 @@ def _advance_camels(state: _PetsState, now: float, width: int) -> bool:
 
 
 def _advance_yarn(state: _PetsState, now: float, width: int) -> bool:
+    """The yarn cat enters from the right, facing left, and bats the ball leftward until both leave."""
+    rightmost = width - 2 - PET_WIDTH
     if state.yarn_x is None and not state.visible:
         _pets_clear(state)
         return False
-    if state.yarn_leaving:
-        if state.yarn_x is not None and now >= state.yarn_next_step:
-            state.yarn_next_step = now + PET_LEAVE_SECONDS
-            state.yarn_x += PET_LEAVE_STEP
-            if 2 + state.yarn_x >= width:
-                state.yarn_x = None
-        if state.visible and state.leaving and now >= state.next_step:
-            state.next_step = now + PET_LEAVE_SECONDS
-            state.x += PET_LEAVE_STEP
-            if 2 + state.x >= width:
-                state.visible = False
-        if not state.visible and state.yarn_x is None:
-            _pets_clear(state)
-            return False
-        return True
     if not state.visible:
         if (
             state.yarn_x is not None
@@ -2011,37 +1983,23 @@ def _advance_yarn(state: _PetsState, now: float, width: int) -> bool:
             and now >= state.yarn_arrive_at
         ):
             state.yarn_arrive_at = None
-            rightmost = width - 2 - PET_WIDTH
-            if state.yarn_x < rightmost / 2:
-                state.x = 0
-                state.direction = 1
-            else:
-                state.x = rightmost
-                state.direction = -1
+            state.x = rightmost
+            state.direction = ANIMAL_FACING
             state.visible = True
             state.leaving = False
             state.next_step = now + 0.1
         return state.visible or state.yarn_x is not None
-    if state.leaving:
-        if now >= state.next_step:
-            state.next_step = now + PET_LEAVE_SECONDS
-            state.x += PET_LEAVE_STEP
-            if 2 + state.x >= width:
-                state.visible = False
-            if state.yarn_x is not None:
-                state.yarn_x += PET_LEAVE_STEP
-                if 2 + state.yarn_x >= width:
-                    state.yarn_x = None
-        if not state.visible and state.yarn_x is None:
-            _pets_clear(state)
-            return False
-        return True
     if state.yarn_x is None:
-        # The ball rolled off the edge; the cat trots after it and leaves the same side.
+        # The ball rolled off the left edge; the cat trots after it and leaves the same side.
         if now >= state.next_step:
             state.next_step = now + state.rng.uniform(*CAT_WALK_SECONDS)
-            state.x += state.direction
-            if state.x <= 0 or 2 + state.x >= width:
+            state.direction = ANIMAL_FACING
+            state.x += (
+                1
+                if _backing_step(state.x, rightmost, state.rng, CAT_BACK_CHANCE)
+                else -1
+            )
+            if state.x <= 0:
                 _pets_clear(state)
                 return False
         return True
@@ -2061,30 +2019,34 @@ def _advance_yarn(state: _PetsState, now: float, width: int) -> bool:
                 state.yarn_direction > 0 and 2 + state.yarn_x >= width
             ):
                 state.yarn_x = None
-                state.direction = state.yarn_direction
+                state.direction = ANIMAL_FACING
                 state.next_step = now + state.rng.uniform(*CAT_WALK_SECONDS)
         return True
     if now < state.next_step:
         return True
-    if state.x < state.yarn_x:
-        if state.yarn_x - state.x <= PET_WIDTH + PET_GAP:
-            state.yarn_bat_until = now + CAT_BAT_SECONDS
-            state.next_step = state.yarn_bat_until
-        else:
-            state.direction = 1
-            state.x += 1
-            state.next_step = now + state.rng.uniform(*CAT_WALK_SECONDS)
-    elif state.x > state.yarn_x:
+    if state.x > state.yarn_x:
         if state.x - state.yarn_x <= PET_WIDTH + PET_GAP:
             state.yarn_bat_until = now + CAT_BAT_SECONDS
             state.next_step = state.yarn_bat_until
         else:
-            state.direction = -1
-            state.x -= 1
+            state.direction = ANIMAL_FACING
+            state.x += (
+                1
+                if _backing_step(state.x, rightmost, state.rng, CAT_BACK_CHANCE)
+                else -1
+            )
             state.next_step = now + state.rng.uniform(*CAT_WALK_SECONDS)
-    else:
+    elif state.yarn_x - state.x <= PET_WIDTH + PET_GAP:
         state.yarn_bat_until = now + CAT_BAT_SECONDS
         state.next_step = state.yarn_bat_until
+    else:
+        # A cat past the yarn still heads left, the way its glyph faces.
+        state.direction = ANIMAL_FACING
+        state.x -= 1
+        if state.x <= 0:
+            _pets_clear(state)
+            return False
+        state.next_step = now + state.rng.uniform(*CAT_WALK_SECONDS)
     return True
 
 
@@ -2160,13 +2122,18 @@ def _pets_overlay(
 
     # Bring the running state in line with text entered since the last tick.
     if state.scene == "cow":
-        if state.cow_x is not None and (state.cow_leaving or typing):
-            state.cow_leaving = True
-            state.cow_direction = 1
+        if state.cow_x is not None and typing:
+            # Cows only walk the way they face (left); typing ends the scene on the spot.
+            state.cow_x = None
             state.cow_moo_until = 0.0
-            if typing:
-                state.cow_next_step = min(state.cow_next_step, now)
-            state.cow_x = max(state.cow_x, ahead)
+            return row
+    elif state.scene == "cat":
+        if typing:
+            # Cats and dogs only move the way they face (left); typing ends the scene on the spot.
+            state.visible = False
+            state.dog_x = None
+            state.dog_appear_at = None
+            return row
     elif state.scene == "mushroom":
         if typing and state.critter_x is None:
             return row
@@ -2181,28 +2148,13 @@ def _pets_overlay(
             state.critter_x = max(state.critter_x, ahead)
     elif state.scene == "yarn":
         if typing:
-            if state.visible:
-                state.leaving = True
-                state.next_step = min(state.next_step, now)
-                state.x = max(state.x, ahead)
-            if state.yarn_x is not None:
-                state.yarn_leaving = True
-                state.yarn_direction = 1
-                state.yarn_roll_left = 0
-                state.yarn_bat_until = 0.0
-                state.yarn_next_step = min(state.yarn_next_step, now)
-                state.yarn_arrive_at = None
-                if state.visible:
-                    state.yarn_x = max(state.yarn_x, state.x + PET_WIDTH + PET_GAP)
-                else:
-                    state.yarn_x = max(state.yarn_x, ahead)
-        elif state.leaving or state.yarn_leaving:
-            if state.visible:
-                state.x = max(state.x, ahead)
-                if state.yarn_x is not None:
-                    state.yarn_x = max(state.yarn_x, state.x + PET_WIDTH + PET_GAP)
-            elif state.yarn_x is not None:
-                state.yarn_x = max(state.yarn_x, ahead)
+            # The yarn cat only walks the way it faces (left); typing ends the scene on the spot.
+            state.visible = False
+            state.yarn_x = None
+            state.yarn_roll_left = 0
+            state.yarn_bat_until = 0.0
+            state.yarn_arrive_at = None
+            return row
     elif state.scene == "ufo":
         if state.ufo_x is not None and (state.ufo_leaving or typing):
             state.ufo_leaving = True
@@ -2249,25 +2201,6 @@ def _pets_overlay(
         # Camels only walk the way they face; typing ends the caravan on the spot.
         state.camels = []
         return row
-    elif state.leaving or typing:
-        if state.visible or state.dog_x is not None:
-            state.leaving = True
-            if typing:
-                state.next_step = min(state.next_step, now)
-                if state.dog_x is not None:
-                    state.dog_next_step = min(state.dog_next_step, now)
-            # One blank cell between the typed text and the pets, so they lead the input off the right.
-            if state.visible and state.dog_x is not None:
-                if state.dog_x >= state.x:
-                    state.x = max(state.x, ahead)
-                    state.dog_x = max(state.dog_x, state.x + PET_WIDTH + PET_GAP)
-                else:
-                    state.dog_x = max(state.dog_x, ahead)
-                    state.x = max(state.x, state.dog_x + PET_WIDTH + PET_GAP)
-            elif state.visible:
-                state.x = max(state.x, ahead)
-            elif state.dog_x is not None:
-                state.dog_x = max(state.dog_x, ahead)
 
     style = _pet_style(module)
 

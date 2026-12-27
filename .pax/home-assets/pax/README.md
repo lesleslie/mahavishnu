@@ -57,7 +57,7 @@ those changes must live here.
 | `ui.rendering.tool_output` | `_patch_tool_output` | Tool-name accents (`TOOL_ACCENTS`); live markdown-block headers with a pulsing dot that settles green/red; violet shell headers; green `exit 0` result rows |
 | `ui.rendering.explored_group` | `_patch_explored_group` | Green `● Explored …` line with a pulsing dot that settles on the group's outcome |
 | `ui.rendering.rendering` | `_patch_markdown_style` | Orange markdown borders/bullets/numbers, cyan inline code, green prompt marker; prompt echoes pad their tinted rows to the full terminal width, like diff rows; wraps `StreamRenderer._render_result` to settle tool-call dots by outcome, and `StreamRenderer._render_with_plugins` so plugin-drawn tool headers (from `run_summary.py`) render as live dot blocks |
-| `ui.prompt.live_prompt` | `_patch_live_prompt` | Working spinner coloured by activity, white prompt rules; wraps `tick()` to invalidate running dot blocks each frame (the pulse driver); prompt pets: idle scenes with a cat (chasing dog or yarn ball), a mooing cow, a mushroom thief (wizard, bear, fairy or alien), a passing UFO, a butterfly or a flock of butterflies fluttering across, a hummingbird hovering on through, or a horse race galloping left; typing sends them running off the right end ahead of typed text (`PENNY_CAT=0` disables, `PENNY_DOG=0` disables the dog) |
+| `ui.prompt.live_prompt` | `_patch_live_prompt` | Working spinner coloured by activity, white prompt rules; wraps `tick()` to invalidate running dot blocks each frame (the pulse driver); prompt pets: idle scenes with a cat (chasing dog or yarn ball), a mooing cow, a mushroom thief (wizard, bear, fairy or alien), a passing UFO, a butterfly or a flock of butterflies fluttering across, a hummingbird hovering on through, or a horse race galloping left; left-facing animals (cat, dog, cow, yarn cat, horse, llama, camel) only travel the way their glyph faces (right to left), while forward-facing actors may enter and leave either side; typing sends the forward-facing actors running off the right end ahead of typed text and ends the left-facing animals' scenes (`PENNY_CAT=0` disables, `PENNY_DOG=0` disables the dog) |
 | `ui.prompt.prompt_surface` | `_patch_prompt_surface` | "more below" hint in the rule colour |
 | `runtime.tasks` | `_patch_tasks` | Task rows, background-tool rows and the `/tasks` panel coloured by task type / activity, with a spacer row below the task panel and short task/question briefs |
 | `ui.menus.task_view` | `_patch_task_view` | `/tasks` inspector rows coloured by task type and tool |
@@ -75,19 +75,18 @@ While the draft is empty and nobody is typing — even while a turn runs and the
 working spinner is going — one idle scene plays on the prompt row every 20–75 s
 on the editor's own tick:
 
-- **Cat (30%)** — a cat (`🐈`) enters from either end, wanders a cell at a time
-  with occasional pauses and turns, and leaves at either edge. A dog (`🐕`)
-  sometimes turns up on a visit (55%, 3–10 s in) from the far end of the cat and
-  chases it out that side: a cat in the left half gets driven out left by a dog
-  entering right, and a cat in the right half is chased back out right by a dog
-  entering left.
-- **Yarn (11%)** — a ball of yarn (`🧶`) appears; a cat arrives from the nearer
-  end, walks up and bats it away (a 3–7 cell roll), chases it, and bats again
-  until the yarn rolls off an edge, then trots after it and leaves the same
-  side.
-- **Cow (11%)** — a cow (`🐄`) ambles in slowly from one edge, stops to stand in
-  one spot for 6–12 s, moos (`moo` beside it every 2–4 s for about 1.6 s), then
-  wanders off.
+- **Cat (30%)** — a cat (`🐈`) enters from the right edge, facing left, and
+  walks a cell at a time toward the left edge, pausing now and then and
+  sometimes taking a small hop back toward its tail before carrying on; it
+  leaves at the left edge. A dog (`🐕`) sometimes turns up on a visit (55%,
+  3–10 s in) from the right edge and chases the cat out to the left.
+- **Yarn (11%)** — a ball of yarn (`🧶`) appears; a cat arrives from the right
+  edge, facing left, walks up and bats it away (a 3–7 cell roll), chases it, and
+  bats again until the yarn rolls off the left edge, then trots after it and
+  leaves the left edge.
+- **Cow (11%)** — a cow (`🐄`) ambles in slowly from the right edge, facing
+  left, stops to stand in one spot for 6–12 s, moos (`moo` beside it every
+  2–4 s for about 1.6 s), then walks on and leaves at the left edge.
 - **Mushroom thief (12%)** — a mushroom (`🍄`) pops up mid-row; after a beat a
   random wizard, bear, fairy or alien (`🧙` `🐻` `🧚` `👽`) arrives from the nearer end,
   walks to it, pauses, picks it up and carries it off the far side.
@@ -107,17 +106,18 @@ on the editor's own tick:
   can change; they only ever move left — the way the horse glyph faces — and
   leave off the left edge.
 
-Typing sends everything running right: a cat left of the dog turns and chases it
-out, while a dog left of the cat keeps chasing its fleeing cat; the yarn cat bats
-its ball ahead and chases it out (a lone yarn ball rolls off by itself); the cow
-bolts; the UFO speeds off right; the butterflies (one or a flock) race off right
-ahead of the text; the hummingbird zips out right; a horse race vanishes on the
-spot (horses only run the way they face); and the thief grabs the mushroom and runs (a
-mushroom whose thief has not arrived yet pops back down). All stay a blank cell or more ahead of the
-incoming text and exit right. Scenes stay hidden only while a question owns
-the keys or the editor is suspended. Emoji keep their font-drawn facing (all face
-left); direction is shown by movement — except the horse race, which runs the way
-the horse glyph faces, leftward.
+Typing sends the forward-facing actors running right: the UFO speeds off right;
+the butterflies (one or a flock) race off right ahead of the text; the
+hummingbird zips out right; and the thief grabs the mushroom and runs (a
+mushroom whose thief has not arrived yet pops back down). All stay a blank cell
+or more ahead of the incoming text and exit right. Left-facing animals only
+travel the way their glyphs face — cats, dogs, cows, the yarn cat, the horse
+race, llamas and camels vanish on the spot rather than being driven back the
+other way. Scenes stay hidden only while a question owns the keys or the editor
+is suspended. Emoji keep their font-drawn facing (all face left), so the
+left-facing animals (cat, dog, cow, horse, llama, camel) always enter from the
+right and leave at the left; forward-facing glyphs may enter and leave from
+either side.
 
 `PENNY_CAT=0` disables the pets, `PENNY_DOG=0` keeps the cat and never spawns
 the dog, and `PENNY_CAT_SEED` repeats the walks.

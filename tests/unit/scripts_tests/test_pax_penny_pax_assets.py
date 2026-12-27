@@ -553,6 +553,171 @@ def test_typing_clears_the_camel_caravan() -> None:
     assert not launcher._pets_on_screen(state)
 
 
+def test_cat_walks_left_only_and_leaves_at_the_left_edge() -> None:
+    import random
+
+    launcher = _load_module(_LAUNCHER, "pax_penny_pax_launcher_test")
+    state = launcher._PetsState()
+    state.rng = random.Random(1)
+    state.dog_enabled = False
+    launcher._spawn_cat(state, 0.0, 60)
+
+    rightmost = 60 - 2 - launcher.PET_WIDTH
+    assert state.scene == "cat"
+    assert state.direction == -1
+    assert state.x == rightmost
+
+    last_x = state.x
+    back_steps = 0
+    now = 0.0
+    while launcher._advance_cat(state, now, 60):
+        now += 0.01
+        assert now < 100
+        assert state.x <= last_x + 1
+        if state.x > last_x:
+            back_steps += 1
+        last_x = state.x
+
+    assert back_steps > 0
+    assert state.scene is None
+    assert not launcher._pets_on_screen(state)
+
+
+def test_dog_enters_from_the_right_and_chases_the_cat_out_left() -> None:
+    import random
+
+    launcher = _load_module(_LAUNCHER, "pax_penny_pax_launcher_test")
+    state = launcher._PetsState()
+    state.rng = random.Random(2)
+    state.dog_enabled = True
+    launcher._spawn_cat(state, 0.0, 60)
+    state.dog_appear_at = 0.4
+    rightmost = 60 - 2 - launcher.PET_WIDTH
+
+    first_dog_x = None
+    last_x = state.x
+    last_dog_x = None
+    now = 0.0
+    while launcher._advance_cat(state, now, 60):
+        now += 0.01
+        assert now < 100
+        assert state.x <= last_x + 1
+        last_x = state.x
+        if state.dog_x is not None:
+            if first_dog_x is None:
+                first_dog_x = state.dog_x
+            if last_dog_x is not None:
+                assert state.dog_x <= last_dog_x + 1
+            last_dog_x = state.dog_x
+            if state.visible:
+                assert state.dog_x >= state.x + launcher.PET_WIDTH + launcher.PET_GAP
+
+    assert first_dog_x == rightmost
+    assert state.scene is None
+    assert not launcher._pets_on_screen(state)
+
+
+def test_cow_walks_left_only_stands_moos_and_leaves_left() -> None:
+    import random
+
+    launcher = _load_module(_LAUNCHER, "pax_penny_pax_launcher_test")
+    state = launcher._PetsState()
+    state.rng = random.Random(2)
+    launcher._spawn_cow(state, 0.0, 60)
+
+    rightmost = 60 - 2 - launcher.PET_WIDTH
+    assert state.cow_x == rightmost
+    assert state.cow_direction == -1
+    assert state.cow_target < rightmost
+
+    modes: list[str] = []
+    last_x = state.cow_x
+    back_steps = 0
+    now = 0.0
+    while launcher._advance_cow(state, now, 60):
+        now += 0.05
+        assert now < 120
+        if state.cow_mode not in modes:
+            modes.append(state.cow_mode)
+        assert state.cow_x <= last_x + 1
+        if state.cow_x > last_x:
+            back_steps += 1
+        last_x = state.cow_x
+
+    assert modes == ["walk", "stand", "leave"]
+    assert back_steps > 0
+    assert state.scene is None
+    assert not launcher._pets_on_screen(state)
+
+
+def test_yarn_cat_enters_from_the_right_and_bats_the_yarn_left() -> None:
+    import random
+
+    launcher = _load_module(_LAUNCHER, "pax_penny_pax_launcher_test")
+    state = launcher._PetsState()
+    state.rng = random.Random(1)
+    launcher._spawn_yarn(state, 0.0, 60)
+
+    rightmost = 60 - 2 - launcher.PET_WIDTH
+    first_cat_x = None
+    last_x = None
+    yarn_last = state.yarn_x
+    yarn_rolled = False
+    now = 0.0
+    while launcher._advance_yarn(state, now, 60):
+        now += 0.02
+        assert now < 120
+        if state.visible:
+            if first_cat_x is None:
+                first_cat_x = state.x
+            if last_x is not None:
+                assert state.x <= last_x + 1
+            last_x = state.x
+        if state.yarn_x is not None:
+            if yarn_last is not None and state.yarn_x != yarn_last:
+                assert state.yarn_x < yarn_last
+                yarn_rolled = True
+            yarn_last = state.yarn_x
+
+    assert first_cat_x == rightmost
+    assert yarn_rolled
+    assert state.scene is None
+    assert not launcher._pets_on_screen(state)
+
+
+def test_typing_clears_cat_cow_and_yarn_scenes() -> None:
+    import random
+
+    launcher = _load_module(_LAUNCHER, "pax_penny_pax_launcher_test")
+
+    state = launcher._PetsState()
+    state.rng = random.Random(1)
+    launcher._spawn_cat(state, 0.0, 60)
+    state.dog_x = 30
+    launcher._pets_flee_right(state, 0.0)
+    assert state.visible is False
+    assert state.dog_x is None
+    assert launcher._advance_cat(state, 0.0, 60) is False
+    assert state.scene is None
+
+    state = launcher._PetsState()
+    state.rng = random.Random(1)
+    launcher._spawn_cow(state, 0.0, 60)
+    launcher._pets_flee_right(state, 0.0)
+    assert state.cow_x is None
+    assert launcher._advance_cow(state, 0.0, 60) is False
+    assert state.scene is None
+
+    state = launcher._PetsState()
+    state.rng = random.Random(1)
+    launcher._spawn_yarn(state, 0.0, 60)
+    launcher._pets_flee_right(state, 0.0)
+    assert state.yarn_x is None
+    assert state.visible is False
+    assert launcher._advance_yarn(state, 0.0, 60) is False
+    assert state.scene is None
+
+
 def test_iterm2_plugin_does_not_set_a_badge(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
