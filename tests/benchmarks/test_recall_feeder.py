@@ -43,6 +43,26 @@ async def test_feed_akosha_uses_canonical_id_and_system() -> None:
 
 
 @pytest.mark.asyncio
+async def test_feed_akosha_clips_embedding_input_but_stores_full_text() -> None:
+    calls: list[tuple[str, dict[str, Any]]] = []
+
+    async def call_tool(tool: str, arguments: dict[str, Any]) -> Any:
+        calls.append((tool, arguments))
+        if tool == "akosha_generate_embedding":
+            return {"embedding": [0.1]}
+        return {"status": "stored", "memory_id": arguments["memory_id"]}
+
+    long_doc = CorpusDocument("doc-long", "x" * 12_000, {"dataset": "toy"})
+    result = await feed_akosha([long_doc], call_tool)
+
+    assert result["stored"] == 1
+    embed_args = calls[0][1]
+    store_args = calls[1][1]
+    assert len(embed_args["text"]) == 10_000
+    assert store_args["text"] == "x" * 12_000
+
+
+@pytest.mark.asyncio
 async def test_feed_akosha_dry_run_and_failure() -> None:
     async def unused(tool: str, arguments: dict[str, Any]) -> Any:
         raise AssertionError("tool called during dry run")

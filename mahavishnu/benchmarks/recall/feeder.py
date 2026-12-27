@@ -21,6 +21,10 @@ if TYPE_CHECKING:
 #: into Akosha use this source so they are visible to the recall surface.
 AKOSHA_CANONICAL_SYSTEM_ID = "mahavishnu"
 
+#: ``akosha_generate_embedding`` validates text at 10,000 characters; the
+#: stored document keeps its full text and only the embedding input is clipped.
+AKOSHA_EMBEDDING_MAX_CHARS = 10_000
+
 CallTool = Callable[[str, dict[str, Any]], Awaitable[Any]]
 
 
@@ -58,7 +62,10 @@ async def feed_akosha(
     for doc in docs:
         try:
             embedding_result = unwrap_call_tool_result(
-                await call_tool("akosha_generate_embedding", {"text": doc.content})
+                await call_tool(
+                    "akosha_generate_embedding",
+                    {"text": doc.content[:AKOSHA_EMBEDDING_MAX_CHARS]},
+                )
             )
             embedding = (
                 embedding_result.get("embedding")
@@ -166,6 +173,7 @@ async def feed_session_buddy(
 
 __all__ = [
     "AKOSHA_CANONICAL_SYSTEM_ID",
+    "AKOSHA_EMBEDDING_MAX_CHARS",
     "CallTool",
     "feed_akosha",
     "feed_session_buddy",

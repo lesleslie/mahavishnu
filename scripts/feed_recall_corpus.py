@@ -57,7 +57,7 @@ async def _run(args: argparse.Namespace) -> dict[str, Any]:
     try:
 
         async def call_tool(tool: str, arguments: dict[str, Any]) -> Any:
-            return await client.call_tool(tool, arguments)
+            return await client.call_tool(tool, arguments, timeout=args.timeout)
 
         call: CallTool = call_tool
         if args.target == "akosha":
