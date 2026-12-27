@@ -81,7 +81,13 @@ dependencies = [
     # `mahavishnu.skills_signer` is now a thin re-export shim over it.
     # 0.39.0+ required for the canonical `mcp_common.instruction_drift`
     # package: `scripts/audit_instruction_drift.py` delegates to its `main`.
-    "mcp-common>=0.39.0",
+    # 0.40.0+ required for the Oneiric runtime-push surface:
+    # `mcp_common.auth.local_token.resolve_service_token` (first release
+    # carrying the `local_token` provider) and
+    # `mcp_common.clients.common_mcp_client.tool_result_payload`, which
+    # `mahavishnu.core.app.report_runtime_facts` imports to push runtime
+    # facts through `CommonMCPClient`.
+    "mcp-common>=0.40.0",
     # Fast JSON serialization for the canonical event wire
     "msgspec>=0.21.1,<0.22",
     # MCP server

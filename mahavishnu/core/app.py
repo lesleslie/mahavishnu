@@ -232,6 +232,9 @@ class MahavishnuApp:
     budget_watchdog_metrics: Any
     runtime_facts_lock: asyncio.Lock
     runtime_facts_watcher: asyncio.Task | None
+    #: True once the open-circuit skip has been logged for the current open
+    #: episode, so the 5 s watcher logs at most once per open circuit.
+    _runtime_facts_circuit_open_logged: bool = False
 
     @classmethod
     def load(cls) -> MahavishnuApp:
@@ -289,6 +292,7 @@ class MahavishnuApp:
         # arrives while a boot push is still in flight never overlaps.
         self.runtime_facts_lock = asyncio.Lock()
         self.runtime_facts_watcher = None
+        self._runtime_facts_circuit_open_logged = False
 
         # Initialize production features
         self.circuit_breaker = CircuitBreaker(
@@ -1448,15 +1452,16 @@ class MahavishnuApp:
     DEFAULT_PUSH_TIMEOUT_SECONDS = 5.0
 
     async def report_runtime_facts(self) -> None:
-        """Push each registered adapter's runtime facts to Oneiric via JSON-RPC.
+        """Push each registered adapter's runtime facts to Oneiric.
 
         For each entry in ``self.adapters`` (engine adapters registered by
         :meth:`_initialize_adapters`), build the per-adapter runtime block
-        via :class:`RuntimeFactsBuilder` (legacy wire shape), translate it
-        into the Oneiric envelope (constructed HERE, not in the builder),
-        and POST it to the Oneiric MCP endpoint at
+        via :class:`RuntimeFactsBuilder` (legacy wire shape) and report it
+        to the Oneiric MCP endpoint at
         ``MAHAVISHNU__ONBOARDING__ONEIRIC_URL`` (default
-        ``http://127.0.0.1:8681/mcp``).
+        ``http://127.0.0.1:8681/mcp``) through one ``CommonMCPClient``
+        session per batch, authenticated with the ``mahavishnu`` service
+        token (``resolve_service_token("mahavishnu")``).
 
         In-flight de-dup: ``self.runtime_facts_lock`` is acquired before
         the push loop. If a previous push is still running when this
@@ -1468,17 +1473,30 @@ class MahavishnuApp:
 
         Each push is wrapped in ``self.circuit_breaker.call`` so a flaky
         Oneiric instance trips the breaker per-adapter (one bad adapter
-        does not starve the others). Push failure MUST NOT block boot —
-        every ``except`` branch logs and continues, leaving
-        ``self.adapters`` (canonical) untouched.
+        does not starve the others). Batch-level failures (token
+        resolution, client construction, session open, transport) are
+        recorded on the same breaker, and an already-open circuit skips
+        the batch with a single log line per open circuit. Push failure
+        MUST NOT block boot — every ``except`` branch logs and continues,
+        leaving ``self.adapters`` (canonical) untouched. The service token
+        and the request headers are never logged.
 
         Structured log line:
         ``runtime-push component=mahavishnu adapter=<key> status=ok|fail``.
         """
         import os
-        import uuid
 
-        import httpx
+        from mcp.shared.exceptions import MCPError
+        from mcp_common.auth.exceptions import (
+            LocalTokenFilePermissionError,
+            LocalTokenNotFoundError,
+        )
+        from mcp_common.auth.local_token import resolve_service_token
+        from mcp_common.clients.common_mcp_client import (
+            CommonMCPClient,
+            MCPClientError,
+            tool_result_payload,
+        )
 
         from .runtime_facts import RuntimeFactsBuilder
 
@@ -1491,6 +1509,18 @@ class MahavishnuApp:
             )
             return
         async with self.runtime_facts_lock:
+            # An open circuit means Oneiric is already known to be
+            # unreachable: skip the batch and log once per open circuit so
+            # the 5 s watcher cannot spam the log.
+            if not self.circuit_breaker.allow_request():
+                if not self._runtime_facts_circuit_open_logged:
+                    self._runtime_facts_circuit_open_logged = True
+                    logger.warning(
+                        "runtime-push component=mahavishnu status=skip circuit=open"
+                    )
+                return
+            self._runtime_facts_circuit_open_logged = False
+
             oneiric_url = os.environ.get(self.ONEIRIC_ENV_VAR, self.ONEIRIC_MCP_URL)
             try:
                 timeout_seconds = float(
@@ -1512,6 +1542,7 @@ class MahavishnuApp:
             }
 
             async def _push(
+                client: CommonMCPClient,
                 key: str,
                 provider: str,
                 legacy_entry: dict[str, Any],
@@ -1519,10 +1550,9 @@ class MahavishnuApp:
             ) -> str:
                 """Single ``oneiric_report_runtime`` round-trip; raises on failure.
 
-                The Oneiric envelope (``success / registry / runtime``) is
-                constructed HERE, not in the builder, so the MCP
-                ``mahavishnu_list_adapters`` payload stays binary-compatible with the
-                pre-Phase-2 wire shape.
+                The five report arguments are assembled HERE, not in the
+                builder, so the MCP ``mahavishnu_list_adapters`` payload
+                stays binary-compatible with the pre-Phase-2 wire shape.
                 """
                 runtime_facts: dict[str, Any] = {
                     "enabled": legacy_entry.get("enabled", True),
@@ -1531,65 +1561,76 @@ class MahavishnuApp:
                     "metadata": dict(runtime_meta),
                     "source": "mahavishnu.adapters",
                 }
-                envelope: dict[str, Any] = {
-                    "success": True,
-                    "registry": {
-                        "adapters": [
-                            {
-                                "key": key,
-                                "provider": provider,
-                                "domain": "engine",
-                                "enabled": legacy_entry.get("enabled", True),
-                                "features": legacy_entry.get("features", []),
-                                "type": legacy_entry.get("type", "engine"),
-                            }
-                        ],
+                result = await client.call_tool(
+                    "oneiric_report_runtime",
+                    {
                         "domain": "engine",
+                        "key": key,
+                        "provider": provider,
+                        "runtime_facts": runtime_facts,
+                        "caller_component": "mahavishnu",
                     },
-                    "runtime": runtime_meta,
-                }
-                payload = {
-                    "jsonrpc": "2.0",
-                    "id": str(uuid.uuid4()),
-                    "method": "tools/call",
-                    "params": {
-                        "name": "oneiric_report_runtime",
-                        "arguments": {
-                            "domain": "engine",
-                            "key": key,
-                            "provider": provider,
-                            "runtime_facts": runtime_facts,
-                            "caller_component": "mahavishnu",
-                            "envelope": envelope,
-                        },
-                    },
-                }
-                async with httpx.AsyncClient(timeout=timeout_seconds) as client:
-                    response = await client.post(oneiric_url, json=payload)
-                    response.raise_for_status()
-                    data = response.json()
-                if isinstance(data, dict) and "error" in data:
-                    raise RuntimeError(f"oneiric rpc error: {data['error']}")
+                    timeout=timeout_seconds,
+                )
+                ok, _payload = tool_result_payload(result)
+                if not ok:
+                    raise RuntimeError("oneiric report rejected")
                 return "ok"
 
             legacy_adapters = legacy_facts.get("adapters") or {}
-            for key, legacy_entry in legacy_adapters.items():
-                provider = key  # adapter name = provider in this registry
-                try:
-                    await self.circuit_breaker.call(
-                        _push, key, provider, legacy_entry, runtime_meta
-                    )
-                    logger.info(
-                        "runtime-push component=mahavishnu adapter=%s status=ok",
-                        key,
-                    )
-                except (
-                    Exception
-                ):  # background task — broad catch is the documented contract
-                    logger.exception(
-                        "runtime-push component=mahavishnu adapter=%s status=fail",
-                        key,
-                    )
-                    continue
+
+            #: Batch-level failures the circuit breaker records instead of a
+            #: per-adapter push: token resolution, client construction
+            #: (loopback guard), session open, and transport errors.
+            batch_errors: tuple[type[Exception], ...] = (
+                LocalTokenNotFoundError,
+                LocalTokenFilePermissionError,
+                MCPError,
+                MCPClientError,
+                ValueError,
+            )
+
+            try:
+                token = await asyncio.to_thread(resolve_service_token, "mahavishnu")
+                async with CommonMCPClient(
+                    oneiric_url, timeout=timeout_seconds, token=token
+                ) as client:
+                    for key, legacy_entry in legacy_adapters.items():
+                        provider = key  # adapter name = provider in this registry
+                        try:
+                            await self.circuit_breaker.call(
+                                _push,
+                                client,
+                                key,
+                                provider,
+                                legacy_entry,
+                                runtime_meta,
+                            )
+                            logger.info(
+                                "runtime-push component=mahavishnu adapter=%s status=ok",
+                                key,
+                            )
+                        # One bad adapter must not starve the remaining ones;
+                        # the breaker records the failure before re-raising.
+                        except Exception:
+                            logger.exception(
+                                "runtime-push component=mahavishnu adapter=%s status=fail",
+                                key,
+                            )
+                            continue
+            except batch_errors as exc:
+                self.circuit_breaker.record_failure()
+                logger.warning(
+                    "runtime-push component=mahavishnu status=fail scope=batch error=%s",
+                    type(exc).__name__,
+                )
+                return
+            # background task — broad catch is the documented contract
+            except Exception:
+                self.circuit_breaker.record_failure()
+                logger.exception(
+                    "runtime-push component=mahavishnu status=fail scope=batch"
+                )
+                return
 
             self._last_runtime_facts_push_unix = time_ns() // 1_000_000_000
