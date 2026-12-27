@@ -1102,6 +1102,8 @@ on the request path is touched, so nothing can break.
 
 **Tasks:** Task 8, Task 9, Task 10, Task 11.
 
+> **Status (2026-12-26): complete.** Tasks 8, 9, 10, and 11 have landed; `mahavishnu/bifrost/`, `mahavishnu/cli/bifrost_cli.py`, `config/bifrost/`, and the retired gateway launchd templates are gone, with the 198-keyword fallback preserved in the corpus fixtures.
+
 #### Integration Contract
 
 - **Triggered from**: `scripts/regenerate_plan_index.py` (already re-pointed)
@@ -1163,7 +1165,7 @@ ______________________________________________________________________
 
 ### Task 9: Delete the control plane, the CLI surface and the config template
 
-> **Status (2026-12-26): not started; Task 16 dependency satisfied.** Task 16 landed `fe3f17882`, so the harness descriptor no longer depends on `mahavishnu/bifrost/models.py`. The package, the CLI module and `config/bifrost/` are still present. Carry the 198 keywords out of `config/bifrost/config.template.json` before deleting it (see Task 13).
+> **Status (2026-12-26): done.** Landed in `08879cace` (preservation fixture `31e25c24a`; stale gateway launchd templates removed in the integration commit). The 198-keyword fallback is preserved at `docs/fixtures/llm-routing-corpus/complexity-analyzer-config.json` with `tests/unit/test_complexity_analyzer_config.py`. The control plane, CLI module/sub-app and `config/bifrost/` are gone; shared credential helpers moved to `mahavishnu/core/gateway_auth.py`, and the production callers (`agno.py`, `cloud_worker.py`, `_probes.py`) were repointed. Step 1's "only tests remain" assumption was stale: no production import of `mahavishnu.bifrost` remains.
 
 **Files:**
 
@@ -1189,18 +1191,18 @@ ______________________________________________________________________
 task, because `mahavishnu/bifrost/models.py` is where the harness base-URL
 and slot writes live today.
 
-- [ ] **Step 1: Move the harness descriptor out** (Task 16) and confirm the
+- [x] **Step 1: Move the harness descriptor out** (Task 16) and confirm the
   only remaining consumers of `mahavishnu/bifrost/` are the tests.
 
-- [ ] **Step 2: Delete the package, the CLI module, the config directory and
+- [x] **Step 2: Delete the package, the CLI module, the config directory and
   the tests; drop the sub-app registration**
 
-- [ ] **Step 3: Run the suite**
+- [x] **Step 3: Run the suite**
 
 Run: `.venv/bin/pytest tests/unit -q -x`
 Expected: PASS.
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add -A mahavishnu/bifrost mahavishnu/cli/bifrost_cli.py mahavishnu/_main_cli.py config/bifrost tests/
