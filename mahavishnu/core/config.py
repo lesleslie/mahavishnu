@@ -741,6 +741,17 @@ class PoolConfig(BaseModel):
         le=100,
         description="Maximum workers for the auto-spawned mahavishnu pool. Ignored when auto_spawn_type is not 'mahavishnu'.",
     )
+    auto_spawn_worker_type: str = Field(
+        default="terminal-shepherd",
+        description=(
+            "Worker type for the auto-spawned local 'mahavishnu' pool — read "
+            "by both the SessionStart bootstrap and the empty-registry "
+            "auto-spawn path. Validated against "
+            "mahavishnu.workers.registry.pool_capable_worker_types(). "
+            "Ignored for nonlocal substrates (session-buddy, runpod), whose "
+            "sizing and worker model are fixed by the substrate."
+        ),
+    )
 
     # Validators — fail-fast on misconfig at settings-load time.
     # We deliberately use a validator (not a Literal type) because the
@@ -770,6 +781,36 @@ class PoolConfig(BaseModel):
             raise ValueError(
                 f"pools.auto_spawn_type={v!r} is not a registered pool type. "
                 f"Supported: {', '.join(sorted(list_pool_types()))}"
+            )
+        return v
+
+    @field_validator("auto_spawn_worker_type")
+    @classmethod
+    def _validate_auto_spawn_worker_type(cls, v: str) -> str:
+        """Reject worker types the pool layer cannot route, at config-load time.
+
+        Same shape as :meth:`_validate_auto_spawn_type`: the accepted set is
+        derived from the runtime worker registry (which a Pydantic v2
+        ``Literal`` cannot express), and the validator is eager, so
+        ``Settings(...)`` raises BEFORE the MCP server binds its port — the
+        operator sees the config error at startup rather than an opaque
+        substrate error at the first dispatch.
+
+        The registry import is wrapped in try/except for the same reason as
+        the pool-type validator: a settings-only consumer (CLI subcommands,
+        test fixtures) must be able to instantiate ``PoolConfig`` without the
+        workers package. When the registry is unavailable we skip validation
+        and let the call site surface the real error.
+        """
+        try:
+            from mahavishnu.workers.registry import pool_capable_worker_types
+        except ImportError:  # Config validator — registry import failures fall through to "accept the value", letting the call site surface a real error
+            return v
+        supported = pool_capable_worker_types()
+        if v not in supported:
+            raise ValueError(
+                f"pools.auto_spawn_worker_type={v!r} is not a pool-capable "
+                f"worker type. Supported: {', '.join(sorted(supported))}"
             )
         return v
 

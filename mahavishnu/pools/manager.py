@@ -524,9 +524,9 @@ class PoolManager:
 
     @staticmethod
     def _resolve_auto_spawn_defaults() -> dict[str, Any]:
-        """Resolve the auto-spawn sizing defaults from settings.
+        """Resolve the auto-spawn sizing and worker-type defaults from settings.
 
-        Single source of truth for the auto-spawn sizing semantics used by
+        Single source of truth for the auto-spawn semantics used by
         both ``route_task`` (defensive auto-spawn path) and the MCP tools
         (``mahavishnu_pool_spawn``, ``mahavishnu_pool_bootstrap``). Type-specific sizing is
         consistent with ``mahavishnu_pool_spawn``/``mahavishnu_pool_bootstrap``:
@@ -535,8 +535,16 @@ class PoolManager:
           - ``runpod``: substrate fixed at ~10 workers
 
         Returns a dict with keys ``spawn_type``, ``min_workers``,
-        ``max_workers``. On settings failure, falls back to safe defaults
-        AND logs a warning so operators can detect config drift.
+        ``max_workers`` and ``worker_type``. ``worker_type`` is the
+        validated ``pools.auto_spawn_worker_type`` setting; it applies to
+        the local ``mahavishnu`` substrate only — the nonlocal substrates
+        (``session-buddy``, ``runpod``) carry no worker-type field, so
+        callers must not hand it to them.
+
+        On settings failure — or when the configured worker type is not one
+        the pool layer can route — the safe defaults are used
+        (``terminal-shepherd`` for the worker substrate) AND a warning is
+        logged so operators can detect config drift.
         """
         from mahavishnu.core.config import get_settings
         from mahavishnu.pools._registry import list_pool_types
@@ -545,19 +553,20 @@ class PoolManager:
             "spawn_type": "mahavishnu",
             "min_workers": 1,
             "max_workers": 3,
-            # Default worker substrate is terminal-shepherd (post-2026-09-24
-            # deprecation). Surfaced here so SessionStart bootstrap and
-            # any caller that builds a PoolConfig from these defaults
-            # lands on a substrate WorkerManager can actually execute
-            # (WorkerManager.WORKER_SUPPORTED_TYPES == {"terminal-shepherd"}).
-            # Operators who want terminal-claude override this via
-            # MAHAVISHNU__POOLS__WORKER_TYPE or pass worker_type= explicitly
-            # to mahavishnu_pool_spawn.
+            # Safe fallback worker substrate: the post-2026-09-24 default,
+            # and the one WorkerManager can execute without an operator
+            # opt-in. Surfaced here so SessionStart bootstrap and any caller
+            # that builds a PoolConfig from these defaults lands on a
+            # substrate the runtime can actually execute. Operators choose
+            # another pool-capable worker through the validated
+            # ``pools.auto_spawn_worker_type`` setting, or pass
+            # ``worker_type=`` explicitly to ``mahavishnu_pool_spawn``.
             "worker_type": "terminal-shepherd",
         }
         try:
             pools_cfg = get_settings().pools
             requested = pools_cfg.auto_spawn_type
+            requested_worker_type = pools_cfg.auto_spawn_worker_type
             valid_types = list_pool_types()
         except _SETTINGS_READ_ERRORS as exc:  # settings unavailable -> defaults
             logger.warning(
@@ -583,6 +592,35 @@ class PoolManager:
         else:  # runpod and any other substrate-fixed type
             result["min_workers"] = 1
             result["max_workers"] = 10
+
+        # ``pools.auto_spawn_worker_type`` is validated against the worker
+        # registry at config-load time, so an unusable value here means a
+        # settings object that bypassed validation (or a worker row the pool
+        # layer cannot route). Either way: warn and keep the safe substrate
+        # rather than spawn a pool nothing can execute.
+        try:
+            from mahavishnu.workers.registry import pool_capable_worker_types
+        except ImportError as exc:  # registry unavailable -> cannot validate
+            logger.warning(
+                "auto_spawn defaults: worker registry unavailable, "
+                "using safe fallback worker type",
+                extra={"error": str(exc)},
+            )
+            return result
+
+        valid_worker_types = pool_capable_worker_types()
+        if requested_worker_type not in valid_worker_types:
+            logger.warning(
+                "auto_spawn defaults: configured worker type not pool-capable, "
+                "falling back",
+                extra={
+                    "configured": requested_worker_type,
+                    "valid": sorted(valid_worker_types),
+                },
+            )
+            return result
+
+        result["worker_type"] = requested_worker_type
         return result
 
     # req: REQ-ORC-001, REQ-ORC-002, REQ-ORC-003, REQ-ORC-005
@@ -1252,10 +1290,15 @@ class PoolManager:
                 that originated this routing request. Forwarded to
                 ``_persist_routing_decision`` for audit trails.
             auto_spawn: When True and the pool registry is empty,
-                spawn a default ``MahavishnuPool`` (min=max=1) before
-                routing. Defaults to False to preserve the existing
-                "no pools available" failure mode for callers that
-                have not opted in.
+                spawn a default pool from the ``pools.auto_spawn_*``
+                settings before routing — sizing from
+                ``auto_spawn_type``/``auto_spawn_min_workers``/
+                ``auto_spawn_max_workers`` and, for the local
+                ``mahavishnu`` substrate, the worker type from
+                ``auto_spawn_worker_type`` (see
+                ``_resolve_auto_spawn_defaults``). Defaults to False to
+                preserve the existing "no pools available" failure mode
+                for callers that have not opted in.
             workflow_id: Optional opaque workflow correlation id minted by
                 the orchestration layer. It is echoed at the top level of
                 the returned result and remembered per pool so
@@ -1282,26 +1325,37 @@ class PoolManager:
         """
         if not self._pools:
             if auto_spawn:
-                # Single source of truth for auto-spawn sizing (shared
-                # with mahavishnu_pool_spawn/mahavishnu_pool_bootstrap MCP tools). Logs a
-                # warning on settings drift so operators can detect when
-                # the resolved defaults diverge from their config.
+                # Single source of truth for auto-spawn sizing and worker
+                # substrate (shared with mahavishnu_pool_spawn /
+                # mahavishnu_pool_bootstrap MCP tools). Logs a warning on
+                # settings drift so operators can detect when the resolved
+                # defaults diverge from their config.
                 defaults = self._resolve_auto_spawn_defaults()
                 spawn_type = defaults["spawn_type"]
                 min_workers = defaults["min_workers"]
                 max_workers = defaults["max_workers"]
+                worker_type = defaults["worker_type"]
 
-                # The mahavishnu substrate honors min/max; session-buddy
-                # and runpod have their own sizing models and ignore these.
-                await self.spawn_pool(
-                    spawn_type,
-                    PoolConfig(
+                # The mahavishnu substrate honors min/max and the configured
+                # worker type. session-buddy and runpod have their own
+                # sizing models, ignore these, and carry no worker-type
+                # field — so they keep the runtime PoolConfig defaults.
+                if spawn_type == "mahavishnu":
+                    pool_config = PoolConfig(
                         name="auto-spawned",
                         pool_type=spawn_type,
                         min_workers=min_workers,
                         max_workers=max_workers,
-                    ),
-                )
+                        worker_type=worker_type,
+                    )
+                else:
+                    pool_config = PoolConfig(
+                        name="auto-spawned",
+                        pool_type=spawn_type,
+                        min_workers=min_workers,
+                        max_workers=max_workers,
+                    )
+                await self.spawn_pool(spawn_type, pool_config)
             else:
                 raise RuntimeError("No pools available for routing")
 

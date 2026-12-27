@@ -1809,9 +1809,10 @@ def register_pool_tools(
 
         Reads ``mahavishnu_pool_health`` (via ``health_check()``); if
         ``pools_active == 0``, spawns a default pool via the
-        config-driven settings (``pools.auto_spawn_*``). Returns
-        structured status so the calling hook script can log/observe
-        without parsing.
+        config-driven settings (``pools.auto_spawn_*``, including the
+        validated ``pools.auto_spawn_worker_type`` for the local
+        ``mahavishnu`` substrate). Returns structured status so the
+        calling hook script can log/observe without parsing.
 
         The bridge handler ``handle_pool_bootstrap`` (separate from
         this tool) emits audit telemetry for the same event but
@@ -1853,10 +1854,11 @@ def register_pool_tools(
         spawn_type = defaults["spawn_type"]
         min_workers = defaults["min_workers"]
         max_workers = defaults["max_workers"]
-        # Wave 7 (2026-10-09): worker_type is now surfaced in the
-        # auto-spawn defaults (see manager.py). Pass it through
-        # explicitly so the bootstrap doesn't depend on PoolConfig's
-        # default.
+        # Wave 7 (2026-10-09): worker_type is surfaced in the auto-spawn
+        # defaults (see manager.py) and now carries the validated
+        # ``pools.auto_spawn_worker_type`` setting. It applies to the
+        # local mahavishnu substrate only — session-buddy / runpod carry
+        # no worker-type field and keep the runtime PoolConfig default.
         worker_type = defaults.get("worker_type", "terminal-shepherd")
 
         # Wave 7 (2026-10-09) skip gate: a ``mahavishnu`` pool needs
@@ -1902,13 +1904,23 @@ def register_pool_tools(
             # Task 4 step 3; the not-callable suppression below
             # is because the except branch in the defensive import at
             # module top can rebind the alias to None.
-            pool_config = RuntimePoolConfig(  # ty: ignore[not-callable]
-                name="session-start-bootstrap",
-                pool_type=spawn_type,
-                min_workers=effective_min,
-                max_workers=effective_max,
-                worker_type=worker_type,
-            )
+            if spawn_type == "mahavishnu":
+                pool_config = RuntimePoolConfig(  # ty: ignore[not-callable]
+                    name="session-start-bootstrap",
+                    pool_type=spawn_type,
+                    min_workers=effective_min,
+                    max_workers=effective_max,
+                    worker_type=worker_type,
+                )
+            else:
+                # Nonlocal substrates are unaffected by the configured
+                # worker type: they have no worker-type field.
+                pool_config = RuntimePoolConfig(  # ty: ignore[not-callable]
+                    name="session-start-bootstrap",
+                    pool_type=spawn_type,
+                    min_workers=effective_min,
+                    max_workers=effective_max,
+                )
             pool_id = await pool_manager.spawn_pool(spawn_type, pool_config)
         except (
             Exception
@@ -1934,6 +1946,10 @@ def register_pool_tools(
             "pool_id": pool_id,
             "pool_type": spawn_type,
         }
+        if spawn_type == "mahavishnu":
+            # Observable proof the validated setting was applied, so the
+            # SessionStart hook can log which substrate the pool runs.
+            result["worker_type"] = worker_type
         if sizing_warning:
             result["warning"] = sizing_warning
         return result

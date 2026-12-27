@@ -196,8 +196,9 @@ than raising.
 - `auto_spawn_type` — `str`, default `mahavishnu`; pool type to auto-spawn. Only `mahavishnu` honors `auto_spawn_min/max_workers`; other types have substrate-fixed sizing.
 - `auto_spawn_min_workers` — `int`, default `1`; minimum workers for the auto-spawned `mahavishnu` pool. Ignored for non-`mahavishnu` types.
 - `auto_spawn_max_workers` — `int`, default `3`; maximum workers for the auto-spawned `mahavishnu` pool. Ignored for non-`mahavishnu` types.
+- `auto_spawn_worker_type` — `str`, default `terminal-shepherd`; worker type for the auto-spawned local `mahavishnu` pool, read by both the SessionStart bootstrap (`mahavishnu_pool_bootstrap`) and the empty-registry auto-spawn path (`route_task`). Validated at config-load time against `mahavishnu.workers.registry.pool_capable_worker_types()` — currently `terminal-claude`, `terminal-pax`, `terminal-shepherd` — so an unusable value fails at startup instead of at first dispatch. Ignored for nonlocal substrates (`session-buddy`, `runpod`), which carry no worker-type field, and never overrides an explicit `worker_type` passed to `mahavishnu_pool_spawn`.
 
-Env-var override format: `MAHAVISHNU__POOLS__AUTO_SPAWN` (double-underscore prefix per Oneiric's `SettingsConfigDict(env_prefix="MAHAVISHNU_", env_nested_delimiter="__")` at `config.py:2673-2676`).
+Env-var override format: `MAHAVISHNU__POOLS__AUTO_SPAWN` (double-underscore prefix per Oneiric's `SettingsConfigDict(env_prefix="MAHAVISHNU_", env_nested_delimiter="__")` at `config.py:2673-2676`); the worker type follows the same shape, `MAHAVISHNU__POOLS__AUTO_SPAWN_WORKER_TYPE`.
 
 Example:
 
