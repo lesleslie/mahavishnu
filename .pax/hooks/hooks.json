@@ -12,6 +12,14 @@
     {
       "command": [
         "{python}",
+        ".pax/hooks/lane-facts.py"
+      ],
+      "event": "session_start",
+      "timeout": 5
+    },
+    {
+      "command": [
+        "{python}",
         ".pax/hooks/jot-session-start.py"
       ],
       "event": "session_start",

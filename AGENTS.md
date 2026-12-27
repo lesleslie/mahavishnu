@@ -81,6 +81,7 @@ Reconcile the findings before proceeding: skip completed or superseded work, cor
 ## Harness and Branch Workflow
 
 - [Pax is the primary development harness](docs/decisions/2026-12-11-pax-main-harness-adoption.md). Start `pydantic-ai-pax` in the external branch worktree, not with Pax's repo-local worktree option. On macOS, a bare `pax` can resolve to the system archiver.
+- At session start Pax injects read-only lane facts — repo, branch, main checkout or linked worktree, tracked changes (`tracked_changes` counts tracked modifications only). Use them when choosing an execution lane: a non-trivial change, or a dirty `main`, belongs in an external worktree (under `MAHAVISHNU_WORKTREE_BASE_PATH`) or a Mahavishnu dispatch with `worktree={"isolation": "worktree"}` and a `Repository: <path>.git` line; keep only a trivial, conversation-local edit on `main`. Do not use Pax's repo-local worktree option (see above).
 - Use Bodai for operator memory and the owning MCP service for live state. Check what the current session actually exposes. Claude Code hooks, slash commands, plugin tools, and permission settings do not automatically carry over. Hook translation is not a live enforcement policy, and a Git worktree is not a sandbox.
 - Before landing, check branch and worktree identity, formatter changes, and both generated indexes. Follow the [merge procedure](docs/decisions/2026-12-13-merge-execution-procedure.md) from the branch's own worktree, with ensemble review and Crackerjack. Do not push or publish without operator approval.
 
