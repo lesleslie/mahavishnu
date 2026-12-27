@@ -277,8 +277,8 @@ class TestHybridSearchEngine:
         # Verify execute was called with the embedding as a pgvector literal
         assert mock_conn.execute.called
         embedding_call = mock_conn.execute.call_args_list[-1]
-        assert isinstance(embedding_call.args[3], str)
-        assert embedding_call.args[3].startswith("[")
+        assert isinstance(embedding_call.args[4], str)
+        assert embedding_call.args[4].startswith("[")
 
     @pytest.mark.asyncio
     async def test_index_document_rejects_wrong_embedding_width(
