@@ -12,6 +12,12 @@ import os
 from typing import TYPE_CHECKING
 
 from opentelemetry import trace
+
+# Demo-only module: `pyproject.toml` packages only `mahavishnu`, so this file
+# never ships; its only importer is monitoring/example_integration.py. The
+# module-scope gRPC import is therefore not a live violation of
+# docs/decisions/2026-11-16-no-grpc-in-forking-processes.md, but do not import
+# this module from the forking server process.
 from opentelemetry.exporter.otlp.proto.grpc.trace_exporter import OTLPSpanExporter
 from opentelemetry.instrumentation.asyncio import AsyncioInstrumentor
 from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor

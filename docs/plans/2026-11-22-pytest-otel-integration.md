@@ -538,3 +538,8 @@ drift silently.
    violation — `pyproject.toml:6` sets `packages = ["mahavishnu"]`, so the
    module never ships and its only importer is the demo
    `monitoring/example_integration.py`. Still worth a comment or a delete.
+
+> **Done 2026-12-27:** items 1–3 addressed in
+> `docs/decisions/2026-11-16-no-grpc-in-forking-processes.md` and
+> `monitoring/otel.py` — xdist named as a fork site, the Python 3.15
+> measurement recorded, and the demo's module-scope gRPC import annotated.

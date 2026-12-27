@@ -102,9 +102,25 @@ Concretely:
    `git remote get-url` for the repo URL. Fewer forks is less exposure, and
    it is faster.
 
+5. **pytest-xdist workers are a fork site.** `xdist` starts each worker
+   through `execnet`, which calls `subprocess.Popen` with the default
+   `close_fds=True` (`execnet/gateway_io.py:34`), so on macOS every worker
+   starts by forking the pytest process. A test process that has loaded
+   grpcio before xdist starts workers re-arms the same SIGILL hazard; test
+   telemetry must use the HTTP/protobuf exporter, never the gRPC one.
+
 The generalisation for the fleet: **a process that forks and a runtime that
 starts background threads are incompatible on macOS.** Either the forks go
 or the threads go.
+
+**Python 3.15 does not remove the hazard (measured 2026-11-22).** On this
+host, Python 3.14.10 and Python 3.15.2 both report `_USE_POSIX_SPAWN: True`
+and `_HAVE_POSIX_SPAWN_CLOSEFROM: False`; `os.POSIX_SPAWN_CLOSEFROM` and
+`os.POSIX_SPAWN_CLOEXEC_DEFAULT` are absent. The 3.15 `_execute_child` gate
+is still `and (not close_fds or _HAVE_POSIX_SPAWN_CLOSEFROM)`, so default
+`close_fds=True` still calls `fork_exec()`; `_USE_VFORK` is Linux-only.
+The upstream work is CPython gh-113117 and gh-109154. Do not assume a
+Python 3.15 upgrade clears the hazard.
 
 ## Status
 
