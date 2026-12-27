@@ -478,8 +478,9 @@ content-ingest = [
     "tree-sitter-go>=0.25.0",
 ]
 
-# Optional: PostgreSQL pgvector adapter for HNSW-backed vector search
-# (mahavishnu.adapters.pgvector_adapter). Lazy-imported at runtime.
+# Optional: pgvector codec for Oneiric's registered pgvector adapter
+# (oneiric.adapters.vector.pgvector), used by the HNSW-backed OTel storage
+# backend. Lazy-imported at runtime.
 storage-pg = [
     "pgvector>=0.5.1",
 ]

@@ -11,6 +11,7 @@ Storage selection:
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from datetime import UTC, datetime
 from enum import StrEnum
 from functools import lru_cache
@@ -108,6 +109,19 @@ def _backend_errors(*extra: type[Exception]) -> tuple[type[Exception], ...]:
         *_duckdb_errors(),
         *extra,
     )
+
+
+def _adapter_result_field(result: Any, name: str) -> Any:
+    """Read ``name`` from one pgvector adapter result.
+
+    Oneiric's registered adapter returns ``VectorSearchResult`` (search) and
+    ``VectorDocument`` (get) models, which expose ``id`` / ``score`` /
+    ``metadata`` as attributes. A mapping carrying the same keys is still
+    accepted, so an injected or stubbed adapter keeps working.
+    """
+    if isinstance(result, Mapping):
+        return result[name]
+    return getattr(result, name)
 
 
 class EmbeddingBackend(StrEnum):
@@ -470,7 +484,7 @@ class OtelIngester:
             duckdb_path  # Path for DuckDB storage (":memory:" or file path)
         )
         self._hot_store = hot_store  # Only used for DuckDB
-        self._pgvector_adapter: Any = None  # PgvectorAdapter, lazy loaded
+        self._pgvector_adapter: Any = None  # Oneiric PgvectorAdapter, lazy loaded
 
         self._embedding_model_name = embedding_model
         self._cache_size = cache_size
@@ -630,7 +644,7 @@ class OtelIngester:
                 "Set the MAHAVISHNU_OTEL_STORAGE__CONNECTION_STRING environment variable."
             )
 
-        from mahavishnu.adapters.pgvector_adapter import (
+        from oneiric.adapters.vector.pgvector import (
             PgvectorAdapter,
             PgvectorSettings,
         )
@@ -638,6 +652,17 @@ class OtelIngester:
         settings = PgvectorSettings(
             dsn=self._pgvector_dsn,
             ensure_extension=True,
+            # Oneiric defaults to ivfflat and ef_construction=200, and its
+            # create_collection() drops every ANN index whose method, operator
+            # class or build parameters differ from the settings. Pin the live
+            # HNSW shape (m=16, ef_construction=64) so an existing collection
+            # keeps its index instead of being rebuilt, and pin ef_search=40
+            # (pgvector's own default) so queries keep the depth they had
+            # before Oneiric started applying it to every search.
+            index_type="hnsw",
+            hnsw_m=16,
+            hnsw_ef_construction=64,
+            hnsw_ef_search=40,
         )
         self._pgvector_adapter = PgvectorAdapter(settings)
         await self._pgvector_adapter.init()
@@ -814,15 +839,18 @@ class OtelIngester:
                 "timestamp": timestamp.isoformat(),
             }
 
-            # Insert into pgvector
+            # Insert into pgvector. Oneiric's adapter reads documents by
+            # attribute, so the payload is a VectorDocument, not a dict.
+            from oneiric.adapters.vector.vector_types import VectorDocument
+
             await self._pgvector_adapter.upsert(
                 collection=self._pgvector_collection,
                 documents=[
-                    {
-                        "id": trace_id,
-                        "vector": embedding,
-                        "metadata": metadata,
-                    }
+                    VectorDocument(
+                        id=trace_id,
+                        vector=embedding,
+                        metadata=metadata,
+                    )
                 ],
             )
             logger.debug(
@@ -980,9 +1008,9 @@ class OtelIngester:
         formatted = []
         for result in results:
             # Convert distance to similarity (cosine distance = 1 - similarity)
-            similarity = 1 - result["score"]
+            similarity = 1 - _adapter_result_field(result, "score")
             if similarity >= threshold:
-                metadata = result["metadata"]
+                metadata = _adapter_result_field(result, "metadata")
                 # The adapter decodes JSONB; stay defensive for other adapters
                 if isinstance(metadata, str):
                     import json
@@ -991,7 +1019,7 @@ class OtelIngester:
 
                 formatted.append(
                     {
-                        "conversation_id": result["id"],
+                        "conversation_id": _adapter_result_field(result, "id"),
                         "content": metadata.get("content", ""),
                         "timestamp": metadata.get("timestamp", ""),
                         "metadata": metadata,
@@ -1080,7 +1108,7 @@ class OtelIngester:
 
             if results:
                 result = results[0]
-                metadata = result["metadata"]
+                metadata = _adapter_result_field(result, "metadata")
                 # Parse JSON string if metadata is stored as string
                 if isinstance(metadata, str):
                     import json
@@ -1088,7 +1116,7 @@ class OtelIngester:
                     metadata = json.loads(metadata)
 
                 return {
-                    "conversation_id": result["id"],
+                    "conversation_id": _adapter_result_field(result, "id"),
                     "content": metadata.get("content", ""),
                     "timestamp": metadata.get("timestamp", ""),
                     "metadata": metadata,

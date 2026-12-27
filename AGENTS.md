@@ -1024,7 +1024,7 @@ optional groups below.
 | `gpu` | **Empty since 2026-10-24.** The RunPod SDK moved out of the project: `runpod` needs `boto3>=1.43.97` while oneiric 0.33.2 needs `aiobotocore[boto3]==2.25.1` → `boto3<1.40.62`, and `uv lock` resolves every dependency group, so the group had to leave the project entirely to unblock the oneiric floor. Operators who want the RunPod provider install it themselves. | `uv pip install "runpod>=2.0.0rc1"` |
 | `hatchet` | The Hatchet workflow engine SDK, used by the Hatchet adapter (`mahavishnu/engines/hatchet.py`). | `uv sync --group hatchet` |
 | `shepherd` | The Shepherd OS-level worker jail (`shepherd-ai`); `mahavishnu/workers/shepherd_backend.py` lazy-imports the SDK so a lean install does not pull pygit2. | `uv sync --group shepherd` |
-| `storage-pg` | PostgreSQL pgvector adapter with HNSW (`mahavishnu.adapters.pgvector_adapter`). Lazy-imported; only needed for the PostgreSQL OTel storage backend. | `uv sync --group storage-pg` |
+| `storage-pg` | pgvector codec for Oneiric's registered pgvector adapter (`oneiric.adapters.vector.pgvector`), which the PostgreSQL OTel storage backend lazy-imports. Mahavishnu's own fork was deleted in the Plan #4 Phase 5.3 promotion. | `uv sync --group storage-pg` |
 | `treesitter` | Tree-sitter parsing for the MCP treesitter tools (`mahavishnu/mcp/tools/treesitter_tools.py`). | `uv sync --group treesitter` |
 | `tui` | The optional Textual terminal UI (`textual>=8.2.8`), lazily imported behind `TUI_AVAILABLE`. | `uv sync --group tui` |
 | `vector` | `turbovec[llama-index]` — the vector store used by the LlamaIndex adapter (`mahavishnu/engines/llamaindex.py`). | `uv sync --group vector` |
@@ -1216,7 +1216,7 @@ Five storage backends, each behind a declared dependency group.
 
 ### PostgreSQL
 
-- asyncpg cannot bind identifiers in DDL, so `mahavishnu/adapters/pgvector_adapter.py` (`_sanitize_identifier`, `SAFE_IDENTIFIER_PATTERN`) sanitizes schema and table names to `^[A-Za-z_][A-Za-z0-9_]*$` before interpolating them. Keep that guard when you add DDL.
+- asyncpg cannot bind identifiers in DDL, so Oneiric's pgvector adapter (`oneiric/adapters/vector/pgvector.py`: `_sanitize_identifier`, `SAFE_IDENTIFIER_PATTERN`) sanitizes schema and table names to `^[A-Za-z_][A-Za-z0-9_]*$` before interpolating them. Mahavishnu's fork of that module was deleted in the Plan #4 Phase 5.3 promotion. Keep that guard when you add DDL.
 - `mahavishnu/core/database.py` is the module that opens the PostgreSQL pool — go through it rather than opening your own.
 
 ### Redis
@@ -1232,7 +1232,7 @@ Five storage backends, each behind a declared dependency group.
 
 ### Vector
 
-- Vector search is PostgreSQL + pgvector, not a separate vector database: `mahavishnu/adapters/pgvector_adapter.py` (HNSW and IVFFlat index types).
+- Vector search is PostgreSQL + pgvector, not a separate vector database: Oneiric's registered adapter `oneiric/adapters/vector/pgvector.py` (HNSW and IVFFlat index types). The OTel ingester pins `index_type="hnsw"`, `hnsw_m=16`, `hnsw_ef_construction=64`, `hnsw_ef_search=40`, because Oneiric's `create_collection()` drops any ANN index whose method, operator class or build parameters differ from the settings.
 - The `vector` dependency group (`turbovec[llama-index]`) is the LlamaIndex adapter's store — it is not the store the pgvector adapter uses.
 
 ### Operations

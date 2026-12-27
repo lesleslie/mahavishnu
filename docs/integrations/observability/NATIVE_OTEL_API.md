@@ -33,7 +33,7 @@ ______________________________________________________________________
 | Enum | Value | Implementation | Notes |
 |------|-------|----------------|-------|
 | `StorageType.DUCKDB` | `"duckdb"` (default) | `oneiric.adapters.vector.duckdb_hot_store.DuckdbHotStore` | Local in-memory (`":memory:"`) or file-backed |
-| `StorageType.POSTGRESQL` | `"postgresql"` | `mahavishnu.adapters.pgvector_adapter.PgvectorAdapter` | Requires `pgvector_dsn`; collection defaults to `otel_traces` with cosine distance |
+| `StorageType.POSTGRESQL` | `"postgresql"` | `oneiric.adapters.vector.pgvector.PgvectorAdapter` | Requires `pgvector_dsn`; collection defaults to `otel_traces` with cosine distance; HNSW (`m=16`, `ef_construction=64`, `ef_search=40`) |
 
 ### Embedding backends
 
@@ -120,7 +120,7 @@ async def initialize() -> None
 **Behavior:**
 
 - DuckDB: creates `DuckdbHotStore(database_path=duckdb_path)` when no `hot_store` was supplied and initializes it.
-- PostgreSQL: requires `pgvector_dsn`; creates a `PgvectorAdapter`, runs `init()`, and creates the collection (`otel_traces` by default) with cosine distance.
+- PostgreSQL: requires `pgvector_dsn`; creates Oneiric's registered `PgvectorAdapter` (`oneiric.adapters.vector.pgvector`) with `index_type="hnsw"`, `hnsw_m=16`, `hnsw_ef_construction=64`, `hnsw_ef_search=40`, runs `init()`, and creates the collection (`otel_traces` by default) with cosine distance.
 - Loads the embedding model; falls back through available embedding backends if the preferred one is unavailable.
 - Initializes `TurboQuantCompressor(dimension=..., bits=...)` when `turboquant_bits` is set. If `turboquant-pro` is not installed, logs a warning and continues uncompressed.
 

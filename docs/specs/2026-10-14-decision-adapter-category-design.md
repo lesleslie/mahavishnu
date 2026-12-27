@@ -542,10 +542,10 @@ The `task_router.py` migration in
 decision consumption work. The substrate-side Oneiric PR can land in
 parallel — it's an additive change.
 
-The pgvector fork deletion in
-`mahavishnu/adapters/pgvector_adapter.py:126` is independent and can ship
-alongside any of the above once `mahavishnu/adapters/pgvector_adapter.py`
-is verified as unused by grep.
+The pgvector fork deletion (completed by Plan #4 §5.3 on 2026-12-27; the
+adapter now comes from `oneiric.adapters.vector.pgvector`) is independent
+and could ship alongside any of the above once the fork was verified as
+unused by grep.
 
 ## Out of scope (Phase 2+)
 

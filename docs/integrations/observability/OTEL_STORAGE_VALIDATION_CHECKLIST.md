@@ -391,4 +391,4 @@ For issues or questions:
 - Full documentation: `docs/ONEIRIC_OTEL_STORAGE.md`
 - Quick start: `docs/OTEL_STORAGE_QUICKSTART.md`
 - Example code: `examples/otel_storage_example.py`
-- Schema setup: created by `mahavishnu/adapters/pgvector_adapter.py` on first use
+- Schema setup: created by Oneiric's pgvector adapter (`oneiric/adapters/vector/pgvector.py`) on first use

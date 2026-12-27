@@ -245,13 +245,20 @@ class TestAdapterPackageSurface:
         assert "PgvectorAdapter" not in adapters.__all__
         assert "PgvectorSettings" not in adapters.__all__
 
-    def test_pgvector_imports_remain_available_from_canonical_module(self):
-        from mahavishnu.adapters.pgvector_adapter import (
+    def test_pgvector_fork_module_is_gone(self):
+        """Mahavishnu's fork was deleted in the Phase 5.3 promotion."""
+        import importlib.util
+
+        assert importlib.util.find_spec("mahavishnu.adapters.pgvector_adapter") is None
+
+    def test_pgvector_adapter_now_comes_from_oneiric(self):
+        from oneiric.adapters.vector.pgvector import (
             PgvectorAdapter,
             PgvectorSettings,
         )
 
-        assert PgvectorAdapter is not None
+        assert PgvectorAdapter.metadata.category == "vector"
+        assert PgvectorAdapter.metadata.provider == "pgvector"
         assert PgvectorSettings is not None
 
 

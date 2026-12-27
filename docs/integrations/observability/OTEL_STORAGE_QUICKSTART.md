@@ -16,8 +16,8 @@ docker run -d \
 
 ### 2. Schema Setup
 
-No setup script is needed. The pgvector adapter
-(`mahavishnu/adapters/pgvector_adapter.py`) runs `CREATE EXTENSION IF NOT EXISTS vector`
+No setup script is needed. Oneiric's pgvector adapter
+(`oneiric/adapters/vector/pgvector.py`) runs `CREATE EXTENSION IF NOT EXISTS vector`
 and creates the tables and indexes on first use.
 
 ### 3. Enable OTel Storage
@@ -315,7 +315,7 @@ psql "postgresql://postgres:password@localhost:5432/otel_traces" < otel_backup.s
 - Full documentation: `docs/integrations/observability/ONEIRIC_OTEL_STORAGE.md`
 - Troubleshooting section in docs
 - Example code: `examples/otel_storage_example.py`
-- Schema setup: created by `mahavishnu/adapters/pgvector_adapter.py` on first use
+- Schema setup: created by Oneiric's pgvector adapter (`oneiric/adapters/vector/pgvector.py`) on first use
 
 ## Quick Reference
 
