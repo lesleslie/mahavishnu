@@ -1877,6 +1877,8 @@ ______________________________________________________________________
 
 ### Task 17: `terminal-pax` receives a model; retire `terminal-clai` and `terminal-ipython`
 
+> **Status (2026-12-27): opt-in implementation present; validated auto-spawn setting landed.** The opt-in `terminal-pax` path and retired `terminal-clai`/`terminal-ipython` rows are already on main (Task 17 work from 2026-12-16). The validated `pools.auto_spawn_worker_type` setting landed in `4621a53be`, defaulting to `terminal-shepherd` and covering SessionStart bootstrap and empty-registry auto-spawn. Remaining: the read-only Pax canary, then setting the local default to `terminal-pax`; checkboxes stay open until that cutover.
+
 **Files:**
 
 - Modify: `mahavishnu/workers/registry.py`
