@@ -123,6 +123,16 @@ if [ -f "scripts/regenerate_plan_index.py" ]; then
     fi
     "$PI_PYTHON" -I scripts/regenerate_plan_index.py --check || exit 1
 fi
+# Adapter naming convention (Plan 6 Phase 8): report-only per-repo check
+# so residue is visible on every commit. The fleet job runs the enforcing
+# form across every in-scope repository.
+if [ -f "scripts/audit_adapter_naming.py" ] && [ -f "settings/ecosystem.yaml" ]; then
+    AN_PYTHON=python3
+    if [ -x ".venv/bin/python" ]; then
+        AN_PYTHON=".venv/bin/python"
+    fi
+    "$AN_PYTHON" -I scripts/audit_adapter_naming.py --report-only --repos "$(basename "$(pwd)")" || exit 1
+fi
 """
 
 MAHAVISHNU_HEADER = "# Managed by mahavishnu index install-hooks"

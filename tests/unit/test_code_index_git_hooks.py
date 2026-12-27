@@ -148,6 +148,13 @@ class TestHookContent:
         assert '[ -f "scripts/audit_doc_frontmatter.py" ]' in pre_commit
         assert "|| exit 1" in pre_commit
 
+    def test_pre_commit_invokes_adapter_naming_audit_report_only(self) -> None:
+        """pre-commit runs the per-repo adapter naming report."""
+        pre_commit = _HOOK_TEMPLATES["pre-commit"]
+        assert "scripts/audit_adapter_naming.py" in pre_commit
+        assert "--report-only" in pre_commit
+        assert '--repos "$(basename "$(pwd)")"' in pre_commit
+
     def test_pre_commit_guards_against_deleting_protected_files(self) -> None:
         """pre-commit hook blocks deletion of tracked LICENSE/guidance files.
 

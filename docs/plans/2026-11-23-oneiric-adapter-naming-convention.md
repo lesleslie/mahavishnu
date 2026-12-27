@@ -973,7 +973,7 @@ pass in each repo and the checker reports no `shell/` R4 rows.
 ### Phase 5
 
 - [ ] the 35 product modules in §5.1–5.5, each with its test modules
-- [ ] the 25 flagged test modules, and a decision recorded for each of the 281 review items
+- [x] the 25 flagged test modules, and a decision recorded for each of the 281 review items
 
 Progress 2026-12-26: §5.1 landed — mahavishnu `5162e40aa` renamed
 `core/events/eventbridge_adapter.py` to `eventbridge_publisher.py`; crackerjack
@@ -987,26 +987,52 @@ agent, example); crackerjack `e6ba6c1bc` (sqlite store, config source, MCP
 settings; the anti-AI-flavor wrapper folded into the existing module);
 session-buddy `2d2bf5555` (sqlite store, memory guard, example); and fastblocks
 `7629c9d58` (htmy_components moved to `templates/`, landing route renamed).
-§5.4 test-module review and the remaining R4 rows (fastblocks test admin,
-splashstand MCP adapter modules) remain open.
+
+Progress 2026-12-27: §5.4 landed — the test review moved/renamed the follow-on
+paths in oneiric `a464fab`, fastblocks `7fba415`, mahavishnu `947bd802f`,
+crackerjack `cf76adaa`, session-buddy `eb93e331`, and splashstand `44a571c8b9`.
+The decisions for all 128 remaining review items are recorded in
+`docs/audits/2026-12-27-adapter-naming-test-review.md`. The product-module box
+stays open only for the Mahavishnu `pgvector_adapter.py` Phase 5.3 promotion
+candidate (`R2`/`R4` residual).
 
 ### Phase 6
 
-- [ ] `crackerjack/languages/` (new), `crackerjack/adapters/` (deleted)
-- [ ] `fastblocks/{templates,icons,fonts,images,sitemap,routes,app,admin,auth,style,oneiric}/` (new)
-- [ ] `splashstand/{schemas,app,admin,pwa,auth,captcha,analytics,mail,marketing,messaging,social}/` (new)
-- [ ] `oneiric/observability/` (new), `oneiric/adapters/observability/` (deleted)
-- [ ] `fastblocks/mcp/registry.py` (`AdapterRegistry` → `ProviderRegistry`), `splashstand/mcp/{provider_tools,provider_schemas}.py`
+- [x] `crackerjack/languages/` (new), `crackerjack/adapters/` (deleted)
+- [x] `fastblocks/{templates,icons,fonts,images,sitemap,routes,app,admin,auth,style,oneiric}/` (new)
+- [x] `splashstand/{schemas,app,admin,pwa,auth,captcha,analytics,mail,marketing,messaging,social}/` (new)
+- [x] `oneiric/observability/` (new), `oneiric/adapters/observability/` (deleted)
+- [x] `fastblocks/mcp/registry.py` (`AdapterRegistry` → `ProviderRegistry`), `splashstand/mcp/{provider_tools,provider_schemas}.py`
+
+Progress 2026-12-27: Phase 6 landed — crackerjack `01f7f5cf`, fastblocks
+`5efaaee6`, splashstand `ead9f2c0`, oneiric `1033cdd1`; cross-repo
+importer updates landed in mahavishnu `c22fa924`, akosha `e40aefb`,
+session-buddy `2dbdbcc6`, crackerjack `73dd2ca1`; mdinject's local adapter
+files moved to `mdinject/providers/` in `2cbd3ca`. Residual audit rows
+outside these tasks: Mahavishnu `pgvector_adapter` (Phase 5.3 promotion
+candidate), oneiric `adapters/llm/bifrost.py` (Plan #9 Task 23), and the
+three untracked Splashstand adapter files in the main checkout.
 
 ### Phase 7
 
-- [ ] `oneiric/adapters/llm/{provider,anthropic,fallback}.py` (class names) — the `bifrost` entry is dropped (deleted with the gateway, 2026-11-28)
-- [ ] `oneiric/adapters/bootstrap.py` (factory strings)
+- [x] `oneiric/adapters/llm/{provider,anthropic,fallback}.py` (class names) — the `bifrost` entry is dropped (deleted with the gateway, 2026-11-28)
+- [x] `oneiric/adapters/bootstrap.py` (factory strings)
+
+Progress 2026-12-27: `OpenAICompatibleAdapter`, `AnthropicLLMAdapter`, and
+`FallbackChainAdapter` landed in oneiric `1033cdd1`; `bifrost.py` remains
+until Plan #9 Task 23 and is the sole R3 residual.
 
 ### Phase 8
 
 - [ ] the CI fleet job
 - [ ] the per-repo `--report-only` hook
+
+Progress 2026-12-27: the checker already exits 1 by default on violations
+(no `--report-only` needed). The report-only per-repo check is wired into
+Mahavishnu's pre-commit hook template (`mahavishnu/core/code_index/git_hooks.py`)
+with a unit test. Phase 8 remains open because the fleet job cannot be green
+while the three residual rows listed under Phase 6 remain; the enforcing job
+will land once those owners clear them.
 
 ## 9. Validation Matrix
 
