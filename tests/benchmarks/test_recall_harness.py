@@ -312,23 +312,20 @@ def test_parsers_accept_empty_result_lists() -> None:
     assert surfaces.parse_hybrid_search_ids({"results": []}) == []
 
 
-def test_select_surfaces_all_skips_pending_and_named_includes_it() -> None:
-    """``all`` skips pending surfaces; naming one runs it for probing."""
+def test_select_surfaces_all_includes_structured_session_buddy() -> None:
+    """Session-Buddy is scoreable now that it returns structured ids."""
     all_names = [s.name for s in surfaces.select_surfaces(["all"])]
-    assert "session_buddy_search_conversations" not in all_names
+    assert "session_buddy_search_conversations" in all_names
     assert "akosha_search_all_systems" in all_names
+    assert (
+        surfaces.SURFACES_BY_NAME["session_buddy_search_conversations"].pending is False
+    )
     named = surfaces.select_surfaces(["session_buddy_search_conversations"])
     assert [s.name for s in named] == ["session_buddy_search_conversations"]
     with pytest.raises(ValueError, match="unknown surface"):
         surfaces.select_surfaces(["nope"])
     with pytest.raises(ValueError, match="unknown surface"):
         surfaces.select_surfaces(["all", "nope"])
-    probed = [
-        s.name
-        for s in surfaces.select_surfaces(["all", "session_buddy_search_conversations"])
-    ]
-    assert "session_buddy_search_conversations" in probed
-    assert "akosha_search_all_systems" in probed
 
 
 def test_surface_url_uses_configured_endpoints() -> None:

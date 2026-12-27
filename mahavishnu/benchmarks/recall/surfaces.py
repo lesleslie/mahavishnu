@@ -11,13 +11,9 @@ Notes on the surfaces as they exist today:
   Akosha has no indexed rows it answers ``mode: "fallback"`` with a
   placeholder row. Placeholder rows carry ``conversation_id: "none"``.
 - ``session_buddy_quick_search`` answers a preview-only markdown string
-  with no ids at all, and ``session_buddy_search_conversations`` answers
-  markdown too (it has no structured response today). The Session-Buddy
-  surface is therefore marked ``pending``: it is excluded from
-  ``--surface all`` and runs only when named explicitly, where its prose
-  answer raises :class:`SurfaceCallError` and is recorded as an error,
-  never as a silent zero. It becomes scoreable when Session-Buddy emits
-  structured conversation ids.
+  with no ids at all; ``session_buddy_search_conversations`` now returns
+  structured ``conversations`` rows carrying ``id`` values, so its surface
+  is scoreable.
 - ``mahavishnu_hybrid_search`` needs the search database; a connection
   failure surfaces as a :class:`SurfaceCallError` for that question.
 - ``akosha_search_code_patterns`` is deliberately **not** adapted: it is
@@ -158,7 +154,6 @@ SURFACES: tuple[Surface, ...] = (
         server="session_buddy",
         tool="session_buddy_search_conversations",
         parse_ids=parse_session_buddy_ids,
-        pending=True,
     ),
     Surface(
         name="mahavishnu_hybrid_search",
