@@ -208,13 +208,11 @@ runpod_public:
 # DEFAULTS
 # =============================================================================
 
-# NOTE (2026-11-28): neither key below is read by any code. The routing
-# loader (`mahavishnu/core/model_routing.py`) reads only `task_routing` and
-# `reasoning_effort` under a provider block, and the provider chain is
-# built in code (`fallback_order` in `mahavishnu/workers/cloud_worker.py`;
-# the Agno adapter chain comes from `settings/mahavishnu.yaml` ->
-# `agno.llm.fallback_providers`). They are kept here as the operator's
-# stated intent. The provider catalogue and the chain that honours it are
-# owned by `docs/plans/2026-11-28-native-llm-routing-service-implementation.md`.
+# NOTE (2026-12-27): Oneiric's `LLMSettings.get_enabled_providers()` now
+# puts `default_provider` at the head of the chain, followed by the remaining
+# `fallback_chain` entries (Plan #9 Task 18 Step 7, operator chose "make it
+# live"). `mahavishnu/core/model_routing.py` still reads only `task_routing`
+# and `reasoning_effort` under a provider block; the fleet routing catalogue
+# is now `oneiric/settings/providers.yaml`.
 default_provider: "minimax"
 fallback_chain: ["minimax", "llama_server"]

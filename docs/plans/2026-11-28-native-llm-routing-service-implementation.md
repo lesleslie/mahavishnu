@@ -1999,6 +1999,13 @@ ______________________________________________________________________
 
 ### Task 18: Internal services call the router in process
 
+> **Status (2026-12-27): partially complete.** Session-Buddy's provider table is
+> catalogue-backed (`58febd4b`) and Crackerjack's fixer/table migration landed
+> with component-adoption Phase 6 (`e9466189`). Oneiric's
+> `LLMSettings.default_provider` now heads the provider chain (`7a8a36e`); the
+> operator chose "make it live". Remaining: the fleet-wide in-code model/provider
+> literal sweep (Step 6), the guard test (Step 8), and full validation (Steps 9-10).
+
 **Files:**
 
 - Modify: `session_buddy/llm_providers.py` (the provider table → the
@@ -2054,7 +2061,7 @@ goes to a terminal worker, not an LLM API. Porting it is the cheapest part
 of the migration and the least load-bearing; do it, but do not build the
 dispatch path around it.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 ```python
 def test_provider_table_comes_from_the_catalogue() -> None:
@@ -2063,20 +2070,20 @@ def test_provider_table_comes_from_the_catalogue() -> None:
     # "MiniMax-M2.7" appears nowhere in the fleet's source
 ```
 
-- [ ] **Step 2: Run it to verify it fails**
+- [x] **Step 2: Run it to verify it fails**
 
 Run: `session_buddy/.venv/bin/pytest tests/unit/test_llm_providers.py -v`
 Expected: FAIL.
 
-- [ ] **Step 3: Replace the two tables with catalogue lookups**
+- [x] **Step 3: Replace the two tables with catalogue lookups**
 
-- [ ] **Step 4: Run the tests to verify they pass**
+- [x] **Step 4: Run the tests to verify they pass**
 
 Run: `session_buddy/.venv/bin/pytest tests/unit/test_llm_providers.py -v` and
 `crackerjack/.venv/bin/pytest tests/adapters/ai/test_unified.py -v`
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git -C session-buddy add session_buddy/llm_providers.py tests/unit/test_llm_providers.py
@@ -2165,8 +2172,8 @@ Each site becomes a catalogue lookup. Where the site is a **fallback for a
 provider with no configured model**, the fallback moves into the catalogue's
 own default — the catalogue is the one place a default is allowed to live.
 
-- [ ] **Step 7: Make `settings/models.yaml::default_provider` live, or
-  delete it**
+- [x] **Step 7: Make `settings/models.yaml::default_provider` live, or
+  delete it** (operator chose **make it live**; Oneiric `7a8a36e`.)
 
 `settings/models.yaml:202` sets `default_provider: "minimax"`. It is
 **parsed** into the settings model (`oneiric/adapters/llm/config.py:214`)
@@ -2536,7 +2543,12 @@ ______________________________________________________________________
 
 ### Task 23: The cutover, and the last deletion
 
-> **Status (2026-12-19): not started.** The gateway process and launch agent are already gone; this task's remaining work is the last code deletion.
+> **Status (2026-12-27): code deletion landed; live cutover pending.** The
+> retired Oneiric adapter is deleted (`037db3f`), Mahavishnu callers are migrated
+> (`14b1a0be5`), Session-Buddy residual lookups are removed (`2063f718`), and
+> Crackerjack's fixer/provider table was migrated with Phase 6 (`e9466189`). The
+> harness descriptor already writes native-gateway URLs/tokens; live Pax
+> acceptance and operator configuration remain, so this task stays open.
 
 **Pax acceptance:** From a fresh external worktree, use the configured
 Pax gateway model to get a real response and correlate it with the native
