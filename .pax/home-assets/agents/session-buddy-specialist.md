@@ -2,6 +2,10 @@
 name: 'session-buddy-specialist'
 description: Use proactively for anything touching the Session-Buddy MCP server — its tools, signer feed, agent catalog, reflection database, and SkillsSigner.
 model: 'sonnet'
+tools:
+  - read_file
+  - grep
+  - list_files
 ---
 
 ## Ecosystem

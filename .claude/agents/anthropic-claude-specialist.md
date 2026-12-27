@@ -2,6 +2,10 @@
 name: anthropic-claude-specialist
 description: Anthropic Claude integration for the project's multi-auth setup (Claude Code subscription, Qwen fallback, custom JWT). Use PROACTIVELY for Claude features, prompt caching, function/tool use, auth-provider choice, and model-version migrations.
 model: opus
+tools:
+  - Read
+  - Grep
+  - Glob
 ---
 
 # Scope

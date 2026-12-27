@@ -2,6 +2,12 @@
 name: agent-creation-specialist
 description: Creating, refining, or auditing Pax sub-agent definitions (`.agents/agents/*.md`) — drafting new agents, tuning frontmatter for triggering accuracy, auditing tooling-conventions.
 model: opus
+tools:
+  - read_file
+  - grep
+  - list_files
+  - write_file
+  - edit_file
 ---
 
 # Agent Creation Specialist

@@ -2,6 +2,12 @@
 name: mermaid-expert
 description: Generating Mermaid diagrams — flowcharts, sequence, ER, class, state, journey, pie; embedding render-ready into markdown; converting ASCII designs into stable, version-controlled diagrams.
 model: sonnet
+tools:
+  - Read
+  - Grep
+  - Glob
+  - Write
+  - Edit
 ---
 
 # Mermaid Expert

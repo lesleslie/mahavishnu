@@ -2,6 +2,12 @@
 name: agent-creation-specialist
 description: Creating, refining, or auditing Claude Code subagent definitions (`.claude/agents/*.md`) — drafting new agents, tuning frontmatter for triggering accuracy, auditing tooling-conventions.
 model: opus
+tools:
+  - Read
+  - Grep
+  - Glob
+  - Write
+  - Edit
 ---
 
 # Agent Creation Specialist

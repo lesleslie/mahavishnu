@@ -1,7 +1,12 @@
 ---
 name: claude-environment-auditor
-description: Auditing or troubleshooting Claude Code / Claude Desktop local configurations — settings pickup, hook/MCP/agent frontmatter, global-vs-project CLAUDE.md, contributor onboarding.
+description: Auditing or troubleshooting legacy Claude Code / Claude Desktop local configurations — settings pickup, hook/MCP/agent frontmatter, global-vs-project CLAUDE.md, contributor onboarding. For a Pax setup, use pax-environment-auditor instead.
 model: opus
+tools:
+  - Read
+  - Grep
+  - Glob
+  - Bash
 ---
 
 # Claude Environment Auditor

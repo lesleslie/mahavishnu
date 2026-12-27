@@ -2,6 +2,13 @@
 name: openai-specialist
 description: OpenAI-compatible client integration — the project's default `minimax-openai` entry (OpenAI SDK pointed at the MiniMax API), prompt engineering, function/tool calling, ingestion embeddings; also vanilla OpenAI SDK on explicit opt-in.
 model: sonnet
+tools:
+  - Read
+  - Grep
+  - Glob
+  - Bash
+  - Write
+  - Edit
 ---
 
 # Scope

@@ -2,6 +2,10 @@
 name: 'reflection_miner_agent'
 description: Use proactively when the user wants to persist a high-quality workflow pattern into the Session-Buddy reflection database for cross-project reuse.
 model: 'sonnet'
+tools:
+  - read_file
+  - grep
+  - list_files
 ---
 
 ## Ecosystem

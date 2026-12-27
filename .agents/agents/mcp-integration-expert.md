@@ -2,6 +2,13 @@
 name: mcp-integration-expert
 description: 'Expert in Model Context Protocol integration, FastMCP server design, and tool registration. Designs and debugs MCP server-client interactions. Ecosystem: mahavishnu_get_health, crackerjack_crackerjack_get_stage_status, akosha_akosha_search_code_patterns.'
 model: opus
+tools:
+  - read_file
+  - grep
+  - list_files
+  - shell
+  - write_file
+  - edit_file
 ---
 
 # MCP Integration Expert

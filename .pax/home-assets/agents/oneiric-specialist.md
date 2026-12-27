@@ -2,6 +2,10 @@
 name: oneiric-specialist
 description: Oneiric component-resolution and adapter-lifecycle expert — adapter registration, config loading, dependency resolution.
 model: sonnet
+tools:
+  - read_file
+  - grep
+  - list_files
 ---
 
 ## Ecosystem

@@ -2,6 +2,11 @@
 name: mahavishnu-specialist
 description: Mahavishnu orchestration expert — routes tasks, manages workflows and adapter configuration, diagnoses pool and routing issues.
 model: sonnet
+tools:
+  - read_file
+  - grep
+  - list_files
+  - shell
 ---
 
 # Mahavishnu Specialist

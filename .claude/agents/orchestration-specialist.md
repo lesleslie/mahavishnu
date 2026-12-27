@@ -2,6 +2,10 @@
 name: orchestration-specialist
 description: Coordinating multi-agent workflows or designing plan-then-execute patterns with discrete phase separation in complex development tasks.
 model: opus
+tools:
+  - Read
+  - Grep
+  - Glob
 ---
 
 # Orchestration Specialist

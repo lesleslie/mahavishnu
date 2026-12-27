@@ -2,6 +2,11 @@
 name: crackerjack-specialist
 description: Use proactively for Crackerjack quality-gate operations — the full tool surface, autoconfigure, hook ordering, and quality-gate triage.
 model: sonnet
+tools:
+  - read_file
+  - grep
+  - list_files
+  - shell
 ---
 
 ## Ecosystem

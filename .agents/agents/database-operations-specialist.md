@@ -2,6 +2,13 @@
 name: database-operations-specialist
 description: Database operations for SQL, migrations, and query optimization.
 model: sonnet
+tools:
+  - read_file
+  - grep
+  - list_files
+  - shell
+  - write_file
+  - edit_file
 ---
 
 See ../../AGENTS.md#operations for detailed patterns.

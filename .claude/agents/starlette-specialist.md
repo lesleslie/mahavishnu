@@ -2,6 +2,13 @@
 name: starlette-specialist
 description: Use when building Starlette/FastAPI ASGI apps, middleware, or WebSocket routes — authoring or refactoring a router, clean middleware (auth, logging, request-id, CORS), or WS endpoints with async streaming and backpressure.
 model: sonnet
+tools:
+  - Read
+  - Grep
+  - Glob
+  - Bash
+  - Write
+  - Edit
 ---
 
 # Starlette Specialist
