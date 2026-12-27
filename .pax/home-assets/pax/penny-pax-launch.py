@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 from dataclasses import replace
 import hashlib
 from importlib.abc import MetaPathFinder
@@ -44,6 +45,19 @@ SELF_UPDATE_MODULE = "pydantic_ai_pax.cli.self_update"
 SPLASH_FRAMES = (
     Path.home() / ".config" / "pydantic-ai-pax" / "penny-splash" / "frames.json"
 )
+SPLASH_GIF = (
+    Path.home() / ".config" / "pydantic-ai-pax" / "penny-splash" / "splash.gif"
+)
+SPLASH_KITTY = (
+    Path.home()
+    / ".config"
+    / "pydantic-ai-pax"
+    / "penny-splash"
+    / "splash-kitty.json"
+)
+ITERM_IMAGE_CHUNK = 512 * 1024
+KITTY_IMAGE_ID = 0x50454E4E
+KITTY_CHUNK = 4096
 UPDATE_PYTHON = "3.15"
 
 # Diff limits, raised from Pax's defaults (8192 event chars, 32768 source chars, 65536
@@ -2846,16 +2860,156 @@ def _patch_diff_toolset(module: ModuleType) -> None:
     module._DIFF_SOURCE_BYTES = 4 * source_chars
 
 
-def _patch_splash(module: ModuleType) -> None:
-    """Replace the startup splash's animation with Penny's ASCII frames."""
-    splash = _load_splash()
-    if splash is None:
-        return
+def _iterm_terminal() -> bool:
+    """Whether the terminal speaks iTerm2's inline image protocol."""
+    return (
+        os.environ.get("TERM_PROGRAM") == "iTerm.app"
+        or os.environ.get("LC_TERMINAL") == "iTerm2"
+    )
+
+
+def _load_splash_gif() -> tuple[str, int, int, int] | None:
+    """Read Penny's animated-GIF splash as base64, or None to keep the text frames."""
+    if (
+        os.environ.get("PENNY_SPLASH_VIDEO") == "0"
+        or os.environ.get("PENNY_SPLASH_GIF") == "0"
+        or not _iterm_terminal()
+    ):
+        return None
+    source = os.environ.get("PENNY_SPLASH_GIF")
+    path = Path(source or SPLASH_GIF).expanduser()
+    try:
+        data = path.read_bytes()
+    except OSError:
+        return None
+    if len(data) < 13 or data[:6] not in (b"GIF87a", b"GIF89a"):
+        return None
+    width = int.from_bytes(data[6:8], "little")
+    height = int.from_bytes(data[8:10], "little")
+    if width <= 0 or height <= 0:
+        return None
+    encoded = base64.b64encode(data).decode("ascii")
+    return encoded, len(data), width, height
+
+
+def _kitty_terminal() -> bool:
+    """Whether the terminal speaks the Kitty graphics protocol."""
+    program = os.environ.get("TERM_PROGRAM", "")
+    return program in ("kitty", "ghostty") or os.environ.get("TERM") in (
+        "xterm-kitty",
+        "xterm-ghostty",
+    )
+
+
+def _load_splash_kitty() -> tuple[list[str], int, int, int] | None:
+    """Read Penny's Kitty graphics splash frames, or None to keep the text frames."""
+    if (
+        os.environ.get("PENNY_SPLASH_VIDEO") == "0"
+        or os.environ.get("PENNY_SPLASH_KITTY") == "0"
+        or not _kitty_terminal()
+    ):
+        return None
+    source = os.environ.get("PENNY_SPLASH_KITTY")
+    path = Path(source or SPLASH_KITTY).expanduser()
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except OSError, ValueError:
+        return None
+    if not isinstance(data, dict):
+        return None
+    frames = data.get("frames")
+    width = data.get("width")
+    height = data.get("height")
+    fps = data.get("fps", 10.0)
+    if (
+        not isinstance(frames, list)
+        or not frames
+        or not all(isinstance(frame, str) for frame in frames)
+        or not isinstance(width, int)
+        or isinstance(width, bool)
+        or width <= 0
+        or not isinstance(height, int)
+        or isinstance(height, bool)
+        or height <= 0
+    ):
+        return None
+    if not isinstance(fps, (int, float)) or isinstance(fps, bool) or fps <= 0:
+        fps = 10.0
+    gap_ms = max(1, round(1000 / fps))
+    return frames, width, height, gap_ms
+
+
+def _kitty_transmit(metadata: str, payload: str) -> str:
+    """Chunk one Kitty graphics command into APC G escape codes."""
+    if not payload:
+        return f"\x1b_G{metadata}\x1b\\"
+    chunks = [
+        payload[start : start + KITTY_CHUNK]
+        for start in range(0, len(payload), KITTY_CHUNK)
+    ]
+    last = len(chunks) - 1
+    parts: list[str] = []
+    for index, chunk in enumerate(chunks):
+        more = 0 if index == last else 1
+        if index == 0:
+            head = f"{metadata},m={more}"
+        elif metadata.startswith("a=f,"):
+            head = f"a=f,m={more},q=2"
+        else:
+            head = f"m={more},q=2"
+        parts.append(f"\x1b_G{head};{chunk}\x1b\\")
+    return "".join(parts)
+
+
+def _kitty_splash_sequence(frames: list[str], image_id: int, gap_ms: int) -> str:
+    """The Kitty graphics sequences that upload and loop the splash animation."""
+    parts = [
+        _kitty_transmit(f"a=t,f=100,i={image_id},q=2", frames[0]),
+    ]
+    for frame in frames[1:]:
+        parts.append(
+            _kitty_transmit(f"a=f,f=100,i={image_id},z={gap_ms},X=1,q=2", frame)
+        )
+    parts.append(f"\x1b_Ga=a,i={image_id},r=1,z={gap_ms},q=2\x1b\\")
+    parts.append(f"\x1b_Ga=a,i={image_id},s=3,v=1,q=2\x1b\\")
+    return "".join(parts)
+
+
+def _splash_gif_sequence(encoded: str, data_size: int, cols: int, rows: int) -> str:
+    """An iTerm2 MultipartFile sequence drawing the GIF in a cols×rows box."""
+    parts = [
+        "\x1b]1337;MultipartFile="
+        f"inline=1;size={data_size};width={cols};height={rows}\x07"
+    ]
+    for start in range(0, len(encoded), ITERM_IMAGE_CHUNK):
+        chunk = encoded[start : start + ITERM_IMAGE_CHUNK]
+        parts.append(f"\x1b]1337;FilePart={chunk}\x07")
+    parts.append("\x1b]1337;FileEnd\x07")
+    return "".join(parts)
+
+
+def _splash_box(
+    size: Any, preferred_cols: int, width: int, height: int
+) -> tuple[int, int] | None:
+    """Fit the GIF's aspect ratio into the terminal, in cells."""
+    cols = min(preferred_cols or 100, size.columns)
+    rows = max(1, round(cols * height / width * 0.5))
+    if rows > size.lines:
+        rows = size.lines
+        cols = max(1, round(rows * 2 * width / height))
+    if cols < 8 or rows < 2 or cols > size.columns or rows > size.lines:
+        return None
+    return cols, rows
+
+
+def _patch_splash_frames(
+    module: ModuleType,
+    splash: tuple[list[str], int, int, float],
+    original_frame: Callable[..., str],
+    original_run: Callable[..., None],
+) -> None:
+    """Replay Penny's pre-rendered ASCII frames in Pax's Splash."""
     frames, cols, rows, fps = splash
-    original_frame = getattr(module.Splash, "frame", None)
-    original_run = getattr(module.Splash, "_run", None)
-    if not callable(original_frame) or not callable(original_run):
-        return
 
     def render(self: Any, index: int) -> str:
         size = self._size
@@ -2898,6 +3052,102 @@ def _patch_splash(module: ModuleType) -> None:
 
     module.Splash.frame = frame
     module.Splash._run = run
+
+
+def _patch_splash_gif(
+    module: ModuleType,
+    gif: tuple[str, int, int, int],
+    preferred_cols: int,
+    original_run: Callable[..., None],
+) -> None:
+    """Draw Penny's animated GIF inline (iTerm2), with the text frames as fallback."""
+    encoded, data_size, width, height = gif
+
+    def run(self: Any) -> None:
+        size = self._size
+        box = _splash_box(size, preferred_cols, width, height)
+        if box is None:
+            original_run(self)
+            return
+        cols, rows = box
+        left = max(0, (size.columns - cols) // 2)
+        top = max(1, (size.lines - rows) // 2 + 1)
+        try:
+            self._stream.write(
+                "\x1b[?1049h\x1b[?25l\x1b[2J"
+                "\x1b[?2026h"
+                f"\x1b[{top};{left + 1}H"
+                + _splash_gif_sequence(encoded, data_size, cols, rows)
+                + "\x1b[?2026l"
+            )
+            self._stream.flush()
+            while not self._stop.is_set():
+                self._stop.wait(0.05)
+        except OSError:
+            pass
+
+    module.Splash._run = run
+
+
+def _patch_splash_kitty(
+    module: ModuleType,
+    kitty: tuple[list[str], int, int, int],
+    preferred_cols: int,
+    original_run: Callable[..., None],
+) -> None:
+    """Loop Penny's Kitty graphics animation, with the text frames as fallback."""
+    frames, width, height, gap_ms = kitty
+    sequence = _kitty_splash_sequence(frames, KITTY_IMAGE_ID, gap_ms)
+
+    def run(self: Any) -> None:
+        size = self._size
+        box = _splash_box(size, preferred_cols, width, height)
+        if box is None:
+            original_run(self)
+            return
+        cols, rows = box
+        left = max(0, (size.columns - cols) // 2)
+        top = max(1, (size.lines - rows) // 2 + 1)
+        place = (
+            f"\x1b[{top};{left + 1}H"
+            f"\x1b_Ga=p,i={KITTY_IMAGE_ID},c={cols},r={rows},C=1,q=2\x1b\\"
+        )
+        remove = f"\x1b_Ga=d,d=I,i={KITTY_IMAGE_ID},q=2\x1b\\"
+        try:
+            self._stream.write("\x1b[?1049h\x1b[?25l\x1b[2J\x1b[?2026h")
+            self._stream.write(sequence + place + "\x1b[?2026l")
+            self._stream.flush()
+            while not self._stop.is_set():
+                self._stop.wait(0.05)
+            self._stream.write(remove)
+            self._stream.flush()
+        except OSError:
+            pass
+
+    module.Splash._run = run
+
+
+def _patch_splash(module: ModuleType) -> None:
+    """Replace the startup splash with Penny's GIF, Kitty animation, or frames."""
+    splash = _load_splash()
+    gif = _load_splash_gif()
+    kitty = _load_splash_kitty()
+    if splash is None and gif is None and kitty is None:
+        return
+    original_frame = getattr(module.Splash, "frame", None)
+    original_run = getattr(module.Splash, "_run", None)
+    if not callable(original_frame) or not callable(original_run):
+        return
+    fallback_run = original_run
+    preferred_cols = 0
+    if splash is not None:
+        preferred_cols = splash[1]
+        _patch_splash_frames(module, splash, original_frame, original_run)
+        fallback_run = module.Splash._run
+    if gif is not None:
+        _patch_splash_gif(module, gif, preferred_cols, fallback_run)
+    elif kitty is not None:
+        _patch_splash_kitty(module, kitty, preferred_cols, fallback_run)
 
 
 def _pin_update_command(module: ModuleType) -> None:

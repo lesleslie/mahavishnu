@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import importlib.util
 import io
 import json
+import os
 from pathlib import Path
 import sys
 import types
@@ -2845,3 +2847,124 @@ def test_continuity_knowledge_commands_and_self_containment(
     assert "import penny" not in source
     assert "import continuity_lifecycle" not in source
     assert "from .penny" not in source
+
+
+def _splash_gif_bytes(width: int = 480, height: int = 270) -> bytes:
+    return (
+        b"GIF89a"
+        + width.to_bytes(2, "little")
+        + height.to_bytes(2, "little")
+        + b"\x00\x00\x00;"
+    )
+
+
+def test_launcher_splash_gif_requires_iterm2(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    launcher = _load_module(_LAUNCHER, "pax_penny_pax_launcher_test")
+    gif = tmp_path / "splash.gif"
+    gif.write_bytes(_splash_gif_bytes())
+    monkeypatch.delenv("PENNY_SPLASH_VIDEO", raising=False)
+    monkeypatch.setenv("PENNY_SPLASH_GIF", str(gif))
+    monkeypatch.delenv("LC_TERMINAL", raising=False)
+    monkeypatch.setenv("TERM_PROGRAM", "Apple_Terminal")
+    assert launcher._load_splash_gif() is None
+
+    monkeypatch.setenv("TERM_PROGRAM", "iTerm.app")
+    loaded = launcher._load_splash_gif()
+    assert loaded is not None
+    encoded, size, width, height = loaded
+    assert size == gif.stat().st_size
+    assert (width, height) == (480, 270)
+    assert base64.b64decode(encoded) == gif.read_bytes()
+
+    monkeypatch.setenv("PENNY_SPLASH_GIF", "0")
+    assert launcher._load_splash_gif() is None
+
+
+def test_launcher_splash_gif_sequence_chunks_inline_image(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    launcher = _load_module(_LAUNCHER, "pax_penny_pax_launcher_test")
+    monkeypatch.setattr(launcher, "ITERM_IMAGE_CHUNK", 8)
+    encoded = "0123456789abcdefghij"
+    sequence = launcher._splash_gif_sequence(encoded, 15, 100, 28)
+    parts = sequence.split("\x1b]1337;")[1:]
+    assert parts[0] == "MultipartFile=inline=1;size=15;width=100;height=28\x07"
+    chunks = [
+        part.removeprefix("FilePart=").removesuffix("\x07")
+        for part in parts
+        if part.startswith("FilePart=")
+    ]
+    assert chunks == [encoded[i : i + 8] for i in range(0, len(encoded), 8)]
+    assert sequence.endswith("\x1b]1337;FileEnd\x07")
+
+
+def test_launcher_splash_box_fits_the_terminal() -> None:
+    launcher = _load_module(_LAUNCHER, "pax_penny_pax_launcher_test")
+
+    assert launcher._splash_box(os.terminal_size((120, 40)), 100, 480, 270) == (
+        100,
+        28,
+    )
+    assert launcher._splash_box(os.terminal_size((140, 50)), 100, 480, 270) == (
+        100,
+        28,
+    )
+    assert launcher._splash_box(os.terminal_size((80, 24)), 100, 480, 270) == (
+        80,
+        22,
+    )
+
+
+def test_launcher_splash_kitty_loads_for_kitty_and_ghostty(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    launcher = _load_module(_LAUNCHER, "pax_penny_pax_launcher_test")
+    frames = ["AAAA", "BBBB"]
+    splash = tmp_path / "splash-kitty.json"
+    splash.write_text(
+        json.dumps(
+            {
+                "version": 1,
+                "width": 400,
+                "height": 225,
+                "fps": 10.0,
+                "frames": frames,
+            }
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.delenv("PENNY_SPLASH_VIDEO", raising=False)
+    monkeypatch.setenv("PENNY_SPLASH_KITTY", str(splash))
+    monkeypatch.delenv("TERM_PROGRAM", raising=False)
+    monkeypatch.setenv("TERM", "xterm-256color")
+    assert launcher._load_splash_kitty() is None
+
+    monkeypatch.setenv("TERM_PROGRAM", "ghostty")
+    assert launcher._load_splash_kitty() == (frames, 400, 225, 100)
+    monkeypatch.setenv("TERM_PROGRAM", "kitty")
+    assert launcher._load_splash_kitty() == (frames, 400, 225, 100)
+
+    monkeypatch.setenv("PENNY_SPLASH_KITTY", "0")
+    assert launcher._load_splash_kitty() is None
+
+
+def test_launcher_kitty_sequence_chunks_and_controls_animation(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    launcher = _load_module(_LAUNCHER, "pax_penny_pax_launcher_test")
+    monkeypatch.setattr(launcher, "KITTY_CHUNK", 8)
+    frames = ["0123456789abcdef", "fedcba9876543210"]
+    sequence = launcher._kitty_splash_sequence(frames, 42, 100)
+    parts = sequence.split("\x1b\\")
+    assert parts[-1] == ""
+    items = [part.removeprefix("\x1b_G") for part in parts[:-1]]
+    assert items == [
+        "a=t,f=100,i=42,q=2,m=1;01234567",
+        "m=0,q=2;89abcdef",
+        "a=f,f=100,i=42,z=100,X=1,q=2,m=1;fedcba98",
+        "a=f,m=0,q=2;76543210",
+        "a=a,i=42,r=1,z=100,q=2",
+        "a=a,i=42,s=3,v=1,q=2",
+    ]

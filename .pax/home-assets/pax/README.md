@@ -29,7 +29,12 @@ Pax as `penny-pax`; the `pax` console script runs unmodified Pax. The launcher
 brands Pax as Penny Pax and names the command `penny-pax` in hints and messages.
 
 Runtime state (not tracked): `~/.config/pydantic-ai-pax/penny-splash/frames.json`
-is the pre-rendered splash video the launcher and welcome panel replay;
+is the pre-rendered ASCII splash the launcher and welcome panel replay,
+`~/.config/pydantic-ai-pax/penny-splash/splash.gif` is the animated-GIF splash
+the launcher draws inline on iTerm2, and
+`~/.config/pydantic-ai-pax/penny-splash/splash-kitty.json` holds the PNG frame
+list the launcher animates through the Kitty graphics protocol on Kitty and
+Ghostty (each falls back to the frames when absent or unsupported);
 `~/.config/pydantic-ai-pax/state/continuity/` holds the content-addressed
 lifecycle idempotency markers described above.
 
@@ -62,7 +67,7 @@ those changes must live here.
 | `runtime.tasks` | `_patch_tasks` | Task rows, background-tool rows and the `/tasks` panel coloured by task type / activity, with a spacer row below the task panel and short task/question briefs |
 | `ui.menus.task_view` | `_patch_task_view` | `/tasks` inspector rows coloured by task type and tool |
 | `runtime.session_runtime` | `_patch_session_runtime` | Gives the editor the shown session's status so the spinner follows it |
-| `ui.rendering.splash` | `_patch_splash` | Replays the pre-rendered ASCII splash frames instead of Pax's animation |
+| `ui.rendering.splash` | `_patch_splash` | Replays the pre-rendered splash instead of Pax's animation: the animated GIF inline via iTerm2's image protocol, the PNG frames via Kitty's graphics animation on Kitty/Ghostty, else the ASCII frames |
 | `pydantic_ai_harness.file_system._events` / `_changes` / `_toolset` | `_patch_diff_*` | Raises diff limits (event chars, source chars, line pairs) |
 | `pydantic_ai_pax.cli.self_update` | `_pin_update_command` | Pins `/update` to Python 3.15 and runs `uv` against `~` |
 | `pydantic_ai_pax.cli.install` | `_brand_command` | Names the command `penny-pax` (agent name `Penny Pax`) in resume hints and similar messages |
@@ -242,7 +247,9 @@ codes. All slow work runs in tracked background tasks cancelled on session end.
 | `PENNY_CAT=0` | Disable the idle prompt pets |
 | `PENNY_DOG=0` | Keep the prompt cat but never spawn the dog |
 | `PENNY_CAT_SEED` | Repeatable pet walks; unset means fresh each start |
-| `PENNY_SPLASH_VIDEO=0` | Do not replay splash frames |
+| `PENNY_SPLASH_VIDEO=0` | Do not replay the splash (GIF or frames) |
+| `PENNY_SPLASH_GIF` | Path to the animated-GIF splash drawn inline on iTerm2 (default `~/.config/pydantic-ai-pax/penny-splash/splash.gif`); `0` disables the GIF and keeps the text frames |
+| `PENNY_SPLASH_KITTY` | Path to the Kitty graphics splash JSON for Kitty/Ghostty (default `~/.config/pydantic-ai-pax/penny-splash/splash-kitty.json`); `0` disables the Kitty animation and keeps the text frames |
 | `PENNY_SPLASH_FRAMES` | Path to startup splash frames JSON; falls back to `PENNY_WELCOME_FRAMES`, then `~/.config/pydantic-ai-pax/penny-splash/frames.json` |
 | `PENNY_WELCOME_FRAMES` | Path to welcome-panel video frames JSON; falls back to `PENNY_SPLASH_FRAMES`, then `~/.config/pydantic-ai-pax/penny-splash/frames.json` |
 | `PENNY_WELCOME_VIDEO=1` | Play the welcome video frames inside the welcome panel |
