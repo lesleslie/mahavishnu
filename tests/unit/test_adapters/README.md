@@ -229,8 +229,8 @@ pytest tests/unit/test_adapters/test_llamaindex.py -v
 
 ```bash
 pytest tests/unit/test_adapters/ \
-  --cov=mahavishnu.engines.agno_adapter_impl \
-  --cov=mahavishnu.engines.prefect_adapter_impl \
+  --cov=mahavishnu.adapters.orchestration.agno \
+  --cov=mahavishnu.adapters.orchestration.prefect \
   --cov=mahavishnu.engines.llamaindex \
   --cov-report=html \
   --cov-report=term

@@ -46,9 +46,9 @@ def test_wait_for_flow_run_module_alias_imports_prefect_flow_runs() -> None:
     what the adapter used to do. Pin the import path."""
     import prefect
 
-    from mahavishnu.adapters.orchestration import prefect as prefect_adapter_impl
+    from mahavishnu.adapters.orchestration import prefect as prefect_module
 
-    assert hasattr(prefect_adapter_impl, "_wait_for_flow_run_module")
+    assert hasattr(prefect_module, "_wait_for_flow_run_module")
     # Must NOT exist on the top-level prefect package.
     assert not hasattr(prefect, "wait_for_flow_run")
     # MUST exist on prefect.flow_runs.
