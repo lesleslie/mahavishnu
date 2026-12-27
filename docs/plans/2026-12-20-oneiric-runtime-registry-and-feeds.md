@@ -751,7 +751,7 @@ ______________________________________________________________________
 
 - Produces: `CALLER_DRIVEN_FEEDS = frozenset({"settings", "context", "progress"})`; a caller-driven feed is idle only when never written (`cycles_total == 0 and last_updated_timestamp is None`; `_record_feed_error` bumps `cycles_total`, so error-only feeds participate); idle entries `{"status":"idle","healthy":False,"reason_codes":["no_producer_caller_driven"],"entities_count":0,"last_updated_timestamp":None,"cycles_total":0,"errors_total":0}` spliced after metrics/HTTP mapping; overall status computed without them while never written.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```python
 def test_fresh_feeds_start_without_prewarmed_success() -> None:
@@ -799,27 +799,29 @@ def test_no_strict_health_parser_breaks_on_idle() -> None:
 
 Note: downstream `/health` consumer auditing (grep for `StatusValue(...)`, `ReasonCode(...)`, string-literal `"warming_up"`/`"healthy"` checks, and `["healthy"]` aggregation over Oneiric checks) is performed **at the start of Task 8 before implementation**; update any strict parser found here and document in `docs/substrate.md`. Task 14 preflight re-checks and also verifies `ONEIRIC_AUTH_*` env vars in launchd/secrets.env.
 
-- [ ] **Step 2: Run to verify failure**
+- [x] **Step 2: Run to verify failure**
 
 Run: `cd oneiric && uv run pytest tests/unit/test_launch_mcp_warm_feeds.py tests/integration/test_health_e2e.py -v`
 Expected: FAIL (prewarmed success; no idle overlay; read cycles).
 
-- [ ] **Step 3: Implement feed truthfulness**
+- [x] **Step 3: Implement feed truthfulness**
 
 Remove the prewarm success loop. In `_aggregate_health_status`: build `aggregate_states` excluding caller-driven feeds that are never written (`cycles_total == 0 and last_updated_timestamp is None`); `snapshot = aggregate_feed_states(aggregate_states, halflife_seconds=halflife)`; compute `status`/`http_code`; call `update_health_metrics` (keyword `snap=`) on this typed snapshot; then build `checks = dict(snapshot["checks"])`, add the idle entries for excluded feeds, and return `(http_code, {**snapshot, "checks": checks})`. `_resolve_feeds(None)` uses `ingester_running=False` for caller-driven feeds and `True` for `runtime_registry` (matching `_build_warm_feeds`) so error-only/halflife behavior agrees across launch paths. `skills_signer` stays projected and participates normally. Remove feed calls from the three read tools only. Update docs, including that `runtime_registry` reflects reports since process start (degraded after restart until a component re-pushes; Task 14 restarts components) and that `healthy: false` on idle entries is intentional.
 
-- [ ] **Step 4: Run to verify pass**
+- [x] **Step 4: Run to verify pass**
 
 Run: `cd oneiric && uv run pytest tests/unit/test_launch_mcp_warm_feeds.py tests/integration/test_health_e2e.py tests/integration/test_oneiric_mcp_e2e.py -v`
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 cd oneiric
 git add scripts/launch_mcp.py oneiric/mcp/server.py docs/substrate.md tests/unit/test_launch_mcp_warm_feeds.py tests/integration/test_health_e2e.py tests/integration/test_oneiric_mcp_e2e.py
 git commit -m "fix(health): report caller-driven feeds as idle after metrics and remove fake prewarm"
 ```
+
+**Landed (2026-12-27):** `oneiric` local `main` carries Task 8 as merge `acce96c` (`merge: exec-index/plan16-task8-truthful-health -> main`), from commit `9c1edde` ("fix(health): report caller-driven feeds as idle after metrics and remove fake prewarm") plus the docs-format commit `f4a7a3f`; 7 files. Nothing is pre-warmed: `_build_warm_feeds` and `_resolve_feeds(None)` both build `runtime_registry` with `ingester_running=True` — degraded / `feed_never_populated` (HTTP 503) until the first report since process start — and the `CALLER_DRIVEN_FEEDS` trio with `ingester_running=False`. A never-written caller-driven feed is excluded from the aggregate and from the typed metrics snapshot, then spliced into a copy of `checks` as `idle` / `no_producer_caller_driven` after metrics are emitted, and the three read tools no longer record feed cycles. Focused verification: 47 passed, 1 xfailed, 8 xpassed; ruff and format clean; the consumer audit found no strict parser needing an update and `docs/substrate.md` records it.
 
 ______________________________________________________________________
 
@@ -1253,4 +1255,5 @@ Report token issuance, health body, registry counts by origin, each component's 
 - **The floors are `mcp-common>=0.40.0`, not the `0.38.0` this plan names** — 0.40.0 is the first release carrying `local_token`. The `akosha`, `session-buddy` and `mahavishnu` virtualenvs in these checkouts still hold 0.39.0 while their locks pin 0.40.0, so the re-runs above used a 0.40.0 overlay and `uv sync` is needed before they run unaided.
 - **Nothing was pushed, published, version-bumped, or applied live:** every local `main` is ahead of its `origin/main`, `~/.oneiric/auth` still does not exist, `~/.config/oneiric/local.yaml` is unchanged, and the Oneiric process has not restarted.
 - **Task 7** is on `oneiric` local `main` (`441b5d4`, squash merge of `exec-index/plan16-task7-report-identity` from `e5c4ae1`); 3 files. `oneiric_report_runtime` re-checks the principal, enforces subject/namespace ownership, and records `runtime_registry` feed success/error; 71 focused tests passed. No docs change in Task 7.
-- **Still open:** Task 4 Step 6 (live token provisioning), Tasks 8–9 (Task 8 in progress), and Task 14 (live rollout, including the `~/.config/oneiric/local.yaml` migration and the Oneiric restart).
+- **Task 8** is on `oneiric` local `main` (`acce96c`, squash merge of `exec-index/plan16-task8-truthful-health` from `9c1edde` + docs-format `f4a7a3f`); 7 files. No prewarm: `runtime_registry` is `ingester_running=True` and degraded / `feed_never_populated` (503) until the first report since process start, and the caller-driven `settings`/`context`/`progress` feeds are `idle` / `no_producer_caller_driven` while never written, spliced after metrics; the read tools record no cycles. Focused suite re-run at `acce96c` (the four Task 8 test files plus `test_oneiric_report_runtime_e2e.py`): 47 passed, 1 xfailed, 8 xpassed; ruff and format clean. The Task 8 consumer audit found no strict parser needing an update.
+- **Still open:** Task 4 Step 6 (live token provisioning), Task 9 (in progress), and Task 14 (live rollout, including the `~/.config/oneiric/local.yaml` migration and the Oneiric restart).
