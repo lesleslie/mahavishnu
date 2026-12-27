@@ -24,6 +24,7 @@ ALLOWED = {
     "oneiric/routing/catalogue.py",
     "oneiric/adapters/llm/config.py",
     "oneiric/observability/embedding_contract.py",
+    "oneiric/observability/embedding_settings.py",
     "oneiric/routing/chain.py",
     "mahavishnu/core/model_routing.py",
     "mahavishnu/core/config.py",
