@@ -269,9 +269,11 @@ git add mcp_common/auth/identity.py mcp_common/auth/config.py pyproject.toml CHA
 git commit -m "feat(auth): validate local_token provider type and release 0.38.0"
 ```
 
-- [ ] **Step 6: Publish gate (stop for operator approval)**
+- [x] **Step 6: Publish gate (stop for operator approval)**
 
 Ask the operator for approval to publish `mcp-common 0.38.0` (`uv publish` / the repo's release flow). Do not publish without approval. If the operator prefers local development instead, they may authorize adding `[tool.uv.sources] mcp-common = { path = "../mcp-common", editable = true }` in the five repos; record that choice before continuing. Tasks 3–13 are blocked until 0.38.0 resolves from the index or a local source.
+
+**Published (2026-12-27):** the operator published `mcp-common 0.40.0`, the first release carrying `local_token`; it is installed and locked in Oneiric, and Oneiric now requires `mcp-common>=0.40.0` (merge `32af65e`).
 
 **Landed (2026-12-27):** `mcp-common` local `main` carries the code half as squash-merge `74c2fa3` (`merge: feat/plan16-task2-local-token-type -> main`, branch tip `05a0e50`): `local_token` is an accepted type in `IdentityProviderSpec` and `IdentityProviderConfig`, with validation tests, and the CHANGELOG entry sits under `## [Unreleased]`. Review verification: 41 focused auth/client tests passed, and ruff, format and ty were clean on the changed files.
 
@@ -361,6 +363,8 @@ git commit -m "feat(config): bind auth block from YAML layers and pin mcp-common
 
 **Pin deviation:** the `mcp-common` floor was left at `>=0.39.0` — already above this plan's `0.38.0`, so lowering it would regress the floor — and `oneiric/uv.lock` was not touched. No live `~/.config/oneiric/local.yaml` edit and no Oneiric restart; the running process predates the merge.
 
+**Floor follow-up (2026-12-27):** after `mcp-common 0.40.0` published `local_token` and Task 5 wired it, Oneiric's floor was raised to `mcp-common>=0.40.0` in merge `32af65e` (`pyproject.toml` and `uv.lock`); this supersedes the `>=0.39.0` pin deviation above.
+
 ______________________________________________________________________
 
 ### Task 4: Oneiric `auth` CLI, auth docs, and token provisioning
@@ -378,7 +382,7 @@ ______________________________________________________________________
 
 - Produces: `oneiric auth issue-token --component <name> [--permission <p> ...] [--ttl-days N] [--keep-old] [--tokens-file PATH] [--out-dir PATH]`; `list-tokens [--tokens-file PATH]`; `revoke-token [--component <name>] [--token-id <id>] [--tokens-file PATH]`. Defaults expand `~`; `--out-dir` defaults to `<tokens-file parent>/tokens.d`.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```python
 def test_issue_token_defaults_validate_permissions_and_hide_secret(tmp_path) -> None:
@@ -400,21 +404,21 @@ def test_issue_token_refuses_permissive_tokens_file_or_dir(tmp_path) -> None:
     # -> non-zero exit with permission error; parent ~/.oneiric/auth must be 0700 (or tightened)
 ```
 
-- [ ] **Step 2: Run to verify failure**
+- [x] **Step 2: Run to verify failure**
 
 Run: `cd oneiric && uv run pytest tests/cli/test_auth_cli.py -v`
 Expected: FAIL (no `auth` command).
 
-- [ ] **Step 3: Implement the Typer sub-app and update docs**
+- [x] **Step 3: Implement the Typer sub-app and update docs**
 
 Use `.expanduser()` on every Path option; validate components, permissions, and non-negative `--ttl-days` via Task 1 helpers; output token id, component, permissions, expiry, and path only. Update the auth guide (state that `auth.enabled=false` now refuses to start and why; rotation/revocation; env-var contract; the auth block must be replaced wholesale with only `type`/`tokens_file` under `providers.local_token`; anonymous store_adapter can still alter declared fields of any record but never `runtime_facts` — see the Task 6 regression test; tokens are same-user files).
 
-- [ ] **Step 4: Run to verify pass**
+- [x] **Step 4: Run to verify pass**
 
 Run: `cd oneiric && uv run pytest tests/cli/test_auth_cli.py -v`
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 cd oneiric
@@ -436,6 +440,10 @@ done
 
 Expected: four files under `~/.oneiric/auth/tokens.d/` (0600), `tokens.json` (0600). Do **not** edit `~/.config/oneiric/local.yaml` or restart Oneiric here: the live YAML backup and migration happen in Task 14 Step 1 immediately before the restart (editing earlier puts `type: local_token` in front of pre-Task-5 code, where any restart can fail or restart-loop). Remove any stale `ONEIRIC_MCP_TOKEN*` variables from the four launchd plists/environment now.
 
+**Landed (2026-12-27):** `oneiric` local `main` carries Task 4 as merge `4a5591b` (`merge: feat/plan16-task4-auth-cli -> main`), from commit `b0089e0` ("feat(cli): add oneiric auth token issue/list/revoke commands") plus style commit `e4c7cb3` ("style: format oneiric auth guide"). `oneiric/cli/auth.py` adds `issue-token`, `list-tokens` and `revoke-token`, `auth_app` is registered under `"auth"` in `oneiric/cli/__init__.py`, and `docs/operations/oneiric-auth.md` is updated. Review verification: `tests/cli/test_auth_cli.py` — 8 tests passed; ruff and ty clean on the changed files.
+
+**Step 6 not run (operator-gated):** no live token was provisioned. `~/.oneiric/auth` does not exist, `~/.config/oneiric/local.yaml` was not edited, and Oneiric was not restarted; the live YAML backup and migration stay in Task 14 Step 1. The auth guide also describes behaviour that belongs to Task 6 (anonymous `store_adapter` can alter declared fields but never `runtime_facts`), and Task 6 is still open.
+
 ______________________________________________________________________
 
 ### Task 5: Oneiric provider wiring, tool classification, and fail-fast startup
@@ -454,7 +462,7 @@ ______________________________________________________________________
 
 - Produces: `oneiric.mcp.config.build_provider_factories() -> dict[str, Callable[[dict[str, Any]], IdentityProvider]]`; `load_auth_config(cfg, *, provider_factories) -> tuple[AuthConfig, dict[str, IdentityProvider]]`; `build_mcp_server(...)` raises on disabled auth or empty providers.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```python
 def test_build_mcp_server_refuses_auth_disabled_and_empty_providers_separately() -> None:
@@ -497,27 +505,29 @@ def test_read_and_write_tools_allow_anonymous_but_enforce_present_principal_perm
     # anonymous report raises AuthenticationRequiredError; read-only principal on report fails
 ```
 
-- [ ] **Step 2: Run to verify failure**
+- [x] **Step 2: Run to verify failure**
 
 Run: `cd oneiric && uv run pytest tests/unit/test_auth_wiring.py tests/mcp/test_server.py tests/cli/test_mcp_cli.py -v`
 Expected: FAIL (no fail-fast, old decorators, hardcoded jwt type).
 
-- [ ] **Step 3: Implement wiring, validation, and classification**
+- [x] **Step 3: Implement wiring, validation, and classification**
 
 `build_provider_factories` returns `{"local_token": lambda raw: LocalTokenIdentityProvider(name="local_token", tokens_file=Path(raw.get("tokens_file", "~/.oneiric/auth/tokens.json")).expanduser())}`; reject keys other than `type`/`tokens_file`; `load_auth_config` requires `type` on each provider block, validates it against `IdentityProviderSpec` Literal, rejects extra provider names in `cfg.providers` or missing factory config, uses `cfg.service_name`. `build_mcp_server` raises with both config file paths in the message when `not auth_config.enabled or not providers`. Replace every `allow_anonymous=not auth_enabled` with `allow_anonymous=True`, leaving `oneiric_report_runtime` at `False`. Grep all `build_mcp_server(`/`_load_auth_from_settings(` callers to confirm the enumerated test/caller list is complete (no other entry point bypasses fail-fast). Update all server-building tests to pass an explicit auth-enabled config/provider (or a seeded local token) rather than relying on disabled auth. Note: tools registered through `mcp_common.agents_tools` carry no `@require_auth` decorators and therefore remain anonymous; document that in the auth guide and keep the classification snapshot scoped to decorated Oneiric substrate/adapter tools.
 
-- [ ] **Step 4: Run to verify pass**
+- [x] **Step 4: Run to verify pass**
 
 Run: `cd oneiric && uv run pytest tests/unit/test_auth_wiring.py tests/mcp/test_server.py tests/mcp/test_auth_integration.py tests/cli/test_mcp_cli.py tests/integration/test_oneiric_mcp_e2e.py -v`
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 cd oneiric
 git add oneiric/mcp/config.py oneiric/cli/mcp.py scripts/launch_mcp.py oneiric/mcp/server.py tests/unit/test_auth_wiring.py tests/mcp/test_server.py tests/mcp/test_auth_integration.py tests/cli/test_mcp_cli.py tests/integration/test_oneiric_mcp_e2e.py tests/integration/test_health_e2e.py
 git commit -m "feat(auth): wire local token provider and classify tool auth explicitly"
 ```
+
+**Landed (2026-12-27):** `oneiric` local `main` carries Task 5 as merge `5c72701` (`merge: feat/plan16-task5-provider-wiring -> main`), from commit `15bd18b` ("feat(auth): wire local token provider and classify tool auth explicitly") plus style/lint commit `9bcce71` ("style: clean touched auth wiring test lint and formatting"). `oneiric/mcp/config.py` now exposes `build_provider_factories()` and wires the `local_token` provider, `load_auth_config` uses `cfg.service_name` and validates provider blocks explicitly, and `build_mcp_server` fails fast on disabled auth or empty providers. Every `@require_auth` decorator in `oneiric/mcp/server.py` carries a literal `allow_anonymous=True` except `oneiric_report_runtime`, which stays `False`; `oneiric/cli/mcp.py` and `scripts/launch_mcp.py` both build through the shared factories. Tests were added and updated: new `tests/unit/test_auth_wiring.py`, plus `tests/mcp/test_server.py`, `tests/mcp/test_auth_integration.py`, `tests/cli/test_mcp_cli.py` and the integration suites (`test_oneiric_mcp_e2e.py`, `test_health_e2e.py`, `test_oneiric_mcp_starts_via_xdg.py`, `test_oneiric_report_runtime_e2e.py`); `docs/operations/oneiric-auth.md` was updated again. Review verification: 48 focused tests passed (auth wiring, server, MCP CLI, auth CLI) and ruff/format clean on the changed files. A wider subagent run reported 109 focused tests with 3 pre-existing FastMCP masking failures and full-suite baseline failures; those are not fixed by this task. The merge preflight emitted a non-fatal warning because the mirrored environment lacked the `mcp-common` `local_token` import; the merge completed as `5c72701`. No version bump, publish, push, restart, or live config edit.
 
 ______________________________________________________________________
 
@@ -1222,3 +1232,11 @@ Report token issuance, health body, registry counts by origin, each component's 
 - **No release carries `local_token` yet.** `mcp-common` declares `0.39.0`, the released `0.39.0` predates this work, and the changelog entry is still under `## [Unreleased]`. Task 2 Step 6 (publish gate) is open for the operator.
 - **Task 5 depends on that release.** Oneiric's provider wiring needs an `mcp-common` that actually contains `local_token`, published or locally sourced.
 - **Still open:** Tasks 4–14, including token provisioning, the live `~/.config/oneiric/local.yaml` migration and the Oneiric restart, which stay in Task 14.
+
+### 2026-12-27 — Tasks 4–5 landed
+
+- **Task 4** is on `oneiric` local `main` (`4a5591b`, from `b0089e0` + `e4c7cb3`); **Task 5** is on `oneiric` local `main` (`5c72701`, from `15bd18b` + `9bcce71`). Each landed as a merge of its `feat/plan16-task*` branch.
+- **`mcp-common 0.40.0` is published** (2026-12-27), carrying `local_token`; Task 2 Step 6 is satisfied and Task 5 landed against it. Oneiric's floor was raised to `mcp-common>=0.40.0` in `32af65e` (`pyproject.toml` and `uv.lock`), superseding the earlier `>=0.39.0` pin deviation.
+- **Task 4 Step 6 (live token provisioning) was not run** and stays operator-gated: `~/.oneiric/auth` does not exist, `~/.config/oneiric/local.yaml` is unchanged, and Oneiric was not restarted.
+- **Task 6 is still open**, and the auth guide written in Task 4 already describes behaviour that Task 6 owns (anonymous `store_adapter` can alter declared fields but never `runtime_facts`).
+- **Still open:** Task 4 Step 6 and Tasks 6–14, including the live `~/.config/oneiric/local.yaml` migration and the Oneiric restart, which stay in Task 14.

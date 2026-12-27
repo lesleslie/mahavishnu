@@ -184,4 +184,3 @@ remaining review item is recorded below.
 - `mahavishnu/adapters/pgvector_adapter.py` — R2/R4; Phase 5.3 promotion candidate.
 - `oneiric/adapters/llm/bifrost.py` — R3; owned by Plan #9 Task 23.
 - `splashstand/adapters/{marketing/mailchimp,messaging/firebase,social/facebook}.py` — R7; three untracked files in the main checkout from another session.
-

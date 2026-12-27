@@ -2238,8 +2238,7 @@ ______________________________________________________________________
 ### Task 19: Session-Buddy's embedding leg gets one width declaration
 
 > **Status (2026-12-27): done.** Fleet Standardisation landed the single width
-> declaration at the operator-decided 1024 (`65b877f2`: `DEFAULT_EMBEDDING_DIM =
-> 1024`, `EMBEDDING_DIM` and `OPENAI_EMBEDDING_DIM` bound to it) and deleted the
+> declaration at the operator-decided 1024 (`65b877f2`: `DEFAULT_EMBEDDING_DIM = 1024`, `EMBEDDING_DIM` and `OPENAI_EMBEDDING_DIM` bound to it) and deleted the
 > gateway leg (`_try_openai_gateway`, the only `x-bf-vk` sender). Added the
 > explicit equality assertion in Session-Buddy `818fb183` and verified
 > `tests/unit/test_embedding_dim.py` (5 passed). The task's interim-768 premise
