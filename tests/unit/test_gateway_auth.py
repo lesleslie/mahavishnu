@@ -1,16 +1,12 @@
-"""Unit tests for the Bifrost gateway credential helpers.
+"""Unit tests for the gateway credential helpers.
 
 req: REQ-BIFROST-035, REQ-BIFROST-037
 
-The semantic cache is retired with decision rule 1 in
-``docs/decisions/2026-11-27-native-llm-routing-service.md``: its hit rate
-never topped 2%. The ``x-bf-cache-*`` headers, the cache-bucket derivation
-and the eviction sweep went with it; what is left of the module that held
-both is the gateway credential, which these tests cover.
+The helpers live in :mod:`mahavishnu.core.gateway_auth` since Plan #9 Task 9
+deleted the retired gateway's control-plane package, which used to hold them.
+The behaviour is unchanged:
 
-The credential half of the old ``cache_headers`` module is unchanged:
-
-- ``x-bf-vk`` carries the gateway virtual key. Bifrost rejects a provider
+- ``x-bf-vk`` carries the gateway virtual key. The gateway rejects a provider
   key with ``401 - virtual key is required``.
 - the key is read from the environment first and from the operator
   credential store (``~/.config/secrets.env``) second, because a
@@ -18,6 +14,12 @@ The credential half of the old ``cache_headers`` module is unchanged:
 - it is withheld from a target that is neither ``https`` nor loopback,
   since it can spend money through the gateway's provider keys and must
   not cross a network hop in cleartext.
+
+The semantic cache is retired with decision rule 1 in
+``docs/decisions/2026-11-27-native-llm-routing-service.md``: its hit rate
+never topped 2%. The ``x-bf-cache-*`` headers, the cache-bucket derivation
+and the eviction sweep went with it; what is left is the credential, which
+these tests cover.
 """
 
 from __future__ import annotations
@@ -26,7 +28,8 @@ from typing import Any
 
 import pytest
 
-from mahavishnu.bifrost.gateway_auth import (
+from mahavishnu.core import gateway_auth
+from mahavishnu.core.gateway_auth import (
     VIRTUAL_KEY_HEADER,
     build_gateway_headers,
     gateway_host_is_trusted,
@@ -48,12 +51,11 @@ def no_credential_store(monkeypatch: pytest.MonkeyPatch):
     on a developer machine holds a live virtual key -- so a test that
     expects "no key" would depend on the machine it runs on.
     """
-    import mahavishnu.bifrost.gateway as gateway_mod
 
     def _boom(*_args: Any, **_kwargs: Any) -> dict[str, str]:
         raise OSError("no credential store in this test")
 
-    monkeypatch.setattr(gateway_mod, "load_secrets_env", _boom)
+    monkeypatch.setattr(gateway_auth, "_load_secrets_env", _boom)
 
 
 def test_resolve_virtual_key_prefers_the_environment(
@@ -77,20 +79,68 @@ def test_resolve_virtual_key_falls_back_to_the_credential_store(
 ) -> None:
     """A launchd-started process inherits no environment, so the file is read."""
     monkeypatch.delenv("BIFROST_VIRTUAL_KEY", raising=False)
-    import mahavishnu.bifrost.gateway as gateway_mod
-
     monkeypatch.setattr(
-        gateway_mod,
-        "load_secrets_env",
-        lambda keys=None: {"BIFROST_VIRTUAL_KEY": "sk-bf-from-file"},
+        gateway_auth,
+        "_load_secrets_env",
+        lambda keys: {"BIFROST_VIRTUAL_KEY": "sk-bf-from-file"},
     )
     assert resolve_virtual_key() == "sk-bf-from-file"
+
+
+def test_resolve_virtual_key_reads_only_the_virtual_key(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The reader is narrowed to the one key the caller asked for."""
+    monkeypatch.delenv("BIFROST_VIRTUAL_KEY", raising=False)
+    asked: list[tuple[str, ...]] = []
+
+    def _record(keys: tuple[str, ...]) -> dict[str, str]:
+        asked.append(keys)
+        return {}
+
+    monkeypatch.setattr(gateway_auth, "_load_secrets_env", _record)
+    assert resolve_virtual_key() is None
+    assert asked == [("BIFROST_VIRTUAL_KEY",)]
+
+
+def test_the_credential_store_reader_unquotes_and_filters(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Any
+) -> None:
+    """Assignments are unquoted in place; nothing else is returned."""
+    store = tmp_path / "secrets.env"
+    store.write_text(
+        "# a comment\n"
+        "\n"
+        'BIFROST_VIRTUAL_KEY="sk-bf-quoted"\n'
+        "export OTHER_KEY='sk-other'\n"
+        "not an assignment\n"
+        "EMPTY=\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(gateway_auth, "SECRETS_ENV", store)
+
+    found = gateway_auth._load_secrets_env(
+        ("BIFROST_VIRTUAL_KEY", "OTHER_KEY", "EMPTY")
+    )
+
+    assert found == {
+        "BIFROST_VIRTUAL_KEY": "sk-bf-quoted",
+        "OTHER_KEY": "sk-other",
+    }
+
+
+def test_the_credential_store_reader_returns_nothing_when_absent(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Any
+) -> None:
+    """An absent store is not an error; it holds nothing."""
+    monkeypatch.setattr(gateway_auth, "SECRETS_ENV", tmp_path / "absent.env")
+    assert gateway_auth._load_secrets_env(("BIFROST_VIRTUAL_KEY",)) == {}
 
 
 def test_gateway_headers_carry_the_virtual_key(monkeypatch: pytest.MonkeyPatch) -> None:
     """A gateway-routed request must carry ``x-bf-vk``.
 
-    Bifrost rejects a provider key with ``401 - virtual key is required``.
+    The gateway rejects a provider key with ``401 - virtual key is required``.
     """
     monkeypatch.setenv("BIFROST_VIRTUAL_KEY", "sk-bf-test-key")
     headers = build_gateway_headers(LOOPBACK_URL)

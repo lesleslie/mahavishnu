@@ -4,9 +4,8 @@ req: REQ-ROUTING-016
 
 One module writes a harness's gateway base URL, auth token and model slots:
 :func:`mahavishnu.harness.descriptors.write_harness`. The descriptor it writes
-through is the one ``mahavishnu/bifrost/models.py`` used to define, so the
-transitional Bifrost toggle keeps working until Plan #9 Task 9 deletes that
-package.
+through is the one the retired gateway package's ``models.py`` used to define;
+Plan #9 Task 9 deleted that package, so this is the only definition left.
 
 Plan: ``docs/plans/2026-11-28-native-llm-routing-service-implementation.md``
 (Task 16).
@@ -409,15 +408,14 @@ def test_pax_write_refuses_a_value_dotenv_would_expand(tmp_path: Path) -> None:
 # --------------------------------------------------------------------------
 
 
-def test_bifrost_models_reuses_the_harness_descriptor() -> None:
+def test_the_descriptor_has_a_single_home() -> None:
     """No second copy of the dataclass or the slot map.
 
-    Holds until Plan #9 Task 9 deletes ``mahavishnu/bifrost/``.
+    The retired gateway package used to subclass this descriptor and re-export
+    the slot map; Plan #9 Task 9 deleted it, so nothing may define a second
+    copy again.
     """
-    from mahavishnu.bifrost import models
+    import mahavishnu.harness.descriptors as descriptors_module
 
-    assert models.CC_MODEL_SLOTS is CC_MODEL_SLOTS
-    assert issubclass(models.HarnessDescriptor, HarnessDescriptor)
-    assert models.CC_HARNESS.base_url_key == "ANTHROPIC_BASE_URL"
-    assert models.CC_HARNESS.model_slots is CC_MODEL_SLOTS
-    assert models.resolve_harness("qwen").base_url_key == "OPENAI_BASE_URL"
+    assert descriptors_module.CC_MODEL_SLOTS is CC_MODEL_SLOTS
+    assert descriptors_module.HarnessDescriptor is HarnessDescriptor

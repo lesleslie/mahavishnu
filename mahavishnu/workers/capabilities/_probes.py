@@ -11,8 +11,11 @@ from urllib.parse import urlparse
 
 import httpx2 as httpx
 
-from mahavishnu.bifrost.models import VIRTUAL_KEY_ENV, VIRTUAL_KEY_HEADER
-from mahavishnu.bifrost.paths import DEFAULT_BIFROST_PORT
+from mahavishnu.core.gateway_auth import (
+    DEFAULT_BIFROST_PORT,
+    VIRTUAL_KEY_ENV,
+    VIRTUAL_KEY_HEADER,
+)
 
 from ._safe import safe_error_for_user
 from ._states import WorkerCheck

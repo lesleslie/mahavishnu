@@ -312,7 +312,7 @@ class TestBuildFallbackChainGatewayHeaders:
         _enable_bifrost(monkeypatch, routes=("qwen_route",))
         monkeypatch.delenv("BIFROST_VIRTUAL_KEY", raising=False)
         monkeypatch.setattr(
-            "mahavishnu.bifrost.gateway_auth.resolve_virtual_key", lambda: None
+            "mahavishnu.core.gateway_auth.resolve_virtual_key", lambda: None
         )
 
         captured = self._capture(monkeypatch)

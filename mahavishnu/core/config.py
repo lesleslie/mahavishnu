@@ -162,8 +162,9 @@ class LLMProvider(StrEnum):
 #: rather than a selector. The Bifrost gateway is *not* indifferent to
 #: the label: it resolves a request against the key's model allowlist
 #: before the call is made, so the configured Qwen id has to be on that
-#: allowlist too. It is -- see the ``llama-server-local`` key in
-#: ``config/bifrost/config.template.json``.
+#: allowlist too. It was -- the retired gateway's config template declared
+#: it on the ``llama-server-local`` key, and Plan #9 Task 9 deleted that
+#: template.
 #:
 #: The Anthropic and OpenAI entries track the model families the
 #: gateway actually serves (Claude 5, GPT-5.4). They are the *direct*
@@ -180,8 +181,8 @@ PROVIDER_DEFAULT_MODEL: dict[LLMProvider, str] = {
 #: the Bifrost gateway.
 #:
 #: The gateway's ``minimax-anthropic`` provider is a *custom*
-#: Anthropic-protocol provider backed by MiniMax
-#: (``config/bifrost/config.template.json``), so its model catalogue is
+#: Anthropic-protocol provider backed by MiniMax (declared in the retired
+#: gateway's config template), so its model catalogue is
 #: MiniMax's — no ``claude-*`` id is served by it. The gateway-prefixed id
 #: matches the pattern the repo already uses for the Qwen worker
 #: (``zai-openai/glm-5-turbo``).

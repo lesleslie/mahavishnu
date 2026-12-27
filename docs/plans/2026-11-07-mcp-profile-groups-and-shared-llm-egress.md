@@ -739,6 +739,10 @@ across servers is served from cache.
 > (`test_semantic_cache_has_no_default_cache_key`) asserts the plugin does
 > NOT set it.
 >
+> (The cited file was deleted 2026-12-26 — Plan #9 Task 9 removed
+> `tests/unit/test_bifrost_semantic_cache_config.py` with the retired
+> gateway's control plane.)
+>
 > **Implementing this phase as written would break a shipped test.** The task
 > below that says "Set an explicit `default_cache_key`" is therefore not
 > executable; the parenthetical alternative it offers — "or send

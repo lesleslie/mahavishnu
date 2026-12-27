@@ -578,7 +578,7 @@ are not changed by Claude — the operator owns them.
 
 | Tool / command | Expected | Evidence |
 |---|---|---|
-| `pytest tests/unit/test_bifrost_semantic_cache_config.py` | pass | 8 passed |
+| `pytest tests/unit/test_bifrost_semantic_cache_config.py` | pass | 8 passed (the file was deleted 2026-12-26 — Plan #9 Task 9 removed `tests/unit/test_bifrost_semantic_cache_config.py` with the retired gateway) |
 | `pytest tests/integration/test_bifrost_semantic_cache_e2e.py` | pass | 5 passed |
 | `pytest tests/integration/test_bifrost_bodai_path_e2e.py` | pass | new |
 | `CloudWorker.execute()` probe | `status=succeeded` | was `failed` / 401 |
