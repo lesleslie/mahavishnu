@@ -14,3 +14,4 @@ python -m mahavishnu.benchmarks.recall.run --dataset all --publish
 | Dataset | Surface | R@5 | R@10 | Run |
 |---|---|---|---|---|
 | longmemeval_oracle | akosha_search_all_systems | 0.012 | 0.012 | 20261227T222840Z |
+| longmemeval_oracle | session_buddy_search_conversations | 0.018 | 0.022 | 20261227T225703Z |

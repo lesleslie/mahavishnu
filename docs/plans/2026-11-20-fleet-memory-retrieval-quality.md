@@ -758,6 +758,11 @@ ______________________________________________________________________
   (all 10 samples start at `D1:1`), so the current raw parser's expected ids
   are not globally unique. LongMemEval was used for the first baseline;
   LoCoMo needs sample-scoped ids before it can be scored truthfully.
-- Still open: Session-Buddy and Mahavishnu surface baselines (Session-Buddy
-  embedding feed was too slow to complete in this pass; Mahavishnu live
-  profile was not re-pointed).
+- **Session-Buddy baseline added (2026-12-27):** loaded all 940 LongMemEval-oracle
+  sessions into an isolated updated Session-Buddy under their exact ids (via
+  the precomputed-embedding storage writer to avoid the serialized per-write
+  embedding path) and ran all 500 questions through the live MCP surface:
+  `session_buddy_search_conversations` R@5 = 0.018, R@10 = 0.022, 0 errors.
+  Phase 1's decision-rule requirement for committed Akosha + Session-Buddy
+  baselines is now met.
+- Still open (optional): Mahavishnu `mahavishnu_hybrid_search` surface baseline.
