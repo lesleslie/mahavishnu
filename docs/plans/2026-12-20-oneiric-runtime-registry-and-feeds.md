@@ -837,7 +837,7 @@ ______________________________________________________________________
 
 - Produces: the cross-repo wire contract test (handshake, auth error surface, report round-trip, catalog shape, concurrency, token rotation, CLI-to-client loop).
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```python
 LEGACY_ADAPTER_KEYS = frozenset({"schema_version","domain","key","provider","version","factory_path","config",
@@ -887,27 +887,29 @@ async def test_list_adapters_legacy_keys_snapshot(e2e_server) -> None:
     # every listed adapter dict contains all LEGACY_ADAPTER_KEYS; additive origin/runtime_reported_at/reported_by allowed
 ```
 
-- [ ] **Step 2: Run to verify failure**
+- [x] **Step 2: Run to verify failure**
 
 Run: `cd oneiric && uv run pytest tests/integration/test_oneiric_runtime_http_e2e.py -v`
 Expected: FAIL (server harness missing).
 
-- [ ] **Step 3: Implement the hermetic harness**
+- [x] **Step 3: Implement the hermetic harness**
 
 Build the FastMCP app in-process with injected `adapter_registry=OneiricAdapterRegistry(root=tmp_path)`, `health_feeds=_build_warm_feeds()`, auth config + `LocalTokenIdentityProvider(tokens_file=tmp_tokens)`; obtain the ASGI app via FastMCP's HTTP app (e.g. `mcp.http_app()` / streamable-HTTP app), serve it with uvicorn on `127.0.0.1:0` in a background thread with `lifespan="on"` (required for the session manager), capture the actual bound port, and wait for any HTTP response from `/health` (fresh server may return 503 until first report — do not wait for 200). Use function-scoped tokens/server fixtures and restore file modes in `finally`; decode everything with `tool_result_payload`; poll `/health` body for feed assertions. Verify raw-POST/malformed-header statuses against the pinned SDK and assert no session acquired/no registry write.
 
-- [ ] **Step 4: Run to verify pass**
+- [x] **Step 4: Run to verify pass**
 
 Run: `cd oneiric && uv run pytest tests/integration/test_oneiric_runtime_http_e2e.py -v`
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 cd oneiric
 git add tests/integration/test_oneiric_runtime_http_e2e.py
 git commit -m "test(mcp): add hermetic HTTP wire-contract e2e for runtime reports"
 ```
+
+**Landed (2026-12-27):** `oneiric` local `main` carries Task 9 as merge `d99d2f1` (`merge: exec-index/plan16-task9-http-e2e -> main`), from commit `b071bd3` ("test(mcp): add hermetic HTTP wire-contract e2e for runtime reports"); one file created, `tests/integration/test_oneiric_runtime_http_e2e.py` (872 lines, force-added past the repo's `/tests/` ignore rule), and no production code changed. Steps 1–5 are done. The nine tests cover the handshake/report/`/health` body, raw POST without handshake rejected (400 / `-32600`), the auth negative cases, a missing, empty or corrupt tokens file, write-only permissions, token rotation over HTTP without restart, the CLI-issued token round-trip, 25-report registry integrity, and the legacy adapter keys. Focused verification: the new file's 9 tests passed twice; neighbouring suites 53 passed, 1 xfailed, 8 xpassed; ruff check and format clean. No version bump, push, publish, live config edit or restart.
 
 ______________________________________________________________________
 
@@ -1256,4 +1258,5 @@ Report token issuance, health body, registry counts by origin, each component's 
 - **Nothing was pushed, published, version-bumped, or applied live:** every local `main` is ahead of its `origin/main`, `~/.oneiric/auth` still does not exist, `~/.config/oneiric/local.yaml` is unchanged, and the Oneiric process has not restarted.
 - **Task 7** is on `oneiric` local `main` (`441b5d4`, squash merge of `exec-index/plan16-task7-report-identity` from `e5c4ae1`); 3 files. `oneiric_report_runtime` re-checks the principal, enforces subject/namespace ownership, and records `runtime_registry` feed success/error; 71 focused tests passed. No docs change in Task 7.
 - **Task 8** is on `oneiric` local `main` (`acce96c`, squash merge of `exec-index/plan16-task8-truthful-health` from `9c1edde` + docs-format `f4a7a3f`); 7 files. No prewarm: `runtime_registry` is `ingester_running=True` and degraded / `feed_never_populated` (503) until the first report since process start, and the caller-driven `settings`/`context`/`progress` feeds are `idle` / `no_producer_caller_driven` while never written, spliced after metrics; the read tools record no cycles. Focused suite re-run at `acce96c` (the four Task 8 test files plus `test_oneiric_report_runtime_e2e.py`): 47 passed, 1 xfailed, 8 xpassed; ruff and format clean. The Task 8 consumer audit found no strict parser needing an update.
-- **Still open:** Task 4 Step 6 (live token provisioning), Task 9 (in progress), and Task 14 (live rollout, including the `~/.config/oneiric/local.yaml` migration and the Oneiric restart).
+- **Task 9** is on `oneiric` local `main` (`d99d2f1`, squash merge of `exec-index/plan16-task9-http-e2e` from `b071bd3`); one file created, `tests/integration/test_oneiric_runtime_http_e2e.py` (872 lines, force-added past the `/tests/` ignore rule), no production code changed. The nine hermetic HTTP tests cover the handshake/report/`/health` body, raw POST rejection (400 / `-32600`), the auth negative cases, a missing, empty or corrupt tokens file, write-only permissions, token rotation without restart, the CLI-issued token round-trip, 25-report registry integrity and the legacy adapter keys. Focused verification: the new file's 9 tests passed twice; neighbouring suites 53 passed, 1 xfailed, 8 xpassed; ruff check and format clean.
+- **Still open:** only the operator-gated work — Task 4 Step 6 (live token provisioning) and Task 14 (live rollout, including the `~/.config/oneiric/local.yaml` migration and the Oneiric restart). Plan #16 implementation Tasks 1–13 are landed.
