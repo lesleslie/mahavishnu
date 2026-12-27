@@ -2237,6 +2237,14 @@ ______________________________________________________________________
 
 ### Task 19: Session-Buddy's embedding leg gets one width declaration
 
+> **Status (2026-12-27): done.** Fleet Standardisation landed the single width
+> declaration at the operator-decided 1024 (`65b877f2`: `DEFAULT_EMBEDDING_DIM =
+> 1024`, `EMBEDDING_DIM` and `OPENAI_EMBEDDING_DIM` bound to it) and deleted the
+> gateway leg (`_try_openai_gateway`, the only `x-bf-vk` sender). Added the
+> explicit equality assertion in Session-Buddy `818fb183` and verified
+> `tests/unit/test_embedding_dim.py` (5 passed). The task's interim-768 premise
+> is historical; the width number remains owned by Fleet Standardisation.
+
 **Files:**
 
 - Modify: `session_buddy/reflection/embeddings.py`
@@ -2265,7 +2273,7 @@ holds `DEFAULT_EMBEDDING_DIM = 768` and
 chain returns `None`, and every write degrades to a NULL vector — silently.
 Move both in one change and assert both.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 ```python
 def test_both_width_declarations_read_the_same_value() -> None:
@@ -2274,25 +2282,28 @@ def test_both_width_declarations_read_the_same_value() -> None:
     # single source declares the width
 ```
 
-- [ ] **Step 2: Run it to verify it fails**
+- [x] **Step 2: Run it to verify it fails**
 
 Run: `session_buddy/.venv/bin/pytest tests/unit/test_embedding_dim.py -v`
-Expected: FAIL — two independent literals.
+Expected: FAIL — two independent literals. (The collapse had already landed
+via Fleet Standardisation; the explicit equality assertion pins the result.)
 
-- [ ] **Step 3: Collapse the two literals into one declaration and delete
+- [x] **Step 3: Collapse the two literals into one declaration and delete
   the gateway leg**
 
-- [ ] **Step 4: Run the test to verify it passes**
+- [x] **Step 4: Run the test to verify it passes**
 
 Run: `session_buddy/.venv/bin/pytest tests/unit/test_embedding_dim.py -v`
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git -C session-buddy add session_buddy/reflection/embeddings.py session_buddy/memory/embedding_dim.py tests/unit/test_embedding_dim.py
 git -C session-buddy commit -m "refactor(embeddings): one width declaration, and the direct path replaces the gateway leg"
 ```
+
+Verified 2026-12-27 in Session-Buddy `818fb183`.
 
 ______________________________________________________________________
 
