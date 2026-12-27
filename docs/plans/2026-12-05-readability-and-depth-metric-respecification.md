@@ -272,6 +272,7 @@ readability, before any readability code is written.
   pass keeps its quoted kappas. Ten documents across the pool's
   readability bands; kappa against the corpus's readability labels 0.688
   (8/10 exact, 9/10 within 1).
+
 - [x] Extend `scripts/measure-annotator-agreement.py` so it reports
   the metric-vs-label correlation per annotator kind alongside the
   kappa, rather than leaving the two figures in different tools.
@@ -281,6 +282,7 @@ readability, before any readability code is written.
   synthetic: readability -0.085, depth 0.728, completeness 0.406,
   relevance 0.492), with tests in
   `tests/unit/scripts_tests/test_measure_annotator_agreement.py`.
+
 - [ ] Re-measure `score_readability`'s raw correlation against the
   human slice. Extend the slice until the 95% CI on the
   correlation excludes zero, or until the agreement figure says
@@ -295,10 +297,11 @@ readability, before any readability code is written.
   extension; the slice is now 45 documents (35 copied from corpus/sample
   or verification history, annotated `synthetic:history-best-guess`; 10
   from `synthetic:linden-keel`). Against `score_readability`: history group
-  −0.279 (95% CI [−0.560, 0.060], n=35); linden-keel +0.113 [−0.556,
-  0.694]; corpus agreement 42/44 exact, kappa 0.923. The history labels
+  −0.279 (95% CI [−0.560, 0.060], n=35); linden-keel +0.113 \[−0.556,
+  0.694\]; corpus agreement 42/44 exact, kappa 0.923. The history labels
   are not independent, and every interval still includes zero, so this
   task stays open pending independent labels or a larger pool.
+
 - [x] Record the finding in `data/ml/CORPUS_STATE.md` (§The readability
   slice), replacing the current misattribution.
 

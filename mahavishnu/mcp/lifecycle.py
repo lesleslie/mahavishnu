@@ -290,6 +290,24 @@ def build_post_start_lifespan(server: Any) -> Any:
         )
         server._plan_index_init_task = plan_index_task
 
+        # one-shot runtime-facts boot push (the watcher remains separate).
+        # report_runtime_facts is fail-soft and records failures on the
+        # app's circuit breaker; scheduling it keeps startup non-blocking.
+        async def _push_runtime_facts_on_startup() -> None:
+            app = getattr(server, "app", None)
+            report = getattr(app, "report_runtime_facts", None)
+            if not callable(report):
+                return
+            try:
+                await report()
+            except Exception as exc:  # noqa: BLE001, RUF100  # background_task: boot push is fail-soft; keep server alive
+                logger.warning(f"runtime-facts boot push failed: {exc}")
+
+        runtime_facts_task = asyncio.create_task(
+            _push_runtime_facts_on_startup(), name="runtime_facts_boot_push"
+        )
+        server._runtime_facts_boot_task = runtime_facts_task
+
         # change-point detector tick loop.
         #
         # This is the ONLY place the loop is started, and it is paired
@@ -338,6 +356,16 @@ def build_post_start_lifespan(server: Any) -> Any:
                 logger.info("plan_index runner stopped")
             except _PLAN_INDEX_ERRORS as exc:  # loop surfaced a rebuild-cycle failure
                 logger.warning(f"Error stopping plan_index runner: {exc}")
+
+        runtime_facts_task = getattr(server, "_runtime_facts_boot_task", None)
+        if runtime_facts_task is not None and not runtime_facts_task.done():
+            runtime_facts_task.cancel()
+            try:
+                await runtime_facts_task
+            except asyncio.CancelledError:
+                pass
+            except Exception as exc:  # noqa: BLE001, RUF100  # background_task: teardown awaits the boot push; log and continue shutdown
+                logger.warning(f"Error awaiting runtime-facts boot push: {exc}")
 
         # change-point tick loop — cancel it so the task does not outlive
         # the event loop.

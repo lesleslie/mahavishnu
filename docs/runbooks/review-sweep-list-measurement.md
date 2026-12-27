@@ -37,6 +37,7 @@ comparison; restart the arm.
 
 2. Verify a persisted review record is readable and a real captured review
    exists before treating any spend as a measurement (B5's own caveat).
+
 3. Choose a reviewed branch whose diff has not been reviewed in either arm,
    and record its SHA:
 

@@ -37,8 +37,10 @@ for operator review only; nothing here has been applied.
    using a 32+ byte random value under `ONEIRIC_GATEWAY_TOKEN`. The gateway
    auth module reads this file directly when the variable is not exported;
    the token should not be placed in the plist.
+
 2. Install a per-user LaunchAgent with label `ai.bodai.gateway` at
    `~/Library/LaunchAgents/ai.bodai.gateway.plist`.
+
 3. Proposed command:
 
    ```text
@@ -51,12 +53,15 @@ for operator review only; nothing here has been applied.
    For local-main testing before the next Oneiric release, either use a
    staging editable install or set `PYTHONPATH=/Users/les/Projects/oneiric`
    in the plist; after the release, remove the source override.
+
 4. Environment: `HOME`, `LANG=en_US.UTF-8`, `PYTHONUNBUFFERED=1`, `PATH` with
    the Oneiric venv first, and `PYTHONPATH=/Users/les/Projects/oneiric` only
    for the pre-release local-main run.
+
 5. Standard log paths:
    `~/.local/state/oneiric/logs/gateway.log` and `gateway.err.log` (create
    the directory before loading the plist).
+
 6. `RunAtLoad = true`; `KeepAlive` with `SuccessfulExit = false` and
    `Crashed = true`; `ThrottleInterval = 30`; `ProcessType = Standard`.
 

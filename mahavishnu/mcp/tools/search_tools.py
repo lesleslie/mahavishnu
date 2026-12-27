@@ -407,6 +407,7 @@ def register_search_tools(
         return _search_engine
 
     if include_hybrid_search:
+
         @mcp.tool()
         async def mahavishnu_hybrid_search(
             query: str,
@@ -452,7 +453,6 @@ def register_search_tools(
                     },
                 )
                 raise
-
 
     if not include_other_search_tools:
         logger.info("Registered hybrid search MCP tools")
@@ -699,5 +699,6 @@ def register_hybrid_search_tool(mcp: FastMCP) -> None:
         include_hybrid_search=True,
         include_other_search_tools=False,
     )
+
 
 __all__ = ["register_hybrid_search_tool", "register_search_tools"]

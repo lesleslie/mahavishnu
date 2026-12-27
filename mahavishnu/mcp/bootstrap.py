@@ -1097,9 +1097,7 @@ def _register_search_block(server: FastMCPServer) -> None:
     from ..mcp.tools.search_tools import register_search_tools
 
     register_search_tools(server.server, include_hybrid_search=False)
-    logger.info(
-        "Registered remaining search-tools group"
-    )
+    logger.info("Registered remaining search-tools group")
 
 
 def _register_ecosystem_publish_url_block(server: FastMCPServer) -> None:

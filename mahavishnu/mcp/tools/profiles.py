@@ -311,7 +311,9 @@ REGISTRATION_MAP: dict[str, Callable] = {
     "_register_goal_team_tools": lambda s: _register_goal_team_tools(s._mhv_server),
     "_register_treesitter_tools": lambda s: _register_treesitter_tools(s._mhv_server),
     "_register_pycharm_tools": lambda s: _register_pycharm_tools(s._mhv_server),
-    "_register_hybrid_search_tool": lambda s: _register_hybrid_search_tool(s._mhv_server),
+    "_register_hybrid_search_tool": lambda s: _register_hybrid_search_tool(
+        s._mhv_server
+    ),
     "_register_search_tools": lambda s: _register_search_tools(s._mhv_server),
     # Plan index tools (Task 12). ``_register_plan_tools`` resolves the
     # MCP client from ``MahavishnuApp`` and registers the five

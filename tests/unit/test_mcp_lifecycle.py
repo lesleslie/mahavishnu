@@ -444,6 +444,7 @@ def _lifespan_server() -> SimpleNamespace:
             config=SimpleNamespace(pools_enabled=False),
             start_change_point_tick_loop=AsyncMock(),
             stop_change_point_tick_loop=AsyncMock(),
+            report_runtime_facts=AsyncMock(),
         ),
         server=SimpleNamespace(),
     )
@@ -474,6 +475,21 @@ def _stub_lifespan_background(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespac
     monkeypatch.setattr("mahavishnu.mcp.eval_feed.init_eval_feed_state", Mock())
     monkeypatch.setattr("mahavishnu.mcp.signer_feed.reset_signer_feed_state", Mock())
     return sweeper
+
+
+@pytest.mark.asyncio
+async def test_lifespan_schedules_runtime_facts_boot_push(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _stub_lifespan_background(monkeypatch)
+    server = _lifespan_server()
+    cm = build_post_start_lifespan(server)(server)
+    try:
+        await cm.__aenter__()
+        await server._runtime_facts_boot_task
+        server.app.report_runtime_facts.assert_awaited_once()
+    finally:
+        await cm.__aexit__(None, None, None)
 
 
 @pytest.mark.asyncio

@@ -737,8 +737,7 @@ ______________________________________________________________________
 ### 2026-12-27 — hybrid-search surface moved to standard; baseline still blocked
 
 - `mahavishnu_hybrid_search` is now registered in the `standard` tool profile
-  (`mahavishnu` `94c5cbc9d`), so the live server no longer answers `Unknown
-  tool` for that surface after restart.
+  (`mahavishnu` `94c5cbc9d`), so the live server no longer answers `Unknown tool` for that surface after restart.
 - Session-Buddy search now returns structured conversation IDs (`9417f0e6`),
   and its recall surface is scoreable; Akosha exposes the OTel span-read tools
   at `standard` (`274b46f`) while keeping the mutating retention sweep at
