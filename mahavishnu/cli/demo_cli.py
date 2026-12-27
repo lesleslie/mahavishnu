@@ -55,6 +55,10 @@ import typer
 
 from mahavishnu.core.async_patterns import run_sync
 from mahavishnu.core.errors import MahavishnuError
+from mahavishnu.core.routing_defaults import (
+    provider_base_url,
+    provider_model,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -962,7 +966,9 @@ def _check_llamaindex_preconditions(
 
     # The adapter's config exposes llama_server_url. Reject explicit
     # un-set; oneiric settings may not have it populated.
-    llama_url = getattr(settings, "llama_server_url", None) or "http://localhost:8081"
+    llama_url = getattr(settings, "llama_server_url", None) or provider_base_url(
+        "llama_server"
+    )
     try:
         resp = http_probe(llama_url.rstrip("/") + "/v1/models", timeout=timeout)
         if resp.status_code != 200:
@@ -1067,7 +1073,9 @@ def demo_llamaindex(
 
     settings = _default_settings_getter()
     effective_repos: list[str] = list(repos) or _default_demo_repos()
-    llama_url = getattr(settings, "llama_server_url", None) or "http://localhost:8081"
+    llama_url = getattr(settings, "llama_server_url", None) or provider_base_url(
+        "llama_server"
+    )
     typer.echo(f"llama_server URL: {llama_url}")
     typer.echo(f"Task type:        {task_type}")
     typer.echo(f"Query:            {query}")
@@ -1166,7 +1174,9 @@ def _check_pydantic_ai_preconditions(
 
     # At least one provider must be reachable. Local llama_server wins
     # if it's up; otherwise we need a cloud API key.
-    llama_url = getattr(settings, "llama_server_url", None) or "http://localhost:8081"
+    llama_url = getattr(settings, "llama_server_url", None) or provider_base_url(
+        "llama_server"
+    )
     llama_reachable = False
     try:
         resp = http_probe(llama_url.rstrip("/") + "/v1/models", timeout=timeout)
@@ -1320,12 +1330,12 @@ def _resolve_demo_pydantic_ai_model_config() -> tuple[Any, dict[str, str]]:
         return (
             ModelConfig(
                 provider="openai",
-                model_name="MiniMax-M4",
-                base_url="https://api.minimax.io/v1",
+                model_name=provider_model("minimax-openai", "deep"),
+                base_url=provider_base_url("minimax-openai"),
                 api_key=os.getenv("MINIMAX_API_KEY"),
             ),
             {
-                "OPENAI_BASE_URL": "https://api.minimax.io/v1",
+                "OPENAI_BASE_URL": provider_base_url("minimax-openai"),
                 "OPENAI_API_KEY": os.getenv("MINIMAX_API_KEY", ""),
             },
         )
@@ -1333,7 +1343,7 @@ def _resolve_demo_pydantic_ai_model_config() -> tuple[Any, dict[str, str]]:
         return (
             ModelConfig(
                 provider="anthropic",
-                model_name="claude-sonnet-4-5",
+                model_name=provider_model("minimax-anthropic", "balanced"),
                 api_key=os.getenv("ANTHROPIC_API_KEY"),
             ),
             {},
@@ -1342,18 +1352,20 @@ def _resolve_demo_pydantic_ai_model_config() -> tuple[Any, dict[str, str]]:
         return (
             ModelConfig(
                 provider="openai",
-                model_name="gpt-4o-mini",
-                base_url="https://api.openai.com/v1",
+                model_name=provider_model("openai", "fallback"),
+                base_url=provider_base_url("openai"),
                 api_key=os.getenv("OPENAI_API_KEY"),
             ),
             {
-                "OPENAI_BASE_URL": "https://api.openai.com/v1",
+                "OPENAI_BASE_URL": provider_base_url("openai"),
                 "OPENAI_API_KEY": os.getenv("OPENAI_API_KEY", ""),
             },
         )
 
     settings = _default_settings_getter()
-    llama_url = getattr(settings, "llama_server_url", None) or "http://localhost:8081"
+    llama_url = getattr(settings, "llama_server_url", None) or provider_base_url(
+        "llama_server"
+    )
     try:
         resp = httpx.get(llama_url.rstrip("/") + "/v1/models", timeout=2.0)
         if resp.status_code == 200:

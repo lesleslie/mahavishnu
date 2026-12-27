@@ -26,6 +26,7 @@ from oneiric.adapters.llm import (
     LLMSettings,
 )
 
+from mahavishnu.core.routing_defaults import default_model, provider_base_url
 from mahavishnu.core.status import WorkerStatus
 
 from ..core.model_routing import (
@@ -42,7 +43,7 @@ from .base import BaseWorker, WorkerResult
 
 logger = logging.getLogger(__name__)
 
-MINIMAX_OPENAI_BASE_URL = "https://api.minimax.io/v1"
+MINIMAX_OPENAI_BASE_URL = provider_base_url("minimax-openai")
 
 
 def _openai_errors() -> tuple[type[Exception], ...]:
@@ -138,8 +139,8 @@ class CloudWorkerConfig:
         )
     )
     llama_server_url: str = field(
-        default_factory=lambda: os.environ.get(
-            "LLAMA_SERVER_URL", "http://localhost:8081"
+        default_factory=lambda: (
+            os.environ.get("LLAMA_SERVER_URL") or provider_base_url("llama_server")
         )
     )
     # RunPod Public Endpoint id (``moonshot-kimi``, ``granite-4-0-h-small``,
@@ -149,7 +150,7 @@ class CloudWorkerConfig:
     runpod_public_endpoint_id: str = field(
         default_factory=lambda: os.getenv("RUNPOD_PUBLIC_ENDPOINT_ID", "")
     )
-    model: str = "MiniMax-M4"
+    model: str = field(default_factory=lambda: default_model("CODE_GENERATION"))
     timeout: int = 300
     temperature: float = 0.7
     max_tokens: int = 4096
@@ -322,7 +323,9 @@ class CloudWorker(BaseWorker):
         """
         if not shutil.which("llama-server"):
             return False
-        for url in ("http://localhost:8081",):
+        for url in (self.config.llama_server_url,):
+            if not url:
+                continue
             try:
                 async with httpx.AsyncClient(timeout=1.0) as client:
                     response = await client.get(url)

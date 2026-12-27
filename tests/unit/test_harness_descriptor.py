@@ -27,14 +27,15 @@ from mahavishnu.harness import descriptors
 from mahavishnu.harness.descriptors import (
     CC_MODEL_SLOTS,
     CLAUDE_CODE_HARNESS,
+    NATIVE_GATEWAY_ORIGIN,
     HarnessDescriptor,
     pax_descriptor,
     write_harness,
 )
 
 #: Native-gateway base URLs. Nothing listens on them; these tests write files.
-CLAUDE_GATEWAY_URL = "http://127.0.0.1:8080/anthropic"
-PAX_GATEWAY_URL = "http://127.0.0.1:8080/v1"
+CLAUDE_GATEWAY_URL = f"{NATIVE_GATEWAY_ORIGIN}/anthropic"
+PAX_GATEWAY_URL = f"{NATIVE_GATEWAY_ORIGIN}/v1"
 TOKEN = "sk-gateway-TEST-token"
 
 
@@ -52,6 +53,30 @@ def _read_json(path: Path) -> dict[str, Any]:
 # --------------------------------------------------------------------------
 # the plan's failing-first test
 # --------------------------------------------------------------------------
+
+
+def test_harness_points_at_the_native_gateway(tmp_path: Path) -> None:
+    """The harness descriptors point at the native gateway, not a dead port."""
+    claude = _claude(tmp_path)
+    pax = pax_descriptor(tmp_path)
+
+    write_harness(claude, CLAUDE_GATEWAY_URL, TOKEN)
+    write_harness(pax, PAX_GATEWAY_URL, TOKEN)
+
+    env = _read_json(claude.settings_path)["env"]
+    assert env["ANTHROPIC_BASE_URL"] == f"{NATIVE_GATEWAY_ORIGIN}/anthropic"
+    assert f'OPENAI_BASE_URL="{PAX_GATEWAY_URL}"' in pax.settings_path.read_text(
+        encoding="utf-8"
+    )
+
+
+def test_harness_rollback_is_a_direct_provider_base_url(tmp_path: Path) -> None:
+    """Rollback is a single base-URL change back to the direct provider."""
+    descriptor = _claude(tmp_path)
+    write_harness(descriptor, "https://api.minimax.io/anthropic", TOKEN)
+
+    env = _read_json(descriptor.settings_path)["env"]
+    assert env["ANTHROPIC_BASE_URL"] == "https://api.minimax.io/anthropic"
 
 
 def test_descriptor_writes_base_url_and_slots(tmp_path: Path) -> None:

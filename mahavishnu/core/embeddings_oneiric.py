@@ -35,6 +35,7 @@ from typing import Any
 
 from oneiric.adapters.embedding.openai import OpenAIEmbeddingSettings
 from oneiric.core.logging import get_logger
+from oneiric.observability.embedding_contract import FLEET_EMBEDDING_MODEL
 from oneiric.observability.embedding_settings import (
     EmbeddingSettings as _OneiricEmbeddingSettings,
 )
@@ -48,7 +49,7 @@ from mahavishnu.core.embeddings import (
 
 logger = get_logger(__name__)
 
-_FLEET_MODEL = "text-embedding-3-large"
+_FLEET_MODEL = FLEET_EMBEDDING_MODEL
 _FLEET_DIMENSIONS = 1024
 _MAX_DIMENSIONS = 3072
 

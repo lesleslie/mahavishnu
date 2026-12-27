@@ -29,6 +29,16 @@ from typing import Any
 
 from pydantic import BaseModel, Field, field_validator
 
+from mahavishnu.core.routing_defaults import default_model, provider_model
+
+
+def _default_member_model() -> str:
+    return provider_model("llama_server")
+
+
+def _default_team_model() -> str:
+    return default_model("CODE_GENERATION")
+
 
 class TeamMode(StrEnum):
     """Team collaboration modes for multi-agent orchestration.
@@ -93,7 +103,7 @@ class MemberConfig(BaseModel):
         description="Role description for the agent",
     )
     model: str = Field(
-        default="qwen3-8b-q4_k_m",
+        default_factory=_default_member_model,
         description="LLM model identifier",
     )
     instructions: str = Field(
@@ -302,7 +312,7 @@ def get_builtin_team_templates() -> dict[str, dict[str, Any]]:
             "leader": {
                 "name": "review_coordinator",
                 "role": "Coordinates code review across specialists",
-                "model": "MiniMax-M4",
+                "model": _default_team_model(),
                 "instructions": """You are a code review coordinator. Your job is to:
 1. Analyze incoming code review requests
 2. Distribute review tasks to specialist agents
@@ -313,7 +323,7 @@ def get_builtin_team_templates() -> dict[str, dict[str, Any]]:
                 {
                     "name": "security_analyst",
                     "role": "Security vulnerability detection",
-                    "model": "MiniMax-M4",
+                    "model": _default_team_model(),
                     "instructions": """Analyze code for security vulnerabilities including:
 - SQL injection risks
 - XSS vulnerabilities
@@ -325,7 +335,7 @@ def get_builtin_team_templates() -> dict[str, dict[str, Any]]:
                 {
                     "name": "quality_engineer",
                     "role": "Code quality and best practices",
-                    "model": "MiniMax-M4",
+                    "model": _default_team_model(),
                     "instructions": """Evaluate code quality including:
 - Adherence to style guides
 - Complexity metrics
@@ -343,7 +353,7 @@ def get_builtin_team_templates() -> dict[str, dict[str, Any]]:
             "leader": {
                 "name": "research_coordinator",
                 "role": "Coordinates research across sources",
-                "model": "MiniMax-M4",
+                "model": _default_team_model(),
                 "instructions": """You are a research coordinator. Your job is to:
 1. Break down research questions into sub-topics
 2. Assign research tasks to specialist agents
@@ -354,21 +364,21 @@ def get_builtin_team_templates() -> dict[str, dict[str, Any]]:
                 {
                     "name": "web_researcher",
                     "role": "Web search and content extraction",
-                    "model": "gpt-4o",
+                    "model": _default_team_model(),
                     "instructions": "Search the web for relevant information and extract key insights.",
                     "tools": ["web_search", "read_url"],
                 },
                 {
                     "name": "code_researcher",
                     "role": "Code analysis and documentation",
-                    "model": "MiniMax-M4",
+                    "model": _default_team_model(),
                     "instructions": "Analyze codebases to understand implementation patterns and best practices.",
                     "tools": ["search_code", "read_file"],
                 },
                 {
                     "name": "doc_synthesizer",
                     "role": "Synthesizes findings into reports",
-                    "model": "MiniMax-M4",
+                    "model": _default_team_model(),
                     "instructions": "Create clear, well-structured documentation from research findings.",
                     "tools": ["write_file"],
                 },

@@ -68,6 +68,7 @@ from ...core.errors import (
 from ...core.errors import (
     TimeoutError as MahavishnuTimeoutError,
 )
+from ...core.routing_defaults import provider_base_url
 from ...engines.agno_fallback_model import FallbackModel
 
 if TYPE_CHECKING:
@@ -319,7 +320,7 @@ class LLMProviderFactory:
             # by the local fallback.
             base_url = self.config.base_url if is_primary else None
             return _ResolvedEndpoint(
-                base_url=base_url or "http://localhost:8081",
+                base_url=base_url or provider_base_url("llama_server") or None,
                 api_key_env=None,
             )
 

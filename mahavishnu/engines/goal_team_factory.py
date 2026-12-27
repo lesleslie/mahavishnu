@@ -38,6 +38,7 @@ from agno.exceptions import AgnoError as AgnoSdkError
 from pydantic import BaseModel, Field
 
 from mahavishnu.core.errors import MahavishnuError
+from mahavishnu.core.routing_defaults import provider_model
 from mahavishnu.engines.agno_teams.config import (
     MemberConfig,
     TeamConfig,
@@ -100,7 +101,7 @@ class SkillConfig:
     role: str
     instructions: str
     tools: list[str] = field(default_factory=list)
-    model: str = "qwen3-8b-q4_k_m"
+    model: str = field(default_factory=lambda: provider_model("llama_server"))
     temperature: float = 0.7
 
 

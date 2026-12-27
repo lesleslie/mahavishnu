@@ -48,6 +48,8 @@ import random
 import time
 from typing import Any
 
+from oneiric.observability.embedding_contract import FLEET_EMBEDDING_MODEL
+
 from mahavishnu.core.cache_manager import LRUCache
 
 logger = logging.getLogger(__name__)
@@ -213,7 +215,7 @@ class EmbeddingCacheConfig:
     l2_tls_verify: bool = True
     metrics_enabled: bool = True
     embedding_provider: str = "openai"
-    embedding_model: str = "text-embedding-3-large"
+    embedding_model: str = FLEET_EMBEDDING_MODEL
     embedding_dim: int = 1024
     circuit_breaker_threshold: int = 5
     circuit_breaker_recovery: float = 30.0

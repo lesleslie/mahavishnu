@@ -548,6 +548,19 @@ def resolve_runpod_public_routing() -> dict[TaskCategory, str]:
     return _effective_routing("runpod_public", DEFAULT_RUNPOD_PUBLIC_ROUTING)
 
 
+def resolve_provider_setting(provider: str, key: str) -> str | None:
+    """Read one string setting from a provider block in the operator config."""
+    path = _resolve_models_config_path()
+    data = _operator_config_for(str(path) if path else None, _config_stamp(path))
+    block = data.get(provider)
+    if not isinstance(block, dict):
+        return None
+    value = cast("dict[str, Any]", block).get(key)
+    if isinstance(value, str) and value:
+        return value
+    return None
+
+
 def resolve_minimax_reasoning_effort() -> dict[str, str]:
     """The MiniMax thinking-depth policy: resolved model id to effort level.
 

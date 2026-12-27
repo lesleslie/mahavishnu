@@ -23,6 +23,9 @@ import httpx2 as httpx
 from oneiric.core.logging import get_logger
 from tenacity import retry, stop_after_attempt, wait_exponential
 
+from mahavishnu.core.model_routing import resolve_llama_server_routing
+from mahavishnu.core.routing_defaults import provider_base_url, provider_model
+
 logger = get_logger(__name__)
 
 # Type-only imports for the type checker. The runtime try/except below provides
@@ -649,10 +652,12 @@ class LlamaIndexAdapter(OrchestratorAdapter):
                 "Install with: pip install 'mahavishnu[llamaindex]'"
             )
 
+        default_llama_url = provider_base_url("llama_server")
+        default_llama_model = provider_model("llama_server")
         if config is None:
             config = SimpleNamespace(
-                llm_model="qwen3-8b-q4_k_m",
-                llama_server_url=api_url or "http://localhost:8081",
+                llm_model=default_llama_model,
+                llama_server_url=api_url or default_llama_url,
                 opensearch_endpoint="http://localhost:9200",
                 opensearch_index_name="mahavishnu_code",
                 metrics_enabled=False,
@@ -662,23 +667,24 @@ class LlamaIndexAdapter(OrchestratorAdapter):
 
         self.config = config
         self.api_url = getattr(
-            self.config, "llama_server_url", api_url or "http://localhost:8081"
+            self.config, "llama_server_url", api_url or default_llama_url
         )
         self._client = None
         self.indices: dict[str, _VectorStoreIndexT] = {}
         self.documents: dict[str, list[_DocumentT]] = {}
 
         # Configure llama-server embedding model
-        llama_server_model = getattr(config, "llm_model", "qwen3-8b-q4_k_m")
-        llama_server_url = getattr(config, "llama_server_url", "http://localhost:8081")
+        llama_server_model = getattr(config, "llm_model", default_llama_model)
+        llama_server_url = getattr(config, "llama_server_url", default_llama_url)
 
-        # Auto-discover the actual model from llama-server if the
-        # configured value is the stale default. This handles "config
-        # drift" where the user swapped the GGUF but didn't update
-        # settings.yaml — without it, llama-server returns an error
-        # body that the OpenAI SDK mis-parses as a list, surfacing as
+        # Auto-discover the actual model from llama-server when the
+        # configured value is not one the local routing table knows about.
+        # This handles "config drift" where the user swapped the GGUF but
+        # didn't update settings.yaml — without it, llama-server returns an
+        # error body that the OpenAI SDK mis-parses as a list, surfacing as
         # `AttributeError: 'list' object has no attribute 'data'`.
-        if llama_server_model in {"qwen3.5", "llama-server-default"}:
+        known_local_models = set(resolve_llama_server_routing().values())
+        if llama_server_model not in known_local_models:
             try:
                 payload = _http_json_request(
                     f"{llama_server_url.rstrip('/')}/v1/models",
@@ -1863,9 +1869,13 @@ class LlamaIndexAdapter(OrchestratorAdapter):
         try:
             # Check llama-server availability
             llama_server_url = getattr(
-                self.config, "llama_server_url", "http://localhost:8081"
+                self.config,
+                "llama_server_url",
+                provider_base_url("llama_server"),
             )
-            embedding_model = getattr(self.config, "llm_model", "qwen3-8b-q4_k_m")
+            embedding_model = getattr(
+                self.config, "llm_model", provider_model("llama_server")
+            )
 
             health_details = {
                 "llamaindex_version": "0.14.x",

@@ -55,12 +55,17 @@ from typing import Any, Literal
 from urllib.parse import urlsplit
 
 from mahavishnu.core.errors import ConfigurationError, ValidationError
+from mahavishnu.core.routing_defaults import provider_model
 
 logger = logging.getLogger(__name__)
+
+#: Loopback origin of the native Oneiric routing gateway.
+NATIVE_GATEWAY_ORIGIN = "http://127.0.0.1:8473"
 
 __all__ = [
     "CC_MODEL_SLOTS",
     "CLAUDE_CODE_HARNESS",
+    "NATIVE_GATEWAY_ORIGIN",
     "HarnessDescriptor",
     "pax_descriptor",
     "write_harness",
@@ -79,9 +84,9 @@ __all__ = [
 #:
 #: Transitional only. The fleet's own Claude harness slots are not this map.
 CC_MODEL_SLOTS: dict[str, str] = {
-    "ANTHROPIC_DEFAULT_OPUS_MODEL": "MiniMax-M4",
-    "ANTHROPIC_DEFAULT_SONNET_MODEL": "MiniMax-M3.1-Flash",
-    "ANTHROPIC_DEFAULT_HAIKU_MODEL": "MiniMax-M3.1-Flash",
+    "ANTHROPIC_DEFAULT_OPUS_MODEL": provider_model("minimax-anthropic", "deep"),
+    "ANTHROPIC_DEFAULT_SONNET_MODEL": provider_model("minimax-anthropic", "fast"),
+    "ANTHROPIC_DEFAULT_HAIKU_MODEL": provider_model("minimax-anthropic", "fast"),
 }
 
 

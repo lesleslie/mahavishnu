@@ -88,7 +88,7 @@ def resolve_catalogue_pax_model(prompt: str) -> str | None:
         return None
 
     # This is the installed Pax plugin's fallback, not a routing default.
-    endpoint = os.environ.get("MINIMAX_BASE_URL", "https://api.minimax.io/v1")
+    endpoint = os.environ.get("MINIMAX_BASE_URL") or str(provider.base_url)
     key = os.environ.get("MINIMAX_API_KEY")
     if (
         not provider.base_url

@@ -110,7 +110,9 @@ class TestDefaultModelIsNotRetired:
     """
 
     def test_default_model_is_current(self) -> None:
-        assert CloudWorkerConfig().model == "MiniMax-M4"
+        from mahavishnu.core.routing_defaults import default_model
+
+        assert CloudWorkerConfig().model == default_model("CODE_GENERATION")
 
     def test_default_model_is_not_a_retired_m2_model(self) -> None:
         model = CloudWorkerConfig().model

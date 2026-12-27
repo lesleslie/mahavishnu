@@ -11,6 +11,11 @@ from urllib.parse import urlparse
 
 import httpx2 as httpx
 
+from mahavishnu.core.routing_defaults import (
+    provider_api_key_env,
+    provider_models_url,
+)
+
 from ._safe import safe_error_for_user
 from ._states import WorkerCheck
 
@@ -162,8 +167,20 @@ def resolve_probe_endpoint(
 
 
 PROVIDER_PROBES = {
-    "minimax": ("MINIMAX_API_KEY", "https://api.minimax.io/v1/models"),
-    "anthropic": ("ANTHROPIC_API_KEY", "https://api.anthropic.com/v1/models"),
-    "openai": ("OPENAI_API_KEY", "https://api.openai.com/v1/models"),
-    "qwen": ("QWEN_API_KEY", "https://dashscope.aliyuncs.com/api/v1/models"),
+    "minimax": (
+        provider_api_key_env("minimax-openai") or "MINIMAX_API_KEY",
+        provider_models_url("minimax-openai"),
+    ),
+    "anthropic": (
+        provider_api_key_env("minimax-anthropic") or "ANTHROPIC_API_KEY",
+        provider_models_url("minimax-anthropic"),
+    ),
+    "openai": (
+        provider_api_key_env("openai") or "OPENAI_API_KEY",
+        provider_models_url("openai"),
+    ),
+    "qwen": (
+        "QWEN_API_KEY",
+        f"{os.environ.get('QWEN_BASE_URL', '').rstrip('/')}/v1/models",
+    ),
 }
