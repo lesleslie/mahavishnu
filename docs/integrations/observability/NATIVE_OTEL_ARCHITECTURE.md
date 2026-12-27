@@ -53,7 +53,7 @@ Mahavishnu does not expose an OTLP HTTP receiver route for trace ingestion: the 
 | Config `storage_type` | Reported `storage_backend` | Backend | Notes |
 |-----------------------|----------------------------|---------|-------|
 | `duckdb` (default) | `duckdb_hotstore` | Oneiric `DuckdbHotStore` | `hot_store_path`: `":memory:"`, explicit file, or `null` for XDG data path |
-| `postgresql` | `postgresql_pgvector` | `PgvectorAdapter` | Requires `pg_url`; collection defaults to `otel_traces`, cosine distance |
+| `postgresql` | `postgresql_pgvector` | Oneiric `PgvectorAdapter` (`oneiric.adapters.vector.pgvector`) | Requires `pg_url`; collection defaults to `otel_traces`, cosine distance, HNSW (`m=16`, `ef_construction=64`, `ef_search=40`) |
 
 `mahavishnu_otel_ingester_stats` probes only the DuckDB backend:
 
@@ -123,6 +123,6 @@ Ingestion and search responses derive `storage_backend` from the configured `sto
 ## Operational Notes
 
 - DuckDB in-memory mode (`hot_store_path: ":memory:"`) is fast for development/tests; use an explicit file path or PostgreSQL for durability.
-- PostgreSQL requires the `vector` extension. `PgvectorAdapter` creates the extension/collection on initialization and uses cosine distance; the default collection is `otel_traces`.
+- PostgreSQL requires the `vector` extension. Oneiric's registered `PgvectorAdapter` (`oneiric.adapters.vector.pgvector`) creates the extension/collection on initialization and uses cosine distance; the default collection is `otel_traces`. Mahavishnu's own fork of that adapter was deleted in the Plan #4 Phase 5.3 promotion.
 - The in-memory embedding cache is bounded by `cache_size` and uses FIFO eviction. `turboquant_bits` enables TurboQuant compression when `turboquant-pro` is installed.
 - The public Python API is documented in [`NATIVE_OTEL_API.md`](NATIVE_OTEL_API.md); setup steps are in [`NATIVE_OTEL_SETUP_GUIDE.md`](NATIVE_OTEL_SETUP_GUIDE.md).

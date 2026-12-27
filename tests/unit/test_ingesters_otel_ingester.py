@@ -29,6 +29,7 @@ from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from mcp.types import CallToolResult, TextContent
+from oneiric.adapters.vector.vector_types import VectorDocument, VectorSearchResult
 import pytest
 
 from mahavishnu.core.errors import ValidationError
@@ -395,11 +396,11 @@ class TestInitializePgVector:
         fake_adapter.create_collection = AsyncMock()
         with (
             patch(
-                "mahavishnu.adapters.pgvector_adapter.PgvectorAdapter",
+                "oneiric.adapters.vector.pgvector.PgvectorAdapter",
                 return_value=fake_adapter,
             ) as AdapterCls,
             patch(
-                "mahavishnu.adapters.pgvector_adapter.PgvectorSettings",
+                "oneiric.adapters.vector.pgvector.PgvectorSettings",
             ) as SettingsCls,
         ):
             SettingsCls.return_value = MagicMock()
@@ -411,6 +412,16 @@ class TestInitializePgVector:
         # collection name passed through
         kwargs = fake_adapter.create_collection.await_args.kwargs
         assert kwargs["name"] == "otel_traces"
+        # Oneiric's adapter is the registered one; its settings default to
+        # ivfflat / ef_construction=200, so the ingester pins the live HNSW
+        # shape (create_collection drops any ANN index that does not match).
+        settings_kwargs = SettingsCls.call_args.kwargs
+        assert settings_kwargs["dsn"] == "postgresql://u:p@localhost/db"
+        assert settings_kwargs["ensure_extension"] is True
+        assert settings_kwargs["index_type"] == "hnsw"
+        assert settings_kwargs["hnsw_m"] == 16
+        assert settings_kwargs["hnsw_ef_construction"] == 64
+        assert settings_kwargs["hnsw_ef_search"] == 40
 
 
 # ============== ingest_trace (DuckDB) ==============
@@ -525,11 +536,13 @@ class TestIngestTracePgVector:
         adapter.upsert.assert_awaited_once()
         kwargs = adapter.upsert.await_args.kwargs
         assert kwargs["collection"] == "otel_traces"
-        # Single document with id == trace_id and a vector field
+        # Single VectorDocument (Oneiric's adapter reads documents by
+        # attribute) with id == trace_id and a vector field
         docs = kwargs["documents"]
-        assert docs[0]["id"] == "pg-1"
-        assert isinstance(docs[0]["vector"], list)
-        assert "metadata" in docs[0]
+        assert isinstance(docs[0], VectorDocument)
+        assert docs[0].id == "pg-1"
+        assert isinstance(docs[0].vector, list)
+        assert docs[0].metadata["trace_id"] == "pg-1"
 
     @pytest.mark.asyncio
     async def test_ingest_pgvector_without_adapter_raises(self) -> None:
@@ -677,6 +690,40 @@ class TestSearchTraces:
         assert results[0]["similarity"] == pytest.approx(0.95)
 
     @pytest.mark.asyncio
+    async def test_search_pgvector_reads_oneiric_result_models(self) -> None:
+        """Oneiric's VectorSearchResult models are read by attribute."""
+        ingester = _make_ingester(
+            storage_type=StorageType.POSTGRESQL,
+            pgvector_dsn="postgresql://u:p@localhost/db",
+            preferred_backend="text_only",
+        )
+        adapter = MagicMock()
+        adapter.search = AsyncMock(
+            return_value=[
+                VectorSearchResult(
+                    id="a",
+                    score=0.05,
+                    metadata={"content": "alpha", "timestamp": "2024-01-01"},
+                ),
+                VectorSearchResult(id="b", score=0.5, metadata={}),
+            ]
+        )
+        ingester._pgvector_adapter = adapter
+        _attach_embedder(ingester)
+
+        results = await ingester.search_traces("q", limit=10, threshold=0.7)
+
+        assert len(results) == 1
+        assert results[0]["conversation_id"] == "a"
+        assert results[0]["content"] == "alpha"
+        assert results[0]["timestamp"] == "2024-01-01"
+        assert results[0]["metadata"] == {
+            "content": "alpha",
+            "timestamp": "2024-01-01",
+        }
+        assert results[0]["similarity"] == pytest.approx(0.95)
+
+    @pytest.mark.asyncio
     async def test_search_pgvector_accepts_json_string_metadata(self) -> None:
         """Metadata that arrives as a JSON string is decoded, not swallowed."""
         ingester = _make_ingester(
@@ -808,6 +855,34 @@ class TestGetTraceById:
                         "timestamp": "2024-01-01",
                     },
                 }
+            ]
+        )
+        ingester._pgvector_adapter = adapter
+
+        result = await ingester.get_trace_by_id("pg-1")
+
+        assert result is not None
+        assert result["conversation_id"] == "pg-1"
+        assert result["content"] == "pg content"
+        assert result["timestamp"] == "2024-01-01"
+        assert result["metadata"]["content"] == "pg content"
+
+    @pytest.mark.asyncio
+    async def test_get_trace_pgvector_reads_oneiric_document_models(self) -> None:
+        """Oneiric's VectorDocument models are read by attribute."""
+        ingester = _make_ingester(
+            storage_type=StorageType.POSTGRESQL,
+            pgvector_dsn="postgresql://u:p@localhost/db",
+            preferred_backend="text_only",
+        )
+        adapter = MagicMock()
+        adapter.get = AsyncMock(
+            return_value=[
+                VectorDocument(
+                    id="pg-1",
+                    vector=[],
+                    metadata={"content": "pg content", "timestamp": "2024-01-01"},
+                )
             ]
         )
         ingester._pgvector_adapter = adapter
@@ -1072,10 +1147,8 @@ class TestCreateOtelIngesterFactory:
             "postgresql://u:p@localhost/db",
         )
         with patch("akosha.storage.HotStore"):
-            with patch(
-                "mahavishnu.adapters.pgvector_adapter.PgvectorAdapter"
-            ) as Adapter:
-                with patch("mahavishnu.adapters.pgvector_adapter.PgvectorSettings"):
+            with patch("oneiric.adapters.vector.pgvector.PgvectorAdapter") as Adapter:
+                with patch("oneiric.adapters.vector.pgvector.PgvectorSettings"):
                     fake = MagicMock()
                     fake.init = AsyncMock()
                     fake.create_collection = AsyncMock()

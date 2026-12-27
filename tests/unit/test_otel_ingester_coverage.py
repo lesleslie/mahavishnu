@@ -30,6 +30,7 @@ from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from mcp.types import CallToolResult, TextContent
+from oneiric.adapters.vector.vector_types import VectorDocument, VectorSearchResult
 import pytest
 
 from mahavishnu.core.errors import ValidationError
@@ -677,18 +678,23 @@ class TestInitialize:
         fake_adapter.create_collection = AsyncMock()
         with (
             patch(
-                "mahavishnu.adapters.pgvector_adapter.PgvectorAdapter",
+                "oneiric.adapters.vector.pgvector.PgvectorAdapter",
                 return_value=fake_adapter,
             ),
             patch(
-                "mahavishnu.adapters.pgvector_adapter.PgvectorSettings",
+                "oneiric.adapters.vector.pgvector.PgvectorSettings",
                 return_value=MagicMock(),
-            ),
+            ) as SettingsCls,
         ):
             await ingester.initialize()
         assert ingester._pgvector_adapter is fake_adapter
         fake_adapter.init.assert_awaited_once()
         fake_adapter.create_collection.assert_awaited_once()
+        # Oneiric's registered adapter, pinned to the live HNSW shape
+        settings_kwargs = SettingsCls.call_args.kwargs
+        assert settings_kwargs["index_type"] == "hnsw"
+        assert settings_kwargs["hnsw_m"] == 16
+        assert settings_kwargs["hnsw_ef_construction"] == 64
 
     async def test_initialize_runtime_error(self) -> None:
         ingester = _make_ingester()
@@ -857,7 +863,9 @@ class TestIngestTracePgvector:
         adapter.upsert.assert_awaited_once()
         call = adapter.upsert.await_args
         assert call.kwargs["collection"] == "otel_traces"
-        assert call.kwargs["documents"][0]["id"] == "trace-1"
+        document = call.kwargs["documents"][0]
+        assert isinstance(document, VectorDocument)
+        assert document.id == "trace-1"
 
     async def test_ingest_uninitialized_raises(self) -> None:
         ingester = _make_ingester(
@@ -987,6 +995,28 @@ class TestSearchTracesPgvector:
         call = adapter.search.await_args
         assert call.kwargs["filter_expr"] == {"system_id": "claude"}
 
+    async def test_search_reads_oneiric_result_models(self) -> None:
+        ingester = _make_ingester(
+            storage_type="postgresql", pgvector_dsn="postgres://x"
+        )
+        adapter = AsyncMock()
+        adapter.search = AsyncMock(
+            return_value=[
+                VectorSearchResult(
+                    id="t1",
+                    score=0.1,
+                    metadata={"content": "c", "timestamp": "ts"},
+                )
+            ]
+        )
+        ingester._pgvector_adapter = adapter
+        _attach_embedder(ingester)
+        results = await ingester.search_traces("q", threshold=0.5)
+        assert len(results) == 1
+        assert results[0]["conversation_id"] == "t1"
+        assert results[0]["content"] == "c"
+        assert results[0]["similarity"] == 0.9
+
     async def test_search_below_threshold_filtered(self) -> None:
         ingester = _make_ingester(
             storage_type="postgresql", pgvector_dsn="postgres://x"
@@ -1094,6 +1124,27 @@ class TestGetTraceById:
         assert result is not None
         assert result["conversation_id"] == "t1"
         assert result["content"] == "c"
+
+    async def test_get_pgvector_reads_oneiric_document_models(self) -> None:
+        ingester = _make_ingester(
+            storage_type="postgresql", pgvector_dsn="postgres://x"
+        )
+        adapter = AsyncMock()
+        adapter.get = AsyncMock(
+            return_value=[
+                VectorDocument(
+                    id="t1",
+                    vector=[],
+                    metadata={"content": "c", "timestamp": "ts"},
+                )
+            ]
+        )
+        ingester._pgvector_adapter = adapter
+        result = await ingester.get_trace_by_id("t1")
+        assert result is not None
+        assert result["conversation_id"] == "t1"
+        assert result["content"] == "c"
+        assert result["timestamp"] == "ts"
 
     async def test_get_pgvector_json_metadata_string(self) -> None:
         ingester = _make_ingester(

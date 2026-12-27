@@ -407,7 +407,9 @@ class TestScopeDerivation:
         """A module that borrows the word is in scope without a package."""
         root = tmp_path / "thing-mcp"
         (root / "thing_mcp").mkdir(parents=True)
-        (root / "thing_mcp" / "shell_adapter.py").write_text("x = 1\n", encoding="utf-8")
+        (root / "thing_mcp" / "shell_adapter.py").write_text(
+            "x = 1\n", encoding="utf-8"
+        )
         manifest = self._manifest(
             tmp_path, [self._repo(root, "thing-mcp", "thing_mcp")]
         )
@@ -490,20 +492,13 @@ class TestLiveFleet:
         # R1 and R6 fell from 3 to 0 when Plan 6 Phase 2 moved
         # mahavishnu's three registered adapters to canonical paths.
         ("R1", 0),
-        # R2 rose from 78 when the scope stopped being a list of names. A
-        # repository with an ``adapters/`` package that was never scanned
-        # had five modules sitting at the wrong depth, and nothing was
-        # reporting them.
-        # R2 fell from 83 to 80 when Plan 6 Phase 3 moved mahavishnu's
-        # ``terminal/adapters/{crow,mock,tmux}.py`` to ``terminal/backends/``:
-        # the three modules are no longer under an ``adapters/`` directory.
-        # It fell from 80 to 70 when Plan 6 Phase 5.2 moved session-buddy's
-        # ``session_buddy/adapters/`` package to ``session_buddy/stores/``.
-        # It fell from 70 to 54 when Plan 6 Phase 5.3 moved fastblocks'
-        # ``fastblocks/adapters/templates/htmy_components/`` package to
-        # ``fastblocks/templates/htmy_components/``.
-        ("R2", 54),
-        ("R3", 4),
+        # R2 fell from 54 to 0 as the Phase 5 renames landed and the last
+        # residual, mahavishnu/adapters/pgvector_adapter.py, was deleted in
+        # the Plan #4 Phase 5.3 promotion to Oneiric's registered adapter.
+        # R3 fell to 0 once the remaining registered adapter class names were
+        # aligned with the convention.
+        ("R2", 0),
+        ("R3", 0),
         ("R6", 0),
     ],
 )

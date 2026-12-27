@@ -7,7 +7,7 @@ in the naming audit review list after the Phase 6/7 renames.
 
 | Repo | Renamed/moved in Phase 5.4 | Remaining kept decisions |
 |---|---:|---:|
-| mahavishnu | 5 files (2 paths left the review list; 3 retain adapter in the name) | 15 |
+| mahavishnu | 5 files (2 paths left the review list; 3 retain adapter in the name) | 14 (one deleted in the Phase 5.3 promotion) |
 | session-buddy | 0 | 2 |
 | crackerjack | 5 renamed + 1 orphan removed | 4 |
 | oneiric | 20 moved/renamed | 103 |
@@ -36,7 +36,7 @@ remaining review item is recorded below.
 | `tests/unit/test_adapters/test_agno_adapter.py` | keep | Tests a registered Mahavishnu orchestration adapter. |
 | `tests/unit/test_adapters/test_prefect_adapter.py` | keep | Tests a registered Mahavishnu orchestration adapter. |
 | `tests/unit/test_adapters/test_worker_adapter.py` | keep | Tests a registered Mahavishnu orchestration adapter. |
-| `tests/unit/test_adapters_pgvector_adapter.py` | keep | Residual — follows mahavishnu/adapters/pgvector_adapter.py (Phase 5.3 promotion candidate); kept pending promotion. |
+| `tests/unit/test_adapters_pgvector_adapter.py` | deleted | Followed `mahavishnu/adapters/pgvector_adapter.py`; both were removed when the Plan #4 Phase 5.3 promotion moved the OTel ingester to Oneiric's registered adapter. |
 | `tests/unit/test_agno_adapter.py` | keep | Tests a registered Mahavishnu orchestration adapter. |
 | `tests/unit/test_prefect_adapter.py` | keep | Tests a registered Mahavishnu orchestration adapter. |
 | `tests/unit/test_prefect_agno_adapters.py` | keep | Tests a registered Mahavishnu orchestration adapter. |
@@ -181,6 +181,52 @@ remaining review item is recorded below.
 
 ## Residual violations outside Phase 5.4
 
-- `mahavishnu/adapters/pgvector_adapter.py` — R2/R4; Phase 5.3 promotion candidate.
+- ~~`mahavishnu/adapters/pgvector_adapter.py`~~ — R2/R4; deleted in the Plan #4 Phase 5.3 promotion (below). The OTel ingester now uses `oneiric.adapters.vector.pgvector.PgvectorAdapter`.
 - `oneiric/adapters/llm/bifrost.py` — R3; owned by Plan #9 Task 23.
 - `splashstand/adapters/{marketing/mailchimp,messaging/firebase,social/facebook}.py` — R7; three untracked files in the main checkout from another session.
+
+## Plan #4 Phase 5.3 promotion (2026-12-27)
+
+Mahavishnu's pgvector fork is gone; the OTel ingester drives Oneiric's
+registered adapter.
+
+- Deleted `mahavishnu/adapters/pgvector_adapter.py` and its unit suite
+  `tests/unit/test_adapters_pgvector_adapter.py`.
+- `mahavishnu/ingesters/otel_ingester.py` now imports
+  `oneiric.adapters.vector.pgvector` (`PgvectorAdapter`, `PgvectorSettings`)
+  and writes `VectorDocument` payloads; search/get read Oneiric's
+  `VectorSearchResult` / `VectorDocument` models.
+- The ingester pins `index_type="hnsw"`, `hnsw_m=16`,
+  `hnsw_ef_construction=64`, `hnsw_ef_search=40`. Oneiric defaults to
+  `ivfflat` / `ef_construction=200`, and its `create_collection()` **drops**
+  every ANN index whose method, operator class or build parameters differ
+  from the settings — so an unpinned promotion would rebuild a live index.
+  A live index built with different parameters would still be rebuilt on the
+  next `initialize()`.
+- `tests/integration/test_pgvector_ef_search_postgres.py` was rewritten
+  against Oneiric's API (settings-level and per-query `ef_search`,
+  `VectorDocument` upserts, `VectorSearchResult` reads) and now also guards
+  that a fork-shaped HNSW index survives `create_collection()` and that new
+  collections carry the metadata GIN index and `created_at`/`updated_at`
+  columns.
+
+### Oneiric parity landed with the promotion
+
+The fork's remaining behaviour was promoted into Oneiric's registered
+`oneiric/adapters/vector/pgvector.py` alongside this Mahavishnu branch:
+
+1. **Per-query `ef_search` override.** `search(..., ef_search=...)` overrides
+   the settings-level value transaction-locally on HNSW queries; IVFFlat
+   ignores it.
+2. **Metadata GIN index.** `create_collection()` ensures
+   `{table}_metadata_idx` (or a bounded hashed name for long tables) with
+   `USING GIN (metadata)`.
+3. **`created_at` / `updated_at` columns.** New collections create both, and
+   upserts refresh `updated_at = NOW()`.
+4. **`min_connections`.** `PgvectorSettings.min_connections` maps to the
+   asyncpg pool's `min_size`.
+5. **Hardened metadata decode.** Malformed or non-object JSONB values
+   degrade to `{}` instead of raising.
+6. **Document inputs.** `insert`/`upsert` accept `VectorDocument` models and
+   mapping payloads (`vector` or `embedding`), while results remain
+   `VectorSearchResult` / `VectorDocument` models.
