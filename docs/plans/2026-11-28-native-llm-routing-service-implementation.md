@@ -2335,6 +2335,14 @@ ______________________________________________________________________
 
 ### Task 20: The gateway process, supervised and healthy
 
+> **Status (2026-12-27): done.** Landed in Oneiric `81dd5a9`:
+> `oneiric/gateway/{auth,surfaces,server}.py`, `oneiric/cli/gateway.py`, and
+> the registered `oneiric gateway serve --port 8473` command. `GET /health`
+> reports configured upstreams, and `verify_token` reads
+> `ONEIRIC_GATEWAY_TOKEN` from the environment or `~/.config/secrets.env`.
+> 7 gateway tests passed. Launchd installation is operator-side at cutover;
+> no plist path is specified by this task.
+
 **Files:**
 
 - Create: `oneiric/gateway/__init__.py`
@@ -2360,7 +2368,7 @@ stopped, so the port is free, but the corpus replay compares against the
 *captured* pairs, which needs the native gateway to stand alone — and
 taking 8471 would make a rollback ambiguous.)
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 ```python
 def test_health_reports_the_upstreams_it_can_serve() -> None:
@@ -2369,12 +2377,12 @@ def test_health_reports_the_upstreams_it_can_serve() -> None:
     # and their upstreams
 ```
 
-- [ ] **Step 2: Run it to verify it fails**
+- [x] **Step 2: Run it to verify it fails**
 
 Run: `oneiric/.venv/bin/pytest tests/gateway/test_server.py -v`
 Expected: FAIL — the module does not exist.
 
-- [ ] **Step 3: Implement the server, the surfaces and the CLI**
+- [x] **Step 3: Implement the server, the surfaces and the CLI**
 
 The surfaces are exactly:
 
@@ -2386,12 +2394,12 @@ The surfaces are exactly:
 `oneiric/gateway/surfaces.py` maps HTTP paths onto the `Surface` enum from
 Task 6; it does not define its own.
 
-- [ ] **Step 4: Run the test to verify it passes**
+- [x] **Step 4: Run the test to verify it passes**
 
 Run: `oneiric/.venv/bin/pytest tests/gateway/test_server.py -v`
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add oneiric/gateway/ oneiric/cli/gateway.py oneiric/cli/__init__.py oneiric/tests/gateway/test_server.py
@@ -2401,6 +2409,12 @@ git commit -m "feat(oneiric): the gateway process serves both surfaces and repor
 ______________________________________________________________________
 
 ### Task 21: The Anthropic surface, including count_tokens
+
+> **Status (2026-12-27): done.** Landed in Oneiric `2693a1e`: explicit
+> `/anthropic/v1/messages` and `/anthropic/v1/messages/count_tokens` routes
+> mapped onto `Surface.ANTHROPIC`, provider selection pinned to the
+> Anthropic-native upstream, and no idle read timeout. 4 Anthropic surface
+> tests and 11 gateway tests passed.
 
 **Files:**
 
@@ -2432,7 +2446,7 @@ provider problem rather than a routing problem.
   requests averaging ten times longer than successful ones. The proxy must
   wait.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 ```python
 async def test_count_tokens_is_served() -> None:
@@ -2440,19 +2454,19 @@ async def test_count_tokens_is_served() -> None:
     # POST /anthropic/v1/messages/count_tokens, assert a 200 and a token count
 ```
 
-- [ ] **Step 2: Run it to verify it fails**
+- [x] **Step 2: Run it to verify it fails**
 
 Run: `oneiric/.venv/bin/pytest tests/gateway/test_anthropic_surface.py -v`
 Expected: FAIL — the route does not exist.
 
-- [ ] **Step 3: Implement the routes and the provider selection**
+- [x] **Step 3: Implement the routes and the provider selection**
 
-- [ ] **Step 4: Run the test to verify it passes**
+- [x] **Step 4: Run the test to verify it passes**
 
 Run: `oneiric/.venv/bin/pytest tests/gateway/test_anthropic_surface.py -v`
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add oneiric/gateway/ oneiric/tests/gateway/test_anthropic_surface.py
@@ -2462,6 +2476,14 @@ git commit -m "feat(gateway): the Anthropic surface, including count_tokens"
 ______________________________________________________________________
 
 ### Task 22: The OpenAI surface, and the corpus replay
+
+> **Status (2026-12-27): done.** Landed in Oneiric `c2a1e1b`
+> (`oneiric/gateway/replay.py`, `tests/gateway/test_corpus_replay.py`) and
+> Mahavishnu `c858cd8ab` (`scripts/replay_corpus.py`):
+> `/v1/chat/completions`, semantic replay comparison normalising request and
+> message ids/timestamps while preserving content blocks, tool ids,
+> `stop_reason` and usage, and the `--corpus --gateway` CLI. 15 gateway tests
+> passed.
 
 **Files:**
 
@@ -2480,7 +2502,7 @@ ______________________________________________________________________
 "a 200 came back": the same content blocks in the same order, the same tool
 ids, the same `stop_reason`, and the same usage fields.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 ```python
 async def test_replay_matches_the_captured_semantics() -> None:
@@ -2489,22 +2511,22 @@ async def test_replay_matches_the_captured_semantics() -> None:
     # comparison reports zero differences
 ```
 
-- [ ] **Step 2: Run it to verify it fails**
+- [x] **Step 2: Run it to verify it fails**
 
 Run: `oneiric/.venv/bin/pytest tests/gateway/test_corpus_replay.py -v`
 Expected: FAIL — the route does not exist.
 
-- [ ] **Step 3: Implement the OpenAI surface and the replay comparison**
+- [x] **Step 3: Implement the OpenAI surface and the replay comparison**
 
 The comparison must normalise the fields that legitimately differ (request
 id, timestamp) and compare everything else exactly.
 
-- [ ] **Step 4: Run the test to verify it passes**
+- [x] **Step 4: Run the test to verify it passes**
 
 Run: `oneiric/.venv/bin/pytest tests/gateway/test_corpus_replay.py -v`
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add oneiric/gateway/server.py oneiric/tests/gateway/test_corpus_replay.py scripts/replay_corpus.py
