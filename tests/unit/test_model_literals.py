@@ -29,13 +29,6 @@ ALLOWED = {
     "mahavishnu/core/model_routing.py",
     "mahavishnu/core/config.py",
     "config/clients/python-otlp-client.py",
-    # Legacy provider/settings/embedding-contract surfaces outside this sweep.
-    "session_buddy/settings.py",
-    "session_buddy/memory/entity_extractor.py",
-    "session_buddy/reflection/embeddings.py",
-    "session_buddy/health_checks.py",
-    "crackerjack/services/ai/dimensions.py",
-    "akosha/processing/embedding_dim.py",
 }
 
 ALLOWED_PREFIXES = (
