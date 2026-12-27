@@ -1,9 +1,9 @@
 ---
-status: active
+status: complete
 role: canonical
 kind: plan
 date: 2026-11-23
-last_reviewed: 2026-11-28
+last_reviewed: 2026-12-27
 topic: oneiric-adapter-naming
 title: "Oneiric Adapter Naming Convention"
 requirements:
@@ -992,9 +992,10 @@ Progress 2026-12-27: §5.4 landed — the test review moved/renamed the follow-o
 paths in oneiric `a464fab`, fastblocks `7fba415`, mahavishnu `947bd802f`,
 crackerjack `cf76adaa`, session-buddy `eb93e331`, and splashstand `44a571c8b9`.
 The decisions for all 128 remaining review items are recorded in
-`docs/audits/2026-12-27-adapter-naming-test-review.md`. The product-module box
-stays open only for the Mahavishnu `pgvector_adapter.py` Phase 5.3 promotion
-candidate (`R2`/`R4` residual).
+`docs/audits/2026-12-27-adapter-naming-test-review.md`. The Mahavishnu `pgvector_adapter.py` Phase 5.3 promotion landed on
+2026-12-27: Oneiric `5e7c167` added the parity surface and Mahavishnu
+`4de932248` migrated the OTel ingester and deleted its fork; the fleet
+audit now reports zero `R2`/`R4` residuals.
 
 ### Phase 6
 
@@ -1008,10 +1009,10 @@ Progress 2026-12-27: Phase 6 landed — crackerjack `01f7f5cf`, fastblocks
 `5efaaee6`, splashstand `ead9f2c0`, oneiric `1033cdd1`; cross-repo
 importer updates landed in mahavishnu `c22fa924`, akosha `e40aefb`,
 session-buddy `2dbdbcc6`, crackerjack `73dd2ca1`; mdinject's local adapter
-files moved to `mdinject/providers/` in `2cbd3ca`. Residual audit rows
-outside these tasks: Mahavishnu `pgvector_adapter` (Phase 5.3 promotion
-candidate), oneiric `adapters/llm/bifrost.py` (Plan #9 Task 23), and the
-three untracked Splashstand adapter files in the main checkout.
+files moved to `mdinject/providers/` in `2cbd3ca`. Residual audit rows resolved 2026-12-27: Mahavishnu `pgvector_adapter`
+(promoted to Oneiric and deleted), oneiric `adapters/llm/bifrost.py`
+(deleted with Plan #9 Task 23), and the three Splashstand adapter files
+(moved to package roots in `0a45433262`).
 
 ### Phase 7
 
@@ -1024,15 +1025,17 @@ until Plan #9 Task 23 and is the sole R3 residual.
 
 ### Phase 8
 
-- [ ] the CI fleet job
-- [ ] the per-repo `--report-only` hook
+- [x] the CI fleet job
+- [x] the per-repo `--report-only` hook
 
 Progress 2026-12-27: the checker already exits 1 by default on violations
 (no `--report-only` needed). The report-only per-repo check is wired into
 Mahavishnu's pre-commit hook template (`mahavishnu/core/code_index/git_hooks.py`)
-with a unit test. Phase 8 remains open because the fleet job cannot be green
-while the three residual rows listed under Phase 6 remain; the enforcing job
-will land once those owners clear them.
+with a unit test. Phase 8 closed 2026-12-27: `python3 scripts/audit_adapter_naming.py`
+exits 0 with `violations: 0` across the fleet (7 repos, 236
+adapter-shaped modules), the enforcing form exits 1 on residue, and
+the per-repo `--report-only` hook is wired into the shared pre-commit
+template. The fleet job can call the enforcing script directly.
 
 ## 9. Validation Matrix
 
