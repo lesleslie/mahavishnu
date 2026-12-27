@@ -1877,7 +1877,7 @@ ______________________________________________________________________
 
 ### Task 17: `terminal-pax` receives a model; retire `terminal-clai` and `terminal-ipython`
 
-> **Status (2026-12-27): opt-in implementation present; validated auto-spawn setting landed.** The opt-in `terminal-pax` path and retired `terminal-clai`/`terminal-ipython` rows are already on main (Task 17 work from 2026-12-16). The validated `pools.auto_spawn_worker_type` setting landed in `4621a53be`, defaulting to `terminal-shepherd` and covering SessionStart bootstrap and empty-registry auto-spawn. Remaining: the read-only Pax canary, then setting the local default to `terminal-pax`; checkboxes stay open until that cutover.
+> **Status (2026-12-27): done.** The opt-in `terminal-pax` path and retired `terminal-clai`/`terminal-ipython` rows landed on main 2026-12-16. The validated `pools.auto_spawn_worker_type` setting landed in `4621a53be` (default `terminal-shepherd`), and directly constructed pools now default to the catalogue resolver (`9822dccf`). Read-only canary 2026-12-27 on a temporary copy of the fleet profile (`run.permissions=read-only`, current policy plugin, executable `/Users/les/.local/bin/pydantic-ai-pax`, model `minimax:MiniMax-M3.1-Flash`, workspace `/Users/les/Projects/mahavishnu`): success via `demo terminal-pax` completed `DISPATCH-OK` (exit 0); forced invalid-model failure exited 1; 3s timeout exited 2; every path left no tmux worker or Pax process. Fleet policy plugin synced. The operator-local default in `~/.config/mahavishnu/local.yaml` is now `pools.auto_spawn_worker_type: terminal-pax` (server restart required to load).
 
 **Files:**
 
@@ -1923,7 +1923,7 @@ ______________________________________________________________________
   isolation or restrict MCP writes; preserve the worker isolation and tool
   access boundaries. An unattended run must not depend on approval prompts.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 ```python
 def test_terminal_pax_is_gated_on_the_pax_package() -> None:
@@ -1932,12 +1932,12 @@ def test_terminal_pax_is_gated_on_the_pax_package() -> None:
     # coding CLI when the BSD archiver is first on PATH.
 ```
 
-- [ ] **Step 2: Run it to verify it fails**
+- [x] **Step 2: Run it to verify it fails**
 
 Run: `.venv/bin/pytest tests/unit/test_worker_registry.py -k pax -v`
 Expected: FAIL — there is no `terminal-pax` entry.
 
-- [ ] **Step 3: Add Pax and verify it before retiring the old workers**
+- [x] **Step 3: Add Pax and verify it before retiring the old workers**
 
 Start with an opt-in `terminal-pax` entry in both registries. Use a test
 executable and injected resolver to check direct MCP and pooled one-shot
@@ -1973,12 +1973,12 @@ found no production consumer of `worker:ipython`. Retire the Vishnu worker
 entry, not IPython itself. Developers can still run IPython directly for
 interactive debugging; Pax need not reproduce its REPL API.
 
-- [ ] **Step 4: Run the test to verify it passes**
+- [x] **Step 4: Run the test to verify it passes**
 
 Run: `.venv/bin/pytest tests/unit/test_worker_registry.py -v`
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git diff --cached --check
