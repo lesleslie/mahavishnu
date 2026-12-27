@@ -765,4 +765,13 @@ ______________________________________________________________________
   `session_buddy_search_conversations` R@5 = 0.018, R@10 = 0.022, 0 errors.
   Phase 1's decision-rule requirement for committed Akosha + Session-Buddy
   baselines is now met.
-- Still open (optional): Mahavishnu `mahavishnu_hybrid_search` surface baseline.
+- **Mahavishnu hybrid-search baseline added (2026-12-27):** loaded all 940
+  LongMemEval-oracle documents into an isolated PostgreSQL `search` schema
+  (UUID document ids; canonical LongMemEval id in `metadata.corpus_id`) and
+  ran all 500 questions through the live surface: `mahavishnu_hybrid_search`
+  R@5 = 0.486, R@10 = 0.498, 0 errors. This surfaced and fixed two real
+  bugs: asyncpg vector parameters needed pgvector text literals
+  (`c8f022fd2`), and the harness surface call needed >5s timeout
+  (`072a7d4ff`); the hybrid parser also now reads `metadata.corpus_id`
+  (`663c3a639`) and FastMCP's `result` wrapper (`0aac1030a`). All three
+  scoreable surfaces now have committed baselines.
