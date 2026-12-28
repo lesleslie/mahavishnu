@@ -1,5 +1,5 @@
 ---
-status: active
+status: partial
 role: implementation
 kind: plan
 date: 2026-12-11
@@ -1404,8 +1404,7 @@ stops and says so; it does not implement around a stale finding.
 - **Still open.** B5's live acceptance measurement — the same diff
   reviewed with and without the list, on the same branch, over at least
   three rounds each, compared against the baseline B1 recorded — is
-  operator-run and is not claimed from fixtures. The plan stays
-  `active`.
+  operator-run and is not claimed from fixtures. The plan is now `partial`.
 
 ### 2026-12-23 — B6 bookkeeping and test guard
 
@@ -1428,7 +1427,7 @@ stops and says so; it does not implement around a stale finding.
   declarations and markers for `REQ-REVECON-001`, `REQ-REVECON-002` and
   `REQ-REVECON-004` were added on 2026-12-24 (see below);
   `REQ-REVECON-003` was already declared and marked. **Still open:** B5
-  and its live measurement. This plan stays `active`.
+  and its live measurement. This plan is now `partial`.
 
 ### 2026-12-24 — REQ-REVECON-001/002/004 declared and marked
 
@@ -1453,7 +1452,7 @@ stops and says so; it does not implement around a stale finding.
   Declared 347, Orphans 2 (the same `REQ-MCP` pair), Phantoms 0, exit 1;
   no new `REQ-REVECON` orphan or phantom.
 - **Still open.** B5's live acceptance measurement remains operator-run.
-  The plan stays `active`.
+  The plan is `partial`.
 
 ### 2026-12-27 — B5 merged locally; operator measurement runbook published
 
@@ -1461,8 +1460,7 @@ stops and says so; it does not implement around a stale finding.
   (sweep-list code and tests).
 - **Runbook.** `docs/runbooks/review-sweep-list-measurement.md` records the
   paired with/without three-round procedure and the B1 cost fields to capture.
-- **Still open.** The operator-run live measurement remains open; the plan
-  stays active.
+- **Still open.** The operator-run live measurement remains open; the plan is now `partial`.
 
 ### 2026-12-28 — B5 live measurement attempted; incomplete (roster rotation)
 
@@ -1478,8 +1476,7 @@ stops and says so; it does not implement around a stale finding.
   generalist rotation advanced between rounds (without: performance-review,
   performance-review, test-coverage; with: performance-review,
   test-coverage, critical-audit). The two arms are therefore not a paired
-  comparison and B5's live acceptance item remains open; the plan stays
-  `active` and no performance claim is recorded.
+  comparison and B5's live acceptance item remains open; the plan is now `partial` and no performance claim is recorded.
 - **Evidence.** The generated report (`/tmp/b5-report.md`, `/tmp/b5-report.json`
   and the capture record `/tmp/b5-measurement.json`) is not committed because
   `docs/reports/` is gitignored. Per-round capture validation passed except

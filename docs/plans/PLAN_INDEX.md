@@ -144,6 +144,7 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 | Path | Date | Status | Role | Kind | Authorization | Topic | Title |
 |---|---|---|---|---|---|---|---|
 | [`docs/decisions/2026-12-28-claude-code-host-retirement.md`](../../docs/decisions/2026-12-28-claude-code-host-retirement.md) | 2026-12-28 | `active` | `canonical` | `decision` | `authorized` | `host-integration-consolidation` | Retire Claude Code as a coding-agent host for the six repositories |
+| [`docs/decisions/2026-12-28-qwen-harness-retirement.md`](../../docs/decisions/2026-12-28-qwen-harness-retirement.md) | 2026-12-28 | `active` | `canonical` | `decision` | `authorized` | `host-integration-consolidation` | Retire the Qwen harness for the fleet repositories |
 | [`docs/decisions/2026-12-27-native-gateway-launchd-proposal.md`](../../docs/decisions/2026-12-27-native-gateway-launchd-proposal.md) | 2026-12-27 | `draft` | `canonical` | `decision` |  | `llm-routing` | Native gateway launchd, token, and harness configuration proposal |
 | [`docs/decisions/2026-12-26-fastmcp-4.2.9-override.md`](../../docs/decisions/2026-12-26-fastmcp-4.2.9-override.md) | 2026-12-26 | `active` | `canonical` | `decision` |  | `fastmcp-override` | Override the pydantic-ai fastmcp cap to admit fastmcp 4.2.9 for Session-Buddy 0.41.0 |
 | [`docs/decisions/2026-12-25-a2a-sdk-and-pax-sidecar.md`](../../docs/decisions/2026-12-25-a2a-sdk-and-pax-sidecar.md) | 2026-12-25 | `active` | `canonical` | `decision` |  | `a2a-protocol` | A2A: official SDK and the Pax sidecar |
@@ -377,9 +378,9 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 | [`docs/plans/2026-12-18-worktree-cohort-consolidation.md`](2026-12-18-worktree-cohort-consolidation.md) | 2026-12-18 | `complete` | `canonical` |  | `authorized` | `worktree-cohort-consolidation` | Consolidate the co-located worktree cohort, and fix the gate's false positives |
 | [`docs/plans/2026-12-14-host-integration-consolidation.md`](2026-12-14-host-integration-consolidation.md) | 2026-12-14 | `complete` | `implementation` |  | `authorized` | `host-integration-consolidation` | One Host Integration Per Surface, Hosted In mcp-common |
 | [`docs/plans/2026-12-14-workflow-stage-on-demand-pilot.md`](2026-12-14-workflow-stage-on-demand-pilot.md) | 2026-12-14 | `complete` | `implementation` |  | `authorized` | `control-plane-consolidation` | Run one workflow stage on demand — pilot |
-| [`docs/plans/2026-12-11-pax-main-harness-and-review-economics.md`](2026-12-11-pax-main-harness-and-review-economics.md) | 2026-12-11 | `active` | `implementation` |  | `authorized` | `pax-adoption` | Pax as the main harness, and the review economics that pay for it |
-| [`docs/plans/2026-12-06-pydantic-ai-component-adoption.md`](2026-12-06-pydantic-ai-component-adoption.md) | 2026-12-06 | `active` | `implementation` |  | `authorized` | `pydantic-ai-adoption` | Pydantic AI in the components: typed extraction, the legacy provider deletion, and the Oneiric seams adoption needs |
-| [`docs/plans/2026-12-05-readability-and-depth-metric-respecification.md`](2026-12-05-readability-and-depth-metric-respecification.md) | 2026-12-05 | `active` | `implementation` |  | `authorized` | `content-ingestion` | Readability and Technical Depth Metric Re-specification |
+| [`docs/plans/2026-12-11-pax-main-harness-and-review-economics.md`](2026-12-11-pax-main-harness-and-review-economics.md) | 2026-12-11 | `partial` | `implementation` |  | `authorized` | `pax-adoption` | Pax as the main harness, and the review economics that pay for it |
+| [`docs/plans/2026-12-06-pydantic-ai-component-adoption.md`](2026-12-06-pydantic-ai-component-adoption.md) | 2026-12-06 | `partial` | `implementation` |  | `authorized` | `pydantic-ai-adoption` | Pydantic AI in the components: typed extraction, the legacy provider deletion, and the Oneiric seams adoption needs |
+| [`docs/plans/2026-12-05-readability-and-depth-metric-respecification.md`](2026-12-05-readability-and-depth-metric-respecification.md) | 2026-12-05 | `partial` | `implementation` |  | `authorized` | `content-ingestion` | Readability and Technical Depth Metric Re-specification |
 | [`docs/plans/2026-11-30-content-quality-relevance-metric.md`](2026-11-30-content-quality-relevance-metric.md) | 2026-11-30 | `complete` | `implementation` |  | `authorized` | `content-ingestion` | Content Quality RELEVANCE Metric |
 | [`docs/plans/2026-11-07-mcp-tool-disambiguation.md`](2026-11-07-mcp-tool-disambiguation.md) | 2026-11-29 | `complete` | `implementation` |  |  | `mcp-tool-disambiguation` | MCP Tool Disambiguation — unique, self-describing tool names across the Bodai core fleet |
 | [`docs/plans/2026-11-28-fleet-python-3.15-rollout.md`](2026-11-28-fleet-python-3.15-rollout.md) | 2026-11-29 | `active` | `implementation` |  | `authorized` | `dependency-management` | Fleet-wide Python 3.15 rollout |
@@ -389,7 +390,7 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 | [`docs/plans/2026-11-27-pydantic-ai-fleet-adoption.md`](2026-11-27-pydantic-ai-fleet-adoption.md) | 2026-11-27 | `complete` | `superseded` | `audit` |  | `pydantic-ai-adoption` | Pydantic AI adoption across the fleet |
 | [`docs/plans/2026-11-25-gpt-6-luna-model-id-update.md`](2026-11-25-gpt-6-luna-model-id-update.md) | 2026-11-25 | `complete` | `superseded` |  |  | `gpt-6-luna-model-id-update` | GPT-6 Luna and fallback alignment — Implementation Plan |
 | [`docs/plans/2026-11-23-oneiric-adapter-naming-convention.md`](2026-11-23-oneiric-adapter-naming-convention.md) | 2026-11-23 | `complete` | `canonical` |  | `authorized` | `oneiric-adapter-naming` | Oneiric Adapter Naming Convention |
-| [`docs/plans/2026-11-23-private-product-doc-relocation.md`](2026-11-23-private-product-doc-relocation.md) | 2026-11-23 | `active` | `implementation` |  | `authorized` | `private-product-doc-relocation` | Private Product Doc Relocation |
+| [`docs/plans/2026-11-23-private-product-doc-relocation.md`](2026-11-23-private-product-doc-relocation.md) | 2026-11-23 | `partial` | `implementation` |  | `authorized` | `private-product-doc-relocation` | Private Product Doc Relocation |
 | [`docs/plans/2026-11-22-cross-repo-requirement-stamping.md`](2026-11-22-cross-repo-requirement-stamping.md) | 2026-11-22 | `complete` | `implementation` |  | `authorized` | `convergence-control-plane` | Cross-repo requirement stamping |
 | [`docs/plans/2026-11-22-fleet-green-baseline-repair.md`](2026-11-22-fleet-green-baseline-repair.md) | 2026-11-22 | `complete` | `implementation` |  | `authorized` | `fleet-green-baseline` | Fleet Green Baseline Repair |
 | [`docs/plans/2026-11-22-heal-loop-consolidation.md`](2026-11-22-heal-loop-consolidation.md) | 2026-11-22 | `complete` | `implementation` |  |  | `routing-composition` | Heal loop consolidation |
@@ -397,8 +398,8 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 | [`docs/plans/2026-11-22-pytest-otel-integration.md`](2026-11-22-pytest-otel-integration.md) | 2026-11-22 | `complete` | `implementation` |  | `authorized` | `pytest-observability` | Pytest runs emit OpenTelemetry spans into the Bodai substrate |
 | [`docs/plans/2026-11-22-worker-capability-phase4-closure.md`](2026-11-22-worker-capability-phase4-closure.md) | 2026-11-22 | `complete` | `implementation` |  |  | `routing-composition` | Capability Phase 4 closure |
 | [`docs/plans/2026-11-21-merge-review-convergence.md`](2026-11-21-merge-review-convergence.md) | 2026-11-21 | `complete` | `canonical` |  | `authorized` | `merge-review` | Merge Review Convergence — stop paying for reviews the code does not need |
-| [`docs/plans/2026-11-20-fleet-memory-retrieval-quality.md`](2026-11-20-fleet-memory-retrieval-quality.md) | 2026-11-20 | `active` | `implementation` |  | `authorized` | `fleet-memory-retrieval` | Fleet Memory Retrieval Quality — make the memory layer measurable, then make it good |
-| [`docs/plans/2026-11-19-fleet-standardisation.md`](2026-11-19-fleet-standardisation.md) | 2026-11-19 | `active` | `implementation` |  | `authorized` | `fleet-standardisation` | Fleet Standardisation — getting Akosha, Mahavishnu, Session-Buddy, Oneiric, Crackerjack and mcp-common working as intended |
+| [`docs/plans/2026-11-20-fleet-memory-retrieval-quality.md`](2026-11-20-fleet-memory-retrieval-quality.md) | 2026-11-20 | `partial` | `implementation` |  | `authorized` | `fleet-memory-retrieval` | Fleet Memory Retrieval Quality — make the memory layer measurable, then make it good |
+| [`docs/plans/2026-11-19-fleet-standardisation.md`](2026-11-19-fleet-standardisation.md) | 2026-11-19 | `partial` | `implementation` |  | `authorized` | `fleet-standardisation` | Fleet Standardisation — getting Akosha, Mahavishnu, Session-Buddy, Oneiric, Crackerjack and mcp-common working as intended |
 | [`docs/plans/2026-11-07-archived-requirements-registry.md`](2026-11-07-archived-requirements-registry.md) | 2026-11-07 | `active` | `canonical` | `reference` |  | `archived-requirements-registry` | Archived requirements registry — declarations carried forward from retired plans |
 | [`docs/plans/2026-11-07-mcp-profile-groups-and-shared-llm-egress.md`](2026-11-07-mcp-profile-groups-and-shared-llm-egress.md) | 2026-11-07 | `complete` | `implementation` |  | `authorized` | `mcp-profile-groups` | MCP profile groups + shared LLM egress — replacing MCP aggregation |
 | [`docs/plans/2026-11-06-bifrost-readiness-budget-cold-start.md`](2026-11-06-bifrost-readiness-budget-cold-start.md) | 2026-11-06 | `complete` | `superseded` |  |  | `bifrost-readiness-budget` | Make the Bifrost readiness budget clear the observed cold start |
@@ -539,13 +540,14 @@ Reports on past work (e.g., plan-audit documents). The audit itself is not a wor
 | [`docs/audit-inventory/2026-11-28-doc-contradiction-audit.md`](../../docs/audit-inventory/2026-11-28-doc-contradiction-audit.md) | 2026-11-28 | Documentation contradiction and drift audit — 2026-11-28 |
 | [`docs/plans/2026-11-27-pydantic-ai-fleet-adoption.md`](2026-11-27-pydantic-ai-fleet-adoption.md) | 2026-11-27 | Pydantic AI adoption across the fleet |
 
-### `decision` (114 entries)
+### `decision` (115 entries)
 
 Durable decision records — covers both ADRs in `docs/adr/` and repo-local policies in `docs/decisions/`.
 
 | Path | Date | Title |
 |---|---|---|
 | [`docs/decisions/2026-12-28-claude-code-host-retirement.md`](../../docs/decisions/2026-12-28-claude-code-host-retirement.md) | 2026-12-28 | Retire Claude Code as a coding-agent host for the six repositories |
+| [`docs/decisions/2026-12-28-qwen-harness-retirement.md`](../../docs/decisions/2026-12-28-qwen-harness-retirement.md) | 2026-12-28 | Retire the Qwen harness for the fleet repositories |
 | [`docs/decisions/2026-12-27-native-gateway-launchd-proposal.md`](../../docs/decisions/2026-12-27-native-gateway-launchd-proposal.md) | 2026-12-27 | Native gateway launchd, token, and harness configuration proposal |
 | [`docs/decisions/2026-12-26-fastmcp-4.2.9-override.md`](../../docs/decisions/2026-12-26-fastmcp-4.2.9-override.md) | 2026-12-26 | Override the pydantic-ai fastmcp cap to admit fastmcp 4.2.9 for Session-Buddy 0.41.0 |
 | [`docs/decisions/2026-12-25-a2a-sdk-and-pax-sidecar.md`](../../docs/decisions/2026-12-25-a2a-sdk-and-pax-sidecar.md) | 2026-12-25 | A2A: official SDK and the Pax sidecar |
@@ -672,10 +674,10 @@ Counts of entries per (lifecycle, role) cell across all 10 stores. Useful as a s
 
 | Role \\ Lifecycle | draft | active | partial | shipped | complete | Total |
 |---|---|---|---|---|---|---|
-| `canonical` | 6 | 106 | 1 | 2 | 35 | **150** |
-| `implementation` | 2 | 16 | · | 3 | 36 | **57** |
+| `canonical` | 6 | 107 | 1 | 2 | 35 | **151** |
+| `implementation` | 2 | 10 | 6 | 3 | 36 | **57** |
 | `umbrella` | · | · | · | · | · | **0** |
 | `historical` | · | · | · | · | 34 | **34** |
 | `superseded` | · | · | · | · | 34 | **34** |
 
-| **Total** | **8** | **122** | **1** | **5** | **139** | **275** |
+| **Total** | **8** | **117** | **7** | **5** | **139** | **276** |
