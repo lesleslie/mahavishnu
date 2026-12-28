@@ -3333,6 +3333,12 @@ def test_launcher_splash_hold_seconds_uses_clip_length_and_override(
     assert launcher._splash_hold_seconds(10.0) == 0.0
 
 
+def test_launcher_gif_clip_budget_includes_decode_margin() -> None:
+    launcher = _load_module(_LAUNCHER, "pax_penny_pax_launcher_test")
+    assert launcher.ITERM_GIF_DECODE_PER_FRAME >= 0.05
+    assert launcher._gif_clip_seconds(11.0, 110) == pytest.approx(17.0)
+
+
 def test_launcher_splash_stop_holds_for_the_clip_duration(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

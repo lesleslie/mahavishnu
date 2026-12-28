@@ -29,7 +29,7 @@ symlinks; the tracked README is `.pax/home-assets/pax/README.md`.
   penny_pax_1.mp4  penny_pax_2.mp4          # graded source clips
   options/<name>/
     frames.json       # 24-bit ANSI ASCII frames (100×28, 20 fps)
-    splash.gif        # animated GIF for iTerm2 (480×270, gifski q70, 10 fps)
+    splash.gif        # animated GIF for iTerm2 (400×224, gifski q70, 10 fps)
     splash-kitty.json # Kitty graphics PNG frames (400×225, 20 fps, 64 colours)
   frames.json  splash.gif  splash-kitty.json  # symlinks → active option
 ```
@@ -102,7 +102,7 @@ with open("/tmp/penny-splash-work-3/kitty-k20_400.json", "w") as fh:
 4. Encode the iTerm2 GIF from the **graded** clip:
 
 ```sh
-gifski -r 10 -Q 70 -W 480 -o "$W/splash.gif" "$W/penny_pax_2.mp4"
+gifski -r 10 -Q 70 -W 400 -o "$W/splash.gif" "$W/penny_pax_2.mp4"
 ```
 
 5. Verify before installing:
@@ -125,12 +125,13 @@ gifski -r 10 -Q 70 -W 480 -o "$W/splash.gif" "$W/penny_pax_2.mp4"
 - **iTerm2**: the animated GIF is the default. iTerm2 3.6+ draws Kitty
   graphics **still images but ignores Kitty animation frames** (`a=f`/`a=a`),
   so the Kitty JSON would show only frame 0 there. iTerm2 decodes the animated
-  GIF lazily (~35 ms/frame); the hold adds that decode time. iTerm2 ignores a
-  GIF's loop count and repeats frames on the final cumulative delay, so the
-  launcher sends a one-shot copy: it drops the NETSCAPE loop extension and sets
-  the last frame's delay to the 16-bit ceiling (655.35s). The clip plays from
-  start to finish once and rests on its last frame; the hold still uses the
-  original clip length.
+  GIF lazily (~25 ms/frame at 400px wide); the hold budgets a conservative
+  50 ms/frame plus 0.5 s transfer headroom. iTerm2 ignores a GIF's loop count
+  and repeats frames on the final cumulative delay, so the launcher sends a
+  one-shot copy: it drops the NETSCAPE loop extension and sets the last frame's
+  delay to the 16-bit ceiling (655.35s). The clip plays from start to finish
+  once and rests on its last frame; the hold still uses the original clip
+  length.
 - **Kitty / Ghostty**: the Kitty graphics animation (`splash-kitty.json`) is
   the default and near-instant; the hold is frames × gap_ms.
 - **Other terminals**: the colour ASCII `frames.json`.
@@ -138,7 +139,7 @@ gifski -r 10 -Q 70 -W 480 -o "$W/splash.gif" "$W/penny_pax_2.mp4"
   (disable Kitty animation), `PENNY_SPLASH_HOLD` (seconds / `auto` / `0`),
   `PENNY_SPLASH_VIDEO=0` or `penny-pax --no-splash` (skip).
 - Hold: `auto` = clip length for ASCII/Kitty; for GIF = clip seconds +
-  frames×0.035 + 0.5 s.
+  frames×0.05 + 0.5 s.
 
 ## Editing the launcher/docs
 

@@ -55,8 +55,12 @@ SPLASH_KITTY = (
     Path.home() / ".config" / "pydantic-ai-pax" / "penny-splash" / "splash-kitty.json"
 )
 ITERM_IMAGE_CHUNK = 512 * 1024
-ITERM_GIF_DECODE_PER_FRAME = 0.035
-"""Seconds iTerm2's sandboxed worker takes to decode one animated-GIF frame (measured)."""
+ITERM_GIF_DECODE_PER_FRAME = 0.05
+"""Seconds budgeted per frame for iTerm2's sandboxed animated-GIF decoder.
+
+Conservative for the 400x224 GIF (~25 ms/frame measured at 400px wide) so a busy
+CPU still lets the clip finish before the hold expires.
+"""
 ITERM_GIF_DECODE_BASE = 0.5
 """Extra seconds for transferring and registering the GIF before its animation clock starts."""
 GIF_ONE_SHOT_FINAL_DELAY = 0xFFFF
@@ -3302,12 +3306,12 @@ def _iterm_terminal() -> bool:
 def _load_splash_gif() -> tuple[str, int, int, int, int] | None:
     """Read Penny's animated-GIF splash as base64, or None to keep the text frames.
 
-    iTerm2 decodes an animated GIF lazily in a sandboxed worker, roughly 35ms per
-    frame; the shipped 100-frame GIF takes ~3.5s to decode before the animation
-    starts. iTerm2 draws Kitty graphics still images but ignores Kitty animation
-    frames, so the pixel GIF plays on iTerm2 by default; PENNY_SPLASH_GIF=0
-    leaves the lightweight colored frames, `1` uses the active option's
-    splash.gif, and any other value is a path.
+    iTerm2 decodes an animated GIF lazily in a sandboxed worker, roughly 25ms per
+    frame at 400px wide; the hold budgets 50ms per frame for headroom. iTerm2
+    draws Kitty graphics still images but ignores Kitty animation frames, so the
+    pixel GIF plays on iTerm2 by default; PENNY_SPLASH_GIF=0 leaves the
+    lightweight colored frames, `1` uses the active option's splash.gif, and any
+    other value is a path.
     """
     source = os.environ.get("PENNY_SPLASH_GIF")
     if (
@@ -3447,6 +3451,15 @@ def _splash_frame_wait(elapsed: float, fps: float) -> float:
     """Seconds to sleep until the next splash frame is due, capped for stop()."""
     next_frame = (int(elapsed * fps) + 1) / fps
     return min(max(next_frame - elapsed, 0.001), 0.05)
+
+
+def _gif_clip_seconds(seconds: float, frames: int) -> float:
+    """The GIF's displayed length plus its decoder/transfer budget."""
+    return (
+        seconds
+        + frames * ITERM_GIF_DECODE_PER_FRAME
+        + ITERM_GIF_DECODE_BASE
+    )
 
 
 def _splash_hold_seconds(clip_seconds: float) -> float:
@@ -3798,11 +3811,7 @@ def _patch_splash(module: ModuleType) -> None:
     clip_seconds = 0.0
     if gif is not None:
         seconds, frames = _gif_stats(base64.b64decode(gif[0]))
-        clip_seconds = (
-            seconds
-            + frames * ITERM_GIF_DECODE_PER_FRAME
-            + ITERM_GIF_DECODE_BASE
-        )
+        clip_seconds = _gif_clip_seconds(seconds, frames)
     elif kitty is not None:
         clip_seconds = len(kitty[0]) * kitty[3] / 1000
     elif splash is not None:
