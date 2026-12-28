@@ -1167,8 +1167,8 @@ async def _serve_connection(connection: iterm2.Connection) -> None:
     global _connection, _poller_task
     _connection = connection
     try:
-        await _register_status_bar(connection)
         await _apply_status_bar_font(connection)
+        await _register_status_bar(connection)
         print("status bar component registered", flush=True)
     except Exception:  # noqa: BLE001 - HUD is optional; keep serving /peek
         traceback.print_exc()
