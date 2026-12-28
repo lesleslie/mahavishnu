@@ -5,6 +5,392 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.43.0] - 2026-12-27
+
+### Added
+
+- Add push notifications and enable the A2A server
+- benchmarks: Add LongMemEval and LoCoMo recall dataset loaders
+- Bound the process-local KV store with LRU eviction
+- cli: Add workflow-engine-and-worker composition demo
+- core: Add execution envelope with owned spans and terminal-state mapping
+- core: Compose engine and worker legs through the conductor
+- harness: One module writes the base URL and the model slots
+- Join the pool lane to the workflow lane
+- mcp: Dispatch execute_capability through the conductor
+- mcp: Expose mahavishnu_hybrid_search in the standard profile
+- merge-review: Steer a running reviewer before the dispatch ceiling
+- Move three registered fleet adapters to canonical paths
+- pax: Add agent_tools plugin mapping sub-agent tools frontmatter to toolsets
+- pax: Add butterfly, hummingbird, and horse-race prompt pets
+- pax: Add camel caravan prompt scene
+- pax: Add explicit Kit loop and Session-Buddy task bridges
+- pax: Add explicit Kit open-loop creation bridge
+- pax: Add explicit Session-Buddy lint guard for candidates
+- pax: Add explicit Session-Buddy reminder bridge
+- pax: Add idle prompt pet scenes
+- pax: Add read-only federated recall-all command
+- pax: Add read-only Kit models command
+- pax: Add UFO prompt scene and task-panel name fallback
+- pax: Alien mushroom picker, full-width prompt rows, drop iTerm2 badge
+- pax: Full-width Bodai snapshot panel and /fleet command
+- pax: Guard Kit loop creation with optional reflection lint
+- pax: Implement iTerm2 HUD fields, settings, and attention panels
+- pax: Improve continuity links and candidate provenance
+- pax: Inject read-only lane facts at session start
+- pax: Keep the camel caravan bunched together
+- pax: Let mushroom picker turn back after picking
+- pax: Make left-facing prompt pets travel the way they face
+- pax: Play the splash as an iTerm2 GIF or Kitty animation
+- pax: Shorten welcome starfield to 4.2s
+- pax: Show sub-agent file diffs and tool summaries
+- pax: Write structured result contract and version pool dispatch tools
+- pools: Add pool-owned dispatch records with settled-is-final enforcement
+- pools: Add validated auto-spawn worker type setting
+- recall: Add benchmark corpus loader and exact-id feeder
+- recall: Mark Session-Buddy surface scoreable
+- recall: Publish first measured LongMemEval baseline
+- recall: Publish Mahavishnu hybrid-search baseline
+- recall: Publish Session-Buddy LongMemEval baseline
+- recall: Score hybrid search by canonical corpus id metadata
+- Record an anchored sweep list for review rounds
+- review: Automate B5 sweep-list measurement capture and report
+- Route demos through the workflow lane and mint pool workflow ids
+- routing: Finish Task 18 literal sweep and Task 23 harness gateway test
+- routing: Replay the captured LLM corpus against the native gateway
+- scapy-enrichment: Audit the enrichment wiring surfaces
+- Serve A2A on the official SDK and add the outbound client
+- Wire checkpoint workflow identity for session-buddy 0.42
+- workers: Add generated launcher, readiness handshake, and prompt fidelity
+- workflow: Wire durable Oneiric outcome store and model execution envelope
+
+### Changed
+
+- adapters: Promote pgvector to Oneiric and clear the Phase 8 naming gate
+- adapters: Rename mahavishnu wrapper modules and example (Plan 6 Phase 5.3/5.5)
+- Add WorkflowStore protocol, retention and id guard
+- bifrost: Delete the gateway control plane and its CLI surface
+- bifrost: Delete the semantic-cache modules
+- bifrost: Remove retired gateway templates and record Task 9 completion
+- bifrost: Retire the gateway's launch agents and probe guard
+- ble001: Narrow plan_index generator-input catches (operator direct commit)
+- Chore/dead-vector-cleanup -> main
+- Chore/ignore-smoke-recall-temp -> main
+- Config-sweep-remaining -> main
+- core: Delete AdapterManager and point TaskRouter at app.adapters
+- core: Port UnifiedOrchestrator batch and cancel to workflow_execution
+- core: Reduce pyscn cyclomatic complexity in DLQ, lifecycle, and merge review
+- core: Split high-complexity conductor, resilience, execution functions
+- deps: Update Oneiric observability imports and adapter names
+- Docs-plan5-closeout -> main
+- Docs/batch2-progress-2026-12-20 -> main
+- Docs/batch6-progress-2026-12-20 -> main
+- Docs/ble001-batch3-progress -> main
+- Docs/ble001-batch4-progress -> main
+- Docs/ble001-batch5-progress -> main
+- Docs/ble001-triage-phase1 -> main
+- Docs/execution-index-progress-2026-12-20 -> main
+- Docs/fleet-akosha-batch8-2026-12-21 -> main
+- Docs/fleet-followups-2026-12-21 -> main
+- Docs/fleet-issue-resolution-2026-12-21 -> main
+- Docs/fleet-row1-embeddings-2026-12-21 -> main
+- Docs/fleet-sb-batch9-2026-12-21 -> main
+- Docs/fleetstd-record-31-36 -> main
+- Docs/fleetstd-record-embedding-slices -> main
+- Docs/fleetstd-record-hardfailure-feed -> main
+- Docs/fleetstd-record-leg-rerank -> main
+- Docs/fleetstd-record-pax -> main
+- Docs/followup-fastembed-docs -> main
+- Docs/followup-observability-cache-alerts -> main
+- Docs/mcp-plan-phase6-retirement -> main
+- Docs/plan15-sb-storage-record -> main
+- Docs/plan16-rollout-record -> main
+- Docs/plan16-task8-record -> main
+- Docs/plan16-task9-record -> main
+- Docs/plan16-tasks1-3-record -> main
+- Docs/plan16-tasks4-5-record -> main
+- Docs/plan16-tasks6-10-13-record -> main
+- Docs/pytest-otel-followups -> main
+- Docs/pytest-otel-phase2-live-record -> main
+- Docs/pytest-otel-phase2-record -> main
+- Docs/pytest-otel-phase2-release-record -> main
+- docs: Apply gate mdformat to Oneiric registry plan and spec
+- events: Rename eventbridge adapter to publisher (Plan 6 Phase 5.1)
+- Exec-index/plan16-runtime-capabilities -> main
+- Exec-index/plan16-task13-runtime-client -> main
+- Feat/capability-p2p4p5 -> main
+- Feat/capability-p2p4p5 -> main
+- Feat/capability-phase4-closure -> main
+- Feat/config-loader-loud -> main
+- Feat/config-registry-meta -> main
+- Feat/contract-linkage-phase2 -> main
+- Feat/contract-linkage-retire -> main
+- Feat/control-plane-health -> main
+- Feat/control-plane-phase2 -> main
+- Feat/cp-reachability -> main
+- Feat/cross-repo-stamping -> main
+- Feat/cross-repo-stamping -> main
+- Feat/cross-repo-stamping -> main
+- Feat/external-skill-closeout -> main
+- Feat/fleetmem-p1-recall-harness -> main
+- Feat/fleetmem-recall-health-feed -> main
+- Feat/heal-loop-consolidation -> main
+- Feat/heal-loop-p2 -> main
+- Feat/heal-loop-p2-fix -> main
+- Feat/heal-loop-p3 -> main
+- Feat/health-feed-fields -> main
+- Feat/hook-bridge-feed-cross-process -> main
+- Feat/hostint-p1-merge-hook -> main
+- Feat/hostint-p2-pax-trigger -> main
+- Feat/hostint-p3-roots-mhv -> main
+- Feat/hostint-p3-signer-mhv -> main
+- Feat/hostint-p3-skills-mhv -> main
+- Feat/hostint-p4-instructions-mahavishnu -> main
+- Feat/ingestion-ssrf-phase1 -> main
+- Feat/kit-inbox-next-turn -> main
+- Feat/mcp-disambig-phase7 -> main
+- Feat/mcp-launcher-env-bulk -> main
+- Feat/mcp-profile-groups-12 -> main
+- Feat/mcp-profile-p3 -> main
+- Feat/mcp-profile-p4 -> main
+- Feat/merge-review-closeout -> main
+- Feat/pax-home-assets-penny-pax -> main
+- Feat/pax-hooks-jsonable-args -> main
+- Feat/pax-iterm2-outline-action-dot -> main
+- Feat/penny-sb-kit-continuity -> main
+- Feat/pytest-otel-p3 -> main
+- Feat/pytest-otel-phase1 -> main
+- Feat/readability-depth-p2 -> main
+- Feat/readability-depth-p2-fin -> main
+- Feat/readability-depth-p2-fin2 -> main
+- Feat/review-econ-b4 -> main
+- Feat/review-econ-b5 -> main
+- Feat/review-econ-b6 -> main
+- Feat/review-econ-reqs -> main
+- Feat/workflow-stage-pilot -> main
+- Feat/xstamp-followup -> main
+- Fix/akosha-call-sites -> main
+- Fix/akosha-embedding-tool-names -> main
+- Fix/akosha-embedding-unwrap -> main
+- Fix/asyncpg-jsonb-codec -> main
+- Fix/benchmarks-embedding-contract -> main
+- Fix/database-ssl-prefer -> main
+- Fix/document-embeddings-metadata-column -> main
+- Fix/ecosystem-status-accuracy -> main
+- Fix/embedding-hook-bridge -> main
+- Fix/embedding-pgvector-otel -> main
+- Fix/greenbase-doc-claims-mhv -> main
+- Fix/greenbase-doc-claims-mhv2 -> main
+- Fix/mcp-registry-drop-mermaid-n8n -> main
+- Fix/otel-stats-storage-type -> main
+- Fix/pax-constellation-doc-format -> main
+- Fix/plan-corpus-followup-nits -> main
+- Fix/plan-corpus-status-reconcile -> main
+- Fix/tool-enrichment-canonical-outcome -> main
+- Fold core/routing.py into core/task_router.py
+- Move StateManager into core/workflow/state.py
+- observability: Rename bifrost dispatch metrics and heartbeat
+- Pax-upstream-workarounds -> main
+- pax: Colour Markdown inline code in edit_file orange
+- pax: Colour the workspace name in edit_file orange
+- pax: Space the snapshot mcp/health slash evenly
+- pools: Remove retired PiPool runtime and Pi demos
+- Reduce pyscn complexity in adapter, MCP, and benchmark code
+- Refactor/ble001-app-fix -> main
+- Refactor/ble001-auth-gates -> main
+- Refactor/ble001-backup-recovery -> main
+- Refactor/ble001-bootstrap -> main
+- Refactor/ble001-budget-deadletter -> main
+- Refactor/ble001-contract-prefix -> main
+- Refactor/ble001-coordination -> main
+- Refactor/ble001-core-infra -> main
+- Refactor/ble001-core-misc -> main
+- Refactor/ble001-core-observability -> main
+- Refactor/ble001-demo-cli -> main
+- Refactor/ble001-embedding-workflow -> main
+- Refactor/ble001-engines -> main
+- Refactor/ble001-engines-agno -> main
+- Refactor/ble001-final -> main
+- Refactor/ble001-health-integration -> main
+- Refactor/ble001-import-pilot -> main
+- Refactor/ble001-ingesters -> main
+- Refactor/ble001-jot-drain -> main
+- Refactor/ble001-mcp-bootstrap -> main
+- Refactor/ble001-mcp-crow -> main
+- Refactor/ble001-mcp-lifecycle -> main
+- Refactor/ble001-monitoring -> main
+- Refactor/ble001-opensearch -> main
+- Refactor/ble001-orphan-sweeper -> main
+- Refactor/ble001-packages-misc -> main
+- Refactor/ble001-pools -> main
+- Refactor/ble001-repositories -> main
+- Refactor/ble001-resilience-adapters -> main
+- Refactor/ble001-routing-ecosystem -> main
+- Refactor/ble001-server-core -> main
+- Refactor/ble001-session-buddy -> main
+- Refactor/ble001-state-backends -> main
+- Refactor/ble001-tools-analytics -> main
+- Refactor/ble001-tools-search -> main
+- Refactor/ble001-websocket -> main
+- Refactor/ble001-workers-routing -> main
+- Refactor/ble001-worktree -> main
+- Refactor/embedding-cache-contract -> main
+- Refactor/embedding-client-config -> main
+- Refactor/embedding-resilient -> main
+- Refactor/pgvector-adapter -> main
+- Remove dead AdapterRegistryConfig ghost
+- Remove the dead AdapterRegistryConfig ghost
+- Rename shell adapter module to component (Plan 6 Phase 4)
+- Rename terminal adapters to backends (Plan 6 Phase 3)
+- Rename tests following Plan 6 Phase 5.4 review
+- routing: Migrate callers off the retired Bifrost adapter
+- Ruff-ruf012-phase2 -> main
+- status: Add one execution lifecycle with absorbing terminals
+- workers: Record registry split and drop dead WorkerConfig.env_vars
+- workflow: Add 30-day retention TTL and batch the stuck reaper
+- workflow: Move id guard to core and add pool dispatch record substrate
+- Worktree-agent-292bcffd -> main
+- Worktree-agent-292bcffd -> main
+- Worktree-agent-292bcffd -> main
+
+### Fixed
+
+- Bind hybrid search vectors as pgvector literals
+- Clear Mahavishnu comprehensive hook failures
+- Close verification gaps and archive four verified plans
+- code-index: Merge incremental graphs into full Session-Buddy snapshot
+- code-index: Store compact Session-Buddy graph with prefixed tool
+- config: Exclude .git from betterleaks prefilter
+- core: Allow envelope adapter none for composed sequences
+- core: Remove duplicate worker exit_code key
+- core: Unify repository allowlist and fail closed
+- deps: Refresh uv.lock for fastmcp override
+- lint: Clear remaining Ruff findings and complete post-regrowth plan
+- lint: Close Phase 7 ASYNC230 and PYI036 in mahavishnu
+- lint: Pass explicit check=False at PLW1510 root sites
+- mcp: Supervisor status cmd and Standard QoS for launchd startup
+- pax: Drop the kit label from the Penny footer callsign
+- pax: Pass the conversation id to Session-Buddy start/end
+- pax: Port Kit 0.2.526 wake-gate step-aside for sessions that cannot wake
+- pax: Restore mushroom thief scene without the elf
+- pax: Restore post-video starfield in welcome banner
+- pax: Show only the branch name in the Penny footer
+- pax: Show prompt pets while a turn runs
+- pools: Default MahavishnuPool to the catalogue Pax resolver
+- prefect: Ensure deployment and persist flow results for live runs
+- recall: Accept Session-Buddy result wrapper in feeder
+- recall: Clip Akosha embedding input and honor call timeout
+- recall: Raise surface MCP call timeout above 5s
+- recall: Scope LoCoMo turn ids by sample
+- recall: Unwrap FastMCP result list for hybrid surface
+- requirements: Carry external buckets into the markdown audit report
+- requirements: Make --include-tests idempotent
+- review: Validate sweep list range and render recorded truncation
+- validation: Update control-plane test stubs and requirement declarations
+- workers: Route unmatched terminal-pax prompts to FALLBACK model
+
+### Documentation
+
+- Activate Fleet Memory and Host Integration plans
+- Activate six plans and three specs
+- Add Oneiric runtime registry and feeds spec and plan
+- Add Pax Constellation layout spec and plan
+- agents: Add pax-customization skill and point pax-specialist at shipped Pax docs
+- Align skill, agent, and MCP tool inventories with the consolidated surface
+- Apply final single-agent review fixes to Oneiric plan
+- Apply second-pass review fixes to Oneiric runtime registry plan
+- Archive shipped plans and close the mcp-common backfill
+- decisions: Use Oneiric Postgres adapter for durable workflow outcomes
+- Draft six plans and three specs for Bodai upgrades
+- feature-tracking: Move scapy-mcp-enrichment to wired
+- feature: Mark pi-pool backend historical after removal
+- Fix stale adapter and LlamaIndex path references
+- heal-loop: Record self-heal reference decision and close plan
+- mcp: Clarify phase 4 probe observability contract
+- mcp: Record tool namespace constraint and close phase 6
+- mcp: Record tool namespace constraint and verify plan phase 4/6
+- ops: Propose native gateway launchd and harness configuration
+- pax: Approve iTerm2 HUD field-system plan
+- pax: Close iTerm2 HUD plan after merge gate
+- pax: Document iTerm2 HUD fields and record verification
+- pax: Mention Bodai-Kit handoff in the end skill
+- pax: Record live iTerm2 opt-in check
+- plan6: Record Phase 5.4 review and wire adapter naming hook
+- plan: Close adapter naming gate after clean fleet audit
+- plan: Normalize ordered-list numbering after final gate
+- plans: Add ingestion hardening plan for Crow SSRF policy, web_extract fetch, and LiteParse
+- plans: Add ingestion hardening plan for Crow SSRF policy, web_extract fetch, and LiteParse
+- plans: Archive shipped batch and update references
+- plans: Clear stale citations and contract linkage drift
+- plans: Close Fleet Green Baseline after Bifrost deletion
+- plans: Close mcp profile groups plan as complete
+- plans: Close scapy-mcp enrichment wiring plan as complete
+- plans: Complete Merge Review Convergence after real steering measurement
+- plans: Complete Plan 9 Task 17 after Pax canary
+- plans: Complete workflow-stage pilot and tighten live e2e
+- plans: Record auto-spawn worker type setting progress
+- plans: Record B5 merge, OTel authorization, and hybrid-search profile status
+- plans: Record control-plane Phase 3-8 integration and Pi removal
+- plans: Record Phase 1 recall baseline blocker and loader status
+- plans: Record Phase 5.3/5.5 progress and update R2 pin
+- plans: Record Plan 6 Phase 4 and Plan 9 Task 4 completion
+- plans: Record Plan 9 Tasks 5-7 and Phase 5.1-5.2 progress
+- plans: Record Plan 9 Tasks 8/10/16 and align Sonnet slot
+- plans: Record the semantic-cache e2e test's deletion
+- plans: Regenerate indexes after plan 1-3 merges
+- plans: Regenerate PLAN_INDEX after batch 2 integration
+- plans: Ship and archive pyscn complexity refactor; update routed-model test
+- privacy: Implement private product doc relocation Phases A-C
+- Promote continuity ownership, contract, and phase plans
+- quality: Extend readability slice with best-guess history labels
+- Reconcile plan status and align active plans for Pax
+- Record operator authorization across the open plans
+- Record partial Plan #9 Task 18 and Task 23 progress
+- Record Plan #9 Task 18 and Task 23 completion
+- Record Plan #9 Task 19 completion
+- Record Plan #9 Tasks 20-22 completion
+- Remove PiPool and Pi demo references
+- review: Record incomplete B5 sweep-list measurement
+- routing: Preserve the 198-keyword classifier fallback
+- runbook: B5 review sweep-list measurement procedure
+- scapy-enrichment: Name the check, correct the record, declare the requirement
+- Ship and archive Agno provider-chain and ty-only migration plans
+- Ship and archive five verified quality, pool, slash, sweeper, and fastblocks plans
+- Ship and archive six verified content-quality and auth plans
+- Ship and archive the two pool-affinity plans
+- Supersede Bifrost plans and move routing evaluation to analysis
+- Update recipes and add cookbook-demo parity test
+
+### Testing
+
+- adapters: Align naming checker pins with Phase 2-3 counts
+- adapters: Update R2 pin after Phase 5.2 stores move
+- ci: Gate unstamped requirements at baseline and close plan 8
+- core: Cover execution envelope, envelope persistence, and terminal-state agreement
+- pax: Complete iTerm2 HUD markers and lifecycle audit coverage
+- pax: Sync shared stubs with iTerm2 imports
+- routing: Allowlist Oneiric embedding settings contract
+- routing: Enforce swept legacy model literals
+- routing: No fleet service declares a retired Bifrost setting
+- search: Assert pgvector literal at embedding parameter
+
+### Build
+
+- deps: Override fastmcp cap for session-buddy 0.41.0
+- deps: Require Oneiric 0.42.2
+- deps: Require Oneiric 0.42.3 and Crackerjack 0.97.1
+
+### Internal
+
+- Declare tools frontmatter on all agents and add Pax specialists
+- deps: Raise oneiric floor to >=0.43.0
+- ecosystem: Retire cmux-mcp and add retiring-bodai-repo skill
+- gitignore: Take the .mcp.json rule from the shared Bodai block
+- Ignore project-local .mcp.json and ship a core-5 sample
+- mcp: Home launchd launcher scripts in mahavishnu and fix OTLP/log noise
+- models: Replace deprecated MiniMax-M3 with DeepSeek-Flash and fix drift tests
+- Stamp REQ-MCP-006 and REQ-MCP-009 on registry and CLI
+
 ## [0.42.0] - 2026-12-19
 
 ### Added
