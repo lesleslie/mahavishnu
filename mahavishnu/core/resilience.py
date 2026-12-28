@@ -1277,6 +1277,122 @@ class ErrorRecoveryManager:
                     "Failed to log recovery action to OpenSearch: %s", action
                 )
 
+    @staticmethod
+    def _empty_heal_result() -> dict[str, Any]:
+        """The result skeleton returned by one heal pass."""
+        return {
+            "status": "completed",
+            "found": 0,
+            "healed": 0,
+            "truncated": False,
+            "remaining": 0,
+            "workflows": {
+                "found": 0,
+                "healed": 0,
+                "pending": 0,
+                "deferred_to_dlq": 0,
+                "remaining": 0,
+                "found_ids": [],
+                "healed_ids": [],
+            },
+            "dlq_tasks": {
+                "found": 0,
+                "healed": 0,
+                "pending": 0,
+                "skipped": {},
+                "remaining": 0,
+                "found_ids": [],
+                "healed_ids": [],
+            },
+            "errors": [],
+        }
+
+    async def _collect_blocking_dlq_ids(self, result: dict[str, Any]) -> set[str]:
+        """Ids of DLQ tasks that block a direct workflow heal."""
+        blocking_dlq_ids: set[str] = set()
+        dlq = getattr(self.app, "dlq", None)
+        if not isinstance(dlq, DeadLetterQueue):
+            return blocking_dlq_ids
+        try:
+            for status in (
+                DeadLetterStatus.PENDING,
+                DeadLetterStatus.RETRYING,
+                DeadLetterStatus.EXHAUSTED,
+            ):
+                blocking_dlq_ids.update(
+                    task.task_id for task in await dlq.list_tasks(status=status)
+                )
+        except _HANDLED_ERRORS as e:  # fall through to the workflow path
+            self.logger.exception("Error listing dead letter tasks")
+            result["errors"].append({"source": "dlq", "error": str(e)})
+        return blocking_dlq_ids
+
+    def _select_eligible_workflows(
+        self,
+        failed_workflows: list[dict[str, Any]],
+        workflow_ids: Iterable[str] | None,
+        blocking_dlq_ids: set[str],
+        wf_counts: dict[str, Any],
+    ) -> list[tuple[str, dict[str, Any]]]:
+        """Filter failed workflows to this pass's eligible set."""
+        if workflow_ids is not None:
+            targets = {str(workflow_id) for workflow_id in workflow_ids}
+            failed_workflows = [
+                workflow
+                for workflow in failed_workflows
+                if str(workflow.get("id") or workflow.get("workflow_id")) in targets
+            ]
+        wf_counts["pending"] = len(failed_workflows)
+        eligible: list[tuple[str, dict[str, Any]]] = []
+        for workflow in failed_workflows:
+            workflow_id = workflow.get("id") or workflow.get("workflow_id")
+            if not workflow_id:
+                continue
+            if str(workflow_id) in blocking_dlq_ids:
+                self.logger.info(
+                    "Deferring failed workflow %s to its queued DLQ task",
+                    workflow_id,
+                )
+                wf_counts["deferred_to_dlq"] += 1
+                continue
+            eligible.append((str(workflow_id), workflow))
+        return eligible
+
+    async def _heal_eligible_workflows(
+        self,
+        eligible: list[tuple[str, dict[str, Any]]],
+        *,
+        max_workflows: int,
+        deadline: float | None,
+        self_heal_stats: dict[str, int],
+        wf_counts: dict[str, Any],
+        result: dict[str, Any],
+    ) -> None:
+        """Heal eligible failed workflows within the caps and time budget."""
+        wf_remaining = 0
+        for index, (workflow_id, workflow) in enumerate(eligible):
+            if index >= max_workflows:
+                wf_remaining = len(eligible) - index
+                break
+            remaining_seconds = (
+                None if deadline is None else deadline - time.monotonic()
+            )
+            if remaining_seconds is not None and remaining_seconds <= 0:
+                wf_remaining = len(eligible) - index
+                break
+            healed = await self._heal_workflow(
+                workflow_id,
+                workflow,
+                stats=self_heal_stats,
+                deadline=deadline,
+                errors=result["errors"],
+            )
+            if healed:
+                wf_counts["healed"] += 1
+                wf_counts["healed_ids"].append(workflow_id)
+                result["healed"] += 1
+        wf_counts["remaining"] = wf_remaining
+
     # Implements: REQ-HEAL-001, REQ-HEAL-002
     async def monitor_and_heal_workflows(
         self,
@@ -1320,50 +1436,11 @@ class ErrorRecoveryManager:
         unprocessed by the caps or the time budget.
         """
         self_heal_stats: dict[str, int] = {"attempts": 0, "rules_recorded": 0}
-        result: dict[str, Any] = {
-            "status": "completed",
-            "found": 0,
-            "healed": 0,
-            "truncated": False,
-            "remaining": 0,
-            "workflows": {
-                "found": 0,
-                "healed": 0,
-                "pending": 0,
-                "deferred_to_dlq": 0,
-                "remaining": 0,
-                "found_ids": [],
-                "healed_ids": [],
-            },
-            "dlq_tasks": {
-                "found": 0,
-                "healed": 0,
-                "pending": 0,
-                "skipped": {},
-                "remaining": 0,
-                "found_ids": [],
-                "healed_ids": [],
-            },
-            "errors": [],
-        }
+        result = self._empty_heal_result()
         deadline = (
             None if max_seconds is None else time.monotonic() + max(max_seconds, 0.0)
         )
-        blocking_dlq_ids: set[str] = set()
-        dlq = getattr(self.app, "dlq", None)
-        if isinstance(dlq, DeadLetterQueue):
-            try:
-                for status in (
-                    DeadLetterStatus.PENDING,
-                    DeadLetterStatus.RETRYING,
-                    DeadLetterStatus.EXHAUSTED,
-                ):
-                    blocking_dlq_ids.update(
-                        task.task_id for task in await dlq.list_tasks(status=status)
-                    )
-            except _HANDLED_ERRORS as e:  # fall through to the workflow path
-                self.logger.exception("Error listing dead letter tasks")
-                result["errors"].append({"source": "dlq", "error": str(e)})
+        blocking_dlq_ids = await self._collect_blocking_dlq_ids(result)
         try:
             # Get every failed workflow: the pass applies its own caps and
             # reports leftover work, so a store-side slice must not silently
@@ -1371,55 +1448,21 @@ class ErrorRecoveryManager:
             failed_workflows = await self.app.workflow_state_manager.list_workflows(
                 status=ExecutionLifecycle.FAILED, limit=None
             )
-            if workflow_ids is not None:
-                targets = {str(workflow_id) for workflow_id in workflow_ids}
-                failed_workflows = [
-                    workflow
-                    for workflow in failed_workflows
-                    if str(workflow.get("id") or workflow.get("workflow_id")) in targets
-                ]
             wf_counts: dict[str, Any] = result["workflows"]
-            wf_counts["pending"] = len(failed_workflows)
-            eligible: list[tuple[str, dict[str, Any]]] = []
-            for workflow in failed_workflows:
-                workflow_id = workflow.get("id") or workflow.get("workflow_id")
-                if not workflow_id:
-                    continue
-                if str(workflow_id) in blocking_dlq_ids:
-                    self.logger.info(
-                        "Deferring failed workflow %s to its queued DLQ task",
-                        workflow_id,
-                    )
-                    wf_counts["deferred_to_dlq"] += 1
-                    continue
-                eligible.append((str(workflow_id), workflow))
+            eligible = self._select_eligible_workflows(
+                failed_workflows, workflow_ids, blocking_dlq_ids, wf_counts
+            )
             wf_counts["found"] = len(eligible)
             wf_counts["found_ids"] = [workflow_id for workflow_id, _ in eligible]
             result["found"] += len(eligible)
-
-            wf_remaining = 0
-            for index, (workflow_id, workflow) in enumerate(eligible):
-                if index >= max_workflows:
-                    wf_remaining = len(eligible) - index
-                    break
-                remaining_seconds = (
-                    None if deadline is None else deadline - time.monotonic()
-                )
-                if remaining_seconds is not None and remaining_seconds <= 0:
-                    wf_remaining = len(eligible) - index
-                    break
-                healed = await self._heal_workflow(
-                    workflow_id,
-                    workflow,
-                    stats=self_heal_stats,
-                    deadline=deadline,
-                    errors=result["errors"],
-                )
-                if healed:
-                    wf_counts["healed"] += 1
-                    wf_counts["healed_ids"].append(workflow_id)
-                    result["healed"] += 1
-            wf_counts["remaining"] = wf_remaining
+            await self._heal_eligible_workflows(
+                eligible,
+                max_workflows=max_workflows,
+                deadline=deadline,
+                self_heal_stats=self_heal_stats,
+                wf_counts=wf_counts,
+                result=result,
+            )
 
             self.logger.info(
                 f"Healed {wf_counts['healed']} workflows out of "
@@ -1450,6 +1493,256 @@ class ErrorRecoveryManager:
         }
         result["heal_records"] = await self._heal_records_summary()
         return result
+
+    def _partition_dlq_tasks(
+        self, tasks: list[FailedTask], now: datetime
+    ) -> tuple[dict[str, int], list[FailedTask], list[FailedTask]]:
+        """Split tasks into eligible and skipped (recording exhausted ones)."""
+        skipped: dict[str, int] = {}
+        eligible_tasks: list[FailedTask] = []
+        exhausted_tasks: list[FailedTask] = []
+        for task in tasks:
+            reason = self._dlq_skip_reason(task, now)
+            if reason is None:
+                eligible_tasks.append(task)
+            else:
+                skipped[reason] = skipped.get(reason, 0) + 1
+                if reason == "exhausted":
+                    exhausted_tasks.append(task)
+        return skipped, eligible_tasks, exhausted_tasks
+
+    async def _record_dlq_task_healed(
+        self,
+        task: FailedTask,
+        dlq: DeadLetterQueue,
+        result: dict[str, Any],
+        healed_task_ids: list[str],
+    ) -> None:
+        """Record workflow completion for a healed task, or restore the task."""
+        marked = await self._mark_dlq_task_healed(
+            task.task_id, dlq_task_id=task.task_id
+        )
+        if marked:
+            healed_task_ids.append(task.task_id)
+            return
+        self.logger.error(
+            "Healed DLQ task %s but could not record the "
+            "workflow completion; restoring the task",
+            task.task_id,
+        )
+        result["errors"].append(
+            {
+                "task_id": task.task_id,
+                "error": "failed to record healed workflow state; DLQ task restored",
+            }
+        )
+        await dlq.restore_task(task, persist=False)
+        await self._record_heal_record(
+            task_id=task.task_id,
+            task_kind="dlq_task",
+            action="heal_dead_letter",
+            outcome="failed",
+            attempts=task.retry_count,
+            dlq_task_id=task.task_id,
+            error="failed to record healed workflow state; DLQ task restored",
+            adapter=task.adapter,
+            errors=result["errors"],
+        )
+
+    async def _apply_dlq_retry_outcome(
+        self,
+        task: FailedTask,
+        outcome: dict[str, Any],
+        *,
+        dlq: DeadLetterQueue,
+        result: dict[str, Any],
+        skipped: dict[str, int],
+        healed_task_ids: list[str],
+    ) -> bool:
+        """Apply one retried DLQ task's outcome; report whether state changed."""
+        if outcome.get("success"):
+            # Record the workflow completion before the DLQ removal is
+            # persisted, so a failed write or crash between the two
+            # stores cannot leave the workflow FAILED with its DLQ
+            # task gone.
+            await self._record_dlq_task_healed(task, dlq, result, healed_task_ids)
+            return True
+        if outcome.get("skipped"):
+            reason = str(outcome.get("reason", "skipped"))
+            skipped[reason] = skipped.get(reason, 0) + 1
+            if reason != "exhausted":
+                return False
+            error = outcome.get("error", "Maximum retries exhausted")
+            result["errors"].append({"task_id": task.task_id, "error": error})
+            await self._log_recovery_action(
+                workflow_id=task.task_id,
+                action="dlq_task_exhausted",
+                result="exhausted",
+                error=str(error),
+            )
+            await self._record_heal_record(
+                task_id=task.task_id,
+                task_kind="dlq_task",
+                action="heal_dead_letter",
+                outcome="exhausted",
+                attempts=task.retry_count,
+                dlq_task_id=task.task_id,
+                error=str(error),
+                adapter=task.adapter,
+                errors=result["errors"],
+            )
+            return True
+        error = outcome.get("error", "retry failed")
+        result["errors"].append({"task_id": task.task_id, "error": error})
+        await self._record_heal_record(
+            task_id=task.task_id,
+            task_kind="dlq_task",
+            action="heal_dead_letter",
+            outcome=("exhausted" if outcome.get("exhausted") else "failed"),
+            attempts=task.retry_count,
+            dlq_task_id=task.task_id,
+            error=str(error),
+            adapter=task.adapter,
+            errors=result["errors"],
+        )
+        return True
+
+    async def _retry_one_dlq_task(
+        self,
+        task: FailedTask,
+        *,
+        dlq: DeadLetterQueue,
+        result: dict[str, Any],
+        skipped: dict[str, int],
+        healed_task_ids: list[str],
+        deadline: float | None,
+        stats: dict[str, int] | None,
+    ) -> bool:
+        """Retry one eligible DLQ task; report whether queue state changed."""
+        already_healed = await self._dlq_task_already_healed(task.task_id)
+        callback = (
+            self._already_healed_retry_callback
+            if already_healed
+            else partial(
+                self._retry_dead_letter_task,
+                deadline=deadline,
+                stats=stats,
+            )
+        )
+        try:
+            outcome = await dlq.retry_task(
+                task.task_id,
+                callback=callback,
+                persist=False,
+            )
+        except _HANDLED_ERRORS as e:
+            self.logger.exception("Error retrying dead letter task %s", task.task_id)
+            result["errors"].append({"task_id": task.task_id, "error": str(e)})
+            return False
+        return await self._apply_dlq_retry_outcome(
+            task,
+            outcome,
+            dlq=dlq,
+            result=result,
+            skipped=skipped,
+            healed_task_ids=healed_task_ids,
+        )
+
+    async def _drain_eligible_dlq_tasks(
+        self,
+        eligible_tasks: list[FailedTask],
+        *,
+        dlq: DeadLetterQueue,
+        result: dict[str, Any],
+        skipped: dict[str, int],
+        healed_task_ids: list[str],
+        max_tasks: int,
+        deadline: float | None,
+        stats: dict[str, int] | None,
+        initial_changed: bool,
+    ) -> tuple[bool, int]:
+        """Retry eligible tasks within caps/deadline; report changed + remaining."""
+        changed = initial_changed
+        dlq_remaining = 0
+        for index, task in enumerate(eligible_tasks):
+            if index >= max_tasks:
+                dlq_remaining = len(eligible_tasks) - index
+                break
+            remaining_seconds = (
+                None if deadline is None else deadline - time.monotonic()
+            )
+            if remaining_seconds is not None and remaining_seconds <= 0:
+                dlq_remaining = len(eligible_tasks) - index
+                break
+            if await self._retry_one_dlq_task(
+                task,
+                dlq=dlq,
+                result=result,
+                skipped=skipped,
+                healed_task_ids=healed_task_ids,
+                deadline=deadline,
+                stats=stats,
+            ):
+                changed = True
+        return changed, dlq_remaining
+
+    async def _persist_dlq_state(
+        self,
+        dlq: DeadLetterQueue,
+        result: dict[str, Any],
+        healed_task_ids: list[str],
+    ) -> bool:
+        """Persist changed DLQ state, recording any write failure."""
+        try:
+            persisted = await dlq.persist_state()
+        except _HANDLED_ERRORS as e:
+            self.logger.exception("Error persisting dead letter state")
+            result["errors"].append({"source": "dlq", "error": str(e)})
+            persisted = False
+        if not persisted:
+            self.logger.error(
+                "Dead letter state write failed; %d healed task(s) not committed: %s",
+                len(healed_task_ids),
+                healed_task_ids,
+            )
+            result["errors"].append(
+                {
+                    "source": "dlq",
+                    "error": "failed to persist dead letter state",
+                    "task_ids": list(healed_task_ids),
+                }
+            )
+        return persisted
+
+    async def _record_healed_dlq_tasks(
+        self,
+        healed_task_ids: list[str],
+        *,
+        persisted: bool,
+        task_lookup: dict[str, FailedTask],
+        dlq_counts: dict[str, Any],
+        result: dict[str, Any],
+    ) -> None:
+        """Record heal records and counts for persisted DLQ heals."""
+        if not (healed_task_ids and persisted):
+            return
+        for task_id in healed_task_ids:
+            healed_task = task_lookup.get(task_id)
+            await self._record_heal_record(
+                task_id=task_id,
+                task_kind="dlq_task",
+                action="heal_dead_letter",
+                outcome="healed",
+                attempts=(
+                    healed_task.retry_count + 1 if healed_task is not None else None
+                ),
+                dlq_task_id=task_id,
+                adapter=healed_task.adapter if healed_task is not None else None,
+                errors=result["errors"],
+            )
+            dlq_counts["healed"] += 1
+            dlq_counts["healed_ids"].append(task_id)
+            result["healed"] += 1
 
     async def _heal_dlq_tasks(
         self,
@@ -1482,29 +1775,19 @@ class ErrorRecoveryManager:
             for task in retrying_tasks
             if dlq.is_retrying_claim_stale(task, now=now)
         ]
+        all_tasks = [*pending_tasks, *reclaimable_tasks]
         dlq_counts: dict[str, Any] = result["dlq_tasks"]
         dlq_counts["pending"] = len(pending_tasks)
-        skipped: dict[str, int] = {}
-        eligible_tasks: list[FailedTask] = []
-        exhausted_tasks: list[FailedTask] = []
-        for task in [*pending_tasks, *reclaimable_tasks]:
-            reason = self._dlq_skip_reason(task, now)
-            if reason is None:
-                eligible_tasks.append(task)
-            else:
-                skipped[reason] = skipped.get(reason, 0) + 1
-                if reason == "exhausted":
-                    exhausted_tasks.append(task)
+        skipped, eligible_tasks, exhausted_tasks = self._partition_dlq_tasks(
+            all_tasks, now
+        )
 
         dlq_counts["found"] = len(eligible_tasks)
         dlq_counts["found_ids"] = [task.task_id for task in eligible_tasks]
         result["found"] += len(eligible_tasks)
-        task_lookup: dict[str, FailedTask] = {
-            task.task_id: task for task in [*pending_tasks, *reclaimable_tasks]
-        }
-        processed = 0
-        dlq_remaining = 0
+        task_lookup: dict[str, FailedTask] = {task.task_id: task for task in all_tasks}
         changed = False
+        dlq_remaining = 0
         exhausted_changed: list[str] = []
         healed_task_ids: list[str] = []
         persisted = True
@@ -1518,168 +1801,28 @@ class ErrorRecoveryManager:
                 deadline=deadline,
                 stats=stats,
             )
-            for index, task in enumerate(eligible_tasks):
-                if processed >= max_tasks:
-                    dlq_remaining = len(eligible_tasks) - index
-                    break
-                remaining_seconds = (
-                    None if deadline is None else deadline - time.monotonic()
-                )
-                if remaining_seconds is not None and remaining_seconds <= 0:
-                    dlq_remaining = len(eligible_tasks) - index
-                    break
-                processed += 1
-                already_healed = await self._dlq_task_already_healed(task.task_id)
-                callback = (
-                    self._already_healed_retry_callback
-                    if already_healed
-                    else partial(
-                        self._retry_dead_letter_task,
-                        deadline=deadline,
-                        stats=stats,
-                    )
-                )
-                try:
-                    outcome = await dlq.retry_task(
-                        task.task_id,
-                        callback=callback,
-                        persist=False,
-                    )
-                except _HANDLED_ERRORS as e:
-                    self.logger.exception(
-                        "Error retrying dead letter task %s", task.task_id
-                    )
-                    result["errors"].append({"task_id": task.task_id, "error": str(e)})
-                    continue
-                if outcome.get("success"):
-                    # Record the workflow completion before the DLQ removal is
-                    # persisted, so a failed write or crash between the two
-                    # stores cannot leave the workflow FAILED with its DLQ
-                    # task gone.
-                    marked = await self._mark_dlq_task_healed(
-                        task.task_id, dlq_task_id=task.task_id
-                    )
-                    if marked:
-                        healed_task_ids.append(task.task_id)
-                    else:
-                        self.logger.error(
-                            "Healed DLQ task %s but could not record the "
-                            "workflow completion; restoring the task",
-                            task.task_id,
-                        )
-                        result["errors"].append(
-                            {
-                                "task_id": task.task_id,
-                                "error": (
-                                    "failed to record healed workflow state; "
-                                    "DLQ task restored"
-                                ),
-                            }
-                        )
-                        await dlq.restore_task(task, persist=False)
-                        await self._record_heal_record(
-                            task_id=task.task_id,
-                            task_kind="dlq_task",
-                            action="heal_dead_letter",
-                            outcome="failed",
-                            attempts=task.retry_count,
-                            dlq_task_id=task.task_id,
-                            error=(
-                                "failed to record healed workflow state; "
-                                "DLQ task restored"
-                            ),
-                            adapter=task.adapter,
-                            errors=result["errors"],
-                        )
-                    changed = True
-                elif outcome.get("skipped"):
-                    reason = str(outcome.get("reason", "skipped"))
-                    skipped[reason] = skipped.get(reason, 0) + 1
-                    if reason == "exhausted":
-                        changed = True
-                        error = outcome.get("error", "Maximum retries exhausted")
-                        result["errors"].append(
-                            {"task_id": task.task_id, "error": error}
-                        )
-                        await self._log_recovery_action(
-                            workflow_id=task.task_id,
-                            action="dlq_task_exhausted",
-                            result="exhausted",
-                            error=str(error),
-                        )
-                        await self._record_heal_record(
-                            task_id=task.task_id,
-                            task_kind="dlq_task",
-                            action="heal_dead_letter",
-                            outcome="exhausted",
-                            attempts=task.retry_count,
-                            dlq_task_id=task.task_id,
-                            error=str(error),
-                            adapter=task.adapter,
-                            errors=result["errors"],
-                        )
-                else:
-                    changed = True
-                    error = outcome.get("error", "retry failed")
-                    result["errors"].append(
-                        {
-                            "task_id": task.task_id,
-                            "error": error,
-                        }
-                    )
-                    await self._record_heal_record(
-                        task_id=task.task_id,
-                        task_kind="dlq_task",
-                        action="heal_dead_letter",
-                        outcome=("exhausted" if outcome.get("exhausted") else "failed"),
-                        attempts=task.retry_count,
-                        dlq_task_id=task.task_id,
-                        error=str(error),
-                        adapter=task.adapter,
-                        errors=result["errors"],
-                    )
+            changed, dlq_remaining = await self._drain_eligible_dlq_tasks(
+                eligible_tasks,
+                dlq=dlq,
+                result=result,
+                skipped=skipped,
+                healed_task_ids=healed_task_ids,
+                max_tasks=max_tasks,
+                deadline=deadline,
+                stats=stats,
+                initial_changed=changed,
+            )
         finally:
             if changed or exhausted_changed:
-                try:
-                    persisted = await dlq.persist_state()
-                except _HANDLED_ERRORS as e:
-                    self.logger.exception("Error persisting dead letter state")
-                    result["errors"].append({"source": "dlq", "error": str(e)})
-                    persisted = False
-                if not persisted:
-                    self.logger.error(
-                        "Dead letter state write failed; %d healed task(s) not "
-                        "committed: %s",
-                        len(healed_task_ids),
-                        healed_task_ids,
-                    )
-                    result["errors"].append(
-                        {
-                            "source": "dlq",
-                            "error": "failed to persist dead letter state",
-                            "task_ids": list(healed_task_ids),
-                        }
-                    )
+                persisted = await self._persist_dlq_state(dlq, result, healed_task_ids)
 
-        if healed_task_ids and persisted:
-            for task_id in healed_task_ids:
-                healed_task = task_lookup.get(task_id)
-                await self._record_heal_record(
-                    task_id=task_id,
-                    task_kind="dlq_task",
-                    action="heal_dead_letter",
-                    outcome="healed",
-                    attempts=(
-                        healed_task.retry_count + 1 if healed_task is not None else None
-                    ),
-                    dlq_task_id=task_id,
-                    adapter=healed_task.adapter if healed_task is not None else None,
-                    errors=result["errors"],
-                )
-                dlq_counts["healed"] += 1
-                dlq_counts["healed_ids"].append(task_id)
-                result["healed"] += 1
-
+        await self._record_healed_dlq_tasks(
+            healed_task_ids,
+            persisted=persisted,
+            task_lookup=task_lookup,
+            dlq_counts=dlq_counts,
+            result=result,
+        )
         dlq_counts["remaining"] = dlq_remaining
         dlq_counts["skipped"] = skipped
         if skipped:

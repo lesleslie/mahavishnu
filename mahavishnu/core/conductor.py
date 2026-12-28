@@ -578,6 +578,187 @@ async def _dispatch_in_span(
         return result
 
 
+def _dag_incoming_edges(dag: ExecutionDAG) -> dict[str, list[str]]:
+    """Map each DAG node id to its upstream parent node ids."""
+    incoming: dict[str, list[str]] = {n.node_id: [] for n in dag.nodes}
+    for edge in dag.edges:
+        incoming[edge.to_node].append(edge.from_node)
+    return incoming
+
+
+def _derived_stage_outputs(
+    parents: Sequence[str],
+    *,
+    by_id: Mapping[str, DAGNode],
+    handles: Mapping[str, NodeHandle],
+    node_controls: Mapping[str, NodeControl] | None,
+) -> list[tuple[str, str]]:
+    """Collect upstream outputs for a derived stage, failing on bad parents."""
+    derived: list[tuple[str, str]] = []
+    for parent_id in parents:
+        parent_handle = handles.get(parent_id)
+        parent_control = (
+            node_controls.get(parent_id) if node_controls is not None else None
+        )
+        if parent_handle is None:
+            continue
+        reason = _stage_failure_reason(parent_handle)
+        if reason is not None:
+            raise _stage_error(
+                by_id[parent_id],
+                parent_control,
+                reason,
+                envelope_id=parent_handle.envelope_id,
+            )
+        output = parent_handle.output
+        if not isinstance(output, str) or not output.strip():
+            raise _stage_error(
+                by_id[parent_id],
+                parent_control,
+                "stage produced no output; downstream stage not run",
+                envelope_id=parent_handle.envelope_id,
+            )
+        source = (
+            parent_control.stage_name
+            if parent_control is not None and parent_control.stage_name
+            else parent_id
+        )
+        derived.append((source, output))
+    return derived
+
+
+async def _prepare_wave_node(
+    nid: str,
+    *,
+    incoming: Mapping[str, Sequence[str]],
+    by_id: Mapping[str, DAGNode],
+    handles: Mapping[str, NodeHandle],
+    node_prompts: Mapping[str, str] | None,
+    node_controls: Mapping[str, NodeControl] | None,
+    prompt_for_root: str,
+    on_node_start: NodeStartHook | None,
+) -> tuple[NodeControl, str]:
+    """Resolve one wave node's control and prompt, then fire its start hook."""
+    control = (
+        node_controls.get(nid) if node_controls is not None else None
+    ) or NodeControl()
+    parents = incoming[nid]
+    if parents:
+        derived = _derived_stage_outputs(
+            parents,
+            by_id=by_id,
+            handles=handles,
+            node_controls=node_controls,
+        )
+        base = node_prompts.get(nid, "") if node_prompts is not None else ""
+        prompt = compose_derived_prompt(base, derived)
+        control = control.model_copy(update={"derived_input": True})
+    else:
+        prompt = (
+            node_prompts.get(nid, prompt_for_root)
+            if node_prompts is not None
+            else prompt_for_root
+        )
+    if on_node_start is not None:
+        hook_result = on_node_start(nid, control, prompt)
+        if inspect.isawaitable(hook_result):
+            await hook_result
+    return control, prompt
+
+
+def _attach_control_fields(handle: NodeHandle, control: NodeControl) -> NodeHandle:
+    """Copy missing control attribution fields onto a node handle."""
+    return handle.model_copy(
+        update={
+            "stage_index": (
+                handle.stage_index
+                if handle.stage_index is not None
+                else control.stage_index
+            ),
+            "stage_count": (
+                handle.stage_count
+                if handle.stage_count is not None
+                else control.stage_count
+            ),
+            "derived_input": handle.derived_input or control.derived_input,
+            "permission_mode": (
+                handle.permission_mode
+                if handle.permission_mode is not None
+                else control.permission_mode
+            ),
+            "permission_mode_opt_in": (
+                handle.permission_mode_opt_in or control.permission_mode_opt_in
+            ),
+            "workflow_id": handle.workflow_id or control.workflow_id,
+        }
+    )
+
+
+async def _dispatch_wave(
+    dispatch_args: Sequence[tuple[str, str, NodeControl]],
+    *,
+    by_id: Mapping[str, DAGNode],
+    incoming: Mapping[str, Sequence[str]],
+    envelope_ids: Mapping[str, EnvelopeId],
+    trace_id: TraceId,
+    mcp: MCPClient,
+    node_span_factory: NodeSpanFactory | None,
+) -> list[NodeHandle | Exception]:
+    """Dispatch one wave of DAG nodes concurrently."""
+    results: list[NodeHandle | Exception] = await asyncio.gather(
+        *(
+            _dispatch_in_span(
+                by_id[nid],
+                trace_id=trace_id,
+                mcp=mcp,
+                prompt=prompt,
+                control=control,
+                parent_envelope_ids=tuple(envelope_ids[p] for p in incoming[nid]),
+                span_factory=node_span_factory,
+            )
+            for nid, prompt, control in dispatch_args
+        )
+    )
+    return results
+
+
+async def _record_wave_result(
+    nid: str,
+    prompt: str,
+    control: NodeControl,
+    result: NodeHandle | Exception,
+    *,
+    by_id: Mapping[str, DAGNode],
+    handles: dict[str, NodeHandle],
+    envelope_ids: dict[str, EnvelopeId],
+    remaining: set[str],
+    on_node_complete: NodeCompleteHook | None,
+) -> None:
+    """Validate and record one dispatched node's handle, then fire its hook."""
+    if isinstance(result, Exception):
+        raise _stage_error(
+            by_id[nid], control, f"stage {nid} failed: {result}"
+        ) from result
+    # Control fields travel with the handle even if the dispatcher
+    # didn't copy them; downstream attribution needs them.
+    handle = _attach_control_fields(result, control)
+    reason = _stage_failure_reason(handle)
+    if reason is not None:
+        raise _stage_error(
+            by_id[nid],
+            control,
+            f"stage {control.stage_name or nid} failed: {reason}",
+            envelope_id=handle.envelope_id,
+        )
+    handles[nid] = handle
+    envelope_ids[nid] = handle.envelope_id
+    remaining.discard(nid)
+    if on_node_complete is not None:
+        hook_result = on_node_complete(nid, handle, control, prompt)
+        if inspect.isawaitable(hook_result):
+            await hook_result
+
+
 async def _dispatch_dag_waves(
     dag: ExecutionDAG,
     *,
@@ -611,9 +792,7 @@ async def _dispatch_dag_waves(
     ``stage_index`` that broke.
     """
     by_id: dict[str, DAGNode] = {n.node_id: n for n in dag.nodes}
-    incoming: dict[str, list[str]] = {n.node_id: [] for n in dag.nodes}
-    for edge in dag.edges:
-        incoming[edge.to_node].append(edge.from_node)
+    incoming = _dag_incoming_edges(dag)
 
     envelope_ids: dict[str, EnvelopeId] = {}
     handles: dict[str, NodeHandle] = {}
@@ -621,123 +800,41 @@ async def _dispatch_dag_waves(
     wave = [nid for nid, parents in incoming.items() if not parents]
 
     while wave:
-        # Dispatch wave concurrently via asyncio.gather so independent branches
-        # actually run in parallel rather than sequentially.
         dispatch_args: list[tuple[str, str, NodeControl]] = []
         for nid in wave:
-            control = (
-                node_controls.get(nid) if node_controls is not None else None
-            ) or NodeControl()
-            parents = incoming[nid]
-            if parents:
-                derived: list[tuple[str, str]] = []
-                for parent_id in parents:
-                    parent_handle = handles.get(parent_id)
-                    parent_control = (
-                        node_controls.get(parent_id)
-                        if node_controls is not None
-                        else None
-                    )
-                    if parent_handle is None:
-                        continue
-                    reason = _stage_failure_reason(parent_handle)
-                    if reason is not None:
-                        raise _stage_error(
-                            by_id[parent_id],
-                            parent_control,
-                            reason,
-                            envelope_id=parent_handle.envelope_id,
-                        )
-                    output = parent_handle.output
-                    if not isinstance(output, str) or not output.strip():
-                        raise _stage_error(
-                            by_id[parent_id],
-                            parent_control,
-                            "stage produced no output; downstream stage not run",
-                            envelope_id=parent_handle.envelope_id,
-                        )
-                    source = (
-                        parent_control.stage_name
-                        if parent_control is not None and parent_control.stage_name
-                        else parent_id
-                    )
-                    derived.append((source, output))
-                base = node_prompts.get(nid, "") if node_prompts is not None else ""
-                prompt = compose_derived_prompt(base, derived)
-                control = control.model_copy(update={"derived_input": True})
-            else:
-                prompt = (
-                    node_prompts.get(nid, prompt_for_root)
-                    if node_prompts is not None
-                    else prompt_for_root
-                )
+            control, prompt = await _prepare_wave_node(
+                nid,
+                incoming=incoming,
+                by_id=by_id,
+                handles=handles,
+                node_prompts=node_prompts,
+                node_controls=node_controls,
+                prompt_for_root=prompt_for_root,
+                on_node_start=on_node_start,
+            )
             dispatch_args.append((nid, prompt, control))
-            if on_node_start is not None:
-                hook_result = on_node_start(nid, control, prompt)
-                if inspect.isawaitable(hook_result):
-                    await hook_result
 
-        results = await asyncio.gather(
-            *(
-                _dispatch_in_span(
-                    by_id[nid],
-                    trace_id=trace_id,
-                    mcp=mcp,
-                    prompt=prompt,
-                    control=control,
-                    parent_envelope_ids=tuple(envelope_ids[p] for p in incoming[nid]),
-                    span_factory=node_span_factory,
-                )
-                for nid, prompt, control in dispatch_args
-            )
+        results = await _dispatch_wave(
+            dispatch_args,
+            by_id=by_id,
+            incoming=incoming,
+            envelope_ids=envelope_ids,
+            trace_id=trace_id,
+            mcp=mcp,
+            node_span_factory=node_span_factory,
         )
-        for (nid, _prompt, control), result in zip(dispatch_args, results, strict=True):
-            if isinstance(result, Exception):
-                raise _stage_error(
-                    by_id[nid], control, f"stage {nid} failed: {result}"
-                ) from result
-            handle = result
-            # Control fields travel with the handle even if the dispatcher
-            # didn't copy them; downstream attribution needs them.
-            handle = handle.model_copy(
-                update={
-                    "stage_index": (
-                        handle.stage_index
-                        if handle.stage_index is not None
-                        else control.stage_index
-                    ),
-                    "stage_count": (
-                        handle.stage_count
-                        if handle.stage_count is not None
-                        else control.stage_count
-                    ),
-                    "derived_input": handle.derived_input or control.derived_input,
-                    "permission_mode": (
-                        handle.permission_mode
-                        if handle.permission_mode is not None
-                        else control.permission_mode
-                    ),
-                    "permission_mode_opt_in": (
-                        handle.permission_mode_opt_in or control.permission_mode_opt_in
-                    ),
-                    "workflow_id": handle.workflow_id or control.workflow_id,
-                }
+        for (nid, prompt, control), result in zip(dispatch_args, results, strict=True):
+            await _record_wave_result(
+                nid,
+                prompt,
+                control,
+                result,
+                by_id=by_id,
+                handles=handles,
+                envelope_ids=envelope_ids,
+                remaining=remaining,
+                on_node_complete=on_node_complete,
             )
-            reason = _stage_failure_reason(handle)
-            if reason is not None:
-                raise _stage_error(
-                    by_id[nid],
-                    control,
-                    f"stage {control.stage_name or nid} failed: {reason}",
-                    envelope_id=handle.envelope_id,
-                )
-            handles[nid] = handle
-            envelope_ids[nid] = handle.envelope_id
-            remaining.discard(nid)
-            if on_node_complete is not None:
-                hook_result = on_node_complete(nid, handle, control, _prompt)
-                if inspect.isawaitable(hook_result):
-                    await hook_result
         wave = [
             nid for nid in remaining if all(p in envelope_ids for p in incoming[nid])
         ]
@@ -751,29 +848,13 @@ async def _dispatch_dag_waves(
     return envelope_ids
 
 
-def validate_linear_dag(dag: ExecutionDAG) -> None:
-    """Enforce that a sequence is a linear list of stages.
-
-    A sequence has no branching, no fan-out, and no cycles. This is the
-    invariant that keeps the sequence executor a sequence rather than a
-    second DAG engine; a DAG with any node having more than one incoming or
-    outgoing edge, more than one root, a disconnected node, or a cycle is
-    rejected.
-    """
-    if not dag.nodes:
-        raise ValidationError(
-            message="a sequence must have at least one stage",
-            details={"node_count": 0},
-        )
-    node_ids = [node.node_id for node in dag.nodes]
-    if len(set(node_ids)) != len(node_ids):
-        raise ValidationError(
-            message="a sequence must not repeat a stage node id",
-            details={"node_ids": node_ids},
-        )
-    known = set(node_ids)
-    incoming: dict[str, list[str]] = {nid: [] for nid in node_ids}
-    outgoing: dict[str, list[str]] = {nid: [] for nid in node_ids}
+def _collect_linear_edges(
+    dag: ExecutionDAG,
+    known: set[str],
+    incoming: dict[str, list[str]],
+    outgoing: dict[str, list[str]],
+) -> None:
+    """Validate and index each edge in a sequence DAG."""
     for edge in dag.edges:
         if edge.from_node not in known or edge.to_node not in known:
             raise ValidationError(
@@ -790,6 +871,15 @@ def validate_linear_dag(dag: ExecutionDAG) -> None:
             )
         incoming[edge.to_node].append(edge.from_node)
         outgoing[edge.from_node].append(edge.to_node)
+
+
+def _validate_linear_chain_shape(
+    dag: ExecutionDAG,
+    node_ids: Sequence[str],
+    incoming: Mapping[str, Sequence[str]],
+    outgoing: Mapping[str, Sequence[str]],
+) -> list[str]:
+    """Reject branching, fan-in, multiple roots, or a non-chain edge count."""
     branching = {
         nid: len(targets) for nid, targets in outgoing.items() if len(targets) > 1
     }
@@ -826,8 +916,13 @@ def validate_linear_dag(dag: ExecutionDAG) -> None:
             ),
             details={"edge_count": len(dag.edges), "node_count": len(dag.nodes)},
         )
+    return roots
+
+
+def _walk_linear_chain(start: str, outgoing: Mapping[str, Sequence[str]]) -> list[str]:
+    """Walk one root's outgoing chain, rejecting a cycle."""
     visited: list[str] = []
-    current: str | None = roots[0]
+    current: str | None = start
     while current is not None:
         if current in visited:
             raise ValidationError(
@@ -837,6 +932,35 @@ def validate_linear_dag(dag: ExecutionDAG) -> None:
         visited.append(current)
         targets = outgoing[current]
         current = targets[0] if targets else None
+    return visited
+
+
+def validate_linear_dag(dag: ExecutionDAG) -> None:
+    """Enforce that a sequence is a linear list of stages.
+
+    A sequence has no branching, no fan-out, and no cycles. This is the
+    invariant that keeps the sequence executor a sequence rather than a
+    second DAG engine; a DAG with any node having more than one incoming or
+    outgoing edge, more than one root, a disconnected node, or a cycle is
+    rejected.
+    """
+    if not dag.nodes:
+        raise ValidationError(
+            message="a sequence must have at least one stage",
+            details={"node_count": 0},
+        )
+    node_ids = [node.node_id for node in dag.nodes]
+    if len(set(node_ids)) != len(node_ids):
+        raise ValidationError(
+            message="a sequence must not repeat a stage node id",
+            details={"node_ids": node_ids},
+        )
+    known = set(node_ids)
+    incoming: dict[str, list[str]] = {nid: [] for nid in node_ids}
+    outgoing: dict[str, list[str]] = {nid: [] for nid in node_ids}
+    _collect_linear_edges(dag, known, incoming, outgoing)
+    roots = _validate_linear_chain_shape(dag, node_ids, incoming, outgoing)
+    visited = _walk_linear_chain(roots[0], outgoing)
     if len(visited) != len(dag.nodes):
         missing = [nid for nid in node_ids if nid not in visited]
         raise ValidationError(
