@@ -3306,3 +3306,86 @@ async def test_penny_welcome_prints_settled_panel_once(
     assert surface.holds == [True]
     assert "mahavishnu" in surface.output.getvalue()
     assert surface.getvalue().count("mahavishnu") == 1
+
+
+def test_penny_live_console_animates_on_transcript_output_raw_stream(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _install_pax_stubs(monkeypatch)
+    penny = _load_module(_PENNY, "pax_penny_plugin_test")
+
+    class FakeTranscriptOutput(io.StringIO):
+        def __init__(self) -> None:
+            super().__init__()
+            self.output = io.StringIO()
+
+        def isatty(self) -> bool:
+            return True
+
+        def flush(self) -> None:
+            pass
+
+    surface = FakeTranscriptOutput()
+    from rich.console import Console
+
+    console = Console(
+        file=surface,
+        width=100,
+        height=40,
+        force_terminal=True,
+        force_interactive=True,
+        color_system="truecolor",
+        no_color=False,
+        highlight=False,
+    )
+    with penny._welcome_live_console(console) as live_console:
+        live_console.print("animation frame")
+    assert "animation frame" in surface.output.getvalue()
+    assert surface.getvalue() == ""
+
+
+@pytest.mark.asyncio
+async def test_penny_welcome_prints_settled_panel_once_through_transcript_output(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _install_pax_stubs(monkeypatch)
+    penny = _load_module(_PENNY, "pax_penny_plugin_test")
+    monkeypatch.setenv("PENNY_STARS_SECONDS", "0")
+    monkeypatch.setattr(penny, "SWEEP_FRAMES", 2)
+    monkeypatch.setattr(penny, "SWEEP_INTERVAL", 0.0)
+    monkeypatch.setattr(penny, "STAR_PAUSE", 0.0)
+    monkeypatch.setattr(penny, "_load_welcome_splash", lambda: None)
+
+    class FakeTranscriptOutput(io.StringIO):
+        def __init__(self) -> None:
+            super().__init__()
+            self.output = io.StringIO()
+
+        def write(self, text: str) -> int:
+            written = super().write(text)
+            self.output.write(text)
+            return written
+
+        def isatty(self) -> bool:
+            return True
+
+        def flush(self) -> None:
+            self.output.flush()
+
+    from rich.console import Console
+
+    surface = FakeTranscriptOutput()
+    console = Console(
+        file=surface,
+        width=100,
+        height=40,
+        force_terminal=True,
+        force_interactive=True,
+        color_system="truecolor",
+        no_color=False,
+        highlight=False,
+    )
+    await penny._show_welcome(console, "mahavishnu", None, show_snapshot=False)
+
+    assert "mahavishnu" in surface.output.getvalue()
+    assert surface.getvalue().count("mahavishnu") == 1
