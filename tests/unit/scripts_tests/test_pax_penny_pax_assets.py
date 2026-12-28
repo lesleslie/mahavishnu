@@ -2950,6 +2950,70 @@ def _splash_gif_bytes(width: int = 480, height: int = 270) -> bytes:
     )
 
 
+def test_launcher_status_footer_labels_and_fixed_columns() -> None:
+    launcher = _load_module(_LAUNCHER, "pax_penny_pax_status_test")
+    theme = types.SimpleNamespace(MUTED="muted", LITHIUM="lithium")
+
+    def join(fields: dict[str, list[tuple[str, str]]], order: list[str]) -> list[tuple[str, str]]:
+        painted: list[tuple[str, str]] = []
+        for name in order:
+            fragments = [(role, text) for role, text in fields[name] if text]
+            if fragments:
+                if painted:
+                    painted.append(("muted", " | "))
+                painted.extend(fragments)
+        return painted
+
+    class Status:
+        FIT_STEPS: tuple[()] = ()
+
+        def fields(self) -> list[str]:
+            return ["model", "context", "output"]
+
+        def _fields(self) -> object:
+            return (
+                {
+                    "model": [("muted", "gpt")],
+                    "context": [
+                        ("muted", "context: "),
+                        ("muted", "12k/200k"),
+                        ("muted", " tokens"),
+                    ],
+                    "output": [("lithium", "~0"), ("muted", " streamed tokens")],
+                },
+                {},
+            )
+
+        def toolbar(self, *, width: int | None = None) -> object:
+            (fields, _shorter), order = self._fields(), self.fields()
+            return join(fields, order)
+
+    fake = types.SimpleNamespace(theme=theme, cell_len=len, _join=join, Status=Status)
+    launcher._patch_status(fake)
+    status = Status()
+    plain = "".join(text for _, text in status.toolbar(width=None))
+    assert "tokens" not in plain
+    assert "context: 12k/200k" in plain
+    assert "streamed: ~0" in plain
+    full = "".join(text for _, text in status.toolbar(width=80))
+    assert len(full) == 80
+    separators = [i for i in range(len(full)) if full.startswith(" | ", i)]
+    assert len(separators) == 2
+    wide = "".join(text for _, text in status.toolbar(width=120))
+    assert len(wide) == 120
+    assert "tokens" not in wide
+
+    class Changed(Status):
+        def _fields(self) -> object:
+            fields, shorter = super()._fields()
+            fields["context"] = [("muted", "context: "), ("muted", "9k/200k")]
+            fields["output"] = [("muted", "streamed: "), ("lithium", "~999")]
+            return fields, shorter
+
+    changed = "".join(text for _, text in Changed().toolbar(width=80))
+    assert [i for i in range(len(changed)) if changed.startswith(" | ", i)] == separators
+
+
 def test_launcher_strips_no_splash_flag() -> None:
     launcher = _load_module(_LAUNCHER, "pax_penny_pax_no_splash_test")
     argv = ["pax-path", "--no-splash"]

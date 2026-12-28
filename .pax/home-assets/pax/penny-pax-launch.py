@@ -36,6 +36,7 @@ PROMPT_SURFACE_MODULE = "pydantic_ai_pax.ui.prompt.prompt_surface"
 TASKS_MODULE = "pydantic_ai_pax.runtime.tasks"
 TASK_VIEW_MODULE = "pydantic_ai_pax.ui.menus.task_view"
 SESSION_RUNTIME_MODULE = "pydantic_ai_pax.runtime.session_runtime"
+STATUS_MODULE = "pydantic_ai_pax.ui.rendering.status"
 SPLASH_MODULE = "pydantic_ai_pax.ui.rendering.splash"
 INSTALL_MODULE = "pydantic_ai_pax.cli.install"
 DIFF_EVENTS_MODULE = "pydantic_ai_harness.file_system._events"
@@ -2450,6 +2451,152 @@ def _pets_overlay(
     return module.truncate(composed, width)
 
 
+FOOTER_FIELD_WEIGHTS: dict[str, int] = {
+    "model": 16,
+    "workspace": 24,
+    "permissions": 14,
+    "context": 16,
+    "output": 12,
+    "cost": 8,
+    "activity": 18,
+    "plugins": 28,
+    "updates": 10,
+    "live": 10,
+    "queued": 12,
+    "assistant_age": 12,
+}
+FOOTER_FIELD_DEFAULT_WEIGHT = 12
+
+
+def _footer_column_widths(
+    naturals: list[int], weights: list[int], available: int
+) -> list[int]:
+    """Fixed, terminal-scaled columns, borrowing from columns with slack so text fits."""
+    if not naturals:
+        return []
+    total_weight = max(1, sum(weights))
+    widths = [
+        max(natural, available * weight // total_weight)
+        for natural, weight in zip(naturals, weights, strict=True)
+    ]
+    excess = sum(widths) - available
+    while excess > 0:
+        donors = [
+            (width - natural, index)
+            for index, (width, natural) in enumerate(zip(widths, naturals, strict=True))
+            if width > natural
+        ]
+        if not donors:
+            break
+        donors.sort(reverse=True)
+        room, index = donors[0]
+        take = min(room, excess)
+        widths[index] -= take
+        excess -= take
+    deficit = available - sum(widths)
+    for index in range(len(widths)):
+        if deficit <= 0:
+            break
+        widths[index] += 1
+        deficit -= 1
+    return widths
+
+
+def _centered_field(
+    module: ModuleType, fragments: list[tuple[str, str]], width: int
+) -> list[tuple[str, str]]:
+    """Center a field's styled fragments inside its fixed column width."""
+    text_len = sum(module.cell_len(text) for _, text in fragments)
+    pad = max(0, width - text_len)
+    left = pad // 2
+    right = pad - left
+    row: list[tuple[str, str]] = []
+    if left:
+        row.append((module.theme.MUTED, " " * left))
+    row.extend(fragments)
+    if right:
+        row.append((module.theme.MUTED, " " * right))
+    return row
+
+
+def _fixed_footer_row(
+    module: ModuleType,
+    fields: dict[str, list[tuple[str, str]]],
+    order: list[str],
+    width: int,
+    fallback: list[tuple[str, str]],
+) -> list[tuple[str, str]]:
+    """Fill the footer width with centered fixed-fraction columns, ` | ` separated."""
+    visible: list[tuple[str, list[tuple[str, str]]]] = []
+    for name in order:
+        fragments = [(role, text) for role, text in fields[name] if text]
+        if fragments:
+            visible.append((name, fragments))
+    if not visible:
+        return fallback
+    separators = 3 * (len(visible) - 1)
+    available = width - separators
+    naturals = [
+        sum(module.cell_len(text) for _, text in fragments)
+        for _, fragments in visible
+    ]
+    if available < sum(naturals):
+        return fallback
+    weights = [
+        FOOTER_FIELD_WEIGHTS.get(name, FOOTER_FIELD_DEFAULT_WEIGHT)
+        for name, _ in visible
+    ]
+    widths = _footer_column_widths(naturals, weights, available)
+    row: list[tuple[str, str]] = []
+    for index, ((_, fragments), column) in enumerate(zip(visible, widths, strict=True)):
+        if index:
+            row.append((module.theme.MUTED, " | "))
+        row.extend(_centered_field(module, fragments, column))
+    return row
+
+
+def _patch_status(module: ModuleType) -> None:
+    """Shorten the footer token labels and lay its fields out as fixed-width columns."""
+    original_fields = module.Status._fields
+
+    def _fields(self: Any) -> Any:
+        fields, shorter = original_fields(self)
+        context = fields.get("context")
+        if context:
+            fields["context"] = [
+                fragment
+                for fragment in context
+                if not (
+                    fragment[0] == module.theme.MUTED
+                    and fragment[1].strip() == "tokens"
+                )
+            ]
+        output = fields.get("output")
+        if output:
+            fields["output"] = [
+                (module.theme.MUTED, "streamed: "),
+                output[0],
+            ]
+        return fields, shorter
+
+    original_toolbar = module.Status.toolbar
+
+    def toolbar(self: Any, *, width: int | None = None) -> Any:
+        if width is None:
+            return original_toolbar(self, width=None)
+        (fields, shorter), order = self._fields(), self.fields()
+        row = module._join(fields, order)
+        for step, name in module.Status.FIT_STEPS:
+            if sum(module.cell_len(text) for _, text in row) <= width:
+                break
+            fields[name] = shorter[name] if step == "shorten" else []
+            row = module._join(fields, order)
+        return _fixed_footer_row(module, fields, order, width, row)
+
+    module.Status._fields = _fields
+    module.Status.toolbar = toolbar
+
+
 def _patch_live_prompt(module: ModuleType) -> None:
     """Colour the working spinner by what the session is doing, with white prompt rules and idle prompt pets."""
     theme = module.theme
@@ -3606,6 +3753,7 @@ def _patches() -> dict[str, Callable[[ModuleType], None]]:
         patches[TOOL_OUTPUT_MODULE] = _patch_tool_output
         patches[EXPLORED_GROUP_MODULE] = _patch_explored_group
         patches[RENDERING_MODULE] = _patch_markdown_style
+        patches[STATUS_MODULE] = _patch_status
         patches[SESSION_RUNTIME_MODULE] = _patch_session_runtime
         patches[LIVE_PROMPT_MODULE] = _patch_live_prompt
         patches[PROMPT_SURFACE_MODULE] = _patch_prompt_surface
