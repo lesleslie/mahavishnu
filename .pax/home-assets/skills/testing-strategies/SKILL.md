@@ -164,7 +164,7 @@ pytest -m "not requires_network"
 ```python
 import pytest
 
-from mahavishnu.engines.llamaindex_adapter_impl import LlamaIndexAdapter
+from mahavishnu.engines.llamaindex import LlamaIndexAdapter
 
 
 class TestLlamaIndexAdapter:
