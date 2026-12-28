@@ -336,6 +336,56 @@ def test_launcher_task_panel_row_uses_task_report_agent_when_display_name_absent
     assert "[abc12345]" in row
 
 
+def test_nested_indent_requires_shown_run_code_header() -> None:
+    launcher = _load_module(_LAUNCHER, "pax_penny_pax_nested_indent_test")
+    launcher._SHOWN_RUN_CODES.clear()
+
+    assert launcher._parent_call_id("call-1") is None
+    assert launcher._parent_call_id("call-1__0") == "call-1"
+    assert launcher._parent_call_id("call-1__spec_2") == "call-1"
+    assert launcher._call_indent("call-1__0") == ""
+
+    launcher._SHOWN_RUN_CODES.add("call-1")
+    assert launcher._call_indent("call-1") == ""
+    assert launcher._call_indent("call-1__0") == "    "
+    assert launcher._call_indent("call-1__spec_2") == "    "
+    assert launcher._call_indent("call-2__0") == ""
+
+
+def test_sandbox_calls_patch_marks_only_shown_run_code_headers() -> None:
+    launcher = _load_module(_LAUNCHER, "pax_penny_pax_sandbox_calls_test")
+    launcher._SHOWN_RUN_CODES.clear()
+
+    class FunctionToolCallEvent:
+        def __init__(self, tool_name: str, tool_call_id: str) -> None:
+            self.part = types.SimpleNamespace(
+                tool_name=tool_name, tool_call_id=tool_call_id
+            )
+
+    class SandboxCallOrder:
+        def __init__(self, *, dropped: bool) -> None:
+            self.dropped = dropped
+
+        def tool_events(self, event: object) -> list[object] | None:
+            return [] if self.dropped else None
+
+    module = types.SimpleNamespace(
+        FunctionToolCallEvent=FunctionToolCallEvent,
+        SandboxCallOrder=SandboxCallOrder,
+    )
+    launcher._patch_sandbox_calls(module)
+
+    hidden = SandboxCallOrder(dropped=True)
+    assert hidden.tool_events(FunctionToolCallEvent("run_code", "call-eager")) == []
+    assert "call-eager" not in launcher._SHOWN_RUN_CODES
+
+    shown = SandboxCallOrder(dropped=False)
+    assert shown.tool_events(FunctionToolCallEvent("run_code", "call-kept")) is None
+    assert "call-kept" in launcher._SHOWN_RUN_CODES
+    assert shown.tool_events(FunctionToolCallEvent("shell", "call-kept__0")) is None
+    assert "call-kept__0" not in launcher._SHOWN_RUN_CODES
+
+
 def test_launcher_blend_uses_strict_channels() -> None:
     launcher = _load_module(_LAUNCHER, "pax_penny_pax_launcher_test")
 
@@ -3051,8 +3101,8 @@ def test_launcher_splash_gif_requires_iterm2(
     monkeypatch.setenv("PENNY_SPLASH_GIF", "0")
     assert launcher._load_splash_gif() is None
     monkeypatch.delenv("PENNY_SPLASH_GIF", raising=False)
-    assert launcher._load_splash_gif() is None
     monkeypatch.setattr(launcher, "SPLASH_GIF", gif)
+    assert launcher._load_splash_gif() is not None
     monkeypatch.setenv("PENNY_SPLASH_GIF", "1")
     assert launcher._load_splash_gif() is not None
 

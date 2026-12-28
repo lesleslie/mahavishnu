@@ -36,6 +36,7 @@ PROMPT_SURFACE_MODULE = "pydantic_ai_pax.ui.prompt.prompt_surface"
 TASKS_MODULE = "pydantic_ai_pax.runtime.tasks"
 TASK_VIEW_MODULE = "pydantic_ai_pax.ui.menus.task_view"
 SESSION_RUNTIME_MODULE = "pydantic_ai_pax.runtime.session_runtime"
+SANDBOX_CALLS_MODULE = "pydantic_ai_pax.runtime.sandbox_calls"
 STATUS_MODULE = "pydantic_ai_pax.ui.rendering.status"
 SPLASH_MODULE = "pydantic_ai_pax.ui.rendering.splash"
 INSTALL_MODULE = "pydantic_ai_pax.cli.install"
@@ -284,6 +285,38 @@ def _tool_colour(theme: ModuleType, name: str) -> str:
     return theme.color(f"bold {getattr(theme, accent)}")
 
 
+NESTED_INDENT = "    "
+"""One tab of indent for a tool called from inside `run_code`."""
+
+NESTED_CALL = re.compile(r"\A(?P<parent>.+)__(?:spec_)?\d+\Z")
+"""A sandbox child call's id: its parent `run_code` call's id, then `__<n>` or `__spec_<n>`."""
+
+
+def _parent_call_id(tool_call_id: str | None) -> str | None:
+    """The `run_code` call a sandbox child call came from, parsed from its id."""
+    if not tool_call_id:
+        return None
+    match = NESTED_CALL.match(tool_call_id)
+    return match.group("parent") if match else None
+
+
+def _call_indent(tool_call_id: str | None) -> str:
+    """One tab of indent for a tool called from inside a shown `run_code`, otherwise empty."""
+    parent = _parent_call_id(tool_call_id)
+    return NESTED_INDENT if parent and parent in _SHOWN_RUN_CODES else ""
+
+
+_SHOWN_RUN_CODES: set[str] = set()
+"""`run_code` calls Pax kept a header for, so their sandbox children indent under them."""
+
+
+def _remember_shown_run_code(tool_call_id: str) -> None:
+    """Record a `run_code` call whose header Pax kept, for its sandbox children to indent."""
+    _SHOWN_RUN_CODES.add(tool_call_id)
+    if len(_SHOWN_RUN_CODES) > 256:
+        _SHOWN_RUN_CODES.pop()
+
+
 class _RoleOverride:
     """A view of the theme module that paints some roles as others."""
 
@@ -309,8 +342,9 @@ _DOT_RANK = {"running": 0, "ok": 1, "cancelled": 2, "error": 3}
 class _DotState:
     """A tool-call dot's live state: its accent colour, outcome, and rendered block."""
 
-    def __init__(self, *, colour: str) -> None:
+    def __init__(self, *, colour: str, indent: str = "") -> None:
         self.colour = colour
+        self.indent = indent
         self.status = "running"
         self.failed = False
         self.block: Any = None
@@ -387,6 +421,24 @@ def _settle_call(tool_call_id: str, *, failed: bool) -> None:
         _settle_dot(group, "error")
 
 
+def _patch_sandbox_calls(module: ModuleType) -> None:
+    """Remember which `run_code` headers Pax keeps, so hidden eager wrappers do not indent children."""
+    original = module.SandboxCallOrder.tool_events
+
+    def tool_events(self: Any, event: Any) -> Any:
+        events = original(self, event)
+        if (
+            events is None
+            and isinstance(event, module.FunctionToolCallEvent)
+            and event.part.tool_name == "run_code"
+            and event.part.tool_call_id
+        ):
+            _remember_shown_run_code(event.part.tool_call_id)
+        return events
+
+    module.SandboxCallOrder.tool_events = tool_events
+
+
 def _patch_tool_output(module: ModuleType) -> None:
     """Colour tool headers by name, with fading dots that settle on outcome, and green exit-0 rows."""
     from functools import partial
@@ -397,8 +449,10 @@ def _patch_tool_output(module: ModuleType) -> None:
     theme = module.theme
     terminal_text = module.terminal_text
 
-    def header_group(*, name: str, argument: str | Text = "", dot_style: str) -> Group:
-        text = Text("● ", style=dot_style, overflow="ellipsis", no_wrap=True)
+    def header_group(
+        *, name: str, argument: str | Text = "", dot_style: str, indent: str = ""
+    ) -> Group:
+        text = Text(f"{indent}● ", style=dot_style, overflow="ellipsis", no_wrap=True)
         text.append(terminal_text(name, keep=""), style=_tool_colour(theme, name))
         if isinstance(argument, Text):
             if argument:
@@ -418,14 +472,19 @@ def _patch_tool_output(module: ModuleType) -> None:
 
     module.tool_header = tool_header
 
-    def draw_shell_header(console: Any, command: str, *, dot_style: str) -> None:
+    def draw_shell_header(
+        console: Any, command: str, *, dot_style: str, indent: str = ""
+    ) -> None:
         """Pax's shell header rows, with the dot styled by the caller."""
         muted = theme.color(theme.MUTED)
         if not command.strip():
-            console.print(header_group(name="shell", dot_style=dot_style))
+            console.print(
+                header_group(name="shell", dot_style=dot_style, indent=indent)
+            )
             return
         head = Text.assemble(
-            ("● ", dot_style), ("shell ", theme.color(f"bold {SHELL_VIOLET}"))
+            (f"{indent}● ", dot_style),
+            ("shell ", theme.color(f"bold {SHELL_VIOLET}")),
         )
         padding = Text(" " * head.cell_len)
         width = max(console.width - head.cell_len, 1)
@@ -463,12 +522,15 @@ def _patch_tool_output(module: ModuleType) -> None:
         name: str,
         argument: str | Text,
         state: _DotState,
+        indent: str = "",
     ) -> str:
         style = _dot_style(theme, state.colour, state.status)
 
         def draw(console: Any) -> None:
             console.print(
-                header_group(name=name, argument=argument, dot_style=style),
+                header_group(
+                    name=name, argument=argument, dot_style=style, indent=indent
+                ),
                 overflow="ellipsis",
                 no_wrap=True,
             )
@@ -476,12 +538,17 @@ def _patch_tool_output(module: ModuleType) -> None:
         return module.render_to_ansi(draw, width=width, colors=colors)
 
     def shell_header_ansi(
-        *, source: str, width: int, colors: Any, state: _DotState
+        *,
+        source: str,
+        width: int,
+        colors: Any,
+        state: _DotState,
+        indent: str = "",
     ) -> str:
         style = _dot_style(theme, state.colour, state.status)
 
         def draw(console: Any) -> None:
-            draw_shell_header(console, source, dot_style=style)
+            draw_shell_header(console, source, dot_style=style, indent=indent)
 
         return module.render_to_ansi(draw, width=width, colors=colors)
 
@@ -495,22 +562,51 @@ def _patch_tool_output(module: ModuleType) -> None:
             state = _DotState(colour=_tool_colour(theme, name))
             if tool_call_id is not None:
                 _DOT_STATES[tool_call_id] = state
+        indent = _call_indent(tool_call_id)
         surface = self.console.file
         if not (self.console.is_terminal and isinstance(surface, module.PromptSurface)):
-            original_header(self, tool_call_id, name=name, argument=argument)
+            if not indent:
+                original_header(self, tool_call_id, name=name, argument=argument)
+                return
+            self.separate()
+            muted = theme.color(theme.MUTED)
+            if name == "shell" and isinstance(argument, str):
+                draw_shell_header(
+                    self.console, argument, dot_style=muted, indent=indent
+                )
+                label = argument.strip().split("\n", 1)[0]
+            else:
+                self.console.print(
+                    header_group(
+                        name=name, argument=argument, dot_style=muted, indent=indent
+                    )
+                )
+                label = (
+                    f"{name} {argument.plain if isinstance(argument, Text) else argument}"
+                ).rstrip()
+            self._labels[tool_call_id] = label
+            self._owed = tool_call_id
+            self._blank_owed = True
             return
         self.separate()
         colors = module.color_system(self.console)
         width = self.console.width
         if name == "shell" and isinstance(argument, str):
-            render = partial(shell_header_ansi, colors=colors, state=state)
+            render = partial(
+                shell_header_ansi, colors=colors, state=state, indent=indent
+            )
             block = surface.markdown(render=render, width=width, expanded=render)
             block.extend(argument)
             block.write(render(source=argument, width=width))
             label = argument.strip().split("\n", 1)[0]
         else:
             render = partial(
-                header_ansi, colors=colors, name=name, argument=argument, state=state
+                header_ansi,
+                colors=colors,
+                name=name,
+                argument=argument,
+                state=state,
+                indent=indent,
             )
             block = surface.markdown(render=render, width=width, expanded=render)
             block.write(render(source="", width=width))
@@ -632,7 +728,7 @@ def _patch_tool_output(module: ModuleType) -> None:
                 role=role,
                 label=label,
                 log=log,
-                indent=bool(tool_call_id and "__" in tool_call_id),
+                indent=bool(_call_indent(tool_call_id)),
             )
             self._blank_owed = False
             self._owed = None
@@ -681,8 +777,9 @@ def _patch_explored_group(module: ModuleType) -> None:
             if state is None
             else _dot_style(theme, state.colour, state.status)
         )
+        indent = "" if state is None else state.indent
         head = module.Text.assemble(
-            ("● ", dot), ("Explored", accent), (f" {summary}", muted)
+            (f"{indent}● ", dot), ("Explored", accent), (f" {summary}", muted)
         )
         if not expanded and head.cell_len + len(module.EXPAND_HINT) + 3 <= width:
             head.append(f" · {module.EXPAND_HINT}", style=muted)
@@ -691,8 +788,9 @@ def _patch_explored_group(module: ModuleType) -> None:
             console.print(head, overflow="ellipsis", no_wrap=True)
             if expanded:
                 for index, (name, argument) in enumerate(calls):
+                    row = module._call_row(name, argument, first=index == 0)
                     console.print(
-                        module._call_row(name, argument, first=index == 0),
+                        module.Text(indent) + row if indent else row,
                         no_wrap=True,
                         overflow="ignore",
                         crop=False,
@@ -725,7 +823,9 @@ def _patch_explored_group(module: ModuleType) -> None:
             return False
         state = _EXPLORED_STATES.get(id(self))
         if state is None:
-            state = _DotState(colour=theme.SUCCESS)
+            state = _DotState(
+                colour=theme.SUCCESS, indent=_call_indent(part.tool_call_id)
+            )
             state.block = self._block
             self._block._render = bound(self._block._render, state)
             self._block.expanded = bound(self._block.expanded, state)
@@ -3153,21 +3253,19 @@ def _load_splash_gif() -> tuple[str, int, int, int, int] | None:
     """Read Penny's animated-GIF splash as base64, or None to keep the text frames.
 
     iTerm2 decodes an animated GIF lazily in a sandboxed worker, roughly 35ms per
-    frame; the shipped 199-frame GIF takes ~7s to decode before the animation
-    starts. So the pixel GIF is opt-in via PENNY_SPLASH_GIF (a path, or `1` for
-    the active option's splash.gif); the lightweight colored frames play on
-    iTerm2 by default.
+    frame; the shipped 100-frame GIF takes ~3.5s to decode before the animation
+    starts. The pixel GIF plays on iTerm2 by default and the lightweight colored
+    frames remain its fallback; PENNY_SPLASH_GIF=0 turns the GIF off, `1` uses
+    the active option's splash.gif, and any other value is a path.
     """
     source = os.environ.get("PENNY_SPLASH_GIF")
     if (
         os.environ.get("PENNY_SPLASH_VIDEO") == "0"
-        or source is None
-        or source == ""
         or source == "0"
         or not _iterm_terminal()
     ):
         return None
-    path = Path(SPLASH_GIF if source == "1" else source).expanduser()
+    path = Path(SPLASH_GIF if source in (None, "", "1") else source).expanduser()
     try:
         data = path.read_bytes()
     except OSError:
@@ -3752,6 +3850,7 @@ def _patches() -> dict[str, Callable[[ModuleType], None]]:
         patches[THEME_MODULE] = _recolour_theme
         patches[TOOL_OUTPUT_MODULE] = _patch_tool_output
         patches[EXPLORED_GROUP_MODULE] = _patch_explored_group
+        patches[SANDBOX_CALLS_MODULE] = _patch_sandbox_calls
         patches[RENDERING_MODULE] = _patch_markdown_style
         patches[STATUS_MODULE] = _patch_status
         patches[SESSION_RUNTIME_MODULE] = _patch_session_runtime

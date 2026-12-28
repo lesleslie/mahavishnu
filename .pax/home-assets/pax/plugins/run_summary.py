@@ -29,6 +29,8 @@ The summary is drawn in the `detailed` and `grouped` tool-call styles, and by
 delegated tasks' renderers. In `compact` mode Pax hides the enclosing `run_code`
 header when the snippet calls tools, so only snippets without nested calls get
 this line there; shell summaries are left to compact mode's own folding.
+A sandbox child call is indented one tab under its enclosing `run_code` header
+when Pax keeps that header, and stays at the left margin when Pax drops it.
 
 For a delegated task, its direct tool calls get the same summary lines Pax
 draws in the main transcript: `read_file` and `list_files` name the path and
@@ -60,7 +62,7 @@ from rich.console import Console, ConsoleOptions, Group, RenderableType, RenderR
 from rich.text import Text
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Collection, Sequence
 
 TOOL_COLORS: dict[str, str] = {
     "run_code": "bold #2A55FF",
@@ -825,10 +827,22 @@ def _shell_summary(command: str) -> str | None:
 NESTED_INDENT = "    "
 """One tab of indent for a tool called from inside `run_code`."""
 
+NESTED_CALL = re.compile(r"\A(?P<parent>.+)__(?:spec_)?\d+\Z")
+"""A sandbox child call's id: its parent `run_code` call's id, then `__<n>` or `__spec_<n>`."""
 
-def _call_indent(tool_call_id: str | None) -> str:
-    """One tab of indent for a sandbox child call (`parent__N`), otherwise empty."""
-    return NESTED_INDENT if tool_call_id and "__" in tool_call_id else ""
+
+def _parent_call_id(tool_call_id: str | None) -> str | None:
+    """The `run_code` call a sandbox child call came from, parsed from its id."""
+    if not tool_call_id:
+        return None
+    match = NESTED_CALL.match(tool_call_id)
+    return match.group("parent") if match else None
+
+
+def _call_indent(tool_call_id: str | None, *, shown_parents: Collection[str]) -> str:
+    """One tab of indent when the sandbox child's enclosing `run_code` header is shown."""
+    parent = _parent_call_id(tool_call_id)
+    return NESTED_INDENT if parent and parent in shown_parents else ""
 
 
 class _ToolHeader:
@@ -887,11 +901,13 @@ def _args_summary(event: FunctionToolCallEvent) -> str | None:
     return _clean(", ".join(parts)) if parts else None
 
 
-def _summary_for(event: AgentStreamEvent) -> RenderableType | None:
+def _summary_for(
+    event: AgentStreamEvent, *, shown_parents: Collection[str]
+) -> RenderableType | None:
     """A header replacing a tool call's clipped row, or `None` to keep the default."""
     if not isinstance(event, FunctionToolCallEvent):
         return None
-    indent = _call_indent(event.part.tool_call_id)
+    indent = _call_indent(event.part.tool_call_id, shown_parents=shown_parents)
     if event.part.tool_name in _DOC_TOOL_NAMES:
         summary = _args_summary(event)
         return (
@@ -900,7 +916,7 @@ def _summary_for(event: AgentStreamEvent) -> RenderableType | None:
             else None
         )
     if event.part.tool_name == "run_code":
-        return _run_code_summary(event)
+        return _run_code_summary(event, shown_parents=shown_parents)
     if (
         type(event) is not FunctionToolCallEvent
         or event.part.tool_name in _NO_GENERIC_WRAP
@@ -912,13 +928,19 @@ def _summary_for(event: AgentStreamEvent) -> RenderableType | None:
     )
 
 
-def _run_code_summary(event: FunctionToolCallEvent) -> RenderableType | None:
+def _run_code_summary(
+    event: FunctionToolCallEvent, *, shown_parents: Collection[str]
+) -> RenderableType | None:
     code = event.part.args_as_dict().get("code")
     if not isinstance(code, str):
         return None
     summary = _summarize(code)
     return (
-        _header("run_code", summary, _call_indent(event.part.tool_call_id))
+        _header(
+            "run_code",
+            summary,
+            _call_indent(event.part.tool_call_id, shown_parents=shown_parents),
+        )
         if summary is not None
         else None
     )
@@ -953,12 +975,14 @@ def _inspection_summary(event: FunctionToolCallEvent) -> str | None:
     return _clean(" ".join(parts))
 
 
-def _task_call_summary(event: FunctionToolCallEvent) -> RenderableType | None:
+def _task_call_summary(
+    event: FunctionToolCallEvent, *, shown_parents: Collection[str]
+) -> RenderableType | None:
     """A delegated task's direct tool call, drawn as the summary line Pax shows in the main transcript."""
     name = event.part.tool_name
-    indent = _call_indent(event.part.tool_call_id)
+    indent = _call_indent(event.part.tool_call_id, shown_parents=shown_parents)
     if name == "run_code":
-        return _run_code_summary(event)
+        return _run_code_summary(event, shown_parents=shown_parents)
     if name in _DOC_TOOL_NAMES:
         summary = _args_summary(event)
         return _header(name, summary, indent) if summary is not None else None
@@ -1017,6 +1041,8 @@ class RunSummary(Plugin):
         super().__init__(host, settings)
         self._shell_calls: set[str] = set()
         """Shell calls whose header this plugin drew, so their `CommandStartedEvent` is swallowed."""
+        self._shown_run_codes: set[str] = set()
+        """`run_code` calls Pax kept a header for, so their sandbox children indent under it."""
         self._changes: dict[str, FileChangeRequestedEvent] = {}
         """Each delegated task's proposed file write, so its diff prints when the file is written."""
 
@@ -1037,6 +1063,17 @@ class RunSummary(Plugin):
         """Whether Pax's own shell header would print on `CommandStartedEvent` (detailed mode)."""
         return not self._compact() and self._setting("display.tool_calls") != "grouped"
 
+    def _remember_run_code(self, event: AgentStreamEvent) -> None:
+        """Record a `run_code` call Pax shows a header for; an eager snippet drops its wrapper event."""
+        if (
+            isinstance(event, FunctionToolCallEvent)
+            and event.part.tool_name == "run_code"
+            and event.part.tool_call_id
+        ):
+            self._shown_run_codes.add(event.part.tool_call_id)
+            if len(self._shown_run_codes) > 256:
+                self._shown_run_codes.pop()
+
     def _shell_call(self, event: FunctionToolCallEvent) -> RenderableType | None:
         call_id = event.part.tool_call_id
         if self._compact():
@@ -1051,7 +1088,11 @@ class RunSummary(Plugin):
             self._shell_calls.add(call_id)
             if len(self._shell_calls) > 256:
                 self._shell_calls.pop()
-        return _header("shell", summary, _call_indent(call_id))
+        return _header(
+            "shell",
+            summary,
+            _call_indent(call_id, shown_parents=self._shown_run_codes),
+        )
 
     def _shell_started(self, event: CommandStartedEvent) -> RenderableType | None:
         call_id = event.tool_call_id
@@ -1061,11 +1102,12 @@ class RunSummary(Plugin):
         return Group() if self._suppress_shell_started() else None
 
     def render(self, event: AgentStreamEvent) -> RenderableType | None:
+        self._remember_run_code(event)
         if isinstance(event, CommandStartedEvent):
             return self._shell_started(event)
         if isinstance(event, FunctionToolCallEvent) and event.part.tool_name == "shell":
             return self._shell_call(event)
-        return _summary_for(event)
+        return _summary_for(event, shown_parents=self._shown_run_codes)
 
     def _remember_change(self, event: FileChangeRequestedEvent) -> None:
         """Keep a delegated task's write request so its diff prints with the file event."""
@@ -1107,5 +1149,6 @@ class RunSummary(Plugin):
                 return None
             return self._task_diff(change.diff, truncated=change.truncated)
         if isinstance(inner, FunctionToolCallEvent):
-            return _task_call_summary(inner)
+            self._remember_run_code(inner)
+            return _task_call_summary(inner, shown_parents=self._shown_run_codes)
         return None

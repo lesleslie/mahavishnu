@@ -175,6 +175,8 @@ def _plugin_instance(module: types.ModuleType) -> Any:
     plugin = object.__new__(module.RunSummary)
     plugin._changes = {}
     plugin._shell_calls = set()
+    plugin._shown_run_codes = set()
+    plugin.host = types.SimpleNamespace(setting=lambda key: None)
     return plugin
 
 
@@ -340,16 +342,64 @@ def test_task_file_reads_and_shell_get_summary_lines(
     assert "pytest" in shell.summary
 
 
-def test_child_tool_header_indents_under_run_code(
+def test_child_tool_header_indents_under_shown_run_code(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     module = _load_plugin(monkeypatch)
-    assert module._call_indent("call-1") == ""
-    assert module._call_indent("call-1__0") == "    "
-    header = module._header("shell", "running pytest", module._call_indent("call-1__0"))
+    assert module._parent_call_id("call-1") is None
+    assert module._parent_call_id("call-1__0") == "call-1"
+    assert module._parent_call_id("call-1__spec_2") == "call-1"
+    assert module._call_indent("call-1", shown_parents={"call-1"}) == ""
+    assert module._call_indent("call-1__0", shown_parents=set()) == ""
+    assert module._call_indent("call-1__0", shown_parents={"call-1"}) == "    "
+    assert module._call_indent("call-1__spec_2", shown_parents={"call-1"}) == "    "
+    header = module._header(
+        "shell",
+        "running pytest",
+        module._call_indent("call-1__0", shown_parents={"call-1"}),
+    )
     rendered = _render(header)
     assert rendered.startswith(("    ● ", "    \x1b["))
     assert "shell" in rendered
+
+
+def test_child_rows_indent_only_after_run_code_header_renders(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    module = _load_plugin(monkeypatch)
+    plugin = _plugin_instance(module)
+
+    hidden_parent = plugin.render(
+        _FakeFunctionToolCallEvent(
+            _FakeToolCallPart(
+                "shell",
+                {"command": "pytest -q"},
+                tool_call_id="call-1__0",
+            )
+        )
+    )
+    assert hidden_parent.indent == ""
+
+    wrapper = plugin.render(
+        _FakeFunctionToolCallEvent(
+            _FakeToolCallPart(
+                "run_code",
+                {"code": "# Purpose: listing\nawait shell('pytest -q')"},
+                tool_call_id="call-2",
+            )
+        )
+    )
+    assert wrapper.indent == ""
+    shown_parent = plugin.render(
+        _FakeFunctionToolCallEvent(
+            _FakeToolCallPart(
+                "shell",
+                {"command": "pytest -q"},
+                tool_call_id="call-2__0",
+            )
+        )
+    )
+    assert shown_parent.indent == "    "
 
 
 def test_task_other_tools_show_arguments_and_task_tools_stay_quiet(
