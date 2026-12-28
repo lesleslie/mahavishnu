@@ -239,6 +239,15 @@ def test_launcher_takes_hint_row_out_of_frame() -> None:
     assert launcher._take_hint_rows(rows, "Enter: send - /input") is False
 
 
+def test_launcher_replaces_only_the_bottom_rule_with_hint() -> None:
+    launcher = _load_module(_LAUNCHER, "pax_penny_pax_bottom_rule_test")
+    rule = "\x1b[90m" + "\u2500" * 20 + "\x1b[0m"
+    rows = [rule, "draft row", rule]
+    assert launcher._replace_bottom_rule(rows, rule, "HINT") == 2
+    assert rows == [rule, "draft row", "HINT"]
+    assert launcher._replace_bottom_rule(rows, "missing", "HINT") == -1
+
+
 def test_launcher_brand_command_uses_penny_pax_names() -> None:
     launcher = _load_module(_LAUNCHER, "pax_penny_pax_launcher_test")
 

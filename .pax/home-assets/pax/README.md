@@ -231,12 +231,13 @@ the dog, and `PENNY_CAT_SEED` repeats the walks.
 ### iTerm2 HUD and peek helper
 
 `iterm2/helper.py` holds one iTerm2 Python API connection. It registers the
-`Pax` status-bar component (attention-first rendering from `fields.json`; each
-field is centered/truncated to its `width` so columns stay put as values change;
-the first field is the Bodai-Kit callsign (falling back to `Penny Pax` until
-the wake result arrives), the elapsed field reads
-`elapsed: <time>`, tool fields read `shell: <time>`, and field `64` reads
-`mcp <loaded>/<total> tools` across all configured MCP servers;
+`Pax` status-bar component (attention-first rendering from `fields.json`; fields
+are separated by ` | ` and expand to fill the session's terminal width; the
+first field is the Bodai-Kit callsign (falling back to `Penny Pax` until the
+wake result arrives), the elapsed field reads
+`elapsed: <time>`, tool fields read `shell: <time>` while a tool runs and fall
+back to `pax <state>` (`pax working`, `pax idle`, `pax done`) otherwise, and
+field `64` reads `mcp <loaded>/<total> tools` across all configured MCP servers;
 the `Fields` knob overrides the plugin's `pax_hud_fields` selection; click for
 the detail popover) and listens on `iterm2/helper.sock` for `/peek` requests. It
 bumps the status-bar layout font to `Menlo-Regular 13` on profiles that carry
@@ -246,8 +247,10 @@ also polls live sessions every 2s for cross-tab attention (`16`) and native
 unread counts (`12`), reconciles on reconnect, and ignores dead PIDs. When
 `pax_hud_fields` is absent it keeps the legacy seven-argument HUD layout for
 compatibility. The plugin spawns it on session start if the socket is not
-answering and closes `/peek` panes before opening another. It reconnects if
-iTerm2 restarts, holds `iterm2/helper.lock`, and logs to `iterm2/helper.log`.
+answering, checks its reported source mtime every 10s (restarting it when the
+published `helper.py` changes), and closes `/peek` panes before opening
+another. It reconnects if iTerm2 restarts, holds `iterm2/helper.lock`, and logs
+to `iterm2/helper.log`.
 
 Create the helper's isolated environment once per machine/install:
 

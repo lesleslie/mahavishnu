@@ -23,6 +23,7 @@ from pathlib import Path
 import re
 import shlex
 import shutil
+import signal
 import socket
 import subprocess
 import tempfile
@@ -1124,6 +1125,7 @@ class Iterm2(Plugin[Iterm2Settings]):
         self._active_tools: list[tuple[str, str, float]] = []
         self._last_vars: dict[str, str] = {}
         self._helper_task: asyncio.Task[None] | None = None
+        self._helper_watch_task: asyncio.Task[None] | None = None
         self._iterm = _terminal_is_iterm2() and terminal_writable(host.console)
         self._state_since: float | None = None
         self._blocked_since: float | None = None
@@ -1219,6 +1221,7 @@ class Iterm2(Plugin[Iterm2Settings]):
         self._report()
         if self._iterm:
             self._helper_task = asyncio.create_task(self._ensure_helper())
+            self._helper_watch_task = asyncio.create_task(self._watch_helper())
 
     async def on_session_end(self, event: SessionEnd) -> None:
         task, self._helper_task = self._helper_task, None
@@ -1226,6 +1229,11 @@ class Iterm2(Plugin[Iterm2Settings]):
             task.cancel()
             with suppress(asyncio.CancelledError):
                 await task
+        watch, self._helper_watch_task = self._helper_watch_task, None
+        if watch is not None and not watch.done():
+            watch.cancel()
+            with suppress(asyncio.CancelledError):
+                await watch
         for background in list(self._background_tasks):
             if not background.done():
                 background.cancel()
@@ -1687,7 +1695,7 @@ class Iterm2(Plugin[Iterm2Settings]):
         self._plan_items = new
         self._report()
 
-    async def _ping_helper(self, timeout: float = 0.4) -> bool:
+    async def _helper_ping(self, timeout: float = 0.4) -> dict[str, Any] | None:
         try:
             reader, writer = await asyncio.wait_for(
                 asyncio.open_unix_connection(str(_helper_socket())), timeout
@@ -1698,9 +1706,49 @@ class Iterm2(Plugin[Iterm2Settings]):
             writer.close()
             with suppress(Exception):
                 await writer.wait_closed()
-            return bool(json.loads(line).get("ok"))
+            data = json.loads(line)
+            return data if isinstance(data, dict) else None
         except Exception:  # noqa: BLE001 - a helper probe never raises
+            return None
+
+    async def _ping_helper(self, timeout: float = 0.4) -> bool:
+        data = await self._helper_ping(timeout)
+        return bool(data and data.get("ok"))
+
+    def _helper_is_current(self, data: dict[str, Any]) -> bool:
+        """Whether the running helper loaded the helper.py currently on disk."""
+        script = _iter_config_dir() / "helper.py"
+        try:
+            current = script.stat().st_mtime_ns
+        except OSError:
+            return True
+        reported = data.get("source_mtime")
+        if reported is None:
             return False
+        try:
+            return int(reported) == current
+        except (TypeError, ValueError):
+            return False
+
+    async def _stop_helper(self) -> None:
+        """Stop a helper running older code so a fresh one is spawned."""
+        lock = _iter_config_dir() / "helper.lock"
+        pid = 0
+        with suppress(OSError):
+            first = lock.read_text(encoding="utf-8").strip().splitlines()
+            if first:
+                pid = int(first[0])
+        if pid > 0:
+            with suppress(ProcessLookupError, PermissionError, OSError):
+                os.kill(pid, signal.SIGTERM)
+        for _ in range(10):
+            if not await self._ping_helper(0.2):
+                break
+            await asyncio.sleep(0.1)
+        if pid > 0 and await self._ping_helper(0.2):
+            with suppress(OSError):
+                os.kill(pid, signal.SIGKILL)
+            await asyncio.sleep(0.1)
 
     def _spawn_helper(self) -> None:
         directory = _iter_config_dir()
@@ -1747,8 +1795,11 @@ class Iterm2(Plugin[Iterm2Settings]):
     async def _ensure_helper(self, wait: float = 0.0) -> bool:
         if not self._iterm:
             return False
-        if await self._ping_helper():
-            return True
+        data = await self._helper_ping()
+        if data is not None and data.get("ok"):
+            if self._helper_is_current(data):
+                return True
+            await self._stop_helper()
         self._spawn_helper()
         if wait <= 0:
             return True
@@ -1759,6 +1810,17 @@ class Iterm2(Plugin[Iterm2Settings]):
             if await self._ping_helper():
                 return True
         return False
+
+    async def _watch_helper(self) -> None:
+        """Reload the iTerm2 helper when the published helper.py changes."""
+        while True:
+            try:
+                await asyncio.sleep(10.0)
+                await self._ensure_helper()
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:  # noqa: BLE001 - helper watch never breaks the session
+                _LOGGER.debug("helper watch: %s", exc)
 
     async def _peek_request(self, payload: dict[str, Any]) -> str:
         if not await self._ensure_helper(wait=5.0):

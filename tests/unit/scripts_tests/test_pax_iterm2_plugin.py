@@ -725,3 +725,26 @@ async def test_fleet_probe_gating_and_cancellation(
     assert enabled._fleet_task is None
     with pytest.raises(asyncio.CancelledError):
         await task
+
+
+def test_helper_is_current_tracks_source_mtime(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    plugin, _ = _load_plugin(monkeypatch)
+    script = tmp_path / "helper.py"
+    script.write_text("x", encoding="utf-8")
+    monkeypatch.setattr(plugin, "_iter_config_dir", lambda: tmp_path)
+    mtime = script.stat().st_mtime_ns
+    assert (
+        plugin.Iterm2._helper_is_current(
+            None, {"ok": True, "source_mtime": mtime}
+        )
+        is True
+    )
+    assert (
+        plugin.Iterm2._helper_is_current(
+            None, {"ok": True, "source_mtime": mtime - 1}
+        )
+        is False
+    )
+    assert plugin.Iterm2._helper_is_current(None, {"ok": True}) is False

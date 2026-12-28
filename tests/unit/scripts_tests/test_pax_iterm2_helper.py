@@ -99,10 +99,10 @@ def test_hud_variants_longest_first(monkeypatch: pytest.MonkeyPatch) -> None:
         "988",
     )
     assert variants == [
-        "Penny Pax · 12s · gpt-6.2-sol · main · plan 2/5",
-        "Penny Pax · 12s · gpt-6.2-sol · main",
-        "Penny Pax · 12s · gpt-6.2-sol",
-        "Penny Pax · 12s",
+        "Penny Pax | 12s | gpt-6.2-sol | main | plan 2/5",
+        "Penny Pax | 12s | gpt-6.2-sol | main",
+        "Penny Pax | 12s | gpt-6.2-sol",
+        "Penny Pax | 12s",
     ]
 
 
@@ -188,7 +188,7 @@ def test_compose_hud_selected_and_attention_rules(
     )
     assert (
         variants[0]
-        == "     Penny Pax       ·   elapsed: 12s   ·       shell: 1s        ·     main*↑2↓1"
+        == "     Penny Pax       |   elapsed: 12s   |       shell: 1s        |     main*↑2↓1"
     )
     blocked = helper.compose_hud(
         {
@@ -203,7 +203,7 @@ def test_compose_hud_selected_and_attention_rules(
     )
     assert (
         blocked[0]
-        == "     Penny Pax       ·   approval: shell    · waiting 20s  ·   1 approval"
+        == "     Penny Pax       |   approval: shell    | waiting 20s  |   1 approval"
     )
     assert "12s" not in blocked[0]
     assert helper.compose_hud(
@@ -300,16 +300,16 @@ def test_compose_hud_full_fields_and_width_variants(
         attention_count=2,
     )
     assert variants[0] == (
-        "     Penny Pax       ·   elapsed: 10s   ·  2 pax need input  · "
-        "      shell: 5s        ·  2 tools (1 failed)  · 2/3 done (1 blocked) · "
-        " 1 task (Explore 5s)   ·     main*↑2↓1      ·  fleet 6/6  · "
-        " pool 3 workers  ·       mcp 5/5        ·     ssh: mac"
+        "     Penny Pax       |   elapsed: 10s   |  2 pax need input  | "
+        "      shell: 5s        |  2 tools (1 failed)  | 2/3 done (1 blocked) | "
+        " 1 task (Explore 5s)   |     main*↑2↓1      |  fleet 6/6  | "
+        " pool 3 workers  |       mcp 5/5        |     ssh: mac"
     )
     assert len(variants) == 4
     assert "need input" not in variants[1]
     assert "main*↑2↓1" not in variants[2]
     assert "shell: 5s" in variants[2]
-    assert variants[-1] == "     Penny Pax       ·   elapsed: 10s"
+    assert variants[-1] == "     Penny Pax       |   elapsed: 10s"
 
 
 @pytest.mark.req(["REQ-ITERM2HUD-008"])
@@ -342,8 +342,8 @@ def test_compose_hud_fields_have_stable_widths(
         fields=["14", "20", "40", "62"],
         now=1000.0,
     )[0]
-    short_parts = short.split(" · ")
-    long_parts = long.split(" · ")
+    short_parts = short.split(" | ")
+    long_parts = long.split(" | ")
     assert len(short_parts) == 5
     assert [len(part) for part in short_parts] == [len(part) for part in long_parts]
     assert helper._fit_field("12s", 5) == " 12s "
@@ -443,8 +443,8 @@ async def test_status_bar_rpc_excludes_current_session_from_attention(
         hud_fields="16",
         _session_id="other",
     )
-    assert own[0] == "     Penny Pax       ·  2 pax need input"
-    assert other[0] == "     Penny Pax       · 1 pax needs input"
+    assert own[0] == "     Penny Pax       |  2 pax need input"
+    assert other[0] == "     Penny Pax       | 1 pax needs input"
 
 
 @pytest.mark.req(["REQ-ITERM2HUD-002", "REQ-ITERM2HUD-008"])
@@ -466,7 +466,7 @@ def test_compose_hud_callsign_replaces_baseline(
         now=1000.0,
     )
     assert working[0] == (
-        "     Aster Lane      ·   elapsed: 10s   ·       shell: 5s        · "
+        "     Aster Lane      |   elapsed: 10s   |       shell: 5s        | "
         "    main*↑2↓1"
     )
     blocked = helper.compose_hud(
@@ -481,7 +481,7 @@ def test_compose_hud_callsign_replaces_baseline(
         now=1000.0,
     )
     assert blocked[0] == (
-        "     Aster Lane      ·   approval: shell    · waiting 20s  ·   1 approval"
+        "     Aster Lane      |   approval: shell    | waiting 20s  |   1 approval"
     )
 
 
@@ -584,7 +584,10 @@ async def test_helper_lifecycle_ping_and_shutdown(
         writer.write(b'{"action":"ping"}\n')
         await writer.drain()
         payload = await asyncio.wait_for(reader.readline(), timeout=2)
-        assert json.loads(payload) == {"ok": True, "message": "pong"}
+        ping = json.loads(payload)
+        assert ping["ok"] is True
+        assert ping["message"] == "pong"
+        assert ping["source_mtime"] == helper._SOURCE_MTIME
         writer.close()
         await writer.wait_closed()
         poller = helper._poller_task
@@ -653,3 +656,84 @@ def test_single_instance_lock_in_temp_dir(
         if fd is not None:
             os.close(fd)
             helper._lock_fd = None
+
+
+@pytest.mark.req(["REQ-ITERM2HUD-008"])
+def test_compose_hud_expands_to_width_and_keeps_git_paren(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    helper = _load_helper(monkeypatch)
+    monkeypatch.setenv("PENNY_ITERM2_DIR", str(tmp_path))
+    rendered = helper.compose_hud(
+        {
+            "pax_state": "idle",
+            "pax_state_since": "940",
+            "pax_git": "main \u219129 (rebasing)",
+            "pax_fleet": "fleet 6/6",
+            "pax_pool": "pool healthy",
+            "pax_mcp": "mcp 0/828 tools",
+            "pax_host": "les@les-pro",
+        },
+        fields=["14", "20", "40", "62", "63", "64", "70"],
+        now=1000.0,
+        width=120,
+    )
+    text = rendered[0]
+    assert len(text) == 120
+    assert " | " in text
+    assert " \u00b7 " not in text
+    assert "main \u219129 (rebasing)" in text
+    assert "pax idle" in text
+    assert text.startswith("Penny Pax")
+
+
+@pytest.mark.req(["REQ-ITERM2HUD-002", "REQ-ITERM2HUD-008"])
+def test_compose_hud_tool_field_falls_back_to_state(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    helper = _load_helper(monkeypatch)
+    monkeypatch.setenv("PENNY_ITERM2_DIR", str(tmp_path))
+    for state, label in (
+        ("working", "pax working"),
+        ("idle", "pax idle"),
+        ("done", "pax done"),
+    ):
+        rendered = helper.compose_hud(
+            {"pax_state": state, "pax_state_since": "990"},
+            fields=["20"],
+            now=1000.0,
+        )
+        assert label in rendered[0]
+        assert " · " not in rendered[0]
+    with_tool = helper.compose_hud(
+        {
+            "pax_state": "working",
+            "pax_tool": "run_code",
+            "pax_tool_started": "949",
+        },
+        fields=["20"],
+        now=1000.0,
+    )
+    assert "run_code: 51s" in with_tool[0]
+
+
+@pytest.mark.req(["REQ-ITERM2HUD-008"])
+def test_compose_hud_drops_tiers_before_truncating_the_git_paren(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    helper = _load_helper(monkeypatch)
+    monkeypatch.setenv("PENNY_ITERM2_DIR", str(tmp_path))
+    rendered = helper.compose_hud(
+        {
+            "pax_state": "working",
+            "pax_started": "940",
+            "pax_git": "main \u219129 (rebasing)",
+            "pax_fleet": "fleet 6/6",
+            "pax_host": "les@les-pro",
+        },
+        fields=["14", "40", "62", "70"],
+        now=1000.0,
+        width=64,
+    )
+    assert len(rendered[0]) == 64
+    assert "main \u219129 (rebasing)" in rendered[0]

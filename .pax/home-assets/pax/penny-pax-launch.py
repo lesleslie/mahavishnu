@@ -946,6 +946,19 @@ def _take_hint_rows(rows: list[str], hint: str) -> bool:
     return True
 
 
+def _replace_bottom_rule(rows: list[str], bottom: str, replacement: str) -> int:
+    """Replace only the bottom rule (the last row equal to `bottom`).
+
+    The top rule is identical when no title or steering status is showing, so
+    matching every equal row would put the hint on the top rule as well.
+    """
+    for index in range(len(rows) - 1, -1, -1):
+        if rows[index] == bottom:
+            rows[index] = replacement
+            return index
+    return -1
+
+
 def _task_name_colour(theme: ModuleType, name: str) -> str:
     """General-purpose tasks are white; other agents use the accent, matching tool calls."""
     if name in ("self", "general-purpose"):
@@ -2507,12 +2520,11 @@ def _patch_live_prompt(module: ModuleType) -> None:
             shell_marker = f"{_style_sgr(theme, f'bold {SHELL_VIOLET}')}!"
             draft_index: int | None = None
             draft_marker = ""
+            bottom_index = _replace_bottom_rule(rows, bottom, white_bottom)
             for index, row in enumerate(rows):
-                if row == bottom:
-                    rows[index] = white_bottom
-                elif (
-                    not self.interrupts.active and row == f"{muted}{'─' * width}{reset}"
-                ):
+                if index == bottom_index:
+                    continue
+                if not self.interrupts.active and row == f"{muted}{'─' * width}{reset}":
                     rows[index] = f"{rule}{'─' * width}{reset}"
                 elif row.startswith(marker_prefix):
                     rows[index] = prompt_marker + row[len(marker_prefix) :]
@@ -3355,12 +3367,12 @@ def _patch_splash(module: ModuleType) -> None:
     elif kitty is not None:
         _patch_splash_kitty(module, kitty, preferred_cols, fallback_run)
     clip_seconds = 0.0
-    if splash is not None:
-        clip_seconds = len(splash[0]) / splash[3]
+    if gif is not None:
+        clip_seconds = _gif_seconds(base64.b64decode(gif[0]))
     elif kitty is not None:
         clip_seconds = len(kitty[0]) * kitty[3] / 1000
-    elif gif is not None:
-        clip_seconds = _gif_seconds(base64.b64decode(gif[0]))
+    elif splash is not None:
+        clip_seconds = len(splash[0]) / splash[3]
     original_start = getattr(module.Splash, "start", None)
     if callable(original_start):
 

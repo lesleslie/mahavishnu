@@ -96,6 +96,7 @@ _REF_TITLE = iterm2.Reference("user.pax_title")
 _REF_STARTED = iterm2.Reference("user.pax_started")
 _REF_HUD_FIELDS = iterm2.Reference("user.pax_hud_fields")
 _REF_SESSION_ID = iterm2.Reference("id")
+_REF_COLUMNS = iterm2.Reference("columns")
 
 FALLBACK_FIELDS = (
     {
@@ -187,6 +188,11 @@ ATTENTION_STATES = {"approval", "question", "sign_in"}
 HUD_FONT = "Menlo-Regular 13"
 HUD_FONT_SIZE = 13.0
 STATUS_FIELD_WIDTH = 20
+FIELD_SEPARATOR = " | "
+try:
+    _SOURCE_MTIME = Path(__file__).resolve().stat().st_mtime_ns
+except OSError:
+    _SOURCE_MTIME = 0
 
 _lock_fd: int | None = None
 _connection: iterm2.Connection | None = None
@@ -195,6 +201,7 @@ _component: Any = None
 _poller_task: asyncio.Task[None] | None = None
 _open_sessions: list[str] = []
 _attention_cache: list[dict[str, str]] = []
+_session_widths: dict[str, int] = {}
 
 
 def config_dir() -> Path:
@@ -375,10 +382,10 @@ def hud_variants(
         extras.append(f"plan {plan}")
     variants: list[str] = []
     for count in range(len(extras), 0, -1):
-        candidate = " · ".join([*head, *extras[:count]])
+        candidate = FIELD_SEPARATOR.join([*head, *extras[:count]])
         if candidate not in variants:
             variants.append(candidate)
-    variants.append(" · ".join(head))
+    variants.append(FIELD_SEPARATOR.join(head))
     return variants
 
 
@@ -415,14 +422,73 @@ def _parse_int(value: Any) -> int:
         return 0
 
 
+def _state_badge(state_text: str) -> str:
+    """The state word shown in the tool slot when no tool is running."""
+    labels = {
+        "approval": "approval",
+        "question": "question",
+        "sign_in": "sign-in",
+    }
+    return labels.get(state_text, state_text)
+
+
+def _render_hud_fields(
+    fields_in: Sequence[tuple[str, str]],
+    widths: Mapping[str, int],
+    target_width: int | None,
+) -> str | None:
+    """Join fields with FIELD_SEPARATOR, expanding them to fill target_width.
+
+    Returns None when target_width is given and the natural text does not fit.
+    """
+    separator = FIELD_SEPARATOR
+    texts = [text for _, text in fields_in]
+    natural = sum(len(text) for text in texts) + len(separator) * max(
+        0, len(texts) - 1
+    )
+    if target_width is None or target_width <= 0:
+        parts = [
+            _fit_field(
+                text,
+                widths.get(code, STATUS_FIELD_WIDTH if code == "head" else 0),
+            )
+            for code, text in fields_in
+        ]
+        return separator.join(parts).rstrip()
+    if natural > target_width:
+        return None
+    slack = target_width - natural
+    weights = [
+        max(
+            1,
+            widths.get(code, 0)
+            or (STATUS_FIELD_WIDTH if code == "head" else len(text)),
+        )
+        for code, text in fields_in
+    ]
+    total_weight = sum(weights)
+    shares = [slack * weight / total_weight for weight in weights]
+    extras = [int(share) for share in shares]
+    remaining = slack - sum(extras)
+    order = sorted(range(len(shares)), key=lambda i: (-(shares[i] - extras[i]), i))
+    for i in order[:remaining]:
+        extras[i] += 1
+    parts = [
+        _fit_field(text, len(text) + extra)
+        for (_, text), extra in zip(fields_in, extras, strict=True)
+    ]
+    return separator.join(parts)
+
+
 def compose_hud(
     values: Mapping[str, Any],
     *,
     fields: Sequence[str] | None = None,
     now: float | None = None,
     attention_count: int = 0,
+    width: int | None = None,
 ) -> list[str] | str:
-    """Render selected HUD field codes as centered fixed-width strings."""
+    """Render selected HUD field codes, expanding field widths to fill the terminal."""
     state_text = str(values.get("pax_state") or "").strip()
     if not state_text:
         return ""
@@ -445,37 +511,35 @@ def compose_hud(
     timestamp = time.time() if now is None else now
     blocked = state_text in ATTENTION_STATES
     baseline = callsign or "Penny Pax"
+    head: list[tuple[str, str]] = [("head", baseline)]
     if blocked:
         label = _sanitize(values.get("pax_blocked"), 40) if "10" in selected else ""
-        head = [_fit_field(baseline, STATUS_FIELD_WIDTH)]
         if label:
-            head.append(_fit_field(label, widths.get("10", 0)))
+            head.append(("10", label))
         if "13" in selected:
             waiting = _fmt_elapsed_at(
                 values.get("pax_blocked_since") or values.get("pax_state_since"),
                 timestamp,
             )
             if waiting:
-                head.append(_fit_field(f"waiting {waiting}", widths.get("13", 0)))
+                head.append(("13", f"waiting {waiting}"))
         if "11" in selected:
             count = _sanitize(values.get("pax_blocked_count"), 48)
             if count:
-                head.append(_fit_field(count, widths.get("11", 0)))
-    else:
-        head = [_fit_field(baseline, STATUS_FIELD_WIDTH)]
-        if "14" in selected:
-            if state_text == "working":
-                elapsed = _fmt_elapsed_at(values.get("pax_started"), timestamp)
-            else:
-                elapsed = _fmt_elapsed_at(values.get("pax_state_since"), timestamp)
-            if elapsed:
-                head.append(_fit_field(f"elapsed: {elapsed}", widths.get("14", 0)))
+                head.append(("11", count))
+    elif "14" in selected:
+        if state_text == "working":
+            elapsed = _fmt_elapsed_at(values.get("pax_started"), timestamp)
+        else:
+            elapsed = _fmt_elapsed_at(values.get("pax_state_since"), timestamp)
+        if elapsed:
+            head.append(("14", f"elapsed: {elapsed}"))
 
     fragments: list[tuple[int, str, str]] = []
 
     def add(code: str, text: str, tier: int) -> None:
         if text:
-            fragments.append((tier, code, _fit_field(text, widths.get(code, 0))))
+            fragments.append((tier, code, text))
 
     if "16" in selected and attention_count > 0:
         text = (
@@ -489,7 +553,9 @@ def compose_hud(
         if tool:
             elapsed = _fmt_elapsed_at(values.get("pax_tool_started"), timestamp)
             text = f"{tool}: {elapsed}" if elapsed else tool
-            add("20", text, 2)
+        else:
+            text = f"pax {_state_badge(state_text)}"
+        add("20", text, 2)
     if "22" in selected:
         count = _parse_int(values.get("pax_tool_count"))
         errors = _parse_int(values.get("pax_tool_errors"))
@@ -533,28 +599,51 @@ def compose_hud(
         add("70", _sanitize(values.get("pax_host"), 32), 3)
 
     ordered = sorted(fragments, key=lambda item: item[1])
-    variants: list[str] = []
-
-    def render(items: list[tuple[int, str, str]]) -> str:
-        return " · ".join([*head, *[text for _, _, text in items]]).rstrip()
-
+    steps: list[list[tuple[int, str, str]]] = [list(ordered)]
     current = list(ordered)
-    candidate = render(current)
-    if candidate not in variants:
-        variants.append(candidate)
     for tier in (4, 3, 2):
         filtered = [item for item in current if item[0] != tier]
         if filtered == current:
             continue
         current = filtered
-        candidate = render(current)
+        steps.append(current)
+    steps.append([])
+
+    def fields_for(items: list[tuple[int, str, str]]) -> list[tuple[str, str]]:
+        return [*head, *((code, text) for _, code, text in items)]
+
+    if width is not None and width > 0:
+        drop_order = [
+            *[code for tier, code, _ in ordered if tier == 4],
+            "70",
+            "62",
+            "63",
+            "64",
+            "32",
+            "31",
+            "20",
+            "40",
+        ]
+        remaining = list(ordered)
+        width_steps = [list(remaining)]
+        for code in dict.fromkeys(drop_order):
+            filtered = [item for item in remaining if item[1] != code]
+            if filtered == remaining:
+                continue
+            remaining = filtered
+            width_steps.append(list(remaining))
+        for items in width_steps:
+            rendered = _render_hud_fields(fields_for(items), widths, width)
+            if rendered is not None:
+                return [rendered]
+        return [_fit_field(baseline, width)]
+
+    variants: list[str] = []
+    for items in steps:
+        candidate = _render_hud_fields(fields_for(items), widths, None) or ""
         if candidate not in variants:
             variants.append(candidate)
-    baseline = render([])
-    if baseline not in variants:
-        variants.append(baseline)
     return variants
-
 
 def _popover_html(
     values: Mapping[str, Any],
@@ -712,7 +801,7 @@ async def _register_status_bar(
                 key="fields",
             )
         ],
-        exemplar="pax working · 12s · shell 42s · main*↑2↓1",
+        exemplar="Penny Pax | elapsed: 12s | shell: 42s | main*↑2↓1",
         update_cadence=1.0,
         identifier="com.bodai.penny-pax.hud",
     )
@@ -748,6 +837,7 @@ async def _register_status_bar(
         started: Any = _REF_STARTED,
         hud_fields: Any = _REF_HUD_FIELDS,
         _session_id: Any = _REF_SESSION_ID,
+        session_columns: Any = _REF_COLUMNS,
     ) -> list[str] | str:
         values = {
             "pax_state": state,
@@ -785,7 +875,13 @@ async def _register_status_bar(
         attention_count = sum(
             1 for item in _attention_cache if item.get("session_id") != current_id
         )
-        return compose_hud(values, fields=selected, attention_count=attention_count)
+        columns_width = _parse_int(session_columns) or _session_widths.get(current_id, 0)
+        return compose_hud(
+            values,
+            fields=selected,
+            attention_count=attention_count,
+            width=columns_width or None,
+        )
 
     pax_hud = iterm2.StatusBarRPC(pax_hud)
 
@@ -822,7 +918,7 @@ async def _register_status_bar(
 async def _dispatch(request: dict[str, Any]) -> dict[str, Any]:
     action = request.get("action", "open")
     if action == "ping":
-        return {"ok": True, "message": "pong"}
+        return {"ok": True, "message": "pong", "source_mtime": _SOURCE_MTIME}
     if action == "close":
         count = await _close_panes()
         return {"ok": True, "message": f"Closed {count} peek pane(s)."}
@@ -979,10 +1075,19 @@ async def _poll_once(connection: iterm2.Connection, now: float | None = None) ->
     app = await iterm2.async_get_app(connection)
     attention: list[dict[str, str]] = []
     for session in _iter_sessions(app):
+        sid = str(getattr(session, "session_id", "") or "")
+        size = getattr(session, "grid_size", None)
+        width = int(getattr(size, "width", 0) or 0) if size is not None else 0
+        if not width:
+            try:
+                width = _parse_int(await session.async_get_variable("columns"))
+            except Exception:  # noqa: BLE001 - terminal width is best effort
+                width = 0
+        if sid and width > 0:
+            _session_widths[sid] = width
         state = (await _get_var(session, "pax_state")).strip()
         if not state:
             continue
-        sid = str(getattr(session, "session_id", "") or "")
         name = str(getattr(session, "name", "") or sid[:8] or "session")
         fields_raw = await _get_var(session, "pax_hud_fields")
         selected = (
@@ -1056,6 +1161,7 @@ def _shutdown() -> None:
     _connection = None
     _component = None
     _attention_cache.clear()
+    _session_widths.clear()
 
 
 def _acquire_lock() -> None:
