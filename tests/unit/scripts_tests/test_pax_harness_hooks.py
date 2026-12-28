@@ -533,7 +533,7 @@ def test_project_manifest_registers_merge_trigger_on_session_end() -> None:
         if entry.get("event") == "session_end"
     ]
     assert any(
-        any("agent-merge-on-end.py" in token for token in command)
+        "mahavishnu.core.merge_hook" in command
         for command in session_end_commands
     )
 

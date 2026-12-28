@@ -193,9 +193,9 @@ Fix applied to the Phase-2 plugin: the session marker now carries
 sessions (one or more turns) still leave a marker the detector catches if
 the process is killed. The 12 historical entries remain in the state log.
 
-Phase 5 remains **held**: the gate in §6 requires no missed and no duplicate
-trigger for 20 real sessions or 7 days, and the observation window restarts
-after this fix (start 2026-12-28). No Claude adapter has been deleted.
+At this point Phase 5 was **held**: the gate in §6 requires no missed and no
+duplicate trigger for 20 real sessions or 7 days. No Claude adapter had been
+deleted.
 
 ### 2026-12-28 — Phase 6 gate assessment (not met; operator decision required)
 
@@ -204,6 +204,25 @@ for these repositories. `docs/decisions/2026-12-19-pydantic-ai-pax-only-focus.md
 sets the forward direction only and leaves retirement timing separate; a
 Claude Code session is still live on this host. Phase 6 remains held until
 the operator records that decision.
+
+### 2026-12-28 — Phase 5 complete: Claude merge adapters removed
+
+The operator accepted the observation evidence (37 transcript-bearing real
+sessions since Phase 2, zero-turn misses fixed) and authorized Phase 5. The
+four `.claude/hooks/agent-merge-on-end.py` adapters (mahavishnu, session-buddy,
+akosha, crackerjack) and their `.claude/settings.json` `SessionEnd` wiring
+were deleted, together with the duplicate Pax adapter
+`.pax/hooks/agent-merge-on-end.py`. `.pax/hooks/hooks.json` now invokes
+`python -m mahavishnu.core.merge_hook` directly. The fleet hook-surface
+registry (`bodai/config/hook-surface.yaml`) is updated and the live-tree
+sync test verifies it. `REQ-HOSTINT-005` is fulfilled.
+
+### 2026-12-28 — Phase 6 draft decision filed (still held)
+
+Per the operator's instruction to draft only, a draft decision
+`docs/decisions/2026-12-28-claude-code-host-retirement.md` is filed in
+mahavishnu. Phase 6 remains held until that decision is recorded active; the
+`CLAUDE.md` pointers in all six repositories remain in place.
 
 ## 7. Verification
 

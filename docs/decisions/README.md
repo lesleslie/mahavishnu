@@ -2,7 +2,7 @@
 status: active
 role: canonical
 date: 2026-07-26
-last_reviewed: 2026-12-25
+last_reviewed: 2026-12-28
 backfilled: 2026-10-14 (2026-10-14-decision-adapter-category, 2026-10-14-fast-hooks-vs-comprehensive)
 topic: decision-index
 ---
@@ -285,3 +285,5 @@ Sorted oldest-first by filename.
 - `ty-ignore-codes.md` *(no rule summary above)*
 
 - `wire-up-contract.md` *(no rule summary above)*
+
+- `2026-12-28-claude-code-host-retirement.md` *(no rule summary above)*

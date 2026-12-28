@@ -143,6 +143,7 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 
 | Path | Date | Status | Role | Kind | Authorization | Topic | Title |
 |---|---|---|---|---|---|---|---|
+| [`docs/decisions/2026-12-28-claude-code-host-retirement.md`](../../docs/decisions/2026-12-28-claude-code-host-retirement.md) | 2026-12-28 | `draft` | `canonical` | `decision` | `operator_required` | `host-integration-consolidation` | Retire Claude Code as a coding-agent host for the six repositories |
 | [`docs/decisions/2026-12-27-native-gateway-launchd-proposal.md`](../../docs/decisions/2026-12-27-native-gateway-launchd-proposal.md) | 2026-12-27 | `draft` | `canonical` | `decision` |  | `llm-routing` | Native gateway launchd, token, and harness configuration proposal |
 | [`docs/decisions/2026-12-26-fastmcp-4.2.9-override.md`](../../docs/decisions/2026-12-26-fastmcp-4.2.9-override.md) | 2026-12-26 | `active` | `canonical` | `decision` |  | `fastmcp-override` | Override the pydantic-ai fastmcp cap to admit fastmcp 4.2.9 for Session-Buddy 0.41.0 |
 | [`docs/decisions/2026-12-25-a2a-sdk-and-pax-sidecar.md`](../../docs/decisions/2026-12-25-a2a-sdk-and-pax-sidecar.md) | 2026-12-25 | `active` | `canonical` | `decision` |  | `a2a-protocol` | A2A: official SDK and the Pax sidecar |
@@ -538,12 +539,13 @@ Reports on past work (e.g., plan-audit documents). The audit itself is not a wor
 | [`docs/audit-inventory/2026-11-28-doc-contradiction-audit.md`](../../docs/audit-inventory/2026-11-28-doc-contradiction-audit.md) | 2026-11-28 | Documentation contradiction and drift audit — 2026-11-28 |
 | [`docs/plans/2026-11-27-pydantic-ai-fleet-adoption.md`](2026-11-27-pydantic-ai-fleet-adoption.md) | 2026-11-27 | Pydantic AI adoption across the fleet |
 
-### `decision` (113 entries)
+### `decision` (114 entries)
 
 Durable decision records — covers both ADRs in `docs/adr/` and repo-local policies in `docs/decisions/`.
 
 | Path | Date | Title |
 |---|---|---|
+| [`docs/decisions/2026-12-28-claude-code-host-retirement.md`](../../docs/decisions/2026-12-28-claude-code-host-retirement.md) | 2026-12-28 | Retire Claude Code as a coding-agent host for the six repositories |
 | [`docs/decisions/2026-12-27-native-gateway-launchd-proposal.md`](../../docs/decisions/2026-12-27-native-gateway-launchd-proposal.md) | 2026-12-27 | Native gateway launchd, token, and harness configuration proposal |
 | [`docs/decisions/2026-12-26-fastmcp-4.2.9-override.md`](../../docs/decisions/2026-12-26-fastmcp-4.2.9-override.md) | 2026-12-26 | Override the pydantic-ai fastmcp cap to admit fastmcp 4.2.9 for Session-Buddy 0.41.0 |
 | [`docs/decisions/2026-12-25-a2a-sdk-and-pax-sidecar.md`](../../docs/decisions/2026-12-25-a2a-sdk-and-pax-sidecar.md) | 2026-12-25 | A2A: official SDK and the Pax sidecar |
@@ -670,10 +672,10 @@ Counts of entries per (lifecycle, role) cell across all 10 stores. Useful as a s
 
 | Role \\ Lifecycle | draft | active | partial | shipped | complete | Total |
 |---|---|---|---|---|---|---|
-| `canonical` | 6 | 105 | 1 | 2 | 35 | **149** |
+| `canonical` | 7 | 105 | 1 | 2 | 35 | **150** |
 | `implementation` | 2 | 16 | 1 | 3 | 35 | **57** |
 | `umbrella` | · | · | · | · | · | **0** |
 | `historical` | · | · | · | · | 34 | **34** |
 | `superseded` | · | · | · | · | 34 | **34** |
 
-| **Total** | **8** | **121** | **2** | **5** | **138** | **274** |
+| **Total** | **9** | **121** | **2** | **5** | **138** | **275** |
