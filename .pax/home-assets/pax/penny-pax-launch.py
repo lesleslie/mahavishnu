@@ -3278,9 +3278,10 @@ def _load_splash_gif() -> tuple[str, int, int, int, int] | None:
 
     iTerm2 decodes an animated GIF lazily in a sandboxed worker, roughly 35ms per
     frame; the shipped 100-frame GIF takes ~3.5s to decode before the animation
-    starts. The pixel GIF plays on iTerm2 by default and the lightweight colored
-    frames remain its fallback; PENNY_SPLASH_GIF=0 turns the GIF off, `1` uses
-    the active option's splash.gif, and any other value is a path.
+    starts. So the GIF is iTerm2's fallback when its Kitty graphics animation is
+    unavailable or turned off (PENNY_SPLASH_KITTY=0); `1` uses the active
+    option's splash.gif, any other value is a path, and PENNY_SPLASH_GIF=0
+    leaves the lightweight colored frames.
     """
     source = os.environ.get("PENNY_SPLASH_GIF")
     if (
@@ -3304,17 +3305,34 @@ def _load_splash_gif() -> tuple[str, int, int, int, int] | None:
     return encoded, len(data), width, height, _gif_stats(data)[1]
 
 
+def _iterm_kitty_terminal() -> bool:
+    """Whether iTerm2 speaks the Kitty graphics protocol (3.6 and later)."""
+    if not _iterm_terminal():
+        return False
+    raw = os.environ.get("TERM_PROGRAM_VERSION") or os.environ.get(
+        "LC_TERMINAL_VERSION", ""
+    )
+    parts = raw.split(".")
+    try:
+        major = int(parts[0])
+        minor = int(parts[1]) if len(parts) > 1 else 0
+    except (IndexError, ValueError):
+        return False
+    return (major, minor) >= (3, 6)
+
+
 def _kitty_terminal() -> bool:
     """Whether the terminal speaks the Kitty graphics protocol."""
     program = os.environ.get("TERM_PROGRAM", "")
-    return program in ("kitty", "ghostty") or os.environ.get("TERM") in (
-        "xterm-kitty",
-        "xterm-ghostty",
+    return (
+        program in ("kitty", "ghostty")
+        or _iterm_kitty_terminal()
+        or os.environ.get("TERM") in ("xterm-kitty", "xterm-ghostty")
     )
 
 
 def _load_splash_kitty() -> tuple[list[str], int, int, int] | None:
-    """Read Penny's Kitty graphics splash frames, or None to keep the text frames."""
+    """Read Penny's Kitty graphics splash frames, or None to keep the fallback."""
     if (
         os.environ.get("PENNY_SPLASH_VIDEO") == "0"
         or os.environ.get("PENNY_SPLASH_KITTY") == "0"
@@ -3635,7 +3653,7 @@ def _patch_splash_kitty(
 
 
 def _patch_splash(module: ModuleType) -> None:
-    """Replace the startup splash with Penny's GIF, Kitty animation, or frames."""
+    """Replace the startup splash with Penny's Kitty animation, GIF, or frames."""
     splash = _load_splash()
     gif = _load_splash_gif()
     kitty = _load_splash_kitty()
@@ -3651,20 +3669,20 @@ def _patch_splash(module: ModuleType) -> None:
         preferred_cols = splash[1]
         _patch_splash_frames(module, splash, original_frame, original_run)
         fallback_run = module.Splash._run
-    if gif is not None:
-        _patch_splash_gif(module, gif, preferred_cols, fallback_run)
-    elif kitty is not None:
+    if kitty is not None:
         _patch_splash_kitty(module, kitty, preferred_cols, fallback_run)
+    elif gif is not None:
+        _patch_splash_gif(module, gif, preferred_cols, fallback_run)
     clip_seconds = 0.0
-    if gif is not None:
+    if kitty is not None:
+        clip_seconds = len(kitty[0]) * kitty[3] / 1000
+    elif gif is not None:
         seconds, frames = _gif_stats(base64.b64decode(gif[0]))
         clip_seconds = (
             seconds
             + frames * ITERM_GIF_DECODE_PER_FRAME
             + ITERM_GIF_DECODE_BASE
         )
-    elif kitty is not None:
-        clip_seconds = len(kitty[0]) * kitty[3] / 1000
     elif splash is not None:
         clip_seconds = len(splash[0]) / splash[3]
     original_start = getattr(module.Splash, "start", None)
