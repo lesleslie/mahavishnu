@@ -3,13 +3,15 @@ status: active
 role: implementation
 kind: plan
 date: 2026-12-27
-last_reviewed: 2026-12-27
+last_reviewed: 2026-12-28
 superseded_by:
 blocks_on: []
+authorization: authorized
 topic: worktree-management
 title: "Treehouse-inspired warm worktree pool with lease/return and .worktreeinclude seeding"
 related:
   - docs/specs/2026-12-27-worktree-warm-pool-design.md
+  - docs/plans/2026-12-18-worktree-cohort-consolidation.md
 review:
   - 2026-12-27: final two-agent review (implementation-readiness + adversarial technical/security) — findings propagated into phases/validation
   - 2026-12-27: second-round multi-agent review (sqlite-specialist, security-auditor, backend-developer, observability-incident-lead, mcp-integration-expert lenses + random data-retention-specialist generalist) — findings reconciled
@@ -31,6 +33,19 @@ requirements:
 # Treehouse-inspired warm worktree pool with lease/return and .worktreeinclude seeding
 
 **Spec:** [`docs/specs/2026-12-27-worktree-warm-pool-design.md`](../specs/2026-12-27-worktree-warm-pool-design.md)
+
+> **Carried forward from the worktree cohort consolidation (2026-12-28).**
+> `docs/plans/2026-12-18-worktree-cohort-consolidation.md` is closed; its
+> remaining prune/accounting work moves here. The cohort under
+> `~/.local/state/mahavishnu/worktrees/mahavishnu/` holds 151 directories /
+> 154 registered worktrees (242 git worktrees total on 2026-12-28), many
+> with no `.review-state.json` or a `stage_failed` state. Also add the
+> merge-gate contract this plan did not name:
+> `mahavishnu/core/merge_to_main.py` `_list_repo_worktrees` /
+> `_check_sibling_worktree_state` enumerates direct children of
+> `<base>/<repo>/` and passes a registered path; nested pool slots at
+> `<base>/<repo>/pool/<slot-id>` are seen as a container directory, but the
+> gate has no contract or test for nested slots. Cover that in Phase 3.
 
 ## 1. Outcome
 
@@ -256,6 +271,11 @@ tests pass; no worktree path outside the canonical base is accepted.
   with slot reset rather than deleting a live slot.
 - Keep audit/force-reason logging consistent with existing
   `remove_worktree`.
+- Add the merge-gate contract and tests for nested pool slots:
+  `mahavishnu/core/merge_to_main.py` `_list_repo_worktrees` /
+  `_check_sibling_worktree_state` must not mistake an idle or leased pool
+  slot for an unmerged sibling; cohort prune accounting uses the
+  pool-aware prune commands.
 
 **Exit criteria:** dirty/unmerged refusal tests pass; forced paths are
 audited; reset preserves a configured `.venv` marker and removes

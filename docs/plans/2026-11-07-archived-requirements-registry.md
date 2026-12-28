@@ -3,7 +3,7 @@ status: active
 role: canonical
 kind: reference
 date: '2026-11-07'
-last_reviewed: '2026-12-21'
+last_reviewed: '2026-12-28'
 superseded_by:
 topic: archived-requirements-registry
 title: Archived requirements registry — declarations carried forward from retired plans
@@ -84,7 +84,7 @@ requirements:
     title: Multi-pool orchestration routes work across heterogeneous backends
     origin_plan: docs/plans/.archive/2026-08-29-orchestrator-research-synthesis.md
   - id: REQ-ORC-004
-    title: Cross-component orchestration includes Akosha, Dhara, Session-Buddy, Crackerjack integrations
+    title: Cross-component orchestration includes Akosha, Session-Buddy, Crackerjack integrations
     origin_plan: docs/plans/.archive/2026-08-29-orchestrator-research-synthesis.md
   - id: REQ-ORC-005
     title: Health-aware pool selection can mark degraded pools unavailable
@@ -95,30 +95,6 @@ requirements:
   - id: REQ-OSUB-A-002
     title: SB deletes both runtime CREATE TABLE query_cache_l2 blocks (query_cache.py + reflection_adapter_oneiric.py)
     origin_plan: docs/plans/.archive/2026-09-27-shared-bodai-substrate-phase-a.md
-  - id: REQ-PI-001
-    title: PiPool npx_command allowlist (rejects arbitrary binaries)
-    origin_plan: docs/plans/.archive/2026-09-07-pi-pool-backend.md
-  - id: REQ-PI-002
-    title: PiPool implements BasePool ABC contract
-    origin_plan: docs/plans/.archive/2026-09-07-pi-pool-backend.md
-  - id: REQ-PI-003
-    title: PiPool subprocess env stripping (sensitive keys never leaked)
-    origin_plan: docs/plans/.archive/2026-09-07-pi-pool-backend.md
-  - id: REQ-PI-004
-    title: PiPool.scale raises NotImplementedError for n>1 (matches SessionBuddyPool)
-    origin_plan: docs/plans/.archive/2026-09-07-pi-pool-backend.md
-  - id: REQ-PI-005
-    title: PiPool.start runs startup_self_test and records version
-    origin_plan: docs/plans/.archive/2026-09-07-pi-pool-backend.md
-  - id: REQ-PI-006
-    title: PiPool.health_check exposes rpc_latency_ms and startup_self_test block
-    origin_plan: docs/plans/.archive/2026-09-07-pi-pool-backend.md
-  - id: REQ-PI-007
-    title: PiPool.execute_task maps RPC errors to pool result shape
-    origin_plan: docs/plans/.archive/2026-09-07-pi-pool-backend.md
-  - id: REQ-PI-008
-    title: PiPool unit tests cover scale, env-stripping, npx-allowlist, and registry
-    origin_plan: docs/plans/.archive/2026-09-07-pi-pool-backend.md
   - id: REQ-SM-001
     title: Pluggable MergeStrategy enum on MahavishnuSettle.apply path
     origin_plan: docs/plans/.archive/2026-09-10-settle-semantic-merge.md
@@ -129,7 +105,7 @@ requirements:
     title: Loud-failure MergeDriverUnavailableError when mergiraf missing under SEMANTIC
     origin_plan: docs/plans/.archive/2026-09-10-settle-semantic-merge.md
   - id: REQ-SM-004
-    title: Per-binding merge_strategy field in SettleRunRecord (Dhara-persisted)
+    title: Per-binding merge_strategy field in SettleRunRecord (persisted in the ecosystem store)
     origin_plan: docs/plans/.archive/2026-09-10-settle-semantic-merge.md
   - id: REQ-SM-005
     title: MahavishnuSettings.merge_driver_required startup guard (MahavishnuApp._init_observability)
@@ -209,15 +185,6 @@ requirements:
   - id: REQ-SUBSTR-005
     title: "A reader outside the server process reads through the server"
     origin_plan: docs/plans/.archive/2026-10-31-substrate-calltime-rewire.md
-  - id: REQ-BIFROST-046
-    title: "The complexity router's cost is measurable from the gateway's own request log"
-    origin_plan: docs/plans/.archive/2026-11-07-bifrost-complexity-accounting.md
-  - id: REQ-BIFROST-047
-    title: "Each classified request is attributed to the outcome it actually had"
-    origin_plan: docs/plans/.archive/2026-11-07-bifrost-complexity-accounting.md
-  - id: REQ-BIFROST-048
-    title: "The accounting is reachable from the operator's command line"
-    origin_plan: docs/plans/.archive/2026-11-07-bifrost-complexity-accounting.md
   - id: REQ-FLEETHOOK-002
     title: "The Mahavishnu banner names active pools and their worker counts"
     origin_plan: docs/plans/.archive/2026-11-21-fleet-session-start-status-banners.md
@@ -341,9 +308,6 @@ requirements:
   - id: REQ-CX2-003
     title: "CLI command functions at or below complexity 15"
     origin_plan: docs/plans/.archive/2026-11-15-pyscn-complexity-ceiling-15.md
-  - id: REQ-CX2-004
-    title: "Engine, jot, TUI, websocket and bifrost functions at or below complexity 15"
-    origin_plan: docs/plans/.archive/2026-11-15-pyscn-complexity-ceiling-15.md
   - id: REQ-DSPROG-001
     title: "Pool dispatch emits progress notifications while in flight"
     origin_plan: docs/plans/.archive/2026-11-15-pool-dispatch-progress-heartbeat.md
@@ -440,9 +404,6 @@ requirements:
   - id: REQ-MVLEAK-003
     title: "The guard detects the encoded forms of an absolute home path"
     origin_plan: docs/plans/.archive/2026-11-23-mahavishnu-absolute-path-scrub.md
-  - id: REQ-DOCDRIFT-001
-    title: "Bifrost's tracked template carries the same model policy as the live seed"
-    origin_plan: docs/plans/.archive/2026-11-29-doc-contradiction-remediation.md
   - id: REQ-DOCDRIFT-002
     title: "No runbook sends an operator to a port the service does not own"
     origin_plan: docs/plans/.archive/2026-11-29-doc-contradiction-remediation.md
@@ -522,8 +483,11 @@ requirements:
 > `python scripts/audit_requirements.py` after adding a plan and check that
 > nothing new is undeclared.
 
-**108 requirements carried forward.** Every one of them has a live
-code reference in this repository, so none of them is an orphan.
+**151 requirements carried forward.** On 2026-12-28 the 13 declarations
+that `scripts/audit_requirements.py` reported as orphans were removed
+(REQ-PI-001..008, REQ-BIFROST-046..048, REQ-CX2-004,
+REQ-DOCDRIFT-001 — no live code reference). The remaining entries keep
+their live code references.
 
 The last fifteen arrived when the audit's pytest-marker reference kind
 started matching again. That kind was dead — its pattern demanded

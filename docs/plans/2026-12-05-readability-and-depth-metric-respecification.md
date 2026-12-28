@@ -3,7 +3,7 @@ status: active
 role: implementation
 kind: plan
 date: 2026-12-05
-last_reviewed: 2026-12-24
+last_reviewed: 2026-12-28
 superseded_by:
 blocks_on: []
 authorization: authorized
@@ -460,6 +460,10 @@ overfitting; the corpus and its labels are not edited.
 > documents in bucket 5. Reverted per the rollback signal, so Phase 3
 > stays open pending a decision on the floor or on Phase 4's threshold
 > re-derivation.
+>
+> **Decision needed (2026-12-28):** either relax the 20/54
+> aggregate-agreement floor or land Phase 4's threshold re-derivation
+> before re-attempting Phase 3.
 
 **Goal:** make the metric measure the rubric's readability.
 

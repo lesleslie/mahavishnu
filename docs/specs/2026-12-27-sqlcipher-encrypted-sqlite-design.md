@@ -1,10 +1,10 @@
 ---
-status: active
-role: canonical
+status: complete
+role: superseded
 kind: spec
 date: 2026-12-27
-last_reviewed: 2026-12-27
-superseded_by:
+last_reviewed: 2026-12-28
+superseded_by: docs/plans/2026-12-27-sqlcipher-encrypted-sqlite.md
 blocks_on: []
 topic: encrypted-sqlite
 title: "Encrypted SQLite storage on SQLCipher — design"
@@ -18,6 +18,12 @@ review:
 ---
 
 # Encrypted SQLite storage on SQLCipher — design
+
+> **Superseded 2026-12-28 — build-out deferred.** The SQLCipher build-out
+> described here is deferred: `EncryptedSQLite` has no production caller and
+> the health probe treats it as decommissioned. The live plan was narrowed to
+> the documentation truth-fix (`docs/plans/2026-12-27-sqlcipher-encrypted-sqlite.md`).
+> This file is kept as the design record for a future SQLCipher investment.
 
 ## 1. Why
 

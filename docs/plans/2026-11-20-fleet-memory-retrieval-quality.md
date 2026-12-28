@@ -3,7 +3,7 @@ status: active
 role: implementation
 kind: plan
 date: 2026-11-20
-last_reviewed: 2026-12-21
+last_reviewed: 2026-12-28
 topic: fleet-memory-retrieval
 plan_kind: implementation
 blocks_on: []
@@ -280,19 +280,22 @@ unified pgvector warm tier.
   slice if it runs within the time budget. — 2026-12-26: raw LongMemEval
   and LoCoMo loaders in `datasets.py`; MemBench slice not included
   (optional).
-- [ ] Write a runner that queries the **live MCP surfaces** — not internal
-  functions — so the harness measures what an agent actually gets:
+- [x] Write a runner that queries the **live MCP surfaces** — not internal
+  functions — so the harness measures what an agent actually gets: *(2026-12-27: three scoreable surfaces measured through the live MCP surfaces.)*
   `mcp__akosha__akosha_search_all_systems`,
   `mcp__session-buddy__session_buddy_quick_search`,
   `mcp__akosha__akosha_search_code_patterns`, and the
   `mahavishnu_hybrid_search` reference surface.
-- [ ] Record, per question: the query, the returned ids, the rank of the
+- [x] Record, per question: the query, the returned ids, the rank of the
   expected id (or a not-found marker), and the surface that answered.
-  Commit the per-question files, not only the aggregates.
-- [ ] Write `mahavishnu/benchmarks/recall/RESULTS.md` with the baseline table
-  (surface × dataset × R@k) and the exact reproduction command.
-- [ ] Add a repo-local recall gate with a **floor** per surface (for example a pytest check wired into Crackerjack; this repo has no GitHub Actions). The floor is set at the measured baseline; it is not aspirational.
-- [ ] Capture the **pre-spine** baseline first if the corpus is still severed — that number is the control. If the spine has already landed, record that the pre-spine control is unavailable. After the spine lands, re-run and publish the delta.
+  Commit the per-question files, not only the aggregates. *(2026-12-27:
+  committed under `results/`.)*
+- [x] Write `mahavishnu/benchmarks/recall/RESULTS.md` with the baseline table
+  (surface × dataset × R@k) and the exact reproduction command. *(2026-12-27:
+  published — Akosha R@5/R@10 0.012/0.012; Session-Buddy 0.018/0.022;
+  Mahavishnu 0.486/0.498.)*
+- [ ] Add a repo-local recall gate with a **floor** per surface (for example a pytest check wired into Crackerjack; this repo has no GitHub Actions). The floor is set at the measured baseline; it is not aspirational. *(2026-12-28: `tests/benchmarks/test_recall_floor.py` exists but is not yet wired into Crackerjack.)*
+- [ ] Capture the **pre-spine** baseline first if the corpus is still severed — that number is the control. If the spine has already landed, record that the pre-spine control is unavailable. After the spine lands, re-run and publish the delta. *(2026-12-28: the spine has landed; record the control as unavailable and the post-spine delta explicitly.)*
 
 **Exit criteria:** `RESULTS.md` exists with a committed baseline; the
 harness runs end to end; a deliberately broken surface **fails** the floor.
@@ -775,3 +778,10 @@ ______________________________________________________________________
   (`072a7d4ff`); the hybrid parser also now reads `metadata.corpus_id`
   (`663c3a639`) and FastMCP's `result` wrapper (`0aac1030a`). All three
   scoreable surfaces now have committed baselines.
+
+
+### 2026-12-28 — audit reconciliation: Phase 1 landed; Phases 2–5 not started
+
+- Phase 1's harness, loaders, per-question records and three published baselines are in the tree; the remaining Phase 1 items are the Crackerjack-wired floor gate and the pre-spine control note.
+- Phases 2–5 have no landed code: no `akosha/processing/fusion.py`, no `session_buddy/hooks/pax/`, no `half_life` symbol, and no MCP tool annotations.
+- Phase 2 remains gated on `akosha/docs/plans/2026-11-17-unified-pgvector-warm-tier.md` (draft).

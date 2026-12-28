@@ -3,7 +3,7 @@ status: active
 role: implementation
 kind: plan
 date: 2026-11-19
-last_reviewed: 2026-12-21
+last_reviewed: 2026-12-28
 topic: fleet-standardisation
 plan_kind: implementation
 blocks_on: []
@@ -57,6 +57,14 @@ requirements:
 ---
 
 # Fleet Standardisation — getting Akosha, Mahavishnu, Session-Buddy, Oneiric, Crackerjack and mcp-common working as intended
+
+> **Status — 2026-12-28.** 91 of 128 checkboxes are ticked. Since the last
+> review: Oneiric 0.43.0 released (2026-12-27) and all five consumer pins
+> bumped (`oneiric>=0.43.0`); Mahavishnu's embeddings run at 1024 with
+> `text-embedding-3-large` and the mock tier is removed from the resilient
+> client; Akosha's live `warm.db` rebuild and the server restart remain
+> open; the §5 verification gate has not been re-run since the 2026-12-27
+> pins.
 
 **Goal:** one embedding model at one width produced by one client under one
 fleet contract; every health feed reporting real data; the conversation
@@ -1115,7 +1123,7 @@ blocker for an installed fleet.
   plugin goes with the gateway, so there is no limit to watch. The general
   rule it recorded survives: a provider that cannot serve the fleet's
   model must be caught before the request is sent.
-- [ ] **Release, then the operator bumps each consumer's pin.**
+- [x] **Release, then the operator bumps each consumer's pin.** *(Landed 2026-12-27: Oneiric 0.43.0/0.43.1; all five consumers bumped `oneiric>=0.43.0` — mahavishnu `f51129ca5`, akosha `0d4464e`, session-buddy `63a54c8c`, crackerjack `a8053b7b`, mcp-common `71d9b19`.)*
 
 ### 3.3 Mahavishnu
 
@@ -1123,6 +1131,14 @@ blocker for an installed fleet.
 (`backend_name=mock`, `dimension=384`, `is_available()=False`,
 `get_available_providers() == []`). The mock is not a fallback that
 sometimes engages — it is what the running server uses.
+
+> **Re-measured 2026-12-28:** this state is superseded in the tree.
+> `mahavishnu/core/resilient_embeddings.py` sets
+> `STANDARD_EMBEDDING_DIMENSION = 1024`, `settings/embeddings.yaml` selects
+> `text-embedding-3-large` at 1024 dimensions, and the resilient client's
+> mock tier is removed. A residual mock fallback still exists in
+> `mahavishnu/core/embeddings.py` `EmbeddingService.initialize()` — check
+> it against §5's "mock unreachable" gate.
 
 #### Integration Contract
 
@@ -1916,12 +1932,13 @@ planned against.
 
 - **Fulfils**: `REQ-FLEETSTD-014`, `REQ-FLEETSTD-002`.
 
-- [ ] **Oneiric release → pin bumps → publishes.** The floor moves in this
+- [x] **Oneiric release → pin bumps → publishes.** *(Landed 2026-12-27: Oneiric 0.43.0/0.43.1 released; consumer pins bumped to `oneiric>=0.43.0`.)* The floor moves in this
   order: oneiric → mcp-common → each consumer. The version bump is the
   operator's, per the standing rule.
 
 - [ ] **Restart every server after the pins move.** The running Mahavishnu
-  reports version **0.39.0** while its repo is at **0.40.0** — it has
+  reports version **0.39.0** while its repo is at **0.43.0** (was 0.40.0
+  at 2026-12-21; still requires a restart) — it has
   been up ~85 hours and predates the current tree. The same is likely
   elsewhere; compare process start time against commit time before
   trusting any live observation.

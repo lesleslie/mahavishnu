@@ -3,9 +3,11 @@ status: active
 role: implementation
 kind: plan
 date: 2026-12-27
-last_reviewed: 2026-12-27
+last_reviewed: 2026-12-28
 superseded_by:
-blocks_on: []
+blocks_on:
+  - session-buddy/docs/plans/2026-11-07-task-metadata-single-store.md
+authorization: authorized
 topic: task-leases
 title: "Kata-inspired task claim leases, next-unowned, comments, and commit-linked completion"
 related:
@@ -34,6 +36,15 @@ requirements:
 # Kata-inspired task claim leases, next-unowned, comments, and commit-linked completion
 
 **Spec:** [`docs/specs/2026-12-27-task-claim-leases-design.md`](../specs/2026-12-27-task-claim-leases-design.md)
+
+> **Status note (2026-12-28).** Blocked on Session-Buddy's
+> `docs/plans/2026-11-07-task-metadata-single-store.md` Task 7 (retire the
+> SQLite task-metadata sidecar, an operator-deferred step; Tasks 1–6 are
+> landed). Until Task 7 lands, the dual-store CAS rule in §4.6 / Phase 2 is
+> subordinate to the landed single-store design: the reflection store
+> (`reflections_v2.metadata`) is authoritative and the sidecar is a
+> transitioning mirror. Reconcile the CAS with Task 7's sidecar deletion
+> before starting Phase 2.
 
 ## 1. Outcome
 

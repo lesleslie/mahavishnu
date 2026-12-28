@@ -3,10 +3,9 @@ status: active
 role: implementation
 kind: plan
 date: 2026-12-06
-last_reviewed: 2026-12-19
+last_reviewed: 2026-12-28
 superseded_by:
-blocks_on:
-  - docs/decisions/2026-12-06-pydantic-ai-posture.md
+blocks_on: []
 topic: pydantic-ai-adoption
 title: "Pydantic AI in the components: typed extraction, the legacy provider deletion, and the Oneiric seams adoption needs"
 related:
@@ -430,12 +429,19 @@ need `implementation_repo: session-buddy`, `implementation_repo: oneiric` or
 
 | Phase | Repository | Status | Waits on | Cost of waiting |
 |---|---|---|---|---|
-| 1 | mahavishnu (docs) | ready | nothing; the record is active | the record keeps contradicting the tree |
+| 1 | mahavishnu (docs) | partial | umbrella line anchors moved | the record keeps contradicting the tree |
 | 2 | session-buddy | ready | nothing; it is a measurement | the false `llm_provider` label keeps being written |
 | 3 | session-buddy | gated | Phase 2's finding; the floor is `~=2.79` | a silent schema failure stays silent |
 | 4 | session-buddy | ready | nothing; the extension is confirmed | dead code keeps advertising a provider path |
 | 5 | oneiric | partly gated | item 3 on its first consumer | the seams stay unspecified |
-| 6 | crackerjack | ready | nothing; the fixer is deleted | 733 lines stay reachable from one prompt |
+| 6 | crackerjack | **complete** (2026-12-27, `e9466189`) | nothing; the fixer is deleted | — |
+
+**Status reconciliation (2026-12-28).** Phase 6 landed in crackerjack
+(`e9466189`: unused fixer deleted, provider metadata moved to the routing
+catalogue). Phase 1 is partial: D3 is answered in the umbrella, but the
+umbrella's line anchors moved after its 2026-12-21/24 edits. Phases 2–5
+are not started. The fastmcp cap cost noted under Global constraints is
+superseded by `docs/decisions/2026-12-26-fastmcp-4.2.9-override.md`.
 
 Three rules govern the sequence. Phase 2 precedes Phase 3 because the cascade
 does not route, so the replacement is a correction as well as a swap and the

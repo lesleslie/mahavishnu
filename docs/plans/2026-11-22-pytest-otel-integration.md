@@ -1,8 +1,8 @@
 ---
-status: active
+status: complete
 role: implementation
 date: 2026-11-22
-last_reviewed: 2026-12-27
+last_reviewed: 2026-12-28
 topic: pytest-observability
 title: "Pytest runs emit OpenTelemetry spans into the Bodai substrate"
 authorization: authorized
@@ -10,7 +10,13 @@ authorization: authorized
 
 # Pytest runs emit OpenTelemetry spans into the Bodai substrate
 
-> **Active — 2026-12-21.** This plan was promoted from `draft` after its
+> **Complete — 2026-12-28.** All three phases are landed: Phase 1
+> (`20a924fde`), Phase 2 (Crackerjack `pytest11` plugin 0.97.0,
+> `b39c83de`/`5f17c29f`), Phase 3 (`9f85b5f32`); follow-ups 1–3 closed
+> 2026-12-27. One live-verification note remains as a follow-up: a restarted
+> standard-profile Akosha server exposing `akosha_search_spans` (Akosha
+> main already registers `register_otel_span_tools` in
+> `STANDARD_REGISTRATIONS`). Originally promoted from `draft` after its
 > five open decisions (§9) were resolved and the design in §6 was approved.
 > It declares no `requirements:` in its frontmatter yet: requirement IDs are
 > added when the implementation markers exist alongside them, so

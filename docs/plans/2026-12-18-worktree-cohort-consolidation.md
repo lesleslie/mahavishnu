@@ -1,9 +1,9 @@
 ---
-status: active
+status: complete
 role: canonical
 topic: worktree-cohort-consolidation
 date: 2026-12-18
-last_reviewed: 2026-12-19
+last_reviewed: 2026-12-28
 owner: operator
 scope: mahavishnu — the co-located worktree cohort, and the pre-push consolidation gate that reads it
 authorization: authorized
@@ -13,9 +13,17 @@ authorization: authorized
 
 **Date**: 2026-12-18
 
-> **Status: active.** Nothing here has been executed. The inventory and
-> the gate defect are measured and recorded; the sixteen dispositions
-> are proposed, not decided.
+> **Status: complete (2026-12-28).** The gate false-positive fix landed
+> (`2256cd38b`, `f78840090`); `_run_consolidation_gate` reports clear on
+> the 2026-12-28 cohort; 12 of the 16 listed branches have merged into
+> local `main`. The inventory is now stale — 151 directories / 154
+> registered worktrees sit under the cohort path (242 git worktrees
+> total) — and the remaining prune/accounting work is carried forward to
+> `docs/plans/2026-12-27-treehouse-inspired-worktree-pool.md`. Branch rows
+> in §5 are historical. Where §5 asks to land
+> `fix/execution-index-honest-ranking`, the pax-main-harness Progress Note
+> (2026-12-23) records that branch as stale/superseded — do not act on the
+> row.
 >
 > **2026-12-19 note — re-scan before executing this plan.** The
 > 2026-12-18 inventory is stale: several branches listed in §5 have since

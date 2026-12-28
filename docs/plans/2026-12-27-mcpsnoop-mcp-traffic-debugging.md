@@ -3,9 +3,10 @@ status: active
 role: implementation
 kind: plan
 date: 2026-12-27
-last_reviewed: 2026-12-27
+last_reviewed: 2026-12-28
 superseded_by:
 blocks_on: []
+authorization: authorized
 topic: mcp-traffic-debugging
 title: "mcpsnoop integration for MCP traffic capture and surface checks"
 related:

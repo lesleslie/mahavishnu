@@ -1,9 +1,9 @@
 ---
-status: active
+status: complete
 role: implementation
 kind: plan
 date: 2026-11-28
-last_reviewed: 2026-12-21
+last_reviewed: 2026-12-28
 superseded_by:
 blocks_on: []
 authorization: authorized
@@ -85,6 +85,14 @@ requirements:
 > and the other two should know this plan exists.
 
 # Native LLM routing service — implementation plan
+
+> **Status — 2026-12-28: complete (code); operator cutover pending.** All
+> 125 task checkboxes are ticked and the routing/gateway code is in the
+> Oneiric and Mahavishnu trees. The one remaining item is the persistent
+> gateway/launchd/token/harness cutover, an operator action tracked by the
+> draft decision `docs/decisions/2026-12-27-native-gateway-launchd-proposal.md`.
+> Note the chain changed on 2026-12-27: Oneiric's `routing/chain.py` now
+> uses `DeepSeek-Flash` where Task 15's status still names `MiniMax-M3`.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use
 > superpowers:subagent-driven-development (recommended) or

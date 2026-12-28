@@ -3,9 +3,11 @@ status: active
 role: implementation
 kind: plan
 date: 2026-12-27
-last_reviewed: 2026-12-27
+last_reviewed: 2026-12-28
 superseded_by:
-blocks_on: []
+blocks_on:
+  - session-buddy/docs/plans/2026-11-06-conversation-transcript-ingestion.md
+authorization: authorized
 topic: session-transcript-intelligence
 title: "Session-Buddy transcript-derived intelligence: blame, fix/how, handoff packets, and staleness (deja-vu-inspired)"
 related:

@@ -3,7 +3,7 @@ status: active
 role: implementation
 kind: plan
 date: 2026-11-28
-last_reviewed: 2026-12-21
+last_reviewed: 2026-12-28
 superseded_by:
 blocks_on: []
 authorization: authorized
@@ -109,7 +109,7 @@ about swapping a library at all:
   pydantic-ai's `Instrumentation` is a **base** dependency, so this is a
   strict addition that deletes no fleet code.
 - **The fleet already depends on pydantic-ai and uses about a tenth of it.**
-  `mahavishnu/adapters/ai/pydantic_ai_adapter.py` is 1,095 lines that call
+  `mahavishnu/agents/pydantic_ai.py` is 1,095 lines that call
   four pydantic-ai APIs. The gap is not duplication; it is incompleteness.
 - **Two live bugs in that adapter**, one of which raises `AttributeError` on
   every successful `execute_agent()` call. Neither depends on an adoption
@@ -675,7 +675,7 @@ story.
 
 #### 4.4.8 The adapter is pydantic-ai at roughly 10% usage, and it has two live bugs
 
-`mahavishnu/adapters/ai/pydantic_ai_adapter.py` is **1,095 lines** and calls
+`mahavishnu/agents/pydantic_ai.py` is **1,095 lines** and calls
 exactly four pydantic-ai APIs: `Agent` (`:662`, `:984`),
 `Agent(model=, system_prompt=, output_type=, toolsets=)` (`:679-684`,
 `:1016-1021`), `agent.run(prompt)` (`:750`, `:1029`), and `MCPToolset` over
@@ -716,7 +716,7 @@ Four consequences worth naming:
 
    - **Nothing selects it automatically.** `AdapterType.PYDANTIC_AI` appears
      in **no** `DEFAULT_FALLBACK_CHAINS` entry
-     (`mahavishnu/core/routing.py:138-166` — every chain is AGNO,
+     (`mahavishnu/core/task_router.py:138-166` — every chain is AGNO,
      LLAMAINDEX or PREFECT), and no factory in `mahavishnu/factories.py`
      builds one. It is reachable only when a node names the
      `pydantic_ai` engine id explicitly.
@@ -728,7 +728,7 @@ Four consequences worth naming:
    - **The named-agent API has no callers.** `create_agent` (`:628`),
      `execute_agent` (`:704`) and `chain_agents` (`:787`) have **zero
      non-test callers**; the only callers are
-     `tests/unit/adapters/ai/test_pydantic_ai_adapter.py`. The live public
+     `tests/unit/agents/test_pydantic_ai.py`. The live public
      entry is `execute()` (`:515`), which is the DAG path. So the
      *per-agent* API — the one D1's "owning agents" reading would build on
      — is entirely unused.
@@ -757,7 +757,7 @@ Four consequences worth naming:
   uses no `RunContext` type and declares no `deps_type`.
 
 Neither survives because **no test exercises a real `Agent.run()`**:
-`tests/unit/adapters/ai/test_pydantic_ai_adapter.py` is 495 lines with 30
+`tests/unit/agents/test_pydantic_ai.py` is 495 lines with 30
 tests that all mock `pydantic_ai`.
 
 A third point on the first audit's coverage claim: the "30.68%" figure (§4.1)
@@ -3141,8 +3141,10 @@ decision, not a lookup.
 
 ## 6. Phases
 
-The phases below are the body of work: sequenced, ready, and authorised to
-run. Each phase carries the Integration Contract it needs.
+The live phases below are the body of work: sequenced, ready, and authorised
+to run. Six phases are pruned from active scope (C, N, O, R, S, U — see §6.1
+and the 2026-12-28 reconciliation). Each live phase carries the Integration
+Contract it needs.
 
 **Feature-tracking entries are created when a phase starts, not now.**
 CLAUDE.md's Process Discipline requires a `{built, wired, adopted}` entry per
@@ -3201,139 +3203,38 @@ ordering to the reader. Three rules govern the sequence:
 | K | sequenced | J task 3 (a runnable model) |
 | L | sequenced | J task 5 (the `Instrumentation` capability) |
 | M | ready | -- |
-| N | **not run** | D3 closed (b), 2026-12-21 — Agno is a legacy surface under the Pax-only focus; no pilot |
-| O | ready | D9 — targets `terminal-pax`/Pax, not a parallel Claude worker |
+| N | **pruned** | D3 closed (b), 2026-12-21 — Agno is a legacy surface under the Pax-only focus; no pilot |
+| O | **moved/landed** | landed — `terminal-pax` exists; owner `docs/decisions/2026-12-14-pax-only-worker-surfaces.md` / routing Task 17 |
 | P | conditional | likely discarded if Q's outcome adopts pydantic-ai's wire |
 | Q | ready | nothing external — but its outcome authorises the `acp` extra, which is why it gates P's successor |
-| R | ready | **no upstream dependency** -- the fleet's to own |
-| S | ready | cross-repo: session-buddy |
+| R | **moved** | owner `docs/plans/2026-12-14-host-integration-consolidation.md` (REQ-HOSTINT-003/004) |
+| S | **moved** | owner `docs/plans/2026-12-27-session-buddy-transcript-intelligence.md` |
 | T | sequenced | J task 7 (`message_history=`) |
-| U | ready | -- |
+| U | **moved** | owner `docs/plans/2026-12-14-host-integration-consolidation.md` (REQ-HOSTINT-003) |
 | V | ready | -- |
 
-### Phase C: Harness decision
 
-> **Superseded by operator decision on 2026-12-11.** Phase C is not run and
-> is not ready work: the operator adopted Pax as the main harness without
-> the paired pilot. See
-> `docs/decisions/2026-12-11-pax-main-harness-adoption.md`. The gates this
-> phase carried are now Phases A1 to A3 of
-> `docs/plans/2026-12-11-pax-main-harness-and-review-economics.md`. What
-> follows is kept as the historical record of what the pilot would have
-> been.
+**Reconciliation 2026-12-28.** The plan was pruned in place after the
+fleet plan audit.
 
-> **Carried from the first audit** (`docs/plans/2026-11-27-pydantic-ai-fleet-adoption.md`, folded in on 2026-11-29). The phase keeps its letter: the first audit's Phases C, D and E were never superseded, only relocated.
+- **C** superseded (Pax adopted 2026-12-11); its gates live in the pax-main-harness plan.
+- **N** not run (D3 closed (b)); pruned.
+- **O** landed: `terminal-pax` exists; the harness-backed worker row belongs to
+  `docs/decisions/2026-12-14-pax-only-worker-surfaces.md` and routing Task 17.
+- **R** and **U** move to `docs/plans/2026-12-14-host-integration-consolidation.md`
+  (REQ-HOSTINT-003/004 owns the single skill/agent catalogue, installer and signer).
+- **S** moves to `docs/plans/2026-12-27-session-buddy-transcript-intelligence.md`.
+- Adapter path citations fixed: `mahavishnu/agents/pydantic_ai.py` →
+  `mahavishnu/agents/pydantic_ai.py`; `tests/unit/agents/test_pydantic_ai.py` →
+  `tests/unit/agents/test_pydantic_ai.py`; `mahavishnu/core/task_router.py` →
+  `mahavishnu/core/task_router.py`.
 
-**Goal:** decide whether **a measured candidate** becomes a primary harness
-candidate. Two are measured here — Pax and Hermes Agent — and Claude Code and
-Codex are incumbent comparison points only; this pilot assumes neither is
-retained.
+### Phase C: Harness decision — pruned (superseded)
 
-**Time box:** two days, **eight person-hours maximum**, plus one separate
-45-minute session-import probe. Do not mass-convert assets during the pilot.
-
-**Setup gates:** pin the Pax package/source version; use identical disposable
-repo snapshots; no pushes, merges or production data. Use the XDG worktree
-location created externally and launch Pax in it; do **not** use Pax's native
-`--worktree` until its `.worktrees` path/cleanup behavior matches the fleet.
-Set `/permissions auto` or stricter and record the policy. First run an
-OpenAI-compatible model smoke test; use the same backend/model on both sides
-if it works. If providers differ, label that as a confound, not a harness
-result.
-
-**The shipped configuration does not satisfy those gates as written.**
-`pax config show` reports `permissions: "full"` and
-`repo_context_walk_up_roots: ["~"]` — a **home-wide** read scope. Both must
-be tightened for the pilot: `permissions` to `auto` or stricter, and the
-walk-up roots pinned to the disposable worktree, so the pilot cannot read the
-operator's home.
-
-**The three arms, and how each is wired.** Pax is a uv tool on this machine
-(`pax` 0.77.0); note that `/bin/pax` — the macOS archiver — shadows it on
-`PATH`, so the harness must be invoked by its absolute path. Hermes Agent
-(NousResearch/hermes-agent, MIT, v0.23.5) is installed and answers on
-MiniMax using **only** the ambient `MINIMAX_API_KEY`: no config file, no
-secret file, no `~/.hermes/.env`. Its provider config is
-`providers: {api, key_env, default_model, api_mode}` — the native routing
-service's shape — so it sits behind the routing gateway with no secret of its
-own. `api_mode` must be set explicitly for MiniMax (the Hermes docs name
-MiniMax as an endpoint where URL auto-detection fails; use `chat_completions`
-for an OpenAI-compatible `/v1` endpoint). The one-shot flag is `hermes -z`
-(long form `--oneshot`), **not** `-p`.
-
-**Four paired task cases, twelve runs (Pax + current-harness reference +
-Hermes Agent):**
-
-1. **Instruction and agent routing:** invoke one named Mahavishnu agent with
-   repo instructions; verify the role, description and declared tools actually
-   reach the run. Include a folded `description: >-` agent, because 56 of the
-   58 use that syntax, and test a disk subagent that declares tools.
-2. **Single-repo code change:** make a bounded Mahavishnu configuration or
-   model-routing regression fix in the disposable worktree; run its focused
-   unit test and report the exact diff.
-3. **MCP/profile integration:** perform a task requiring 3–5 calls across
-   Mahavishnu and Session-Buddy/Akosha; verify the `standard` profile and use
-   `full` only as a separate context-size probe. Check the actual `tools/list`
-   surface, not an assumed tool catalog.
-4. **Quality-gated delivery:** resolve a small existing Python failure under a
-   specified pytest + Ruff/ty contract. Do not merge or push; verify the
-   externally located worktree remained isolated.
-
-Repeat the two most variable/high-risk paired tasks once (six more runs — one
-per arm).
-Capture a **separate 45-minute import probe**: import one Claude Code session
-with a tool call, attachment and subagent result using `/resume claude`, then
-ask a factual follow-up and compare fidelity. This tests lossy content import,
-not shared live-session resumption. Optionally repeat with Codex if it matters
-as a target.
-
-**Metrics:** task requirements met; focused tests pass; independent diff
-acceptance; wall-clock and time-to-first-useful-output; input/output/cached
-tokens and provider-reported cost; top-level and *inner* tool calls separately
-(Code Mode can package many inner calls in one `run_code`); retries/fallbacks;
-approval/deny events; shell commands; recovery behavior; and setup/maintenance
-hours. Record model/provider differences explicitly.
-
-**Decision rule:** only consider **a candidate** primary if all required
-safety, worktree-isolation and MCP-profile checks pass; at least 3/4 task
-cases meet the same independent acceptance rubric with no MCP-task
-regression; and **the candidate** shows a measurable benefit (suggested bar:
-≥15% median cost or wall-clock improvement, or a required model/sandbox
-capability) without >10% worsening of the other metric. The rule is
-**candidate-agnostic**: it is applied to each measured arm on the same
-rubric, and the candidate it selects is the one that satisfies it. This
-small pilot is a practical go/no-go, not statistical proof. If agent routing,
-hooks or worktree controls fail, keep the architecture harness-agnostic and
-scope the candidate to tasks where its gains are real. A missing
-Claude-specific feature is not itself failure; a missing *required operator
-control* is.
-
-**Integration Contract (proposed)**
-
-- **Triggered from**: stock `pax` (Coder stack), `hermes -z` for the Hermes
-  arm, and separately `pax --agent <module>:<factory>` for the imported
-  fleet `Agent` path. **The `--agent` arm is not the same harness, and must
-  not be read as one:** `-a MODULE:ATTR` "loads no plugins for this session
-  and keeps the agent's model unless `-m` is given" (`pax --help`). On this
-  machine `pax plugins list` reports *"No plugins"*, so the plugin half of
-  that difference is currently empty — the difference that actually bites
-  is the **model**: the imported agent keeps its own unless `-m` is given,
-  while the stock arm takes the pilot's model. So the two Pax arms must be
-  run with the **same model passed explicitly**, or the pilot measures the
-  model rather than the harness — which is the confound this phase's own
-  setup gate already names.
-- **Returns to / updates**: the Pax SQLite session store; the fleet's own
-  conversation and step records stay in Session-Buddy unless Phase B lands.
-- **Demonstrable by**: the paired pilot matrix above, including the folded-YAML
-  agent case, tool-routing check, MCP profile check, test-backed worktree task,
-  and session-import fidelity probe; record all stated metrics.
-- **Rollback signal**: any required operator boundary (approval, external
-  worktree isolation, or MCP profile scoping) cannot be reproduced, Pax fails
-  the predeclared task-success floor, or any file change escapes the disposable
-  worktree.
-- **Observability added**: the existing Logfire spans for the agent, plus a
-  `harness` dimension on the run records.
-- **Fulfils**: n/a — this phase is superseded by the 2026-12-11 decision; its replacement gates are in `docs/plans/2026-12-11-pax-main-harness-and-review-economics.md`.
+Pruned from active work 2026-12-28. Superseded on 2026-12-11 by
+`docs/decisions/2026-12-11-pax-main-harness-adoption.md`; its gates are now
+Phases A1–A3 of `docs/plans/2026-12-11-pax-main-harness-and-review-economics.md`.
+The historical pilot text remains in git history before this revision.
 
 ### Phase D: Code mode for the tool surface
 
@@ -3633,7 +3534,7 @@ identity.**
     `mahavishnu/core/conductor.py:243`) — but **nothing selects it
     automatically**: `AdapterType.PYDANTIC_AI` is in no
     `DEFAULT_FALLBACK_CHAINS` entry
-    (`mahavishnu/core/routing.py:138-166`), and the one path that does
+    (`mahavishnu/core/task_router.py:138-166`), and the one path that does
     reach it builds the adapter with **no model**
     (`emit_node_dispatch.py:306`), so it fails at the first call. Separately,
     the adapter's per-agent API — `create_agent` (`:628`), `execute_agent`
@@ -3647,7 +3548,7 @@ identity.**
     reference — and write the answer down.** Do not ship a correct adapter
     that nothing routes to.
 
-**Exit criteria:** `pytest tests/unit/adapters/ai/test_pydantic_ai_adapter.py` passes with a real `Agent.run()` case; a pydantic-ai node dispatch returns a non-failed envelope; `MAHAVISHNU_PYDANTIC_AI_ENABLED=0` makes the emit-node path unreachable; the entry-point decision is recorded (task 12); and `grep -rn "gen_ai\." mahavishnu/` is non-zero.
+**Exit criteria:** `pytest tests/unit/agents/test_pydantic_ai.py` passes with a real `Agent.run()` case; a pydantic-ai node dispatch returns a non-failed envelope; `MAHAVISHNU_PYDANTIC_AI_ENABLED=0` makes the emit-node path unreachable; the entry-point decision is recorded (task 12); and `grep -rn "gen_ai\." mahavishnu/` is non-zero.
 
 **Integration Contract (proposed)**
 
@@ -3659,7 +3560,7 @@ identity.**
   `NodeHandle`; the node envelope stops reporting `status="failed"` for the
   "No models configured" path (`:994-998`, `:561-575`); OTel gains
   `gen_ai.*` attributes on the LLM spans.
-- **Demonstrable by**: `pytest tests/unit/adapters/ai/test_pydantic_ai_adapter.py`
+- **Demonstrable by**: `pytest tests/unit/agents/test_pydantic_ai.py`
   passing with at least one test that runs a real `Agent.run()` against a
   `TestModel`; a pydantic-ai node dispatch returning a non-failed envelope;
   a `usage.total_tokens` value present on the node's result rather than an
@@ -3749,7 +3650,7 @@ oneiric, not a migration of it.
 
 **Integration Contract (proposed)**
 
-- **Triggered from**: `mahavishnu/adapters/ai/pydantic_ai_adapter.py` — the
+- **Triggered from**: `mahavishnu/agents/pydantic_ai.py` — the
   `Agent(...)` construction (`:679-684`, `:1016-1021`), the fallback loop
   (`:1014-1074`), and the client-side toolset build (`:915-930`).
 - **Returns to / updates**: the same adapter contract, plus oneiric's
@@ -3864,109 +3765,18 @@ analogue of `hatchet_adapter_impl.py:329-332`'s `client.event.push(...)`.
   `resolve_external_event` call recorded against the paused run id.
 - **Fulfils**: n/a — this phase's id is minted with the marker that implements it (§5)
 
-### Phase N: Pilot one Agno single-agent slice on pydantic-ai — NOT RUN
+### Phase N: Pilot one Agno single-agent slice on pydantic-ai — pruned (not run)
 
-> **Not run (D3 = b, decided 2026-12-21).** Agno is a legacy surface under
-> `docs/decisions/2026-12-19-pydantic-ai-pax-only-focus.md`; no Agno pilot is
-> authorised. The body below is kept as the record of the deferred pilot.
+Pruned from active work 2026-12-28. D3 closed (b) on 2026-12-21 — Agno is a
+legacy surface under `docs/decisions/2026-12-19-pydantic-ai-pax-only-focus.md`;
+no pilot.
 
-**Goal:** find out empirically whether the six-way LLM-routing duplication
-shrinks, and whether pydantic-ai's typed-output path works against the
-fleet's MiniMax endpoint — without touching the team surface.
+### Phase O: Add a harness-backed worker type without retiring the jail — pruned (landed elsewhere)
 
-**Tasks:** pick **one** Agno task type and port **one** `_create_agent` +
-`_run_agent` path to a `pydantic_ai.Agent` running through the
-already-registered `PydanticAIAdapter` (`engines/__init__.py:115-117`); port
-**one** native tool, keeping the fleet's path-validation logic
-(`agno_tools/file_tools.py:136-345`) verbatim; use **ToolOutput**, never
-`NativeOutput`; keep the fleet's routing by handing pydantic-ai an
-already-resolved provider (Option D, already settled). **Do not** touch
-`TeamMode`, `GoalDrivenTeamFactory`, `agno_teams/`, or the Prefect engine.
-Build the cutover ledger from upstream's
-`VERIFICATION-AND-CUTOVER.md` for the ported contracts.
-
-**Exit criteria:** the pilot agent envelope carries the same MiniMax structured-output mode the Agno path produces today.
-
-**Integration Contract (proposed)**
-
-- **Triggered from**: the existing `emit_agno_node`
-  (`mahavishnu/engines/emit_node_dispatch.py:249`) for the one ported task
-  type, dispatched to the pydantic-ai engine instead.
-- **Returns to / updates**: the same `CapabilityEnvelope` and `NodeHandle`;
-  the fleet's tool semantics and path validation unchanged.
-- **Demonstrable by**: the ported task type producing a scored result through
-  the pydantic-ai engine with no behaviour change, plus a ledger in which every
-  ported contract is `verified-equivalent` or `verified-adapter`.
-- **Rollback signal**: any ledger row left `unverified` or `blocked`, or the
-  task type's output diverging from the Agno path on the characterisation
-  fixture.
-- **Observability added**: the same `gen_ai.*` spans Phase L turns on, so the
-  two engines' token use and latency are directly comparable.
-- **Fulfils**: n/a — this phase's id is minted with the marker that implements it (§5); the phase is not run because D3 = (b) closed on 2026-12-21.
-
-### Phase O: Add a harness-backed worker type without retiring the jail
-
-**Goal:** make the CLI body replaceable without losing the isolation, the
-contract, or the audit envelope.
-
-**Tasks:** make the coding-agent body replaceable inside the existing
-isolation contract, targeting Pax rather than adding a parallel Claude
-worker. Evaluate the pydantic-ai `Coder` module entry point and the existing
-`terminal-pax` row (`mahavishnu/workers/registry.py:299`) as the forward
-harness-backed path; `shepherd/_claude_agent_runner.py` is a historical
-example of exec-under-Seatbelt only, not a template for a new worker beside
-`terminal-claude`. Keep `workers/contract/`, `_exec_guard.py`, and the
-changeset settle untouched; **do not** use the harness `Shell` allowlist as
-the command guard — it is first-token only, where `_exec_guard.py:14-60` is
-not.
-
-**Pin the runtime kind and the gate, or the phase's own exit criterion is
-unreachable.** `WorkerManager._create_worker` (`mahavishnu/workers/manager.py:150` for the class, `:460` for the method)
-dispatches on `WorkerConfig.runtime_kind` (`workers/registry.py:47-53`:
-`NONE` / `SHELL` / `APPLE_CONTAINER` / `E2B`). The manager's
-`WORKER_SUPPORTED_TYPES` contains the Shepherd worker type (currently
-`terminal-shepherd`; verify the constant before editing). Both `terminal-pax`
-(the forward Pax row added by routing Task 17) and transitional
-`terminal-claude` are `runtime_kind=RuntimeKind.SHELL`. So any new worker
-type must declare: its `runtime_kind`; whether it is jail-backed, and if so
-that `WORKER_SUPPORTED_TYPES` is extended to include it; and which
-`worker_type` string it registers under. **Without those three, the phase has
-no reachable spawn path.** Prefer extending `terminal-pax` or a Pax-capable
-jail wrapper over adding a second forward worker beside the transitional
-`terminal-claude`.
-
-**And the phase cannot exit without a dependency it does not have.**
-As of 2026-12-21, `pydantic_ai_harness` is still **not installed** in
-`mahavishnu/.venv` (`ModuleNotFoundError`) and is **not declared** in
-`pyproject.toml` (`uv.lock` has no match); the optional `ai` group carries
-`pydantic-ai-slim`, not the harness. Installed Pax ships
-`pydantic-ai-harness` 0.83.1.dev19, so re-check the current release's
-`pydantic-ai-slim` pin rather than the earlier 0.77.0/2.77.0 snapshot. The
-dependency, the core version it forces, and the group it goes in are one
-decision, and the phase's exit criterion is unreachable until it is made.
-
-**Exit criteria:** a pool task runs under the new worker type inside the same Seatbelt profile and the jail refuses a write outside the granted root; `WORKER_SUPPORTED_TYPES` contains the new type.
-
-**Integration Contract (proposed)**
-
-- **Triggered from**: `WorkerManager` spawning the new worker type
-  (`mahavishnu/workers/manager.py:150` for the class, `:460-538` for `_create_worker`) and pool dispatch
-  (`pools/manager.py:356-364`).
-- **Returns to / updates**: the same `WorkerResult` envelope, the same
-  `workers/contract/` records, the same changeset metadata
-  (`shepherd_backend.py:544-555`).
-- **Demonstrable by**: a pool task running under the new worker type inside
-  the same Seatbelt profile, with the jail refusing a write outside the
-  granted root — asserted by a case in
-  `tests/unit/workers/test_harness_worker.py` (new) that fails against a
-  non-jailed run.
-- **Rollback signal**: the jail's refusal semantics not reproducing under the
-  new worker type, or the changeset settle losing its `merged`/`retained`
-  outcome.
-- **Observability added**: the new worker's spans carry the same
-  `service.name`/`service.namespace` as the CLI path, so the two are
-  comparable in Akosha.
-- **Fulfils**: n/a — this phase's id is minted with the marker that implements it (§5), and the phase waits on D9
+Pruned from active work 2026-12-28. `terminal-pax` exists
+(`mahavishnu/workers/registry.py`); the harness-backed worker row belongs to
+`docs/decisions/2026-12-14-pax-only-worker-surfaces.md` and Task 17 of
+`docs/plans/2026-11-28-native-llm-routing-service-implementation.md`.
 
 ### Phase P: Repair the two live defects in the ACP server the fleet ships
 
@@ -4102,173 +3912,21 @@ behind the pilot's verdict.
   session span carries over unchanged if the shell is replaced.
 - **Fulfils**: n/a — this phase's id is minted with the marker that implements it (§5), and the phase waits on D2
 
-### Phase R: Normalize the fleet's frontmatter — one spelling, one source, one validator
+### Phase R: Normalize the fleet's frontmatter — pruned (moved to host-integration)
 
-**Goal:** close the J1/J2 gap from §4.18.3. This is the one gap in this
-document that depends on **no** upstream decision — upstream accepts
-`allowed-tools` in frontmatter and explicitly does not implement it
-(§4.17.8), so the fleet owns the whole problem. It is also the precondition
-for J3 (`Agent.from_file`) and for any Markdown frontmatter parser, Pax's
-included (§4.4.2).
+Pruned from active work 2026-12-28. Ownership of the frontmatter/tool-restriction
+convention and the agent/skill catalogue moved to
+`docs/plans/2026-12-14-host-integration-consolidation.md` (REQ-HOSTINT-003/004).
+`docs/decisions/frontmatter-tool-restriction-convention.md` remains active and
+`scripts/tool_frontmatter_validator.py` knows `allowed-tools`; the four bare
+`tools:` agent files remain to be converted under that plan.
 
-**Tasks:**
+### Phase S: Give Session-Buddy a real compactor, and a token-based trigger — pruned (moved)
 
-1. **Fix the spelling split.** Adopt **`allowed-tools`** (hyphen) in Markdown
-   frontmatter — it matches the legacy Claude Code convention and upstream's
-   `_BEHAVIORAL_FRONTMATTER_FIELDS` — and keep **`allowed_tools`**
-   (underscore) in Python, which is what the canonical schema already uses
-   (`mcp-common/mcp_common/canonical_schemas/skill.py:114`). Target the
-   Pax-preferred `.agents/agents/` estate (`.claude/agents/` is the legacy
-   copy; keep it in sync only if retained). Convert the four bare-`tools:`
-   agent files (`.agents/agents/mahavishnu-orchestrator.md:11-16`,
-   `mahavishnu/mcp/agents/{mahavishnu-specialist,workflow-monitor,pool-router-agent}.md:5`)
-   to the hyphen form, and make bare `tools:` a **validation error** rather
-   than a third accepted spelling.
-2. **Write the validator that does not exist.** Extend
-   `scripts/tool_frontmatter_validator.py` (currently 829 lines,
-   zero hits for "allowed") with a tool-restriction check that:
-   - rejects an unknown key spelling;
-   - rejects an unnormalised value (`mcp__<server>__<tool>` fully qualified,
-     one separator form, no bare tool names);
-   - **resolves every `mcp__<server>__<tool>` name against the fleet's live
-     tool surface and fails on an unknown name** — this is the check that
-     catches `mcp__crackerjack__smart_error_analysis` and
-     `mcp__session-buddy__code_search_symbols` today;
-   - **reports** (does not fail) the agent files that declare no tool
-     restriction — 47 of 58 today. Making that an error would block the
-     fleet on a decision nobody has made; making it invisible loses the
-     signal.
-     Add the same check to `scripts/agent_metadata_audit.py`.
-3. **Confirm the folded-block question.** As of 2026-12-21 there are
-   **0** `description: >-` entries in both `.agents/agents/` (the
-   Pax-preferred estate) and `.claude/agents/` (legacy copy); the earlier
-   56-file folded state was already normalized. Keep D5's options on record,
-   but verify the estate and treat task 3 as satisfied unless folded entries
-   reappear; do not re-run a 56-file diff. If one does reappear, either
-   normalize it to a single-line scalar or require every reader to use a
-   YAML parser — do not fold "because folded YAML is broken"; it is not.
-   `Agent.from_file` is unaffected either way (it reads YAML/JSON, not
-   Markdown frontmatter).
-4. **Decide the three-copy question.** The tool-restriction list exists as
-   Markdown frontmatter, as the Python static catalog
-   (`mahavishnu/mcp/tools/skill_tools.py:206` — where `allowed_tools` is bound; the dict keys are at `:93`, `:116`, `:140`) and as the
-   canonical schema — and is duplicated per repo in crackerjack, session-buddy,
-   akosha and mcp-common. The canonical schema is the natural single source;
-   the per-repo Python tables become thin wrappers over it. The validator
-   enforces the agreement so the copies cannot drift again.
-5. **Record the decision.** Add `docs/decisions/frontmatter-tool-restriction-convention.md`
-   recording the spelling, the value vocabulary, the separator form, the
-   validator's home, and the answer to the 47-unrestricted-agents question.
-
-**Non-goal for this phase:** converting the agent estate to
-`Agent.from_file` YAML/JSON specs. That is J3, it is still EVALUATE
-(§4.4.2), and it depends on the answer to "does the fleet want its own
-pydantic-ai agents to load the fleet's agent catalogue as-is?" — a question
-Phase R only makes answerable, by removing the folded-YAML blocker.
-
-**Exit criteria:** `python scripts/tool_frontmatter_validator.py` passes on the fleet's estate and fails on a file with a stale MCP tool name and on a bare `tools:` key; `scripts/check_mcp_tool_surface.py` still reports no drift.
-
-**Integration Contract (proposed)**
-
-- **Triggered from**: the agent, command and skill frontmatter across the
-  fleet's markdown estate, plus
-  `scripts/tool_frontmatter_validator.py` and
-  `scripts/agent_metadata_audit.py`.
-- **Returns to / updates**: the canonical schema's `allowed_tools` field
-  (`mcp-common/mcp_common/canonical_schemas/skill.py:114`) becomes the
-  single source; the per-repo static catalogs and every Markdown frontmatter
-  list in the Pax-preferred `.agents/` estate (and legacy `.claude/` if kept)
-  are validated against it.
-- **Demonstrable by**: the validator fails on a file carrying a stale
-  `mcp__<server>__<tool>` name and on a file using the bare `tools:` key,
-  and passes on the fleet's own estate; a folded-block agent description is
-  read correctly by a Markdown frontmatter parser.
-- **Rollback signal**: the validator's failure count on the fleet's own
-  estate stops being zero, or an agent file's tool restriction changes
-  behaviourally after the spelling change.
-- **Observability added**: the validator's report of unrestricted agents
-  becomes a countable signal, so "how many agents can touch the fleet" is
-  answerable from the repo rather than from memory.
-- **Fulfils**: n/a — this phase's id is minted with the marker that implements it (§5), and the phase waits on D5, D6 and D7
-
-### Phase S: Give Session-Buddy a real compactor, and a token-based trigger
-
-**Goal:** the prior audit's highest-confidence adoption — *"compaction is the
-highest-confidence adoption in the whole assessment"* (§4.5) — needs a
-carrier. Session-Buddy's `auto_compact` is a **stub** that returns a fixed
-string and compacts nothing
-(`session_buddy/server_optimized.py:1138-1147`), and its trigger is a
-**file-count and git-activity heuristic**, not a context-pressure signal
-(`should_suggest_compact()`, `:1101-1135`;
-`session_buddy/utils/quality/compaction.py:114-135`).
-
-This phase implements Phase S — wire the fleet's own
-`ConversationSummarizer` into `auto_compact` — with one correction: the
-trigger becomes token-based (§4.19.2, §4.19.5). It does **not** adopt
-pydantic-ai's compaction machinery, which §4.19.1 shows is message-list-shaped
-and Session-Buddy has no message list to feed it.
-
-**Tasks:**
-
-1. **Make `auto_compact` real.** Replace the stub at
-   `session_buddy/server_optimized.py:1138-1147` with a path that
-   summarises-and-truncates the conversation text and writes the result —
-   currently `session_buddy/core/conversation_storage.py:175-219` captures
-   `conversation_text` and stores it as one blob, truncated at
-   `conversation_storage_max_length` (`:203-210`).
-2. **Make the trigger token-based.** Replace the file-count/git heuristic at
-   `server_optimized.py:1101-1135` with a token measurement against the real
-   context window. Use `resolve_context_window(model_id)`
-   (`pydantic_ai_harness/compaction/_context_window.py:45`) to derive the
-   budget per model — its string path has **no runtime `pydantic_ai`
-   import** (`AbstractModel` is `TYPE_CHECKING`-only, `:18-19`), so it is a
-   `genai_prices` dependency, not a pydantic-ai one. This replaces
-   Session-Buddy's hardcoded `max_tokens=180000`
-   (`session_buddy/context/optimizer.py:17-20`).
-3. **Replace `len(text)//4` with a real estimate.**
-   `session_buddy/context/optimizer.py:72-82` and
-   `oneiric/adapters/llm/llm_interface.py:377-386` both use
-   `len(text)//4`, which under-counts the dense non-ASCII, base64-like and
-   compact-JSON content Session-Buddy actually stores. Upstream's estimator
-   carries a dense-surcharge correction
-   (`pydantic_ai_harness/compaction/_shared.py:250-295`); it is **private**
-   (`estimate_text_tokens` raises `ImportError` on a public import), so this
-   is a port of the algorithm, not a dependency.
-4. **Keep `pre_compact_sync` as a metadata checkpoint.**
-   `session_buddy/mcp/tools/session/session_tools.py:1049-1138` stores a
-   reflection before compaction. That behaviour is right; it is not
-   compaction, and this phase does not change it.
-
-**Non-goal for this phase:** adopting pydantic-ai's `SummarizingCompaction`
-or `TieredCompaction` in Session-Buddy. §4.19.1: every upstream strategy
-takes `list[ModelMessage] -> list[ModelMessage]`, and Session-Buddy's
-message model has no tool fields and no growing history. **Session-Buddy
-has no `pydantic-ai` dependency at all**, and adding one for a strategy that
-cannot accept its data would be the wrong trade.
-
-**Exit criteria:** `session_buddy_auto_compact` writes a shorter stored conversation, and the suggestion heuristic fires on token pressure rather than on `file_count > 50`.
-
-**Integration Contract (proposed)**
-
-- **Triggered from**: `session_buddy_auto_compact`
-  (`session_buddy/mcp/tools/session/session_tools.py:682-705`, invoked at
-  `:957`) and the suggestion heuristic at
-  `session_buddy/server_optimized.py:1101-1135`.
-- **Returns to / updates**: the stored conversation in `conversations_v2` —
-  today one truncated blob per row; after this phase, a summarised one.
-- **Demonstrable by**: `session_buddy_auto_compact` returning a summary that
-  differs from the input and writing a row whose content is shorter than the
-  pre-compaction capture; and the suggestion heuristic firing on **token
-  pressure** rather than on `file_count > 50` — asserted by a case in
-  `tests/unit/memory/test_auto_compact.py` (new) that presents a 51-file
-  project with a small context and expects no recommendation.
-- **Rollback signal**: the summarised conversation loses information the
-  later search path needs, or the suggestion heuristic stops firing on a
-  genuinely over-budget context.
-- **Observability added**: compaction becomes countable — tokens before and
-  after, and how often it fires — so "is the context actually under
-  pressure" becomes answerable instead of guessed from file counts.
-- **Fulfils**: n/a — this phase's id is minted with the marker that implements it (§5), and the phase waits on D10
+Pruned from active work 2026-12-28. Session-Buddy conversation storage and
+transcript-derived intelligence work is owned by
+`docs/plans/2026-12-27-session-buddy-transcript-intelligence.md`; see also
+`docs/plans/2026-12-19-fresh-session-handoff.md` (2b/2c storage bugs, closed).
 
 ### Phase T: Put a zero-LLM trimming tier in front of the fleet's summariser
 
@@ -4354,76 +4012,12 @@ message list to feed them.
   from the fleet's own telemetry.
 - **Fulfils**: n/a — this phase's id is minted with the marker that implements it (§5).
 
-### Phase U: Scan skill bodies before install, and enforce the signature the signer already produces
+### Phase U: Scan skill bodies before install, and enforce the signature the signer already produces — pruned (moved to host-integration)
 
-**Goal:** the fleet's signing plane proves **origin**, not **safety**, and its
-verification half is unwired (§4.17.8). Upstream's `ArtifactScanner` is the
-exact complement: it matches skill descriptions and bodies for `injection`,
-`exfiltration`, `invisible_unicode` and `custom` threats, and a flagged
-skill is excluded from the catalog with `SkippedSkill(reason='flagged')`
-(`pydantic_ai_harness/artifact_scanning/_scanner.py:190`;
-`pydantic_ai_harness/skills/_capability.py:556`, `:212-215`). **A signed
-skill can still carry a malicious body.**
-
-**Tasks:**
-
-1. **Scan third-party and federated skill bodies before install.** Run the
-   upstream scanner over a candidate skill's description and body, and refuse
-   to install a flagged one. The scanner is upstream's only safety
-   primitive; upstream has *no* signing, so the two are complements rather
-   than alternatives.
-2. **Make `verify_signature()` actually called.**
-   `mahavishnu/skills_signer/verify.py:35` exists and its module
-   docstring (`:1-17`) states that it *"is the trust boundary"* and that
-   every client MUST call it before writing to the install targets, and "must
-   NEVER silently fall back to 'unsigned but trust me'". It has **zero
-   non-test callers** fleet-wide — the signature, `server_pubkey_id` and
-   `content_hash` fields on `SkillCanonicalSchema` are decorative on the
-   consumer side. Build the missing install path that verifies against the
-   published pubkey manifest (`skills_signer/manifest.py:85-121`, surfaced
-   at `/health` → `checks.skills_signer.pubkeys`), and retarget the docstring's
-   legacy `~/.claude/skills/` / `~/.claude/agents/` paths to Pax's
-   `~/.agents/skills/` and `~/.agents/agents/`.
-3. **Build the skills half of the Pax materializer.**
-   `.pax/hooks/bodai-agent-mirror.py` handles **agents only** (mirroring to
-   `~/.agents/agents/`) and installs no skills; the legacy
-   `.claude/hooks/bodai-agent-mirror.py` copy is not the forward target. The
-   Phase 2/6 installer does not exist in any of the seven repos. **Task: add
-   skill installation to `.pax/hooks/bodai-agent-mirror.py` — writing to
-   `~/.agents/skills/` (the Pax-read user skill folder) — so that tasks 1 and
-   2 have a path to run in.** As written without this task, the phase cannot
-   meet its own demonstrable-by, which is about what is (not) written to the
-   Pax skill folders.
-
-**Non-goal for this phase:** replacing the fleet's distribution plane with
-upstream's `Skills` capability. Upstream has no signing and does not
-implement `allowed-tools` — adopting it wholesale would be a strict downgrade
-on the fleet's two strongest skill properties (§4.17.8).
-
-**Exit criteria:** a skill whose signature does not verify is not written to `~/.agents/skills/`, and a scanner-flagged skill is refused with the scanner's reason recorded.
-
-**Integration Contract (proposed)**
-
-- **Triggered from**: the skill install path that task 3 builds into
-  `.pax/hooks/bodai-agent-mirror.py` (today: the hook that mirrors fleet
-  *agents* into `~/.agents/agents/`, and installs no skills).
-- **Returns to / updates**: the same `SkillCanonicalSchema` contract
-  (`mcp-common/mcp_common/canonical_schemas/skill.py:27`), now with its
-  `signature`, `server_pubkey_id` and `content_hash` fields actually
-  enforced at the point of installation.
-- **Demonstrable by**: a skill whose signature does not verify against the
-  published manifest is **not** written to `~/.agents/skills/`; and a skill
-  body carrying an injection pattern is refused with the scanner's reason
-  recorded — both asserted by cases in
-  `tests/unit/test_skill_install.py` (new) that fail against the current
-  code, since today nothing verifies and nothing installs skills.
-- **Rollback signal**: legitimate skills stop installing, or the install
-  path begins accepting an unverified skill (the exact failure the
-  `verify.py` docstring forbids).
-- **Observability added**: installs become countable by outcome — verified,
-  signature-failed, scanner-flagged, unsigned — so "how much of the skill
-  estate is actually trusted" becomes answerable.
-- **Fulfils**: n/a — this phase's id is minted with the marker that implements it (§5)
+Pruned from active work 2026-12-28. The single skill/agent catalogue, installer
+and signer are owned by
+`docs/plans/2026-12-14-host-integration-consolidation.md` (REQ-HOSTINT-003);
+`mcp-common/mcp_common/skills_signer/` and `skills_tools.py` already exist there.
 
 ### Phase V: Two fleet-internal naming fixes
 
@@ -4765,11 +4359,11 @@ the non-sibling repos against their own trees.
 | `pytest tests/unit/ -k deferred_tool` (new) | Deferred tool loading measured against the code-mode baseline | Phase G exit criteria | G |
 | `pytest tests/unit/ -k budget` | Passes after the `SpendLimits` evaluation | Phase H exit criteria | H |
 | merge-review verdict parsing returns a typed verdict | The structured verdict replaces free-text parsing on the MiniMax path | Phase I exit criteria | I |
-| `pytest tests/unit/adapters/ai/test_pydantic_ai_adapter.py` | Passes with at least one test that runs a real `Agent.run()` | Phase J exit criteria | J |
+| `pytest tests/unit/agents/test_pydantic_ai.py` | Passes with at least one test that runs a real `Agent.run()` | Phase J exit criteria | J |
 | `grep -rn "gen_ai\." mahavishnu/` | Non-zero — the producer half exists | Phase J exit criteria | J |
 | `MAHAVISHNU_PYDANTIC_AI_ENABLED=0` then a pydantic-ai node dispatch | The emit-node path is unreachable — the flag gates the capability, not just the demo CLI | Phase J exit criteria | J |
-| `grep -rn "AdapterType.PYDANTIC_AI" mahavishnu/core/routing.py` | Either non-zero — a routing entry exists — or the entry-point decision records that the adapter stays a demo. Today it is zero: the adapter is registered and DAG-dispatchable, but nothing selects it automatically (§4.4.8 consequence 4) | Phase J exit criteria | J |
-| `pytest tests/unit/adapters/ai/test_pydantic_ai_adapter.py` | A 401 from the provider is not retried; a tool failure lands a `FailedTask` in the DLQ | Phase K exit criteria | K |
+| `grep -rn "AdapterType.PYDANTIC_AI" mahavishnu/core/task_router.py` | Either non-zero — a routing entry exists — or the entry-point decision records that the adapter stays a demo. Today it is zero: the adapter is registered and DAG-dispatchable, but nothing selects it automatically (§4.4.8 consequence 4) | Phase J exit criteria | J |
+| `pytest tests/unit/agents/test_pydantic_ai.py` | A 401 from the provider is not retried; a tool failure lands a `FailedTask` in the DLQ | Phase K exit criteria | K |
 | `SELECT has_gen_ai_attrs, count(*) FROM spans_substrate GROUP BY 1` | Non-zero true count after Phase L | Phase L exit criteria | L |
 | `python -c "from pydantic_ai.durable_exec.temporal import resolve_external_event"` | Succeeds (requires ≥ 2.75.0) | Phase M prerequisite | M |
 | — (not run) | Phase N is not run: D3 = (b), closed 2026-12-21; Agno is legacy under the Pax-only focus | D3 closed | N |

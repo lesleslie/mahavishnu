@@ -1,10 +1,10 @@
 ---
-status: active
+status: complete
 role: canonical
 kind: plan
 topic: fresh-session-handoff
 date: 2026-12-19
-last_reviewed: 2026-12-27
+last_reviewed: 2026-12-28
 owner: operator
 authorization: authorized
 scope: mahavishnu — a gate-formatter drift pre-flight, the two unpushed repos, and the two Session-Buddy storage bugs
@@ -12,6 +12,11 @@ scope: mahavishnu — a gate-formatter drift pre-flight, the two unpushed repos,
 
 # Fresh-session prompt — two follow-ups from the 2026-12-19 session
 
+> **Closed — 2026-12-28.** All plan work is landed; Task 2a is an operator
+> push decision only, and the 2026-12-19 commit snapshot below is
+> historical (live: one unpushed commit each in mahavishnu and
+> session-buddy as of 2026-12-27).
+>
 > **Status note (2026-12-27, superseding the 2026-12-19 note):** Task 1
 > landed in `ff9a8c7c1` (`merge: feat/gate-format-drift-preflight -> main`).
 > Task 2b and Task 2c are resolved on `session-buddy` `main` — 2b by

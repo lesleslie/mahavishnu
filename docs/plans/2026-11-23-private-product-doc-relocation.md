@@ -3,7 +3,7 @@ status: active
 role: implementation
 kind: plan
 date: 2026-11-23
-last_reviewed: 2026-11-23
+last_reviewed: 2026-12-28
 superseded_by:
 topic: private-product-doc-relocation
 title: "Private Product Doc Relocation — move a product's design record out of the public repository"
@@ -33,6 +33,16 @@ authorization: authorized
 ---
 
 # Private Product Doc Relocation
+
+> **Status — 2026-12-28.** Phases A–C landed in `a52341cc2` (2026-12-26).
+> Phases D (product-repo relocation), E (indexes and guard tightening) and
+> F3 (`mdinject` guard) remain open. The leak guard
+> `tests/unit/test_private_repo_leaks.py` currently fails on four live
+> files: `.pax/home-assets/skills/find-capability/SKILL.md`,
+> `.pax/home-assets/skills/swiftui-ipc-client/SKILL.md`,
+> `scripts/audit_scapy_enrichment.py`, and
+> `tests/unit/scripts_tests/test_audit_scapy_enrichment.py` — resolve those
+> before Phase E can close.
 
 > **How the requirements are marked.** The three requirements this plan
 > implements in the product's own repository (`REQ-DOCRELOC-002`,

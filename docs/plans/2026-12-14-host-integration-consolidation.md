@@ -1,8 +1,8 @@
 ---
-status: active
+status: partial
 role: implementation
 date: 2026-12-14
-last_reviewed: 2026-12-21
+last_reviewed: 2026-12-28
 superseded_by:
 blocks_on: []
 authorization: authorized
@@ -39,6 +39,17 @@ requirements:
 # One Host Integration Per Surface, Hosted In mcp-common
 
 **Goal:** Each of the three host integrations — the session-end merge trigger, the skill and agent catalogue, and the instruction files — has exactly one implementation that every Bodai repository shares, with a path that works from Pax.
+
+**Status update (2026-12-28): `partial`.** Phases 1–4 have landed across
+the six repositories: the shared merge trigger is in
+`mahavishnu/core/merge_hook.py` with thin Claude adapters; the Pax
+`.pax/hooks/hooks.json` trigger and missed-event detector are in place;
+`mcp-common/mcp_common/skills_tools.py`/`agents_tools.py` and the single
+signer are shared; `AGENTS.md` is canonical with `CLAUDE.md` a pointer and
+`audit_instruction_drift.py` reporting none. Phases 5–6 are gated and
+open (the four Claude merge adapters and the `.pax/hooks/agent-merge-on-end.py`
+copy; the `CLAUDE.md` pointers and `QWEN.md` removal), each awaiting its
+observation or recorded retirement decision.
 
 **Status (2026-12-21):** activated by the operator on 2026-12-21. The row-by-row worker-registry review is complete (`docs/decisions/2026-12-14-pax-only-worker-surfaces.md`) and the execution hold is lifted for this plan. Durable-substrate checks (Herdr blocked-state, Homebrew-build and Pax session-store) remain tracked as phase-relevant evidence where a phase depends on the session substrate, not as a blanket hold. The 2026-12-19 Pax-only focus (`docs/decisions/2026-12-19-pydantic-ai-pax-only-focus.md`) sets the forward direction: Pax is the only harness the fleet supports going forward, and Claude Code is a host only until retired.
 

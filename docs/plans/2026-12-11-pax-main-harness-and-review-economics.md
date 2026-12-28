@@ -3,7 +3,7 @@ status: active
 role: implementation
 kind: plan
 date: 2026-12-11
-last_reviewed: 2026-12-23
+last_reviewed: 2026-12-28
 superseded_by:
 blocks_on: []
 authorization: authorized
@@ -33,6 +33,11 @@ requirements:
 ---
 
 # Pax as the main harness, and the review economics that pay for it
+
+> **Status — 2026-12-28: all phases landed except the B5 live measurement.**
+> A0–A4, B1–B4, B6 and the B5 code are in the tree; the only open item is
+> the operator-run paired B5 measurement, whose 2026-12-27 attempt returned
+> `verdict: incomplete` (roster check). No performance claim is recorded.
 
 **Date:** 2026-12-11
 **Status:** active. The operator directed this work on 2026-12-11 and
