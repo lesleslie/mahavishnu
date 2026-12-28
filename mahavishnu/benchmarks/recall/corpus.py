@@ -1,8 +1,10 @@
 """Load raw benchmark corpora into indexable documents with canonical ids.
 
 LongMemEval's expected ids are haystack session ids; LoCoMo's are dialogue
-turn ``dia_id`` values. The recall harness scores against those ids, so a
-feeder must index each corpus document under the exact id the dataset uses.
+turn ``dia_id`` values scoped by ``sample_id`` (``<sample_id>:<dia_id>``),
+because ``dia_id`` repeats across conversations (each sample starts at
+``D1:1``). The recall harness scores against those ids, so a feeder must
+index each corpus document under the exact id the dataset uses.
 """
 
 from __future__ import annotations
@@ -26,6 +28,11 @@ class CorpusDocument:
     id: str
     content: str
     metadata: dict[str, Any] = field(default_factory=dict)
+
+
+def scope_locomo_id(sample_id: str, dia_id: str) -> str:
+    """Return the globally unique id for a LoCoMo dialogue turn."""
+    return f"{sample_id.strip()}:{dia_id.strip()}"
 
 
 def _text_content(value: Any) -> str:
@@ -99,7 +106,7 @@ def parse_longmemeval_corpus(payload: Any) -> list[CorpusDocument]:
 
 
 def parse_locomo_corpus(payload: Any) -> list[CorpusDocument]:
-    """Extract LoCoMo dialogue turns as documents keyed by ``dia_id``."""
+    """Extract LoCoMo dialogue turns keyed by sample-scoped turn id."""
     if not isinstance(payload, list):
         raise CorpusLoadError("LoCoMo corpus must be a list of samples")
     documents: list[CorpusDocument] = []
@@ -108,6 +115,7 @@ def parse_locomo_corpus(payload: Any) -> list[CorpusDocument]:
         if not isinstance(sample, dict):
             continue
         sample_id = sample.get("sample_id") or sample.get("id") or f"sample-{index}"
+        sample_id = str(sample_id).strip() or f"sample-{index}"
         conversation = sample.get("conversation")
         if conversation is None:
             conversation = sample.get("dialogue")
@@ -119,16 +127,20 @@ def parse_locomo_corpus(payload: Any) -> list[CorpusDocument]:
             if not isinstance(dia_id, str):
                 continue
             dia_id = dia_id.strip()
-            if not dia_id or not content or dia_id in seen:
+            if not dia_id or not content:
                 continue
-            seen.add(dia_id)
+            scoped_id = scope_locomo_id(sample_id, dia_id)
+            if scoped_id in seen:
+                continue
+            seen.add(scoped_id)
             documents.append(
                 CorpusDocument(
-                    id=dia_id,
+                    id=scoped_id,
                     content=content,
                     metadata={
                         "dataset": "locomo",
                         "sample_id": sample_id,
+                        "dia_id": dia_id,
                         "speaker": turn.get("speaker"),
                     },
                 )
@@ -203,4 +215,5 @@ __all__ = [
     "parse_corpus",
     "parse_locomo_corpus",
     "parse_longmemeval_corpus",
+    "scope_locomo_id",
 ]

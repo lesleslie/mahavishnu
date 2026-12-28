@@ -53,9 +53,30 @@ def test_locomo_corpus_extracts_dia_ids_from_nested_conversation() -> None:
 
     documents = corpus.parse_locomo_corpus(payload)
 
-    assert [doc.id for doc in documents] == ["D1:1", "D1:2"]
+    assert [doc.id for doc in documents] == ["conv-26:D1:1", "conv-26:D1:2"]
     assert documents[0].content == "Caroline: hello"
     assert documents[0].metadata["sample_id"] == "conv-26"
+    assert documents[0].metadata["dia_id"] == "D1:1"
+
+
+def test_locomo_corpus_does_not_collide_dia_ids_across_samples() -> None:
+    payload = [
+        {
+            "sample_id": "conv-1",
+            "conversation": {"session_1": [{"dia_id": "D1:1", "text": "first sample"}]},
+        },
+        {
+            "sample_id": "conv-2",
+            "conversation": {
+                "session_1": [{"dia_id": "D1:1", "text": "second sample"}]
+            },
+        },
+    ]
+
+    documents = corpus.parse_locomo_corpus(payload)
+
+    assert [doc.id for doc in documents] == ["conv-1:D1:1", "conv-2:D1:1"]
+    assert [doc.content for doc in documents] == ["first sample", "second sample"]
 
 
 def test_load_corpus_jsonl_and_rejects_unknown_shape(tmp_path) -> None:

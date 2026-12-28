@@ -17,8 +17,9 @@ shapes the upstream datasets ship in):
   ``question_id``, ``question`` and ``answer_session_ids``.
 - LoCoMo (``locomo10.json``): a list of conversation objects with
   ``sample_id`` and a ``qa`` list whose entries carry ``question`` and
-  ``evidence`` dialogue-turn ids (``D1:3``). A question with an empty
-  ``evidence`` list is unlabelled and skipped.
+  ``evidence`` dialogue-turn ids (``D1:3``), scoped to
+  ``<sample_id>:<dia_id>``. A question with an empty ``evidence`` list is
+  unlabelled and skipped.
 
 A raw dataset's labels are ids of *its own* corpus. They only score against
 a surface once that corpus has been indexed into it under the same ids; the
@@ -37,6 +38,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
+
+from mahavishnu.benchmarks.recall.corpus import scope_locomo_id
 
 # req: REQ-FLEETMEM-001
 
@@ -216,9 +219,9 @@ def parse_locomo(payload: Any, *, path: Path | None = None) -> list[RecallQuesti
 
     Each conversation's ``qa`` entries become questions. The id is
     ``<sample_id>:<qa index>``, the query is ``question`` and the expected
-    ids are the ``evidence`` dialogue-turn ids (``D1:3``) — the ``dia_id``
-    values a surface must return. A question whose ``evidence`` list is
-    empty is unlabelled and skipped.
+    ids are sample-scoped ``evidence`` dialogue-turn ids
+    (``<sample_id>:<dia_id>``) — the ids a surface must return. A question
+    whose ``evidence`` list is empty is unlabelled and skipped.
 
     Raises:
         RecallDatasetLoadError: If the payload is not a list, a conversation
@@ -258,7 +261,10 @@ def parse_locomo(payload: Any, *, path: Path | None = None) -> list[RecallQuesti
                     f"{label}: conversation {index} qa {qa_index}: missing question",
                     path=where,
                 )
-            expected = _string_list(item.get("evidence"))
+            expected = [
+                scope_locomo_id(sample_id, dia_id)
+                for dia_id in _string_list(item.get("evidence"))
+            ]
             if not expected:
                 continue  # an unlabelled question cannot be scored
             questions.append(

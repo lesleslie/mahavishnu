@@ -189,9 +189,9 @@ def test_load_dataset_reads_locomo_json(tmp_path: Any) -> None:
     questions = datasets.parse_locomo(payload, path=path)
 
     assert [q.id for q in questions] == ["conv-1:0", "conv-1:2"]
-    assert questions[0].expected_ids == ["D1:3"]
+    assert questions[0].expected_ids == ["conv-1:D1:3"]
     assert questions[1].query == "where?"
-    assert questions[1].expected_ids == ["D2:1", "D2:2"]
+    assert questions[1].expected_ids == ["conv-1:D2:1", "conv-1:D2:2"]
     assert datasets.load_dataset(path) == questions
 
 
