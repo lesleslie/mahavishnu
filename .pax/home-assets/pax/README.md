@@ -11,7 +11,7 @@ published to `$HOME` by `scripts/publish_home_assets.py` (see the
 | Tracked source | Home destination | What it is |
 |---|---|---|
 | `penny-pax-launch.py` | `~/.local/bin/penny-pax-launch.py` | Launcher shim: monkeypatches installed Pax modules as they are imported |
-| `plugins/penny.py` | `~/.config/pydantic-ai-pax/plugins/penny.py` | Welcome panel (wordmark, sweep, stars, read-only continuity brief), `/fleet` ecosystem health, read-only continuity commands, and `branch`/`kit` footer segments |
+| `plugins/penny.py` | `~/.config/pydantic-ai-pax/plugins/penny.py` | Welcome panel (wordmark, sweep, stars, read-only continuity brief), `/fleet` ecosystem health, and read-only continuity commands |
 | `plugins/continuity_lifecycle.py` | `~/.config/pydantic-ai-pax/plugins/continuity_lifecycle.py` | Phase 2 lifecycle: Kit presence registration/close, Session-Buddy start/pre-compact/end calls, and a redacted session-end Kit WIP candidate with idempotency ledger |
 | `plugins/continuity_knowledge.py` | `~/.config/pydantic-ai-pax/plugins/continuity_knowledge.py` | Phase 3 guarded commands: `/candidate` reviewable Kit drafts, `/candidates` draft listing, `/fixes` similar-error lookup, `/fix` explicit deduped Session-Buddy writeback |
 | `plugins/kit_inbox.py` | `~/.config/pydantic-ai-pax/plugins/kit_inbox.py` | Idle-time Bodai-Kit direct-message watcher: wakes the session with queued messages |

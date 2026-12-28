@@ -21,9 +21,7 @@ from pydantic_ai_pax.commands import Command
 from pydantic_ai_pax.plugins import (
     ConversationChanged,
     Plugin,
-    SessionEnd,
     SessionStart,
-    StatusSegment,
 )
 from rich import box
 from rich.console import Group
@@ -1407,41 +1405,12 @@ async def _fleet_status() -> dict[str, str]:
     }
 
 
-# The footer's `branch` and `kit` segments: small, self-contained helpers beside
-# (not mixed into) the splash and fleet panel code.
-BRANCH_REFRESH_SECONDS = 1.0
-KIT_REFRESH_SECONDS = 10.0
+# Kit session-id discovery for the read-only continuity commands: small,
+# self-contained helpers beside (not mixed into) the splash and fleet panel code.
 KIT_SESSION_RE = re.compile(
     r"""['"]session_id['"]\s*:\s*['"](conv:[A-Za-z0-9_-]+)['"]"""
 )
-KIT_CALLSIGN_RE = re.compile(r"""['"]callsign['"]\s*:\s*['"]([^'"]+)['"]""")
 _WAKE_PAYLOAD_RE = re.compile(r"""['"]wake['"]\s*:\s*\{""")
-
-
-def _git_branch(directory: Path) -> str:
-    """Current branch for `directory` (worktrees too), or '' outside a repository."""
-    try:
-        for folder in (directory, *directory.parents):
-            marker = folder / ".git"
-            if marker.is_dir():
-                git_dir = marker
-            elif marker.is_file():
-                text = marker.read_text(encoding="utf-8").strip()
-                if not text.startswith("gitdir:"):
-                    return ""
-                target = Path(text.split(":", 1)[1].strip())
-                git_dir = (
-                    target if target.is_absolute() else (folder / target).resolve()
-                )
-            else:
-                continue
-            head = (git_dir / "HEAD").read_text(encoding="utf-8").strip()
-            if head.startswith("ref:"):
-                return head.split(":", 1)[1].strip().removeprefix("refs/heads/")
-            return head[:7]
-    except OSError:
-        return ""
-    return ""
 
 
 def _content_texts(content: object) -> list[str]:
@@ -1491,8 +1460,8 @@ def _wake_call_ids(messages: object) -> set[str]:
     return ids
 
 
-def _wake_identity(messages: object) -> tuple[str, str] | None:
-    """Latest `(kit session id, callsign)` from a wake result in the conversation."""
+def _wake_session_id(messages: object) -> str | None:
+    """Latest Kit session id from a wake result in the conversation."""
     call_ids = _wake_call_ids(messages)
     for message in reversed(tuple(messages or ())):
         for part in getattr(message, "parts", ()) or ():
@@ -1507,11 +1476,8 @@ def _wake_identity(messages: object) -> tuple[str, str] | None:
                 if not direct and not _WAKE_PAYLOAD_RE.search(text):
                     continue
                 session = KIT_SESSION_RE.search(text)
-                if not session:
-                    continue
-                callsign = KIT_CALLSIGN_RE.search(text)
-                if callsign:
-                    return session.group(1), callsign.group(1)
+                if session:
+                    return session.group(1)
     return None
 
 
@@ -1520,81 +1486,25 @@ class Penny(Plugin):
 
     def __init__(self, host, settings) -> None:
         super().__init__(host, settings)
-        self._branch = ""
-        self._callsign = ""
         self._kit_session_id: str | None = None
         self._conversation_id: str | None = None
-        self._footer_task: asyncio.Task[None] | None = None
-        self._footer_stop: asyncio.Event | None = None
-
-    def get_status_segments(self) -> Sequence[StatusSegment]:
-        if os.environ.get("PENNY_LAUNCH") != "1":
-            return ()
-        return (self._branch_segment, self._kit_segment)
-
-    def _branch_segment(self) -> str:
-        return self._branch
-
-    def _kit_segment(self) -> str:
-        return self._callsign
 
     async def on_conversation_changed(self, event: ConversationChanged) -> None:
         if event.conversation_id != self._conversation_id:
             self._conversation_id = event.conversation_id
             self._kit_session_id = None
-            self._callsign = ""
 
-    async def on_session_end(self, event: SessionEnd) -> None:
-        stop, self._footer_stop = self._footer_stop, None
-        task, self._footer_task = self._footer_task, None
-        if stop is not None:
-            stop.set()
-        if task is not None and not task.done():
-            task.cancel()
-            try:
-                await task
-            except asyncio.CancelledError:
-                pass
-
-    def _start_footer(self) -> None:
-        if self._footer_task is not None:
-            return
-        stop = asyncio.Event()
-        self._footer_stop = stop
-        self._footer_task = asyncio.create_task(
-            self._watch_footer(stop), name="penny-footer"
-        )
-
-    async def _watch_footer(self, stop: asyncio.Event) -> None:
-        next_kit = 0.0
-        while not stop.is_set():
-            try:
-                await asyncio.wait_for(stop.wait(), timeout=BRANCH_REFRESH_SECONDS)
-                return
-            except TimeoutError:
-                pass
-            try:
-                self._branch = await asyncio.to_thread(_git_branch, self.host.directory)
-                now = time.monotonic()
-                if now >= next_kit:
-                    next_kit = now + KIT_REFRESH_SECONDS
-                    self._refresh_kit()
-            except asyncio.CancelledError:
-                raise
-            except Exception:
-                logger.debug("penny footer refresh failed", exc_info=True)
-
-    def _refresh_kit(self) -> None:
-        conversation_id = self.host.conversation.conversation_id
+    def _current_kit_session_id(self) -> str | None:
+        """Resolve the conversation's Kit session id from wake history on demand."""
+        conversation = getattr(self.host, "conversation", None)
+        conversation_id = getattr(conversation, "conversation_id", None)
         if conversation_id != self._conversation_id:
             self._conversation_id = conversation_id
             self._kit_session_id = None
-            self._callsign = ""
-        if self._kit_session_id is not None:
-            return
-        identity = _wake_identity(getattr(self.host.conversation, "messages", ()) or ())
-        if identity is not None:
-            self._kit_session_id, self._callsign = identity
+        if self._kit_session_id is None:
+            messages = getattr(conversation, "messages", ()) or ()
+            self._kit_session_id = _wake_session_id(messages)
+        return self._kit_session_id
 
     def get_commands(self) -> list[Command]:
         if os.environ.get("PENNY_LAUNCH") != "1":
@@ -1691,8 +1601,6 @@ class Penny(Plugin):
         ]
 
     async def on_session_start(self, event: SessionStart) -> None:
-        if os.environ.get("PENNY_LAUNCH") == "1":
-            self._start_footer()
         console = self.host.console
         if os.environ.get("PENNY_LAUNCH") != "1" or not (
             sys.stdin.isatty() and console.is_terminal
@@ -1769,11 +1677,12 @@ class Penny(Plugin):
         query = " ".join(args).strip()
         if not query:
             return "Usage: /recall <query>"
+        session_id = self._current_kit_session_id()
         try:
             data = await _kit_get(
                 "/memories/search",
                 {"query": query, "limit": 5},
-                session_id=self._kit_session_id,
+                session_id=session_id,
             )
         except ContinuityReadError as exc:
             return f"Kit · recall unavailable ({exc.reason})."
@@ -1788,11 +1697,12 @@ class Penny(Plugin):
         project = self._project()
         if project:
             sb_args["project"] = project
+        session_id = self._current_kit_session_id()
         kit_result, sb_result = await asyncio.gather(
             _kit_get(
                 "/memories/search",
                 {"query": query, "limit": 5},
-                session_id=self._kit_session_id,
+                session_id=session_id,
             ),
             _sb_call("session_buddy_search_conversations", sb_args),
             return_exceptions=True,
@@ -1829,14 +1739,15 @@ class Penny(Plugin):
         # req: REQ-CONT-002
         if args:
             return "Usage: /stand"
+        session_id = self._current_kit_session_id()
         params: dict[str, object] = {"scope": "work"}
-        if self._kit_session_id:
-            params["session_id"] = self._kit_session_id
+        if session_id:
+            params["session_id"] = session_id
         try:
             data = await _kit_get(
                 "/presence/stand",
                 params,
-                session_id=self._kit_session_id,
+                session_id=session_id,
             )
         except ContinuityReadError as exc:
             return f"Kit · stand unavailable ({exc.reason})."
@@ -1919,11 +1830,12 @@ class Penny(Plugin):
         # req: REQ-CONT-005
         if args:
             return "Usage: /continuity"
+        session_id = self._current_kit_session_id()
         kit_result, tasks_result, reminders_result = await asyncio.gather(
             _kit_get(
                 "/open-loops/",
                 {"state": "open,doing", "limit": 8},
-                session_id=self._kit_session_id,
+                session_id=session_id,
             ),
             _sb_call(
                 "session_buddy_tasks_list",

@@ -827,7 +827,7 @@ def test_kit_inbox_discovers_wake_session_inside_run_code(
     assert inbox._discover_session_id() == "conv:abc123def456"
 
 
-def test_penny_wake_identity_accepts_run_code_result(
+def test_penny_wake_session_id_accepts_run_code_result(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     tool_return_part = _install_pax_stubs(monkeypatch)
@@ -840,7 +840,7 @@ def test_penny_wake_identity_accepts_run_code_result(
         types.SimpleNamespace(parts=[part]),
     ]
 
-    assert penny._wake_identity(messages) == ("conv:abc123def456", "Aster Lane")
+    assert penny._wake_session_id(messages) == "conv:abc123def456"
 
 
 def test_kit_inbox_frame_escapes_body_and_checks_reply_to(
@@ -984,7 +984,7 @@ def test_kit_inbox_ignores_diagnostics_and_reads_mixed_quote_wake(
     assert inbox._discover_session_id() == "conv:slate789"
 
 
-def test_penny_wake_identity_reads_mixed_quote_wake(
+def test_penny_wake_session_id_reads_mixed_quote_wake(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     tool_return_part = _install_pax_stubs(monkeypatch)
@@ -1015,10 +1015,10 @@ def test_penny_wake_identity_reads_mixed_quote_wake(
         types.SimpleNamespace(parts=[wake]),
     ]
 
-    assert penny._wake_identity(messages) == ("conv:slate789", "Slate Bridge")
+    assert penny._wake_session_id(messages) == "conv:slate789"
 
 
-def test_wake_identity_ignores_fixture_payload_in_file_output(
+def test_wake_session_id_ignores_fixture_payload_in_file_output(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     tool_return_part = _install_pax_stubs(monkeypatch)
@@ -1040,7 +1040,7 @@ def test_wake_identity_ignores_fixture_payload_in_file_output(
     host = types.SimpleNamespace(conversation=types.SimpleNamespace(messages=messages))
 
     assert kit_inbox.KitInbox(host, None)._discover_session_id() is None
-    assert penny._wake_identity(messages) is None
+    assert penny._wake_session_id(messages) is None
 
 
 async def test_penny_conversation_change_records_event_id(
@@ -1055,7 +1055,6 @@ async def test_penny_conversation_change_records_event_id(
     plugin = penny.Penny(host, None)
     plugin._conversation_id = "conv-a"
     plugin._kit_session_id = "conv:kit"
-    plugin._callsign = "Aster Lane"
 
     await plugin.on_conversation_changed(
         types.SimpleNamespace(conversation_id="conv-a")
@@ -1067,21 +1066,54 @@ async def test_penny_conversation_change_records_event_id(
     )
     assert plugin._conversation_id == "conv-b"
     assert plugin._kit_session_id is None
-    assert plugin._callsign == ""
 
 
-def test_penny_status_segments_gated_on_penny_launch(
+def test_penny_registers_no_custom_status_segments(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     _install_pax_stubs(monkeypatch)
     penny = _load_module(_PENNY, "pax_penny_plugin_test")
-    plugin = penny.Penny(types.SimpleNamespace(), None)
 
-    monkeypatch.delenv("PENNY_LAUNCH", raising=False)
-    assert plugin.get_status_segments() == ()
+    assert "get_status_segments" not in vars(penny.Penny)
 
-    monkeypatch.setenv("PENNY_LAUNCH", "1")
-    assert len(plugin.get_status_segments()) == 2
+
+async def test_penny_commands_discover_kit_session_id_on_demand(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    tool_return_part = _install_pax_stubs(monkeypatch)
+    penny = _load_module(_PENNY, "pax_penny_plugin_test")
+    wake_part = tool_return_part(
+        "run_code", {"output": _WAKE_RUN_CODE}, tool_call_id="call-wake"
+    )
+    host = types.SimpleNamespace(
+        directory=Path("/tmp/mahavishnu"),
+        conversation=types.SimpleNamespace(
+            conversation_id="conv-a",
+            messages=[
+                types.SimpleNamespace(parts=[_wake_call()]),
+                types.SimpleNamespace(parts=[wake_part]),
+            ],
+        ),
+    )
+    plugin = penny.Penny(host, None)
+    seen: list[str | None] = []
+
+    async def fake_kit_get(
+        path: str,
+        params: object = None,
+        *,
+        session_id: str | None = None,
+    ) -> object:
+        seen.append(session_id)
+        return []
+
+    monkeypatch.setattr(penny, "_kit_get", fake_kit_get)
+
+    await plugin._cmd_recall(["query"])
+    await plugin._cmd_stand([])
+    await plugin._cmd_continuity([])
+
+    assert seen == ["conv:abc123def456"] * 3
 
 
 async def test_kit_inbox_capability_for_run_takes_pending(
