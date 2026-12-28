@@ -15,6 +15,14 @@ already exists — and ``SubAgents.combine`` refuses two instances that
 disagree on ``tool_resolver``. A ``tool_resolver`` set by a caller is left
 alone.
 
+``SubAgents`` attaches a resolver's toolsets with ``Agent(toolsets=...)``,
+but ``FileSystem`` and ``Shell`` tools emit capability events, which Pydantic
+AI accepts only from tools a capability contributes (otherwise the first
+``list_files``/``shell`` call ends the sub-agent run with a ``UserError``).
+So the harness module's ``Agent`` is bridged too: toolsets it is given are
+collected into a ``Capability(toolsets=...)`` in ``capabilities=``, which
+stamps the tools with that capability's id.
+
 Accepted frontmatter tool names
 -------------------------------
 Pax harness names and Claude Code built-ins both map to the default Pax
@@ -46,17 +54,22 @@ settings.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
 from dataclasses import replace
 import re
+import sys
+from typing import TYPE_CHECKING
 
-from pydantic_ai.capabilities import AgentCapability
-from pydantic_ai.toolsets import AgentToolset
+from pydantic_ai.capabilities import AgentCapability, Capability
 from pydantic_ai_harness import FileSystem, Shell
 from pydantic_ai_harness.coder import MAX_IMAGE_SIDE
 from pydantic_ai_harness.shell import MAX_FOREGROUND_WAIT
 from pydantic_ai_harness.sub_agents import SubAgents
 from pydantic_ai_pax.plugins import Plugin
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Sequence
+
+    from pydantic_ai.toolsets import AgentToolset
 
 #: The file tools the harness ``Coder`` registers with ``FileSystem``.
 _FILE_TOOLS: tuple[str, ...] = (
@@ -155,13 +168,42 @@ def resolve_tool(
 
 
 _ORIGINAL_ATTR = "_pax_agent_tools_original_disk_toolsets"
+_ORIGINAL_AGENT_ATTR = "_pax_agent_tools_original_agent"
+_CAPABILITY_ID = "pax.agent_tools.disk_toolsets"
+
+
+def _install_agent_bridge() -> None:
+    """Route disk-agent ``toolsets=`` through a capability in the harness module.
+
+    ``SubAgents._build_disk_agent`` passes the resolver's toolsets as
+    ``Agent(toolsets=...)``; capability-emitting tools (``FileSystem``,
+    ``Shell``) need to come from a capability. Idempotent across reloads.
+    """
+    module = sys.modules.get(SubAgents.__module__)
+    if module is None or not hasattr(module, "Agent"):
+        return
+    original = getattr(module, _ORIGINAL_AGENT_ATTR, None)
+    if original is None:
+        original = module.Agent
+        setattr(module, _ORIGINAL_AGENT_ATTR, original)
+
+    def Agent(*args, **kwargs):  # noqa: N802 - stands in for the harness module's Agent
+        toolsets = kwargs.pop("toolsets", None)
+        if toolsets:
+            capabilities = list(kwargs.get("capabilities") or ())
+            capabilities.append(Capability(toolsets=list(toolsets), id=_CAPABILITY_ID))
+            kwargs["capabilities"] = capabilities
+        return original(*args, **kwargs)
+
+    module.Agent = Agent
 
 
 def install(resolver: Callable[[str], Sequence[AgentToolset[object]] | None]) -> None:
     """Wrap ``SubAgents._disk_toolsets`` so an unset resolver gets ``resolver``.
 
-    Idempotent across reloads: the unwrapped method is kept on the class and
-    each install wraps it again with the current resolver.
+    Also bridges the harness module's ``Agent`` so those toolsets reach the
+    agent as a capability. Idempotent across reloads: the unwrapped method
+    and Agent are kept and each install wraps them again.
     """
     original = getattr(SubAgents, _ORIGINAL_ATTR, None)
     if original is None:
@@ -179,7 +221,8 @@ def install(resolver: Callable[[str], Sequence[AgentToolset[object]] | None]) ->
             self.tool_resolver = resolver
         return original(self, name, tool_names, authority=authority)
 
-    setattr(SubAgents, "_disk_toolsets", _disk_toolsets)
+    SubAgents._disk_toolsets = _disk_toolsets
+    _install_agent_bridge()
 
 
 def _coder_unrestricted(plugin: Plugin) -> bool:
@@ -190,7 +233,7 @@ def _coder_unrestricted(plugin: Plugin) -> bool:
 
         plugins = getattr(plugin.host, "plugins", None)
         settings = enabled_settings(plugins, "coder", CoderSettings)
-    except Exception:  # broad catch: the resolver must not fail plugin load
+    except ImportError, AttributeError, KeyError, TypeError, ValueError:
         return True
     return True if settings is None else settings.unrestricted_filesystem
 

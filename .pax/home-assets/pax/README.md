@@ -16,6 +16,10 @@ published to `$HOME` by `scripts/publish_home_assets.py` (see the
 | `plugins/continuity_knowledge.py` | `~/.config/pydantic-ai-pax/plugins/continuity_knowledge.py` | Phase 3 guarded commands: `/candidate` reviewable Kit drafts, `/candidates` draft listing, `/fixes` similar-error lookup, `/fix` explicit deduped Session-Buddy writeback |
 | `plugins/kit_inbox.py` | `~/.config/pydantic-ai-pax/plugins/kit_inbox.py` | Idle-time Bodai-Kit direct-message watcher: wakes the session with queued messages |
 | `plugins/run_summary.py` | `~/.config/pydantic-ai-pax/plugins/run_summary.py` | Turning `# Purpose:` comments and shell steps into tool-call summaries |
+| `plugins/agent_tools.py` | `~/.config/pydantic-ai-pax/plugins/agent_tools.py` | Maps disk sub-agent `tools:` frontmatter to capability-wrapped `FileSystem`/`Shell` tools (`SubAgents.tool_resolver` workaround) |
+| `plugins/render_layout_fix.py` | `~/.config/pydantic-ai-pax/plugins/render_layout_fix.py` | Registers plugin-drawn tool headers with `ToolOutput` state and suppresses blank lines for empty plugin renderables (`StreamRenderer` workaround) |
+| `plugins/frontmatter_fix.py` | `~/.config/pydantic-ai-pax/plugins/frontmatter_fix.py` | Adds YAML folded/literal block-scalar parsing to Harness markdown sub-agent frontmatter (`_parse_frontmatter` workaround) |
+| `plugins/tool_execution_mode.py` | `~/.config/pydantic-ai-pax/plugins/tool_execution_mode.py` | Pax setting for pydantic-ai tool-call execution mode (`parallel` / `sequential` / `parallel_ordered_events`) |
 | `plugins/harness_hooks.py` | `~/.config/pydantic-ai-pax/plugins/harness_hooks.py` | Pax port of the Claude Code hook set (`pax/hooks/`) |
 | `plugins/minimax.py` | `~/.config/pydantic-ai-pax/plugins/minimax.py` | `minimax:` model provider (OpenAI-compatible MiniMax chat models) |
 | `plugins/iterm2.py` | `~/.config/pydantic-ai-pax/plugins/iterm2.py` | iTerm2 tab state chrome, HUD variables, and `/peek` |
