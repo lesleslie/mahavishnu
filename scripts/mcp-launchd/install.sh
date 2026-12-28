@@ -65,6 +65,11 @@ install_scripts() {
 }
 
 # Create supervisor launchd plist
+# ProcessType is Standard, not Background: the supervisor's startup shells
+# out to `mahavishnu mcp launcher --view supervisor`, and a child inherits
+# the job's QoS. Under Background macOS deprioritises its file I/O and the
+# mahavishnu import took ~2.5 minutes (vs ~8s interactively), leaving the
+# fleet unmonitored while the supervisor's health loop waited to start.
 create_supervisor_plist() {
     local plist_path="$LAUNCHAGENTS_DIR/com.mcp.supervisor.plist"
 
@@ -105,7 +110,7 @@ create_supervisor_plist() {
     <string>/Users/les/.local/state/mcp/logs/supervisor.err</string>
 
     <key>ProcessType</key>
-    <string>Background</string>
+    <string>Standard</string>
 
     <key>EnvironmentVariables</key>
     <dict>

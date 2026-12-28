@@ -384,7 +384,6 @@ case "${1:-}" in
         ;;
     status)
         if [[ -f "$PID_FILE" ]]; then
-            local pid
             pid=$(cat "$PID_FILE")
             if kill -0 "$pid" 2>/dev/null; then
                 echo "MCP Supervisor running (PID: $pid)"
