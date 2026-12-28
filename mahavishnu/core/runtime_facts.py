@@ -26,6 +26,7 @@ Phase 2 design rules:
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 import logging
 from typing import TYPE_CHECKING, Any
 
@@ -89,13 +90,28 @@ class RuntimeFactsBuilder:
         safe defaults (``provider == key``, ``version == "unknown"``).
         The ``health`` field defaults to ``"unknown"`` to preserve the
         legacy wire shape; live probing is intentionally out of scope.
+        ``capabilities`` may be either an iterable of feature names (as
+        the test stubs provide) or the live ``AdapterCapabilities``
+        boolean-flag object.
         """
-        capabilities = sorted(getattr(adapter, "capabilities", []) or [])
+        features = self._capability_features(getattr(adapter, "capabilities", None))
         enabled = bool(getattr(adapter, "enabled", True))
 
         return {
             "enabled": enabled,
             "health": self.LEGACY_HEALTH_FIELD,
             "type": self.DEFAULT_ADAPTER_TYPE,
-            "features": capabilities,
+            "features": features,
         }
+
+    @staticmethod
+    def _capability_features(capabilities: object) -> list[str]:
+        """Normalize adapter capabilities into the legacy ``list[str]`` shape."""
+        if capabilities is None:
+            return []
+        if isinstance(capabilities, str):
+            return [capabilities]
+        if isinstance(capabilities, Iterable):
+            return sorted(str(item) for item in capabilities)
+        flags = getattr(capabilities, "__dict__", {})
+        return sorted(str(name) for name, enabled in flags.items() if enabled is True)

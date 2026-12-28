@@ -135,8 +135,7 @@ package is absent.
   `exclude_deps` entry for lazy imports (`pyproject.toml:866-881`).
 - **LiteParse smoke test (2026-12-27, scratch venv, Python 3.14.11).**
   `liteparse==2.26.0` installs as one 13 MiB `cp310-abi3` wheel (macOS arm64 +
-  x86_64, Linux, Windows; venv 31 MB). `LiteParse(quiet=True, ocr_enabled=False,
-  output_format="markdown").parse(path)` returns `ParseResult` with
+  x86_64, Linux, Windows; venv 31 MB). `LiteParse(quiet=True, ocr_enabled=False, output_format="markdown").parse(path)` returns `ParseResult` with
   `pages[].markdown/.text/.text_items/.blocks/.complexity` and `outline`.
   15-page arXiv 1706.03762 (2.2 MB): 0.97–2.46 s, 42,322 chars of Markdown with
   headings and tables, per-item bboxes; pypdf on the same file: 6.47 s, 39,602
@@ -173,6 +172,7 @@ Mirror of frontmatter: `REQ-INGEST-001` (shared SSRF policy),
 Crow's `validate_url`, with no duplicated range list.
 
 **Tasks:**
+
 1. In `mahavishnu/mcp/crow/path_security.py`, expose the range tuple publicly
    (`PRIVATE_NETS = tuple(_PRIVATE_NETS)`, keep `_PRIVATE_NETS` alias) so
    tests don't reach into a private name.
@@ -236,6 +236,7 @@ web_reader as an explicit fallback; Crow extraction is safe across redirects
 and returns a title.
 
 **Tasks:**
+
 1. **Crow `web_extract` hardening** (`mahavishnu/mcp/crow/tools/web_extract.py`):
    - Add `title: str | None` and `final_url: str` to `ExtractResult` (`:52-60`).
    - Replace the single `client.get` (`:270-271`) with the manual redirect loop
@@ -248,11 +249,9 @@ and returns a title.
    - Apply the same redirect loop to `web_extract_batch` via `web_extract`.
 2. **Ingester `_fetch_url` switch** (`content_ingester.py`):
    - Constructor (`:216-275`): add `fetcher: Literal["crow", "web_reader"] = "crow"`,
-     `crow_url: str = "http://localhost:8693/mcp"`, `max_fetch_chars: int =
-     2_000_000`, and `fetch_timeout: float = 60.0`; keep `web_reader_url`.
+     `crow_url: str = "http://localhost:8693/mcp"`, `max_fetch_chars: int = 2_000_000`, and `fetch_timeout: float = 60.0`; keep `web_reader_url`.
      Document the default in the class docstring.
-   - `initialize` (`:277-342`): create `self._crow_client =
-     CommonMCPClient(base_url=self._crow_url, timeout=30.0)` (same pattern as
+   - `initialize` (`:277-342`): create `self._crow_client = CommonMCPClient(base_url=self._crow_url, timeout=30.0)` (same pattern as
      `_akosha_client`); close it in `close()` (`:344-365`) via
      `await self._crow_client.aclose()` guarded by the same close-error
      handling as Akosha (`_AKOSHA_CLOSE_ERRORS`).
@@ -262,10 +261,7 @@ and returns a title.
      (explicit timeout — `CommonMCPClient.call_tool` defaults to 5.0 s),
      unwraps with `unwrap_call_tool_result`, rejects an in-band `error` or
      empty `content` with `RuntimeError`, and returns
-     `{"text": payload["content"], "title": payload.get("title"), "url":
-     payload.get("final_url") or url, "metadata": {"fetcher": "crow",
-     "final_url": ..., "status_code": ..., "content_type": ...,
-     "truncated": bool(...), "duration_ms": ...}}`.
+     `{"text": payload["content"], "title": payload.get("title"), "url": payload.get("final_url") or url, "metadata": {"fetcher": "crow", "final_url": ..., "status_code": ..., "content_type": ..., "truncated": bool(...), "duration_ms": ...}}`.
    - `_fetch_url`: keep `_validate_url(url)` first. If `fetcher == "crow"`,
      try Crow; on transport/unavailability errors only
      (`MCPError`, `MCPServerError`, `httpx.HTTPError`, `OSError`,
@@ -306,8 +302,7 @@ and returns a title.
 
 **Exit criteria:** Crow web_extract and ingester tests pass; a live call to a
 running Crow server yields extraction with `title` and `final_url`; with Crow
-stopped, `ingest url` records `fetcher: "web_reader"` and `fallback_used:
-true` and succeeds.
+stopped, `ingest url` records `fetcher: "web_reader"` and `fallback_used: true` and succeeds.
 
 #### Integration Contract
 
@@ -341,6 +336,7 @@ true` and succeeds.
 OCR off by default and caps on untrusted input.
 
 **Tasks:**
+
 1. **Dependency** (`pyproject.toml`): add `"liteparse>=2.26.0"` to the
    `content-ingest` group (`:462-480`); add `"liteparse"` to
    `[tool.creosote].exclude_deps` (`:866-881`) because it is a lazy import;
@@ -356,15 +352,12 @@ OCR off by default and caps on untrusted input.
      (optional out-dict so existing direct callers keep receiving `str`):
      check `file_path.stat().st_size > max_pdf_bytes` → `ValueError`;
      if `pdf_parser` in ("auto", "liteparse"): lazy `import liteparse`;
-     build `LiteParse(ocr_enabled=pdf_ocr_enabled, output_format="markdown",
-     quiet=True, max_pages=pdf_max_pages, parse_timeout=pdf_parse_timeout,
-     continue_on_page_error=True)` and call
+     build `LiteParse(ocr_enabled=pdf_ocr_enabled, output_format="markdown", quiet=True, max_pages=pdf_max_pages, parse_timeout=pdf_parse_timeout, continue_on_page_error=True)` and call
      `await asyncio.to_thread(parser.parse, file_path)`;
      text = `"\n\n".join(page.markdown or page.text for page in result.pages).strip()`;
      populate `meta` with `pdf_parser="liteparse"`, `page_count`,
      `page_errors=len(result.page_errors)`, `parse_seconds`.
-     On `ImportError`: explicit `liteparse` → `RuntimeError("liteparse not
-     installed. Install with: uv pip install liteparse")`; `auto` → pypdf with
+     On `ImportError`: explicit `liteparse` → `RuntimeError("liteparse not installed. Install with: uv pip install liteparse")`; `auto` → pypdf with
      a `pdf_parser_fallback` warning. On a LiteParse parse/timeout error:
      explicit → raise; `auto` → log `pdf_parser_fallback` warning and use
      pypdf.
@@ -392,8 +385,7 @@ OCR off by default and caps on untrusted input.
 **Exit criteria:** with `uv sync --group dev` (includes `content-ingest`),
 `python -c "from liteparse import LiteParse"` succeeds; the new `TestReadPdf`
 cases pass; `uv run pytest tests/unit/test_content_ingester.py -q --no-cov`
-passes; `ingest_file` on a real multi-page PDF records `pdf_parser:
-"liteparse"`.
+passes; `ingest_file` on a real multi-page PDF records `pdf_parser: "liteparse"`.
 
 #### Integration Contract
 
@@ -420,21 +412,21 @@ passes; `ingest_file` on a real multi-page PDF records `pdf_parser:
 
 - [ ] `mahavishnu/mcp/crow/path_security.py` — expose `PRIVATE_NETS` publicly
 - [ ] `mahavishnu/ingesters/content_ingester.py` — shared SSRF guard; Crow
-      `web_extract` fetcher + fallback + metadata; LiteParse `_read_pdf`
-      backend + caps + metadata; `create_content_ingester` forwards `output_dir`
-      and the new options
+  `web_extract` fetcher + fallback + metadata; LiteParse `_read_pdf`
+  backend + caps + metadata; `create_content_ingester` forwards `output_dir`
+  and the new options
 - [ ] `mahavishnu/mcp/crow/tools/web_extract.py` — redirect-hop validation,
-      `title`, `final_url`
+  `title`, `final_url`
 - [ ] `mahavishnu/cli/ingestion_cli.py` — `--fetcher`, `--crow-url`,
-      `--pdf-parser`
+  `--pdf-parser`
 - [ ] `pyproject.toml` — `liteparse>=2.26.0` in `content-ingest`, creosote
-      `exclude_deps` entry; regenerate `uv.lock`
+  `exclude_deps` entry; regenerate `uv.lock`
 - [ ] `tests/unit/test_content_ingester.py` — validation, fetch, PDF tests
 - [ ] `tests/unit/mcp/crow/test_web_extract.py` — redirect/title tests
 - [ ] `tests/unit/test_ingestion_cli.py` — CLI flag pass-through
 - [ ] `tests/security/test_ingestion_ssrf.py` — new ingestion SSRF suite
 - [ ] `docs/runbooks/BODAI_CROW_SERVER.md`, `docs/CLI_REFERENCE.md` — behavioural
-      notes and flags
+  notes and flags
 
 ## 7. Validation Matrix
 
@@ -445,7 +437,7 @@ passes; `ingest_file` on a real multi-page PDF records `pdf_parser:
 | `uv lock && uv sync --group dev` | lock resolves; liteparse importable in dev | `pyproject.toml`, `uv.lock` |
 | `uv run ruff check mahavishnu tests` / `uv run ty check mahavishnu` | clean (ratchet `ty_max_errors_prod = 0`) | CI/local |
 | `crackerjack run -v -f` | gate green | Crackerjack report |
-| `python scripts/audit_requirements.py --dry-run` | no phantom requirement IDs; REQ-INGEST-* declared | audit output |
+| `python scripts/audit_requirements.py --dry-run` | no phantom requirement IDs; REQ-INGEST-\* declared | audit output |
 | `python scripts/regenerate_plan_index.py && python scripts/audit_doc_frontmatter.py` | index current; frontmatter valid | `docs/plans/PLAN_INDEX.md` |
 | manual `mahavishnu ingest url <public-url>` with Crow running/stopped | metadata `fetcher: crow` / `fetcher: web_reader` + `fallback_used: true` | `IngestionResult` / logs |
 | manual `mahavishnu ingest file <multi-page.pdf>` with LiteParse installed | metadata `pdf_parser: liteparse`, faster than pypdf baseline | `IngestionResult` / logs |

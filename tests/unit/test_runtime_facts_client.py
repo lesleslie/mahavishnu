@@ -63,7 +63,7 @@ class _StubAdapter:
     def __init__(self, key: str) -> None:
         self.provider = key
         self.version = "1.0.0"
-        self.capabilities = [f"{key}.execute"]
+        self.capabilities: Any = [f"{key}.execute"]
         self.enabled = True
         self.metadata: dict[str, Any] = {"adapter_key": key}
 
@@ -358,6 +358,24 @@ def test_runtime_facts_builder_legacy_shape_unchanged() -> None:
     assert sorted(payload["available_names"]) == ["agno", "prefect"]
     for row in payload["adapters"].values():
         assert set(row) == {"enabled", "health", "type", "features"}
+
+
+def test_runtime_facts_builder_serializes_adapter_capability_flags() -> None:
+    from mahavishnu.core.adapters_contract import AdapterCapabilities
+
+    adapter = _StubAdapter("prefect")
+    adapter.capabilities = AdapterCapabilities(
+        can_deploy_flows=True,
+        supports_multi_agent=True,
+    )
+    app = _bare_app({"prefect": adapter}, breaker=_RecordingBreaker(threshold=3))
+
+    payload = RuntimeFactsBuilder(app).build_all()
+
+    assert payload["adapters"]["prefect"]["features"] == [
+        "can_deploy_flows",
+        "supports_multi_agent",
+    ]
 
 
 async def test_rapid_repeated_pushes_open_and_close_client_sessions(
