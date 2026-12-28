@@ -161,23 +161,23 @@ def update_health_feed_status_metrics(
 
 
 __all__ = [
-    "bifrost_dispatch_failures_total",
-    "bifrost_dispatch_latency_seconds",
-    "bifrost_dispatch_total",
-    "bifrost_local_dispatch_total",
     "get_health_metrics_registry",
+    "llm_dispatch_failures_total",
+    "llm_dispatch_latency_seconds",
+    "llm_dispatch_total",
+    "llm_local_dispatch_total",
     "reset_health_metrics_for_tests",
     "update_health_feed_status_metrics",
 ]
 
 
 # ============================================================================
-# Bifrost dispatch metrics — Phase A (master counters) + Phase G (local)
+# LLM dispatch metrics — Phase A (master counters) + Phase G (local)
 # ----------------------------------------------------------------------------
-# Phase A (v1.5 Bifrost spec §5.5) registers three bifrost-wide series
+# Phase A (v1.5 Bifrost spec §5.5) registers three LLM-dispatch-wide series
 # (master counter, latency histogram, failures counter). Phase G
 # (REQ-007) adds the local-dispatch counter that the
-# ``_bifrost_dispatch_heartbeat`` wrapper in
+# ``_llm_dispatch_heartbeat`` wrapper in
 # ``mahavishnu/adapters/orchestration/agno.py`` increments on local-target
 # dispatches. All four series register against the per-server
 # ``CollectorRegistry`` (the discipline from
@@ -190,109 +190,111 @@ __all__ = [
 # counter's shape for dashboard tier uniformity.
 # ============================================================================
 
-# Per-bifrost metrics registry. Distinct from the per-server M2 gauge
+# Per-server LLM dispatch metrics registry. Distinct from the per-server M2 gauge
 # registry (above) so the two metric families don't collide on the
 # ``Duplicated timeseries in CollectorRegistry`` error. Lazy-initialised
 # on first call to keep import-time work bounded.
-_bifrost_metrics_registry: prometheus_client.CollectorRegistry | None = None
+_llm_dispatch_metrics_registry: prometheus_client.CollectorRegistry | None = None
 
 
-def get_bifrost_metrics_registry() -> prometheus_client.CollectorRegistry:
-    """Return the per-server ``CollectorRegistry`` for the bifrost counters.
+def get_llm_dispatch_metrics_registry() -> prometheus_client.CollectorRegistry:
+    """Return the per-server ``CollectorRegistry`` for the llm_dispatch counters.
 
     Lazy-initialised on first call so the prometheus_client
     metric registration happens at first emit (avoids
     ImportError-on-import when the cluster is read-only).
     """
-    global _bifrost_metrics_registry
-    if _bifrost_metrics_registry is None:
-        _bifrost_metrics_registry = prometheus_client.CollectorRegistry()
-    return _bifrost_metrics_registry
+    global _llm_dispatch_metrics_registry
+    if _llm_dispatch_metrics_registry is None:
+        _llm_dispatch_metrics_registry = prometheus_client.CollectorRegistry()
+    return _llm_dispatch_metrics_registry
 
 
 # Module-level lazy counters. The cache is module-level; tests
-# invalidate via ``reset_bifrost_metrics_for_tests``.
-_bifrost_dispatch_total: prometheus_client.Counter | None = None
-_bifrost_dispatch_latency_seconds: prometheus_client.Histogram | None = None
-_bifrost_dispatch_failures_total: prometheus_client.Counter | None = None
-_bifrost_local_dispatch_total: prometheus_client.Counter | None = None
+# invalidate via ``reset_llm_dispatch_metrics_for_tests``.
+_llm_dispatch_total: prometheus_client.Counter | None = None
+_llm_dispatch_latency_seconds: prometheus_client.Histogram | None = None
+_llm_dispatch_failures_total: prometheus_client.Counter | None = None
+_llm_local_dispatch_total: prometheus_client.Counter | None = None
 
 
-def _get_or_create_bifrost_counter(
+def _get_or_create_llm_dispatch_counter(
     name: str,
     documentation: str,
     labelnames: tuple[str, ...],
     registry: prometheus_client.CollectorRegistry,
 ) -> prometheus_client.Counter:
     """Return the cached counter for ``name``, creating it on first call."""
-    if name == "mahavishnu_bifrost_dispatch_total":
-        global _bifrost_dispatch_total
-        if _bifrost_dispatch_total is None:
-            _bifrost_dispatch_total = prometheus_client.Counter(
+    if name == "mahavishnu_llm_dispatch_total":
+        global _llm_dispatch_total
+        if _llm_dispatch_total is None:
+            _llm_dispatch_total = prometheus_client.Counter(
                 name,
                 documentation,
                 labelnames=labelnames,
                 registry=registry,
             )
-        return _bifrost_dispatch_total
-    if name == "mahavishnu_bifrost_dispatch_failures_total":
-        global _bifrost_dispatch_failures_total
-        if _bifrost_dispatch_failures_total is None:
-            _bifrost_dispatch_failures_total = prometheus_client.Counter(
+        return _llm_dispatch_total
+    if name == "mahavishnu_llm_dispatch_failures_total":
+        global _llm_dispatch_failures_total
+        if _llm_dispatch_failures_total is None:
+            _llm_dispatch_failures_total = prometheus_client.Counter(
                 name,
                 documentation,
                 labelnames=labelnames,
                 registry=registry,
             )
-        return _bifrost_dispatch_failures_total
-    if name == "mahavishnu_bifrost_local_dispatch_total":
-        global _bifrost_local_dispatch_total
-        if _bifrost_local_dispatch_total is None:
-            _bifrost_local_dispatch_total = prometheus_client.Counter(
+        return _llm_dispatch_failures_total
+    if name == "mahavishnu_llm_local_dispatch_total":
+        global _llm_local_dispatch_total
+        if _llm_local_dispatch_total is None:
+            _llm_local_dispatch_total = prometheus_client.Counter(
                 name,
                 documentation,
                 labelnames=labelnames,
                 registry=registry,
             )
-        return _bifrost_local_dispatch_total
-    raise ValueError(f"unknown bifrost counter name: {name!r}")
+        return _llm_local_dispatch_total
+    raise ValueError(f"unknown llm_dispatch counter name: {name!r}")
 
 
-def _get_or_create_bifrost_histogram(
+def _get_or_create_llm_dispatch_histogram(
     name: str,
     documentation: str,
     labelnames: tuple[str, ...],
     registry: prometheus_client.CollectorRegistry,
 ) -> prometheus_client.Histogram:
     """Return the cached histogram for ``name``, creating it on first call."""
-    global _bifrost_dispatch_latency_seconds
-    if _bifrost_dispatch_latency_seconds is None:
-        _bifrost_dispatch_latency_seconds = prometheus_client.Histogram(
+    global _llm_dispatch_latency_seconds
+    if _llm_dispatch_latency_seconds is None:
+        _llm_dispatch_latency_seconds = prometheus_client.Histogram(
             name,
             documentation,
             labelnames=labelnames,
             registry=registry,
         )
-    return _bifrost_dispatch_latency_seconds
+    return _llm_dispatch_latency_seconds
 
 
-def reset_bifrost_metrics_for_tests() -> None:  # pragma: no cover - test seam
-    """Clear the cached bifrost counters so tests can re-initialise cleanly."""
-    global _bifrost_dispatch_total, _bifrost_dispatch_latency_seconds
-    global _bifrost_dispatch_failures_total, _bifrost_local_dispatch_total
-    _bifrost_dispatch_total = None
-    _bifrost_dispatch_latency_seconds = None
-    _bifrost_dispatch_failures_total = None
-    _bifrost_local_dispatch_total = None
+def reset_llm_dispatch_metrics_for_tests() -> None:  # pragma: no cover - test seam
+    """Clear the cached llm_dispatch counters so tests can re-initialise cleanly."""
+    global _llm_dispatch_total, _llm_dispatch_latency_seconds
+    global _llm_dispatch_failures_total, _llm_local_dispatch_total
+    _llm_dispatch_total = None
+    _llm_dispatch_latency_seconds = None
+    _llm_dispatch_failures_total = None
+    _llm_local_dispatch_total = None
 
 
-def reset_bifrost_metrics_registry_for_tests() -> None:  # pragma: no cover - test seam
+def reset_llm_dispatch_metrics_registry_for_tests() -> (
+    None
+):  # pragma: no cover - test seam
     """Drop the cached per-server ``CollectorRegistry`` so the next
     emit creates a fresh one.
 
-    :func:`reset_bifrost_metrics_for_tests` only clears the
+    :func:`reset_llm_dispatch_metrics_for_tests` only clears the
     module-level counter cache. The registry itself (a singleton
-    ``_bifrost_metrics_registry``) holds the previously-registered
+    ``_llm_dispatch_metrics_registry``) holds the previously-registered
     Counter instances; re-registering a Counter with the same name
     on the same registry raises ``prometheus_client.registry.
     DuplicateTimeseries``. Tests that exercise multiple counter
@@ -304,32 +306,32 @@ def reset_bifrost_metrics_registry_for_tests() -> None:  # pragma: no cover - te
     reset_health_metrics_registry_for_tests`, the established
     registry-reset pattern for the M2 health gauges.
     """
-    global _bifrost_metrics_registry
-    _bifrost_metrics_registry = None
+    global _llm_dispatch_metrics_registry
+    _llm_dispatch_metrics_registry = None
 
 
-def bifrost_dispatch_total(*, outcome: str, provider: str, route_class: str) -> None:
-    """Increment the master bifrost dispatch counter.
+def llm_dispatch_total(*, outcome: str, provider: str, route_class: str) -> None:
+    """Increment the master LLM dispatch counter.
 
     Phase A (v1.5 Bifrost spec §5.5). Called from the
-    ``_bifrost_dispatch_heartbeat`` wrapper in
-    ``mahavishnu/adapters/orchestration/agno.py`` on every Bifrost
+    ``_llm_dispatch_heartbeat`` wrapper in
+    ``mahavishnu/adapters/orchestration/agno.py`` on every LLM
     dispatch (both success and failure paths).
     """
-    registry = get_bifrost_metrics_registry()
-    counter = _get_or_create_bifrost_counter(
-        "mahavishnu_bifrost_dispatch_total",
-        "Bifrost dispatch total (Phase A master counter; outcome / provider / route_class).",
+    registry = get_llm_dispatch_metrics_registry()
+    counter = _get_or_create_llm_dispatch_counter(
+        "mahavishnu_llm_dispatch_total",
+        "LLM dispatch total (Phase A master counter; outcome / provider / route_class).",
         ("outcome", "provider", "route_class"),
         registry,
     )
     counter.labels(outcome=outcome, provider=provider, route_class=route_class).inc()
 
 
-def bifrost_dispatch_latency_seconds(
+def llm_dispatch_latency_seconds(
     *, provider: str, route_class: str, seconds: float
 ) -> None:
-    """Record a Bifrost dispatch latency sample.
+    """Record an LLM dispatch latency sample.
 
     Phase A (v1.5 Bifrost spec §5.5). Default buckets match the
     mcp-common convention (5ms-10s) — same shape as the per-server
@@ -337,56 +339,52 @@ def bifrost_dispatch_latency_seconds(
     keep the per-server time series count under the 200/metric
     ceiling.
     """
-    registry = get_bifrost_metrics_registry()
-    histogram = _get_or_create_bifrost_histogram(
-        "mahavishnu_bifrost_dispatch_latency_seconds",
-        "Bifrost dispatch latency in seconds (Phase A; provider / route_class).",
+    registry = get_llm_dispatch_metrics_registry()
+    histogram = _get_or_create_llm_dispatch_histogram(
+        "mahavishnu_llm_dispatch_latency_seconds",
+        "LLM dispatch latency in seconds (Phase A; provider / route_class).",
         ("provider", "route_class"),
         registry,
     )
     histogram.labels(provider=provider, route_class=route_class).observe(seconds)
 
 
-def bifrost_dispatch_failures_total(*, provider: str, reason: str) -> None:
-    """Increment the Bifrost dispatch failures counter.
+def llm_dispatch_failures_total(*, provider: str, reason: str) -> None:
+    """Increment the LLM dispatch failures counter.
 
     Phase A (v1.5 Bifrost spec §5.5). ``reason`` is one of:
-    ``"timeout"``, ``"http_error"``, ``"bifrost_unreachable"``,
+    ``"timeout"``, ``"http_error"``, ``"llm_dispatch_unreachable"``,
     ``"auth_error"``, ``"other"``. The counter is used by the
-    ``MahavishnuBifrostErrorRateHigh`` alert rule in
-    ``config/prometheus/bifrost_alerts.yml``.
+    ``MahavishnuLlmDispatchErrorRateHigh`` alert rule in
+    ``config/prometheus/llm_dispatch_alerts.yml``.
     """
-    registry = get_bifrost_metrics_registry()
-    counter = _get_or_create_bifrost_counter(
-        "mahavishnu_bifrost_dispatch_failures_total",
-        "Bifrost dispatch failures total (Phase A; provider / reason).",
+    registry = get_llm_dispatch_metrics_registry()
+    counter = _get_or_create_llm_dispatch_counter(
+        "mahavishnu_llm_dispatch_failures_total",
+        "LLM dispatch failures total (Phase A; provider / reason).",
         ("provider", "reason"),
         registry,
     )
     counter.labels(provider=provider, reason=reason).inc()
 
 
-def bifrost_local_dispatch_total(
-    *, outcome: str, provider: str, route_class: str
-) -> None:
-    """Increment the local-target Bifrost dispatch counter.
+def llm_local_dispatch_total(*, outcome: str, provider: str, route_class: str) -> None:
+    """Increment the local-target LLM dispatch counter.
 
     Phase G (REQ-007). Called from the
-    ``_bifrost_dispatch_heartbeat`` wrapper in
+    ``_llm_dispatch_heartbeat`` wrapper in
     ``mahavishnu/adapters/orchestration/agno.py`` when the
     dispatch's resolved base_url matches
-    ``settings.bifrost.local_provider_url`` (i.e. the
-    llama-server target). The label set is normalized to match
+    a localhost / 127.0.0.1 target (the llama-server target). The label set is normalized to match
     the master counter (``outcome, provider, route_class``) so
     dashboards and alert rules can group by either counter
-    interchangeably. The local counter is registered even when
-    ``bifrost.local_provider_enabled: false`` (so dashboards
-    don't 404); it is simply not incremented in that case.
+    interchangeably. The local counter is registered even when no local target is
+    configured, so dashboards do not 404.
     """
-    registry = get_bifrost_metrics_registry()
-    counter = _get_or_create_bifrost_counter(
-        "mahavishnu_bifrost_local_dispatch_total",
-        "Bifrost local-target dispatch total (Phase G; outcome / provider / route_class).",
+    registry = get_llm_dispatch_metrics_registry()
+    counter = _get_or_create_llm_dispatch_counter(
+        "mahavishnu_llm_local_dispatch_total",
+        "LLM local-target dispatch total (Phase G; outcome / provider / route_class).",
         ("outcome", "provider", "route_class"),
         registry,
     )

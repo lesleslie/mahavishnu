@@ -37,7 +37,7 @@ global:
 
 rule_files:
   - ~/Projects/mahavishnu/config/prometheus/alerting_rules.yml
-  - ~/Projects/mahavishnu/config/prometheus/bifrost_alerts.yml
+  - ~/Projects/mahavishnu/config/prometheus/llm_dispatch_alerts.yml
   - ~/Projects/mahavishnu/config/prometheus/error_budget_rules.yml
   - ~/Projects/mahavishnu/config/prometheus/health_aggregator_alerts.yml
 

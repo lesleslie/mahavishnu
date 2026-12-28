@@ -1492,7 +1492,7 @@ class ShellWorker(BaseWorker):
     async def get_progress(self) -> dict[str, Any]:
         """Return a minimal progress snapshot.
 
-        The Qwen gate's pass criterion is the bifrost.log
+        The Qwen gate's pass criterion is the llm_dispatch.log
         caller_id line, not progress metrics. This method
         returns the cached status + session_id so any future
         progress-aware caller (e.g. a CLI ``worker status``

@@ -1625,19 +1625,19 @@ def show_bodai_events(
         console.print(format_bodai_summary(envelope), markup=False)
 
 
-# Phase A (v1.5 Bifrost spec §5.7) — ``mahavishnu metrics bifrost`` subcommand.
+# Phase A (v1.5 Bifrost spec §5.7) — ``mahavishnu metrics llm-dispatch`` subcommand.
 # Reads from the per-server CollectorRegistry (the canonical
-# ``mahavishnu.observability.prometheus_metrics.get_bifrost_metrics_registry``)
-# and renders the four bifrost series introduced by the v1.5 spec:
-#   - mahavishnu_bifrost_dispatch_total{outcome, provider, route_class}
-#   - mahavishnu_bifrost_dispatch_latency_seconds{provider, route_class}
-#   - mahavishnu_bifrost_dispatch_failures_total{provider, reason}
-#   - mahavishnu_bifrost_local_dispatch_total{outcome, provider, route_class}
+# ``mahavishnu.observability.prometheus_metrics.get_llm_dispatch_metrics_registry``)
+# and renders the four LLM dispatch series introduced by the v1.5 spec:
+#   - mahavishnu_llm_dispatch_total{outcome, provider, route_class}
+#   - mahavishnu_llm_dispatch_latency_seconds{provider, route_class}
+#   - mahavishnu_llm_dispatch_failures_total{provider, reason}
+#   - mahavishnu_llm_local_dispatch_total{outcome, provider, route_class}
 # (Phase G, REQ-007). Zero series is acceptable pre-Phase B; once
-# the Agno adapter's _bifrost_dispatch_heartbeat starts emitting
+# the Agno adapter's _llm_dispatch_heartbeat starts emitting
 # (Phase B deliverable) the counters populate.
-@metrics_app.command("bifrost")
-def bifrost_metrics(
+@metrics_app.command("llm-dispatch")
+def llm_dispatch_metrics(
     source: str = typer.Option(
         "auto",
         "--source",
@@ -1654,10 +1654,10 @@ def bifrost_metrics(
         help="Filter by provider: 'all' (default), 'minimax', 'anthropic', 'llama-server'.",
     ),
 ) -> None:
-    """Show Bifrost gateway dispatch metrics from the per-server registry.
+    """Show LLM dispatch metrics from the per-server registry.
 
-    Reads the 4 bifrost series from
-    ``prometheus_metrics.get_bifrost_metrics_registry()`` and renders
+    Reads the 4 LLM dispatch series from
+    ``prometheus_metrics.get_llm_dispatch_metrics_registry()`` and renders
     them as a table (default) or JSON. The ``--provider`` filter
     matches the ``provider`` label on each series.
 
@@ -1666,9 +1666,9 @@ def bifrost_metrics(
     OTel source is reserved for a future release).
 
     Examples:
-        mahavishnu metrics bifrost
-        mahavishnu metrics bifrost --output json
-        mahavishnu metrics bifrost --provider llama-server
+        mahavishnu metrics llm-dispatch
+        mahavishnu metrics llm-dispatch --output json
+        mahavishnu metrics llm-dispatch --provider llama-server
     """
     if source not in {"auto", "prom", "otel"}:
         console.print(f"[red]unsupported --source: {source!r}[/red]")
@@ -1680,12 +1680,12 @@ def bifrost_metrics(
     from prometheus_client import generate_latest
 
     from mahavishnu.observability.prometheus_metrics import (
-        get_bifrost_metrics_registry,
+        get_llm_dispatch_metrics_registry,
     )
 
-    registry = get_bifrost_metrics_registry()
+    registry = get_llm_dispatch_metrics_registry()
     text = generate_latest(registry).decode()
-    series = _parse_bifrost_prometheus_text(
+    series = _parse_llm_dispatch_prometheus_text(
         text,
         provider_filter=None if provider == "all" else provider,
     )
@@ -1693,15 +1693,15 @@ def bifrost_metrics(
     if output_format == "json":
         console.print(json.dumps(series, indent=2, sort_keys=True))
     else:
-        _render_bifrost_table(series)
+        _render_llm_dispatch_table(series)
 
 
-def _parse_bifrost_prometheus_text(
+def _parse_llm_dispatch_prometheus_text(
     text: str,
     *,
     provider_filter: str | None,
 ) -> list[dict[str, object]]:
-    """Parse the per-server Bifrost Prom text and return a row list.
+    """Parse the per-server LLM dispatch Prom text and return a row list.
 
     Each row is a dict with keys: ``series``, ``labels`` (parsed
     label set), ``value`` (numeric), and ``timestamp`` (when present).
@@ -1726,7 +1726,7 @@ def _parse_bifrost_prometheus_text(
         if not match:
             continue
         series_name = match.group("series")
-        if not series_name.startswith("mahavishnu_bifrost"):
+        if not series_name.startswith("mahavishnu_llm_"):
             continue
         labels_raw = match.group("labels") or ""
         # Parse ``key="value"`` (Prometheus text-format escapes values
@@ -1761,10 +1761,12 @@ def _parse_bifrost_prometheus_text(
     return rows
 
 
-def _render_bifrost_table(rows: list[dict[str, Any]]) -> None:
-    """Render the bifrost series as a Rich table grouped by series."""
+def _render_llm_dispatch_table(rows: list[dict[str, Any]]) -> None:
+    """Render the LLM dispatch series as a Rich table grouped by series."""
     if not rows:
-        console.print("[yellow]No bifrost series in the per-server registry.[/yellow]")
+        console.print(
+            "[yellow]No LLM dispatch series in the per-server registry.[/yellow]"
+        )
         return
 
     by_series: dict[str, list[dict[str, Any]]] = {}

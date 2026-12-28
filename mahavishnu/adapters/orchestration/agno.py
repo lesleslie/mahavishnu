@@ -686,12 +686,12 @@ class LLMProviderFactory:
 
 
 # ============================================================================
-# Bifrost dispatch heartbeat (Phase B follow-up)
+# LLM dispatch heartbeat (Phase B follow-up)
 # ----------------------------------------------------------------------------
 # The heartbeat is the bridge between the Agno dispatch surface (which
 # Agno owns internally — ``agent.arun`` does not expose the underlying
-# HTTP call) and the Bifrost observability surface (the master + local
-# counter series in prometheus_metrics.py and the bifrost.log envelope
+# HTTP call) and the LLM dispatch observability surface (the master + local
+# counter series in prometheus_metrics.py and the llm_dispatch.log envelope
 # the e2e test_agno_dispatch_emits_caller_id greps).
 #
 # Per Phase B's deferred-work note, the counter increment path was
@@ -699,8 +699,8 @@ class LLMProviderFactory:
 # non-invasive seam is the per-agent ``_run_agent`` call (success +
 # failure paths), which is the highest-fidelity "an LLM was invoked"
 # signal we own. Granularity is "one heartbeat per agent run" — not
-# per-HTTP-retry, which is the right shape for Bifrost observability
-# (we care about "did an LLM go through Bifrost?" not "did each retry
+# per-HTTP-retry, which is the right shape for LLM dispatch observability
+# (we care about "did an LLM dispatch happen?" not "did each retry
 # get counted?").
 #
 # The log write uses compact JSON (``separators=(",", ":")``) so the
@@ -708,11 +708,11 @@ class LLMProviderFactory:
 # (default ``json.dumps`` produces spaces around ``:`` and ``,``).
 # ============================================================================
 
-_BIFROST_LOG_PATH: Path = Path.home() / ".local/state/mcp/logs/bifrost.log"
-_BIFROST_HEARTBEAT_CALLER_ID: str = "mahavishnu"
+_LLM_DISPATCH_LOG_PATH: Path = Path.home() / ".local/state/mcp/logs/llm_dispatch.log"
+_LLM_DISPATCH_CALLER_ID: str = "mahavishnu"
 
 
-def _bifrost_dispatch_heartbeat(
+def _llm_dispatch_heartbeat(
     *,
     provider: str,
     model: str,
@@ -721,21 +721,21 @@ def _bifrost_dispatch_heartbeat(
     latency_seconds: float,
     failure_reason: str | None = None,
     is_local: bool = False,
-    caller_id: str = _BIFROST_HEARTBEAT_CALLER_ID,
+    caller_id: str = _LLM_DISPATCH_CALLER_ID,
 ) -> None:
-    """Increment bifrost dispatch counters and append a compact JSON line to bifrost.log.
+    """Increment LLM dispatch counters and append a compact JSON line to llm_dispatch.log.
 
     Phase B's missing heartbeat. Called from
     :meth:`AgnoAdapter._run_agent` on every LLM dispatch (success and
     failure paths). Emits:
 
-    - ``mahavishnu_bifrost_dispatch_total{outcome, provider, route_class}``
-    - ``mahavishnu_bifrost_dispatch_latency_seconds{provider, route_class}``
-    - ``mahavishnu_bifrost_dispatch_failures_total{provider, reason}`` on failure
-    - ``mahavishnu_bifrost_local_dispatch_total{outcome, provider, route_class}`` if local
+    - ``mahavishnu_llm_dispatch_total{outcome, provider, route_class}``
+    - ``mahavishnu_llm_dispatch_latency_seconds{provider, route_class}``
+    - ``mahavishnu_llm_dispatch_failures_total{provider, reason}`` on failure
+    - ``mahavishnu_llm_local_dispatch_total{outcome, provider, route_class}`` if local
 
     Plus a compact JSON envelope to
-    ``~/.local/state/mcp/logs/bifrost.log`` so the e2e
+    ``~/.local/state/mcp/logs/llm_dispatch.log`` so the e2e
     ``test_agno_dispatch_emits_caller_id`` can grep it. The log line
     uses the exact key/value shape the test asserts on
     (``"caller_id":"mahavishnu"`` — no spaces, compact JSON).
@@ -749,34 +749,32 @@ def _bifrost_dispatch_heartbeat(
     # turn a successful LLM run into a 500.
     try:
         from mahavishnu.observability.prometheus_metrics import (
-            bifrost_dispatch_failures_total,
-            bifrost_dispatch_latency_seconds,
-            bifrost_dispatch_total,
-            bifrost_local_dispatch_total,
+            llm_dispatch_failures_total,
+            llm_dispatch_latency_seconds,
+            llm_dispatch_total,
+            llm_local_dispatch_total,
         )
 
-        bifrost_dispatch_total(
-            outcome=outcome, provider=provider, route_class=route_class
-        )
-        bifrost_dispatch_latency_seconds(
+        llm_dispatch_total(outcome=outcome, provider=provider, route_class=route_class)
+        llm_dispatch_latency_seconds(
             provider=provider, route_class=route_class, seconds=latency_seconds
         )
         if outcome == "failure" and failure_reason:
-            bifrost_dispatch_failures_total(provider=provider, reason=failure_reason)
+            llm_dispatch_failures_total(provider=provider, reason=failure_reason)
         if is_local:
-            bifrost_local_dispatch_total(
+            llm_local_dispatch_total(
                 outcome=outcome, provider=provider, route_class=route_class
             )
     except (
         Exception
     ):  # best-effort metric emit; dispatch must not break on a metric failure
-        logger.exception("bifrost_dispatch_heartbeat: counter emit failed")
+        logger.exception("llm_dispatch_heartbeat: counter emit failed")
 
-    # Append a compact JSON line to bifrost.log. Best-effort; the
-    # /health route's bifrost feed is the canonical observability
+    # Append a compact JSON line to llm_dispatch.log. Best-effort; the
+    # Dispatch metrics are the canonical observability
     # surface — this log line is the e2e test's grep target.
     try:
-        _BIFROST_LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
+        _LLM_DISPATCH_LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
         envelope: dict[str, object] = {
             "caller_id": caller_id,
             "provider": provider,
@@ -787,12 +785,12 @@ def _bifrost_dispatch_heartbeat(
         }
         if failure_reason:
             envelope["failure_reason"] = failure_reason
-        with _BIFROST_LOG_PATH.open("a", encoding="utf-8") as fh:
+        with _LLM_DISPATCH_LOG_PATH.open("a", encoding="utf-8") as fh:
             # Compact JSON: no whitespace between separators, so the
             # e2e grep ``"caller_id":"mahavishnu"`` matches.
             fh.write(json.dumps(envelope, separators=(",", ":")) + "\n")
     except OSError:  # best-effort log write; dispatch must not break on a log failure
-        logger.debug("bifrost_dispatch_heartbeat: bifrost.log write failed")
+        logger.debug("llm_dispatch_heartbeat: llm_dispatch.log write failed")
 
 
 def _resolve_dispatch_heartbeat_args(
@@ -1756,7 +1754,7 @@ class AgnoAdapter(OrchestratorAdapter):
             content = self._extract_content(response)
 
             # Heartbeat: log + counters for the successful dispatch.
-            _bifrost_dispatch_heartbeat(
+            _llm_dispatch_heartbeat(
                 provider=hb_provider,
                 model=hb_model,
                 route_class=hb_route_class,
@@ -1776,7 +1774,7 @@ class AgnoAdapter(OrchestratorAdapter):
 
         except TimeoutError:
             latency_ms = (time.monotonic() - start_time) * 1000
-            _bifrost_dispatch_heartbeat(
+            _llm_dispatch_heartbeat(
                 provider=hb_provider,
                 model=hb_model,
                 route_class=hb_route_class,
@@ -1792,7 +1790,7 @@ class AgnoAdapter(OrchestratorAdapter):
             ) from None
         except Exception as e:  # translate any agent runtime error to typed AgnoError
             latency_ms = (time.monotonic() - start_time) * 1000
-            _bifrost_dispatch_heartbeat(
+            _llm_dispatch_heartbeat(
                 provider=hb_provider,
                 model=hb_model,
                 route_class=hb_route_class,

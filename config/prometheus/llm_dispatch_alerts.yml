@@ -1,0 +1,74 @@
+# Prometheus Alerting Rules for LLM dispatch metrics
+#
+# Two alerts:
+#   1. MahavishnuLlmDispatchErrorRateHigh      — overall dispatch error rate
+#      above 50% for 1m.
+#   2. MahavishnuLlmDispatchLocalErrorRateHigh — error rate for local-target
+#      dispatches (base_url on localhost / 127.0.0.1).
+#
+# Source metrics:
+#   - ``mahavishnu_llm_dispatch_total`` and
+#     ``mahavishnu_llm_dispatch_failures_total`` are incremented by
+#     ``_llm_dispatch_heartbeat`` in
+#     ``mahavishnu/adapters/orchestration/agno.py``.
+#   - ``mahavishnu_llm_local_dispatch_total{outcome, ...}`` is incremented on
+#     local-target dispatches (success and failure paths).
+#
+# Usage:
+#   Add to prometheus.yml's rule_files list alongside alerting_rules.yml
+#   and health_aggregator_alerts.yml:
+#     rule_files:
+#       - "alerting_rules.yml"
+#       - "health_aggregator_alerts.yml"
+#       - "llm_dispatch_alerts.yml"
+#
+# Runbook: docs/runbooks/health_reason_codes.md
+#
+# Failure-rate math: both alerts divide
+# ``sum(rate(<counter>{outcome="failure"}[1m]))`` by
+# ``sum(rate(<counter>[1m]))``. On a zero-total series Prometheus returns
+# "no data" (the alert is silent), so idle traffic never pages.
+
+groups:
+  - name: mahavishnu-llm-dispatch
+    interval: 30s
+    rules:
+
+      - alert: MahavishnuLlmDispatchErrorRateHigh
+        expr: |
+          sum(rate(mahavishnu_llm_dispatch_failures_total[1m]))
+            /
+          sum(rate(mahavishnu_llm_dispatch_total[1m]))
+            > 0.5
+        for: 1m
+        labels:
+          severity: critical
+          component: llm-dispatch
+        annotations:
+          summary: "LLM dispatch error rate > 50% for 1m+"
+          description: |
+            The LLM dispatch error rate has exceeded 50% for at least
+            1 minute across all providers/routes. Every cloud or local
+            dispatch is failing. Check ``/health`` on the Mahavishnu server
+            for upstream reachability and per-feed status / reason_codes.
+          runbook_url: "https://github.com/lesleslie/mahavishnu/blob/main/docs/runbooks/health_reason_codes.md"
+
+      - alert: MahavishnuLlmDispatchLocalErrorRateHigh
+        expr: |
+          sum(rate(mahavishnu_llm_local_dispatch_total{outcome="failure"}[1m]))
+            /
+          sum(rate(mahavishnu_llm_local_dispatch_total[1m]))
+            > 0.5
+        for: 1m
+        labels:
+          severity: warning
+          component: llm-dispatch
+        annotations:
+          summary: "Local llama-server dispatch error rate > 50% for 1m+"
+          description: |
+            The local llama-server target has been failing more than 50%
+            of dispatches over the last 1 minute. Traffic falls back to the
+            cloud, so this is warning-level. Likely causes: the launchd job
+            is crash-looping or the GGUF model file is missing/corrupt.
+            Check ``/health`` and ``~/Library/Logs/llama-server.err.log``.
+          runbook_url: "https://github.com/lesleslie/mahavishnu/blob/main/docs/runbooks/health_reason_codes.md"

@@ -1,9 +1,9 @@
-"""Phase B follow-up tests for ``_bifrost_dispatch_heartbeat``.
+"""Phase B follow-up tests for ``_llm_dispatch_heartbeat``.
 
 Per docs/plans/2026-10-15-bifrost-gateway-wiring.md §5 Phase B follow-ups
 the heartbeat is the bridge between the Agno dispatch surface and the
 Bifrost observability surface (master + local counter series, plus the
-``bifrost.log`` envelope the e2e
+``llm_dispatch.log`` envelope the e2e
 ``test_agno_dispatch_emits_caller_id`` test greps).
 
 These tests pin:
@@ -13,7 +13,7 @@ These tests pin:
    (``"caller_id":"mahavishnu"`` — no spaces around ``:`` or ``,``)
    so the e2e test's grep matches byte-for-byte.
 2. ``test_heartbeat_increments_master_counter`` — the master counter
-   ``mahavishnu_bifrost_dispatch_total`` advances by 1 on a
+   ``mahavishnu_llm_dispatch_total`` advances by 1 on a
    successful dispatch.
 3. ``test_heartbeat_failure_path_increments_failures_counter`` — the
    failure counter advances with the right ``reason`` label, the
@@ -34,20 +34,20 @@ from pathlib import Path
 import pytest
 
 from mahavishnu.adapters.orchestration.agno import (
-    _BIFROST_LOG_PATH,
-    _bifrost_dispatch_heartbeat,
+    _LLM_DISPATCH_LOG_PATH,
+    _llm_dispatch_heartbeat,
     _resolve_dispatch_heartbeat_args,
 )
 from mahavishnu.observability.prometheus_metrics import (
-    get_bifrost_metrics_registry,
-    reset_bifrost_metrics_for_tests,
-    reset_bifrost_metrics_registry_for_tests,
+    get_llm_dispatch_metrics_registry,
+    reset_llm_dispatch_metrics_for_tests,
+    reset_llm_dispatch_metrics_registry_for_tests,
 )
 
 
 @pytest.fixture(autouse=True)
-def _reset_bifrost_metrics() -> None:
-    """Reset the per-server bifrost metrics registry between tests.
+def _reset_llm_dispatch_metrics() -> None:
+    """Reset the per-server llm_dispatch metrics registry between tests.
 
     The counters are module-level singletons; the registry is also
     a singleton. Without the registry reset, a Counter registered
@@ -56,29 +56,29 @@ def _reset_bifrost_metrics() -> None:
     ``prometheus_client.registry.DuplicateTimeseries``. We reset
     both: the counter cache AND the registry.
     """
-    reset_bifrost_metrics_for_tests()
-    reset_bifrost_metrics_registry_for_tests()
+    reset_llm_dispatch_metrics_for_tests()
+    reset_llm_dispatch_metrics_registry_for_tests()
     yield
-    reset_bifrost_metrics_for_tests()
-    reset_bifrost_metrics_registry_for_tests()
+    reset_llm_dispatch_metrics_for_tests()
+    reset_llm_dispatch_metrics_registry_for_tests()
 
 
 @pytest.fixture
-def tmp_bifrost_log(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """Redirect the heartbeat's bifrost.log writes to a tmp_path.
+def tmp_llm_dispatch_log(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Redirect the heartbeat's llm_dispatch.log writes to a tmp_path.
 
-    Production code writes to ``~/.local/state/mcp/logs/bifrost.log``
+    Production code writes to ``~/.local/state/mcp/logs/llm_dispatch.log``
     (a real user-path that should never be touched by tests).
     """
-    log_path = tmp_path / "bifrost.log"
+    log_path = tmp_path / "llm_dispatch.log"
     monkeypatch.setattr(
-        "mahavishnu.adapters.orchestration.agno._BIFROST_LOG_PATH", log_path
+        "mahavishnu.adapters.orchestration.agno._LLM_DISPATCH_LOG_PATH", log_path
     )
     return log_path
 
 
 def test_heartbeat_appends_compact_caller_id_envelope(
-    tmp_bifrost_log: Path,
+    tmp_llm_dispatch_log: Path,
 ) -> None:
     """The log line uses compact JSON so the e2e grep matches byte-for-byte.
 
@@ -86,7 +86,7 @@ def test_heartbeat_appends_compact_caller_id_envelope(
     Default ``json.dumps`` produces spaces; this test guards against
     a refactor that drops the ``separators=(",", ":")`` argument.
     """
-    _bifrost_dispatch_heartbeat(
+    _llm_dispatch_heartbeat(
         provider="minimax",
         model="DeepSeek-Flash",
         route_class="default",
@@ -94,7 +94,7 @@ def test_heartbeat_appends_compact_caller_id_envelope(
         latency_seconds=0.42,
     )
 
-    content = tmp_bifrost_log.read_text(encoding="utf-8")
+    content = tmp_llm_dispatch_log.read_text(encoding="utf-8")
     # Single line, compact JSON, caller_id key matches the e2e grep.
     assert '"caller_id":"mahavishnu"' in content, (
         f"compact caller_id envelope missing in: {content!r}"
@@ -111,14 +111,14 @@ def test_heartbeat_appends_compact_caller_id_envelope(
 
 
 def test_heartbeat_increments_master_counter(
-    tmp_bifrost_log: Path,
+    tmp_llm_dispatch_log: Path,
 ) -> None:
-    """The master counter ``mahavishnu_bifrost_dispatch_total`` advances by 1.
+    """The master counter ``mahavishnu_llm_dispatch_total`` advances by 1.
 
     Asserts via the per-server registry's text exposition: the
     line for the (success, minimax, default) cell should appear.
     """
-    _bifrost_dispatch_heartbeat(
+    _llm_dispatch_heartbeat(
         provider="minimax",
         model="DeepSeek-Flash",
         route_class="default",
@@ -128,17 +128,19 @@ def test_heartbeat_increments_master_counter(
 
     import prometheus_client
 
-    text = prometheus_client.generate_latest(get_bifrost_metrics_registry()).decode()
-    assert "mahavishnu_bifrost_dispatch_total" in text
+    text = prometheus_client.generate_latest(
+        get_llm_dispatch_metrics_registry()
+    ).decode()
+    assert "mahavishnu_llm_dispatch_total" in text
     # The (success, minimax, default) cell should be at 1.
     assert (
-        'mahavishnu_bifrost_dispatch_total{outcome="success",provider="minimax",route_class="default"} 1.0'
+        'mahavishnu_llm_dispatch_total{outcome="success",provider="minimax",route_class="default"} 1.0'
         in text
     )
 
 
 def test_heartbeat_failure_path_increments_failures_counter(
-    tmp_bifrost_log: Path,
+    tmp_llm_dispatch_log: Path,
 ) -> None:
     """The failures counter advances with the right ``reason`` label on error.
 
@@ -146,7 +148,7 @@ def test_heartbeat_failure_path_increments_failures_counter(
     agree so operators triaging a 5xx can correlate the metric
     spike with the structured log envelope.
     """
-    _bifrost_dispatch_heartbeat(
+    _llm_dispatch_heartbeat(
         provider="minimax",
         model="DeepSeek-Flash",
         route_class="default",
@@ -157,21 +159,23 @@ def test_heartbeat_failure_path_increments_failures_counter(
 
     import prometheus_client
 
-    text = prometheus_client.generate_latest(get_bifrost_metrics_registry()).decode()
+    text = prometheus_client.generate_latest(
+        get_llm_dispatch_metrics_registry()
+    ).decode()
     assert (
-        'mahavishnu_bifrost_dispatch_failures_total{provider="minimax",reason="timeout"} 1.0'
+        'mahavishnu_llm_dispatch_failures_total{provider="minimax",reason="timeout"} 1.0'
         in text
     )
 
     # The log envelope must carry the failure_reason field.
-    line = tmp_bifrost_log.read_text(encoding="utf-8").strip().splitlines()[-1]
+    line = tmp_llm_dispatch_log.read_text(encoding="utf-8").strip().splitlines()[-1]
     parsed = json.loads(line)
     assert parsed["outcome"] == "failure"
     assert parsed["failure_reason"] == "timeout"
 
 
 def test_heartbeat_local_flag_routes_to_local_counter(
-    tmp_bifrost_log: Path,
+    tmp_llm_dispatch_log: Path,
 ) -> None:
     """The local-target counter increments only when ``is_local`` is True.
 
@@ -180,7 +184,7 @@ def test_heartbeat_local_flag_routes_to_local_counter(
     (Phase G llama-server target) MUST increment it.
     """
     # Non-local dispatch — local counter stays at 0.
-    _bifrost_dispatch_heartbeat(
+    _llm_dispatch_heartbeat(
         provider="minimax",
         model="DeepSeek-Flash",
         route_class="default",
@@ -190,7 +194,7 @@ def test_heartbeat_local_flag_routes_to_local_counter(
     )
 
     # Local dispatch — local counter advances to 1.
-    _bifrost_dispatch_heartbeat(
+    _llm_dispatch_heartbeat(
         provider="minimax",
         model="qwen3-8b-q4_k_m",
         route_class="default",
@@ -201,9 +205,11 @@ def test_heartbeat_local_flag_routes_to_local_counter(
 
     import prometheus_client
 
-    text = prometheus_client.generate_latest(get_bifrost_metrics_registry()).decode()
+    text = prometheus_client.generate_latest(
+        get_llm_dispatch_metrics_registry()
+    ).decode()
     assert (
-        'mahavishnu_bifrost_local_dispatch_total{outcome="success",provider="minimax",route_class="default"} 1.0'
+        'mahavishnu_llm_local_dispatch_total{outcome="success",provider="minimax",route_class="default"} 1.0'
         in text
     )
 
@@ -241,7 +247,7 @@ def test_resolve_dispatch_heartbeat_args_local_flag() -> None:
         assert is_local is True, f"expected is_local=True for base_url={url!r}"
 
     # Cloud / unset base_url: is_local False.
-    for url in (None, "", "https://api.minimax.io", "http://bifrost.local:8471"):
+    for url in (None, "", "https://api.minimax.io", "http://llama.local:8471"):
         cfg = _config("minimax", url)
         _, _, _, is_local = _resolve_dispatch_heartbeat_args(cfg)
         assert is_local is False, f"expected is_local=False for base_url={url!r}"
@@ -257,20 +263,20 @@ def test_heartbeat_log_writes_under_home_default(
     """
     # Reset the tmp_path fixture's monkeypatch (if any other test
     # set it) and assert the real path.
-    expected = Path.home() / ".local/state/mcp/logs/bifrost.log"
-    assert _BIFROST_LOG_PATH == expected
+    expected = Path.home() / ".local/state/mcp/logs/llm_dispatch.log"
+    assert expected == _LLM_DISPATCH_LOG_PATH
     # Confirm monkeypatching the constant to a tmp path works for
     # the other tests in this module (smoke-check the fixture
     # contract).
     monkeypatch.setattr(
-        "mahavishnu.adapters.orchestration.agno._BIFROST_LOG_PATH",
-        expected.parent / "bifrost.test.log",
+        "mahavishnu.adapters.orchestration.agno._LLM_DISPATCH_LOG_PATH",
+        expected.parent / "llm_dispatch.test.log",
     )
-    _bifrost_dispatch_heartbeat(
+    _llm_dispatch_heartbeat(
         provider="anthropic",
         model="claude-sonnet-4-6",
         route_class="default",
         outcome="success",
         latency_seconds=0.01,
     )
-    assert (expected.parent / "bifrost.test.log").exists()
+    assert (expected.parent / "llm_dispatch.test.log").exists()
