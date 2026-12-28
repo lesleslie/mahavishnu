@@ -13,7 +13,10 @@ This patch teaches ``StreamRenderer._render_with_plugins`` to:
   ``run_summary._ToolHeader``) as a real ``ToolOutput`` header for its call:
   pay any previous owed blank line, print the header without a trailing
   blank, and record the label/owed state so result rows sit tight under it or
-  name their call when they land after other output.
+  name their call when they land after other output,
+- use the Penny launcher's live-dot hooks when it installed them on
+  ``StreamRenderer``, so a header that opts in (``_penny_header``) still renders
+  as a live ``MarkdownBlock`` that pulses and settles instead of a static row.
 
 Remove when upstream provides a supported shell-header hook.
 """
@@ -80,7 +83,16 @@ def install() -> None:
                     self.stop_loading()
                     tool_output = self._tool_output
                     tool_output.separate()
-                    print_row(self.console, renderable)
+                    eligible = getattr(self, "_penny_live_header_eligible", None)
+                    render_live = getattr(self, "_penny_render_live_header", None)
+                    if (
+                        callable(eligible)
+                        and callable(render_live)
+                        and eligible(event, renderable)
+                    ):
+                        render_live(event, renderable)
+                    else:
+                        print_row(self.console, renderable)
                     tool_output._labels[call_id] = label
                     tool_output._owed = call_id
                     tool_output._blank_owed = True
