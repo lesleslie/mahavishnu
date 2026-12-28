@@ -10,9 +10,12 @@ session start/end. This drop-in runs the manifests as a session-scoped plugin:
 
 - `session_start` / `session_end` -> Plugin.on_session_start / on_session_end
   (session_end work runs once, only on a real close, not on reload/unload).
-  Each live session leaves a marker under the hook state directory; when a
-  later session start finds a marker whose process is gone (a killed Pax),
-  the missed-event detector records that missed session_end. Hook state lives
+  A session that has started a turn leaves a marker under the hook state
+  directory (`turn_started: true`); when a later session start finds a marker
+  whose process is gone (a killed Pax), the missed-event detector records that
+  missed session_end. A session that never started a turn leaves only an
+  empty `turn_started: false` marker, which the detector discards: no work
+  was done. Hook state lives
   under `~/.config/pydantic-ai-pax/hooks/state` unless
   `PAX_HARNESS_HOOKS_STATE_DIR` overrides it.
 - `user_prompt_submit` -> Plugin.on_turn_start (skipped for automated turns;
@@ -96,7 +99,9 @@ def _session_marker_path(session_id: str) -> Path:
     return _session_markers_dir() / f"{_safe_session_key(session_id)}.json"
 
 
-def _write_session_marker(session_id: str, directory: Path) -> Path:
+def _write_session_marker(
+    session_id: str, directory: Path, *, turn_started: bool = True
+) -> Path:
     """Record that this session is live so a killed process can be noticed."""
     path = _session_marker_path(session_id)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -105,6 +110,7 @@ def _write_session_marker(session_id: str, directory: Path) -> Path:
         "pid": os.getpid(),
         "directory": str(directory),
         "started_at": datetime.now(UTC).isoformat(),
+        "turn_started": turn_started,
     }
     tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
     tmp.write_text(
@@ -174,6 +180,11 @@ def detect_missed_session_ends() -> list[dict[str, Any]]:
         if not isinstance(pid, int) or isinstance(pid, bool):
             continue
         if pid == os.getpid() or _pid_alive(pid):
+            continue
+        if data.get("turn_started") is False:
+            # A session that exited before starting a turn did no work; clear
+            # the empty marker without recording a missed session_end.
+            path.unlink(missing_ok=True)
             continue
         # Claim the dead marker so two starts at once cannot both record it.
         claim = path.with_name(f".{path.name}.detecting.{os.getpid()}")
@@ -604,6 +615,7 @@ class HarnessHooks(Plugin):
         self._session_key = host.session_id or f"pax-{uuid.uuid4()}"
         self._runner: HookRunner | None = None
         self._session_end_handled = False
+        self._marker_turn_started = False
 
     @property
     def runner(self) -> HookRunner:
@@ -693,7 +705,9 @@ class HarnessHooks(Plugin):
         except Exception as exc:  # noqa: BLE001 - background_task: missed-event check must never break startup
             self.host.warn(f"pax harness hooks missed-event check failed: {exc}")
         try:
-            _write_session_marker(self.session_id, Path(self.host.directory))
+            _write_session_marker(
+                self.session_id, Path(self.host.directory), turn_started=False
+            )
         except OSError as exc:
             self.host.warn(f"pax harness hooks session marker failed: {exc}")
         try:
@@ -708,6 +722,14 @@ class HarnessHooks(Plugin):
             self.host.warn(f"pax harness hooks session_start failed: {exc}")
 
     async def on_turn_start(self, event: TurnStart) -> None:
+        if not self._marker_turn_started:
+            try:
+                _write_session_marker(
+                    self.session_id, Path(self.host.directory), turn_started=True
+                )
+                self._marker_turn_started = True
+            except OSError as exc:
+                self.host.warn(f"pax harness hooks session marker failed: {exc}")
         if event.automated:
             return
         try:

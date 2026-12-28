@@ -358,6 +358,7 @@ async def test_session_end_hook_failure_keeps_marker_for_detector(
         module, tmp_path, "sess-hook-fail", fail_on="agent-merge-on-end"
     )
     await plugin.on_session_start(SimpleNamespace(reason="startup"))
+    await plugin.on_turn_start(SimpleNamespace(text="hi", automated=False))
     marker = module._session_marker_path("sess-hook-fail")
     assert marker.is_file()
 
@@ -411,6 +412,7 @@ async def test_killed_session_is_recorded_by_missed_event_detector(
     module = _harness_module(monkeypatch, tmp_path)
     killed, _, killed_runner = _plugin(module, tmp_path, "sess-killed")
     await killed.on_session_start(SimpleNamespace(reason="startup"))
+    await killed.on_turn_start(SimpleNamespace(text="hi", automated=False))
     marker = module._session_marker_path("sess-killed")
     data = json.loads(marker.read_text(encoding="utf-8"))
     data["pid"] = 999_999
@@ -573,3 +575,42 @@ def test_installed_pax_close_matches_real_close_module() -> None:
     loader = pytest.importorskip("pydantic_ai_pax.plugins.loader")
     assert loader.SessionPlugins.close.__module__ == ("pydantic_ai_pax.plugins.loader")
     assert loader.SessionPlugins.close.__code__.co_name == "close"
+
+
+@pytest.mark.req(["REQ-HOSTINT-002"])
+async def test_zero_turn_session_marker_is_discarded_not_missed(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    module = _harness_module(monkeypatch, tmp_path)
+    plugin, _host, _runner = _plugin(module, tmp_path, "sess-zero-turn")
+    await plugin.on_session_start(SimpleNamespace(reason="startup"))
+    marker = module._session_marker_path("sess-zero-turn")
+    data = json.loads(marker.read_text(encoding="utf-8"))
+    assert data["turn_started"] is False
+
+    # Simulate a process that exits before starting a turn.
+    data["pid"] = 999_999
+    marker.write_text(json.dumps(data), encoding="utf-8")
+    monkeypatch.setattr(module, "_pid_alive", lambda pid: pid == os.getpid())
+    next_plugin, next_host, _next_runner = _plugin(module, tmp_path, "sess-next")
+    await next_plugin.on_session_start(SimpleNamespace(reason="startup"))
+
+    assert not marker.exists()
+    assert _missed_entries(tmp_path, module) == []
+    assert not any("missed session_end" in w for w in next_host.warnings)
+
+
+@pytest.mark.req(["REQ-HOSTINT-002"])
+async def test_turn_start_marks_session_real(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    module = _harness_module(monkeypatch, tmp_path)
+    plugin, _host, _runner = _plugin(module, tmp_path, "sess-turn-start")
+    await plugin.on_session_start(SimpleNamespace(reason="startup"))
+    marker = module._session_marker_path("sess-turn-start")
+    assert json.loads(marker.read_text(encoding="utf-8"))["turn_started"] is False
+
+    await plugin.on_turn_start(SimpleNamespace(text="hello", automated=False))
+    data = json.loads(marker.read_text(encoding="utf-8"))
+    assert data["turn_started"] is True
+    assert data["pid"] == os.getpid()
