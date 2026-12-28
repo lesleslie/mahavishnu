@@ -3213,7 +3213,6 @@ ordering to the reader. Three rules govern the sequence:
 | U | **moved** | owner `docs/plans/2026-12-14-host-integration-consolidation.md` (REQ-HOSTINT-003) |
 | V | ready | -- |
 
-
 **Reconciliation 2026-12-28.** The plan was pruned in place after the
 fleet plan audit.
 

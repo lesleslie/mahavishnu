@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+from contextlib import contextmanager
 import importlib.util
 import io
 import json
@@ -11,7 +12,10 @@ import os
 from pathlib import Path
 import sys
 import types
-from typing import Self
+from typing import TYPE_CHECKING, Self
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
 
 import pytest
 
@@ -3034,6 +3038,8 @@ def test_launcher_splash_hold_seconds_uses_clip_length_and_override(
     assert launcher._splash_hold_seconds(10.0) == 10.0
     monkeypatch.setenv("PENNY_SPLASH_HOLD", "nonsense")
     assert launcher._splash_hold_seconds(10.0) == 10.0
+    monkeypatch.setenv("PENNY_SPLASH_HOLD", "")
+    assert launcher._splash_hold_seconds(10.0) == 10.0
     monkeypatch.setenv("PENNY_SPLASH_HOLD", "-1")
     assert launcher._splash_hold_seconds(10.0) == 0.0
 
@@ -3079,3 +3085,197 @@ def test_launcher_splash_stop_holds_for_the_clip_duration(
     splash.stop()
     assert waited == []
     assert stopped == [True, True]
+
+
+def test_launcher_splash_start_records_hold_origin(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    launcher = _load_module(_LAUNCHER, "pax_penny_pax_launcher_test")
+    monkeypatch.delenv("PENNY_SPLASH_HOLD", raising=False)
+    monkeypatch.delenv("PENNY_SPLASH_DEBUG", raising=False)
+    frames = ["frame"] * 200
+    monkeypatch.setattr(launcher, "_load_splash", lambda: (frames, 100, 28, 20.0))
+    monkeypatch.setattr(launcher, "_load_splash_gif", lambda: None)
+    monkeypatch.setattr(launcher, "_load_splash_kitty", lambda: None)
+    started: list[bool] = []
+    stopped: list[bool] = []
+
+    class FakeSplash:
+        def start(self) -> None:
+            started.append(True)
+            self._thread = types.SimpleNamespace(is_alive=lambda: True)
+
+        def frame(self, phase: int) -> str:
+            return ""
+
+        def _run(self) -> None:
+            return None
+
+        def stop(self) -> None:
+            stopped.append(True)
+
+    module = types.SimpleNamespace(Splash=FakeSplash)
+    launcher._patch_splash(module)
+    waited: list[float] = []
+    splash = module.Splash()
+    splash._stop = types.SimpleNamespace(wait=waited.append)
+    monkeypatch.setattr(launcher, "time", types.SimpleNamespace(monotonic=lambda: 50.0))
+    splash.start()
+    assert started == [True]
+    assert splash._penny_splash_started == 50.0
+    monkeypatch.setattr(launcher, "time", types.SimpleNamespace(monotonic=lambda: 53.0))
+    splash.stop()
+    assert sum(waited) == pytest.approx(7.0)
+    assert stopped == [True]
+
+
+def test_launcher_splash_hold_skips_when_no_splash_thread_started(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    launcher = _load_module(_LAUNCHER, "pax_penny_pax_launcher_test")
+    monkeypatch.delenv("PENNY_SPLASH_HOLD", raising=False)
+    monkeypatch.delenv("PENNY_SPLASH_DEBUG", raising=False)
+    frames = ["frame"] * 200
+    monkeypatch.setattr(launcher, "_load_splash", lambda: (frames, 100, 28, 20.0))
+    monkeypatch.setattr(launcher, "_load_splash_gif", lambda: None)
+    monkeypatch.setattr(launcher, "_load_splash_kitty", lambda: None)
+    stopped: list[bool] = []
+
+    class FakeSplash:
+        def start(self) -> None:
+            return None
+
+        def frame(self, phase: int) -> str:
+            return ""
+
+        def _run(self) -> None:
+            return None
+
+        def stop(self) -> None:
+            stopped.append(True)
+
+    module = types.SimpleNamespace(Splash=FakeSplash)
+    launcher._patch_splash(module)
+    waited: list[float] = []
+    splash = module.Splash()
+    splash._stop = types.SimpleNamespace(wait=waited.append)
+    monkeypatch.setattr(launcher, "time", types.SimpleNamespace(monotonic=lambda: 50.0))
+    splash.start()
+    monkeypatch.setattr(launcher, "time", types.SimpleNamespace(monotonic=lambda: 53.0))
+    splash.stop()
+    assert waited == []
+    assert stopped == [True]
+
+
+def test_launcher_gif_seconds_reads_frame_delays() -> None:
+    launcher = _load_module(_LAUNCHER, "pax_penny_pax_launcher_test")
+    frame = (
+        b"\x21\xf9\x04\x00\x05\x00\x00\x00"
+        b"\x2c" + b"\x00" * 8 + b"\x00"
+        b"\x02\x02\x4c\x01\x00"
+    )
+    gif = b"GIF89a" + b"\x01\x00\x01\x00\x00\x00\x00" + frame + frame + b"\x3b"
+    assert launcher._gif_seconds(gif) == pytest.approx(0.1)
+    assert launcher._gif_seconds(b"not a gif") == 0.0
+
+
+def test_penny_live_console_animates_outside_prompt_transcript(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _install_pax_stubs(monkeypatch)
+    penny = _load_module(_PENNY, "pax_penny_plugin_test")
+
+    class FakeSurface(io.StringIO):
+        def __init__(self) -> None:
+            super().__init__()
+            self.output = io.StringIO()
+            self.holds: list[bool] = []
+            self.paints = 0
+
+        def isatty(self) -> bool:
+            return True
+
+        def flush(self) -> None:
+            pass
+
+        @contextmanager
+        def held(self, *, leave_screen: bool = True) -> Iterator[None]:
+            self.holds.append(leave_screen)
+            yield
+
+        def paint(self, *args: object, **kwargs: object) -> None:
+            self.paints += 1
+
+    surface = FakeSurface()
+    from rich.console import Console
+
+    console = Console(
+        file=surface,
+        width=100,
+        height=40,
+        force_terminal=True,
+        force_interactive=True,
+        color_system="truecolor",
+        no_color=False,
+        highlight=False,
+    )
+    with penny._welcome_live_console(console) as live_console:
+        live_console.print("animation frame")
+        surface.paint()
+    assert surface.holds == [True]
+    assert "animation frame" in surface.output.getvalue()
+    assert surface.getvalue() == ""
+    surface.paint()
+    assert surface.paints == 1
+
+
+@pytest.mark.asyncio
+async def test_penny_welcome_prints_settled_panel_once(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _install_pax_stubs(monkeypatch)
+    penny = _load_module(_PENNY, "pax_penny_plugin_test")
+    monkeypatch.setenv("PENNY_STARS_SECONDS", "0")
+    monkeypatch.setattr(penny, "SWEEP_FRAMES", 2)
+    monkeypatch.setattr(penny, "SWEEP_INTERVAL", 0.0)
+    monkeypatch.setattr(penny, "STAR_PAUSE", 0.0)
+    monkeypatch.setattr(penny, "_load_welcome_splash", lambda: None)
+
+    class FakeSurface(io.StringIO):
+        def __init__(self) -> None:
+            super().__init__()
+            self.output = io.StringIO()
+            self.holds: list[bool] = []
+
+        def isatty(self) -> bool:
+            return True
+
+        def flush(self) -> None:
+            pass
+
+        @contextmanager
+        def held(self, *, leave_screen: bool = True) -> Iterator[None]:
+            self.holds.append(leave_screen)
+            yield
+
+        def paint(self, *args: object, **kwargs: object) -> None:
+            pass
+
+    from rich.console import Console
+
+    surface = FakeSurface()
+    console = Console(
+        file=surface,
+        width=100,
+        height=40,
+        force_terminal=True,
+        force_interactive=True,
+        color_system="truecolor",
+        no_color=False,
+        highlight=False,
+    )
+    await penny._show_welcome(console, "mahavishnu", None, show_snapshot=False)
+
+    assert surface.holds == [True]
+    assert "mahavishnu" in surface.output.getvalue()
+    assert surface.getvalue().count("mahavishnu") == 1

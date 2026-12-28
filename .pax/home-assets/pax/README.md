@@ -49,7 +49,8 @@ the frame rate of every path (GIF 480×270 gifski q70, Kitty PNG 400×225, ASCII
 100×28) at about 1.5× the transfer size. By default the splash stays up for one
 full pass of the clip (10s) before Pax takes over; `PENNY_SPLASH_HOLD` overrides
 that (seconds, `auto` for the clip length, `0` to close as soon as imports
-finish). `~/.config/pydantic-ai-pax/state/continuity/`
+finish); the hold is measured from `Splash.start()`, so it also applies to the
+fallback paths. `~/.config/pydantic-ai-pax/state/continuity/`
 holds the content-addressed lifecycle idempotency markers described above.
 
 ## How the launcher patches Pax
@@ -185,6 +186,10 @@ the dog, and `PENNY_CAT_SEED` repeats the walks.
   violet, then leaves a blank line before Pax's plugin lines.
   Adds `/fleet`. `PENNY_WELCOME_VIDEO=1` replays the splash frames inside the
   panel instead of the sweep; the stars still twinkle after the video settles.
+  `_welcome_live_console` animates the panel through a console bound to the
+  terminal output beneath Pax's `PromptSurface` (held while it runs) and prints
+  the settled panel once, so Rich Live frames stay out of the prompt transcript
+  instead of being replayed later as repeated banners.
   Also adds the read-only continuity surface: one owner-labelled Kit line
   (`/kit/left-off`) and one Session-Buddy line (due reminders / open tasks) in
   the welcome panel, plus `/recall`, `/stand`, `/noticed` (Bodai-Kit) and
@@ -268,6 +273,7 @@ codes. All slow work runs in tracked background tasks cancelled on session end.
 | `PENNY_CAT_SEED` | Repeatable pet walks; unset means fresh each start |
 | `PENNY_SPLASH_VIDEO=0` | Do not replay the splash (GIF or frames) |
 | `PENNY_SPLASH_HOLD` | Minimum seconds the splash stays up before Pax takes over: a number, `auto` (default — the full clip length, 10s for the shipped options) or `0` to close as soon as imports finish |
+| `PENNY_SPLASH_DEBUG=1` | Append splash asset selection and hold timing to `/tmp/penny-splash-debug.log` |
 | `PENNY_SPLASH_GIF` | Path to the animated-GIF splash drawn inline on iTerm2 (default `~/.config/pydantic-ai-pax/penny-splash/splash.gif`); `0` disables the GIF and keeps the text frames |
 | `PENNY_SPLASH_KITTY` | Path to the Kitty graphics splash JSON for Kitty/Ghostty (default `~/.config/pydantic-ai-pax/penny-splash/splash-kitty.json`); `0` disables the Kitty animation and keeps the text frames |
 | `PENNY_SPLASH_FRAMES` | Path to startup splash frames JSON; falls back to `PENNY_WELCOME_FRAMES`, then `~/.config/pydantic-ai-pax/penny-splash/frames.json` |

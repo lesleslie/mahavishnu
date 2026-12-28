@@ -779,7 +779,6 @@ ______________________________________________________________________
   (`663c3a639`) and FastMCP's `result` wrapper (`0aac1030a`). All three
   scoreable surfaces now have committed baselines.
 
-
 ### 2026-12-28 — audit reconciliation: Phase 1 landed; Phases 2–5 not started
 
 - Phase 1's harness, loaders, per-question records and three published baselines are in the tree; the remaining Phase 1 items are the Crackerjack-wired floor gate and the pre-spine control note.

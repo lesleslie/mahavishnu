@@ -2972,8 +2972,10 @@ def _kitty_splash_sequence(frames: list[str], image_id: int, gap_ms: int) -> str
 def _splash_gif_sequence(encoded: str, data_size: int, cols: int, rows: int) -> str:
     """An iTerm2 MultipartFile sequence drawing the GIF in a cols×rows box."""
     parts = [
-        "\x1b]1337;MultipartFile="
-        f"inline=1;size={data_size};width={cols};height={rows}\x07"
+        (
+            "\x1b]1337;MultipartFile="
+            f"inline=1;size={data_size};width={cols};height={rows}\x07"
+        )
     ]
     for start in range(0, len(encoded), ITERM_IMAGE_CHUNK):
         chunk = encoded[start : start + ITERM_IMAGE_CHUNK]
@@ -3015,6 +3017,66 @@ def _splash_hold_seconds(clip_seconds: float) -> float:
     if not hold > 0:
         return 0.0
     return min(hold, 300.0)
+
+
+def _splash_log(message: str) -> None:
+    """Append a startup-splash note to /tmp/penny-splash-debug.log when PENNY_SPLASH_DEBUG=1."""
+    if os.environ.get("PENNY_SPLASH_DEBUG") != "1":
+        return
+    try:
+        with open("/tmp/penny-splash-debug.log", "a", encoding="utf-8") as handle:
+            handle.write(f"{time.strftime('%H:%M:%S')} pid={os.getpid()} {message}\n")
+    except OSError:
+        pass
+
+
+def _gif_seconds(data: bytes) -> float:
+    """Animated-GIF duration in seconds, from its graphic-control frame delays."""
+    if len(data) < 13 or data[:6] not in (b"GIF87a", b"GIF89a"):
+        return 0.0
+    packed = data[10]
+    pos = 13
+    if packed & 0x80:
+        pos += 3 * (1 << ((packed & 0x07) + 1))
+    total = 0
+    delay = 0
+    while pos < len(data):
+        marker = data[pos]
+        pos += 1
+        if marker == 0x3B:
+            break
+        if marker == 0x21:
+            if pos >= len(data):
+                break
+            label = data[pos]
+            pos += 1
+            if label == 0xF9 and pos + 5 <= len(data) and data[pos] == 4:
+                delay = int.from_bytes(data[pos + 2 : pos + 4], "little")
+            while pos < len(data):
+                size = data[pos]
+                pos += 1 + size
+                if size == 0:
+                    break
+        elif marker == 0x2C:
+            if pos + 9 > len(data):
+                break
+            image_packed = data[pos + 8]
+            pos += 9
+            if image_packed & 0x80:
+                pos += 3 * (1 << ((image_packed & 0x07) + 1))
+            if pos >= len(data):
+                break
+            pos += 1
+            while pos < len(data):
+                size = data[pos]
+                pos += 1 + size
+                if size == 0:
+                    break
+            total += delay or 10
+            delay = 0
+        else:
+            break
+    return total / 100.0
 
 
 def _patch_splash_frames(
@@ -3173,16 +3235,44 @@ def _patch_splash(module: ModuleType) -> None:
         clip_seconds = len(splash[0]) / splash[3]
     elif kitty is not None:
         clip_seconds = len(kitty[0]) * kitty[3] / 1000
+    elif gif is not None:
+        clip_seconds = _gif_seconds(base64.b64decode(gif[0]))
+    original_start = getattr(module.Splash, "start", None)
+    if callable(original_start):
+
+        def start(self: Any) -> None:
+            original_start(self)
+            if getattr(self, "_thread", None) is not None:
+                self._penny_splash_started = time.monotonic()
+                _splash_log(
+                    f"start recorded; clip={clip_seconds:g}s hold={_splash_hold_seconds(clip_seconds):g}s"
+                )
+
+        module.Splash.start = start
     original_stop = getattr(module.Splash, "stop", None)
     if callable(original_stop):
 
         def stop(self: Any) -> None:
             started = getattr(self, "_penny_splash_started", None)
             hold = _splash_hold_seconds(clip_seconds)
+            now = time.monotonic()
+            _splash_log(
+                f"stop started={started is not None} elapsed={now - started if started is not None else None} hold={hold:g}"
+            )
             if started is not None and hold > 0:
-                remaining = hold - (time.monotonic() - started)
+                remaining = hold - (now - started)
                 if remaining > 0:
-                    self._stop.wait(remaining)
+                    _splash_log(f"stop waiting {remaining:.2f}s")
+                    thread = getattr(self, "_thread", None)
+                    alive = getattr(thread, "is_alive", None)
+                    if thread is None or not callable(alive):
+                        self._stop.wait(remaining)
+                    else:
+                        while remaining > 0 and alive():
+                            if self._stop.wait(min(remaining, 0.25)):
+                                break
+                            remaining -= 0.25
+                    _splash_log("stop hold finished")
             original_stop(self)
 
         module.Splash.stop = stop

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from contextlib import contextmanager
 import json
 import logging
 import math
@@ -24,16 +25,14 @@ from pydantic_ai_pax.plugins import (
     SessionStart,
 )
 from rich import box
-from rich.console import Group
+from rich.console import Console, Group
 from rich.live import Live
 from rich.panel import Panel
 from rich.table import Table
 from rich.text import Text
 
 if TYPE_CHECKING:
-    from collections.abc import Awaitable, Callable, Sequence
-
-    from rich.console import Console
+    from collections.abc import Awaitable, Callable, Iterator, Sequence
 
 logger = logging.getLogger(__name__)
 
@@ -1252,8 +1251,46 @@ async def _twinkle(
     live.update(settle(), refresh=True)
 
 
+@contextmanager
+def _welcome_live_console(console: Console) -> Iterator[Console]:
+    """A console for Rich Live frames that keeps them out of Pax's prompt transcript.
+
+    Pax's PromptSurface forwards cursor controls to the terminal but records every
+    character written as transcript text. Live redraws through it would therefore
+    publish one copy of the welcome panel per animation frame, all printed when the
+    prompt paints. When the console writes to a PromptSurface, animate on its raw
+    terminal output with the prompt surface held and its paints paused; the caller
+    prints the settled panel once afterwards.
+    """
+    surface = getattr(console, "file", None)
+    raw = getattr(surface, "output", None)
+    held = getattr(surface, "held", None)
+    if raw is None or not callable(held):
+        yield console
+        return
+    live_console = Console(
+        file=raw,
+        width=console.width,
+        height=console.height,
+        color_system=console.color_system,
+        force_terminal=console.is_terminal,
+        force_interactive=console.is_interactive,
+        no_color=console.no_color,
+        legacy_windows=console.legacy_windows,
+        highlight=False,
+    )
+    original_paint = surface.paint
+    with held(leave_screen=True):
+        surface.paint = lambda *args, **kwargs: None  # ty: ignore[invalid-assignment]
+        try:
+            yield live_console
+        finally:
+            surface.paint = original_paint
+
+
 async def _play_splash(
     console: Console,
+    live_console: Console,
     splash: tuple[list[str], int, int, float],
     frame_panel: Callable[[str], Group],
     settle: Callable[[], Group],
@@ -1265,10 +1302,11 @@ async def _play_splash(
 
     with Live(
         frame_panel(frames[0]),
-        console=console,
+        console=live_console,
         auto_refresh=False,
         redirect_stdout=False,
         redirect_stderr=False,
+        transient=True,
     ) as live:
         for frame in frames[1:]:
             await asyncio.sleep(interval)
@@ -1351,40 +1389,50 @@ async def _show_welcome(
             sync_brief=sync_brief,
         )
 
-    splash = _load_welcome_splash()
-    if (
-        splash is not None
-        and not console.no_color
-        and console.color_system
-        and splash[1] <= console.width
-        and splash[2] + SPLASH_CHROME_ROWS <= console.height
-    ):
-        await _play_splash(
-            console, splash, video_frame, welcome, health, pending, stars
-        )
-        return
     if console.no_color or not console.color_system or not width:
         await _finish_health(health, pending)
         console.print(welcome())
         return
 
-    sweep_width = max(SWEEP_WIDTH, (width + SWEEP_FRAMES - 1) // SWEEP_FRAMES)
-    with Live(
-        welcome(sweep=(left, left + sweep_width)),
-        console=console,
-        auto_refresh=False,
-        redirect_stdout=False,
-        redirect_stderr=False,
-    ) as live:
-        for frame in range(1, SWEEP_FRAMES):
-            await asyncio.sleep(SWEEP_INTERVAL)
-            _apply_health(health, pending)
-            start = left + frame * width // SWEEP_FRAMES
-            live.update(welcome(sweep=(start, start + sweep_width)), refresh=True)
-        await asyncio.sleep(SWEEP_INTERVAL)
-        await _finish_health(health, pending)
-        live.update(welcome(), refresh=True)
-        await stars(live)
+    splash = _load_welcome_splash()
+    with _welcome_live_console(console) as live_console:
+        if (
+            splash is not None
+            and splash[1] <= console.width
+            and splash[2] + SPLASH_CHROME_ROWS <= console.height
+        ):
+            await _play_splash(
+                console,
+                live_console,
+                splash,
+                video_frame,
+                welcome,
+                health,
+                pending,
+                stars,
+            )
+        else:
+            sweep_width = max(SWEEP_WIDTH, (width + SWEEP_FRAMES - 1) // SWEEP_FRAMES)
+            with Live(
+                welcome(sweep=(left, left + sweep_width)),
+                console=live_console,
+                auto_refresh=False,
+                redirect_stdout=False,
+                redirect_stderr=False,
+                transient=True,
+            ) as live:
+                for frame in range(1, SWEEP_FRAMES):
+                    await asyncio.sleep(SWEEP_INTERVAL)
+                    _apply_health(health, pending)
+                    start = left + frame * width // SWEEP_FRAMES
+                    live.update(
+                        welcome(sweep=(start, start + sweep_width)), refresh=True
+                    )
+                await asyncio.sleep(SWEEP_INTERVAL)
+                await _finish_health(health, pending)
+                live.update(welcome(), refresh=True)
+                await stars(live)
+        console.print(welcome())
 
 
 async def _fleet_status() -> dict[str, str]:

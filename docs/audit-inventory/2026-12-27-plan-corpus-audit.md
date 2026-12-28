@@ -144,4 +144,3 @@ grep and targeted reads. Actions arising from the audit are recorded in
   plus targeted git/grep/path checks and git worktree counts.
 - Not checked: full test suite; every line-number citation in every plan;
   live Akosha standard-profile surface; `audit_orphans.py` whole-tree scan.
-
