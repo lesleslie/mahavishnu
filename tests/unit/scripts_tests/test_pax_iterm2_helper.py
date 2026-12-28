@@ -377,6 +377,16 @@ def test_updated_hud_layout_bumps_pax_font_only(
         is None
     )
     assert helper._updated_hud_layout(_status_bar_layout(b"other_hud")) is None
+    coloured = _status_bar_layout(b"pax_hud", "Menlo-Regular 15")
+    knobs = coloured["components"][0]["configuration"]["knobs"]  # type: ignore[index]
+    knobs["shared text color"] = {"Red Component": 0.8, "Green Component": 0.8, "Blue Component": 0.8}
+    recoloured = helper._updated_hud_layout(coloured)
+    assert recoloured is not None
+    assert (
+        recoloured["components"][0]["configuration"]["knobs"]["shared text color"]  # type: ignore[index]
+        == helper.HUD_TEXT_COLOR
+    )
+    assert helper._updated_hud_layout(recoloured) is None
 
 
 @pytest.mark.req(["REQ-ITERM2HUD-008"])

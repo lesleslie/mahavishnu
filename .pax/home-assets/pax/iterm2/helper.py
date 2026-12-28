@@ -772,6 +772,16 @@ def _layout_has_pax(layout: Any) -> bool:
     return False
 
 
+HUD_TEXT_COLOR: dict[str, Any] = {
+    "Red Component": 0.5972345501508293,
+    "Green Component": 0.5660595424423387,
+    "Blue Component": 0.5298580708014077,
+    "Alpha Component": 1.0,
+    "Color Space": "P3",
+}
+"""Footer muted grey #9A9086, converted to Display P3 for the iTerm2 status bar."""
+
+
 def _updated_hud_layout(layout: Any) -> dict[str, Any] | None:
     if not _layout_has_pax(layout):
         return None
@@ -785,6 +795,8 @@ def _updated_hud_layout(layout: Any) -> dict[str, Any] | None:
                 elif key == "shared font" and isinstance(value, str):
                     if value.strip():
                         node[key] = _bump_font(value)
+                elif key == "shared text color" and isinstance(value, dict):
+                    node[key] = dict(HUD_TEXT_COLOR)
                 else:
                     bump(value)
         elif isinstance(node, list):
