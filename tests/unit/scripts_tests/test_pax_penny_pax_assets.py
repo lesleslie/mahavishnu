@@ -3203,62 +3203,8 @@ def test_launcher_splash_kitty_loads_for_kitty_and_ghostty(
     monkeypatch.setenv("TERM_PROGRAM", "kitty")
     assert launcher._load_splash_kitty() == (frames, 400, 225, 100)
 
-    monkeypatch.setenv("TERM_PROGRAM", "iTerm.app")
-    monkeypatch.delenv("LC_TERMINAL", raising=False)
-    monkeypatch.setenv("TERM_PROGRAM_VERSION", "3.7.11")
-    assert launcher._load_splash_kitty() == (frames, 400, 225, 100)
-    monkeypatch.setenv("TERM_PROGRAM_VERSION", "3.5.14")
-    assert launcher._load_splash_kitty() is None
-    monkeypatch.setenv("TERM_PROGRAM_VERSION", "3.7.11")
-
     monkeypatch.setenv("PENNY_SPLASH_KITTY", "0")
     assert launcher._load_splash_kitty() is None
-
-
-def test_launcher_splash_prefers_kitty_animation_over_gif(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    launcher = _load_module(_LAUNCHER, "pax_penny_pax_launcher_test")
-    monkeypatch.delenv("PENNY_SPLASH_HOLD", raising=False)
-    monkeypatch.delenv("PENNY_SPLASH_DEBUG", raising=False)
-    frames = ["frame"] * 200
-    gif = (
-        base64.b64encode(_splash_gif_bytes()).decode("ascii"),
-        15,
-        480,
-        270,
-        0,
-    )
-    monkeypatch.setattr(launcher, "_load_splash", lambda: (frames, 100, 28, 20.0))
-    monkeypatch.setattr(launcher, "_load_splash_gif", lambda: gif)
-    monkeypatch.setattr(
-        launcher, "_load_splash_kitty", lambda: (frames, 400, 225, 50)
-    )
-
-    class FakeSplash:
-        def frame(self, phase: int) -> str:
-            return ""
-
-        def _run(self) -> None:
-            return None
-
-        def start(self) -> None:
-            return None
-
-        def stop(self) -> None:
-            return None
-
-    module = types.SimpleNamespace(Splash=FakeSplash)
-    launcher._patch_splash(module)
-    stream = io.StringIO()
-    splash = module.Splash()
-    splash._size = os.terminal_size((120, 40))
-    splash._stream = stream
-    splash._stop = types.SimpleNamespace(is_set=lambda: True, wait=lambda _: None)
-    splash._run()
-    written = stream.getvalue()
-    assert "\x1b_Ga=p," in written
-    assert "MultipartFile" not in written
 
 
 def test_launcher_kitty_sequence_chunks_and_controls_animation(

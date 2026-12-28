@@ -17,7 +17,7 @@ published to `$HOME` by `scripts/publish_home_assets.py` (see the
 | `plugins/kit_inbox.py` | `~/.config/pydantic-ai-pax/plugins/kit_inbox.py` | Idle-time Bodai-Kit direct-message watcher: wakes the session with queued messages |
 | `plugins/run_summary.py` | `~/.config/pydantic-ai-pax/plugins/run_summary.py` | Turning `# Purpose:` comments and shell steps into tool-call summaries |
 | `plugins/agent_tools.py` | `~/.config/pydantic-ai-pax/plugins/agent_tools.py` | Maps disk sub-agent `tools:` frontmatter to capability-wrapped `FileSystem`/`Shell` tools (`SubAgents.tool_resolver` workaround) |
-| `plugins/render_layout_fix.py` | `~/.config/pydantic-ai-pax/plugins/render_layout_fix.py` | Registers plugin-drawn tool headers with `ToolOutput` state and suppresses blank lines for empty plugin renderables (`StreamRenderer` workaround) |
+| `plugins/render_layout_fix.py` | `~/.config/pydantic-ai-pax/plugins/render_layout_fix.py` | Registers plugin-drawn tool headers with `ToolOutput` state, suppresses blank lines for empty plugin renderables, and preserves Penny's live tool-call dots (`StreamRenderer` workaround) |
 | `plugins/frontmatter_fix.py` | `~/.config/pydantic-ai-pax/plugins/frontmatter_fix.py` | Adds YAML folded/literal block-scalar parsing to Harness markdown sub-agent frontmatter (`_parse_frontmatter` workaround) |
 | `plugins/tool_execution_mode.py` | `~/.config/pydantic-ai-pax/plugins/tool_execution_mode.py` | Pax setting for pydantic-ai tool-call execution mode (`parallel` / `sequential` / `parallel_ordered_events`) |
 | `plugins/harness_hooks.py` | `~/.config/pydantic-ai-pax/plugins/harness_hooks.py` | Pax port of the Claude Code hook set (`pax/hooks/`) |
@@ -47,13 +47,11 @@ default. `~/.local/bin/penny-splash-select <name|number>` switches options
 Pax imports, so frame rate sets how many frames are seen: `penny_pax_2` doubles
 the frame rate of every path (Kitty PNG 400×225, ASCII 100×28) at about 1.5×
 the transfer size, and its GIF is 480×270 gifski q70 at 10 fps (100 frames).
-iTerm2 3.6+ speaks the Kitty graphics protocol (animation included), so on
-iTerm2 the Kitty PNG-frame animation plays by default — instant, no decode
-delay, with the 10 s hold. Set `PENNY_SPLASH_KITTY=0` to fall back to the
-animated GIF: iTerm2's sandboxed worker decodes an animated GIF lazily at about
-35 ms per frame, so the animation starts after ~3.5 s and the hold extends by
-that decode time. With `PENNY_SPLASH_GIF=0` too, iTerm2 falls back to the ASCII
-frames (100×28, 20 fps). By default
+iTerm2 draws Kitty-graphics still images but ignores the Kitty animation frames
+(`a=f`/`a=a`), so its splash stays on the animated GIF by default; iTerm2's
+sandboxed worker decodes an animated GIF lazily at about 35 ms per frame, so the
+animation starts after ~3.5 s and the hold extends by that decode time. Set
+`PENNY_SPLASH_GIF=0` to fall back to the ASCII frames (100×28, 20 fps). By default
 the splash stays up for one
 full pass of the clip (10s) before Pax takes over; launch with
 `penny-pax --no-splash` to skip the splash for one start, or set
@@ -92,7 +90,7 @@ those changes must live here.
 | `runtime.tasks` | `_patch_tasks` | Task rows, background-tool rows and the `/tasks` panel coloured by task type / activity, with a spacer row below the task panel and short task/question briefs |
 | `ui.menus.task_view` | `_patch_task_view` | `/tasks` inspector rows coloured by task type and tool |
 | `runtime.session_runtime` | `_patch_session_runtime` | Gives the editor the shown session's status so the spinner follows it |
-| `ui.rendering.splash` | `_patch_splash` | Replays the pre-rendered splash instead of Pax's animation: the PNG frames via Kitty's graphics animation on Kitty/Ghostty and iTerm2 3.6+ (default; `PENNY_SPLASH_KITTY=0` disables), else the animated GIF inline on iTerm2 (`PENNY_SPLASH_GIF=0` keeps the ASCII frames), else the ASCII frames |
+| `ui.rendering.splash` | `_patch_splash` | Replays the pre-rendered splash instead of Pax's animation: the animated GIF inline on iTerm2 by default (`PENNY_SPLASH_GIF=0` keeps the ASCII frames), the PNG frames via Kitty's graphics animation on Kitty/Ghostty, else the ASCII frames |
 | `pydantic_ai_harness.file_system._events` / `_changes` / `_toolset` | `_patch_diff_*` | Raises diff limits (event chars, source chars, line pairs) |
 | `pydantic_ai_pax.cli.self_update` | `_pin_update_command` | Pins `/update` to Python 3.15 and runs `uv` against `~` |
 | `pydantic_ai_pax.cli.install` | `_brand_command` | Names the command `penny-pax` (agent name `Penny Pax`) in resume hints and similar messages |
@@ -164,9 +162,13 @@ the dog, and `PENNY_CAT_SEED` repeats the walks.
   existing `LivePrompt.tick` (every 0.1 s while a turn runs) calls `_pulse_dots()`
   to bump those blocks' revision — no extra timer.
 - Plugin-drawn headers count too: `run_summary.py`'s `_ToolHeader` sets
-  `_penny_header = True` and takes a `dot_style`; the `StreamRenderer._render_with_plugins`
-  wrapper swaps its static line for a live block keyed by the call's id, so
-  `run_code` and summarised `shell` headers pulse and settle like Pax's own.
+  `_penny_header = True` and takes a `dot_style`; the launcher exposes
+  `StreamRenderer._penny_live_header_eligible` / `_penny_render_live_header` and
+  its `_render_with_plugins` wrapper swaps the static line for a live block keyed
+  by the call's id, and `render_layout_fix.py` calls those same helpers so its
+  `ToolOutput` header-state registration keeps the dots alive. `run_code`,
+  nested child tools, and summarised `shell` headers pulse and settle like Pax's
+  own.
 - Outcome: `StreamRenderer._render_result` calls `_settle_call(tool_call_id, failed=...)`; a non-zero shell `exit_code` also settles the dot red; an aborted
   run settles remaining dots `cancelled`; an error is never overwritten by a
   later success. A failure inside an `Explored` group turns the group's dot red.
@@ -302,8 +304,8 @@ tracked background tasks cancelled on session end.
 | `penny-pax --no-splash` | Skip the startup splash for one launch (equivalent to `PAX_NO_SPLASH=1` or `PENNY_SPLASH_VIDEO=0`) |
 | `PENNY_SPLASH_HOLD` | Minimum seconds the splash stays up before Pax takes over: a number, `auto` (default — the full clip length, 10s for the shipped options) or `0` to close as soon as imports finish |
 | `PENNY_SPLASH_DEBUG=1` | Append splash asset selection and hold timing to `/tmp/penny-splash-debug.log` |
-| `PENNY_SPLASH_GIF` | Animated-GIF fallback on iTerm2 when the Kitty animation is off or the iTerm2 is older than 3.6: default/`1` uses `~/.config/pydantic-ai-pax/penny-splash/splash.gif`, or give a path; `0` leaves the ASCII frames. iTerm2 decodes animated GIFs slowly (~35 ms/frame, ~3.5 s for the shipped 100-frame GIF), so the hold extends by that decode time |
-| `PENNY_SPLASH_KITTY` | Path to the Kitty graphics splash JSON for Kitty/Ghostty and iTerm2 3.6+ (default `~/.config/pydantic-ai-pax/penny-splash/splash-kitty.json`); `0` disables the Kitty animation and falls back to the GIF (iTerm2) or the text frames |
+| `PENNY_SPLASH_GIF` | Animated-GIF splash on iTerm2: default/`1` uses `~/.config/pydantic-ai-pax/penny-splash/splash.gif`, or give a path; `0` plays the ASCII frames. iTerm2 decodes animated GIFs slowly (~35 ms/frame, ~3.5 s for the shipped 100-frame GIF), so the hold extends by that decode time |
+| `PENNY_SPLASH_KITTY` | Path to the Kitty graphics splash JSON for Kitty/Ghostty (default `~/.config/pydantic-ai-pax/penny-splash/splash-kitty.json`); `0` disables the Kitty animation and keeps the text frames |
 | `PENNY_SPLASH_FRAMES` | Path to startup splash frames JSON; falls back to `PENNY_WELCOME_FRAMES`, then `~/.config/pydantic-ai-pax/penny-splash/frames.json` |
 | `PENNY_WELCOME_FRAMES` | Path to welcome-panel video frames JSON; falls back to `PENNY_SPLASH_FRAMES`, then `~/.config/pydantic-ai-pax/penny-splash/frames.json` |
 | `PENNY_WELCOME_VIDEO=1` | Play the welcome video frames inside the welcome panel |
