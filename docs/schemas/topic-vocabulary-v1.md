@@ -3,7 +3,7 @@ title: Oneiric Topic Vocabulary
 status: active
 role: canonical
 topic: lifecycle
-last_reviewed: 2026-12-23
+last_reviewed: 2026-12-27
 ---
 
 # Topic Vocabulary v1
@@ -59,6 +59,7 @@ supplemental additions layer for Mahavishnu-specific topics.
 | `absolute-path-scrub` | Removing absolute home-directory paths from a tracked tree so a published artifact discloses no machine-specific path. |
 | `acp-v15-followups` | The follow-ups deferred from the ACP v1.0 server build plan — seven open items and one resolved. |
 | `adapter-composition` | Composing an engine adapter and a terminal worker substrate into one workflow: one execution id, one span tree, one cost rollup. |
+| `agent-cost-telemetry` | Splitrail agent token and cost telemetry flowing into the Akosha OpenTelemetry substrate. |
 | `agno-failover-gateway` | The Agno adapter's mid-run provider failover, its gateway credential resolution, and the Pi pool's missing gateway key. |
 | `agno-llm-routing` | The Agno adapter's LLM provider chain — MiniMax primary, the local llama-server as fallback. |
 | `agno-memory-field-validator-silent-skip` | The Agno memory config's `@field_validator` silently skipping when `connection_string` is omitted. |
@@ -84,15 +85,19 @@ supplemental additions layer for Mahavishnu-specific topics.
 | `clone-refactor-wireup` | Wiring the clone-refactor surface to dispatch, and the environment failure that stopped a pool dispatch from reaching the refactor. |
 | `config-consolidation` | Consolidating scattered configuration surfaces into one owned place — the 2026-04 config consolidation and the zsh stack modernisation that followed it. |
 | `config-that-nobody-reads` | The dead-knob sweep over `settings/`: a key that describes a knob the code does not have. |
+| `constellation-tui` | The Pax Constellation layout — the fleet footer, `/fleet`, `/activity`, and `/tasks` panels on Pax's own surfaces. |
+| `content-ingestion` | Content ingestion pipelines — webpage and document ingestion, readability extraction, and SSRF hardening. |
 | `content-quality` | The labelled dataset schema and evaluation rubric behind the content quality scoring system. |
 | `continuity-contract` | The Penny/Pax, Session-Buddy, and Bodai-Kit continuity contract: identity, capture, failure modes, and read-only Phase 1 projections. |
 | `continuity-ownership` | The record-type ownership map for operator continuity, session evidence, tasks, code graph, model routing, and capture/read state across Penny/Pax, Session-Buddy, and Bodai-Kit. |
+| `contract-requirement-linkage` | Contract requirement linkage — every plan phase declares and links the requirements it delivers. |
 | `control-plane-consolidation` | One registry, one envelope and one workflow lane for the fleet's control plane — forward-only, with no deprecation window. |
 | `crow-mcp-client` | The Crow terminal adapter's `mcp_client=None` wiring gap that crashed `mahavishnu mcp start` on default configuration. |
 | `decision-adapter-category` | The `decision` adapter category — a distinct engine category for rule-driven adapters, separate from the LLM adapters. |
 | `delete-all-legacy-named-code` | Deleting the four legacy-named surfaces a prior rename plan left behind, whose right answer was deletion rather than rename. |
 | `demo-surface` | The demo surface — which substrate runs on which port and the start command each one needs, so an operator can bring the fleet up locally. |
 | `doc-contradiction-remediation` | Repairing the contradictions the 2026-11-28 documentation audit found, so documented behaviour matches the code. |
+| `encrypted-sqlite` | SQLCipher-backed `EncryptedSQLite` storage for sensitive local stores. |
 | `event-sourced-otel` | The event-sourced OpenTelemetry architecture — the fleet's producer side wired unevenly and its backend side largely empty. |
 | `execution-index` | The advisory execution index that ranks open plans by readiness, and the generator that rebuilds it. |
 | `fleet-green-baseline` | The sequential per-repository measurement that establishes a genuinely green test baseline across the six Bodai core repos. |
@@ -101,7 +106,9 @@ supplemental additions layer for Mahavishnu-specific topics.
 | `fleet-session-status` | The session-start status banners that report each Bodai component's readiness to the operator. |
 | `fleet-standardisation` | The cross-fleet standardisation spine that makes the six Bodai core repos work as intended together. |
 | `followups-index` | The `docs/followups/` index — every follow-up and its state, re-verified against the current code rather than against the note's own status line. |
+| `fresh-session-handoff` | Fresh-session handoff — a gate-formatter drift pre-flight, two unpushed repos, and two Session-Buddy storage bugs. |
 | `gpt-6-luna-model-id-update` | Aligning the fleet's GPT-6 Luna model ids and the fallback chain that serves them. |
+| `host-integration-consolidation` | One host integration per surface, hosted in mcp-common — merge trigger, skill and agent catalogue, and instruction files. |
 | `jot-read` | The jot inbox's read sub-plan — the MCP tool surface and the read path behind `jot_read`. |
 | `legacy-mcp-server-decommissioning` | ADR 019: retiring the legacy standalone MCP servers from the Bodai core fleet. |
 | `lint-coverage-gap` | The BLE001 triage that replaced 753 blanket `noqa` markers with a per-site refactor or a narrow, justified suppression. |
@@ -116,6 +123,7 @@ supplemental additions layer for Mahavishnu-specific topics.
 | `mcp-substrate-implementation` | The MCP substrate's own implementation — the decomposition of the legacy package into separate products. |
 | `mcp-substrate-rewire` | Rewiring the MCP substrate's calls from the decommissioned service to the servers that are live. |
 | `mcp-tool-disambiguation` | MCP tool disambiguation — unique, self-describing names across the fleet, with one parameter contract per shared name. |
+| `mcp-traffic-debugging` | mcpsnoop integration for MCP traffic capture and tool-surface checks. |
 | `mcpretentious-removed` | The mcpretentious terminal adapter's removal, after a dead upstream dependency made it a hard startup failure. |
 | `mcpserver-settings-convention` | The MCP server settings convention — `OneiricMCPConfig` plus `mcp-common`'s shared client and health-feed contract. |
 | `merge-review` | Converging the merge-review flow so the fleet pays only for the reviews a change actually needs. |
@@ -123,8 +131,10 @@ supplemental additions layer for Mahavishnu-specific topics.
 | `metrics-schema` | The metrics schema fixes batch — the shapes and semantics the fleet's metric names and labels are supposed to carry. |
 | `model-evaluation` | The model evaluation adapter — `EvalPool` as a pool with its own model backend, for Phase 1. |
 | `oneiric-adapter-naming` | The naming convention Oneiric adapters follow to register as a component and resolve as one. |
+| `oneiric-runtime-registry` | Oneiric runtime registry, store writers, and truthful substrate feeds. |
 | `opensearch-diverged-flags` | Two independent `OPENSEARCH_AVAILABLE` flags, each declared by its own `try/except ImportError`, that could disagree. |
 | `otel-producer-reporting` | Producer span reporting — making the heartbeat roster mean something by having every rostered service report within the watcher's window. |
+| `pax-adoption` | Adopting Pax as the main development harness, and the review economics that pay for it. |
 | `permissions` | The permissions fixes batch — the macOS accessibility and automation prompts that were hardcoded rather than requested. |
 | `pool-routing-affinity` | The shipped pool-routing affinity policy: which pools a task may be pinned to, and which worker types each pool accepts. |
 | `private-product-doc-relocation` | Relocating a product's design record out of the public repository into the private store that owns it. |
@@ -135,7 +145,9 @@ supplemental additions layer for Mahavishnu-specific topics.
 | `redis-stream-consumer-groups` | Redis Streams consumer-group hygiene: reclaiming orphaned pending entries, pruning stale groups, and reporting honest health. |
 | `registry-paths` | The registry's path disclosure — root-relative paths and no account name in `BODAI_REPO_REGISTRY.md`. |
 | `ruff-cleanup-post-regrowth` | The Ruff cleanup wave that followed the regrowth of lint errors after the first wave-plan. |
+| `scapy-mcp-enrichment-wiring` | The enrichment wiring across the repositories scapy-mcp spans, and the gate that audits it. |
 | `scapy-mcp-integration-review` | The six-agent multi-agent review of ADR 0016 that gated its ratification. |
+| `session-transcript-intelligence` | Session-Buddy transcript-derived intelligence: blame, fix/how, handoff packets, and staleness. |
 | `shared-frontmatter-validator` | The shared document frontmatter validator — its move out of mcp-common into crackerjack and the consumer repos' follow-up. |
 | `shared-oneiric-substrate` | The shared Oneiric substrate — cache, warm tier, cold consolidation, embeddings, and the settings substrate the fleet adopts. |
 | `slash-command-consolidation` | Consolidating the Bodai core six's slash commands onto one shared definition, resolving the three-way split. |
@@ -143,6 +155,7 @@ supplemental additions layer for Mahavishnu-specific topics.
 | `streaming-tar-evolution` | ADR 016: Phase 4 — the Python 3.15 ecosystem migration and streaming tar evolution. |
 | `substrate-calltime-rewire` | Binding the substrate's call sites to the live store instead of a dead module lookup, so they stop discarding data. |
 | `substrate-otel` | The Bodai OpenTelemetry substrate — the v3 to v7 span architecture, the read path, and the OTLP MetricsService. |
+| `task-leases` | Kata-inspired task claim leases: next-unowned selection, comments, and commit-linked completion. |
 | `task-workflow-backlink` | The task to workflow back-link — a typed channel so a handed-off task returns its `workflow_id` and provenance, durably. |
 | `tier2-hyperbolic-embeddings` | Tier 2: hyperbolic embeddings for Session-Buddy code graphs, and the scale at which they would start to pay. |
 | `tier2-multi-metric-drift` | Tier 2: multi-metric drift detection, beyond the change-point detector's single monitored metric. |
@@ -153,6 +166,7 @@ supplemental additions layer for Mahavishnu-specific topics.
 | `websocket-broadcaster-default` | The websocket integration's settings default and its `WebSocketBroadcaster` positional argument. |
 | `worker-dispatch-trustworthiness` | The terminal CLI harness demos and the one-shot dispatch protocol that proves a failed CLI is reported as a failure. |
 | `worker-status-isoformat-crash` | `worker_status` crashing on a malformed `last_seen_at` when `isoformat()` was called outside its guard. |
+| `worktree-cohort-consolidation` | Consolidating the co-located worktree cohort and fixing the pre-push gate's false positives. |
 | `worktree-prune` | The prune sweep that recognises squash-merged branches and every worktree git knows about, so it removes only dead worktrees. |
 | `yaml-backed-model-routing` | `settings/models.yaml` as the live source of task-to-model routing — an operator's edit changes the next dispatch. |
 
