@@ -1,12 +1,12 @@
 ---
-status: draft
+status: active
 role: canonical
 kind: decision
 date: 2026-12-28
 last_reviewed: 2026-12-28
 superseded_by:
 blocks_on: []
-authorization: operator_required
+authorization: authorized
 topic: host-integration-consolidation
 title: "Retire Claude Code as a coding-agent host for the six repositories"
 related:
@@ -45,10 +45,12 @@ instruction file; Pax is the primary harness.
   (Phase 4).
 - The operator's existing `~/.claude/skills` and `~/.claude/agents` content was
   already copied into the tracked home assets (`~/.agents`) in `f524e7bfd`
-  (2026-12-19); removing the stale legacy `~/.claude` copies and deciding whether
-  a mirror is maintained remains a separate operator-approved cleanup step.
+  (2026-12-19). The legacy `~/.claude` copies are left in place for now; removing
+  them or deciding whether a mirror is maintained remains a separate
+  operator-approved cleanup step.
 
 ## Status
 
-**Draft** — waiting for operator sign-off. This draft does not by itself
-satisfy the Phase 6 gate and does not delete any `CLAUDE.md` pointer.
+**Active** — approved by the operator on 2026-12-28. The six repositories'
+`CLAUDE.md` pointers (and mahavishnu's `.claude/CLAUDE.md`) were removed the
+same day; `AGENTS.md` is the only repository instruction file.

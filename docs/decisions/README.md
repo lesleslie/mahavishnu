@@ -17,6 +17,8 @@ decision states a rule; add the file to the list either way.
 
 ## Files
 
+| `2026-12-28-claude-code-host-retirement.md` | Retires Claude Code as a coding-agent host for mahavishnu, session-buddy, akosha, crackerjack, oneiric and mcp-common: the six repositories remove their `CLAUDE.md` pointers, `AGENTS.md` is the sole canonical instruction file, and Claude-Code-only compatibility layers are not added without separate approval. | Active — 2026-12-28; approved by the operator and executed in the six repositories. |
+| `2026-12-28-qwen-harness-retirement.md` | Retires the Qwen coding-agent harness for the fleet repositories: the stale `QWEN.md` files were removed from mahavishnu, crackerjack and oneiric, and the shared instruction-drift check treats a future `QWEN.md` as drift (`retires_harness: qwen`). The home-level `~/.qwen` configuration is left untouched. | Active — 2026-12-28. |
 | `2026-12-25-a2a-sdk-and-pax-sidecar.md` | A2A moves to the official `a2a-sdk` (spec 1.0, 0.3 compat) on both sides: the inbound server replaces the hand-rolled routes (same `execute_fn` dispatch, constant-time bearer guard, card at `/.well-known/agent-card.json`, `a2a.base_url` on the card), and `A2AClient` finally consumes `a2a.agents` (`MHV-310` unknown agent, `MHV-311` remote failure) behind `mahavishnu a2a agents|send`. The shipped `pax` entry points at Penny-Pax's A2A sidecar (`127.0.0.1:8695`, `PAX_A2A_TOKEN`). MCP and ACP are unchanged. | Active — 2026-12-25; `mahavishnu/a2a/server.py`, `mahavishnu/a2a/client.py`, `mahavishnu/cli/a2a_cli.py`. |
 | `2026-11-07-mcp-tool-namespace-constraint.md` | MCP aggregation proxies cannot preserve the host's `mcp__<server>__<tool>` namespace: the `__` separator comes from the per-server config entry, not the tool name, and renaming breaks exact-match `KNOWN_TOOLS` and agent references. Keep one entry per server; reduce the tool surface with profile subsetting, not a gateway. | Active — 2026-11-07; the Bifrost MCP gateway is retired and `config/mcp/servers.yaml` is the single registry (Phase 6 of `2026-11-07-mcp-profile-groups-and-shared-llm-egress.md`). |
 | `2026-10-03-mainautopush.md` | The auto-push decision. After a squash-merge to local `main`, the pipeline pushes `main` → `origin/main`. **The merge gate's exact invocation lives here** — `crackerjack run -v -f` — and the code pins the same string at `mahavishnu/core/merge_to_main.py::CRACKERJACK_INVOCATION`. | Active — canonical; the authority CLAUDE.md names for the merge workflow. |
@@ -286,4 +288,6 @@ Sorted oldest-first by filename.
 
 - `wire-up-contract.md` *(no rule summary above)*
 
-- `2026-12-28-claude-code-host-retirement.md` *(no rule summary above)*
+- `2026-12-28-claude-code-host-retirement.md`
+
+- `2026-12-28-qwen-harness-retirement.md`
