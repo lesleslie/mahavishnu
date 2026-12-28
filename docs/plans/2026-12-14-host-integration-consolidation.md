@@ -176,6 +176,35 @@ From the installed `pydantic-ai-pax` 0.83.1.dev19+3bd97c5e34 (line anchors below
 | 5 | `REQ-HOSTINT-005` |
 | 6 | `REQ-HOSTINT-006` |
 
+## Progress Notes
+
+### 2026-12-28 — Phase 5 gate assessment (not met; observation restarted)
+
+Phase 2 landed at `1664addb5` on 2026-12-24 22:15 PST. Since then the hook
+state has recorded 37 transcript-bearing real sessions and 12 entries in
+`missed_session_ends.jsonl`, all on 2026-12-28; none of the 12 has a
+transcript, so they were sessions that exited before starting a turn. The
+missed-event detector was treating those empty startup markers as missed
+sessions.
+
+Fix applied to the Phase-2 plugin: the session marker now carries
+`turn_started`; `on_turn_start` marks it true; the detector discards a dead
+`turn_started: false` marker without recording a missed session_end. Real
+sessions (one or more turns) still leave a marker the detector catches if
+the process is killed. The 12 historical entries remain in the state log.
+
+Phase 5 remains **held**: the gate in §6 requires no missed and no duplicate
+trigger for 20 real sessions or 7 days, and the observation window restarts
+after this fix (start 2026-12-28). No Claude adapter has been deleted.
+
+### 2026-12-28 — Phase 6 gate assessment (not met; operator decision required)
+
+No recorded retirement decision states that Claude Code is no longer a host
+for these repositories. `docs/decisions/2026-12-19-pydantic-ai-pax-only-focus.md`
+sets the forward direction only and leaves retirement timing separate; a
+Claude Code session is still live on this host. Phase 6 remains held until
+the operator records that decision.
+
 ## 7. Verification
 
 - **Phase 1:** a real SessionEnd in each of the four repositories runs the merge trigger through the new entry point — one run each, not a suite. Each adapter's diff is under 30 lines; `bodai/tests/test_hook_surface_sync.py` passes with the registry updated.
