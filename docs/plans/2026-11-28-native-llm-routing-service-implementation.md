@@ -805,8 +805,8 @@ Expected: PASS.
 > `tests/unit/test_doc_claims.py`, `tests/unit/test_audit_doc_drift.py`,
 > `tests/unit/test_phase_f_migration.py`,
 > `tests/unit/cli/test_cli_wireup_invariants.py`,
-> `tests/unit/test_health_bifrost.py` and
-> `tests/unit/hooks/test_bifrost_anthropic_probe_guard.py` — 127 passed.
+> `test_health_bifrost.py (since deleted with Bifrost)` and
+> `test_bifrost_anthropic_probe_guard.py (since deleted with Bifrost)` — 127 passed.
 
 - [x] **Step 5: Commit**
 
@@ -838,7 +838,7 @@ the gateway never arrives — and everything after it depends on it.
 - **Returns to / updates**: the shipped catalogue at
   `oneiric/settings/providers.yaml`, packaged into the wheel; local
   overrides at `~/.config/oneiric/local.yaml`.
-- **Demonstrable by**: `pytest tests/adapters/llm/test_llm.py -k catalogue -v`
+- **Demonstrable by**: `pytest oneiric/tests/adapters/llm/test_llm.py -k catalogue -v`
   passes, and a wheel build contains `oneiric/settings/providers.yaml`.
 - **Rollback signal**: `get_enabled_providers()` raises `ValidationError`
   again — the operator file has grown a field `ProviderConfig` cannot model.
@@ -1159,7 +1159,7 @@ Expected: only the `toggles.py` import.
 
 - [x] **Step 3: Run the affected tests**
 
-Run: `.venv/bin/pytest tests/unit/test_bifrost_toggles.py -v`
+Run: `.venv/bin/pytest test_bifrost_toggles.py (since deleted with Bifrost) -v`
 Expected: PASS — the toggle surface is untouched.
 
 - [x] **Step 4: Commit**

@@ -73,7 +73,7 @@ The route exists, it validates Responses-shaped `input`, and it reports
 POST, as expected for a GET-only route.)
 
 **But the worker is registered and still broken.** The now-superseded
-plan `docs/plans/2026-11-01-terminal-cli-harness-demos-and-dispatch-trust.md`
+plan `docs/plans/.archive/2026-11-01-terminal-cli-harness-demos-and-dispatch-trust.md`
 §4.2 smoke-tested the codex invocation and found two defects, **both of
 which are still absent from `registry.py:243-246`**:
 
@@ -254,7 +254,7 @@ since a codex invocation could not be run from the review environment.
 - `docs/plans/2026-11-01-control-plane-consolidation.md` — Phase 7 (the
   launch protocol and readiness handshake), Phase 3 task 6 (the durable
   substrate and the store's write cost), §9 deferral 4 (the toolchain).
-- `docs/plans/2026-11-01-terminal-cli-harness-demos-and-dispatch-trust.md`
+- `docs/plans/.archive/2026-11-01-terminal-cli-harness-demos-and-dispatch-trust.md`
   — **superseded** by the consolidation plan; its Phase 1 becomes that
   plan's Phase 7, and its §4.2 smoke test is the source of the two
   invocation defects above.

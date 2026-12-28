@@ -1,9 +1,9 @@
 ---
-status: partial
+status: complete
 role: canonical
 kind: decision
 date: 2026-10-23
-last_reviewed: 2026-11-05
+last_reviewed: 2026-12-28
 superseded_by:
 topic: observability
 ---
@@ -12,7 +12,7 @@ topic: observability
 
 **Date:** 2026-10-23
 **Context:** PR-A3 of `docs/specs/2026-10-19-bodai-substrate-otel-v7.md`
-**Status:** Applied in code. The spec text is not yet amended — see "Still to do".
+**Status:** Applied in code; the spec text was amended 2026-12-28 (see "Still to do").
 
 Six places where the spec's sketch did not survive contact with the
 fleet. Five of them share a failure mode: the code as written runs happily
@@ -138,8 +138,14 @@ and no window in which spans are lost.
 
 ## Still to do
 
-- Amend the spec (§5.1 DDL note, §6 imports and HTTP sketch, §12, §13.1
-  producer table) so the next PR does not re-derive these.
+**Spec amendment — done 2026-12-28.** Applied to
+`docs/specs/2026-10-19-bodai-substrate-otel-v7.md`: the §5.1 DDL note,
+§6 imports and HTTP sketch, §7 insert sketches and validation note, and
+the §13.1 producer row.
+
+The two residual items are tracked in
+`docs/followups/2026-12-28-otel-substrate-corrections-residual.md`:
+
 - Observe `bifrost-http` across a flush interval. The spec correctly
   flags its endpoint as uninspectable and warns that a point-in-time
   `lsof` sweep is not a valid producer census. `bifrost-h` is listening

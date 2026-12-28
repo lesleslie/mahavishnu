@@ -577,12 +577,12 @@ group still has three members.
 6. `mahavishnu/workers/contract/tmux_adapter.py` →
    `mahavishnu/workers/contract/tmux.py`.
 7. Rename the terminal test modules:
-   `tests/unit/test_terminal_adapters_base.py` → `test_terminal_backends_base.py`,
-   `tests/unit/test_terminal_adapters_mock.py` → `test_terminal_backends_mock.py`,
-   `tests/unit/terminal/test_adapter_registry.py` → `test_backend_registry.py`,
-   `tests/unit/terminal/test_crow_adapter.py` → `test_crow_backend.py`,
-   `tests/unit/terminal/test_tmux_adapter_capture.py` → `test_tmux_backend_capture.py`,
-   `tests/unit/mcp/test_bootstrap_terminal_adapter.py` → `test_bootstrap_terminal_backend.py`.
+   `test_terminal_adapters_base.py` → `test_terminal_backends_base.py`,
+   `test_terminal_adapters_mock.py` → `test_terminal_backends_mock.py`,
+   `test_adapter_registry.py` → `test_backend_registry.py`,
+   `test_crow_adapter.py` → `test_crow_backend.py`,
+   `test_tmux_adapter_capture.py` → `test_tmux_backend_capture.py`,
+   `test_bootstrap_terminal_adapter.py` → `test_bootstrap_terminal_backend.py`.
 8. Update `CLAUDE.md` § "Pool and Terminal Architecture" and § "Workers
    and Terminal", and `CHANGELOG.md`.
 
@@ -636,11 +636,11 @@ naming it.
    `CrackerjackShell`, `SessionBuddyShell`, `AkoshaShell`) — it was never
    named "adapter". Only the module name changes.
 7. Rename the shell test modules in each repo:
-   `tests/unit/shell/test_adapter.py` → `test_component.py`,
-   `tests/unit/test_shell_adapter.py` → `test_shell_component.py`,
-   `tests/unit/shell/test_adapter_coverage.py` → `test_component_coverage.py`,
-   `tests/unit/shell/test_adapter_runners.py` → `test_component_runners.py`,
-   `tests/unit/test_shell_adapter_stubs.py` → `test_shell_component_stubs.py`.
+   `test_adapter.py` → `test_component.py`,
+   `test_shell_adapter.py` → `test_shell_component.py`,
+   `test_adapter_coverage.py` → `test_component_coverage.py`,
+   `test_adapter_runners.py` → `test_component_runners.py`,
+   `test_shell_adapter_stubs.py` → `test_shell_component_stubs.py`.
 8. Update importers in each repo.
 
 **Exit criteria:** the checker reports no R4 for any `shell/` path; each

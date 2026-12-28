@@ -4,7 +4,7 @@ role: canonical
 kind: reference
 topic: followups-index
 date: 2026-07-16
-last_reviewed: 2026-11-28
+last_reviewed: 2026-12-28
 blocks_on:
 ---
 
@@ -24,6 +24,7 @@ Sorted newest-first. **Verified state** is the state confirmed against the
 
 | File | Topic | Verified state (2026-11-28) |
 |------|-------|------------------------------|
+| `2026-12-28-otel-substrate-corrections-residual.md` | OTel substrate receiver: observe `bifrost-http` spans over a flush interval, and construct `FitnessAnalyzer` with `SpanQuery` + the declared pair inventory in the lifespan (R-6 wiring). | 🟡 **Open (2026-12-28)** — two residual items from `docs/decisions/2026-10-23-otel-substrate-spec-corrections.md`; spec amendments are complete. |
 | `2026-09-10-tier2-optimal-transport.md` | Tier 2: optimal transport (Wasserstein) for Akosha cross-system pattern comparison. Re-eval trigger: `akosha.patterns.cross_system_snapshot_count ≥ 10,000` over 30-day window. | 🟡 **Deferred (active followup)** — Tier 1 Phase 9 (`scripts/feature_eligibility.py` + `make tier2-eligibility`) checks the trigger, but **nothing schedules that check**: the repository has no CI (`.github/` holds only `FUNDING.yml`), so the target runs only when an operator invokes it. Plan opens when the trigger fires. |
 | `2026-09-10-tier2-hyperbolic-embeddings.md` | Tier 2: hyperbolic embeddings (Poincaré disk) for Session-Buddy code graphs. Re-eval trigger: `session_buddy.code_graph.node_count ≥ 10,000` AND coverage `≥ 0.60`. | 🟡 **Deferred (active followup)** — same machinery as above. |
 | `2026-09-10-tier2-phase-d-cross-repo.md` | Tier 2 / Phase D: cross-repo CUSUM/PH detector wiring into Akosha's `pytrendy` slot via `fitness_analyzer.py:279` task_classes extension. Re-eval trigger: Tier 1 Phase 8 `adopted` AND `≥ 1 week` of production operation. | 🟡 **Deferred (active followup, blocks-on: phase-8-adopted-and-stable)** — same machinery. |
@@ -61,6 +62,7 @@ Resolved notes, kept for the record.
 
 | File | Topic | Why archived |
 |------|-------|--------------|
+| `.archive/2026-09-10-changepoint-two-stage-polish.md` | Tier 1 changepoint two-stage polish — 11 LOW review items. | ✅ **Resolved (2026-12-28)** — 10 items landed in 2026-09-10 commits (`3578991b`, `1e7f82ab`, `f6c96b67`, `c8b73d3a`, `4cf5b4c7`, `378844e0`, `1aadb297`, `4c5b308a`, `e3922054`, `301d9273`), LOW-3 skipped per reviewer ("document but don't change"); verified in the tree 2026-12-28 (116 tests pass). |
 | `.archive/2026-06-29-dlq-silent-fallback.md` | DLQ silently falls back to a per-process in-memory deque when OpenSearch is down (data loss). | ✅ **Resolved (2026-07-16)** — the opt-in flag `dlq.fail_on_opensearch_unavailable` now reaches the production DLQ at `dlq_integration.py:387`; runtime write failures honor fail-closed (persist-then-append), so a failing write raises `ExternalServiceError` with no memory-only phantom. Verified by `tests/unit/core/test_dlq_integration.py::test_fail_closed_flag_propagates_from_config` and `tests/unit/core/test_dead_letter_queue_fail_closed.py::test_runtime_write_failure_raises_when_fail_closed`. |
 | `.archive/2026-09-05-metrics-schema-p50-formula.md` | `calculate_percentiles` p50 branch returned lower-of-two-middles instead of the textbook median. | ✅ **Resolved (2026-09-05)** — fix at `mahavishnu/core/metrics_schema.py:320` (`index = len // 2`); 9 test assertions updated. Consolidated into `2026-09-05-metrics-schema-batch.md`. |
 | `.archive/2026-09-05-metrics-schema-no-input-validation.md` | `calculate_percentiles` silently accepted negative or >100 percentile values. | ✅ **Resolved (2026-09-05)** — fix at `mahavishnu/core/metrics_schema.py:316-317` (raises `ValueError` outside `[0, 100]`); regression tests `test_metrics_schema_extended.py::test_negative_percentile_raises_value_error` + `::test_percentile_over_100_raises_value_error`. Consolidated into `2026-09-05-metrics-schema-batch.md`. |

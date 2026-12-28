@@ -61,7 +61,7 @@ mcp__mahavishnu__compose_workflow(
 1. **Not** a plan to implement composition. §5 prices the options; §8
    says what has to be true before any of them is built.
 2. **Not** changing the worker dispatch protocol. That is
-   `docs/plans/2026-11-01-terminal-cli-harness-demos-and-dispatch-trust.md`
+   `docs/plans/.archive/2026-11-01-terminal-cli-harness-demos-and-dispatch-trust.md`
    and it lands first.
 3. **Not** replacing Prefect, Agno, LlamaIndex, or Hatchet with a
    mahavishnu-native engine. The engines are the fleet's engines.
@@ -291,7 +291,7 @@ outcome, not a failure.
 ## 9. Required Code Changes
 
 None. This plan authorizes no code. The demo lands in
-`docs/plans/2026-11-01-terminal-cli-harness-demos-and-dispatch-trust.md`.
+`docs/plans/.archive/2026-11-01-terminal-cli-harness-demos-and-dispatch-trust.md`.
 
 ## 10. Validation Matrix
 
@@ -332,7 +332,7 @@ is not done while it remains an option analysis.
 
 ## References
 
-- `docs/plans/2026-11-01-terminal-cli-harness-demos-and-dispatch-trust.md`
+- `docs/plans/.archive/2026-11-01-terminal-cli-harness-demos-and-dispatch-trust.md`
   — the dispatch-trust plan; lands first, and owns the worker's state
   machine.
 - `mahavishnu/core/workflow_execution.py:647` —

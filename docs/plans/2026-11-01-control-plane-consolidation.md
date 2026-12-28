@@ -119,7 +119,7 @@ authorization: authorized
 > The §6
 > checklist is 0/100 ticked on both branches and is not a usable progress
 > signal. This plan supersedes
-> `docs/plans/2026-11-01-terminal-cli-harness-demos-and-dispatch-trust.md`
+> `docs/plans/.archive/2026-11-01-terminal-cli-harness-demos-and-dispatch-trust.md`
 > and `docs/plans/2026-11-01-adapter-composition-executor.md`, both of
 > which are marked `superseded_by` this file.
 >
@@ -4087,7 +4087,7 @@ decision-adapter plan (§4.12.1); this plan routes around it.
 
 This plan replaces:
 
-- `docs/plans/2026-11-01-terminal-cli-harness-demos-and-dispatch-trust.md`
+- `docs/plans/.archive/2026-11-01-terminal-cli-harness-demos-and-dispatch-trust.md`
   — its Phases 1 (the three CLI demos) and 3-4 (readiness, integrity)
   become Phase 7 and Phase 8; its Phase 2 (a new `DispatchState` in
   `pools/base.py`) is replaced by Phase 3's reuse of
