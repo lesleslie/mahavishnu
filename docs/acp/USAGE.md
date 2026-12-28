@@ -130,7 +130,7 @@ Mahavishnu defines four project-specific JSON-RPC error codes in the
 |------|---------|------|
 | `-32001` | Auth required | A method (other than `initialize`) was called before `authenticate` |
 | `-32002` | Auth invalid | The bearer token did not match |
-| `-32003` | Session persistence not implemented | `session/load` was called (returns this in v1; persistence ships in v1.5) |
+| `-32003` | Session persistence not implemented (reserved) | Returned by v1.0 for `session/load`; not returned since the v1.5.1 persistence bundle |
 | `-32004` | Too many concurrent sessions | `session/new` rate limit exceeded |
 
 Standard JSON-RPC 2.0 codes (also returned by the dispatcher):
@@ -146,6 +146,40 @@ Standard JSON-RPC 2.0 codes (also returned by the dispatcher):
 Clients (Toad, Zed, etc.) can surface these codes to users as
 typed errors instead of generic "request failed" messages.
 
+## Session persistence and management (v1.5)
+
+Sessions created by `session/new` are persisted as append-only JSON Lines files
+at `~/.mahavishnu/acp-sessions/<sessionId>.jsonl`. Set
+`MAHAVISHNU_ACP_SESSIONS_DIR` to relocate the directory for a test or a
+non-default environment. The directory is created mode `0700` and session
+files mode `0600` because they contain prompt text.
+
+Session IDs are RFC 9562 **v7** UUIDs (time-ordered), replacing the v4 IDs used
+by v1.0. The persistence store rejects any non-canonical UUID, so a
+client-supplied session id cannot escape the sessions directory.
+
+The following methods are available after `authenticate`:
+
+| Method | Params | Result |
+|--------|--------|--------|
+| `session/load` | `{"sessionId": "..."}` | `{"sessionId", "messageCount", "mode"}` — loads a persisted session into the active map |
+| `session/list` | `{}` | `{"sessions": [{"sessionId", "createdAt", "updatedAt", "messageCount", "mode", "active"}]}` |
+| `session/resume` | `{"sessionId": "..."}` | `{"sessionId", "messageCount", "mode"}` — activates a persisted session |
+| `session/set_mode` | `{"sessionId": "...", "mode": "..."}` | `{"sessionId", "mode"}` — mode is persisted |
+| `session/close` | `{"sessionId": "..."}` | `{"sessionId", "closed": true}` — removes from the active map; file remains |
+| `session/delete` | `{"sessionId": "..."}` | `{"sessionId", "deleted": true}` — removes the active session and deletes its file |
+| `logout` | `{}` | `{}` — clears the per-process auth gate; `authenticate` must be called again |
+
+The JSONL file records a `session` header, then `prompt`, `response`, `error`,
+`mode`, and `close` events. `messageCount` counts prompt records.
+
+**License/Compliance review (re-run 2026-12-28).** Session persistence keeps
+prompt and result data in a user-owned local file under the operator's home
+directory (same trust boundary as the existing stdio bearer and process). It
+adds no dependency and no network surface; Mahavishnu remains BSD-3-Clause and
+the Toad/AGPL boundary (an unmodified external subprocess communicating over
+stdio JSON-RPC) is unchanged. No new AGPL §13 obligation arises.
+
 ## Known limitations (v1)
 
 The v1 dispatcher ships the ACP protocol surface but defers several
@@ -153,9 +187,7 @@ features to follow-on versions:
 
 | Limitation | Plan section | Workaround |
 |------------|-------------|------------|
-| `session/load` returns `-32003` | v1.5.1 persistence bundle | None in v1; clients should use `session/new` |
 | Streaming `session/update` notifications not yet wired | Phase 4 e2e territory | Each `session/prompt` returns the final `stopReason` only |
-| `logout` not implemented | Plan §Phase 2 Decision 1 (bullet "Additional ACP session methods deferred to v1.5") | Process exit is the logout |
 | `tool_call` updates require EventBridge envelope consumer changes | Phase 1 Task 5 + Phase 4 follow-on | Apple container + E2B sandbox workers already emit; other workers emit only `worker.*` topics |
 | Phase 1.5 `execute_fn_factory` not wired | Phase 1.5 follow-on | CLI uses a stub `execute_fn` that echoes the prompt |
 
@@ -189,8 +221,7 @@ Per plan §Phase 2 Decision 5 (threat model):
 
 Mahavishnu's canonical license is BSD-3-Clause (see `LICENSE` at the
 repo root). The `pyproject.toml` `license` field is reconciled with
-`LICENSE` in Phase 3b of the build plan — operators should treat
-`LICENSE` as authoritative until then.
+`LICENSE` — operators should treat `LICENSE` as authoritative.
 
 **Connecting an AGPL client like Toad does not impose AGPL on
 Mahavishnu.** The stdio JSON-RPC boundary preserves the no-source-linking

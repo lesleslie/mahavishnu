@@ -14,6 +14,7 @@ Module layout (filled in across Phase 1 → Phase 2):
 - ``auth`` — bearer auth gate (env-var/file, ``compare_digest``, redaction).
   Phase 2.
 - ``server`` — stdio JSON-RPC 2.0 dispatcher with security hardening. Phase 2.
+- ``sessions`` — append-only JSONL session store (v1.5.1).
 """
 
 from __future__ import annotations

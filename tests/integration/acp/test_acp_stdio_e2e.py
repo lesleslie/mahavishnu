@@ -40,6 +40,7 @@ import json
 import os
 import secrets
 import sys
+import tempfile
 
 import pytest
 
@@ -112,6 +113,10 @@ async def _spawn_server(
     # real wire-up pass ``extra_env={"MAHAVISHNU_ACP_STUB_EXECUTE_FN": "0"}``
     # which overrides this default.
     env.setdefault("MAHAVISHNU_ACP_STUB_EXECUTE_FN", "1")
+    env.setdefault(
+        "MAHAVISHNU_ACP_SESSIONS_DIR",
+        os.path.join(tempfile.gettempdir(), "mahavishnu-acp-e2e-sessions"),
+    )
     if extra_env:
         env.update(extra_env)
 
@@ -203,7 +208,7 @@ async def test_smoke_round_trip() -> None:
         init_line = await _read_one_line(proc)
         init_resp = json.loads(init_line)
         assert init_resp["result"]["protocolVersion"] == "0.0.1"
-        assert init_resp["result"]["agentCapabilities"]["loadSession"] is False
+        assert init_resp["result"]["agentCapabilities"]["loadSession"] is True
 
         # authenticate
         proc.stdin.write(
@@ -365,7 +370,7 @@ async def test_bearer_redaction_e2e() -> None:
     bearer_with_sentinels = (
         secrets.token_urlsafe(16) + "-prompt-sentinel" + secrets.token_urlsafe(4)
     )
-    proc, prompt_bytes, ok_bytes = await _spawn_server(bearer=bearer_with_sentinels)
+    proc, _prompt_bytes, _ok_bytes = await _spawn_server(bearer=bearer_with_sentinels)
     try:
         assert proc.stdin is not None
         proc.stdin.write(
@@ -479,7 +484,7 @@ async def test_adversarial_1mb_prompt() -> None:
         assert "error" in resp or "result" in resp
         # If an error, it's an INVALID_PARAMS (-32602) for field-size violation
         if "error" in resp:
-            assert resp["error"]["code"] in (-32602, -32700, -32003)
+            assert resp["error"]["code"] in (-32602, -32700)
     finally:
         await _terminate(proc)
 

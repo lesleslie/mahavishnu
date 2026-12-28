@@ -5,7 +5,10 @@ from __future__ import annotations
 import asyncio
 import os
 import sys
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 import pytest
 
@@ -14,7 +17,6 @@ from mahavishnu.acp.errors import (
     AUTH_REQUIRED,
     INVALID_PARAMS,
     METHOD_NOT_FOUND,
-    SESSION_PERSISTENCE_NOT_IMPLEMENTED,
     TOO_MANY_CONCURRENT_SESSIONS,
 )
 from mahavishnu.acp.server import (
@@ -43,7 +45,7 @@ def valid_bearer() -> str:
 
 
 @pytest.fixture
-def server(valid_bearer: str) -> ACPServer:
+def server(valid_bearer: str, tmp_path: Path) -> ACPServer:
     """An ACPServer with an explicit bearer, ready for synchronous dispatch."""
 
     async def execute_fn(payload: dict[str, Any]) -> dict[str, Any]:
@@ -52,6 +54,7 @@ def server(valid_bearer: str) -> ACPServer:
     return ACPServer(
         execute_fn=execute_fn,
         bearer_token=valid_bearer,
+        sessions_dir=tmp_path / "acp-sessions",
     )
 
 
@@ -133,7 +136,7 @@ class TestInitialize:
         )
         result = _result(response)
         assert result["protocolVersion"] == "0.0.1"
-        assert result["agentCapabilities"]["loadSession"] is False
+        assert result["agentCapabilities"]["loadSession"] is True
         assert result["agentCapabilities"]["mcpCapabilities"]["http"] is False
         assert result["agentCapabilities"]["mcpCapabilities"]["sse"] is False
 
@@ -240,14 +243,14 @@ class TestAuthGate:
         )
         assert _error_code(response) == AUTH_REQUIRED
 
-    def test_session_load_returns_session_persistence_not_implemented_after_auth(
+    def test_session_load_requires_session_id_after_auth(
         self, server: ACPServer, valid_bearer: str
     ) -> None:
         server.handle_request(
             _request("authenticate", {"methodId": "bearer", "token": valid_bearer})
         )
         response = server.handle_request(_request("session/load"))
-        assert _error_code(response) == SESSION_PERSISTENCE_NOT_IMPLEMENTED
+        assert _error_code(response) == INVALID_PARAMS
 
 
 # ---------------------------------------------------------------------------
@@ -268,7 +271,10 @@ class TestSessionNew:
         response = server.handle_request(_request("session/new"))
         result = _result(response)
         assert "sessionId" in result
-        assert len(result["sessionId"]) == 36  # UUID4 string length
+        assert len(result["sessionId"]) == 36
+        import uuid as _uuid
+
+        assert _uuid.UUID(result["sessionId"]).version == 7
 
     def test_session_new_increments_count(
         self, server: ACPServer, valid_bearer: str
@@ -546,7 +552,7 @@ class TestConstructorFailClosed:
         stdout = self._MockStdout()
         await server.serve(stdin, stdout)
         # One response line for the initialize call. The JSON-RPC response
-        # must include the protocolVersion echo and ``loadSession: false``.
+        # must include the protocolVersion echo and ``loadSession: true``.
         assert len(stdout.lines) == 1
         text = stdout.get_text()
         # Pydantic may render JSON with or without spaces; assert on the
@@ -554,7 +560,7 @@ class TestConstructorFailClosed:
         # numbers (no surrounding quotes), strings as quoted.
         assert '"jsonrpc"' in text and '"2.0"' in text
         assert '"id": 1' in text or '"id":1' in text
-        assert '"loadSession": false' in text or '"loadSession":false' in text
+        assert '"loadSession": true' in text or '"loadSession":true' in text
         assert (
             '"protocolVersion": "0.0.1"' in text or '"protocolVersion":"0.0.1"' in text
         )
