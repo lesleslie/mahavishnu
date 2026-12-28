@@ -188,7 +188,7 @@ def test_compose_hud_selected_and_attention_rules(
     )
     assert (
         variants[0]
-        == "     Penny Pax       |   elapsed: 12s   |       shell: 1s        |     main*↑2↓1"
+        == "     Penny Pax       |   elapsed: 12s   |       shell: 1s        |    main: *↑2↓1"
     )
     blocked = helper.compose_hud(
         {
@@ -301,7 +301,7 @@ def test_compose_hud_full_fields_and_width_variants(
     assert variants[0] == (
         '     Penny Pax       |   elapsed: 10s   |  2 pax need input  |  '
         '     shell: 5s        |  tasks: 2/3 (1 blocked)  |  1 task (Expl'
-        'ore 5s)   |     main*↑2↓1      |  fleet 6/6  |  pool 3 workers  '
+        'ore 5s)   |    main: *↑2↓1     |  fleet: 6/6 | pool: 3 workers  '
         '|      tools: 5/5      |     ssh: mac'
     )
     assert len(variants) == 4
@@ -466,7 +466,7 @@ def test_compose_hud_callsign_replaces_baseline(
     )
     assert working[0] == (
         "     Aster Lane      |   elapsed: 10s   |       shell: 5s        | "
-        "    main*↑2↓1"
+        "   main: *↑2↓1"
     )
     blocked = helper.compose_hud(
         {
@@ -681,9 +681,9 @@ def test_compose_hud_expands_to_width_and_keeps_git_paren(
     assert len(text) == 180
     assert " | " in text
     assert " \u00b7 " not in text
-    assert "main \u219129 (rebasing)" in text
+    assert "main: \u219129 (rebasing)" in text
     assert "tools: 0/828" in text
-    assert "pax idle" in text
+    assert "pax: idle" in text
     assert "Penny Pax" in text
 
 
@@ -694,9 +694,9 @@ def test_compose_hud_tool_field_falls_back_to_state(
     helper = _load_helper(monkeypatch)
     monkeypatch.setenv("PENNY_ITERM2_DIR", str(tmp_path))
     for state, label in (
-        ("working", "pax working"),
-        ("idle", "pax idle"),
-        ("done", "pax done"),
+        ("working", "pax: working"),
+        ("idle", "pax: idle"),
+        ("done", "pax: done"),
     ):
         rendered = helper.compose_hud(
             {"pax_state": state, "pax_state_since": "990"},
@@ -753,5 +753,5 @@ def test_compose_hud_keeps_fixed_field_fractions_as_values_change(
     assert [i for i in range(len(with_tool)) if with_tool.startswith(" | ", i)] == [
         i for i in range(len(no_tool)) if no_tool.startswith(" | ", i)
     ]
-    assert "main \u219129 (rebasing)" in no_tool
-    assert "pax working" in no_tool
+    assert "main: \u219129 (rebasing)" in no_tool
+    assert "pax: working" in no_tool

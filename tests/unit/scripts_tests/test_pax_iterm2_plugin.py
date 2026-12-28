@@ -528,8 +528,8 @@ def test_host_label_ssh_and_pool_summary(
     plugin, _ = _load_plugin(monkeypatch)
     monkeypatch.setenv("SSH_CONNECTION", "1 2 3 4")
     assert plugin._host_label().startswith("ssh: ")
-    assert plugin._summarize_pool({"total_workers": 3}) == "pool 3 workers"
-    assert plugin._summarize_pool({"status": "degraded"}) == "pool degraded"
+    assert plugin._summarize_pool({"total_workers": 3}) == "pool: 3 workers"
+    assert plugin._summarize_pool({"status": "degraded"}) == "pool: degraded"
 
 
 @pytest.mark.req(["REQ-ITERM2HUD-006"])
@@ -568,7 +568,7 @@ def test_git_state_parenthesizes_operations_without_dirty_marker(
             existing.unlink()
         (git_dir / marker).write_text("x", encoding="utf-8")
         token = plugin._compute_git_state(tmp_path)
-        assert token == f"main ↑2↓1 {label}"
+        assert token == f"main: ↑2↓1 {label}"
         assert "*" not in token
 
 
@@ -755,7 +755,7 @@ async def test_fleet_probe_gating_and_cancellation(
     enabled._iterm = True
     assert enabled._should_probe_fleet() is True
     data = await plugin._probe_fleet()
-    assert data["fleet"] == "fleet 6/6"
+    assert data["fleet"] == "fleet: 6/6"
     assert data["mcp"] == "mcp: 5/5"
     assert data["pool"] == "pool 3 workers"
     detail = json.loads(data["detail"])
@@ -765,7 +765,7 @@ async def test_fleet_probe_gating_and_cancellation(
         "tools: 187/190",
         {"chrome-devtools": "ok", "tavily": "fail", "mahavishnu": "fail"},
     )
-    assert with_mcp["fleet"] == "fleet 7/8"
+    assert with_mcp["fleet"] == "fleet: 7/8"
     assert with_mcp["mcp"] == "tools: 187/190"
     custom = await plugin._probe_fleet("tools: 187/190")
     assert custom["mcp"] == "tools: 187/190"

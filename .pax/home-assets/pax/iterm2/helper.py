@@ -415,6 +415,39 @@ def _parse_int(value: Any) -> int:
         return 0
 
 
+def _prefixed(label: str, text: str) -> str:
+    """Render `label: value` from a legacy `label value` string too."""
+    if not text:
+        return text
+    if text == label:
+        return f"{label}:"
+    for prefix in (f"{label}:", f"{label} "):
+        if text.startswith(prefix):
+            rest = text[len(prefix) :].strip()
+            return f"{label}: {rest}" if rest else f"{label}:"
+    return text
+
+
+def _git_label(text: str) -> str:
+    """Put a colon after the branch name: `main: ↑29 (rebasing)`."""
+    if not text:
+        return text
+    branch, sep, rest = text.partition(" ")
+    if sep:
+        if branch.endswith(":"):
+            return text
+        return f"{branch}: {rest}"
+    if text.endswith(":"):
+        return text
+    end = len(text)
+    for index, char in enumerate(text):
+        if char in "↑↓*(":
+            end = index
+            break
+    name, suffix = text[:end], text[end:]
+    return f"{name}: {suffix}" if suffix else f"{name}:"
+
+
 def _state_badge(state_text: str) -> str:
     """The state word shown in the tool slot when no tool is running."""
     labels = {
@@ -571,7 +604,7 @@ def compose_hud(
             elapsed = _fmt_elapsed_at(values.get("pax_tool_started"), timestamp)
             text = f"{tool}: {elapsed}" if elapsed else tool
         else:
-            text = f"pax {_state_badge(state_text)}"
+            text = f"pax: {_state_badge(state_text)}"
         add("20", text, 2)
     if "31" in selected:
         plan = _sanitize(values.get("pax_plan"), 20)
@@ -596,11 +629,11 @@ def compose_hud(
                 text = f"{count} tasks running"
             add("32", text, 2)
     if "40" in selected:
-        add("40", _sanitize(values.get("pax_git"), 48), 3)
+        add("40", _git_label(_sanitize(values.get("pax_git"), 48)), 3)
     if "62" in selected:
-        add("62", _sanitize(values.get("pax_fleet"), 24), 3)
+        add("62", _prefixed("fleet", _sanitize(values.get("pax_fleet"), 24)), 3)
     if "63" in selected:
-        add("63", _sanitize(values.get("pax_pool"), 24), 3)
+        add("63", _prefixed("pool", _sanitize(values.get("pax_pool"), 24)), 3)
     if "64" in selected:
         mcp = _sanitize(values.get("pax_mcp"), 24)
         if mcp.startswith("mcp ") and mcp.endswith(" tools"):

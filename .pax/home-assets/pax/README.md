@@ -245,7 +245,7 @@ values change; the
 first field is the Bodai-Kit callsign (falling back to `Penny Pax` until the
 wake result arrives), the elapsed field reads
 `elapsed: <time>`, field `31` reads `tasks: <done>/<total>`, tool fields read `shell: <time>` while a tool runs and fall
-back to `pax <state>` (`pax working`, `pax idle`, `pax done`) otherwise, and
+back to `pax: <state>` (`pax: working`, `pax: idle`, `pax: done`) otherwise, and
 field `64` reads `tools: <loaded>/<total>` across all configured MCP servers, and field `62`
 counts the core services plus every configured MCP server (an MCP server counts
 available while enabled and usable);

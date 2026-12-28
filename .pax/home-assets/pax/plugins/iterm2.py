@@ -727,14 +727,10 @@ def _compute_git_state(directory: Path) -> str:
         branch = oid[:7]
     if not branch:
         return ""
-    token = branch
-    sync = ""
-    if ahead:
-        sync += f"↑{ahead}"
-    if behind:
-        sync += f"↓{behind}"
+    tail: list[str] = []
+    sync = (f"↑{ahead}" if ahead else "") + (f"↓{behind}" if behind else "")
     if sync:
-        token += f" {sync}"
+        tail.append(sync)
     git_dir = _find_git_dir(directory)
     if git_dir is not None:
         for marker, label in (
@@ -743,7 +739,8 @@ def _compute_git_state(directory: Path) -> str:
             ("CHERRY_PICK_HEAD", "(cherry-picking)"),
         ):
             if (git_dir / marker).exists():
-                token += f" {label}"
+                tail.append(label)
+    token = f"{branch}:" if not tail else f"{branch}: {' '.join(tail)}"
     return _sanitize(token, 48)
 
 
@@ -758,24 +755,31 @@ def _host_label() -> str:
     return _sanitize(f"{user}@{hostname}" if user else hostname, 32)
 
 
+def _pool_label(text: str) -> str:
+    """Render `pool: value` from a legacy `pool value` or bare value."""
+    if text.startswith("pool:"):
+        return text
+    text = text.removeprefix("pool ")
+    return f"pool: {text}" if text else "pool:"
+
+
 def _summarize_pool(data: Any) -> str:
     if isinstance(data, str):
-        return _sanitize(data if data.startswith("pool") else f"pool {data}", 24)
+        return _sanitize(_pool_label(data), 24)
     if isinstance(data, dict):
         for key in ("summary", "label", "status"):
             value = data.get(key)
             if isinstance(value, str) and value:
-                text = value if value.startswith("pool") else f"pool {value}"
-                return _sanitize(text, 24)
+                return _sanitize(_pool_label(value), 24)
         for key in ("available_workers", "total_workers", "workers"):
             value = data.get(key)
             if isinstance(value, int):
-                return _sanitize(f"pool {value} workers", 24)
+                return _sanitize(f"pool: {value} workers", 24)
             if isinstance(value, list):
-                return _sanitize(f"pool {len(value)} workers", 24)
+                return _sanitize(f"pool: {len(value)} workers", 24)
     if isinstance(data, list):
-        return _sanitize(f"pool {len(data)} workers", 24)
-    return "pool ok"
+        return _sanitize(f"pool: {len(data)} workers", 24)
+    return "pool: ok"
 
 
 async def _probe_pool() -> str:
@@ -964,7 +968,7 @@ async def _probe_fleet(
     for name, value in (mcp_servers or {}).items():
         combined.setdefault(name, value)
     ok = sum(1 for value in combined.values() if value == "ok")
-    fleet = f"fleet {ok}/{len(combined)}" if combined else ""
+    fleet = f"fleet: {ok}/{len(combined)}" if combined else ""
     mcp_ok = sum(1 for value in mcp_status.values() if value == "ok")
     mcp_text = mcp_tools or (f"mcp: {mcp_ok}/{len(MCP_KEYS)}" if mcp_status else "")
     pool = await _probe_pool()
