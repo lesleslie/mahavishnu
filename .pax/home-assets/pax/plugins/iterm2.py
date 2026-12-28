@@ -121,6 +121,7 @@ _WAKE_PAYLOAD_RE = re.compile(r"""['"]wake['"]\s*:\s*\{""")
 _HEX_COLOUR_RE = re.compile(r"^#[0-9A-Fa-f]{6}$")
 STATE_VARS = (
     "pax_state",
+    "pax_callsign",
     "pax_state_since",
     "pax_pid",
     "pax_blocked_since",
@@ -173,7 +174,12 @@ FALLBACK_FIELDS = (
     {"code": "40", "label": "Git state", "group": "repo", "order": 40},
     {"code": "62", "label": "Fleet health", "group": "fleet", "order": 62},
     {"code": "63", "label": "Pool capacity", "group": "fleet", "order": 63},
-    {"code": "64", "label": "MCP connectivity", "group": "fleet", "order": 64},
+    {
+        "code": "64",
+        "label": "MCP tools loaded / total",
+        "group": "fleet",
+        "order": 64,
+    },
     {"code": "70", "label": "Host and SSH", "group": "host", "order": 70},
 )
 FALLBACK_DEFAULT_FIELDS = ("10", "11", "12", "13", "14", "20", "31", "40")
@@ -681,7 +687,7 @@ def _find_git_dir(directory: Path) -> Path | None:
 
 
 def _compute_git_state(directory: Path) -> str:
-    """Return a bounded display token such as ``main*↑2↓1`` or ``''``."""
+    """Return a bounded display token such as ``main↑2↓1 (rebase)`` or ``''``."""
     try:
         proc = subprocess.run(
             [
@@ -707,7 +713,6 @@ def _compute_git_state(directory: Path) -> str:
     oid = ""
     ahead = 0
     behind = 0
-    dirty = 0
     for line in proc.stdout.splitlines():
         if line.startswith("# branch.head "):
             branch = line.split(" ", 2)[2].strip()
@@ -719,25 +724,24 @@ def _compute_git_state(directory: Path) -> str:
                     ahead = int(part[1:] or 0)
                 elif part.startswith("-"):
                     behind = int(part[1:] or 0)
-        elif line and not line.startswith("#"):
-            dirty += 1
     if branch == "(detached)":
         branch = oid[:7]
     if not branch:
         return ""
     token = branch
-    if dirty:
-        token += "*"
+    sync = ""
     if ahead:
-        token += f"↑{ahead}"
+        sync += f"↑{ahead}"
     if behind:
-        token += f"↓{behind}"
+        sync += f"↓{behind}"
+    if sync:
+        token += f" {sync}"
     git_dir = _find_git_dir(directory)
     if git_dir is not None:
         for marker, label in (
-            ("MERGE_HEAD", "MERGING"),
-            ("REBASE_HEAD", "REBASING"),
-            ("CHERRY_PICK_HEAD", "CHERRY-PICKING"),
+            ("MERGE_HEAD", "(merge)"),
+            ("REBASE_HEAD", "(rebase)"),
+            ("CHERRY_PICK_HEAD", "(cherry-pick)"),
         ):
             if (git_dir / marker).exists():
                 token += f" {label}"
@@ -790,7 +794,94 @@ async def _probe_pool() -> str:
         return ""
 
 
-async def _probe_fleet() -> dict[str, str]:
+def _last_mcp_tool_count(path: Path) -> int:
+    """The server's last logged tool count, from its Pax MCP log."""
+    try:
+        with path.open("rb") as handle:
+            handle.seek(0, os.SEEK_END)
+            size = handle.tell()
+            handle.seek(max(0, size - 65536))
+            text = handle.read().decode("utf-8", "replace")
+    except OSError:
+        return 0
+    matches = re.findall(r"started with (\d+) tools", text)
+    return int(matches[-1]) if matches else 0
+
+
+def _loaded_mcp_servers(conversation: object) -> set[str]:
+    """On-demand MCP servers whose capability the conversation has loaded."""
+    try:
+        from pydantic_ai._deferred_capabilities import parse_loaded_capabilities
+    except ImportError:
+        return set()
+    try:
+        loaded = parse_loaded_capabilities(getattr(conversation, "messages", ()) or ())
+    except AttributeError, KeyError, TypeError, ValueError:
+        return set()
+    return {name.removeprefix("mcp_") for name in loaded if name.startswith("mcp_")}
+
+
+def _mcp_tool_summary(host: object) -> str | None:
+    """Loaded/total MCP tool counts across every configured server."""
+    plugins = getattr(host, "plugins", None)
+    here = getattr(plugins, "_here", None)
+    if callable(here):
+        try:
+            plugins = here()
+        except Exception:  # noqa: BLE001 - health_probe
+            return None
+    loaded = getattr(plugins, "loaded", None)
+    if not callable(loaded):
+        return None
+    loaded_plugin = loaded("mcp")
+    mcp_plugin = getattr(loaded_plugin, "plugin", None)
+    servers = getattr(mcp_plugin, "servers", None)
+    if servers is None:
+        return None
+    loaded_names = _loaded_mcp_servers(getattr(host, "conversation", None))
+    loaded_tools = 0
+    total_tools = 0
+    try:
+        entries = list(servers.entries())
+    except Exception:  # noqa: BLE001 - health_probe
+        return None
+    for entry in entries:
+        name = str(getattr(entry, "name", "") or "")
+        if not name:
+            continue
+        try:
+            tools = tuple(servers.tools(entry) or ())
+        except Exception:  # noqa: BLE001 - health_probe
+            tools = ()
+        count = len(tools)
+        if count <= 0:
+            try:
+                count = _last_mcp_tool_count(servers.log_path(name))
+            except Exception:  # noqa: BLE001 - health_probe
+                count = 0
+        if count <= 0:
+            continue
+        total_tools += count
+        try:
+            enabled = bool(servers.enabled(entry))
+            state = str(servers.state(entry))
+        except Exception:  # noqa: BLE001 - health_probe
+            enabled, state = False, ""
+        if not enabled:
+            continue
+        server = getattr(entry, "server", None)
+        if getattr(server, "defer_loading", True):
+            is_loaded = name in loaded_names and state in {"running", "ready"}
+        else:
+            is_loaded = state == "running"
+        if is_loaded:
+            loaded_tools += count
+    if total_tools <= 0:
+        return None
+    return f"mcp {loaded_tools}/{total_tools} tools"
+
+
+async def _probe_fleet(mcp_tools: str | None = None) -> dict[str, str]:
     """Cached-safe one-shot health/pool/MCP probe (no credentials, local only)."""
     try:
         import httpx
@@ -839,10 +930,16 @@ async def _probe_fleet() -> dict[str, str]:
     ok = sum(1 for value in status.values() if value == "ok")
     fleet = f"fleet {ok}/{len(FLEET_COMPONENTS)}" if status else ""
     mcp_ok = sum(1 for value in mcp_status.values() if value == "ok")
-    mcp_text = f"mcp {mcp_ok}/{len(MCP_KEYS)}" if mcp_status else ""
+    mcp_text = mcp_tools or (f"mcp {mcp_ok}/{len(MCP_KEYS)}" if mcp_status else "")
     pool = await _probe_pool()
     detail = json.dumps(
-        {"services": status, "mcp": mcp_status, "pool": pool}, ensure_ascii=True
+        {
+            "services": status,
+            "mcp": mcp_status,
+            "mcp_tools": mcp_tools or "",
+            "pool": pool,
+        },
+        ensure_ascii=True,
     )[:2000]
     return {"fleet": fleet, "mcp": mcp_text, "pool": pool, "detail": detail}
 
@@ -1405,7 +1502,7 @@ class Iterm2(Plugin[Iterm2Settings]):
         interval = max(15, int(self.settings.fleet_probe_seconds))
         while True:
             try:
-                data = await _probe_fleet()
+                data = await _probe_fleet(_mcp_tool_summary(self.host))
             except asyncio.CancelledError:
                 raise
             except Exception:  # noqa: BLE001 - probe failures keep last value
@@ -1440,6 +1537,7 @@ class Iterm2(Plugin[Iterm2Settings]):
         selected = ",".join(self.settings.hud_fields) or "none"
         return {
             "pax_state": state,
+            "pax_callsign": _sanitize(self._callsign, 48),
             "pax_state_since": state_since,
             "pax_pid": str(os.getpid()),
             "pax_blocked_since": blocked_since,

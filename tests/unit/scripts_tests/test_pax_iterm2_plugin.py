@@ -547,6 +547,37 @@ def test_sanitize_and_git_state_non_repo(
     assert plugin._compute_git_state(Path("/tmp/pax-not-a-repo")) == ""
 
 
+@pytest.mark.req(["REQ-ITERM2HUD-006"])
+def test_git_state_parenthesizes_operations_without_dirty_marker(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    plugin, _ = _load_plugin(monkeypatch)
+
+    class Proc:
+        returncode = 0
+        stdout = (
+            "# branch.oid abc123\n"
+            "# branch.head main\n"
+            "# branch.ab +2 -1\n"
+            "1 .M N... 100644 100644 100644 aaa bbb file.py\n"
+        )
+
+    monkeypatch.setattr(plugin.subprocess, "run", lambda *args, **kwargs: Proc())
+    git_dir = tmp_path / ".git"
+    git_dir.mkdir()
+    for marker, label in (
+        ("MERGE_HEAD", "(merge)"),
+        ("REBASE_HEAD", "(rebase)"),
+        ("CHERRY_PICK_HEAD", "(cherry-pick)"),
+    ):
+        for existing in git_dir.iterdir():
+            existing.unlink()
+        (git_dir / marker).write_text("x", encoding="utf-8")
+        token = plugin._compute_git_state(tmp_path)
+        assert token == f"main ↑2↓1 {label}"
+        assert "*" not in token
+
+
 @pytest.mark.req(["REQ-ITERM2HUD-004", "REQ-ITERM2HUD-005"])
 def test_tool_tracking_errors_and_task_summary(
     monkeypatch: pytest.MonkeyPatch,
@@ -585,6 +616,61 @@ def test_tool_tracking_errors_and_task_summary(
     assert values["pax_tasks_started"] == str(
         int(datetime(2026, 1, 1, 12, 0, 0, tzinfo=UTC).timestamp())
     )
+    instance._callsign = "Aster Lane"
+    assert instance._desired_vars("working")["pax_callsign"] == "Aster Lane"
+
+
+@pytest.mark.req(["REQ-ITERM2HUD-007", "REQ-ITERM2HUD-008"])
+def test_mcp_tool_summary_counts_loaded_against_all_configured(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    plugin, _ = _load_plugin(monkeypatch)
+    for name, log in (("mahavishnu", 176), ("crow", 11), ("venv", 3)):
+        (tmp_path / f"{name}.log").write_text(
+            f"2026-12-28 00:00:00 [pax] started with {log} tools\n", encoding="utf-8"
+        )
+    entries = [
+        types.SimpleNamespace(
+            name="mahavishnu", server=types.SimpleNamespace(defer_loading=False)
+        ),
+        types.SimpleNamespace(
+            name="crow", server=types.SimpleNamespace(defer_loading=True)
+        ),
+        types.SimpleNamespace(
+            name="venv", server=types.SimpleNamespace(defer_loading=True)
+        ),
+    ]
+
+    class Servers:
+        def entries(self) -> list[object]:
+            return entries
+
+        def tools(self, entry: object) -> tuple[str, ...]:
+            return ()
+
+        def log_path(self, name: str) -> Path:
+            return tmp_path / f"{name}.log"
+
+        def enabled(self, entry: object) -> bool:
+            return True
+
+        def state(self, entry: object) -> str:
+            return "running" if entry.name == "mahavishnu" else "ready"
+
+    loaded_plugin = types.SimpleNamespace(
+        plugin=types.SimpleNamespace(servers=Servers())
+    )
+
+    class Plugins:
+        def loaded(self, name: str) -> object | None:
+            return loaded_plugin if name == "mcp" else None
+
+    here = types.SimpleNamespace(_here=Plugins)
+    host = types.SimpleNamespace(
+        plugins=here, conversation=types.SimpleNamespace(messages=())
+    )
+    monkeypatch.setattr(plugin, "_loaded_mcp_servers", lambda conversation: {"crow"})
+    assert plugin._mcp_tool_summary(host) == "mcp 187/190 tools"
 
 
 @pytest.mark.req(["REQ-ITERM2HUD-007"])
@@ -636,6 +722,9 @@ async def test_fleet_probe_gating_and_cancellation(
     detail = json.loads(data["detail"])
     assert detail["services"]["mahavishnu"] == "ok"
     assert len(detail["services"]) == 6
+    custom = await plugin._probe_fleet("mcp 187/190 tools")
+    assert custom["mcp"] == "mcp 187/190 tools"
+    assert json.loads(custom["detail"])["mcp_tools"] == "mcp 187/190 tools"
     task = asyncio.create_task(asyncio.sleep(60))
     enabled._fleet_task = task
     enabled._cancel_fleet()

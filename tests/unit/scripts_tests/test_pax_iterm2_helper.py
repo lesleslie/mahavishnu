@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import importlib.util
 import json
 import os
@@ -23,6 +24,24 @@ _HELPER = (
     / "iterm2"
     / "helper.py"
 )
+
+
+def _status_bar_layout(
+    registration: bytes, font: str = ".AppleSystemUIFont 12"
+) -> dict[str, object]:
+    return {
+        "advanced configuration": {"font": font},
+        "components": [
+            {
+                "class": "iTermStatusBarRPCProvidedTextComponent",
+                "configuration": {
+                    "knobs": {"shared font": ""},
+                    "layout advanced configuration dictionary value": {"font": font},
+                    "registration request v2": base64.b64encode(registration).decode(),
+                },
+            }
+        ],
+    }
 
 
 def _load_helper(monkeypatch: pytest.MonkeyPatch) -> types.ModuleType:
@@ -167,7 +186,10 @@ def test_compose_hud_selected_and_attention_rules(
         fields=["14", "20", "40"],
         now=1000.0,
     )
-    assert variants[0] == "pax working · 12s · shell 1s · main*↑2↓1"
+    assert (
+        variants[0]
+        == "    pax working      ·   elapsed: 12s   ·       shell: 1s        ·     main*↑2↓1"
+    )
     blocked = helper.compose_hud(
         {
             "pax_state": "approval",
@@ -179,7 +201,7 @@ def test_compose_hud_selected_and_attention_rules(
         fields=["10", "11", "13", "14"],
         now=1000.0,
     )
-    assert blocked[0] == "pax approval: shell · waiting 20s · 1 approval"
+    assert blocked[0] == "pax approval: shell  · waiting 20s  ·   1 approval"
     assert "12s" not in blocked[0]
     assert helper.compose_hud(
         {"pax_state": "approval", "pax_blocked": "approval: shell"},
@@ -275,16 +297,114 @@ def test_compose_hud_full_fields_and_width_variants(
         attention_count=2,
     )
     assert variants[0] == (
-        "pax working · 10s · 2 pax need input · shell 5s · "
-        "2 tools (1 failed) · 2/3 done (1 blocked) · "
-        "1 task (Explore 5s) · main*↑2↓1 · fleet 6/6 · "
-        "pool 3 workers · mcp 5/5 · ssh: mac"
+        "    pax working      ·   elapsed: 10s   ·  2 pax need input  · "
+        "      shell: 5s        ·  2 tools (1 failed)  · 2/3 done (1 blocked) · "
+        " 1 task (Explore 5s)   ·     main*↑2↓1      ·  fleet 6/6  · "
+        " pool 3 workers  ·       mcp 5/5        ·     ssh: mac"
     )
     assert len(variants) == 4
     assert "need input" not in variants[1]
     assert "main*↑2↓1" not in variants[2]
-    assert "shell 5s" in variants[2]
-    assert variants[-1] == "pax working · 10s"
+    assert "shell: 5s" in variants[2]
+    assert variants[-1] == "    pax working      ·   elapsed: 10s"
+
+
+@pytest.mark.req(["REQ-ITERM2HUD-008"])
+def test_compose_hud_fields_have_stable_widths(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    helper = _load_helper(monkeypatch)
+    monkeypatch.setenv("PENNY_ITERM2_DIR", str(tmp_path))
+    short = helper.compose_hud(
+        {
+            "pax_state": "working",
+            "pax_started": "990",
+            "pax_tool": "sh",
+            "pax_tool_started": "995",
+            "pax_git": "main",
+            "pax_fleet": "fleet 6/6",
+        },
+        fields=["14", "20", "40", "62"],
+        now=1000.0,
+    )[0]
+    long = helper.compose_hud(
+        {
+            "pax_state": "working",
+            "pax_started": "990",
+            "pax_tool": "update_task_status",
+            "pax_tool_started": "995",
+            "pax_git": "feature/very-long-branch",
+            "pax_fleet": "fleet 6/6",
+        },
+        fields=["14", "20", "40", "62"],
+        now=1000.0,
+    )[0]
+    short_parts = short.split(" · ")
+    long_parts = long.split(" · ")
+    assert len(short_parts) == 5
+    assert [len(part) for part in short_parts] == [len(part) for part in long_parts]
+    assert helper._fit_field("12s", 5) == " 12s "
+    assert helper._fit_field("1234567", 5) == "12345"
+
+
+@pytest.mark.req(["REQ-ITERM2HUD-008"])
+def test_fields_json_declares_fallback_widths(monkeypatch: pytest.MonkeyPatch) -> None:
+    helper = _load_helper(monkeypatch)
+    data = json.loads((_HELPER.parent / "fields.json").read_text(encoding="utf-8"))
+    widths = {field["code"]: field["width"] for field in data["fields"]}
+    assert widths == helper.FALLBACK_WIDTHS
+
+
+@pytest.mark.req(["REQ-ITERM2HUD-008"])
+def test_updated_hud_layout_bumps_pax_font_only(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    helper = _load_helper(monkeypatch)
+    pax_layout = _status_bar_layout(b"pax_hud")
+    updated = helper._updated_hud_layout(pax_layout)
+    assert updated is not None
+    assert updated["advanced configuration"]["font"] == "Menlo-Regular 13"
+    component = updated["components"][0]["configuration"]
+    assert component["layout advanced configuration dictionary value"]["font"] == (
+        "Menlo-Regular 13"
+    )
+    assert component["knobs"]["shared font"] == ""
+    assert pax_layout["advanced configuration"]["font"] == ".AppleSystemUIFont 12"
+    assert (
+        helper._updated_hud_layout(_status_bar_layout(b"pax_hud", "Menlo-Regular 15"))
+        is None
+    )
+    assert helper._updated_hud_layout(_status_bar_layout(b"other_hud")) is None
+
+
+@pytest.mark.req(["REQ-ITERM2HUD-008"])
+async def test_apply_status_bar_font_updates_only_pax_profiles(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    helper = _load_helper(monkeypatch)
+
+    class FakeProfile:
+        def __init__(self, layout: dict[str, object]) -> None:
+            self.all_properties = {"Status Bar Layout": layout}
+            self.sets: list[tuple[str, object]] = []
+
+        async def _async_simple_set(self, key: str, value: object) -> None:
+            self.sets.append((key, value))
+
+    pax = FakeProfile(_status_bar_layout(b"pax_hud"))
+    other = FakeProfile(_status_bar_layout(b"other_hud"))
+
+    class FakeProfileAPI:
+        @staticmethod
+        async def async_get(connection: object) -> list[FakeProfile]:
+            return [pax, other]
+
+    monkeypatch.setattr(helper.iterm2, "Profile", FakeProfileAPI, raising=False)
+    assert await helper._apply_status_bar_font(object()) is True
+    assert len(pax.sets) == 1
+    assert pax.sets[0][0] == "Status Bar Layout"
+    assert pax.sets[0][1]["advanced configuration"]["font"] == "Menlo-Regular 13"
+    assert other.sets == []
 
 
 @pytest.mark.req(["REQ-ITERM2HUD-003", "REQ-ITERM2HUD-008"])
@@ -307,13 +427,59 @@ async def test_status_bar_rpc_excludes_current_session_from_attention(
     rpc = component.rpc
     assert rpc is not None
     own = await rpc(
-        {"fields": ""}, state="working", hud_fields="16", _session_id="self"
+        {"fields": ""},
+        state="working",
+        callsign="",
+        hud_fields="16",
+        _session_id="self",
     )
     other = await rpc(
-        {"fields": ""}, state="working", hud_fields="16", _session_id="other"
+        {"fields": ""},
+        state="working",
+        callsign="",
+        hud_fields="16",
+        _session_id="other",
     )
-    assert own[0] == "pax working · 2 pax need input"
-    assert other[0] == "pax working · 1 pax needs input"
+    assert own[0] == "    pax working      ·  2 pax need input"
+    assert other[0] == "    pax working      · 1 pax needs input"
+
+
+@pytest.mark.req(["REQ-ITERM2HUD-002", "REQ-ITERM2HUD-008"])
+def test_compose_hud_callsign_replaces_baseline(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    helper = _load_helper(monkeypatch)
+    monkeypatch.setenv("PENNY_ITERM2_DIR", str(tmp_path))
+    working = helper.compose_hud(
+        {
+            "pax_state": "working",
+            "pax_callsign": "Aster Lane",
+            "pax_started": "990",
+            "pax_tool": "shell",
+            "pax_tool_started": "995",
+            "pax_git": "main*↑2↓1",
+        },
+        fields=["14", "20", "40"],
+        now=1000.0,
+    )
+    assert working[0] == (
+        "     Aster Lane      ·   elapsed: 10s   ·       shell: 5s        · "
+        "    main*↑2↓1"
+    )
+    blocked = helper.compose_hud(
+        {
+            "pax_state": "approval",
+            "pax_callsign": "Aster Lane",
+            "pax_blocked": "approval: shell",
+            "pax_blocked_since": "980",
+            "pax_blocked_count": "1 approval",
+        },
+        fields=["10", "11", "13", "14"],
+        now=1000.0,
+    )
+    assert blocked[0] == (
+        "     Aster Lane      ·   approval: shell    · waiting 20s  ·   1 approval"
+    )
 
 
 @pytest.mark.req(["REQ-ITERM2HUD-002", "REQ-ITERM2HUD-003"])

@@ -14,7 +14,10 @@ from __future__ import annotations
 
 # Implements: REQ-ITERM2HUD-001, REQ-ITERM2HUD-002, REQ-ITERM2HUD-003, REQ-ITERM2HUD-005, REQ-ITERM2HUD-006, REQ-ITERM2HUD-007, REQ-ITERM2HUD-008
 import asyncio
+import base64
+import binascii
 from contextlib import suppress
+import copy
 import fcntl
 import html
 import json
@@ -34,6 +37,7 @@ SOCKET_NAME = "helper.sock"
 LOCK_NAME = "helper.lock"
 STATE_KEYS = (
     "pax_state",
+    "pax_callsign",
     "pax_state_since",
     "pax_pid",
     "pax_blocked_since",
@@ -64,6 +68,7 @@ STATE_KEYS = (
     "pax_started",
 )
 _REF_STATE = iterm2.Reference("user.pax_state")
+_REF_CALLSIGN = iterm2.Reference("user.pax_callsign")
 _REF_STATE_SINCE = iterm2.Reference("user.pax_state_since")
 _REF_BLOCKED_SINCE = iterm2.Reference("user.pax_blocked_since")
 _REF_BLOCKED = iterm2.Reference("user.pax_blocked")
@@ -93,27 +98,83 @@ _REF_HUD_FIELDS = iterm2.Reference("user.pax_hud_fields")
 _REF_SESSION_ID = iterm2.Reference("id")
 
 FALLBACK_FIELDS = (
-    {"code": "10", "label": "Blocked on", "group": "attention", "order": 10},
-    {"code": "11", "label": "Pending count", "group": "attention", "order": 11},
-    {"code": "12", "label": "Unread indicator", "group": "attention", "order": 12},
-    {"code": "13", "label": "Waiting duration", "group": "attention", "order": 13},
+    {
+        "code": "10",
+        "label": "Blocked on",
+        "group": "attention",
+        "order": 10,
+        "width": 20,
+    },
+    {
+        "code": "11",
+        "label": "Pending count",
+        "group": "attention",
+        "order": 11,
+        "width": 14,
+    },
+    {
+        "code": "12",
+        "label": "Unread indicator",
+        "group": "attention",
+        "order": 12,
+        "width": 0,
+    },
+    {
+        "code": "13",
+        "label": "Waiting duration",
+        "group": "attention",
+        "order": 13,
+        "width": 12,
+    },
     {
         "code": "14",
         "label": "Turn elapsed / idle age",
         "group": "attention",
         "order": 14,
+        "width": 16,
     },
-    {"code": "16", "label": "Cross-tab attention", "group": "attention", "order": 16},
-    {"code": "20", "label": "Current tool", "group": "activity", "order": 20},
-    {"code": "22", "label": "Tool count and errors", "group": "activity", "order": 22},
-    {"code": "31", "label": "Plan shape", "group": "plan", "order": 31},
-    {"code": "32", "label": "Running tasks", "group": "plan", "order": 32},
-    {"code": "40", "label": "Git state", "group": "repo", "order": 40},
-    {"code": "62", "label": "Fleet health", "group": "fleet", "order": 62},
-    {"code": "63", "label": "Pool capacity", "group": "fleet", "order": 63},
-    {"code": "64", "label": "MCP connectivity", "group": "fleet", "order": 64},
-    {"code": "70", "label": "Host and SSH", "group": "host", "order": 70},
+    {
+        "code": "16",
+        "label": "Cross-tab attention",
+        "group": "attention",
+        "order": 16,
+        "width": 18,
+    },
+    {
+        "code": "20",
+        "label": "Current tool",
+        "group": "activity",
+        "order": 20,
+        "width": 22,
+    },
+    {
+        "code": "22",
+        "label": "Tool count and errors",
+        "group": "activity",
+        "order": 22,
+        "width": 20,
+    },
+    {"code": "31", "label": "Plan shape", "group": "plan", "order": 31, "width": 20},
+    {"code": "32", "label": "Running tasks", "group": "plan", "order": 32, "width": 22},
+    {"code": "40", "label": "Git state", "group": "repo", "order": 40, "width": 18},
+    {"code": "62", "label": "Fleet health", "group": "fleet", "order": 62, "width": 11},
+    {
+        "code": "63",
+        "label": "Pool capacity",
+        "group": "fleet",
+        "order": 63,
+        "width": 16,
+    },
+    {
+        "code": "64",
+        "label": "MCP tools loaded / total",
+        "group": "fleet",
+        "order": 64,
+        "width": 20,
+    },
+    {"code": "70", "label": "Host and SSH", "group": "host", "order": 70, "width": 16},
 )
+FALLBACK_WIDTHS = {entry["code"]: entry["width"] for entry in FALLBACK_FIELDS}
 FALLBACK_DEFAULT_FIELDS = ("10", "11", "12", "13", "14", "20", "31", "40")
 FALLBACK_PRESETS = {
     "standard": list(FALLBACK_DEFAULT_FIELDS),
@@ -123,6 +184,9 @@ FALLBACK_PRESETS = {
     "none": [],
 }
 ATTENTION_STATES = {"approval", "question", "sign_in"}
+HUD_FONT = "Menlo-Regular 13"
+HUD_FONT_SIZE = 13.0
+STATUS_FIELD_WIDTH = 20
 
 _lock_fd: int | None = None
 _connection: iterm2.Connection | None = None
@@ -161,6 +225,19 @@ def _ordered_valid(values: Any, codes: Sequence[str]) -> list[str]:
     return [code for code in codes if code in chosen]
 
 
+def _field_width(value: Any) -> int:
+    try:
+        return max(0, int(value))
+    except TypeError, ValueError:
+        return 0
+
+
+def _fit_field(text: str, width: int) -> str:
+    if width <= 0:
+        return text
+    return text[:width].center(width)
+
+
 def _load_registry() -> dict[str, Any]:
     path = config_dir() / "fields.json"
     try:
@@ -185,6 +262,9 @@ def _load_registry() -> dict[str, Any]:
                     "label": str(item.get("label") or code),
                     "group": str(item.get("group") or ""),
                     "order": int(item.get("order", len(specs))),
+                    "width": _field_width(
+                        item.get("width", FALLBACK_WIDTHS.get(code, 0))
+                    ),
                 }
             )
         if not specs:
@@ -352,7 +432,7 @@ def compose_hud(
     now: float | None = None,
     attention_count: int = 0,
 ) -> list[str] | str:
-    """Render selected HUD field codes as width-adaptive strings."""
+    """Render selected HUD field codes as centered fixed-width strings."""
     state_text = str(values.get("pax_state") or "").strip()
     if not state_text:
         return ""
@@ -366,6 +446,10 @@ def compose_hud(
             values.get("pax_plan"),
             values.get("pax_started"),
         )
+    widths = {
+        entry["code"]: int(entry.get("width", 0))
+        for entry in _load_registry()["fields"]
+    }
     selected = set(fields)
     labels = {
         "approval": "approval needed",
@@ -376,37 +460,43 @@ def compose_hud(
         "done": "done",
         "error": "error",
     }
+    callsign = _sanitize(values.get("pax_callsign"), STATUS_FIELD_WIDTH)
     timestamp = time.time() if now is None else now
     blocked = state_text in ATTENTION_STATES
+    baseline = callsign or f"pax {labels.get(state_text, state_text)}"
     if blocked:
         label = _sanitize(values.get("pax_blocked"), 40) if "10" in selected else ""
-        head = [f"pax {label or labels.get(state_text, state_text)}"]
+        if not callsign and label:
+            baseline = f"pax {label}"
+        head = [_fit_field(baseline, STATUS_FIELD_WIDTH)]
+        if callsign and "10" in selected and label:
+            head.append(_fit_field(label, widths.get("10", 0)))
         if "13" in selected:
             waiting = _fmt_elapsed_at(
                 values.get("pax_blocked_since") or values.get("pax_state_since"),
                 timestamp,
             )
             if waiting:
-                head.append(f"waiting {waiting}")
+                head.append(_fit_field(f"waiting {waiting}", widths.get("13", 0)))
         if "11" in selected:
             count = _sanitize(values.get("pax_blocked_count"), 48)
             if count:
-                head.append(count)
+                head.append(_fit_field(count, widths.get("11", 0)))
     else:
-        head = [f"pax {labels.get(state_text, state_text)}"]
+        head = [_fit_field(baseline, STATUS_FIELD_WIDTH)]
         if "14" in selected:
             if state_text == "working":
                 elapsed = _fmt_elapsed_at(values.get("pax_started"), timestamp)
             else:
                 elapsed = _fmt_elapsed_at(values.get("pax_state_since"), timestamp)
             if elapsed:
-                head.append(elapsed)
+                head.append(_fit_field(f"elapsed: {elapsed}", widths.get("14", 0)))
 
     fragments: list[tuple[int, str, str]] = []
 
     def add(code: str, text: str, tier: int) -> None:
         if text:
-            fragments.append((tier, code, text))
+            fragments.append((tier, code, _fit_field(text, widths.get(code, 0))))
 
     if "16" in selected and attention_count > 0:
         text = (
@@ -419,7 +509,8 @@ def compose_hud(
         tool = _sanitize(values.get("pax_tool"), 24)
         if tool:
             elapsed = _fmt_elapsed_at(values.get("pax_tool_started"), timestamp)
-            add("20", f"{tool} {elapsed}".strip(), 2)
+            text = f"{tool}: {elapsed}" if elapsed else tool
+            add("20", text, 2)
     if "22" in selected:
         count = _parse_int(values.get("pax_tool_count"))
         errors = _parse_int(values.get("pax_tool_errors"))
@@ -466,7 +557,7 @@ def compose_hud(
     variants: list[str] = []
 
     def render(items: list[tuple[int, str, str]]) -> str:
-        return " · ".join([*head, *[text for _, _, text in items]])
+        return " · ".join([*head, *[text for _, _, text in items]]).rstrip()
 
     current = list(ordered)
     candidate = render(current)
@@ -525,6 +616,7 @@ def _popover_html(
         attention_html = f"<p><b>Other paused tabs:</b></p>{items}"
     parts = (
         state_line,
+        row("Callsign", "pax_callsign"),
         row("Blocked on", "pax_blocked"),
         row("Pending", "pax_blocked_count"),
         attention_html,
@@ -544,6 +636,86 @@ def _popover_html(
     )
     body = "".join(part for part in parts if part)
     return f"<body style='font-family:-apple-system;font-size:12px'>{body}</body>"
+
+
+def _font_size(value: str) -> float:
+    text = value.strip()
+    if not text:
+        return 0.0
+    try:
+        return float(text.rsplit(" ", 1)[-1])
+    except ValueError:
+        return 0.0
+
+
+def _bump_font(value: Any) -> str:
+    text = str(value or "").strip()
+    if text and _font_size(text) >= HUD_FONT_SIZE:
+        return text
+    return HUD_FONT
+
+
+def _layout_has_pax(layout: Any) -> bool:
+    if not isinstance(layout, dict):
+        return False
+    components = layout.get("components")
+    if not isinstance(components, list):
+        return False
+    for component in components:
+        if not isinstance(component, dict):
+            continue
+        configuration = component.get("configuration")
+        if not isinstance(configuration, dict):
+            continue
+        raw = configuration.get("registration request v2")
+        if not isinstance(raw, str) or not raw:
+            continue
+        try:
+            decoded = base64.b64decode(raw)
+        except binascii.Error, ValueError, TypeError:
+            decoded = b""
+        if b"pax_hud" in decoded:
+            return True
+    return False
+
+
+def _updated_hud_layout(layout: Any) -> dict[str, Any] | None:
+    if not _layout_has_pax(layout):
+        return None
+    updated: dict[str, Any] = copy.deepcopy(layout)
+
+    def bump(node: Any) -> None:
+        if isinstance(node, dict):
+            for key, value in list(node.items()):
+                if key == "font" and isinstance(value, str):
+                    node[key] = _bump_font(value)
+                elif key == "shared font" and isinstance(value, str):
+                    if value.strip():
+                        node[key] = _bump_font(value)
+                else:
+                    bump(value)
+        elif isinstance(node, list):
+            for item in node:
+                bump(item)
+
+    bump(updated)
+    return updated if updated != layout else None
+
+
+async def _apply_status_bar_font(connection: iterm2.Connection) -> bool:
+    profile_api = getattr(iterm2, "Profile", None)
+    if profile_api is None:
+        return False
+    profiles = await profile_api.async_get(connection)
+    changed = False
+    for profile in profiles:
+        properties = getattr(profile, "all_properties", {}) or {}
+        updated = _updated_hud_layout(properties.get("Status Bar Layout"))
+        if updated is None:
+            continue
+        await profile._async_simple_set("Status Bar Layout", updated)
+        changed = True
+    return changed
 
 
 async def _register_status_bar(
@@ -569,6 +741,7 @@ async def _register_status_bar(
     async def pax_hud(
         knobs: dict[str, Any],
         state: Any = _REF_STATE,
+        callsign: Any = _REF_CALLSIGN,
         state_since: Any = _REF_STATE_SINCE,
         blocked_since: Any = _REF_BLOCKED_SINCE,
         blocked: Any = _REF_BLOCKED,
@@ -599,6 +772,7 @@ async def _register_status_bar(
     ) -> list[str] | str:
         values = {
             "pax_state": state,
+            "pax_callsign": callsign,
             "pax_state_since": state_since,
             "pax_blocked_since": blocked_since,
             "pax_blocked": blocked,
@@ -873,6 +1047,7 @@ async def _serve_connection(connection: iterm2.Connection) -> None:
     _connection = connection
     try:
         await _register_status_bar(connection)
+        await _apply_status_bar_font(connection)
         print("status bar component registered", flush=True)
     except Exception:  # noqa: BLE001 - HUD is optional; keep serving /peek
         traceback.print_exc()

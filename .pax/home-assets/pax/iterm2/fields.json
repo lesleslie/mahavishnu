@@ -14,91 +14,106 @@
       "code": "10",
       "group": "attention",
       "label": "Blocked on",
-      "order": 10
+      "order": 10,
+      "width": 20
     },
     {
       "code": "11",
       "group": "attention",
       "label": "Pending count",
-      "order": 11
+      "order": 11,
+      "width": 14
     },
     {
       "code": "12",
       "group": "attention",
       "label": "Unread indicator",
-      "order": 12
+      "order": 12,
+      "width": 0
     },
     {
       "code": "13",
       "group": "attention",
       "label": "Waiting duration",
-      "order": 13
+      "order": 13,
+      "width": 12
     },
     {
       "code": "14",
       "group": "attention",
       "label": "Turn elapsed / idle age",
-      "order": 14
+      "order": 14,
+      "width": 16
     },
     {
       "code": "16",
       "group": "attention",
       "label": "Cross-tab attention",
-      "order": 16
+      "order": 16,
+      "width": 18
     },
     {
       "code": "20",
       "group": "activity",
       "label": "Current tool",
-      "order": 20
+      "order": 20,
+      "width": 22
     },
     {
       "code": "22",
       "group": "activity",
       "label": "Tool count and errors",
-      "order": 22
+      "order": 22,
+      "width": 20
     },
     {
       "code": "31",
       "group": "plan",
       "label": "Plan shape",
-      "order": 31
+      "order": 31,
+      "width": 20
     },
     {
       "code": "32",
       "group": "plan",
       "label": "Running tasks",
-      "order": 32
+      "order": 32,
+      "width": 22
     },
     {
       "code": "40",
       "group": "repo",
       "label": "Git state",
-      "order": 40
+      "order": 40,
+      "width": 18
     },
     {
       "code": "62",
       "group": "fleet",
       "label": "Fleet health",
-      "order": 62
+      "order": 62,
+      "width": 11
     },
     {
       "code": "63",
       "group": "fleet",
       "label": "Pool capacity",
-      "order": 63
+      "order": 63,
+      "width": 16
     },
     {
       "code": "64",
       "group": "fleet",
-      "label": "MCP connectivity",
-      "order": 64
+      "label": "MCP tools loaded / total",
+      "order": 64,
+      "width": 20
     },
     {
       "code": "70",
       "group": "host",
       "label": "Host and SSH",
-      "order": 70
+      "order": 70,
+      "width": 16
     }
   ],
   "presets": {

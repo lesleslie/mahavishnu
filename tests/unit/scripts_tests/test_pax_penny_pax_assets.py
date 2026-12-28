@@ -201,6 +201,33 @@ def test_launcher_rebrands_pax_as_penny_pax_and_keeps_data_paths() -> None:
     )
 
 
+def test_launcher_bottom_bar_floats_hint_right() -> None:
+    launcher = _load_module(_LAUNCHER, "pax_penny_pax_bottom_bar_test")
+    bar = launcher._bottom_bar_with_hint(
+        "Steering at next checkpoint: 1",
+        "Enter: next checkpoint",
+        80,
+        rule="",
+        muted="",
+        reset="",
+        visible_length=len,
+    )
+    assert len(bar) == 80
+    assert bar.startswith("Steering at next checkpoint: 1 ")
+    assert bar.endswith(" Enter: next checkpoint")
+    assert "─" in bar
+    narrow = launcher._bottom_bar_with_hint(
+        "Steering at next checkpoint: 1",
+        "Enter: next checkpoint",
+        30,
+        rule="",
+        muted="",
+        reset="",
+        visible_length=len,
+    )
+    assert narrow == "Steering at next checkpoint: 1"
+
+
 def test_launcher_brand_command_uses_penny_pax_names() -> None:
     launcher = _load_module(_LAUNCHER, "pax_penny_pax_launcher_test")
 

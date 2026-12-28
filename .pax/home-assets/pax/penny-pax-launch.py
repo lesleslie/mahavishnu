@@ -836,6 +836,26 @@ def _rule_style(theme: ModuleType) -> str:
     return _style_sgr(theme, "bold #FFFFFF")
 
 
+def _bottom_bar_with_hint(
+    status: str,
+    hint: str,
+    width: int,
+    *,
+    rule: str,
+    muted: str,
+    reset: str,
+    visible_length: Any,
+) -> str:
+    """The input bottom rule with the status left and an optional hint floated right."""
+    if hint and visible_length(status) + visible_length(hint) + 3 <= width:
+        left = f"{status} " if status else ""
+        gap = max(1, width - visible_length(left) - visible_length(hint) - 1)
+        return f"{rule}{left}{rule}{'─' * gap}{reset} {muted}{hint}{reset}"
+    spaced = f"{status} " if status and visible_length(status) < width else status
+    rest = "─" * max(0, width - visible_length(spaced))
+    return f"{rule}{spaced}{rule}{rest}{reset}"
+
+
 def _task_name_colour(theme: ModuleType, name: str) -> str:
     """General-purpose tasks are white; other agents use the accent, matching tool calls."""
     if name in ("self", "general-purpose"):
@@ -2369,14 +2389,30 @@ def _patch_live_prompt(module: ModuleType) -> None:
             status = module.truncate(self.steering_status(), width)
             dashes = "─" * max(0, width - module.visible_length(status))
             bottom = f"{muted}{status}{dashes}{reset}"
-            if status:
-                spaced = (
-                    f"{status} " if module.visible_length(status) < width else status
-                )
-                rest = "─" * max(0, width - module.visible_length(spaced))
-                white_bottom = f"{rule}{spaced}{rule}{rest}{reset}"
-            else:
-                white_bottom = f"{rule}{dashes}{reset}"
+            hint = ""
+            input_hint = getattr(self, "input_hint", None)
+            if callable(input_hint):
+                candidate = str(input_hint(width=width) or "").strip()
+                hint_row = f"{muted}{candidate}{reset}" if candidate else ""
+                if (
+                    hint_row
+                    and hint_row in rows
+                    and module.visible_length(status)
+                    + module.visible_length(candidate)
+                    + 3
+                    <= width
+                ):
+                    rows.remove(hint_row)
+                    hint = candidate
+            white_bottom = _bottom_bar_with_hint(
+                status,
+                hint,
+                width,
+                rule=rule,
+                muted=muted,
+                reset=reset,
+                visible_length=module.visible_length,
+            )
             marker_prefix = f"{theme.sgr(theme.ACCENT)}❯"
             prompt_marker = f"{_style_sgr(theme, f'bold {theme.SUCCESS}')}❯"
             shell_prefix = f"{theme.sgr(theme.ACCENT)}!"

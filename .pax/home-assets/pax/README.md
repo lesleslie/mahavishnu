@@ -77,7 +77,7 @@ those changes must live here.
 | `ui.rendering.tool_output` | `_patch_tool_output` | Tool-name accents (`TOOL_ACCENTS`); live markdown-block headers with a pulsing dot that settles green/red; violet shell headers; green `exit 0` result rows |
 | `ui.rendering.explored_group` | `_patch_explored_group` | Green `● Explored …` line with a pulsing dot that settles on the group's outcome |
 | `ui.rendering.rendering` | `_patch_markdown_style` | Orange markdown borders/bullets/numbers, cyan inline code, green prompt marker; prompt echoes pad their tinted rows to the full terminal width, like diff rows; wraps `StreamRenderer._render_result` to settle tool-call dots by outcome, and `StreamRenderer._render_with_plugins` so plugin-drawn tool headers (from `run_summary.py`) render as live dot blocks |
-| `ui.prompt.live_prompt` | `_patch_live_prompt` | Working spinner coloured by activity, white prompt rules; wraps `tick()` to invalidate running dot blocks each frame (the pulse driver); prompt pets: idle scenes with a cat (chasing dog or yarn ball), a mooing cow, a mushroom thief (wizard, bear, fairy or alien), a passing UFO, a butterfly or a flock of butterflies fluttering across, a hummingbird hovering on through, or a horse race galloping left; left-facing animals (cat, dog, cow, yarn cat, horse, llama, camel) only travel the way their glyph faces (right to left), while forward-facing actors may enter and leave either side; typing sends the forward-facing actors running off the right end ahead of typed text and ends the left-facing animals' scenes (`PENNY_CAT=0` disables, `PENNY_DOG=0` disables the dog) |
+| `ui.prompt.live_prompt` | `_patch_live_prompt` | Working spinner coloured by activity, white prompt rules with the `Enter:` input hint floated right; wraps `tick()` to invalidate running dot blocks each frame (the pulse driver); prompt pets: idle scenes with a cat (chasing dog or yarn ball), a mooing cow, a mushroom thief (wizard, bear, fairy or alien), a passing UFO, a butterfly or a flock of butterflies fluttering across, a hummingbird hovering on through, or a horse race galloping left; left-facing animals (cat, dog, cow, yarn cat, horse, llama, camel) only travel the way their glyph faces (right to left), while forward-facing actors may enter and leave either side; typing sends the forward-facing actors running off the right end ahead of typed text and ends the left-facing animals' scenes (`PENNY_CAT=0` disables, `PENNY_DOG=0` disables the dog) |
 | `ui.prompt.prompt_surface` | `_patch_prompt_surface` | "more below" hint in the rule colour |
 | `runtime.tasks` | `_patch_tasks` | Task rows, background-tool rows and the `/tasks` panel coloured by task type / activity, with a spacer row below the task panel and short task/question briefs |
 | `ui.menus.task_view` | `_patch_task_view` | `/tasks` inspector rows coloured by task type and tool |
@@ -232,9 +232,16 @@ the dog, and `PENNY_CAT_SEED` repeats the walks.
 ### iTerm2 HUD and peek helper
 
 `iterm2/helper.py` holds one iTerm2 Python API connection. It registers the
-`Pax` status-bar component (attention-first rendering from `fields.json`; the
-`Fields` knob overrides the plugin's `pax_hud_fields` selection; click for the
-detail popover) and listens on `iterm2/helper.sock` for `/peek` requests. It
+`Pax` status-bar component (attention-first rendering from `fields.json`; each
+field is centered/truncated to its `width` so columns stay put as values change;
+the first field is the Bodai-Kit callsign when present, the elapsed field reads
+`elapsed: <time>`, tool fields read `shell: <time>`, and field `64` reads
+`mcp <loaded>/<total> tools` across all configured MCP servers;
+the `Fields` knob overrides the plugin's `pax_hud_fields` selection; click for
+the detail popover) and listens on `iterm2/helper.sock` for `/peek` requests. It
+bumps the status-bar layout font to `Menlo-Regular 13` on profiles that carry
+the Pax component so the fixed-width columns align (a larger existing font is
+left alone). It
 also polls live sessions every 2s for cross-tab attention (`16`) and native
 unread counts (`12`), reconciles on reconnect, and ignores dead PIDs. When
 `pax_hud_fields` is absent it keeps the legacy seven-argument HUD layout for
@@ -259,9 +266,12 @@ Pax's `hud_fields`. Tab dot, badge, notifications and `/peek` work without that 
 For the selected fields **62/63/64**, the plugin runs cached local probes
 (60s default, 1.5s per-probe timeout, last-good values kept on failure): six
 core `/health` endpoints (Bodai-Kit is health-only), Mahavishnu
-`mahavishnu_pool_health`, and five HTTP MCP endpoints (`mcp 5/5`; Bodai-Kit's
-stdio MCP is `n/a`). Disable with `fleet_probe=false` or by deselecting those
-codes. All slow work runs in tracked background tasks cancelled on session end.
+`mahavishnu_pool_health`, and five HTTP MCP endpoints. Field `64` prefers the
+live MCP runtime's loaded/total tool counts across every configured MCP server
+(user, project, and trusted `.mcp.json`), falling back to the five core HTTP
+endpoints (`mcp 5/5`) when that runtime is unavailable. Disable with
+`fleet_probe=false` or by deselecting those codes. All slow work runs in
+tracked background tasks cancelled on session end.
 
 ## Knobs
 
