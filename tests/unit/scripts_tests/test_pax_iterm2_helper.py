@@ -99,10 +99,10 @@ def test_hud_variants_longest_first(monkeypatch: pytest.MonkeyPatch) -> None:
         "988",
     )
     assert variants == [
-        "pax working · 12s · gpt-6.2-sol · main · plan 2/5",
-        "pax working · 12s · gpt-6.2-sol · main",
-        "pax working · 12s · gpt-6.2-sol",
-        "pax working · 12s",
+        "Penny Pax · 12s · gpt-6.2-sol · main · plan 2/5",
+        "Penny Pax · 12s · gpt-6.2-sol · main",
+        "Penny Pax · 12s · gpt-6.2-sol",
+        "Penny Pax · 12s",
     ]
 
 
@@ -115,7 +115,7 @@ def test_hud_empty_state_is_blank(monkeypatch: pytest.MonkeyPatch) -> None:
 @pytest.mark.req(["REQ-ITERM2HUD-002", "REQ-ITERM2HUD-008"])
 def test_hud_idle_omits_elapsed(monkeypatch: pytest.MonkeyPatch) -> None:
     helper = _load_helper(monkeypatch)
-    assert helper.hud_variants("idle", "", "", "", "", "", "") == ["pax idle"]
+    assert helper.hud_variants("idle", "", "", "", "", "", "") == ["Penny Pax"]
 
 
 @pytest.mark.req(["REQ-ITERM2HUD-002"])
@@ -188,7 +188,7 @@ def test_compose_hud_selected_and_attention_rules(
     )
     assert (
         variants[0]
-        == "    pax working      ·   elapsed: 12s   ·       shell: 1s        ·     main*↑2↓1"
+        == "     Penny Pax       ·   elapsed: 12s   ·       shell: 1s        ·     main*↑2↓1"
     )
     blocked = helper.compose_hud(
         {
@@ -201,13 +201,16 @@ def test_compose_hud_selected_and_attention_rules(
         fields=["10", "11", "13", "14"],
         now=1000.0,
     )
-    assert blocked[0] == "pax approval: shell  · waiting 20s  ·   1 approval"
+    assert (
+        blocked[0]
+        == "     Penny Pax       ·   approval: shell    · waiting 20s  ·   1 approval"
+    )
     assert "12s" not in blocked[0]
     assert helper.compose_hud(
         {"pax_state": "approval", "pax_blocked": "approval: shell"},
         fields=["13"],
         now=1000.0,
-    ) == ["pax approval needed"]
+    ) == ["     Penny Pax"]
 
 
 @pytest.mark.req(["REQ-ITERM2HUD-003", "REQ-ITERM2HUD-008"])
@@ -297,7 +300,7 @@ def test_compose_hud_full_fields_and_width_variants(
         attention_count=2,
     )
     assert variants[0] == (
-        "    pax working      ·   elapsed: 10s   ·  2 pax need input  · "
+        "     Penny Pax       ·   elapsed: 10s   ·  2 pax need input  · "
         "      shell: 5s        ·  2 tools (1 failed)  · 2/3 done (1 blocked) · "
         " 1 task (Explore 5s)   ·     main*↑2↓1      ·  fleet 6/6  · "
         " pool 3 workers  ·       mcp 5/5        ·     ssh: mac"
@@ -306,7 +309,7 @@ def test_compose_hud_full_fields_and_width_variants(
     assert "need input" not in variants[1]
     assert "main*↑2↓1" not in variants[2]
     assert "shell: 5s" in variants[2]
-    assert variants[-1] == "    pax working      ·   elapsed: 10s"
+    assert variants[-1] == "     Penny Pax       ·   elapsed: 10s"
 
 
 @pytest.mark.req(["REQ-ITERM2HUD-008"])
@@ -440,8 +443,8 @@ async def test_status_bar_rpc_excludes_current_session_from_attention(
         hud_fields="16",
         _session_id="other",
     )
-    assert own[0] == "    pax working      ·  2 pax need input"
-    assert other[0] == "    pax working      · 1 pax needs input"
+    assert own[0] == "     Penny Pax       ·  2 pax need input"
+    assert other[0] == "     Penny Pax       · 1 pax needs input"
 
 
 @pytest.mark.req(["REQ-ITERM2HUD-002", "REQ-ITERM2HUD-008"])

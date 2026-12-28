@@ -1,9 +1,8 @@
 """iTerm2 integration: action-reactive tab dot, HUD variables, subtle badge, and /peek panes.
 
 Tab status dot, badge and user variables are written with iTerm2 escape
-sequences, so they need no helper process. The badge shows the Bodai-Kit
-session callsign and the live terminal size, in a faint tint just off the
-terminal background. The native animated tab outline
+sequences, so they need no helper process. The badge shows the live terminal
+size, in a faint tint just off the terminal background. The native animated tab outline
 comes from Pax's built-in ``terminal_status`` plugin (OSC 9;4). The helper
 (``iterm2/helper.py``) registers the optional Pax status-bar component and
 serves ``/peek`` pane requests over a Unix socket.
@@ -328,7 +327,7 @@ _BASE_SETTINGS_ROWS = (
     ),
     FieldRow(
         key="badge",
-        description="Show the subtle badge with the Bodai-Kit callsign and terminal size",
+        description="Show the subtle terminal-size badge",
         default="true",
         choices=("false", "true"),
         allow_custom=False,
@@ -687,7 +686,7 @@ def _find_git_dir(directory: Path) -> Path | None:
 
 
 def _compute_git_state(directory: Path) -> str:
-    """Return a bounded display token such as ``main↑2↓1 (rebase)`` or ``''``."""
+    """Return a bounded display token such as ``main ↑2↓1 (rebasing)`` or ``''``."""
     try:
         proc = subprocess.run(
             [
@@ -739,9 +738,9 @@ def _compute_git_state(directory: Path) -> str:
     git_dir = _find_git_dir(directory)
     if git_dir is not None:
         for marker, label in (
-            ("MERGE_HEAD", "(merge)"),
-            ("REBASE_HEAD", "(rebase)"),
-            ("CHERRY_PICK_HEAD", "(cherry-pick)"),
+            ("MERGE_HEAD", "(merging)"),
+            ("REBASE_HEAD", "(rebasing)"),
+            ("CHERRY_PICK_HEAD", "(cherry-picking)"),
         ):
             if (git_dir / marker).exists():
                 token += f" {label}"
@@ -1571,9 +1570,8 @@ class Iterm2(Plugin[Iterm2Settings]):
         }
 
     def _badge_format(self) -> str:
-        """Badge text: the Bodai-Kit callsign and live iTerm2 size variables."""
-        name = _sanitize(self._callsign, 48).replace("\\", "") or "Penny Pax"
-        return f"{name}\n\\(session.columns)×\\(session.rows)"
+        """Badge text: live iTerm2 size variables only."""
+        return "\\(session.columns)×\\(session.rows)"
 
     def _refresh_callsign(self, *, force: bool = False) -> None:
         """Pick up the Bodai-Kit callsign from the latest wake result, throttled while missing."""

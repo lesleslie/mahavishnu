@@ -207,9 +207,8 @@ the dog, and `PENNY_CAT_SEED` repeats the walks.
 - **iterm2.py** — when running inside iTerm2, uses the native animated tab
   outline from `terminal_status` (OSC 9;4), colours the tab-status dot by the
   active state/tool, updates the `user.pax_*` variables, and sets a faint
-  background badge with the Bodai-Kit session callsign and live terminal size
-  (`\(session.columns)×\(session.rows)`, so it follows resizes; the callsign
-  falls back to `Penny Pax` until the wake result arrives). The badge tint
+  background badge with the live terminal size
+  (`\(session.columns)×\(session.rows)`, so it follows resizes). The badge tint
   blends 12% away from the terminal background, so it is present but subtle.
   Set `PENNY_ITERM2_BADGE=0` to hide it (or `=1` to force it on) as a quick debug
   switch, or toggle `badge` in the plugin settings menu. It bounces the Dock
@@ -234,7 +233,8 @@ the dog, and `PENNY_CAT_SEED` repeats the walks.
 `iterm2/helper.py` holds one iTerm2 Python API connection. It registers the
 `Pax` status-bar component (attention-first rendering from `fields.json`; each
 field is centered/truncated to its `width` so columns stay put as values change;
-the first field is the Bodai-Kit callsign when present, the elapsed field reads
+the first field is the Bodai-Kit callsign (falling back to `Penny Pax` until
+the wake result arrives), the elapsed field reads
 `elapsed: <time>`, tool fields read `shell: <time>`, and field `64` reads
 `mcp <loaded>/<total> tools` across all configured MCP servers;
 the `Fields` knob overrides the plugin's `pax_hud_fields` selection; click for

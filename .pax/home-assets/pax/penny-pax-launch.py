@@ -569,14 +569,90 @@ def _patch_tool_output(module: ModuleType) -> None:
         label: str = "",
         log: str | None = None,
         hint: bool = False,
+        indent: bool = False,
     ) -> None:
         if role == theme.MUTED and text.startswith("exit 0"):
             role = theme.SUCCESS
-        original_result_row(
-            console, text=text, role=role, label=label, log=log, hint=hint
-        )
+        if not indent:
+            original_result_row(
+                console, text=text, role=role, label=label, log=log, hint=hint
+            )
+            return
+        muted = theme.color(theme.MUTED)
+        row = Text("    " + "  ⎿ ", style=muted)
+        row.append(terminal_text(text, keep=""), style=theme.color(role))
+        if label:
+            row.append(f" · {terminal_text(label, keep='')}", style=muted)
+        expand_hint = getattr(module, "EXPAND_HINT", "ctrl+o to expand")
+        if hint and row.cell_len + len(expand_hint) + 3 <= console.width:
+            row.append(f" · {expand_hint}", style=muted)
+        if log is None:
+            console.print(row, overflow="ellipsis", no_wrap=True)
+        else:
+            row.truncate(console.width, overflow="ellipsis")
+            console.print(
+                row
+                + Text(
+                    f" · log {terminal_text(log, keep='')}",
+                    style=muted,
+                )
+            )
 
     module.draw_result_row = draw_result_row
+
+    original_row = getattr(module.ToolOutput, "_row", None)
+    if callable(original_row) and callable(getattr(module, "_row_ansi", None)):
+
+        def _row(
+            self: Any,
+            tool_call_id: str | None,
+            text: str,
+            *,
+            role: str,
+            log: str | None = None,
+            name: str = "",
+            expandable: bool = False,
+        ) -> Any:
+            under_header = (
+                self._blank_owed
+                and tool_call_id is not None
+                and self._owed == tool_call_id
+            )
+            if not under_header:
+                self.separate()
+            label = "" if under_header else self._labels.get(tool_call_id, name)
+            draw = partial(
+                draw_result_row,
+                text=text,
+                role=role,
+                label=label,
+                log=log,
+                indent=bool(tool_call_id and "__" in tool_call_id),
+            )
+            self._blank_owed = False
+            self._owed = None
+            surface = self.console.file
+            if not (
+                expandable
+                and self.console.is_terminal
+                and isinstance(surface, module.PromptSurface)
+            ):
+                draw(self.console, hint=False)
+                return None
+            colors = module.color_system(self.console)
+            collapsed = partial(
+                module._row_ansi, draw=draw, colors=colors, expanded=False
+            )
+            expanded = partial(
+                module._row_ansi, draw=draw, colors=colors, expanded=True
+            )
+            block = surface.markdown(
+                render=collapsed, width=self.console.width, expanded=expanded
+            )
+            block.write(collapsed(source="", width=self.console.width))
+            return block
+
+        module.ToolOutput._row = _row
 
 
 def _patch_explored_group(module: ModuleType) -> None:
@@ -854,6 +930,20 @@ def _bottom_bar_with_hint(
     spaced = f"{status} " if status and visible_length(status) < width else status
     rest = "─" * max(0, width - visible_length(spaced))
     return f"{rule}{spaced}{rule}{rest}{reset}"
+
+
+_ANSI_ESCAPE = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
+
+
+def _take_hint_rows(rows: list[str], hint: str) -> bool:
+    """Remove every composer hint row matching `hint`, styled or plain."""
+    if not hint:
+        return False
+    kept = [row for row in rows if _ANSI_ESCAPE.sub("", row).strip() != hint]
+    if len(kept) == len(rows):
+        return False
+    rows[:] = kept
+    return True
 
 
 def _task_name_colour(theme: ModuleType, name: str) -> str:
@@ -2393,16 +2483,14 @@ def _patch_live_prompt(module: ModuleType) -> None:
             input_hint = getattr(self, "input_hint", None)
             if callable(input_hint):
                 candidate = str(input_hint(width=width) or "").strip()
-                hint_row = f"{muted}{candidate}{reset}" if candidate else ""
                 if (
-                    hint_row
-                    and hint_row in rows
+                    candidate
                     and module.visible_length(status)
                     + module.visible_length(candidate)
                     + 3
                     <= width
+                    and _take_hint_rows(rows, candidate)
                 ):
-                    rows.remove(hint_row)
                     hint = candidate
             white_bottom = _bottom_bar_with_hint(
                 status,

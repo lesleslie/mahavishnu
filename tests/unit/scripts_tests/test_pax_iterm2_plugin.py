@@ -344,13 +344,9 @@ def test_badge_sequences_and_format(monkeypatch: pytest.MonkeyPatch) -> None:
     plugin, _ = _load_plugin(monkeypatch)
     assert plugin._set_badge("hi") == "\x1b]1337;SetBadgeFormat=aGk=\x1b\\"
     instance = plugin.Iterm2(_Host(), plugin.Iterm2Settings())
-    assert instance._badge_format() == (
-        "Penny Pax\n\\(session.columns)×\\(session.rows)"
-    )
+    assert instance._badge_format() == "\\(session.columns)×\\(session.rows)"
     instance._callsign = "Ochre Lantern"
-    assert instance._badge_format() == (
-        "Ochre Lantern\n\\(session.columns)×\\(session.rows)"
-    )
+    assert instance._badge_format() == "\\(session.columns)×\\(session.rows)"
 
 
 @pytest.mark.req(["REQ-ITERM2HUD-002"])
@@ -367,7 +363,7 @@ def test_badge_colour_is_subtle_tint_of_background(
 
 
 @pytest.mark.req(["REQ-ITERM2HUD-002"])
-def test_report_sets_subtle_badge_with_callsign_and_size_once(
+def test_report_sets_subtle_badge_with_size_once(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     plugin, writes = _load_plugin(monkeypatch)
@@ -391,9 +387,7 @@ def test_report_sets_subtle_badge_with_callsign_and_size_once(
     marker = "1337;SetBadgeFormat="
     assert marker in data
     encoded = data.split(marker, 1)[1].split("\x1b\\", 1)[0]
-    assert base64.b64decode(encoded).decode() == (
-        "Ochre Lantern\n\\(session.columns)×\\(session.rows)"
-    )
+    assert base64.b64decode(encoded).decode() == "\\(session.columns)×\\(session.rows)"
     writes.clear()
     instance._report()
     again = "".join(writes)
@@ -566,9 +560,9 @@ def test_git_state_parenthesizes_operations_without_dirty_marker(
     git_dir = tmp_path / ".git"
     git_dir.mkdir()
     for marker, label in (
-        ("MERGE_HEAD", "(merge)"),
-        ("REBASE_HEAD", "(rebase)"),
-        ("CHERRY_PICK_HEAD", "(cherry-pick)"),
+        ("MERGE_HEAD", "(merging)"),
+        ("REBASE_HEAD", "(rebasing)"),
+        ("CHERRY_PICK_HEAD", "(cherry-picking)"),
     ):
         for existing in git_dir.iterdir():
             existing.unlink()

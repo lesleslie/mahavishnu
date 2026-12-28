@@ -340,6 +340,18 @@ def test_task_file_reads_and_shell_get_summary_lines(
     assert "pytest" in shell.summary
 
 
+def test_child_tool_header_indents_under_run_code(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    module = _load_plugin(monkeypatch)
+    assert module._call_indent("call-1") == ""
+    assert module._call_indent("call-1__0") == "    "
+    header = module._header("shell", "running pytest", module._call_indent("call-1__0"))
+    rendered = _render(header)
+    assert rendered.startswith(("    ● ", "    \x1b["))
+    assert "shell" in rendered
+
+
 def test_task_other_tools_show_arguments_and_task_tools_stay_quiet(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

@@ -361,17 +361,7 @@ def hud_variants(
     state_text = str(state or "").strip()
     if not state_text:
         return ""
-    labels = {
-        "approval": "approval needed",
-        "question": "question waiting",
-        "sign_in": "signing in",
-        "working": "working",
-        "idle": "idle",
-        "done": "done",
-        "error": "error",
-    }
-    label = labels.get(state_text, state_text)
-    head = [f"pax {label}"]
+    head = ["Penny Pax"]
     if state_text in {"working", "approval", "question"}:
         elapsed = _fmt_elapsed(started)
         if elapsed:
@@ -451,25 +441,14 @@ def compose_hud(
         for entry in _load_registry()["fields"]
     }
     selected = set(fields)
-    labels = {
-        "approval": "approval needed",
-        "question": "question waiting",
-        "sign_in": "signing in",
-        "working": "working",
-        "idle": "idle",
-        "done": "done",
-        "error": "error",
-    }
     callsign = _sanitize(values.get("pax_callsign"), STATUS_FIELD_WIDTH)
     timestamp = time.time() if now is None else now
     blocked = state_text in ATTENTION_STATES
-    baseline = callsign or f"pax {labels.get(state_text, state_text)}"
+    baseline = callsign or "Penny Pax"
     if blocked:
         label = _sanitize(values.get("pax_blocked"), 40) if "10" in selected else ""
-        if not callsign and label:
-            baseline = f"pax {label}"
         head = [_fit_field(baseline, STATUS_FIELD_WIDTH)]
-        if callsign and "10" in selected and label:
+        if label:
             head.append(_fit_field(label, widths.get("10", 0)))
         if "13" in selected:
             waiting = _fmt_elapsed_at(

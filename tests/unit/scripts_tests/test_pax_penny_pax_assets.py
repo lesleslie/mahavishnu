@@ -228,6 +228,17 @@ def test_launcher_bottom_bar_floats_hint_right() -> None:
     assert narrow == "Steering at next checkpoint: 1"
 
 
+def test_launcher_takes_hint_row_out_of_frame() -> None:
+    launcher = _load_module(_LAUNCHER, "pax_penny_pax_hint_row_test")
+    rows = [
+        "\x1b[90mEnter: send - /input\x1b[0m",
+        "footer row",
+    ]
+    assert launcher._take_hint_rows(rows, "Enter: send - /input") is True
+    assert rows == ["footer row"]
+    assert launcher._take_hint_rows(rows, "Enter: send - /input") is False
+
+
 def test_launcher_brand_command_uses_penny_pax_names() -> None:
     launcher = _load_module(_LAUNCHER, "pax_penny_pax_launcher_test")
 

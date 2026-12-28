@@ -822,15 +822,25 @@ def _shell_summary(command: str) -> str | None:
     return _clean(summary)
 
 
+NESTED_INDENT = "    "
+"""One tab of indent for a tool called from inside `run_code`."""
+
+
+def _call_indent(tool_call_id: str | None) -> str:
+    """One tab of indent for a sandbox child call (`parent__N`), otherwise empty."""
+    return NESTED_INDENT if tool_call_id and "__" in tool_call_id else ""
+
+
 class _ToolHeader:
     """A tool call row: muted marker, coloured name, muted summary, wrapped under the summary."""
 
     _penny_header = True
     """Tells the Penny launcher this header's dot can pulse and settle with its call."""
 
-    def __init__(self, name: str, summary: str) -> None:
+    def __init__(self, name: str, summary: str, indent: str = "") -> None:
         self.name = name
         self.summary = summary
+        self.indent = indent
         self.dot_style: str | None = None
         """A Rich style for the marker, set by the launcher while the call runs; `None` keeps it muted."""
 
@@ -838,7 +848,7 @@ class _ToolHeader:
         self, console: Console, options: ConsoleOptions
     ) -> RenderResult:
         muted = theme.color(theme.MUTED)
-        prefix = Text("● ", style=self.dot_style or muted)
+        prefix = Text(f"{self.indent}● ", style=self.dot_style or muted)
         prefix.append(
             self.name,
             style=theme.color(TOOL_COLORS.get(self.name, DEFAULT_TOOL_COLOR)),
@@ -858,9 +868,9 @@ class _ToolHeader:
             yield row
 
 
-def _header(name: str, summary: str) -> RenderableType:
+def _header(name: str, summary: str, indent: str = "") -> RenderableType:
     """A tool call row that wraps long summaries instead of clipping them."""
-    return _ToolHeader(name, summary)
+    return _ToolHeader(name, summary, indent)
 
 
 def _args_summary(event: FunctionToolCallEvent) -> str | None:
@@ -881,9 +891,14 @@ def _summary_for(event: AgentStreamEvent) -> RenderableType | None:
     """A header replacing a tool call's clipped row, or `None` to keep the default."""
     if not isinstance(event, FunctionToolCallEvent):
         return None
+    indent = _call_indent(event.part.tool_call_id)
     if event.part.tool_name in _DOC_TOOL_NAMES:
         summary = _args_summary(event)
-        return _header(event.part.tool_name, summary) if summary is not None else None
+        return (
+            _header(event.part.tool_name, summary, indent)
+            if summary is not None
+            else None
+        )
     if event.part.tool_name == "run_code":
         return _run_code_summary(event)
     if (
@@ -892,7 +907,9 @@ def _summary_for(event: AgentStreamEvent) -> RenderableType | None:
     ):
         return None
     summary = _args_summary(event)
-    return _header(event.part.tool_name, summary) if summary is not None else None
+    return (
+        _header(event.part.tool_name, summary, indent) if summary is not None else None
+    )
 
 
 def _run_code_summary(event: FunctionToolCallEvent) -> RenderableType | None:
@@ -900,7 +917,11 @@ def _run_code_summary(event: FunctionToolCallEvent) -> RenderableType | None:
     if not isinstance(code, str):
         return None
     summary = _summarize(code)
-    return _header("run_code", summary) if summary is not None else None
+    return (
+        _header("run_code", summary, _call_indent(event.part.tool_call_id))
+        if summary is not None
+        else None
+    )
 
 
 def _inspection_summary(event: FunctionToolCallEvent) -> str | None:
@@ -935,27 +956,32 @@ def _inspection_summary(event: FunctionToolCallEvent) -> str | None:
 def _task_call_summary(event: FunctionToolCallEvent) -> RenderableType | None:
     """A delegated task's direct tool call, drawn as the summary line Pax shows in the main transcript."""
     name = event.part.tool_name
+    indent = _call_indent(event.part.tool_call_id)
     if name == "run_code":
         return _run_code_summary(event)
     if name in _DOC_TOOL_NAMES:
         summary = _args_summary(event)
-        return _header(name, summary) if summary is not None else None
+        return _header(name, summary, indent) if summary is not None else None
     if name in _TASK_LIFECYCLE_TOOLS:
         return None
     if name in _DIFF_TOOL_NAMES:
         path = event.part.args_as_dict().get("path")
-        return _header(name, _clean(path)) if isinstance(path, str) and path else None
+        return (
+            _header(name, _clean(path), indent)
+            if isinstance(path, str) and path
+            else None
+        )
     if name == "shell":
         command = event.part.args_as_dict().get("command")
         if not isinstance(command, str) or not command.strip():
             return None
         summary = _shell_summary(command) or _clip(command.splitlines()[0], 80)
-        return _header("shell", summary)
+        return _header("shell", summary, indent)
     if name in ("read_file", "list_files"):
         summary = _inspection_summary(event)
-        return _header(name, summary) if summary else None
+        return _header(name, summary, indent) if summary else None
     summary = _args_summary(event)
-    return _header(name, summary) if summary is not None else None
+    return _header(name, summary, indent) if summary is not None else None
 
 
 def _terminal_safe(text: str) -> str:
@@ -1025,7 +1051,7 @@ class RunSummary(Plugin):
             self._shell_calls.add(call_id)
             if len(self._shell_calls) > 256:
                 self._shell_calls.pop()
-        return _header("shell", summary)
+        return _header("shell", summary, _call_indent(call_id))
 
     def _shell_started(self, event: CommandStartedEvent) -> RenderableType | None:
         call_id = event.tool_call_id
