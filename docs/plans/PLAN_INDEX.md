@@ -352,14 +352,14 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 
 | Path | Date | Status | Role | Kind | Authorization | Topic | Title |
 |---|---|---|---|---|---|---|---|
+| [`docs/plans/EXECUTION_INDEX.md`](EXECUTION_INDEX.md) | 2026-12-28 | `active` | `canonical` | `reference` |  | `execution-index` | Execution Index — Advisory ranking for open plans |
 | [`docs/plans/2026-12-27-ingestion-crow-ssrf-liteparse.md`](2026-12-27-ingestion-crow-ssrf-liteparse.md) | 2026-12-27 | `draft` | `implementation` |  |  | `content-ingestion` | Ingestion hardening: Crow SSRF policy + web_extract fetch, then optional LiteParse PDF backend |
-| [`docs/plans/2026-12-27-kata-inspired-task-leases.md`](2026-12-27-kata-inspired-task-leases.md) | 2026-12-27 | `draft` | `implementation` |  |  | `task-leases` | Kata-inspired task claim leases, next-unowned, comments, and commit-linked completion |
-| [`docs/plans/2026-12-27-mcpsnoop-mcp-traffic-debugging.md`](2026-12-27-mcpsnoop-mcp-traffic-debugging.md) | 2026-12-27 | `draft` | `implementation` |  |  | `mcp-traffic-debugging` | mcpsnoop integration for MCP traffic capture and surface checks |
-| [`docs/plans/2026-12-27-session-buddy-transcript-intelligence.md`](2026-12-27-session-buddy-transcript-intelligence.md) | 2026-12-27 | `draft` | `implementation` |  |  | `session-transcript-intelligence` | Session-Buddy transcript-derived intelligence: blame, fix/how, handoff packets, and staleness (deja-vu-inspired) |
-| [`docs/plans/2026-12-27-splitrail-agent-cost-telemetry.md`](2026-12-27-splitrail-agent-cost-telemetry.md) | 2026-12-27 | `draft` | `implementation` |  |  | `agent-cost-telemetry` | Splitrail agent token/cost telemetry into the Akosha OTel substrate |
-| [`docs/plans/2026-12-27-sqlcipher-encrypted-sqlite.md`](2026-12-27-sqlcipher-encrypted-sqlite.md) | 2026-12-27 | `draft` | `implementation` |  |  | `encrypted-sqlite` | SQLCipher-backed EncryptedSQLite storage |
-| [`docs/plans/2026-12-27-treehouse-inspired-worktree-pool.md`](2026-12-27-treehouse-inspired-worktree-pool.md) | 2026-12-27 | `draft` | `implementation` |  |  | `worktree-management` | Treehouse-inspired warm worktree pool with lease/return and .worktreeinclude seeding |
-| [`docs/plans/EXECUTION_INDEX.md`](EXECUTION_INDEX.md) | 2026-12-27 | `active` | `canonical` | `reference` |  | `execution-index` | Execution Index — Advisory ranking for open plans |
+| [`docs/plans/2026-12-27-kata-inspired-task-leases.md`](2026-12-27-kata-inspired-task-leases.md) | 2026-12-27 | `active` | `implementation` |  |  | `task-leases` | Kata-inspired task claim leases, next-unowned, comments, and commit-linked completion |
+| [`docs/plans/2026-12-27-mcpsnoop-mcp-traffic-debugging.md`](2026-12-27-mcpsnoop-mcp-traffic-debugging.md) | 2026-12-27 | `active` | `implementation` |  |  | `mcp-traffic-debugging` | mcpsnoop integration for MCP traffic capture and surface checks |
+| [`docs/plans/2026-12-27-session-buddy-transcript-intelligence.md`](2026-12-27-session-buddy-transcript-intelligence.md) | 2026-12-27 | `active` | `implementation` |  |  | `session-transcript-intelligence` | Session-Buddy transcript-derived intelligence: blame, fix/how, handoff packets, and staleness (deja-vu-inspired) |
+| [`docs/plans/2026-12-27-splitrail-agent-cost-telemetry.md`](2026-12-27-splitrail-agent-cost-telemetry.md) | 2026-12-27 | `active` | `implementation` |  |  | `agent-cost-telemetry` | Splitrail agent token/cost telemetry into the Akosha OTel substrate |
+| [`docs/plans/2026-12-27-sqlcipher-encrypted-sqlite.md`](2026-12-27-sqlcipher-encrypted-sqlite.md) | 2026-12-27 | `active` | `implementation` |  |  | `encrypted-sqlite` | SQLCipher-backed EncryptedSQLite storage |
+| [`docs/plans/2026-12-27-treehouse-inspired-worktree-pool.md`](2026-12-27-treehouse-inspired-worktree-pool.md) | 2026-12-27 | `active` | `implementation` |  |  | `worktree-management` | Treehouse-inspired warm worktree pool with lease/return and .worktreeinclude seeding |
 | [`docs/plans/2026-12-24-continuity-action-bridges.md`](2026-12-24-continuity-action-bridges.md) | 2026-12-24 | `complete` | `implementation` |  | `authorized` | `continuity-contract` | Continuity action bridges: explicit Kit loop and Session-Buddy task actions |
 | [`docs/plans/2026-12-24-continuity-model-list.md`](2026-12-24-continuity-model-list.md) | 2026-12-24 | `complete` | `implementation` |  | `authorized` | `continuity-contract` | Continuity model list: read-only Kit model registry display |
 | [`docs/plans/2026-12-24-continuity-policy-guard.md`](2026-12-24-continuity-policy-guard.md) | 2026-12-24 | `complete` | `implementation` |  | `authorized` | `continuity-contract` | Continuity policy guard: explicit Session-Buddy lint preflight for Kit candidates |
@@ -421,9 +421,9 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 
 | Path | Date | Status | Role | Kind | Authorization | Topic | Title |
 |---|---|---|---|---|---|---|---|
-| [`docs/specs/2026-12-27-sqlcipher-encrypted-sqlite-design.md`](../../docs/specs/2026-12-27-sqlcipher-encrypted-sqlite-design.md) | 2026-12-27 | `draft` | `canonical` | `spec` |  | `encrypted-sqlite` | Encrypted SQLite storage on SQLCipher — design |
-| [`docs/specs/2026-12-27-task-claim-leases-design.md`](../../docs/specs/2026-12-27-task-claim-leases-design.md) | 2026-12-27 | `draft` | `canonical` | `spec` |  | `task-leases` | Task claim leases and commit-linked completion — design |
-| [`docs/specs/2026-12-27-worktree-warm-pool-design.md`](../../docs/specs/2026-12-27-worktree-warm-pool-design.md) | 2026-12-27 | `draft` | `canonical` | `spec` |  | `worktree-management` | Warm worktree pool with lease/return and gitignored-file seeding — design |
+| [`docs/specs/2026-12-27-sqlcipher-encrypted-sqlite-design.md`](../../docs/specs/2026-12-27-sqlcipher-encrypted-sqlite-design.md) | 2026-12-27 | `active` | `canonical` | `spec` |  | `encrypted-sqlite` | Encrypted SQLite storage on SQLCipher — design |
+| [`docs/specs/2026-12-27-task-claim-leases-design.md`](../../docs/specs/2026-12-27-task-claim-leases-design.md) | 2026-12-27 | `active` | `canonical` | `spec` |  | `task-leases` | Task claim leases and commit-linked completion — design |
+| [`docs/specs/2026-12-27-worktree-warm-pool-design.md`](../../docs/specs/2026-12-27-worktree-warm-pool-design.md) | 2026-12-27 | `active` | `canonical` | `spec` |  | `worktree-management` | Warm worktree pool with lease/return and gitignored-file seeding — design |
 | [`docs/specs/2026-12-23-penny-sb-kit-continuity-contract-design.md`](../../docs/specs/2026-12-23-penny-sb-kit-continuity-contract-design.md) | 2026-12-23 | `active` | `canonical` | `spec` |  | `continuity-contract` | Penny / Session-Buddy / Bodai-Kit Continuity Contract |
 | [`docs/specs/TEMPLATE.md`](../../docs/specs/TEMPLATE.md) | 2026-12-23 | `active` | `canonical` | `template` |  | `convergence-control-plane` | Spec Template — Fresh-Reader Required |
 | [`docs/specs/2026-12-20-oneiric-runtime-registry-and-feeds-design.md`](../../docs/specs/2026-12-20-oneiric-runtime-registry-and-feeds-design.md) | 2026-12-20 | `draft` | `canonical` | `spec` |  | `oneiric-runtime-registry` | Oneiric runtime registry, store writers, and truthful substrate feeds |
@@ -515,7 +515,7 @@ Index pages or reference docs (README files). Permanent fixtures; never a work i
 
 | Path | Date | Title |
 |---|---|---|
-| [`docs/plans/EXECUTION_INDEX.md`](EXECUTION_INDEX.md) | 2026-12-27 | Execution Index — Advisory ranking for open plans |
+| [`docs/plans/EXECUTION_INDEX.md`](EXECUTION_INDEX.md) | 2026-12-28 | Execution Index — Advisory ranking for open plans |
 | [`docs/feature-tracking/2026-12-05-verified-identity-channel.md`](../../docs/feature-tracking/2026-12-05-verified-identity-channel.md) | 2026-12-05 | Feature: verified-identity-channel |
 | [`docs/plans/2026-11-07-archived-requirements-registry.md`](2026-11-07-archived-requirements-registry.md) | 2026-11-07 | Archived requirements registry — declarations carried forward from retired plans |
 | [`docs/decisions/workflows/README.md`](../../docs/decisions/workflows/README.md) | 2026-10-11 | Workflow decisions |
@@ -668,10 +668,10 @@ Counts of entries per (lifecycle, role) cell across all 10 stores. Useful as a s
 
 | Role \\ Lifecycle | draft | active | partial | shipped | complete | Total |
 |---|---|---|---|---|---|---|
-| `canonical` | 9 | 105 | 2 | 2 | 31 | **149** |
-| `implementation` | 9 | 13 | 1 | 3 | 31 | **57** |
+| `canonical` | 6 | 108 | 2 | 2 | 31 | **149** |
+| `implementation` | 3 | 19 | 1 | 3 | 31 | **57** |
 | `umbrella` | · | · | · | · | · | **0** |
 | `historical` | · | · | · | · | 34 | **34** |
 | `superseded` | · | · | 1 | · | 33 | **34** |
 
-| **Total** | **18** | **118** | **4** | **5** | **129** | **274** |
+| **Total** | **9** | **127** | **4** | **5** | **129** | **274** |

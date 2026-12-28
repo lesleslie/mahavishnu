@@ -1,5 +1,5 @@
 ---
-status: draft
+status: active
 role: canonical
 kind: spec
 date: 2026-12-27
@@ -11,6 +11,7 @@ title: "Warm worktree pool with lease/return and gitignored-file seeding — des
 related:
   - docs/plans/2026-12-27-treehouse-inspired-worktree-pool.md
 review:
+  - 2026-12-27: final two-agent review (implementation-readiness + adversarial technical/security) — findings propagated into phases/validation
   - 2026-12-27: second-round multi-agent review (sqlite-specialist, security-auditor, backend-developer, observability-incident-lead, mcp-integration-expert lenses + random data-retention-specialist generalist) — findings reconciled
   - 2026-12-27: independent structure/contract review — findings reconciled
   - 2026-12-27: independent technical/security review — findings reconciled
@@ -71,8 +72,7 @@ Per-repository opt-in files at the repository root (both committed):
   no absolute paths, reject `.git/**`, each path must be ignored in the
   main checkout (`git check-ignore -q -- <path>`), source must be a
   regular file (reject symlinks and symlinked destination parents), each
-  file ≤ 1 MiB and total ≤ 10 MiB; copy content with mode `0600` (or
-  `0700` when the source is executable) — never group/other-readable.
+  file ≤ 1 MiB and total ≤ 10 MiB; copy content with mode `0600` files (directories `0700`) regardless of source mode — never group/other-readable.
   Tracked files are never seeded and a seed never overwrites a tracked
   or untracked file that exists in the worktree, except a path recorded
   in the slot's own `seeded_manifest` on a new lease (so rotated `.env`
@@ -183,6 +183,7 @@ version 1, same read-only-on-version-mismatch/corruption policy as
 - **Lease lifecycle and dispatch:** mark the slot `leased` under `locked_json_modify` *before* checkout; require `lease_id` CAS on every return/abandon/reclaim; persist holder liveness (pid+start time or heartbeat) and reclaim only when dead, otherwise explicit `release --force`; define expired-lease reclaim via reset; define crash recovery via `git worktree list`/branch existence; add public `WorktreeManager.register_existing(info)` and always set `worktree_path` on pool slots; dispatch must skip `cleanup_worktree` for pool slots and call release/abandon with lease_id (carry lease_id in WorktreeInfo or lookup by path); handle default `return_diff` by abandoning ephemeral branch with audit or leaving dirty; test finalize-after-restart and return_diff.
 - **Pruning/removal:** prune-merged/prune-abandoned/prune-stale-metadata/scan must consult pool state; remove slots only via pool prune under the state lock; a leased slot must survive prune tests. Verify slot directory removal before marking `removed` and keep slot `pruning`/visible on failure (log `worktree.pool.remove-failed`).
 - **Retention/settings:** add `idle_ttl_hours` (default 72) and `keep_max_bytes`; prune idle slots/keep contents by TTL/size.
+- **Body supersession:** where §3.1/§3.3 say reject symlink destination parents or register in private `_registry`, those are superseded: use per-component `openat`/`O_DIRECTORY|O_NOFOLLOW` fd traversal and public `WorktreeManager.register_existing(info)`; always set `worktree_path`; skip `cleanup_worktree` for pooled dispatch slots; handle `return_diff` by abandoning/dirty path; prune commands consult pool state.
 - **Observability/naming:** add Prometheus metrics `worktree_pool_lease_total{result=pool_hit|pool_exhausted|lease_conflict|cold_fallback}` and `worktree_pool_slots{status}`; define `worktree_active_count` with warm idle slots accounted; alert on pool_exhausted/lease_conflict; use snake_case audit names and `worktree pool status --json`; runbook is `docs/runbooks/WORKTREE_ISOLATION.md`.
 
 ## 4. Alternatives considered

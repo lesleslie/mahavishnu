@@ -1,5 +1,5 @@
 ---
-status: draft
+status: active
 role: implementation
 kind: plan
 date: 2026-12-27
@@ -13,6 +13,7 @@ related:
   - docs/decisions/2026-11-16-no-grpc-in-forking-processes.md
   - docs/plans/2026-12-27-mcpsnoop-mcp-traffic-debugging.md
 review:
+  - 2026-12-27: final two-agent review (implementation-readiness + adversarial technical/security) — findings propagated into phases/validation
   - 2026-12-27: second-round multi-agent review (sqlite-specialist, security-auditor, backend-developer, observability-incident-lead, mcp-integration-expert lenses + random data-retention-specialist generalist) — findings reconciled
   - 2026-12-27: independent structure/contract review — findings reconciled
   - 2026-12-27: independent technical/security review — findings reconciled
@@ -24,8 +25,10 @@ requirements:
     title: "Splitrail gen_ai attributes and splitrail.cost.usd map to Akosha's gen_ai span columns and substrate cost data, with pricing configured for MiniMax models"
     implementation_repo: akosha
   - id: REQ-SPLITRAIL-003
+    implementation_repo: akosha
     title: "Splitrail 3.13.3+ backfill/follower export is configured and documented against the local substrate with pricing, health verification, and deduplication guidance"
   - id: REQ-SPLITRAIL-004
+    implementation_repo: akosha
     title: "Synthetic splitrail JSON payloads (including trace/span ID length) and receiver mapping are covered by tests and operator runbook links"
 ---
 
@@ -130,9 +133,9 @@ Mirror of frontmatter: `REQ-SPLITRAIL-001` (Akosha JSON receiver),
 
 ## 4.6 Second-round review corrections (binding)
 
-- **P0 — service.namespace gate:** Splitrail 3.13.3 dry-run emits only `service.name`, `service.version`, `telemetry.sdk.*`; Akosha requires `service_namespace` in REQUIRED_FIELDS, allowlists only `{"bodai","cli-tools"}` in `resource_validator.py:104`/`config.py:679-683`, and quarantines missing/other namespaces to DLQ. Phase 1/2 must set/default `service.namespace` for Splitrail (e.g. translator sets `service.namespace="splitrail"` when absent and `service.name=="splitrail"`, plus add `"splitrail"` to `ResourceValidatorConfig.allowed_namespaces`), build the fixture from the real dry-run payload, and assert rows inserted with rejected=0 and `akosha_otlp_resource_rejected_total`/DLQ not rising.
-- **JSON decoding:** decode hex `traceId`/`spanId`/`parentSpanId` in both traces and metric exemplars (validate 32/16 hex chars → bytes); catch `json.JSONDecodeError`, `UnicodeDecodeError`, `json_format.ParseError`, and `ValueError` as undecodable (existing zero-count 200 + log/counter), never 500. Add fixtures for a metric exemplar and malformed hex.
-- **Cost:** cost attribute may be omitted at $0 and the carrier span (`chat` vs `invoke_agent`) is unspecified; pin the carrier and omission from a real fixture. Use `_as_cost` (finite, >=0) for both `gen_ai.usage.cost` (currently stored raw) and `splitrail.cost.usd`; reject NaN/inf/negative/string; define precedence. Verify Splitrail config keys via `splitrail config init` in a temp HOME (no `~/.splitrail.toml` exists yet) and document MiniMax unknown models default $0.
+- **P0 — service.namespace gate:** Splitrail 3.13.3 dry-run emits only `service.name`, `service.version`, `telemetry.sdk.*`; Akosha requires `service_namespace` in REQUIRED_FIELDS, allowlists only `{"bodai","cli-tools"}` in `resource_validator.py:104`/`config.py:679-683`, and quarantines missing/other namespaces to DLQ. Phase 1/2 must set/default `service.namespace` for Splitrail (e.g. translator sets `service.namespace="cli-tools"` when absent and `service.name=="splitrail"` (prefer existing allowlist over widening; if adding `splitrail`, update `resource_validator.py:104`, `config.py:679-683`, and docstring)), build the fixture from the real dry-run payload, and assert rows inserted with rejected=0 and `akosha_otlp_resource_rejected_total`/DLQ not rising.
+- **JSON decoding:** convert hex `traceId`/`spanId`/`parentSpanId` in traces and metric exemplars to base64 `str` for `json_format.ParseDict` (or populate fields after parse) after validating 32/16 hex chars; assert 16/8-byte round-trip; catch `json.JSONDecodeError`, `UnicodeDecodeError`, `json_format.ParseError`, and `ValueError` as undecodable (existing zero-count 200 + log/counter), never 500. Add fixtures for a metric exemplar and malformed hex.
+- **Cost:** cost attribute may be omitted at $0 and the carrier span (`chat` vs `invoke_agent`) is unspecified; pin the carrier and omission from a real fixture. Add `_as_cost` (finite, >=0; rejects NaN/inf/negative/string) and use it for both `gen_ai.usage.cost` (currently stored raw) and `splitrail.cost.usd`; reject NaN/inf/negative/string; define precedence. Verify Splitrail config keys via `splitrail config init` in a temp HOME (no `~/.splitrail.toml` exists yet) and document MiniMax unknown models default $0.
 - **Token counts/router:** filter verification queries to leaf `gen_ai.operation.name='chat'` spans to avoid double counting; pin actual metrics names from a captured fixture (not unverified).
 - **HTTP handler contract:** change route closures to pass `request.headers.get("content-type")` to `_handle_http`/`_handle_metrics_http` (optional param to preserve positional tests); parse content-type params and default unknown to protobuf; return JSON `{}` for JSON traces and JSON-serialized metrics response with `application/json`; trace route must stop discarding handler result. Add body-size cap (16 MiB → 413) to JSON path.
 - **Metrics/rollback/liveness:** actual counter is `akosha_otlp_http_body_undecodable_total` (unlabeled, shared by routes) — either add `signal="traces|metrics"` label + corrected help text or drop alert wording; use exact name and threshold in runbook. Add launchd KeepAlive + named stderr log and a freshness alert ("no service.name=splitrail gen_ai rows in N minutes"); runbook notes Akosha spans retention 14 days/DLQ 24h, backfill duration/timeout, replay idempotence via re-running `splitrail otel export --days N`, and `exclude_analyzers` uses display names. Pin Splitrail 3.13.3 exact release/checksum, 0600 config/state, `web`/`mcp` disabled.
@@ -145,6 +148,7 @@ Mirror of frontmatter: `REQ-SPLITRAIL-001` (Akosha JSON receiver),
 from Splitrail in addition to protobuf.
 
 **Tasks (in `~/Projects/akosha`):**
+- Final-review propagation: map `service.name=="splitrail"` to `service.namespace="cli-tools"` (prefer no allowlist widening; else update `resource_validator.py`/`config.py` + docstring), build fixture from real dry-run, assert rejected=0 and resource_rejected/DLQ not rising; convert hex IDs to base64 str for ParseDict (or populate post-parse), catch `JSONDecodeError`/`UnicodeDecodeError`/`ParseError`/`ValueError`, enforce 16 MiB cap before content-type dispatch on both routes; pass content-type into handlers; fixtures for metric exemplar + malformed hex.
 - In `akosha/observability/otlp_receiver.py`, parse `Content-Type` (with
   parameters such as `; charset=utf-8`) and dispatch:
   `application/x-protobuf`/`application/protobuf` → existing
@@ -187,7 +191,7 @@ returns 200 and produces rows with `gen_ai_*` attributes.
 - **Demonstrable by:** `uv run pytest tests/unit/observability/test_otlp_receiver.py -q`
   (or the repo's OTLP receiver test module) with new JSON cases, plus a
   local POST of a Splitrail JSON sample returning 200.
-- **Rollback signal:** `akosha.otlp_receiver.http_body_undecodable_total`
+- **Rollback signal:** `akosha_otlp_http_body_undecodable_total`
   increasing for `application/json` payloads, or `has_gen_ai_attrs` rows
   staying zero after a valid export — revert the JSON dispatch.
 - **Observability added:** content-type-aware receiver branch logging
@@ -203,9 +207,10 @@ returns 200 and produces rows with `gen_ai_*` attributes.
 **Goal:** Splitrail spans/metrics land with full token + cost meaning.
 
 **Tasks (in `~/Projects/akosha`):**
+- Final-review propagation: add `_as_cost` helper (finite >=0) and use for both `gen_ai.usage.cost` and `splitrail.cost.usd`; pin cost carrier span/omission from real fixture; filter leaf `chat` spans in verification; pin metric names from captured fixture.
 - In the span attribute mapping in `otlp_receiver.py`, when
   `gen_ai.usage.cost` is absent, read `splitrail.cost.usd` through
-  `_as_float` (reject NaN/negative), store as `gen_ai_usage_cost`, and
+  add `_as_cost` (finite, >=0; rejects NaN/inf/negative/string) and use it, store as `gen_ai_usage_cost`, and
   include it in `has_gen_ai_attrs` when it is the only gen_ai attr. Keep
   `gen_ai.usage.cost` precedence if both exist.
 - Verify `gen_ai.usage.{input,output}_tokens` and request/response model
@@ -257,6 +262,7 @@ with `has_gen_ai_attrs=true`, expected token counts, and a cost equal to
 and keep the follower running with verification and deduplication.
 
 **Tasks:**
+- Final-review propagation: init config in temp HOME to verify keys; pin Splitrail 3.13.3 exact release/checksum, 0600 config/state, disable `web`/`mcp`; launchd KeepAlive + named stderr log + freshness alert; runbook notes 14-day span/DLQ 24h retention, backfill duration, replay idempotence, display-name `exclude_analyzers`.
 - Verify Splitrail is 3.13.3+ (`splitrail --version`, `splitrail otel
   --help`; already upgraded in this environment) and initialize config
   with `splitrail config init` since `~/.splitrail.toml` is absent today.
@@ -301,7 +307,7 @@ added to Mahavishnu.
   non-zero cost on a priced model/configured alias (a priced-model
   fixture is required; MiniMax unknown models alone report 0 until
   pricing is configured), filtered to leaf `chat` spans.
-- **Rollback signal:** `akosha.otlp_receiver.http_body_undecodable_total`
+- **Rollback signal:** `akosha_otlp_http_body_undecodable_total`
   or Splitrail export errors; health feed shows metrics substrate
   unusable; stop the follower and use `splitrail stats --json` as the
   local fallback.
@@ -316,6 +322,7 @@ added to Mahavishnu.
 **Goal:** the integration is pinned and discoverable.
 
 **Tasks:**
+- Final-review propagation: use Akosha receiver/fixture tests for demonstration (not mcpsnoop docs test); add doc-link audit; mark Splitrail requirements with `implementation_repo: akosha`.
 - Check in a small synthetic Splitrail OTLP JSON fixture (traces + metrics,
   no prompts/secrets, including hex trace/span IDs) at
   `~/Projects/akosha/tests/fixtures/otlp/splitrail_trace.json` and use it
@@ -338,7 +345,7 @@ change.
 - **Returns to / updates:** Akosha test fixtures/tests and docs sections
   (OTel/MCP runbooks).
 - **Demonstrable by:** `uv run pytest tests/unit/observability/test_otlp_receiver.py -q`
-  (in Akosha) and `uv run pytest tests/unit/test_mcp_snoop_docs.py -q`
+  (in Akosha) and `uv run pytest tests/unit/observability/test_otlp_receiver.py -q`
   plus doc/frontmatter checks for the runbook link.
 - **Rollback signal:** receiver test failures or doc/index audit
   failures; no runtime behavior change beyond phases 1-2.
@@ -380,9 +387,9 @@ In `~/Projects/mahavishnu`:
 | Splitrail JSON shape differs from canonical OTLP JSON (field casing/json mapping) | Medium | Use `json_format.ParseDict` and test against a real `splitrail otel export --dry-run --pretty` payload; support both lowerCamelCase and snake_case via protobuf JsonFormat tolerance. |
 | Metrics path needs more than trace mapping (delta histogram semantics) | Medium | Confirm parse/storage first; add only attribute mapping if needed, avoid schema changes; document unsupported metric behavior. |
 | Duplicate accounting when Claude Code emits its own OTel | Medium | Document `exclude_analyzers = ["Claude Code"]` and verify sums before/after; prefer Splitrail for agents that do not self-instrument. |
-| Receiver rejects/hides bad payloads | Medium | Keep DLQ logging and zero-count response; add tests for malformed JSON; alert on `akosha.otlp_receiver.http_body_undecodable_total` and `akosha.otlp_metrics.http_body_undecodable_total`. |
+| Receiver rejects/hides bad payloads | Medium | Keep DLQ logging and zero-count response; add tests for malformed JSON; alert on `akosha_otlp_http_body_undecodable_total` (optionally label by signal). |
 | MiniMax models price at $0 in Splitrail unknown-model default | High | Configure `[models]` pricing/aliases and require a priced-model fixture for non-zero cost assertions; document that unknown models default to $0. |
-| JSON trace/span IDs mis-decoded as base64 | High | Decode hex IDs with `bytes.fromhex` before `json_format.ParseDict`; fixture test asserts 16/8-byte IDs and hex round-trip. |
+| JSON trace/span IDs mis-decoded as base64 | High | Convert hex IDs to base64 `str` for `json_format.ParseDict` (or populate fields after parse); fixture test asserts 16/8-byte IDs and hex round-trip. |
 | Splitrail model/price changes | Low | Cost is whatever Splitrail exports; document that estimates carry `ai.cost_estimated` semantics and are not billing truth. |
 
 ## 9. Decision Rule

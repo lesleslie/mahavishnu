@@ -1,5 +1,5 @@
 ---
-status: draft
+status: active
 role: implementation
 kind: plan
 date: 2026-12-27
@@ -13,6 +13,7 @@ related:
   - tests/unit/test_mcp_tool_surface.py
   - docs/plans/2026-12-27-splitrail-agent-cost-telemetry.md
 review:
+  - 2026-12-27: final two-agent review (implementation-readiness + adversarial technical/security) — findings propagated into phases/validation
   - 2026-12-27: second-round multi-agent review (sqlite-specialist, security-auditor, backend-developer, observability-incident-lead, mcp-integration-expert lenses + random data-retention-specialist generalist) — findings reconciled
   - 2026-12-27: independent structure/contract review — findings reconciled
   - 2026-12-27: independent technical/security review — findings reconciled
@@ -118,6 +119,7 @@ Mirror of frontmatter: `REQ-MCPSNOOP-001` (CLI wrapper),
 MCP server with one command.
 
 **Tasks:**
+- Final-review propagation: refuse launch when cwd/ancestors contain `.mcpsnoop.toml`; parse `host:port` and reject `:7000`/empty/`0.0.0.0`/`::`/`127.0.0.1.evil` unless `--allow-non-loopback`; create trace parent 0700/file 0600, refuse paths under repo/cwd, pin `MCPSNOOP_HOME` 0700; default `--redact-value` regexes; restrict `--otlp-endpoint` to loopback; tests for all.
 - Add `@mcp_app.command("snoop")` in `mahavishnu/_main_cli.py` (next to
   `mcp_start`) with options: `--host` (default `DEFAULT_MCP_HOST`),
   `--port` (default `DEFAULT_MCP_PORT`), `--listen` (default
@@ -170,15 +172,16 @@ tests pass; the command does not import mcpsnoop as a Python dependency.
 and fail on regressions.
 
 **Tasks:**
+- Final-review propagation: fix `--label fixture`; resolve session via `inventory --format json`/`--session`; print all `check` signal counts (`duplicate,pending,late-result,deadline,instruction,injection,mismatch`); opt-in `--live` mode; `pytest.mark.skipif(shutil.which("mcpsnoop") is None)`; check in `tests/fixtures/mcpsnoop/session.jsonl` with no prompt/secret text.
 - Check in a small, redacted fixture capture under
   `tests/fixtures/mcpsnoop/` generated from a minimal fixed fixture MCP
   server through mcpsnoop (not the live 177-tool Mahavishnu surface, so
   ordinary tool-description churn does not break the check) plus a
   trusted baseline directory under `tests/fixtures/mcpsnoop/baseline/`
   created with `mcpsnoop baseline --accept --baseline <dir> <log>`. Assert
-  the checked-in fixture contains no sentinel secret value.
+  the checked-in fixture contains no secret and no prompt/tool-argument text.
 - Add `scripts/check_mcp_session.py` that takes a session log/directory
-  (`--log`, default: newest mcpsnoop session for the label) and a
+  (`--log`, default: explicit `--session` or resolved via `mcpsnoop inventory --format json` (label `fixture` for fixtures)) and a
   `--baseline tests/fixtures/mcpsnoop/baseline`, runs
   `mcpsnoop check --format json --baseline <dir> --fail-on
   error,invalid,warn,mismatch,drift,loosened,incomplete,injection,instruction <session>`
@@ -189,9 +192,7 @@ and fail on regressions.
 - Document the baseline refresh workflow and add tests that run
   `scripts/check_mcp_session.py --log <fixture> --baseline <checked-in
   baseline>` against the fixture (must pass) and a mutated copy of the
-  fixture (must fail), using `mcpsnoop` if available (skip with a clear
-  marker when the binary is absent, matching existing optional-tool test
-  patterns).
+  fixture (must fail), using `mcpsnoop` if available (use `pytest.mark.skipif(shutil.which("mcpsnoop") is None, reason=...)` when the binary is absent).
 - Keep `scripts/check_mcp_tool_surface.py` unchanged; its fixture remains
   the authoritative tool-name/description check for the live surface.
 
@@ -223,6 +224,7 @@ tests pass when mcpsnoop is installed (and skip explicitly otherwise).
 it for production telemetry.
 
 **Tasks:**
+- Final-review propagation: runbook includes `mcpsnoop prune --older-than 7d`, state-dir modes, default redact-value patterns, loopback-only OTLP caveat (no `service.namespace`).
 - Add a new MCP traffic debugging runbook `docs/mcp/MCP_TRAFFIC_DEBUGGING.md`
   (link from `docs/CLI_REFERENCE.md` under `mcp`): HTTP proxy recipe
   (`mahavishnu mcp snoop`), stdio recipe (`mcpsnoop -- <server command>`

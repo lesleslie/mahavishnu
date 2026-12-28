@@ -1,5 +1,5 @@
 ---
-status: draft
+status: active
 role: canonical
 kind: spec
 date: 2026-12-27
@@ -11,6 +11,7 @@ title: "Encrypted SQLite storage on SQLCipher — design"
 related:
   - docs/plans/2026-12-27-sqlcipher-encrypted-sqlite.md
 review:
+  - 2026-12-27: final two-agent review (implementation-readiness + adversarial technical/security) — findings propagated into phases/validation
   - 2026-12-27: second-round multi-agent review (sqlite-specialist, security-auditor, backend-developer, observability-incident-lead, mcp-integration-expert lenses + random data-retention-specialist generalist) — findings reconciled
   - 2026-12-27: independent structure/contract review — findings reconciled
   - 2026-12-27: independent technical/security review — findings reconciled
@@ -109,7 +110,7 @@ copy, or unlink anything.
   explicitly requested; the default remains encryption-required).
 - `async def rotate_key(self, new_key: str) -> None` exports the
   database to a temporary SQLCipher file with the new key
-  (`ATTACH DATABASE '<tmp_new>' AS encrypted KEY '<escaped new key>';
+  (`ATTACH DATABASE '<tmp_new>' AS encrypted KEY ?;` (bind key as a parameter)
   SELECT sqlcipher_export('encrypted'); DETACH DATABASE encrypted;`) under
   an exclusive `<enc_path>.lock` flock after
   `PRAGMA wal_checkpoint(TRUNCATE)`; it verifies a read, closes the old
@@ -135,7 +136,7 @@ ciphertext with PBKDF2-HMAC-SHA256 (100k, fixed salt
    `_legacy_decrypt` helper; fixed salt kept only here).
 3. Write the decrypted legacy bytes to a **0600 temporary** plaintext
    file, then run the standard SQLCipher conversion from that plaintext
-   database: `ATTACH DATABASE '<enc.new>' AS encrypted KEY '<escaped key>';`
+   database: `ATTACH DATABASE '<enc.new>' AS encrypted KEY ?;` (bind key as a parameter)`
    `SELECT sqlcipher_export('encrypted');` `DETACH DATABASE encrypted;`
    then `PRAGMA wal_checkpoint(TRUNCATE)` and close both connections.
    Remove the temp plaintext and any temp `-wal`/`-shm` in `finally`.
@@ -198,14 +199,15 @@ open under a valid key. `SQLCIPHER_KEY` remains the deployment secret.
 These corrections supersede conflicting text above and add required behaviour:
 
 - **Fail closed on zero/truncated `.enc`:** if `enc_path.exists()` and its size is `< 16` bytes (SQLCipher salt) or the file is empty/truncated, raise `EncryptionKeyError`/corruption error; never initialize a fresh DB over an existing file. Add `test_zero_byte_enc_fails_closed`.
-- **Leftover legacy plaintext `db_path` (+ `db_path-wal`/`-shm`):** on first open detect a plaintext `db_path`; if it is newer than `.enc` or `.enc` is absent, migrate it through the SQLCipher path and quarantine the source 0600, otherwise quarantine/remove it. Retire or rewrite `migrate_plaintext_to_encrypted` (its `iterdump()` script path is slow and lossy for WAL) and test both branches.
-- **Lock scope:** every successful `connect()` holds `LOCK_SH` on `<enc_path>.lock` for the connection lifetime; `rotate_key`/`restore`/legacy migration take `LOCK_EX` and fail closed while any shared holder exists. SQLite's own locks do not stop an open connection writing an unlinked inode. Document that non-module SQLite clients bypass the lock. Add a two-process concurrent-open test.
+- **Leftover legacy plaintext `db_path` (+ `db_path-wal`/`-shm`):** on first open detect a plaintext `db_path`; if it is newer than `.enc` or `.enc` is absent, migrate it through the SQLCipher path and delete `db_path`/`-wal`/`-shm` after verified migration (quarantine only on failure or as encrypted copy); otherwise quarantine/remove it; assert absence. Retire or rewrite `migrate_plaintext_to_encrypted` (its `iterdump()` script path is slow and lossy for WAL) and test both branches.
+- **Lock scope:** every successful `connect()` holds `LOCK_SH` on `<enc_path>.lock` for the connection lifetime; `rotate_key`/`restore`/legacy migration take `LOCK_EX` and fail closed while any shared holder exists. SQLite's own locks do not stop an open connection writing an unlinked inode. Document that non-module SQLite clients bypass the lock. Add a two-process concurrent-open test. `rotate_key`/`restore` must first checkpoint and close the instance's own connection (releasing its `LOCK_SH`), then acquire `LOCK_EX` non-blocking, re-verify no other holder, export/replace, and reopen under `LOCK_SH`; test rotating the sole open instance.
 - **Safe migration order:** before replacing, hardlink or copy+fsync the old ciphertext to `.fernet.bak` (0600) so `enc_path` always exists; then `os.replace` a fresh unique `.enc.new`. On open, refuse/require recovery if `enc_path` is absent while `.enc.new`/`.fernet.bak` exists. Checkpoint/close the old connection before deleting stale `-wal`/`-shm`; create unique export temp files per attempt and clean stale `.enc.new` under the lock.
 - **Crypto/API correctness:** assert `PRAGMA cipher_version` starts with `4.`; translate `sqlcipher3` exceptions to `EncryptionKeyError` with no SQL text/key leakage; use `sqlcipher3.Row` (not `sqlite3.Row`) for named access; catch `sqlcipher3.DatabaseError` in `_VERIFY_ERRORS`/`verify_encrypted_database`; `connection` is a property; `verify_integrity()` is async; `cipher_integrity_check` success is an empty rowset. Retain the 32-char key minimum or document its replacement; use bound `ATTACH ... KEY ?` instead of literal key interpolation; `PRAGMA rekey` cannot run in a transaction and requires exclusive access (WAL on an idle connection is supported); set the destination key before `src.backup(dest)`; restore verifies the backup opens and passes integrity before replacing `enc_path` and keeps a `.bak`.
 - **File modes and temp residue:** create `.enc`, `-wal`, `-shm`, `.lock`, `.new` as 0600 and parent dir 0700; deterministic plaintext temp name `<enc>.migrate.<pid>.tmp` in the same dir with `O_CREAT|O_EXCL|O_NOFOLLOW` 0600, unlinked in `finally`, stale anchored temp files removed under the lock on open. Document SIGKILL/APFS backup limitations.
 - **`.fernet.bak` deletion:** delete it inside the same locked open after the post-rename key-check read succeeds (log `encrypted-sqlite.legacy-backup-removed`; test absence; optional bounded opt-out). Backup copies created by `backup()` are 0600 and share the DB's deletion boundary.
 - **`require_encryption=False`:** opens legacy plaintext `db_path` with stdlib `sqlite3` only when `enc_path` is absent; when `enc_path` exists it uses SQLCipher. State this explicitly.
 - **Health:** no `/health` change; the storage health probe reads `kv_store` only. Rollback signal is `encrypted-sqlite.open-failed`/`.key-rejected` logs plus caller exception.
+- **`require_encryption=False`:** with an existing `.enc` and no key, raise `EncryptionKeyError` (never open plaintext); only an absent `.enc` with legacy plaintext uses stdlib `sqlite3`.
 - **Packaging note:** `sqlcipher3 0.7.0` cp314 wheels exist for macOS x86_64/arm64/universal2.
 
 ## 4. Alternatives considered
@@ -235,7 +237,7 @@ These corrections supersede conflicting text above and add required behaviour:
   plan).
 - A named migration test opens a legacy Fernet `.enc` fixture with
   `EncryptedSQLite`, asserts SQLCipher open succeeds, the legacy backup
-  exists (`*.fernet.bak`), and no temp plaintext file remains.
+  is absent after verified migration unless explicit opt-out (`*.fernet.bak`), and no temp plaintext file remains.
 - A named rotation test rotates the key, reopens with the new key, and
   asserts the old key raises `EncryptionKeyError`.
 - `rg -n 'AES-256-GCM' mahavishnu/storage/encrypted_sqlite.py` and

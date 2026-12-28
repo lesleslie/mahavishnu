@@ -1,5 +1,5 @@
 ---
-status: draft
+status: active
 role: implementation
 kind: plan
 date: 2026-12-27
@@ -11,6 +11,7 @@ title: "Treehouse-inspired warm worktree pool with lease/return and .worktreeinc
 related:
   - docs/specs/2026-12-27-worktree-warm-pool-design.md
 review:
+  - 2026-12-27: final two-agent review (implementation-readiness + adversarial technical/security) — findings propagated into phases/validation
   - 2026-12-27: second-round multi-agent review (sqlite-specialist, security-auditor, backend-developer, observability-incident-lead, mcp-integration-expert lenses + random data-retention-specialist generalist) — findings reconciled
   - 2026-12-27: independent structure/contract review — findings reconciled
   - 2026-12-27: independent technical/security review — findings reconciled
@@ -120,13 +121,13 @@ Mirror of frontmatter: `REQ-WTPOOL-001` (seeding), `REQ-WTPOOL-002`
 checkout into a worktree.
 
 **Tasks:**
+- Final-review propagation: supersede symlink-parent check with fd-based `openat`/`O_DIRECTORY|O_NOFOLLOW` traversal; manifest-before-copy + delete/reseed on reset + corrupt-state scrub; trusted main-checkout-only `.worktreeinclude`; `git check-ref-format` + `--end-of-options`; 0600 files/0700 dirs regardless of source mode.
 - Add `mahavishnu/core/worktree_include.py` (or a section of
   `worktree_pool.py` if small) implementing spec §3.1: parse
   `.worktreeinclude` (newline, `#` comments allowed), resolve relative
   paths under the main checkout, require `git check-ignore -q -- <path>`,
   reject `..`/absolute/symlink sources and symlinked destination parents
-  and `.git/**`, enforce 1 MiB per file / 10 MiB total, write mode `0600`
-  (or `0700` when source is executable — never group/other-readable),
+  and `.git/**`, enforce 1 MiB per file / 10 MiB total, write mode `0600` files (directories `0700`) regardless of source mode — never group/other-readable,
   never overwrite existing tracked/untracked files except a path in the
   slot's `seeded_manifest` on a new lease, return a report
   (copied/skipped/errors) and refresh `seeded_manifest`.
@@ -167,6 +168,7 @@ structured and never leak file contents.
 pruned.
 
 **Tasks:**
+- Final-review propagation: mark leased under lock before checkout; `lease_id` CAS on return/reclaim; persist pid/start-time or heartbeat liveness and auto-reclaim only dead holders; crash recovery; add `idle_ttl_hours`/`keep_max_bytes` and default keep exclusions.
 - Add `mahavishnu/core/worktree_pool.py` with a JSON state file at
   `get_state_path("worktree_pool.json")` using
   `json_state_store.locked_json_modify`/`locked_json_read`, schema
@@ -226,6 +228,7 @@ tests pass; no worktree path outside the canonical base is accepted.
 **Goal:** slots recycle safely and dispatch uses them automatically.
 
 **Tasks:**
+- Final-review propagation: call public `register_existing(info)` and always set `worktree_path`; skip `cleanup_worktree` for pool slots, release/abandon with `lease_id`; handle `return_diff` by abandoning ephemeral branch or leaving dirty; finalize-after-restart test; prune commands consult pool state and verify directory removal.
 - Implement reset in `release`: refuse uncommitted tracked changes or
   untracked non-ignored files unless `--discard-changes` with
   `--force-reason`; refuse branches with commits not merged into
@@ -238,7 +241,7 @@ tests pass; no worktree path outside the canonical base is accepted.
   handing it out.
 - Integrate with `mahavishnu/mcp/tools/pool_tools.py`:
   `_prepare_worktree` acquires a pool slot when enabled/available,
-  **registers it in `WorktreeManager._registry` as a `WorktreeInfo`** (so
+  **registers it via the new public `WorktreeManager.register_existing(info)`** (so
   `_finalize_worktree`'s `complete_worktree` lookup succeeds), and falls
   back to today's cold creation on any pool error. In the default
   `return_diff` mode, capture the diff then abandon the ephemeral branch
@@ -286,6 +289,7 @@ disabled/exhausted; existing worktree prune/safety tests stay green.
 **Goal:** the pool is documented, tested, and visible to operators.
 
 **Tasks:**
+- Final-review propagation: add Prometheus `worktree_pool_lease_total{result}` and `worktree_pool_slots{status}`, alert thresholds, snake_case audit names, `worktree pool status --json`, and `docs/runbooks/WORKTREE_ISOLATION.md`; test leased slot survives prune and symlinked destination fails closed.
 - Add/extend tests for CLI commands, pool state corruption/quarantine,
   TTL expiry, seeded-manifest rotation/removal, prune interactions
   (including prune-merged/prune-abandoned), and dispatch fallback; update

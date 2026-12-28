@@ -1,5 +1,5 @@
 ---
-status: draft
+status: active
 role: implementation
 kind: plan
 date: 2026-12-27
@@ -11,6 +11,7 @@ title: "SQLCipher-backed EncryptedSQLite storage"
 related:
   - docs/specs/2026-12-27-sqlcipher-encrypted-sqlite-design.md
 review:
+  - 2026-12-27: final two-agent review (implementation-readiness + adversarial technical/security) — findings propagated into phases/validation
   - 2026-12-27: second-round multi-agent review (sqlite-specialist, security-auditor, backend-developer, observability-incident-lead, mcp-integration-expert lenses + random data-retention-specialist generalist) — findings reconciled
   - 2026-12-27: independent structure/contract review — findings reconciled
   - 2026-12-27: independent technical/security review — findings reconciled
@@ -52,7 +53,7 @@ SQLCipher file on disk (plus encrypted WAL) and opens with the key from
    contracts; add `rotate_key()`.
 3. Provide an idempotent, atomic migration for legacy Fernet `.enc` files
    that never leaves plaintext behind.
-4. Correct health/doc semantics and add tests proving no plaintext files
+4. Keep health semantics unchanged; correct stale documentation and add tests proving no plaintext files
    while connected.
 
 ## 3. Non-Goals
@@ -100,9 +101,9 @@ Declared in frontmatter; mirrored here for readers:
 
 ## 4.6 Second-round review corrections (binding)
 
-- Implement every binding rule in the spec's §3.11: zero/truncated `.enc` fail-closed; leftover plaintext `db_path` detection/quarantine/migration; shared `LOCK_SH` on every `connect()` and `LOCK_EX` for rotate/restore/migrate; link/copy `.fernet.bak` before `os.replace`; checkpoint/close before stale `-wal`/`-shm` cleanup; `sqlcipher3.Row` and exception translation; async `verify_integrity`; destination-key-before-backup and verify-before-restore; 0600/0700 modes; deterministic O_EXCL temp plaintext; delete `.fernet.bak` after successful post-rename verification.
+- Implement every binding rule in the spec's §3.11: zero/truncated `.enc` fail-closed; leftover plaintext `db_path` detection/migration/delete-after-verify (quarantine only on failure); shared `LOCK_SH` on every `connect()` and `LOCK_EX` for rotate/restore/migrate; link/copy `.fernet.bak` before `os.replace`; checkpoint/close before stale `-wal`/`-shm` cleanup; `sqlcipher3.Row` and exception translation; async `verify_integrity`; destination-key-before-backup and verify-before-restore; 0600/0700 modes; deterministic O_EXCL temp plaintext; delete `.fernet.bak` after successful post-rename verification.
 - Add explicit Phase 1/2 coverage for `migrate_plaintext_to_encrypted` (`encrypted_sqlite.py`) — retire or rewrite it through the SQLCipher path, include it in Required Code Changes and tests (no `iterdump()` path).
-- Add named tests: `test_zero_byte_enc_fails_closed`, `test_leftover_plaintext_detected_and_quarantined`, `test_concurrent_connect_and_migration_lock`, `test_stale_wal_shm_removed_after_close`, `test_named_row_access`, `test_key_never_in_logs_or_exceptions`, `test_backup_restore_verify_and_bak`, `test_fernet_bak_removed_after_migration`, `test_plaintext_temp_residue_cleaned_on_open`.
+- Add named tests assigned per phase — Phase 1: `test_zero_byte_enc_fails_closed`, `test_named_row_access`, `test_key_never_in_logs_or_exceptions`, `test_no_plaintext_while_open`; Phase 2: `test_rotate_key_refuses_open_connection`, `test_rotate_key_closes_reopens`, `test_backup_restore_verify_and_bak`, `test_concurrent_connect_and_migration_lock`; Phase 3: `test_leftover_plaintext_migrated_and_deleted`, `test_stale_wal_shm_removed_after_close`, `test_concurrent_connect_migrates_once`, `test_fernet_bak_removed_after_migration`, `test_plaintext_temp_residue_cleaned_on_open`.
 - Remove the Phase 1 rollback claim that the health feed reports storage degraded: the health probe reads `kv_store` only and this plan makes no `/health` change. Rollback signal is the `encrypted-sqlite.open-failed`/`.key-rejected` log event plus caller exception (no health feed exists for this class).
 - Pin validation evidence to SQLCipher 4.22.0, sqlcipher3 0.7.0: `cipher_integrity_check` empty rowset = success, non-empty = corrupt; `Connection.backup` requires destination key first; verify `sqlcipher3.Row` named access.
 - Before landing, regenerate `docs/plans/PLAN_INDEX.md` and `docs/plans/EXECUTION_INDEX.md`.
@@ -115,6 +116,7 @@ Declared in frontmatter; mirrored here for readers:
 and never creates a plaintext DB.
 
 **Tasks:**
+- Final-review propagation: implement shared `LOCK_SH` lifetime, zero-byte fail-closed, `sqlcipher3.Row`, exception translation, 0600/0700 modes, deterministic O_EXCL temp cleanup, and bind keys via `KEY ?`.
 - Add a `sqlcipher` optional PEP 735 dependency group
   (`sqlcipher3>=0.7,<0.8`) to `pyproject.toml` and include it in `dev`;
   lazy-import `sqlcipher3` in the module with a clear RuntimeError if
@@ -149,8 +151,7 @@ old `.db`/`.enc` pair are updated or replaced.
   with the new assertions (`test_sqlcipher_no_plaintext_while_open`).
 - **Rollback signal:** `EncryptionKeyError` or
   `sqlcipher3.DatabaseError` logged as
-  `encrypted-sqlite.open-failed` with no plaintext fallback; health feed
-  reports storage degraded when a configured DB cannot open (removed in round 2: no /health change; rollback is log event + caller exception).
+  `encrypted-sqlite.open-failed` with no plaintext fallback; rollback signal is the `encrypted-sqlite.open-failed`/`.key-rejected` log event plus caller exception; there is no `/health` change.
 - **Observability added:** structured log lines
   `encrypted-sqlite.opened` / `.closed` / `.key-rejected` carrying path
   only (never key); no secret-bearing fields.
@@ -163,6 +164,7 @@ old `.db`/`.enc` pair are updated or replaced.
 **Goal:** key lifecycle and maintenance APIs are safe under SQLCipher.
 
 **Tasks:**
+- Final-review propagation: `rotate_key`/`restore` checkpoint and close (release own `LOCK_SH`), take `LOCK_EX` non-blocking, re-verify no other holder, replace, reopen under `LOCK_SH`; destination key before `src.backup(dest)`, verify backup before replacing; add Phase 2 tests.
 - Implement `async rotate_key(new_key)` as spec §3.3: under `.lock` flock,
   checkpoint WAL, export to a temp SQLCipher DB with the new key via
   `sqlcipher_export`, verify, close, atomic rename, clear stale
@@ -204,16 +206,14 @@ failure paths.
 data loss or plaintext leakage; failures leave the original intact.
 
 **Tasks:**
+- Final-review propagation: after verified SQLCipher migration delete `db_path`/`-wal`/`-shm` and `.fernet.bak` (log `encrypted-sqlite.legacy-backup-removed`); never initialize over a zero/truncated `.enc`; bind `ATTACH ... KEY ?`; add the Phase 3 tests including stale `-wal`/`-shm` and concurrent-connect.
 - Add a private legacy Fernet decrypt helper using PBKDF2-HMAC-SHA256
   100k with the fixed old salt, confined to `_migrate_legacy()`; detect
   legacy by Fernet prefix (`gAAAAA`) / SQLCipher key-check as in spec §3.4.
 - Take an exclusive `<enc_path>.lock` flock around detect→migrate→rename so
   concurrent connects migrate once; write the temp plaintext with mode
   0600, run the plaintext→encrypted SQLCipher conversion
-  (`ATTACH ... AS encrypted KEY ...; SELECT sqlcipher_export('encrypted');
-  DETACH`), checkpoint/close, delete stale `-wal`/`-shm`, atomic rename
-  to `enc_path`, back up legacy ciphertext as `enc_path + ".fernet.bak"`
-  (0600). On any failure restore/keep original and raise
+  (`ATTACH ... AS encrypted KEY ?` (bound parameter); `SELECT sqlcipher_export('encrypted'); DETACH`), checkpoint/close, delete stale `-wal`/`-shm`, atomic rename to `enc_path`, keep legacy ciphertext transiently as `enc_path + ".fernet.bak"` (0600), then after verified key-check read delete `db_path`/`-wal`/`-shm` and `.fernet.bak` (log event). On any failure restore/keep original and raise
   `EncryptionKeyError`; remove temp files in `finally`.
 - Fix docstrings/comments claiming AES-256-GCM including
   `docs/architecture/MEMORY_ARCHITECTURE.md:1332`; leave
@@ -221,7 +221,7 @@ data loss or plaintext leakage; failures leave the original intact.
   probe reads `kv_store` and must stay healthy without `SQLCIPHER_KEY`).
 
 **Exit criteria:** legacy fixture migrates; a corrupt legacy file leaves
-the original untouched and raises; `.fernet.bak` exists after migration;
+the original untouched and raises; `.fernet.bak` is removed after verified migration (unless explicit opt-out);
 no temp plaintext remains; `tests/unit/test_health_consistency.py` passes
 unchanged in intent.
 
@@ -249,6 +249,7 @@ unchanged in intent.
 **Goal:** the new contract is pinned and stale claims are gone.
 
 **Tasks:**
+- Final-review propagation: keep validation/Required Code Changes canonical across spec §3.11 and plan; update plan/execution indexes before landing.
 - Replace/update tests in `tests/unit/test_storage_encrypted_sqlite.py`
   and `tests/integration/test_encrypted_sqlite.py`; add explicit
   no-plaintext, wrong-key, rotation, migration, backup/restore, and

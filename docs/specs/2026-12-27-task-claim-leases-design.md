@@ -1,5 +1,5 @@
 ---
-status: draft
+status: active
 role: canonical
 kind: spec
 date: 2026-12-27
@@ -11,6 +11,7 @@ title: "Task claim leases and commit-linked completion — design"
 related:
   - docs/plans/2026-12-27-kata-inspired-task-leases.md
 review:
+  - 2026-12-27: final two-agent review (implementation-readiness + adversarial technical/security) — findings propagated into phases/validation
   - 2026-12-27: second-round multi-agent review (sqlite-specialist, security-auditor, backend-developer, observability-incident-lead, mcp-integration-expert lenses + random data-retention-specialist generalist) — findings reconciled
   - 2026-12-27: independent structure/contract review — findings reconciled
   - 2026-12-27: independent technical/security review — findings reconciled
@@ -92,12 +93,7 @@ claimant.
   `blocked` (task must not be `done`/`cancelled`), `owner` is `None` or
   the caller, and no active lease exists (`claimed_by` is `None` or
   `lease_expired` is true).
-- **Atomicity:** `tasks_claim`/`_renew`/`_release`/`_comment` run under a
-  per-task lock in the SQLite metadata sidecar (a `BEGIN IMMEDIATE`
-  transaction in `tasks_storage`, re-reading the task and re-checking
-  claimability inside the critical section before persisting), because
-  `_persist_task_update` is otherwise a read-modify-write with no CAS. A
-  concurrent claim must produce exactly one winner; the loser receives
+- **Atomicity:** `tasks_claim`/`_renew`/`_release`/`_comment` (and every other metadata mutator: update/complete/link_workflow) run under a per-task `asyncio.Lock` keyed by reflection_id plus a conditional dual-store CAS (DuckDB reflection + SQLite sidecar with WAL/busy_timeout; re-read and re-check claimability inside the critical section before persisting). A sidecar `BEGIN IMMEDIATE` alone does not serialize the DuckDB write. A concurrent claim must produce exactly one winner; the loser receives
   `already_claimed`. Tests must exercise concurrent claims.
 - Conflicting claims are rejected with a structured error envelope:
   `{"status":"error","error_code":"already_claimed","message":..., "details":{"claimed_by":..., "lease_expires_at":...}}`
@@ -136,7 +132,7 @@ claimant.
 - `tasks_next(limit=1, ...)` is read-only: returns visible **claimable**
   tasks (status `open`/`blocked`, owner `None` or caller, no active lease)
   ordered by priority (`critical` < `high` < `normal` < `low`) then
-  `created_at`; optional `priority`, `tag`, `parent_task_id`, `project`
+  `created_at`; optional `tag`, `parent_task_id`; `priority` is a real Task field; no `project` field exists
   filters mirror `tasks_list`; each item includes the computed
   `lease_expired` and claim fields. No event is published for a read.
 
@@ -188,7 +184,7 @@ notifications come from `_emit_update_events` for metadata changes only
 ## 3.9 Second-round review corrections (binding)
 
 - **Atomicity across both stores:** task state is dual-stored — `_persist_task_update` writes the DuckDB reflection first and then the SQLite sidecar, and reads prefer reflection scalars. A sidecar `BEGIN IMMEDIATE` alone does not serialize claims or protect against existing read→await→write races. Use a per-task `asyncio.Lock` keyed by reflection_id + a conditional authoritative write (CAS on claim epoch/tags with row-count check and re-read on mismatch) covering DuckDB and sidecar; every mutator (`tasks_update`, `tasks_complete`, `tasks_link_workflow`, claim/renew/release/comment) must take the same guard. Add WAL/`busy_timeout`, map contention to a structured error, and add a crash-consistency test and file-backed concurrent-claim test (not in-memory sidecar).
-- **Claimability and visibility:** `tasks_create` currently forces `owner=caller`/`visibility="private"`, `UpdateTaskRequest` has no owner, and private/team tasks are visible only to their owner — no task is claimable by a second agent. Define claimable = caller can see the task per visibility rules AND status ∈ {open, blocked} AND no active lease; allow queue visibility/unowned or public tasks (add `visibility` to `tasks_create` or an explicit unowned/public path); claim sets `owner=caller` only when `owner is None` and records the prior owner. Release/expiry must restore the prior owner (or `None`) and record `claimed_from_status`; update `enforce_visibility_filter` for queue semantics. `tasks_next` must scan `kind=task` without the forced-owner filter, include DuckDB-only tasks after restart, filter to claimable tasks, and use the real `tasks_list` filter set (`status, owner, tag, parent_task_id, include_legacy, k, cursor`); there is no `priority` or `project` field on Task — specify any new source.
+- **Claimability and visibility:** `tasks_create` currently forces `owner=caller`/`visibility="private"`, `UpdateTaskRequest` has no owner, and private/team tasks are visible only to their owner — no task is claimable by a second agent. Define claimable = caller can see the task per visibility rules AND status ∈ {open, blocked} AND no active lease AND (owner is None OR owner == caller OR visibility is public/queue); the active lease-token holder (not only owner) may complete/update/release a public/queue task; allow queue visibility/unowned or public tasks (add `visibility` to `tasks_create` or an explicit unowned/public path); claim sets `owner=caller` only when `owner is None` and records the prior owner. Release/expiry must restore the prior owner (or `None`) and record `claimed_from_status`; update `enforce_visibility_filter` for queue semantics. `tasks_next` must scan `kind=task` without the forced-owner filter, include DuckDB-only tasks after restart, filter to claimable tasks, and use the real `tasks_list` filter set (`status, owner, tag, parent_task_id, include_legacy, k, cursor`); `Task.priority`/`priority_order` exist (`tasks_models.py:123,181`); there is no `project` field on Task — specify any new source.
 - **Lease-holder identity:** under the default loopback deployment `derive_caller_identity` returns the same `user:<local>` for every caller, so caller equality cannot distinguish agents. Return a per-claim secret lease token (store only its hash) required for renew/release/comment by non-owners, or require an authenticated agent_id where available; document the shared-identity limit and test two loopback callers.
 - **Screening/comments/history:** screen comment/history text (MemoryGuard/redaction) before the DuckDB write as well as the sidecar write — currently `_update_reflection` writes unscreened metadata first. Comments are arbitrary caller text (≤2000 chars): add comment edit/delete or task erase honoring ADR 020 correction/deletion; define one authoritative history store and delete from both; replace "bounded" wording with bounded event history (state cap, e.g. 200 entries/200 KiB, trimming order); keep the 262144-byte metadata cap and trim before the authoritative write.
 - **Idempotency/state:** reclaim by the active holder is idempotent (same lease identity, may extend TTL); `lease_expired` is a computed field excluded from persistence with a documented JSON name; authz errors are returned only after visibility checks and holder identity in `already_claimed` is redacted for public/team tasks. Default TTL 7200 s conflicts with dispatch worktree TTL 86400 s — raise the default or require renewal in dispatch.
@@ -224,8 +220,7 @@ notifications come from `_emit_update_events` for metadata changes only
   - comment appends `commented` history and enforces authz;
   - complete with `commit` stores `completion_commit` and rejects
     malformed SHAs; complete still triggers no workflow dispatch;
-  - two concurrent claims (asyncio tasks and a sidecar `BEGIN IMMEDIATE`
-    lock test) produce exactly one winner and one `already_claimed`;
+  - two concurrent claims (asyncio tasks and a file-backed dual-store CAS test) produce exactly one winner and one `already_claimed`;
   - releasing/reclaiming an expired claim clears a claim-set owner and
     restores `claimed_from_status`; a pre-existing owner is unchanged;
   - the bounded history cap keeps updates working near

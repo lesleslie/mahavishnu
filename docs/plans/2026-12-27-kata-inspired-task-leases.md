@@ -1,5 +1,5 @@
 ---
-status: draft
+status: active
 role: implementation
 kind: plan
 date: 2026-12-27
@@ -12,6 +12,7 @@ related:
   - docs/specs/2026-12-27-task-claim-leases-design.md
   - docs/specs/2026-10-30-task-workflow-backlink-design.md
 review:
+  - 2026-12-27: final two-agent review (implementation-readiness + adversarial technical/security) — findings propagated into phases/validation
   - 2026-12-27: second-round multi-agent review (sqlite-specialist, security-auditor, backend-developer, observability-incident-lead, mcp-integration-expert lenses + random data-retention-specialist generalist) — findings reconciled
   - 2026-12-27: independent structure/contract review — findings reconciled
   - 2026-12-27: independent technical/security review — findings reconciled
@@ -83,7 +84,7 @@ sidecar metadata; no new table).
   to `updated`; `tasks_complete` enforces `task.owner == caller` and is
   explicitly non-dispatching (T17). `_persist_task_update` is a read-
   modify-write with no CAS/lock, so claim writes must add serialization
-  (per-task `BEGIN IMMEDIATE` in `tasks_storage`); the whole task metadata
+  (per-task asyncio.Lock + dual-store CAS over DuckDB reflection and SQLite sidecar); the whole task metadata
   document is capped at `MAX_METADATA_BYTES = 262_144`
   (`tasks_storage.persist_task_metadata`) and history must be bounded.
 - Existing tool names: `session_buddy_tasks_create`, `_list`, `_get`,
@@ -106,7 +107,7 @@ implemented in `session-buddy`.
 ## 4.6 Second-round review corrections (binding)
 
 - Apply the spec's §3.9 binding rules: per-task async lock + conditional Dual-store CAS across DuckDB reflection and sidecar for every mutator (update/complete/link_workflow/claim/renew/release/comment); file-backed/WAL/busy_timeout; crash-consistency and concurrent-claim tests.
-- Fix the claimability premise: add queue/unowned/public task creation/visibility and a claimable filter (visible ∧ status open/blocked ∧ no active lease); claim sets owner only when unset and restores prior owner on release/expiry; record `claimed_from_status`; `tasks_next` scans `kind=task`, includes DuckDB-only tasks, uses the real `tasks_list` filter set via `k`/cursor (no priority/project fields unless added).
+- Fix the claimability premise: add queue/unowned/public task creation/visibility and a claimable filter (visible ∧ status open/blocked ∧ no active lease); claim sets owner only when unset and restores prior owner on release/expiry; record `claimed_from_status`; `tasks_next` scans `kind=task`, includes DuckDB-only tasks, uses the real `tasks_list` filter set via `k`/cursor (priority/priority_order exist on Task; no project field; specify any new source).
 - Add per-claim secret lease token (hash stored) for renew/release/comment by non-owners; document loopback shared-identity limit.
 - Screen comments/history before both stores; implement comment edit/delete (or task erase) per ADR 020; define one authoritative history store; replace "bounded" with bounded history cap; keep metadata under 262144 bytes; add MemoryGuard round-trip tests.
 - Add Prometheus metrics/counters (`session_buddy_task_claim_total`, `session_buddy_task_lease_renew_total`, expired-in-progress count) and alert thresholds; raise default lease TTL or require renewal for 86400s dispatch.
@@ -165,11 +166,9 @@ documents; no new database table is created.
 **Goal:** agents can lease work and discover unclaimed work through MCP.
 
 **Tasks:**
-- Add a per-task write lock in `tasks_storage` (`BEGIN IMMEDIATE` on the
-  SQLite metadata sidecar) and use it in claim/renew/release/comment:
-  re-read the task and re-check claimability inside the lock before
-  persisting, so concurrent claims produce exactly one winner.
-- Add `session_buddy_tasks_claim(ctx, task_id, ttl_seconds=7200)`,
+- Final-review propagation: replace sidecar-only `BEGIN IMMEDIATE` with per-task asyncio.Lock + conditional dual-store CAS covering `tasks_update`/`tasks_complete`/`tasks_link_workflow`/claim/renew/release; add queue/public `tasks_create` visibility + `enforce_visibility_filter` queue semantics; add `lease_token_hash` + per-claim token; default TTL 86400s matching dispatch or require renewal; add Prometheus counters + expired-in-progress count.
+- Use a per-task asyncio.Lock (keyed by reflection_id) plus a conditional dual-store CAS (DuckDB reflection + SQLite sidecar, WAL/busy_timeout) for claim/renew/release/comment/update/complete/link_workflow: re-read and re-check claimability inside the lock before persisting, so concurrent claims produce exactly one winner.
+- Add `session_buddy_tasks_claim(ctx, task_id, ttl_seconds=86400)`,
   `session_buddy_tasks_renew(...)`, `session_buddy_tasks_release(...)`,
   and `session_buddy_tasks_next(...)` in `tasks_tools.py` with the auth
   (derive_caller_identity), visibility filter, rate limiter, and error
@@ -209,7 +208,7 @@ no-event; tool registration test sees all four names.
   registration.
 - **Observability added:** task history entries (`claimed`,
   `lease_renewed`, `lease_released`) and existing event-bus publish from
-  `_emit_update_events`; no new metric required.
+  `_emit_update_events`; add Prometheus counters `session_buddy_task_claim_total{outcome}` and `session_buddy_task_lease_renew_total{outcome}`, expired-in-progress count, and alert thresholds.
 - **Fulfils:** `REQ-TASKLEASE-001`, `REQ-TASKLEASE-002`
 - **Code markers:** `# req: REQ-TASKLEASE-001` on claim/renew/release,
   `# req: REQ-TASKLEASE-002` on `tasks_next`.
@@ -220,6 +219,7 @@ no-event; tool registration test sees all four names.
 commit in its history.
 
 **Tasks:**
+- Final-review propagation: comment edit/delete per ADR 020 and single authoritative history store; screen comments/history before DuckDB + sidecar writes; MemoryGuard round-trip tests; bounded history cap; active lease-token holder may complete/update public/queue tasks.
 - Add `session_buddy_tasks_comment(ctx, task_id, body)` per spec §3.3
   (no `visibility` parameter; visibility inherited from task): require
   `Permission.WRITE`, visibility filter, owner-or-active-claimant
@@ -262,6 +262,7 @@ on complete.
 contract is readable by future agents.
 
 **Tasks:**
+- Final-review propagation: register in Session-Buddy `profiles.py` `REGISTRATION_MAP`/tier, update `tools/__init__` re-exports and `discovery_tools`, refresh `scripts/capture_profile_fixtures.py` fixtures, `EXPECTED_FULL_TOOL_COUNT`/README/AGENTS counts, `TASK_SYSTEM_TOOLS`, and recapture Mahavishnu `tests/fixtures/mcp_surface/tools_list.json`; use `k`/cursor filter naming; test with file-backed sidecar.
 - Update Session-Buddy docs/tool descriptions and task documentation with
   claim/number semantics, error envelopes, and the no-sweeper decision.
 - Extend the task tests to cover tool-list registration and visibility/
@@ -313,7 +314,7 @@ In `~/Projects/session-buddy`:
 |---|---|---|
 | `uv run pytest tests/unit/test_tasks_models.py tests/unit/test_tasks_tools.py tests/unit/test_tasks_storage.py tests/unit/test_tasks_events.py -q` | all pass, new tests included (including concurrent claim and cap tests) | output |
 | `uv run pytest tests/unit/test_tasks_security.py tests/unit/test_tasks_identity.py tests/integration/test_live_tool_surface.py -q` | authz regressions green and surface updated | output |
-| `rg -n 'session_buddy_tasks_(claim\|renew\|release\|next\|comment)' session_buddy/mcp/tools/tasks_tools.py` | all five registered | rg output |
+| `rg -n 'session_buddy_tasks_(claim|renew|release|next|comment)' session_buddy/mcp/tools/tasks_tools.py` | all five registered | rg output |
 | Session-Buddy tool-list/registration test or live `tools/list` | five new names present, old names intact | test/log |
 | `uv run ruff check session_buddy/mcp/tools/tasks_*.py tests/unit/test_tasks_*.py` | clean | output |
 
@@ -322,7 +323,7 @@ In `~/Projects/session-buddy`:
 | Risk | Likelihood | Mitigation |
 |---|---|---|
 | Task metadata document exceeds `MAX_METADATA_BYTES` (262_144) as history grows | Medium | Implement the bounded history policy (newest 200 entries or 200 KiB, trim oldest comments/diffs deterministically) and test near the cap; keep the 1 KiB cap on caller metadata only. |
-| Concurrent claims race in read-modify-write | High | Use the per-task `BEGIN IMMEDIATE` lock + re-read/re-check in `tasks_storage`; add the concurrent-claim test proving one winner. |
+| Concurrent claims race in read-modify-write | High | Use the per-task asyncio.Lock + dual-store CAS (DuckDB reflection + sidecar) on every mutator; file-backed WAL/busy_timeout; add concurrent-claim and crash-consistency tests. |
 | Lease expiry clock/timezone bugs | Medium | Require tz-aware UTC datetimes; tests around boundary expiry; computed `lease_expired` uses one injected clock in tests. |
 | Claim/authz conflicts with visibility rules | Medium | Reuse `derive_caller_identity` and `enforce_visibility_filter`; mirror existing task envelope tests. |
 | Comments carry sensitive data into history | Medium | Bound body length; bounded history retention; visibility filter enforced on reads; never publish comment bodies on the task event bus. |

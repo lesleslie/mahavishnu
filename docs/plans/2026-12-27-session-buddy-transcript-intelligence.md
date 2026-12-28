@@ -1,5 +1,5 @@
 ---
-status: draft
+status: active
 role: implementation
 kind: plan
 date: 2026-12-27
@@ -14,6 +14,7 @@ related:
   - docs/decisions/2026-12-24-continuity-scope-closure.md
   - docs/decisions/2026-12-23-continuity-ownership-map.md
 review:
+  - 2026-12-27: final two-agent review (implementation-readiness + adversarial technical/security) — findings propagated into phases/validation
   - 2026-12-27: second-round multi-agent review (sqlite-specialist, security-auditor, backend-developer, observability-incident-lead, mcp-integration-expert lenses + random data-retention-specialist generalist) — findings reconciled
   - 2026-12-27: independent structure/contract review — findings reconciled
   - 2026-12-27: independent technical/security review — findings reconciled
@@ -165,6 +166,7 @@ implemented in `session-buddy`.
 DuckDB for Claude Code, Codex, and Pax, idempotently and incrementally.
 
 **Tasks (in `~/Projects/session-buddy`):**
+- Final-review propagation: extend `redaction.py` `_SECRET_PATTERNS` with exact command-line secret tests; run backfill in the MCP server process (DuckDB single writer); deletion cascade covers `delete_reflection`, `delete_conversation`, `reset_database` child drops with no shared-connection transaction; add `transcript_retention_days` real deleter + DuckDB CHECKPOINT/WAL purge/erasure-boundary documentation; source_type CHECK lacks `codex` (keep codex in transcript_events.harness or migrate CHECK); `ON CONFLICT DO NOTHING` + deterministic event_uuid; semicolon-free DDL; add `transcript_events` HealthFeedState in `_build_health_snapshot`/`get_health`; define `session.transcript_events_ingest_enabled`; hash redacted error fingerprints; test with file-backed shared DB.
 - Add a structured-event analyzer layer (e.g.
   `session_buddy/ingesters/structured_events.py`) with harness adapters:
   reuse `pax_transcript_ingester.py` for Pax; add Claude Code/Codex JSONL
@@ -193,8 +195,7 @@ DuckDB for Claude Code, Codex, and Pax, idempotently and incrementally.
   (`schema_v2.py:291-297`). Enumerate every `conversations_v2` delete/
   retention path (e.g. `delete_conversation` in
   `session_buddy/stores/reflection_oneiric.py` and retention delete
-  helpers) and delete matching `transcript_events` rows in the **same
-  transaction**; test that deleting a session physically removes its
+  helpers) and delete matching `transcript_events` rows in the same idempotent per-statement cascade step (`delete_reflection`, `delete_conversation`, `reset_database`; never `BEGIN/COMMIT` on the shared connection); test that deleting a session physically removes its
   events (not merely hides them).
 - Backfill + incremental ingestion: reuse the Pax lifespan loop pattern
   to scan existing Claude Code/Codex/Pax stores; track `(mtime_ns, size)`
@@ -208,7 +209,7 @@ DuckDB for Claude Code, Codex, and Pax, idempotently and incrementally.
   truncation, backfill cursor correct.
 
 **Exit criteria:** synthetic fixtures produce expected `transcript_events`
-rows in an in-memory/temp DuckDB; re-running writes nothing new; no raw
+rows in a shared file-backed DuckDB; re-running writes nothing new; no raw
 prompt/tool-result secrets stored; existing conversation/Pax ingestion
 tests remain green.
 
@@ -241,6 +242,7 @@ tests remain green.
 "what prior sessions touched the files in this diff?".
 
 **Tasks:**
+- Final-review propagation: document local same-user trust model; project/namespace are filters not authz unless derived server-side via `derive_caller_identity`; resolve project through known-roots registry (`ecosystem.yaml`/observed projects), reject absolute/`..`, realpath+`O_NOFOLLOW`, test `project="/"`; run git with `-c core.fsmonitor=false -c diff.external= --no-ext-diff --no-textconv --no-optional-locks`, validate commits/ranges, reject leading `-`, `--` before paths.
 - Add a new module `session_buddy/mcp/tools/memory/transcript_tools.py`
   with `register_transcript_tools(mcp_server)` wired into the existing
   tool-registration entry point (same pattern as conversation/memory
@@ -300,12 +302,13 @@ no raw file content leakage; tool registration visible; tests pass.
 and recent project activity.
 
 **Tasks:**
+- Final-review propagation: `fix` returns only allow-listed read-only/test/build commands and labels transcript-derived text as untrusted data; never auto-executes; tests for destructive bypasses.
 - Add tools (in `transcript_tools.py`, registered with the above):
   - `session_buddy_fix(error_text, project=None, limit=5)`: normalize
     input + stored error fingerprints/excerpts; return prior commands
     that succeeded (exit code 0) after the same error fingerprint, in
     order of recency; never return destructive commands (filter by an
-    explicit deny-list of destructive patterns) and label confidence.
+    allow-list of read-only/test/build commands only (labelled untrusted data, never auto-executed)) and label confidence.
     **Overlap decision:** this tool is **read-only over
     `transcript_events`** and creates no second remediation store; the
     existing `session_buddy_record_fix_success`/`CausalChainTracker` path
@@ -350,6 +353,7 @@ destructive commands never surface as fixes; tests pass.
 existing session data/tasks without duplicating Bodai-Kit.
 
 **Tasks:**
+- Final-review propagation: register in `profiles.py` `REGISTRATION_MAP`/tier, update `tools/__init__` re-exports + `discovery_tools.py`, refresh `scripts/capture_profile_fixtures.py` fixtures, `EXPECTED_FULL_TOOL_COUNT` + README/AGENTS counts, `TASK_SYSTEM_TOOLS` in `tests/integration/test_live_tool_surface.py`, recapture Mahavishnu `tests/fixtures/mcp_surface/tools_list.json`; full `session_buddy_*` names; handoff composes checkpoint/pre_compact_sync; additive staleness tests for existing consumers.
 - Add `session_buddy_handoff_packet(session_id=None, project=None,
   task_id=None, to_harness=None)` returning a structured packet (goal,
   standing constraints, touched files, passed checks/failed commands,
@@ -442,8 +446,9 @@ In `~/Projects/session-buddy`:
 - [ ] `session_buddy/ingesters/structured_events.py` (new analyzers/
   backfill) and extension to `pax_transcript_ingester.py` for structured
   events.
-- [ ] `session_buddy/memory/schema_v2.py` — `transcript_events` table/
-  columns + indexes (ALTER ADD COLUMN pattern for upgrades).
+- [ ] `session_buddy/memory/schema_v2.py` — `transcript_events` table (`CREATE TABLE IF NOT EXISTS`) + columns/indexes (ALTER ADD COLUMN only for later column patches; DDL semicolon-free).
+- [ ] `session_buddy/ingesters/redaction.py` — extend `_SECRET_PATTERNS` (Bearer, full Authorization, KEY/TOKEN/SECRET/PASSWORD=, sk-, x-api-key) + unit tests.
+- [ ] `session_buddy/mcp/tools/profiles.py`, `tools/__init__.py`, `discovery_tools.py` — register transcript tools + descriptions; update profile fixtures/counts.
 - [ ] `session_buddy/stores/reflection_oneiric.py` (or adapter helper) —
   insert/query helpers for transcript events if not in ingester.
 - [ ] `session_buddy/mcp/tools/memory/transcript_tools.py` —
@@ -461,7 +466,8 @@ In `~/Projects/session-buddy`:
 
 In `~/Projects/mahavishnu`:
 
-- [ ] Only this plan's status/evidence updates if needed; no runtime code.
+- [ ] Recapture `tests/fixtures/mcp_surface/tools_list.json` via `scripts/check_mcp_tool_surface.py --capture` after Session-Buddy tool additions.
+- [ ] Plan/status evidence updates only otherwise.
 
 ## 7. Validation Matrix
 
