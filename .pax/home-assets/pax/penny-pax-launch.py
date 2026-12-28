@@ -45,15 +45,9 @@ SELF_UPDATE_MODULE = "pydantic_ai_pax.cli.self_update"
 SPLASH_FRAMES = (
     Path.home() / ".config" / "pydantic-ai-pax" / "penny-splash" / "frames.json"
 )
-SPLASH_GIF = (
-    Path.home() / ".config" / "pydantic-ai-pax" / "penny-splash" / "splash.gif"
-)
+SPLASH_GIF = Path.home() / ".config" / "pydantic-ai-pax" / "penny-splash" / "splash.gif"
 SPLASH_KITTY = (
-    Path.home()
-    / ".config"
-    / "pydantic-ai-pax"
-    / "penny-splash"
-    / "splash-kitty.json"
+    Path.home() / ".config" / "pydantic-ai-pax" / "penny-splash" / "splash-kitty.json"
 )
 ITERM_IMAGE_CHUNK = 512 * 1024
 KITTY_IMAGE_ID = 0x50454E4E
@@ -3002,6 +2996,27 @@ def _splash_box(
     return cols, rows
 
 
+def _splash_frame_wait(elapsed: float, fps: float) -> float:
+    """Seconds to sleep until the next splash frame is due, capped for stop()."""
+    next_frame = (int(elapsed * fps) + 1) / fps
+    return min(max(next_frame - elapsed, 0.001), 0.05)
+
+
+def _splash_hold_seconds(clip_seconds: float) -> float:
+    """Minimum seconds the splash stays up: PENNY_SPLASH_HOLD, or the clip length."""
+    raw = os.environ.get("PENNY_SPLASH_HOLD")
+    if raw is None or raw == "" or raw.lower() == "auto":
+        hold = clip_seconds
+    else:
+        try:
+            hold = float(raw)
+        except ValueError:
+            hold = clip_seconds
+    if not hold > 0:
+        return 0.0
+    return min(hold, 300.0)
+
+
 def _patch_splash_frames(
     module: ModuleType,
     splash: tuple[list[str], int, int, float],
@@ -3036,17 +3051,20 @@ def _patch_splash_frames(
         try:
             self._stream.write("\x1b[?1049h\x1b[?25l\x1b[2J")
             started = time.monotonic()
+            self._penny_splash_started = started
             index = -1
             while not self._stop.is_set():
-                current = int((time.monotonic() - started) * fps) % len(frames)
+                elapsed = time.monotonic() - started
+                current = int(elapsed * fps) % len(frames)
                 if current != index:
                     index = current
                     self._stream.write(
                         "\x1b[?2026h" + render(self, index) + "\x1b[?2026l"
                     )
                     self._stream.flush()
-                # Keep stop() responsive while only painting when the frame changes.
-                self._stop.wait(0.02)
+                # Sleep to the next frame boundary (bounded so stop() stays responsive),
+                # so the animation advances on time instead of on a fixed poll interval.
+                self._stop.wait(_splash_frame_wait(time.monotonic() - started, fps))
         except OSError:
             pass
 
@@ -3073,6 +3091,7 @@ def _patch_splash_gif(
         left = max(0, (size.columns - cols) // 2)
         top = max(1, (size.lines - rows) // 2 + 1)
         try:
+            self._penny_splash_started = time.monotonic()
             self._stream.write(
                 "\x1b[?1049h\x1b[?25l\x1b[2J"
                 "\x1b[?2026h"
@@ -3114,6 +3133,7 @@ def _patch_splash_kitty(
         )
         remove = f"\x1b_Ga=d,d=I,i={KITTY_IMAGE_ID},q=2\x1b\\"
         try:
+            self._penny_splash_started = time.monotonic()
             self._stream.write("\x1b[?1049h\x1b[?25l\x1b[2J\x1b[?2026h")
             self._stream.write(sequence + place + "\x1b[?2026l")
             self._stream.flush()
@@ -3148,6 +3168,24 @@ def _patch_splash(module: ModuleType) -> None:
         _patch_splash_gif(module, gif, preferred_cols, fallback_run)
     elif kitty is not None:
         _patch_splash_kitty(module, kitty, preferred_cols, fallback_run)
+    clip_seconds = 0.0
+    if splash is not None:
+        clip_seconds = len(splash[0]) / splash[3]
+    elif kitty is not None:
+        clip_seconds = len(kitty[0]) * kitty[3] / 1000
+    original_stop = getattr(module.Splash, "stop", None)
+    if callable(original_stop):
+
+        def stop(self: Any) -> None:
+            started = getattr(self, "_penny_splash_started", None)
+            hold = _splash_hold_seconds(clip_seconds)
+            if started is not None and hold > 0:
+                remaining = hold - (time.monotonic() - started)
+                if remaining > 0:
+                    self._stop.wait(remaining)
+            original_stop(self)
+
+        module.Splash.stop = stop
 
 
 def _pin_update_command(module: ModuleType) -> None:

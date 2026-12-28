@@ -32,15 +32,25 @@ Pax entry point's interpreter on `penny-pax-launch.py` with `PENNY_LAUNCH=1`. La
 Pax as `penny-pax`; the `pax` console script runs unmodified Pax. The launcher
 brands Pax as Penny Pax and names the command `penny-pax` in hints and messages.
 
-Runtime state (not tracked): `~/.config/pydantic-ai-pax/penny-splash/frames.json`
-is the pre-rendered ASCII splash the launcher and welcome panel replay,
-`~/.config/pydantic-ai-pax/penny-splash/splash.gif` is the animated-GIF splash
-the launcher draws inline on iTerm2, and
-`~/.config/pydantic-ai-pax/penny-splash/splash-kitty.json` holds the PNG frame
-list the launcher animates through the Kitty graphics protocol on Kitty and
-Ghostty (each falls back to the frames when absent or unsupported);
-`~/.config/pydantic-ai-pax/state/continuity/` holds the content-addressed
-lifecycle idempotency markers described above.
+Runtime state (not tracked): `~/.config/pydantic-ai-pax/penny-splash/` holds the
+splash options and the active selection. Each option lives in
+`options/<name>/` with `frames.json` (pre-rendered ASCII frames the launcher and
+welcome panel replay), `splash.gif` (animated GIF drawn inline on iTerm2) and
+`splash-kitty.json` (PNG frame list animated through the Kitty graphics protocol
+on Kitty and Ghostty); each falls back to the frames when absent or unsupported.
+The `frames.json`, `splash.gif` and `splash-kitty.json` symlinks at the
+`penny-splash/` root point at the active option, which the launcher reads by
+default. `~/.local/bin/penny-splash-select <name|number>` switches options
+(`--list`, `--status`). The shipped options are `penny_pax_1` (26–36s of
+`penny_pax_1.mp4`, 10 fps) and the default `penny_pax_2` (52–62s, 20 fps);
+`penny_pax_2.mp4` is the graded 52–62s source clip. The splash only plays while
+Pax imports, so frame rate sets how many frames are seen: `penny_pax_2` doubles
+the frame rate of every path (GIF 480×270 gifski q70, Kitty PNG 400×225, ASCII
+100×28) at about 1.5× the transfer size. By default the splash stays up for one
+full pass of the clip (10s) before Pax takes over; `PENNY_SPLASH_HOLD` overrides
+that (seconds, `auto` for the clip length, `0` to close as soon as imports
+finish). `~/.config/pydantic-ai-pax/state/continuity/`
+holds the content-addressed lifecycle idempotency markers described above.
 
 ## How the launcher patches Pax
 
@@ -251,6 +261,7 @@ codes. All slow work runs in tracked background tasks cancelled on session end.
 | `PENNY_DOG=0` | Keep the prompt cat but never spawn the dog |
 | `PENNY_CAT_SEED` | Repeatable pet walks; unset means fresh each start |
 | `PENNY_SPLASH_VIDEO=0` | Do not replay the splash (GIF or frames) |
+| `PENNY_SPLASH_HOLD` | Minimum seconds the splash stays up before Pax takes over: a number, `auto` (default — the full clip length, 10s for the shipped options) or `0` to close as soon as imports finish |
 | `PENNY_SPLASH_GIF` | Path to the animated-GIF splash drawn inline on iTerm2 (default `~/.config/pydantic-ai-pax/penny-splash/splash.gif`); `0` disables the GIF and keeps the text frames |
 | `PENNY_SPLASH_KITTY` | Path to the Kitty graphics splash JSON for Kitty/Ghostty (default `~/.config/pydantic-ai-pax/penny-splash/splash-kitty.json`); `0` disables the Kitty animation and keeps the text frames |
 | `PENNY_SPLASH_FRAMES` | Path to startup splash frames JSON; falls back to `PENNY_WELCOME_FRAMES`, then `~/.config/pydantic-ai-pax/penny-splash/frames.json` |
@@ -260,6 +271,9 @@ codes. All slow work runs in tracked background tasks cancelled on session end.
 | `PENNY_STAR_SEED` | Repeatable star layout; unset means fresh each start |
 | `PENNY_DIFF_EVENT_CHARS` / `PENNY_DIFF_SOURCE_CHARS` / `PENNY_DIFF_LINE_PAIRS` | Raised diff limits |
 | `MAHAVISHNU_HEALTH_URL` / `SESSION_BUDDY_HEALTH_URL` / `BODAI_KIT_HEALTH_URL` / `AKOSHA_HEALTH_URL` / `CRACKERJACK_HEALTH_URL` / `ONEIRIC_HEALTH_URL` | Startup snapshot endpoints; each overrides that component's `/health` probe and, minus `/health`, its `/mcp` probe (Bodai-Kit is health-only) |
+
+The splash option is chosen with `~/.local/bin/penny-splash-select <name|number>`
+(see Runtime state), not an environment variable.
 
 Also relevant: `display.tool_calls` (`detailed` / `grouped`), `display.spinner`,
 `display.theme`, `MAHAVISHNU_MCP_URL` for `/fleet`; `KIT_API_URL` /

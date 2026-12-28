@@ -3009,3 +3009,73 @@ def test_launcher_kitty_sequence_chunks_and_controls_animation(
         "a=a,i=42,r=1,z=100,q=2",
         "a=a,i=42,s=3,v=1,q=2",
     ]
+
+
+def test_launcher_splash_frame_wait_aligns_to_frame_boundaries() -> None:
+    launcher = _load_module(_LAUNCHER, "pax_penny_pax_launcher_test")
+    assert launcher._splash_frame_wait(0.0, 20.0) == pytest.approx(0.05)
+    assert launcher._splash_frame_wait(0.024, 20.0) == pytest.approx(0.026)
+    assert launcher._splash_frame_wait(0.049, 20.0) == pytest.approx(0.001)
+    # Capped so the painter notices stop() promptly even at slow frame rates.
+    assert launcher._splash_frame_wait(0.0, 10.0) == pytest.approx(0.05)
+
+
+def test_launcher_splash_hold_seconds_uses_clip_length_and_override(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    launcher = _load_module(_LAUNCHER, "pax_penny_pax_launcher_test")
+    monkeypatch.delenv("PENNY_SPLASH_HOLD", raising=False)
+    assert launcher._splash_hold_seconds(10.0) == 10.0
+    monkeypatch.setenv("PENNY_SPLASH_HOLD", "0")
+    assert launcher._splash_hold_seconds(10.0) == 0.0
+    monkeypatch.setenv("PENNY_SPLASH_HOLD", "2.5")
+    assert launcher._splash_hold_seconds(10.0) == pytest.approx(2.5)
+    monkeypatch.setenv("PENNY_SPLASH_HOLD", "auto")
+    assert launcher._splash_hold_seconds(10.0) == 10.0
+    monkeypatch.setenv("PENNY_SPLASH_HOLD", "nonsense")
+    assert launcher._splash_hold_seconds(10.0) == 10.0
+    monkeypatch.setenv("PENNY_SPLASH_HOLD", "-1")
+    assert launcher._splash_hold_seconds(10.0) == 0.0
+
+
+def test_launcher_splash_stop_holds_for_the_clip_duration(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    launcher = _load_module(_LAUNCHER, "pax_penny_pax_launcher_test")
+    monkeypatch.delenv("PENNY_SPLASH_HOLD", raising=False)
+    frames = ["frame"] * 200
+    monkeypatch.setattr(launcher, "_load_splash", lambda: (frames, 100, 28, 20.0))
+    monkeypatch.setattr(launcher, "_load_splash_gif", lambda: None)
+    monkeypatch.setattr(launcher, "_load_splash_kitty", lambda: None)
+    stopped: list[bool] = []
+
+    class FakeSplash:
+        def frame(self, phase: int) -> str:
+            return ""
+
+        def _run(self) -> None:
+            return None
+
+        def stop(self) -> None:
+            stopped.append(True)
+
+    module = types.SimpleNamespace(Splash=FakeSplash)
+    launcher._patch_splash(module)
+    waited: list[float] = []
+    splash = module.Splash()
+    splash._penny_splash_started = 100.0
+    splash._stop = types.SimpleNamespace(wait=waited.append)
+    monkeypatch.setattr(
+        launcher, "time", types.SimpleNamespace(monotonic=lambda: 103.0)
+    )
+    splash.stop()
+    assert waited == [pytest.approx(7.0)]
+    assert stopped == [True]
+
+    waited.clear()
+    monkeypatch.setattr(
+        launcher, "time", types.SimpleNamespace(monotonic=lambda: 111.0)
+    )
+    splash.stop()
+    assert waited == []
+    assert stopped == [True, True]
