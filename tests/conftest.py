@@ -11,6 +11,16 @@ import os
 # field doesn't receive a string value set by the outer Claude Code environment.
 os.environ.pop("AI_AGENT", None)
 
+# Keep a developer's local Logfire credentials out of the test session. A
+# gitignored `.logfire/logfire_credentials.json` (written by the Logfire CLI)
+# or an exported LOGFIRE_TOKEN would otherwise attach a real Logfire span
+# exporter to every ObservabilityManager built in tests.
+os.environ.pop("LOGFIRE_TOKEN", None)
+os.environ.pop("LOGFIRE_BASE_URL", None)
+os.environ["LOGFIRE_CREDENTIALS_DIR"] = os.path.join(
+    os.path.dirname(__file__), "_no_logfire_credentials"
+)
+
 # ---------------------------------------------------------------------------
 # Disable ANSI escape codes in CLI help / table output for the test session.
 #

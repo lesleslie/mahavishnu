@@ -7,9 +7,12 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import Enum
+import json
 import logging
 import math
 import os
+from pathlib import Path
+import re
 import time
 from typing import TYPE_CHECKING, Any, cast
 
@@ -52,6 +55,28 @@ _OTLP_PROTOCOL_ENV = "OTEL_EXPORTER_OTLP_PROTOCOL"
 _DEFAULT_OTLP_PROTOCOL = "http/protobuf"
 _TRACES_PATH = "/v1/traces"
 _METRICS_PATH = "/v1/metrics"
+
+# Logfire span export. The Logfire CLI writes a project write token to
+# ``.logfire/logfire_credentials.json`` and the SDK reads it alongside
+# ``LOGFIRE_TOKEN`` / ``LOGFIRE_BASE_URL``; Mahavishnu reads the same places so
+# a local ``logfire init`` works without another config knob. The exporter is
+# added beside the existing Akosha exporter on the active tracer provider --
+# never as a second provider.
+_LOGFIRE_TOKEN_ENV = "LOGFIRE_TOKEN"
+_LOGFIRE_BASE_URL_ENV = "LOGFIRE_BASE_URL"
+_LOGFIRE_CREDENTIALS_DIR_ENV = "LOGFIRE_CREDENTIALS_DIR"
+_LOGFIRE_DEFAULT_CREDENTIALS_DIR = ".logfire"
+_LOGFIRE_CREDENTIALS_FILENAME = "logfire_credentials.json"
+_LOGFIRE_DEFAULT_BASE_URL = "https://logfire-us.pydantic.dev"
+_LOGFIRE_TOKEN_REGION = re.compile(r"^pylf_v[0-9]+_(?P<region>[a-z]+)_")
+_LOGFIRE_REGION_BASE_URLS: dict[str, str] = {
+    "us": "https://logfire-us.pydantic.dev",
+    "eu": "https://logfire-eu.pydantic.dev",
+    "stagingus": "https://logfire-us.pydantic.info",
+    "stagingeu": "https://logfire-eu.pydantic.info",
+}
+_LOGFIRE_PROCESSOR_MARKER = "_mahavishnu_logfire_exporter"
+"""Attribute marking a span processor this module attached, so a repeated init cannot duplicate it."""
 
 #: Failures from reading an optional settings block: the settings object is
 #: missing the attribute (``AttributeError``), or the value cannot be coerced
@@ -180,6 +205,112 @@ def _build_metric_exporter(endpoint: str, protocol: str) -> Any:
     )
 
     return OTLPMetricExporter(endpoint=_http_signal_endpoint(endpoint, _METRICS_PATH))
+
+
+def _read_logfire_credentials() -> dict[str, Any]:
+    """Read the project credentials file the Logfire CLI writes.
+
+    The file lives in ``.logfire`` under the working directory (or
+    ``LOGFIRE_CREDENTIALS_DIR``). Missing, unreadable, or malformed files are
+    treated as unconfigured: a local Logfire file must never stop boot.
+    """
+    directory = (
+        os.getenv(_LOGFIRE_CREDENTIALS_DIR_ENV) or _LOGFIRE_DEFAULT_CREDENTIALS_DIR
+    )
+    path = Path(directory) / _LOGFIRE_CREDENTIALS_FILENAME
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except OSError, ValueError:
+        return {}
+    if not isinstance(raw, dict):
+        return {}
+    return {str(key): value for key, value in raw.items()}
+
+
+def _logfire_base_url_for_token(token: str) -> str:
+    """The Logfire region named by the write token, defaulting to US like the SDK."""
+    match = _LOGFIRE_TOKEN_REGION.match(token)
+    region = match.group("region") if match is not None else "us"
+    return _LOGFIRE_REGION_BASE_URLS.get(region, _LOGFIRE_DEFAULT_BASE_URL)
+
+
+def _logfire_export_config() -> tuple[str, str] | None:
+    """Resolve ``(base_url, token)`` for Logfire span export, or ``None``.
+
+    ``LOGFIRE_TOKEN`` and ``LOGFIRE_BASE_URL`` win over the CLI's credential file;
+    the token is the project write token and is never logged. With no token
+    configured, export stays on the existing OTLP destination only.
+    """
+    env_token = (os.getenv(_LOGFIRE_TOKEN_ENV) or "").strip()
+    env_base_url = (os.getenv(_LOGFIRE_BASE_URL_ENV) or "").strip()
+    if env_token:
+        # An environment token need not name the project in the credential file:
+        # use its own region, or LOGFIRE_BASE_URL, rather than the file's server.
+        return env_base_url or _logfire_base_url_for_token(env_token), env_token
+    credentials = _read_logfire_credentials()
+    file_token = credentials.get("token")
+    if not isinstance(file_token, str) or not (token := file_token.strip()):
+        return None
+    file_base_url = credentials.get("logfire_api_url")
+    file_base = file_base_url.strip() if isinstance(file_base_url, str) else ""
+    return env_base_url or file_base or _logfire_base_url_for_token(token), token
+
+
+def _build_logfire_span_exporter(base_url: str, token: str) -> Any:
+    """Build the OTLP/HTTP exporter for Logfire's traces endpoint.
+
+    Logfire authenticates OTLP with the project write token in a plain
+    ``Authorization`` header (not ``Bearer``), matching the Logfire SDK.
+    """
+    from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
+
+    return OTLPSpanExporter(
+        endpoint=_http_signal_endpoint(base_url, _TRACES_PATH),
+        headers={"Authorization": token},
+    )
+
+
+def _build_logfire_span_processor() -> SpanProcessor | None:
+    """Build a Logfire span processor, or ``None`` when no write token is configured."""
+    config = _logfire_export_config()
+    if config is None:
+        return None
+    base_url, token = config
+    return BatchSpanProcessor(_build_logfire_span_exporter(base_url, token))
+
+
+def _has_logfire_processor(trace_provider: Any) -> bool:
+    """Whether ``trace_provider`` already carries a Logfire processor this module added."""
+    active = getattr(trace_provider, "_active_span_processor", None)
+    processors = getattr(active, "_span_processors", None)
+    if processors is None:
+        processors = getattr(trace_provider, "processors", ())
+    return any(
+        getattr(processor, _LOGFIRE_PROCESSOR_MARKER, False)
+        for processor in processors or ()
+    )
+
+
+def _add_logfire_span_processor(trace_provider: Any) -> bool:
+    """Add the Logfire exporter to an existing SDK tracer provider.
+
+    Returns whether it was added. Attaching beside the provider's existing
+    processors preserves the Akosha export instead of replacing it with a second
+    provider; a non-SDK provider (such as the proxy) takes none, and a provider
+    that already carries the exporter is left alone.
+    """
+    add_processor = getattr(trace_provider, "add_span_processor", None)
+    if not callable(add_processor) or _has_logfire_processor(trace_provider):
+        return False
+    processor = _build_logfire_span_processor()
+    if processor is None:
+        return False
+    try:
+        setattr(processor, _LOGFIRE_PROCESSOR_MARKER, True)
+    except AttributeError:
+        pass
+    add_processor(processor)
+    return True
 
 
 # ``SystemMetricsInstrumentor`` is an *optional* dependency — only required
@@ -465,6 +596,12 @@ class ObservabilityManager:
             trace_provider = TracerProvider(resource=resource)
             trace_provider.add_span_processor(self._build_span_processor())
             trace.set_tracer_provider(trace_provider)
+            get_provider = getattr(trace, "get_tracer_provider", None)
+            active_provider = (
+                get_provider() if callable(get_provider) else trace_provider
+            )
+            if _add_logfire_span_processor(active_provider):
+                self.logger.info("Logfire span export enabled")
             self.tracer = trace.get_tracer(__name__)
 
             # Initialize meter.

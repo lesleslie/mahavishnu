@@ -20,11 +20,14 @@ follows from it.
 
 from __future__ import annotations
 
+import json
 import subprocess
 import sys
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     import pytest
 
 import mahavishnu.core.observability as obs
@@ -149,3 +152,135 @@ def test_no_grpc_channel_is_created_by_the_default_configuration() -> None:
         "print(type(e).__module__)"
     )
     assert out.startswith("opentelemetry.exporter.otlp.proto.http")
+
+
+def _clear_logfire_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Make a test hermetic against a local ``.logfire`` credential or exported token."""
+    for name in ("LOGFIRE_TOKEN", "LOGFIRE_BASE_URL", "LOGFIRE_CREDENTIALS_DIR"):
+        monkeypatch.delenv(name, raising=False)
+
+
+def test_logfire_export_is_off_without_a_write_token(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """No Logfire token means the existing OTLP pipeline is left exactly as it was."""
+    _clear_logfire_env(monkeypatch)
+    monkeypatch.chdir(tmp_path)
+
+    assert obs._logfire_export_config() is None
+    assert obs._build_logfire_span_processor() is None
+
+
+def test_logfire_export_reads_the_cli_credentials_file(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The Logfire CLI's gitignored project credentials configure the exporter."""
+    _clear_logfire_env(monkeypatch)
+    monkeypatch.chdir(tmp_path)
+    credentials_dir = tmp_path / ".logfire"
+    credentials_dir.mkdir()
+    (credentials_dir / "logfire_credentials.json").write_text(
+        json.dumps(
+            {
+                "token": "pylf_v1_us_example",
+                "logfire_api_url": "https://logfire-us.pydantic.dev",
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    assert obs._logfire_export_config() == (
+        "https://logfire-us.pydantic.dev",
+        "pylf_v1_us_example",
+    )
+
+
+def test_logfire_env_token_wins_and_names_the_region(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """LOGFIRE_TOKEN overrides the file, and its region picks the base URL."""
+    _clear_logfire_env(monkeypatch)
+    monkeypatch.chdir(tmp_path)
+    credentials_dir = tmp_path / ".logfire"
+    credentials_dir.mkdir()
+    (credentials_dir / "logfire_credentials.json").write_text(
+        json.dumps(
+            {
+                "token": "pylf_v1_us_file",
+                "logfire_api_url": "https://logfire-us.pydantic.dev",
+            }
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("LOGFIRE_TOKEN", "pylf_v1_eu_env")
+
+    assert obs._logfire_export_config() == (
+        "https://logfire-eu.pydantic.dev",
+        "pylf_v1_eu_env",
+    )
+
+
+def test_logfire_export_ignores_a_malformed_credentials_file(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A broken local file is treated as unconfigured rather than stopping boot."""
+    _clear_logfire_env(monkeypatch)
+    monkeypatch.chdir(tmp_path)
+    credentials_dir = tmp_path / ".logfire"
+    credentials_dir.mkdir()
+    (credentials_dir / "logfire_credentials.json").write_text(
+        "not json", encoding="utf-8"
+    )
+
+    assert obs._logfire_export_config() is None
+
+
+def test_the_logfire_exporter_posts_to_the_traces_path_with_the_token() -> None:
+    """Logfire's OTLP ingest takes the write token in a plain Authorization header."""
+    exporter = obs._build_logfire_span_exporter(
+        "https://logfire-us.pydantic.dev", "pylf_v1_us_example"
+    )
+    assert type(exporter).__module__.startswith(
+        "opentelemetry.exporter.otlp.proto.http"
+    )
+    assert getattr(exporter, "_endpoint", None) == (
+        "https://logfire-us.pydantic.dev/v1/traces"
+    )
+    headers = getattr(getattr(exporter, "_client", None), "_headers", {})
+    assert headers.get("authorization") == "pylf_v1_us_example"
+
+
+def test_the_logfire_processor_is_added_beside_existing_processors(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Attaching to the existing provider preserves the Akosha exporter."""
+
+    class _Processor:
+        pass
+
+    sentinel = _Processor()
+    monkeypatch.setattr(obs, "_build_logfire_span_processor", lambda: sentinel)
+
+    class _Provider:
+        def __init__(self) -> None:
+            self.processors: list[object] = []
+
+        def add_span_processor(self, processor: object) -> None:
+            self.processors.append(processor)
+
+    provider = _Provider()
+
+    assert obs._add_logfire_span_processor(provider) is True
+    assert provider.processors == [sentinel]
+    # A second init must not add a duplicate exporter.
+    assert obs._add_logfire_span_processor(provider) is False
+    assert provider.processors == [sentinel]
+
+
+def test_the_logfire_processor_needs_an_sdk_tracer_provider() -> None:
+    """A proxy provider without add_span_processor takes no Logfire exporter."""
+
+    class _Proxy:
+        pass
+
+    assert obs._add_logfire_span_processor(_Proxy()) is False
