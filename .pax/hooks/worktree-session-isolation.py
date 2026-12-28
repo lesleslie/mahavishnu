@@ -282,6 +282,59 @@ def _log_debug(msg: str) -> None:
         sys.stderr.flush()
 
 
+def _pid_alive(pid: int) -> bool:
+    """True when ``pid`` names a live process; EPERM means it exists."""
+    if pid <= 0:
+        return False
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    except OSError:
+        return False
+    return True
+
+
+def _host_pid() -> int | None:
+    """Pid of the process that spawned this hook — the host owning the session.
+
+    Pax execs hook commands directly (no shell), so the parent is the Pax
+    process. Recording it lets a later SessionStart notice a host that died
+    before its SessionEnd.
+    """
+    pid = os.getppid()
+    return pid if pid > 0 else None
+
+
+def _reconcile_dead_sessions(registry, *, skip: str) -> int:
+    """Mark active entries whose recorded host is gone as abandoned.
+
+    A session killed before SessionEnd leaves its entry active; the next
+    SessionStart marks it abandoned as SessionEnd would have. ``skip`` is the
+    starting session's own entry (a resume reuses its id). Entries written
+    before ``hook_pid`` was recorded have none and are left alone.
+    """
+    marked = 0
+    for entry in registry.list_active(state="active"):
+        short = entry.get("session_id_short")
+        pid = entry.get("hook_pid")
+        if (
+            not short
+            or short == skip
+            or not isinstance(pid, int)
+            or isinstance(pid, bool)
+            or pid <= 0
+            or _pid_alive(pid)
+        ):
+            continue
+        registry.mark_abandoned(short)
+        marked += 1
+        _log(f"session {short}: host pid {pid} is gone; worktree marked abandoned")
+    return marked
+
+
 def _run_session_start(session_id_full: str, cwd: str) -> int:
     """SessionStart: ensure the session has a worktree.
 
@@ -308,6 +361,7 @@ def _run_session_start(session_id_full: str, cwd: str) -> int:
         return 0  # bad UUID → silent skip
 
     registry = SessionWorktreeRegistry()
+    _reconcile_dead_sessions(registry, skip=short)
 
     # 2: cwd-is-worktree → register existing.
     if _cwd_is_inside_worktree(cwd):
@@ -325,7 +379,7 @@ def _run_session_start(session_id_full: str, cwd: str) -> int:
                 branch=branch,
                 repo_path=repo_path,
                 repo_nickname=_detect_repo_nickname(repo_path) or "",
-                metadata={"source": "cwd-detected"},
+                metadata={"source": "cwd-detected", "hook_pid": _host_pid()},
             )
             _log(f"worktree registered (cwd-detected): {wt_path}")
         return 0
@@ -339,7 +393,7 @@ def _run_session_start(session_id_full: str, cwd: str) -> int:
             branch=existing["branch"],
             repo_path=existing["repo_path"],
             repo_nickname=existing["repo_nickname"],
-            metadata=existing.get("metadata", {}),
+            metadata={**existing.get("metadata", {}), "hook_pid": _host_pid()},
         )
         _log(f"worktree reused: {existing['worktree_path']}")
         return 0
@@ -440,6 +494,7 @@ def _run_session_start(session_id_full: str, cwd: str) -> int:
         metadata={
             "source": "auto",
             "claude_session_id_full": session_id_full,
+            "hook_pid": _host_pid(),
         },
     )
     _log(f"worktree ready: {target_path}")

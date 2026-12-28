@@ -1277,3 +1277,63 @@ def test_git_worktree_add_argv_includes_double_dash_separator(
     assert dash_idx < target_idx, (
         f"'--' (at {dash_idx}) must come before target_path (at {target_idx})"
     )
+
+
+# ── Dead-host reconciliation ──────────────────────────────────────
+
+
+def _registry_with(tmp_path: Path, entries: dict[str, int | None]):
+    """A registry at ``tmp_path`` holding one active entry per ``entries`` item."""
+    from mahavishnu.core.worktree_session_registry import SessionWorktreeRegistry
+
+    registry_path = tmp_path / "session-worktrees.json"
+    registry = SessionWorktreeRegistry(path=registry_path)
+    for short, pid in entries.items():
+        metadata = {"hook_pid": pid} if pid is not None else {}
+        registry.register(
+            session_id_short=short,
+            worktree_path=f"/tmp/wt-{short}",
+            branch=f"worktree-agent-{short}",
+            repo_path="/tmp/repo",
+            repo_nickname="mahavishnu",
+            metadata=metadata,
+        )
+    return SessionWorktreeRegistry(path=registry_path)
+
+
+def test_reconcile_marks_dead_host_pid_abandoned(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """SessionStart marks entries whose recorded host pid is gone as abandoned."""
+    registry = _registry_with(
+        tmp_path, {"deadbeef": 999_999, "livecafe": 4242, "nopid000": None}
+    )
+    module = _load_hook_module(monkeypatch)
+    monkeypatch.setattr(module, "_pid_alive", lambda pid: pid == 4242)
+
+    assert module._reconcile_dead_sessions(registry, skip="self0000") == 1
+
+    assert registry.get("deadbeef")["state"] == "abandoned"
+    assert registry.get("deadbeef")["abandoned_at"] is not None
+    assert registry.get("livecafe")["state"] == "active"
+    assert registry.get("nopid000")["state"] == "active"
+
+
+def test_reconcile_skips_the_starting_session(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A resumed session reuses its id, so its own dead-pid entry stays active."""
+    registry = _registry_with(tmp_path, {"deadbeef": 999_999})
+    module = _load_hook_module(monkeypatch)
+    monkeypatch.setattr(module, "_pid_alive", lambda pid: False)
+
+    assert module._reconcile_dead_sessions(registry, skip="deadbeef") == 0
+    assert registry.get("deadbeef")["state"] == "active"
+
+
+def test_host_pid_is_the_hook_parent(monkeypatch: pytest.MonkeyPatch) -> None:
+    module = _load_hook_module(monkeypatch)
+    monkeypatch.setattr(module.os, "getppid", lambda: 1234)
+    assert module._host_pid() == 1234
+    monkeypatch.setattr(module.os, "getppid", lambda: 0)
+    assert module._host_pid() is None
