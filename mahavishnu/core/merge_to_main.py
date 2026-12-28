@@ -5275,61 +5275,44 @@ def _clear_steer_requests(steer_dir: Path) -> None:
     shutil.rmtree(steer_dir, ignore_errors=True)
 
 
-def _run_review_stage(
-    worktree_root: Path,
-    branch: str,
-    base: str,
-    review_mode: str,
-) -> tuple[int | None, str | None, str | None]:
-    """Stage 2 — ensemble review (REQ-004).
+_REVIEW_NO_REPO_ROOT_REASON: str = (
+    "the main checkout of the repository under review could not "
+    "be located, so the review was not dispatched"
+)
 
-    Returns the exit code when the stage failed, or ``None`` when the
-    pipeline may continue, together with the reason for the failure.
-    The reason travels in the outcome because the surface that reports
-    it cannot read stderr.
+_REVIEW_NO_POOL_REASON: str = (
+    "no pool could be provisioned that can isolate the review, "
+    "so no reviewer was dispatched"
+)
 
-    ``review_mode == "none"`` skips the stage entirely (user
-    responsibility; explicit opt-in required per the slash-command
-    contract).
 
-    A review whose recorded tree hash, base SHA and passing verdict all
-    still match the worktree is reused: the stage returns success without
-    dispatching a reviewer and says which tree it reused. Any of the
-    three moving invalidates the reuse and the review runs. When the
-    recorded state holds open findings, the round is focused: the prompt
-    carries those findings as its primary question and only the
-    reviewers that raised them are dispatched.
-    """
-    if review_mode == "none":
-        return None, None, None
+class _ReviewPromptContext(NamedTuple):
+    """What the review dispatch needs from the worktree's prior state."""
 
-    state = read_review_state(worktree_root)
-    if state is not None and _review_state_is_reusable(
+    reviewers: list[str] | None
+    steer_dir: Path
+    prompt: str
+
+
+def _reuse_recorded_review(
+    state: dict[str, Any] | None, worktree_root: Path, branch: str, base: str
+) -> bool:
+    """Reuse a recorded review whose tree, base and verdict still match."""
+    if state is None or not _review_state_is_reusable(
         state, worktree_root, branch, base
     ):
-        tree_hash = state.get(REVIEW_STATE_TREE_KEY)
-        print(
-            f"[merge_to_main] reusing the review of tree {tree_hash}",
-            file=sys.stderr,
-        )
-        _record_reused_review(worktree_root, state, branch, base)
-        return None, None, None
-
-    from .merge_review_dispatcher import (
-        REVIEW_STEER_DIRNAME,
-        build_review_prompt,
-        ensure_review_pool,
+        return False
+    tree_hash = state.get(REVIEW_STATE_TREE_KEY)
+    print(
+        f"[merge_to_main] reusing the review of tree {tree_hash}",
+        file=sys.stderr,
     )
+    _record_reused_review(worktree_root, state, branch, base)
+    return True
 
-    # The repository the branch belongs to. The pool forks the
-    # reviewer's isolated worktree from it, and it resolves that
-    # from the prompt — without it the pool falls back to its own
-    # working directory, so a merge reviewing a branch in another
-    # repository asked for a worktree of a branch that does not
-    # exist there. The main checkout is the right answer: it is
-    # the same repository the branch belongs to, and it is inside
-    # the operator's allowed repository roots (a worktree under
-    # ``~/.local/state`` is not).
+
+def _resolve_review_repo_root(worktree_root: Path) -> Path | None:
+    """Locate the main checkout the review's repository belongs to."""
     repo_root = _find_main_checkout_path(worktree_root)
     if repo_root is None:
         print(
@@ -5338,19 +5321,18 @@ def _run_review_stage(
             "branch belongs to",
             file=sys.stderr,
         )
-        # Stage 2 could not run, so this is a review that was never
-        # had. The rebase-conflict code means "stage 4 could not land
-        # the merge", and reporting that here sent the operator looking
-        # for a conflict that does not exist. The unavailable code says
-        # the review did not happen, which is what happened.
-        return (
-            EXIT_REVIEW_UNAVAILABLE,
-            (
-                "the main checkout of the repository under review could not "
-                "be located, so the review was not dispatched"
-            ),
-            None,
-        )
+    return repo_root
+
+
+def _prepare_review_prompt(
+    worktree_root: Path,
+    branch: str,
+    base: str,
+    repo_root: Path,
+    state: dict[str, Any] | None,
+) -> _ReviewPromptContext:
+    """Build the review prompt and clear the steering directory."""
+    from .merge_review_dispatcher import REVIEW_STEER_DIRNAME, build_review_prompt
 
     open_findings = _state_open_findings(state)
     recorded_verdict = (
@@ -5383,6 +5365,173 @@ def _run_review_stage(
         findings=open_findings or None,
         sweep_list=prior_sweep_list,
     )
+    return _ReviewPromptContext(reviewers=reviewers, steer_dir=steer_dir, prompt=prompt)
+
+
+def _require_review_pool() -> bool:
+    """Provision the isolated review pool, explaining failure to stderr."""
+    from .merge_review_dispatcher import ensure_review_pool
+
+    if ensure_review_pool():
+        return True
+    print(
+        "[merge_to_main] could not provision a pool that can "
+        "isolate the review; the review was not dispatched",
+        file=sys.stderr,
+    )
+    return False
+
+
+def _record_review_round(
+    worktree_root: Path,
+    branch: str,
+    base: str,
+    state: dict[str, Any] | None,
+    reviewers: list[str] | None,
+    verdicts: list[dict[str, Any]],
+    verdict: str | None,
+    last_generalist: str | None,
+    stage_started: float,
+) -> None:
+    """Record the round's generalist, verdict and sweep list."""
+    round_generalist = _generalist_of(verdicts)
+    if round_generalist is None:
+        round_generalist = _focused_generalist(reviewers) or (
+            last_generalist
+            if reviewers is not None
+            else select_generalist(AGENT_POOL, last_generalist)
+        )
+    current_state = read_review_state(worktree_root)
+    current_sweep = (
+        current_state.get(REVIEW_STATE_SWEEP_LIST_KEY)
+        if isinstance(current_state, dict)
+        else None
+    )
+    recorded_sweep = (
+        state.get(REVIEW_STATE_SWEEP_LIST_KEY) if isinstance(state, dict) else None
+    )
+    prior_sweep_list = recorded_sweep if isinstance(recorded_sweep, dict) else None
+    round_sweep_list = (
+        current_sweep if isinstance(current_sweep, dict) else prior_sweep_list
+    )
+    open_findings = _state_open_findings(state)
+    record_review_round(
+        worktree_root,
+        generalist=round_generalist,
+        ephemeral_branch=branch,
+        base=base,
+        current_stage="stage_2_review",
+        reviewers_invoked=verdicts,
+        verdict=verdict,
+        open_findings=_open_findings_of(verdicts) if verdict is not None else None,
+        review_summary={
+            "dispatch_count": len(verdicts),
+            "wall_clock_s": round(time.monotonic() - stage_started, 3),
+            "findings_count": len(open_findings),
+        },
+        sweep_list=round_sweep_list,
+    )
+
+
+def _review_stage_outcome(
+    verdict: str | None, verdicts: list[dict[str, Any]]
+) -> tuple[int | None, str | None, str | None]:
+    """Translate the round's verdict into the stage's (code, reason, note)."""
+    summary = _summarise_verdicts(verdicts)
+    unavailable_reasons = {
+        DECISION_UNSAFE: (
+            "the ensemble review could not be completed safely: a reviewer "
+            "ran without the isolated checkout it was asked for. The "
+            f"per-reviewer verdicts were: {summary}."
+        ),
+        DECISION_UNREADABLE: (
+            "the ensemble review did not complete: a reviewer's reply could "
+            f"not be read. The per-reviewer verdicts were: {summary}. "
+            "Run the review again."
+        ),
+        DECISION_ERROR: (
+            "the ensemble review did not complete: one or more reviewers "
+            f"were never reached. The per-reviewer verdicts were: {summary}. "
+            "Run the review again."
+        ),
+        DECISION_TIMEOUT: (
+            "the ensemble review did not complete: one or more reviewers "
+            "were dispatched and did not answer within the stage's budget. "
+            f"The per-reviewer verdicts were: {summary}. Run the review again."
+        ),
+    }
+    if verdict in unavailable_reasons:
+        reason = unavailable_reasons[verdict]
+        print(f"[merge_to_main] {reason}", file=sys.stderr)
+        return EXIT_REVIEW_UNAVAILABLE, reason, None
+    if verdict in {"iterate", "block"}:
+        reason = (
+            "the ensemble review did not approve the change. The "
+            f"per-reviewer verdicts were: {summary}."
+        )
+        print(f"[merge_to_main] {reason}", file=sys.stderr)
+        return EXIT_REVIEW_FAILURE, reason, None
+    if any(entry.get("decision") == DECISION_ERROR for entry in verdicts):
+        note = (
+            "the ensemble review reached its quorum, but one reviewer was "
+            f"not reached. The per-reviewer verdicts were: {summary}"
+        )
+        print(f"[merge_to_main] {note}", file=sys.stderr)
+        return None, None, note
+    return None, None, None
+
+
+def _run_review_stage(
+    worktree_root: Path,
+    branch: str,
+    base: str,
+    review_mode: str,
+) -> tuple[int | None, str | None, str | None]:
+    """Stage 2 — ensemble review (REQ-004).
+
+    Returns the exit code when the stage failed, or ``None`` when the
+    pipeline may continue, together with the reason for the failure.
+    The reason travels in the outcome because the surface that reports
+    it cannot read stderr.
+
+    ``review_mode == "none"`` skips the stage entirely (user
+    responsibility; explicit opt-in required per the slash-command
+    contract).
+
+    A review whose recorded tree hash, base SHA and passing verdict all
+    still match the worktree is reused: the stage returns success without
+    dispatching a reviewer and says which tree it reused. Any of the
+    three moving invalidates the reuse and the review runs. When the
+    recorded state holds open findings, the round is focused: the prompt
+    carries those findings as its primary question and only the
+    reviewers that raised them are dispatched.
+    """
+    if review_mode == "none":
+        return None, None, None
+
+    state = read_review_state(worktree_root)
+    if _reuse_recorded_review(state, worktree_root, branch, base):
+        return None, None, None
+
+    # The repository the branch belongs to. The pool forks the
+    # reviewer's isolated worktree from it, and it resolves that
+    # from the prompt — without it the pool falls back to its own
+    # working directory, so a merge reviewing a branch in another
+    # repository asked for a worktree of a branch that does not
+    # exist there. The main checkout is the right answer: it is
+    # the same repository the branch belongs to, and it is inside
+    # the operator's allowed repository roots (a worktree under
+    # ``~/.local/state`` is not).
+    repo_root = _resolve_review_repo_root(worktree_root)
+    if repo_root is None:
+        # Stage 2 could not run, so this is a review that was never
+        # had. The rebase-conflict code means "stage 4 could not land
+        # the merge", and reporting that here sent the operator looking
+        # for a conflict that does not exist. The unavailable code says
+        # the review did not happen, which is what happened.
+        return EXIT_REVIEW_UNAVAILABLE, _REVIEW_NO_REPO_ROOT_REASON, None
+
+    context = _prepare_review_prompt(worktree_root, branch, base, repo_root, state)
     # The three reviewers run concurrently, so each gets its own
     # checkout: the repo's rule for parallel agents on one repo is
     # worktree isolation, and a reviewer that ran ``git stash`` in
@@ -5410,24 +5559,8 @@ def _run_review_stage(
     # able to honour the directory and every merge stops at stage
     # 2 with an instruction to spawn one by hand. The pipeline
     # knows it needs the capability, so the pipeline provides it.
-    if not ensure_review_pool():
-        # The dispatch would fail with the router's generic
-        # message, and the remedy that message names is a no-op
-        # when a pool of that name already exists in the wrong
-        # form. Say what actually happened instead.
-        print(
-            "[merge_to_main] could not provision a pool that can "
-            "isolate the review; the review was not dispatched",
-            file=sys.stderr,
-        )
-        return (
-            EXIT_REVIEW_UNAVAILABLE,
-            (
-                "no pool could be provisioned that can isolate the review, "
-                "so no reviewer was dispatched"
-            ),
-            None,
-        )
+    if not _require_review_pool():
+        return EXIT_REVIEW_UNAVAILABLE, _REVIEW_NO_POOL_REASON, None
     # The stage's wall clock is bounded, so the wider attempt budget
     # cannot turn a hung dispatch into a multi-hour merge.
     stage_deadline = time.monotonic() + REVIEW_STAGE_TIMEOUT_SECONDS
@@ -5436,12 +5569,6 @@ def _run_review_stage(
     # choice is recorded below, so the next round reads it and
     # advances again.
     last_generalist = read_review_generalist(worktree_root)
-    # The same pure call ``run_review`` makes to choose the third
-    # reviewer, over the same pool and the same recorded state, so the
-    # round's own generalist is known here whatever the round then
-    # does. It is a pure function of its two arguments, so the answer
-    # is the one ``run_review`` selects.
-    selected_generalist = select_generalist(AGENT_POOL, last_generalist)
     verdicts: list[dict[str, Any]] = []
     verdict: str | None = None
     stage_started = time.monotonic()
@@ -5449,18 +5576,18 @@ def _run_review_stage(
         verdicts = run_review(
             domain_specialist="python-pro",
             generalist_pool=AGENT_POOL,
-            prompt=prompt,
+            prompt=context.prompt,
             dispatcher=partial(
                 _default_dispatcher,
                 worktree=worktree_options,
                 deadline=stage_deadline,
-                steer_dir=steer_dir,
+                steer_dir=context.steer_dir,
             ),
             deadline=stage_deadline,
             last_generalist=last_generalist,
-            reviewers=reviewers,
+            reviewers=context.reviewers,
         )
-        verdict = aggregate_verdicts(verdicts, focused=reviewers is not None)
+        verdict = aggregate_verdicts(verdicts, focused=context.reviewers is not None)
     finally:
         # Record the round whatever the round did: the generalist ran
         # whichever way it went, and a round that rejected the change is
@@ -5485,38 +5612,16 @@ def _run_review_stage(
         # left findings open. The dispatch count, wall-clock and the
         # number of findings the round was scoped to go with it for the
         # dev-log entry.
-        round_generalist = _generalist_of(verdicts)
-        if round_generalist is None:
-            round_generalist = _focused_generalist(reviewers) or (
-                last_generalist if reviewers is not None else selected_generalist
-            )
-        # Carry the sweep list the prompt builder recorded (fresh or
-        # reused from a prior round) through the round's write, so the
-        # next round on this branch reads the list this round used.
-        current_state = read_review_state(worktree_root)
-        current_sweep = (
-            current_state.get(REVIEW_STATE_SWEEP_LIST_KEY)
-            if isinstance(current_state, dict)
-            else None
-        )
-        round_sweep_list = (
-            current_sweep if isinstance(current_sweep, dict) else prior_sweep_list
-        )
-        record_review_round(
+        _record_review_round(
             worktree_root,
-            generalist=round_generalist,
-            ephemeral_branch=branch,
-            base=base,
-            current_stage="stage_2_review",
-            reviewers_invoked=verdicts,
-            verdict=verdict,
-            open_findings=_open_findings_of(verdicts) if verdict is not None else None,
-            review_summary={
-                "dispatch_count": len(verdicts),
-                "wall_clock_s": round(time.monotonic() - stage_started, 3),
-                "findings_count": len(open_findings),
-            },
-            sweep_list=round_sweep_list,
+            branch,
+            base,
+            state,
+            context.reviewers,
+            verdicts,
+            verdict,
+            last_generalist,
+            stage_started,
         )
     print(_format_verdicts(verdicts), file=sys.stderr)
     # What the dispatches cost, beside what they said. Nothing is
@@ -5528,81 +5633,7 @@ def _run_review_stage(
     # surface cannot read stderr -- so the reason carries them. Both
     # outcomes carry them: an operator whose merge was rejected needs
     # the finding at least as much as one whose review never arrived.
-    #
-    # The summary does not claim which reviewers answered. An `error`
-    # verdict is the pipeline's own word, not a reviewer's, and a
-    # reason that says "the reviewers that did answer said:
-    # python-pro: error" tells the reader the opposite of the truth
-    # when none of them answered.
-    summary = _summarise_verdicts(verdicts)
-    if verdict == DECISION_UNSAFE:
-        # A reviewer ran where it was not allowed to run. The merge
-        # stops, and the reason says so: this is not a rejection, and
-        # it is not a reviewer that was never reached -- it is a review
-        # that ran unsandboxed in the shared checkout and was thrown
-        # away. The remedy is to fix the pool's isolation, not to run
-        # the review again.
-        reason = (
-            "the ensemble review could not be completed safely: a reviewer "
-            f"ran without the isolated checkout it was asked for. The "
-            f"per-reviewer verdicts were: {summary}."
-        )
-        print(f"[merge_to_main] {reason}", file=sys.stderr)
-        return EXIT_REVIEW_UNAVAILABLE, reason, None
-    if verdict == DECISION_UNREADABLE:
-        reason = (
-            "the ensemble review did not complete: a reviewer's reply could "
-            f"not be read. The per-reviewer verdicts were: {summary}. "
-            "Run the review again."
-        )
-        print(f"[merge_to_main] {reason}", file=sys.stderr)
-        return EXIT_REVIEW_UNAVAILABLE, reason, None
-    if verdict == DECISION_ERROR:
-        reason = (
-            "the ensemble review did not complete: one or more reviewers "
-            f"were never reached. The per-reviewer verdicts were: {summary}. "
-            "Run the review again."
-        )
-        print(f"[merge_to_main] {reason}", file=sys.stderr)
-        return EXIT_REVIEW_UNAVAILABLE, reason, None
-    if verdict == DECISION_TIMEOUT:
-        # A reviewer was dispatched and never answered within the
-        # stage's budget. The round carries what the reviewers that did
-        # answer said, but it does not proceed on their strength: the
-        # missing voice is unheard, not silent. The reason names the
-        # reviewer, which is in the summary.
-        reason = (
-            "the ensemble review did not complete: one or more reviewers "
-            "were dispatched and did not answer within the stage's budget. "
-            f"The per-reviewer verdicts were: {summary}. Run the review again."
-        )
-        print(f"[merge_to_main] {reason}", file=sys.stderr)
-        return EXIT_REVIEW_UNAVAILABLE, reason, None
-    if verdict in {"iterate", "block"}:
-        reason = (
-            "the ensemble review did not approve the change. The "
-            f"per-reviewer verdicts were: {summary}."
-        )
-        print(f"[merge_to_main] {reason}", file=sys.stderr)
-        return EXIT_REVIEW_FAILURE, reason, None
-    if any(entry.get("decision") == DECISION_ERROR for entry in verdicts):
-        # The quorum was reached, so the merge proceeds -- but one
-        # reviewer was never reached, and the merge that is about to
-        # land is a two-reviewer review. The note says so, and it
-        # carries the per-reviewer verdicts and their notes, so the
-        # operator can see WHICH reviewer was not reached and WHY.
-        #
-        # It travels out of the stage rather than only to stderr: the
-        # MCP surface cannot read stderr, and a merge that landed on a
-        # partial review must not read, in the operator's record, as a
-        # full three-reviewer approval.
-        note = (
-            "the ensemble review reached its quorum, but one reviewer was "
-            f"not reached. The per-reviewer verdicts were: {summary}"
-        )
-        print(f"[merge_to_main] {note}", file=sys.stderr)
-        return None, None, note
-    return None, None, None
+    return _review_stage_outcome(verdict, verdicts)
 
 
 def _run_crackerjack_stage(

@@ -1346,6 +1346,154 @@ class DeadLetterQueue:
             except _opensearch_errors() as e:  # best-effort persistence delete
                 self._logger.error(f"Failed to remove task from OpenSearch: {e}")
 
+    def _retry_skip_result(
+        self, task_id: str, reason: str, message: str, **extra: Any
+    ) -> dict[str, Any]:
+        """Build the result dictionary for a retry that was skipped."""
+        result: dict[str, Any] = {
+            "success": False,
+            "skipped": True,
+            "reason": reason,
+            "task_id": task_id,
+            "message": message,
+        }
+        result.update(extra)
+        return result
+
+    async def _claim_task_for_manual_retry_locked(
+        self, task_id: str, retry_callback: Callable | None
+    ) -> tuple[FailedTask | None, dict[str, Any] | None]:
+        """Claim a task for manual retry, or return why it was skipped."""
+        await self._refresh_state_locked()
+        index = self._find_task_index_locked(task_id)
+        if index is None:
+            raise ValueError(f"Task {task_id} not found in dead letter queue")
+        failed_task = self._queue[index]
+
+        if not retry_callback:
+            raise RuntimeError(
+                "No retry callback configured. Use start_retry_processor() first."
+            )
+
+        if failed_task.status == DeadLetterStatus.RETRYING and not (
+            self._is_claim_stale(failed_task.claimed_at)
+        ):
+            return None, self._retry_skip_result(
+                task_id,
+                "in_flight",
+                "Task retry skipped: another healer holds the claim",
+            )
+        if failed_task.retry_count >= failed_task.max_retries:
+            if failed_task.status != DeadLetterStatus.EXHAUSTED:
+                failed_task.status = DeadLetterStatus.EXHAUSTED
+                failed_task.claimed_at = None
+                self._stats["exhausted"] += 1
+                self._mark_dirty_locked(task_id)
+                await self._update_task_persistence(failed_task)
+            return None, {
+                "success": False,
+                "skipped": True,
+                "reason": "exhausted",
+                "task_id": task_id,
+                "error": "Maximum retries exhausted",
+                "message": "Task retry skipped: retries exhausted",
+            }
+        if failed_task.retry_policy == RetryPolicy.NEVER:
+            return None, self._retry_skip_result(
+                task_id,
+                "policy_never",
+                "Task retry skipped: retry policy is never",
+            )
+        if failed_task.next_retry_at is None:
+            return None, self._retry_skip_result(
+                task_id,
+                "not_scheduled",
+                "Task retry skipped: no retry scheduled",
+            )
+        if failed_task.next_retry_at > datetime.now(UTC):
+            return None, self._retry_skip_result(
+                task_id,
+                "backoff",
+                "Task retry deferred until backoff window elapses",
+                next_retry_at=failed_task.next_retry_at.isoformat(),
+            )
+
+        claimed_task, claim_refusal = await self._claim_for_retry_locked(failed_task)
+        if claimed_task is not None:
+            self._stats["manually_retried"] += 1
+        if claimed_task is None:
+            reason = claim_refusal or "in_flight"
+            message = (
+                "Task retry skipped: another healer holds the claim"
+                if reason == "in_flight"
+                else "Task retry skipped: task is no longer pending on disk"
+            )
+            return None, self._retry_skip_result(task_id, reason, message)
+        return claimed_task, None
+
+    async def _run_claimed_retry(
+        self,
+        task_id: str,
+        failed_task: FailedTask,
+        retry_callback: Callable[[dict[str, Any], list[str]], Any],
+        *,
+        persist: bool,
+    ) -> dict[str, Any]:
+        """Run the retry callback for a claimed task and record the outcome."""
+        try:
+            result = await retry_callback(
+                self._retry_payload(failed_task), failed_task.repos
+            )
+
+            async with self._lock:
+                await self._refresh_state_locked()
+                queue_index = self._find_task_index_locked(task_id)
+                if queue_index is not None:
+                    self._drop_task_at_locked(queue_index)
+                    self._mark_removed_locked(task_id)
+
+            failed_task.status = DeadLetterStatus.COMPLETED
+            await self._update_task_persistence(failed_task)
+            await self._remove_from_persistence(task_id)
+
+            self._stats["retry_success"] += 1
+            if persist:
+                await self.persist_state()
+
+            return {
+                "success": True,
+                "task_id": task_id,
+                "result": result,
+                "message": "Task successfully retried",
+            }
+
+        except _CALLBACK_ERRORS as e:  # retry failed - update error info
+            async with self._lock:
+                await self._refresh_state_locked()
+                updated_task = await self._record_retry_failure_locked(task_id, e)
+
+            self._stats["retry_failed"] += 1
+            if persist:
+                await self.persist_state()
+
+            return {
+                "success": False,
+                "task_id": task_id,
+                "error": str(e),
+                "message": "Task retry failed",
+                "exhausted": updated_task is not None
+                and updated_task.status == DeadLetterStatus.EXHAUSTED,
+            }
+        except asyncio.CancelledError:
+            await self._release_claim(task_id)
+            raise
+        except BaseException:
+            self._logger.exception(
+                "Unexpected error retrying dead letter task %s", task_id
+            )
+            await self._release_claim(task_id)
+            raise
+
     async def retry_task(
         self,
         task_id: str,
@@ -1386,157 +1534,24 @@ class DeadLetterQueue:
             RuntimeError: If no retry callback is configured
         """
         retry_callback = callback or self._retry_callback
-        exhausted_outcome: dict[str, Any] | None = None
-        claimed_task: FailedTask | None = None
-        claim_refusal: str | None = None
-
         async with self._lock:
-            await self._refresh_state_locked()
-            # Find task in queue
-            index = self._find_task_index_locked(task_id)
-            if index is None:
-                raise ValueError(f"Task {task_id} not found in dead letter queue")
-            failed_task = self._queue[index]
+            claimed_task, skip_outcome = await self._claim_task_for_manual_retry_locked(
+                task_id, retry_callback
+            )
 
-            if not retry_callback:
-                raise RuntimeError(
-                    "No retry callback configured. Use start_retry_processor() first."
-                )
-
-            if failed_task.status == DeadLetterStatus.RETRYING and not (
-                self._is_claim_stale(failed_task.claimed_at)
-            ):
-                return {
-                    "success": False,
-                    "skipped": True,
-                    "reason": "in_flight",
-                    "task_id": task_id,
-                    "message": "Task retry skipped: another healer holds the claim",
-                }
-            if failed_task.retry_count >= failed_task.max_retries:
-                if failed_task.status != DeadLetterStatus.EXHAUSTED:
-                    failed_task.status = DeadLetterStatus.EXHAUSTED
-                    failed_task.claimed_at = None
-                    self._stats["exhausted"] += 1
-                    self._mark_dirty_locked(task_id)
-                    await self._update_task_persistence(failed_task)
-                exhausted_outcome = {
-                    "success": False,
-                    "skipped": True,
-                    "reason": "exhausted",
-                    "task_id": task_id,
-                    "error": "Maximum retries exhausted",
-                    "message": "Task retry skipped: retries exhausted",
-                }
-            elif failed_task.retry_policy == RetryPolicy.NEVER:
-                return {
-                    "success": False,
-                    "skipped": True,
-                    "reason": "policy_never",
-                    "task_id": task_id,
-                    "message": "Task retry skipped: retry policy is never",
-                }
-            elif failed_task.next_retry_at is None:
-                return {
-                    "success": False,
-                    "skipped": True,
-                    "reason": "not_scheduled",
-                    "task_id": task_id,
-                    "message": "Task retry skipped: no retry scheduled",
-                }
-            elif failed_task.next_retry_at > datetime.now(UTC):
-                return {
-                    "success": False,
-                    "skipped": True,
-                    "reason": "backoff",
-                    "task_id": task_id,
-                    "next_retry_at": failed_task.next_retry_at.isoformat(),
-                    "message": "Task retry deferred until backoff window elapses",
-                }
-            else:
-                claimed_task, claim_refusal = await self._claim_for_retry_locked(
-                    failed_task
-                )
-                if claimed_task is not None:
-                    self._stats["manually_retried"] += 1
-
-        if exhausted_outcome is not None:
-            if persist:
+        if skip_outcome is not None:
+            if persist and skip_outcome.get("reason") == "exhausted":
                 await self.persist_state()
-            return exhausted_outcome
-
+            return skip_outcome
         if claimed_task is None:
-            reason = claim_refusal or "in_flight"
-            message = (
-                "Task retry skipped: another healer holds the claim"
-                if reason == "in_flight"
-                else "Task retry skipped: task is no longer pending on disk"
+            raise RuntimeError("Task claim did not return a task")
+        if retry_callback is None:
+            raise RuntimeError(
+                "No retry callback configured. Use start_retry_processor() first."
             )
-            return {
-                "success": False,
-                "skipped": True,
-                "reason": reason,
-                "task_id": task_id,
-                "message": message,
-            }
-        failed_task = claimed_task
-
-        try:
-            # Attempt retry
-            result = await retry_callback(
-                self._retry_payload(failed_task), failed_task.repos
-            )
-
-            # Success - remove from queue
-            async with self._lock:
-                await self._refresh_state_locked()
-                queue_index = self._find_task_index_locked(task_id)
-                if queue_index is not None:
-                    self._drop_task_at_locked(queue_index)
-                    self._mark_removed_locked(task_id)
-
-            failed_task.status = DeadLetterStatus.COMPLETED
-            await self._update_task_persistence(failed_task)
-            await self._remove_from_persistence(task_id)
-
-            self._stats["retry_success"] += 1
-            if persist:
-                await self.persist_state()
-
-            return {
-                "success": True,
-                "task_id": task_id,
-                "result": result,
-                "message": "Task successfully retried",
-            }
-
-        except _CALLBACK_ERRORS as e:  # retry failed - update error info
-            # Failed - update error info
-            async with self._lock:
-                await self._refresh_state_locked()
-                updated_task = await self._record_retry_failure_locked(task_id, e)
-
-            self._stats["retry_failed"] += 1
-            if persist:
-                await self.persist_state()
-
-            return {
-                "success": False,
-                "task_id": task_id,
-                "error": str(e),
-                "message": "Task retry failed",
-                "exhausted": updated_task is not None
-                and updated_task.status == DeadLetterStatus.EXHAUSTED,
-            }
-        except asyncio.CancelledError:
-            await self._release_claim(task_id)
-            raise
-        except BaseException:
-            self._logger.exception(
-                "Unexpected error retrying dead letter task %s", task_id
-            )
-            await self._release_claim(task_id)
-            raise
+        return await self._run_claimed_retry(
+            task_id, claimed_task, retry_callback, persist=persist
+        )
 
     async def _release_claim(self, task_id: str) -> None:
         """Return an interrupted claim to PENDING so the task stays retryable."""

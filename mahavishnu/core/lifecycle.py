@@ -41,8 +41,22 @@ async def stop_learning_pipeline(app: Any) -> None:
         logger.info("Learning pipeline stopped")
 
 
-async def shutdown(app: Any) -> None:
-    """Release resources held by the app on a best-effort basis."""
+async def _await_if_needed(result: Any) -> None:
+    """Await a teardown result when the method returned an awaitable."""
+    if inspect.isawaitable(result):
+        await result
+
+
+async def _run_teardown_step(name: str, method: Any) -> None:
+    """Run one teardown method, logging failure without interrupting."""
+    try:
+        await _await_if_needed(method())
+    except Exception:  # noqa: BLE001, RUF100  # teardown best-effort
+        logger.exception("Shutdown step %s failed", name)
+
+
+async def _shutdown_app_methods(app: Any) -> None:
+    """Stop the app's lifecycle loops and pollers."""
     for method_name in (
         "stop_poller",
         "stop_learning_pipeline",
@@ -50,15 +64,12 @@ async def shutdown(app: Any) -> None:
         "stop_change_point_tick_loop",
     ):
         method = getattr(app, method_name, None)
-        if not callable(method):
-            continue
-        try:
-            result = method()
-            if inspect.isawaitable(result):
-                await result
-        except Exception:  # noqa: BLE001, RUF100  # teardown best-effort
-            logger.exception("Shutdown step %s failed", method_name)
+        if callable(method):
+            await _run_teardown_step(method_name, method)
 
+
+async def _shutdown_app_resources(app: Any) -> None:
+    """Close the app's owned service resources."""
     for attr_name in ("monitoring_service", "dlq", "opensearch_integration"):
         resource = getattr(app, attr_name, None)
         if resource is None:
@@ -68,35 +79,43 @@ async def shutdown(app: Any) -> None:
             or getattr(resource, "close", None)
             or getattr(resource, "stop", None)
         )
+        if callable(closer):
+            await _run_teardown_step(attr_name, closer)
+
+
+async def _shutdown_adapters(app: Any) -> None:
+    """Shut down each registered adapter, best-effort."""
+    adapters = getattr(app, "adapters", None)
+    if not isinstance(adapters, dict):
+        return
+    for adapter_name, adapter in adapters.items():
+        closer = getattr(adapter, "shutdown", None)
         if not callable(closer):
             continue
         try:
-            result = closer()
-            if inspect.isawaitable(result):
-                await result
+            await _await_if_needed(closer())
         except Exception:  # noqa: BLE001, RUF100  # teardown best-effort
-            logger.exception("Shutdown step %s failed", attr_name)
+            logger.exception("Adapter %s shutdown failed", adapter_name)
 
-    adapters = getattr(app, "adapters", None)
-    if isinstance(adapters, dict):
-        for adapter_name, adapter in adapters.items():
-            closer = getattr(adapter, "shutdown", None)
-            if not callable(closer):
-                continue
-            try:
-                result = closer()
-                if inspect.isawaitable(result):
-                    await result
-            except Exception:  # noqa: BLE001, RUF100  # teardown best-effort
-                logger.exception("Adapter %s shutdown failed", adapter_name)
 
+async def _shutdown_observability(app: Any) -> None:
+    """Shut down observability, best-effort."""
     observability = getattr(app, "observability", None)
     obs_shutdown = getattr(observability, "shutdown", None)
-    if callable(obs_shutdown):
-        try:
-            obs_shutdown()
-        except Exception:  # noqa: BLE001, RUF100  # teardown best-effort
-            logger.exception("Observability shutdown failed")
+    if not callable(obs_shutdown):
+        return
+    try:
+        obs_shutdown()
+    except Exception:  # noqa: BLE001, RUF100  # teardown best-effort
+        logger.exception("Observability shutdown failed")
+
+
+async def shutdown(app: Any) -> None:
+    """Release resources held by the app on a best-effort basis."""
+    await _shutdown_app_methods(app)
+    await _shutdown_app_resources(app)
+    await _shutdown_adapters(app)
+    await _shutdown_observability(app)
 
 
 async def initialize_worktree_coordinator(app: Any) -> None:
