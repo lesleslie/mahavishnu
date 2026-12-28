@@ -59,7 +59,7 @@ dependencies = [
     # import time on the tool-call critical path per MCP tool call. A lower
     # floor reinstates that cost on every hook invocation.
     # 0.42.3 is the fleet floor (current published Oneiric release).
-    "oneiric>=0.42.3",
+    "oneiric>=0.43.0",
     # Shared infrastructure (mcp-common)
     # 0.18.0+ required for `apply_tool_profile()` (ToolProfile dispatch helper).
     # 0.27.0+ required for the session-scoped Principal propagation fix
