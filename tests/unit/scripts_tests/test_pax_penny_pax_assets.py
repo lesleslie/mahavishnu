@@ -747,15 +747,15 @@ def test_typing_clears_cat_cow_and_yarn_scenes() -> None:
     assert state.scene is None
 
 
-def test_iterm2_plugin_does_not_set_a_badge(
+def test_iterm2_plugin_sets_a_subtle_badge(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     _install_pax_stubs(monkeypatch)
     iterm2 = _load_module(_ITERM2, "pax_iterm2_plugin_test")
 
-    assert not hasattr(iterm2, "STATE_BADGES")
-    assert not hasattr(iterm2, "_set_badge")
-    assert "badge" not in iterm2.Iterm2Settings.model_fields
+    assert "badge" in iterm2.Iterm2Settings.model_fields
+    assert iterm2.Iterm2Settings().badge is True
+    assert iterm2._set_badge("pax") == "\x1b]1337;SetBadgeFormat=cGF4\x1b\\"
 
 
 def test_prompt_echo_rows_stretch_the_tint_to_full_width() -> None:

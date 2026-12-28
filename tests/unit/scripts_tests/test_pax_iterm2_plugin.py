@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import Enum
@@ -90,6 +91,20 @@ def _install_stubs(
     permissions.permission_requests = lambda requests: []  # ty: ignore[missing-attribute]
     harness.ask_user = ask_user  # ty: ignore[missing-attribute]
     harness.permissions = permissions  # ty: ignore[missing-attribute]
+
+    class ToolReturnPart:
+        def __init__(
+            self,
+            tool_name: str = "",
+            tool_call_id: str = "",
+            content: object = "",
+        ) -> None:
+            self.tool_name = tool_name
+            self.tool_call_id = tool_call_id
+            self.content = content
+
+    messages = _stub_module("pydantic_ai.messages")
+    messages.ToolReturnPart = ToolReturnPart  # ty: ignore[missing-attribute]
 
     class RunWaits:
         def __init__(self, on_change: object = None) -> None:
@@ -207,6 +222,7 @@ def _install_stubs(
     for name, module in {
         "pydantic_ai": pydantic_ai,
         "pydantic_ai.capabilities": capabilities,
+        "pydantic_ai.messages": messages,
         "pydantic_ai_harness": harness,
         "pydantic_ai_harness.ask_user": ask_user,
         "pydantic_ai_harness.permissions": permissions,
@@ -245,6 +261,7 @@ def _load_plugin(
 class _Conversation:
     conversation_id: str = "conv-test"
     title: str | None = None
+    messages: object = ()
 
 
 class _Host:
@@ -319,6 +336,100 @@ def test_clear_resets_legacy_tint_and_dot(monkeypatch: pytest.MonkeyPatch) -> No
     data = "".join(writes)
     assert "1337;SetColors=tab=default" in data
     assert "\x1b]21337;indicator=\x1b\\" in data
+    assert "1337;SetBadgeFormat=" in data
+
+
+@pytest.mark.req(["REQ-ITERM2HUD-002"])
+def test_badge_sequences_and_format(monkeypatch: pytest.MonkeyPatch) -> None:
+    plugin, _ = _load_plugin(monkeypatch)
+    assert plugin._set_badge("hi") == "\x1b]1337;SetBadgeFormat=aGk=\x1b\\"
+    instance = plugin.Iterm2(_Host(), plugin.Iterm2Settings())
+    assert instance._badge_format() == (
+        "Penny Pax\n\\(session.columns)×\\(session.rows)"
+    )
+    instance._callsign = "Ochre Lantern"
+    assert instance._badge_format() == (
+        "Ochre Lantern\n\\(session.columns)×\\(session.rows)"
+    )
+
+
+@pytest.mark.req(["REQ-ITERM2HUD-002"])
+def test_badge_colour_is_subtle_tint_of_background(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    plugin, _ = _load_plugin(monkeypatch)
+    monkeypatch.setattr(plugin, "_terminal_background", lambda: "#202020")
+    assert plugin._badge_colour() == "#3B3B3B"
+    monkeypatch.setattr(plugin, "_terminal_background", lambda: "#000000")
+    assert plugin._badge_colour() == "#1F1F1F"
+    monkeypatch.setattr(plugin, "_terminal_background", lambda: "#F0F0F0")
+    assert plugin._badge_colour() == "#D3D3D3"
+
+
+@pytest.mark.req(["REQ-ITERM2HUD-002"])
+def test_report_sets_subtle_badge_with_callsign_and_size_once(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    plugin, writes = _load_plugin(monkeypatch)
+    monkeypatch.setattr(plugin, "_terminal_background", lambda: "#202020")
+    ToolReturnPart = sys.modules["pydantic_ai.messages"].ToolReturnPart
+    part = ToolReturnPart(
+        tool_name="bodai_kit_wake",
+        tool_call_id="1",
+        content="{'wake': {'session_id': 'conv:abc', 'callsign': 'Ochre Lantern'}}",
+    )
+
+    class BadgeHost(_Host):
+        conversation = _Conversation(messages=(types.SimpleNamespace(parts=(part,)),))
+
+    instance = plugin.Iterm2(BadgeHost(), plugin.Iterm2Settings())
+    instance._refresh_callsign(force=True)
+    writes.clear()
+    instance._report()
+    data = "".join(writes)
+    assert "1337;SetColors=badge=3B3B3B" in data
+    marker = "1337;SetBadgeFormat="
+    assert marker in data
+    encoded = data.split(marker, 1)[1].split("\x1b\\", 1)[0]
+    assert base64.b64decode(encoded).decode() == (
+        "Ochre Lantern\n\\(session.columns)×\\(session.rows)"
+    )
+    writes.clear()
+    instance._report()
+    again = "".join(writes)
+    assert "SetBadgeFormat" not in again
+    assert "SetColors=badge=" not in again
+
+
+@pytest.mark.req(["REQ-ITERM2HUD-002"])
+def test_badge_can_be_disabled(monkeypatch: pytest.MonkeyPatch) -> None:
+    plugin, writes = _load_plugin(monkeypatch)
+    instance = plugin.Iterm2(_Host(), plugin.Iterm2Settings(badge=False))
+    writes.clear()
+    instance._report()
+    data = "".join(writes)
+    assert "SetBadgeFormat" not in data
+    assert "SetColors=badge=" not in data
+
+
+@pytest.mark.req(["REQ-ITERM2HUD-002"])
+def test_badge_env_switch_overrides_setting(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    plugin, writes = _load_plugin(monkeypatch)
+    monkeypatch.setenv("PENNY_ITERM2_BADGE", "0")
+    disabled = plugin.Iterm2(_Host(), plugin.Iterm2Settings())
+    writes.clear()
+    disabled._report()
+    data = "".join(writes)
+    assert "SetBadgeFormat" not in data
+    assert "SetColors=badge=" not in data
+    monkeypatch.setenv("PENNY_ITERM2_BADGE", "1")
+    enabled = plugin.Iterm2(_Host(), plugin.Iterm2Settings(badge=False))
+    writes.clear()
+    enabled._report()
+    data = "".join(writes)
+    assert "SetBadgeFormat" in data
 
 
 @pytest.mark.req(["REQ-ITERM2HUD-004"])
@@ -364,6 +475,7 @@ def test_settings_menu_toggles_fields_and_presets(
     source = plugin._Iterm2FieldSource(host)
     rows = {row.key: row for row in source.rows()}
     assert "field.10" in rows
+    assert "badge" in rows
     assert "preset" in rows
     assert source.current(rows["field.10"]) == "true"
     source.apply(rows["field.10"], "false")

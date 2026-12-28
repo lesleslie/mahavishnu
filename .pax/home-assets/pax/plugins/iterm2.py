@@ -1,7 +1,9 @@
-"""iTerm2 integration: action-reactive tab dot, HUD variables, and /peek panes.
+"""iTerm2 integration: action-reactive tab dot, HUD variables, subtle badge, and /peek panes.
 
-Tab status dot and user variables are written with iTerm2 escape
-sequences, so they need no helper process. The native animated tab outline
+Tab status dot, badge and user variables are written with iTerm2 escape
+sequences, so they need no helper process. The badge shows the Bodai-Kit
+session callsign and the live terminal size, in a faint tint just off the
+terminal background. The native animated tab outline
 comes from Pax's built-in ``terminal_status`` plugin (OSC 9;4). The helper
 (``iterm2/helper.py``) registers the optional Pax status-bar component and
 serves ``/peek`` pane requests over a Unix socket.
@@ -19,6 +21,7 @@ import json
 import logging
 import os
 from pathlib import Path
+import re
 import shlex
 import shutil
 import socket
@@ -30,6 +33,7 @@ from typing import TYPE_CHECKING, Any
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from pydantic_ai import DeferredToolRequestsEvent, DeferredToolResultsEvent, RunContext
 from pydantic_ai.capabilities import AbstractCapability, AgentCapability, on_event
+from pydantic_ai.messages import ToolReturnPart
 from pydantic_ai_harness.ask_user import AskUserAnsweredEvent, AskUserRequestedEvent
 from pydantic_ai_harness.permissions import permission_requests
 from pydantic_ai_harness.planning import (
@@ -108,6 +112,13 @@ TOOL_COLOR_FAMILIES = (
     (("schedule", "timer"), "4CC9F0"),
 )
 DEFAULT_TOOL_COLOR = "6B93FF"
+BADGE_LIGHTEN = 0.12
+"""How far the badge tint moves from the terminal background (subtle, not loud)."""
+BADGE_ENV = "PENNY_ITERM2_BADGE"
+"""Set to 0/false to hide the badge, or 1/true to force it on (debug switch)."""
+_KIT_CALLSIGN_RE = re.compile(r"""['"]callsign['"]\s*:\s*['"]([^'"]+)['"]""")
+_WAKE_PAYLOAD_RE = re.compile(r"""['"]wake['"]\s*:\s*\{""")
+_HEX_COLOUR_RE = re.compile(r"^#[0-9A-Fa-f]{6}$")
 STATE_VARS = (
     "pax_state",
     "pax_state_since",
@@ -273,6 +284,7 @@ class Iterm2Settings(BaseModel):
 
     model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
     dot_color: bool = True
+    badge: bool = True
     attention: bool = True
     hud: bool = True
     hud_fields: list[str] = Field(
@@ -304,6 +316,13 @@ _BASE_SETTINGS_ROWS = (
     FieldRow(
         key="dot_color",
         description="Colour the OSC 21337 tab-status dot",
+        default="true",
+        choices=("false", "true"),
+        allow_custom=False,
+    ),
+    FieldRow(
+        key="badge",
+        description="Show the subtle badge with the Bodai-Kit callsign and terminal size",
         default="true",
         choices=("false", "true"),
         allow_custom=False,
@@ -467,6 +486,134 @@ def _set_user_var(key: str, value: str) -> str:
 
 def _set_colors(key: str, value: str) -> str:
     return _iterm_sequence(f"SetColors={key}={value}")
+
+
+def _set_badge(text: str) -> str:
+    encoded = base64.b64encode(text.encode("utf-8")).decode("ascii")
+    return _iterm_sequence(f"SetBadgeFormat={encoded}")
+
+
+def _badge_enabled(configured: bool) -> bool:
+    """The badge setting, overridable for debugging with `PENNY_ITERM2_BADGE`."""
+    raw = os.environ.get(BADGE_ENV)
+    if raw is not None and raw.strip():
+        value = raw.strip().lower()
+        if value in {"0", "false", "no", "off"}:
+            return False
+        if value in {"1", "true", "yes", "on"}:
+            return True
+    return configured
+
+
+def _blend_hex(start: str, end: str, weight: float) -> str:
+    """Mix two `#RRGGBB` colours; weight 0 gives `start`, 1 gives `end`."""
+    channels = zip(
+        (int(start[index : index + 2], 16) for index in (1, 3, 5)),
+        (int(end[index : index + 2], 16) for index in (1, 3, 5)),
+        strict=True,
+    )
+    return "#" + "".join(f"{round(a + (b - a) * weight):02X}" for a, b in channels)
+
+
+def _terminal_background() -> str:
+    """The terminal's background colour (`#RRGGBB`), as Pax's theme sees it."""
+    try:
+        from pydantic_ai_pax.ui.rendering import theme
+    except Exception:  # noqa: BLE001 - no theme (tests, early startup) falls back
+        return "#000000"
+    try:
+        reported = theme.reported_background()
+        if reported:
+            return str(reported).upper()
+        palette = theme.current()
+        if palette is not None:
+            background = getattr(palette, "bg", None)
+            if background:
+                return str(background).upper()
+        if theme.light_background() is not None:
+            return "#FFFFFF"
+    except Exception:  # noqa: BLE001 - a theme read never breaks reporting
+        return "#000000"
+    return "#000000"
+
+
+def _badge_colour() -> str:
+    """A faint shade just off the terminal background: a little lighter on dark, darker on light."""
+    background = _terminal_background()
+    if not _HEX_COLOUR_RE.match(background):
+        background = "#000000"
+    red, green, blue = (int(background[index : index + 2], 16) for index in (1, 3, 5))
+    luminance = (0.2126 * red + 0.7152 * green + 0.0722 * blue) / 255
+    towards = "#000000" if luminance >= 0.7 else "#FFFFFF"
+    return _blend_hex(background, towards, BADGE_LIGHTEN)
+
+
+def _content_texts(content: object) -> list[str]:
+    """Raw strings nested in a tool result (dicts such as `{"output": ...}` or lists)."""
+    if isinstance(content, str):
+        return [content]
+    if isinstance(content, dict):
+        texts: list[str] = []
+        for value in content.values():
+            texts.extend(_content_texts(value))
+        texts.append(json.dumps(content, default=str))
+        return texts
+    if isinstance(content, (list, tuple)):
+        texts = []
+        for item in content:
+            texts.extend(_content_texts(item))
+        return texts
+    return [str(content)]
+
+
+def _call_args_text(part: object) -> str:
+    """A tool call's arguments as text, for spotting a wake call inside run_code."""
+    args = getattr(part, "args", None)
+    if isinstance(args, str):
+        return args
+    if args is None:
+        return ""
+    try:
+        return json.dumps(args, default=str)
+    except TypeError, ValueError:
+        return str(args)
+
+
+def _wake_call_ids(messages: object) -> set[str]:
+    """Tool-call ids of calls that invoke a Kit wake (directly or inside run_code)."""
+    ids: set[str] = set()
+    for message in messages or ():
+        for part in getattr(message, "parts", ()) or ():
+            if isinstance(part, ToolReturnPart):
+                continue
+            call_id = getattr(part, "tool_call_id", None)
+            if not call_id:
+                continue
+            tool = str(getattr(part, "tool_name", "")).lower()
+            if "wake" in tool or "bodai_kit_wake" in _call_args_text(part).lower():
+                ids.add(str(call_id))
+    return ids
+
+
+def _latest_callsign(messages: object) -> str:
+    """The latest Bodai-Kit session callsign from a wake result in the conversation."""
+    call_ids = _wake_call_ids(messages)
+    for message in reversed(tuple(messages or ())):
+        for part in getattr(message, "parts", ()) or ():
+            if not isinstance(part, ToolReturnPart):
+                continue
+            tool = str(getattr(part, "tool_name", "")).lower()
+            call_id = str(getattr(part, "tool_call_id", ""))
+            direct = "wake" in tool
+            if not direct and call_id not in call_ids:
+                continue
+            for text in _content_texts(getattr(part, "content", "")):
+                if not direct and not _WAKE_PAYLOAD_RE.search(text):
+                    continue
+                match = _KIT_CALLSIGN_RE.search(text)
+                if match:
+                    return match.group(1)
+    return ""
 
 
 def _request_attention() -> str:
@@ -873,6 +1020,11 @@ class Iterm2(Plugin[Iterm2Settings]):
         self._model = ""
         self._last_state: str | None = None
         self._last_dot_color: str | None = None
+        self._callsign = ""
+        self._last_callsign_scan = 0.0
+        self._last_badge: str | None = None
+        self._last_badge_colour: str | None = None
+        self._badge = _badge_enabled(settings.badge)
         self._active_tools: list[tuple[str, str, float]] = []
         self._last_vars: dict[str, str] = {}
         self._helper_task: asyncio.Task[None] | None = None
@@ -941,6 +1093,10 @@ class Iterm2(Plugin[Iterm2Settings]):
             self._turn_started = time.time()
         self._last_state = None
         self._last_dot_color = None
+        self._callsign = ""
+        self._last_callsign_scan = 0.0
+        self._last_badge = None
+        self._last_badge_colour = None
         self._active_tools.clear()
         self._last_vars.clear()
         self._state_since = None
@@ -963,6 +1119,7 @@ class Iterm2(Plugin[Iterm2Settings]):
         self._schedule_git()
         self._refresh_tasks()
         self._start_fleet_if_needed()
+        self._refresh_callsign(force=True)
         self._report()
         if self._iterm:
             self._helper_task = asyncio.create_task(self._ensure_helper())
@@ -989,6 +1146,9 @@ class Iterm2(Plugin[Iterm2Settings]):
             self._conversation_id = event.conversation_id
             self._plan_items = ()
             self._last_outcome = None
+            self._callsign = ""
+            self._last_callsign_scan = 0.0
+            self._last_badge = None
         self._title = event.title
         self._branch = _git_branch(self.host.directory)
         self._schedule_git()
@@ -1312,6 +1472,24 @@ class Iterm2(Plugin[Iterm2Settings]):
             "pax_started": started,
         }
 
+    def _badge_format(self) -> str:
+        """Badge text: the Bodai-Kit callsign and live iTerm2 size variables."""
+        name = _sanitize(self._callsign, 48).replace("\\", "") or "Penny Pax"
+        return f"{name}\n\\(session.columns)×\\(session.rows)"
+
+    def _refresh_callsign(self, *, force: bool = False) -> None:
+        """Pick up the Bodai-Kit callsign from the latest wake result, throttled while missing."""
+        if self._callsign and not force:
+            return
+        now = time.monotonic()
+        if not force and now - self._last_callsign_scan < 1.0:
+            return
+        self._last_callsign_scan = now
+        messages = getattr(self.host.conversation, "messages", ()) or ()
+        callsign = _latest_callsign(messages)
+        if callsign:
+            self._callsign = _sanitize(callsign, 48)
+
     def _send(self, sequences: Sequence[str]) -> None:
         if not sequences or not self._iterm:
             return
@@ -1324,6 +1502,7 @@ class Iterm2(Plugin[Iterm2Settings]):
     def _report(self) -> None:
         if not self._iterm:
             return
+        self._refresh_callsign()
         now = time.time()
         state = self._state()
         changed = state != self._last_state
@@ -1348,6 +1527,18 @@ class Iterm2(Plugin[Iterm2Settings]):
             if changed or dot_color != self._last_dot_color:
                 sequences.append(_set_tab_indicator(dot_color))
                 self._last_dot_color = dot_color
+        if self._badge:
+            badge_colour = _badge_colour()
+            if badge_colour != self._last_badge_colour:
+                value = badge_colour.removeprefix("#")
+                # iTerm2 only takes the @opacity suffix with palette-index colors;
+                # the subtlety is baked into the fixed tint instead.
+                sequences.append(_set_colors("badge", value))
+                self._last_badge_colour = badge_colour
+            badge_text = self._badge_format()
+            if badge_text != self._last_badge:
+                sequences.append(_set_badge(badge_text))
+                self._last_badge = badge_text
         desired = self._desired_vars(state)
         if self.settings.hud:
             for key, value in desired.items():
@@ -1365,12 +1556,16 @@ class Iterm2(Plugin[Iterm2Settings]):
         sequences: list[str] = [_set_colors("tab", "default")]
         if self.settings.dot_color:
             sequences.append(_set_tab_indicator(""))
+        if self._badge:
+            sequences.append(_set_badge(""))
         if self.settings.hud:
             for key in STATE_VARS:
                 sequences.append(_set_user_var(key, ""))
         self._send(sequences)
         self._last_state = None
         self._last_dot_color = None
+        self._last_badge = None
+        self._last_badge_colour = None
         self._active_tools.clear()
         self._last_vars.clear()
         self._state_since = None

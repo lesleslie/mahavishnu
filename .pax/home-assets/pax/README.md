@@ -22,7 +22,7 @@ published to `$HOME` by `scripts/publish_home_assets.py` (see the
 | `plugins/tool_execution_mode.py` | `~/.config/pydantic-ai-pax/plugins/tool_execution_mode.py` | Pax setting for pydantic-ai tool-call execution mode (`parallel` / `sequential` / `parallel_ordered_events`) |
 | `plugins/harness_hooks.py` | `~/.config/pydantic-ai-pax/plugins/harness_hooks.py` | Pax port of the Claude Code hook set (`pax/hooks/`) |
 | `plugins/minimax.py` | `~/.config/pydantic-ai-pax/plugins/minimax.py` | `minimax:` model provider (OpenAI-compatible MiniMax chat models) |
-| `plugins/iterm2.py` | `~/.config/pydantic-ai-pax/plugins/iterm2.py` | iTerm2 tab state chrome, HUD variables, and `/peek` |
+| `plugins/iterm2.py` | `~/.config/pydantic-ai-pax/plugins/iterm2.py` | iTerm2 tab state chrome, HUD variables, subtle badge, and `/peek` |
 | `iterm2/` | `~/.config/pydantic-ai-pax/iterm2/` | iTerm2 Python-API helper for the status-bar HUD and `/peek` panes |
 | `spinners.json` | `~/.config/pydantic-ai-pax/spinners.json` | Penny working animations (`/spinner` picks one) |
 | `hooks/` | `~/.config/pydantic-ai-pax/hooks/` | Hook scripts and `hooks.json` manifest read by `harness_hooks.py` |
@@ -201,10 +201,16 @@ the dog, and `PENNY_CAT_SEED` repeats the walks.
   `/keys` entry) and `MINIMAX_BASE_URL`.
 - **iterm2.py** — when running inside iTerm2, uses the native animated tab
   outline from `terminal_status` (OSC 9;4), colours the tab-status dot by the
-  active state/tool, updates the `user.pax_*` variables, and bounces the Dock
+  active state/tool, updates the `user.pax_*` variables, and sets a faint
+  background badge with the Bodai-Kit session callsign and live terminal size
+  (`\(session.columns)×\(session.rows)`, so it follows resizes; the callsign
+  falls back to `Penny Pax` until the wake result arrives). The badge tint
+  blends 12% away from the terminal background, so it is present but subtle.
+  Set `PENNY_ITERM2_BADGE=0` to hide it (or `=1` to force it on) as a quick debug
+  switch, or toggle `badge` in the plugin settings menu. It bounces the Dock
   once when approval or input is needed. It adds `/peek [plan|diff [--stat] [path]| file <path>|image <path>|close]` (floating pane, falling back to a
-  split, running `less -R` or `imgcat`). Settings are `dot_color`, `attention`,
-  `hud`, `hud_fields` (selected codes), `fleet_probe`, and
+  split, running `less -R` or `imgcat`). Settings are `dot_color`, `badge`,
+  `attention`, `hud`, `hud_fields` (selected codes), `fleet_probe`, and
   `fleet_probe_seconds`; the settings menu exposes per-field toggles and the
   `standard`, `minimal`, `attention`, `fleet`, and `none` presets. The default
   visible fields are `10,11,12,13,14,20,31,40`; all selectable V1 codes are
@@ -243,7 +249,7 @@ Settings → Profiles → Session → turn on **Status bar enabled** → **Confi
 Status Bar** → drag the **Pax** component into Active Components. The `Fields`
 knob accepts comma-separated codes (e.g. `10,11,20,40`) and overrides the
 plugin selection for all sessions using the component; leave it empty to follow
-Pax's `hud_fields`. Tab dot, notifications and `/peek` work without that step.
+Pax's `hud_fields`. Tab dot, badge, notifications and `/peek` work without that step.
 
 For the selected fields **62/63/64**, the plugin runs cached local probes
 (60s default, 1.5s per-probe timeout, last-good values kept on failure): six
