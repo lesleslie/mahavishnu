@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+import logging
+import time
 from typing import Any
 
 from oneiric.adapters.metadata import AdapterMetadata
@@ -22,6 +24,8 @@ from ...core.task_envelope import MAX_COUNT
 from ...workers.manager import WorkerManager
 from ...workers.registry import get_worker_config, resolve_worker_type
 
+logger = logging.getLogger(__name__)
+
 
 def _is_one_shot(worker_type: str) -> bool:
     """Does this worker type take its prompt with the launch command?
@@ -33,6 +37,104 @@ def _is_one_shot(worker_type: str) -> bool:
     """
     config = get_worker_config(worker_type)
     return bool(config and config.one_shot)
+
+
+def _build_worker_tasks(
+    count: int,
+    repos: list[str],
+    *,
+    prompt: str,
+    timeout: Any,
+    task_type: str,
+) -> tuple[list[dict[str, Any]], list[str]]:
+    """Build the per-worker task specs and prompts."""
+    tasks: list[dict[str, Any]] = []
+    prompts: list[str] = []
+    for i in range(count):
+        repo = repos[i % len(repos)] if repos else None
+        worker_prompt = f"Working in {repo}. {prompt}" if repo else str(prompt)
+        prompts.append(worker_prompt)
+        tasks.append(
+            {
+                "prompt": worker_prompt,
+                "timeout": timeout,
+                "repo": repo,
+                "task_type": task_type,
+            }
+        )
+    return tasks, prompts
+
+
+async def _spawn_workers(
+    worker_manager: WorkerManager,
+    worker_type: str,
+    count: int,
+    prompts: list[str],
+    permission_mode: Any,
+) -> list[str]:
+    """Spawn one-shot or interactive workers, re-raising spawn failures."""
+    try:
+        if _is_one_shot(worker_type):
+            worker_ids = await worker_manager.submit_workers(
+                worker_type,
+                prompts,
+                permission_mode=permission_mode,
+            )
+        else:
+            worker_ids = await worker_manager.spawn_workers(
+                worker_type=worker_type,
+                count=count,
+                permission_mode=permission_mode,
+            )
+        logger.info(f"Spawned {len(worker_ids)} workers: {', '.join(worker_ids)}")
+        return worker_ids
+    except Exception as e:  # Worker spawn logs and re-raises so the caller can surface the orchestrator error
+        logger.error(f"Failed to spawn workers: {e}")
+        raise
+
+
+async def _execute_batch(
+    worker_manager: WorkerManager,
+    worker_ids: list[str],
+    tasks: list[dict[str, Any]],
+) -> dict[str, Any]:
+    """Run the batch, falling back to partial collection on ValueError."""
+    try:
+        return await worker_manager.execute_batch(worker_ids, tasks)
+    # Batch execution failed — collect any partial results before returning.
+    except ValueError as e:
+        logger.error(f"Failed to execute tasks: {e}")
+        # Partial results may exist
+        return await worker_manager.collect_results(worker_ids)
+
+
+def _aggregate_exit_code(results: dict[str, Any]) -> int | None:
+    """Return the first nonzero exit code, or 0 when all workers reported."""
+    exit_codes = [
+        code
+        for code in (getattr(r, "exit_code", None) for r in results.values())
+        if code is not None
+    ]
+    nonzero_exit = next((code for code in exit_codes if code != 0), None)
+    if nonzero_exit is not None:
+        return nonzero_exit
+    if results and len(exit_codes) == len(results):
+        return 0
+    return None
+
+
+def _serialize_worker_result(result: Any) -> dict[str, Any]:
+    """Return the per-worker result payload exposed by ``execute``."""
+    output = result.output
+    if output and len(output) > 200:
+        output = output[:200] + "..."
+    return {
+        "status": result.status.value,
+        "exit_code": getattr(result, "exit_code", None),
+        "output": output,
+        "duration": result.duration_seconds,
+        "has_output": result.has_output(),
+    }
 
 
 class WorkerOrchestratorAdapter(OrchestratorAdapter):
@@ -203,10 +305,6 @@ class WorkerOrchestratorAdapter(OrchestratorAdapter):
         Raises:
             ValueError: If task parameters are invalid
         """
-        import logging
-        import time
-
-        logger = logging.getLogger(__name__)
         start_time = time.time()
         worker_manager = await self._ensure_worker_manager()
 
@@ -248,67 +346,23 @@ class WorkerOrchestratorAdapter(OrchestratorAdapter):
         # Build the per-worker task specs FIRST. A one-shot worker receives
         # its prompt with the launch command (it rides the command line),
         # so the prompt has to be known before the worker starts.
-        tasks: list[dict[str, Any]] = []
-        prompts: list[str] = []
-        for i in range(count):
-            repo = repos[i % len(repos)] if repos else None
-            worker_prompt = f"Working in {repo}. {prompt}" if repo else str(prompt)
-            prompts.append(worker_prompt)
-            task_spec = {
-                "prompt": worker_prompt,
-                "timeout": timeout,
-                "repo": repo,
-                "task_type": task_type,
-            }
-            tasks.append(task_spec)
-
-        # Spawn workers
-        try:
-            if _is_one_shot(worker_type):
-                worker_ids = await worker_manager.submit_workers(
-                    worker_type,
-                    prompts,
-                    permission_mode=permission_mode,
-                )
-            else:
-                worker_ids = await worker_manager.spawn_workers(
-                    worker_type=worker_type,
-                    count=count,
-                    permission_mode=permission_mode,
-                )
-            logger.info(f"Spawned {len(worker_ids)} workers: {', '.join(worker_ids)}")
-        except Exception as e:  # Worker spawn logs and re-raises so the caller can surface the orchestrator error
-            logger.error(f"Failed to spawn workers: {e}")
-            raise
-
-        # Execute tasks across workers
-        try:
-            results = await worker_manager.execute_batch(
-                worker_ids,
-                tasks,
-            )
-        # Batch execution failed — collect any partial results before returning.
-        except ValueError as e:
-            logger.error(f"Failed to execute tasks: {e}")
-            # Partial results may exist
-            results = await worker_manager.collect_results(worker_ids)
+        tasks, prompts = _build_worker_tasks(
+            count,
+            repos,
+            prompt=prompt,
+            timeout=timeout,
+            task_type=task_type,
+        )
+        worker_ids = await _spawn_workers(
+            worker_manager, worker_type, count, prompts, permission_mode
+        )
+        results = await _execute_batch(worker_manager, worker_ids, tasks)
 
         # Aggregate results
         total_duration = time.time() - start_time
         successful = sum(1 for r in results.values() if r.is_success())
         failed = len(results) - successful
-        exit_codes = [
-            code
-            for code in (getattr(r, "exit_code", None) for r in results.values())
-            if code is not None
-        ]
-        nonzero_exit = next((code for code in exit_codes if code != 0), None)
-        if nonzero_exit is not None:
-            aggregate_exit_code: int | None = nonzero_exit
-        elif results and len(exit_codes) == len(results):
-            aggregate_exit_code = 0
-        else:
-            aggregate_exit_code = None
+        aggregate_exit_code = _aggregate_exit_code(results)
 
         logger.info(
             f"Task execution complete: {successful} successful, {failed} failed, "
@@ -326,16 +380,7 @@ class WorkerOrchestratorAdapter(OrchestratorAdapter):
             "exit_code": aggregate_exit_code,
             "total_duration": total_duration,
             "results": {
-                wid: {
-                    "status": result.status.value,
-                    "exit_code": getattr(result, "exit_code", None),
-                    "output": result.output[:200] + "..."
-                    if result.output and len(result.output) > 200
-                    else result.output,
-                    "duration": result.duration_seconds,
-                    "has_output": result.has_output(),
-                }
-                for wid, result in results.items()
+                wid: _serialize_worker_result(result) for wid, result in results.items()
             },
         }
 

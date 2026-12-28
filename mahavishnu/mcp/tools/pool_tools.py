@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from functools import partial
 import logging
@@ -1567,6 +1568,243 @@ def _repos_for_record(repo_path: Path | None) -> list[str]:
     return [str(repo_path if repo_path is not None else _Path.cwd())]
 
 
+@dataclass(slots=True)
+class _PoolDispatchCall:
+    """Per-call values shared by the route-execute helpers."""
+
+    prompt: str
+    selector_enum: Any
+    workflow_id: str
+    summary: dict[str, Any]
+    created_at: str
+    started_mono: float
+    task_category: TaskCategoryType | None
+    pool_affinity: str | None
+    coerced_kind: Any
+    parent_session_id: str | None
+    estimated_duration_seconds: float | None
+    pool_manager: Any
+    timeout: float | None
+    ctx: Context | None
+    dispatch_started: bool = False
+
+
+def _early_idempotency_response(
+    early: dict[str, Any], call: _PoolDispatchCall
+) -> dict[str, Any]:
+    """Handle an idempotency lookup that short-circuits the dispatch."""
+    if early.get("status") == "duplicate":
+        cached = early.get("result")
+        cached_id = cached.get("workflow_id") if isinstance(cached, dict) else None
+        # Return the ORIGINAL id at the top level; no record is
+        # written because the original dispatch's record exists.
+        return _with_workflow_id(
+            early,
+            cached_id if isinstance(cached_id, str) and cached_id else call.workflow_id,
+        )
+    return _reject_pool_dispatch(
+        early,
+        call.workflow_id,
+        reason=_rejection_reason(early),
+        summary=call.summary,
+        created_at=call.created_at,
+    )
+
+
+async def _resolve_dispatch_repo_boundary(
+    call: _PoolDispatchCall,
+    *,
+    effective_isolation: str,
+    allowed_repo_paths: list[str] | None,
+    rbac_manager: Any | None,
+    user_id: str | None,
+) -> tuple[Path | None, dict[str, Any] | None]:
+    """Resolve the repository boundary for non-worktree dispatches."""
+    if effective_isolation == "worktree":
+        return None, None
+    resolved_repo_path, boundary_reason = await _resolve_named_repo_boundary(
+        call.prompt,
+        allowed_repo_paths=allowed_repo_paths,
+        rbac_manager=rbac_manager,
+        user_id=user_id,
+    )
+    if boundary_reason == REPO_ALLOWED:
+        return resolved_repo_path, None
+    refusal = {
+        "status": "failed",
+        "error": _repo_boundary_refusal_message(boundary_reason, user_id=user_id),
+    }
+    rejection = _reject_pool_dispatch(
+        refusal,
+        call.workflow_id,
+        reason=boundary_reason,
+        summary=call.summary,
+        created_at=call.created_at,
+    )
+    return resolved_repo_path, rejection
+
+
+async def _prepare_dispatch_worktree(
+    call: _PoolDispatchCall,
+    *,
+    worktree: WorktreeOptions | None,
+    effective_isolation: str,
+    wt_manager: Any,
+    allowed_repo_paths: list[str] | None,
+    rbac_manager: Any | None,
+    user_id: str | None,
+) -> tuple[Any, Path | None, dict[str, Any] | None]:
+    """Prepare worktree isolation, returning any rejection envelope."""
+    worktree_info, worktree_repo_path, wt_error = await _prepare_worktree(
+        worktree,
+        call.prompt,
+        call.workflow_id,
+        effective_isolation,
+        wt_manager,
+        allowed_repo_paths=allowed_repo_paths,
+        rbac_manager=rbac_manager,
+        user_id=user_id,
+    )
+    if wt_error is None:
+        return worktree_info, worktree_repo_path, None
+    rejection = _reject_pool_dispatch(
+        wt_error,
+        call.workflow_id,
+        reason=_rejection_reason(wt_error),
+        summary=call.summary,
+        created_at=call.created_at,
+    )
+    return worktree_info, worktree_repo_path, rejection
+
+
+async def _dispatch_in_worktree(
+    call: _PoolDispatchCall,
+    *,
+    resolved_auto_spawn: bool,
+    wt_manager: Any,
+    worktree_info: Any,
+    worktree: WorktreeOptions | None,
+    worktree_repo_path: Path | None,
+) -> dict[str, Any]:
+    """Run the dispatch with progress reporting and worktree bookkeeping."""
+    try:
+        _log_routed_model(call.task_category)
+        call.dispatch_started = True
+        result = await _dispatch_with_progress(
+            call.ctx,
+            partial(
+                _dispatch_internal,
+                prompt=call.prompt,
+                pool_selector=call.selector_enum,
+                workflow_id=call.workflow_id,
+                pool_affinity=call.pool_affinity,
+                coerced_kind=call.coerced_kind,
+                parent_session_id=call.parent_session_id,
+                auto_spawn=resolved_auto_spawn,
+                pool_manager=call.pool_manager,
+                timeout=call.timeout,
+                cwd=_worktree_cwd(worktree_info),
+                estimated_duration_seconds=call.estimated_duration_seconds,
+            ),
+        )
+        if worktree_info is not None:
+            await _finalize_worktree(
+                wt_manager,
+                worktree_info,
+                worktree,
+                worktree_repo_path,
+                result,
+            )
+        return result
+    finally:
+        await _cleanup_dispatched_worktree(
+            wt_manager,
+            worktree_info,
+            worktree,
+            worktree_repo_path,
+        )
+
+
+async def _finalize_dispatch_success(
+    call: _PoolDispatchCall,
+    result: dict[str, Any],
+    *,
+    resolved_repo_path: Path | None,
+    existing_event: Any,
+    idem_store: Any,
+    breaker: Any,
+) -> dict[str, Any]:
+    """Attach the workflow id, record the result, complete idempotency."""
+    result = _with_workflow_id(result, call.workflow_id)
+    record_pool_dispatch_result(
+        call.workflow_id,
+        result,
+        summary=call.summary,
+        repos=_repos_for_record(resolved_repo_path),
+        created_at=call.created_at,
+        execution_time_seconds=time.monotonic() - call.started_mono,
+    )
+    if _idempotency_wired(existing_event, idem_store, breaker):
+        await _mark_idempotency_completed(idem_store, breaker, existing_event, result)
+    return result
+
+
+async def _mark_dispatch_idempotency_failed(
+    existing_event: Any, idem_store: Any, breaker: Any, exc: Exception
+) -> None:
+    """Mark the idempotency record FAILED when the store is wired."""
+    if _idempotency_wired(existing_event, idem_store, breaker):
+        await _mark_idempotency_failed(idem_store, breaker, existing_event, exc)
+
+
+def _dispatch_error_response(
+    exc: Exception, workflow_id: str, worktree_info: Any
+) -> dict[str, Any]:
+    """Map a dispatch exception onto the tool's error envelope."""
+    response = _map_dispatch_error(exc, worktree_info)
+    if response is None:
+        logger.exception(
+            "Failed to route task via mahavishnu_pool_route_execute — see traceback"
+        )
+        response = {
+            "status": "failed",
+            "error": str(exc),
+        }
+    return _with_workflow_id(response, workflow_id)
+
+
+def _record_dispatch_error(
+    call: _PoolDispatchCall,
+    response: dict[str, Any],
+    *,
+    dispatch_started: bool,
+    resolved_repo_path: Path | None,
+) -> None:
+    """Write the rejected or failed dispatch marker for a caught error."""
+    response_status = str(response.get("status") or "failed")
+    rejected_before_start = not dispatch_started or response_status in {
+        "rate_limited",
+        "invalid_selector",
+    }
+    if rejected_before_start:
+        record_pool_dispatch_rejected(
+            call.workflow_id,
+            reason=_rejection_reason(response),
+            summary=call.summary,
+            created_at=call.created_at,
+        )
+        return
+    record_pool_dispatch_failure(
+        call.workflow_id,
+        status=response_status,
+        reason=str(response.get("error") or response.get("status") or "failed"),
+        summary=call.summary,
+        created_at=call.created_at,
+        execution_time_seconds=time.monotonic() - call.started_mono,
+        repos=_repos_for_record(resolved_repo_path),
+    )
+
+
 def register_pool_tools(
     mcp: FastMCP,
     pool_manager,
@@ -2307,7 +2545,22 @@ def register_pool_tools(
         worktree_info: Any = None
         worktree_repo_path: Path | None = None
         resolved_repo_path: Path | None = None
-        dispatch_started = False
+        call = _PoolDispatchCall(
+            prompt=prompt,
+            selector_enum=selector_enum,
+            workflow_id=workflow_id,
+            summary=summary,
+            created_at=created_at,
+            started_mono=started_mono,
+            task_category=task_category,
+            pool_affinity=pool_affinity,
+            coerced_kind=coerced_kind,
+            parent_session_id=parent_session_id,
+            estimated_duration_seconds=estimated_duration_seconds,
+            pool_manager=pool_manager,
+            timeout=timeout,
+            ctx=ctx,
+        )
         try:
             # C-6 idempotency: lookup-or-create BEFORE dispatch so a duplicate
             # call returns the cached result without ever entering the gate.
@@ -2317,26 +2570,7 @@ def register_pool_tools(
                 idempotency, prompt
             )
             if early is not None:
-                if early.get("status") == "duplicate":
-                    cached = early.get("result")
-                    cached_id = (
-                        cached.get("workflow_id") if isinstance(cached, dict) else None
-                    )
-                    # Return the ORIGINAL id at the top level; no record is
-                    # written because the original dispatch's record exists.
-                    return _with_workflow_id(
-                        early,
-                        cached_id
-                        if isinstance(cached_id, str) and cached_id
-                        else workflow_id,
-                    )
-                return _reject_pool_dispatch(
-                    early,
-                    workflow_id,
-                    reason=_rejection_reason(early),
-                    summary=summary,
-                    created_at=created_at,
-                )
+                return _early_idempotency_response(early, call)
 
             # The lease carries the watchdog: a dispatch that hangs never
             # reaches the ``finally`` below, so the slot is reclaimed on
@@ -2364,48 +2598,33 @@ def register_pool_tools(
             # stays off ("host").
             effective_isolation = worktree.isolation if worktree is not None else "host"
             wt_manager = _get_worktree_manager()
-            if effective_isolation != "worktree":
-                (
-                    resolved_repo_path,
-                    boundary_reason,
-                ) = await _resolve_named_repo_boundary(
-                    prompt,
-                    allowed_repo_paths=allowed_repo_paths,
-                    rbac_manager=rbac_manager,
-                    user_id=user_id,
-                )
-                if boundary_reason != REPO_ALLOWED:
-                    refusal = {
-                        "status": "failed",
-                        "error": _repo_boundary_refusal_message(
-                            boundary_reason, user_id=user_id
-                        ),
-                    }
-                    return _reject_pool_dispatch(
-                        refusal,
-                        workflow_id,
-                        reason=boundary_reason,
-                        summary=summary,
-                        created_at=created_at,
-                    )
-            worktree_info, worktree_repo_path, wt_error = await _prepare_worktree(
-                worktree,
-                prompt,
-                workflow_id,
-                effective_isolation,
-                wt_manager,
+            (
+                resolved_repo_path,
+                boundary_refusal,
+            ) = await _resolve_dispatch_repo_boundary(
+                call,
+                effective_isolation=effective_isolation,
                 allowed_repo_paths=allowed_repo_paths,
                 rbac_manager=rbac_manager,
                 user_id=user_id,
             )
-            if wt_error is not None:
-                return _reject_pool_dispatch(
-                    wt_error,
-                    workflow_id,
-                    reason=_rejection_reason(wt_error),
-                    summary=summary,
-                    created_at=created_at,
-                )
+            if boundary_refusal is not None:
+                return boundary_refusal
+            (
+                worktree_info,
+                worktree_repo_path,
+                wt_refusal,
+            ) = await _prepare_dispatch_worktree(
+                call,
+                worktree=worktree,
+                effective_isolation=effective_isolation,
+                wt_manager=wt_manager,
+                allowed_repo_paths=allowed_repo_paths,
+                rbac_manager=rbac_manager,
+                user_id=user_id,
+            )
+            if wt_refusal is not None:
+                return wt_refusal
             if worktree_repo_path is not None:
                 resolved_repo_path = worktree_repo_path
 
@@ -2419,100 +2638,36 @@ def register_pool_tools(
                 extra={"auto_spawn_resolved": resolved_auto_spawn},
             )
 
-            try:
-                _log_routed_model(task_category)
-                dispatch_started = True
-                result = await _dispatch_with_progress(
-                    ctx,
-                    partial(
-                        _dispatch_internal,
-                        prompt=prompt,
-                        pool_selector=selector_enum,
-                        workflow_id=workflow_id,
-                        pool_affinity=pool_affinity,
-                        coerced_kind=coerced_kind,
-                        parent_session_id=parent_session_id,
-                        auto_spawn=resolved_auto_spawn,
-                        pool_manager=pool_manager,
-                        timeout=timeout,
-                        cwd=_worktree_cwd(worktree_info),
-                        estimated_duration_seconds=estimated_duration_seconds,
-                    ),
-                )
-
-                if worktree_info is not None:
-                    await _finalize_worktree(
-                        wt_manager,
-                        worktree_info,
-                        worktree,
-                        worktree_repo_path,
-                        result,
-                    )
-            finally:
-                await _cleanup_dispatched_worktree(
-                    wt_manager,
-                    worktree_info,
-                    worktree,
-                    worktree_repo_path,
-                )
-
-            result = _with_workflow_id(result, workflow_id)
-            record_pool_dispatch_result(
-                workflow_id,
-                result,
-                summary=summary,
-                repos=_repos_for_record(resolved_repo_path),
-                created_at=created_at,
-                execution_time_seconds=time.monotonic() - started_mono,
+            result = await _dispatch_in_worktree(
+                call,
+                resolved_auto_spawn=resolved_auto_spawn,
+                wt_manager=wt_manager,
+                worktree_info=worktree_info,
+                worktree=worktree,
+                worktree_repo_path=worktree_repo_path,
             )
-
-            if _idempotency_wired(existing_event, idem_store, breaker):
-                await _mark_idempotency_completed(
-                    idem_store, breaker, existing_event, result
-                )
-
-            return result
+            return await _finalize_dispatch_success(
+                call,
+                result,
+                resolved_repo_path=resolved_repo_path,
+                existing_event=existing_event,
+                idem_store=idem_store,
+                breaker=breaker,
+            )
         except Exception as exc:  # noqa: BLE001, RUF100  # mcp_tool_handler: errors
             # If idempotency is wired, mark the record FAILED so a future
             # retry does not return stale PENDING. A DB error here must
             # not mask the original dispatch error.
-            if _idempotency_wired(existing_event, idem_store, breaker):
-                await _mark_idempotency_failed(idem_store, breaker, existing_event, exc)
-
-            response = _map_dispatch_error(exc, worktree_info)
-            if response is None:
-                logger.exception(
-                    "Failed to route task via mahavishnu_pool_route_execute — see traceback"
-                )
-                response = {
-                    "status": "failed",
-                    "error": str(exc),
-                }
-            response = _with_workflow_id(response, workflow_id)
-            response_status = str(response.get("status") or "failed")
-            rejected_before_start = not dispatch_started or response_status in {
-                "rate_limited",
-                "invalid_selector",
-            }
-            if rejected_before_start:
-                record_pool_dispatch_rejected(
-                    workflow_id,
-                    reason=_rejection_reason(response),
-                    summary=summary,
-                    created_at=created_at,
-                )
-            else:
-                record_pool_dispatch_failure(
-                    workflow_id,
-                    status=response_status,
-                    reason=str(
-                        response.get("error") or response.get("status") or "failed"
-                    ),
-                    summary=summary,
-                    created_at=created_at,
-                    execution_time_seconds=time.monotonic() - started_mono,
-                    repos=_repos_for_record(resolved_repo_path),
-                )
+            await _mark_dispatch_idempotency_failed(
+                existing_event, idem_store, breaker, exc
+            )
+            response = _dispatch_error_response(exc, workflow_id, worktree_info)
+            _record_dispatch_error(
+                call,
+                response,
+                dispatch_started=call.dispatch_started,
+                resolved_repo_path=resolved_repo_path,
+            )
             return response
         finally:
             # Release the concurrency slot regardless of outcome (success,

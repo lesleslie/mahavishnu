@@ -55,7 +55,7 @@ from mahavishnu.benchmarks.recall.surfaces import (
 # req: REQ-FLEETMEM-001
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Sequence
+    from collections.abc import Callable, Iterator, Sequence
 
 logger = logging.getLogger(__name__)
 
@@ -179,17 +179,8 @@ def _load_baseline(path: Path) -> dict[str, Any]:
     return raw
 
 
-def publish(
-    results: Sequence[dict[str, Any]],
-    *,
-    baseline_path: Path | None = None,
-    report_path: Path | None = None,
-) -> None:
-    """Merge this run into ``baseline.json`` and render ``RESULTS.md``."""
-    if baseline_path is None:
-        baseline_path = BASELINE_PATH
-    if report_path is None:
-        report_path = REPORT_PATH
+def _validate_publishable(results: Sequence[dict[str, Any]]) -> None:
+    """Refuse empty, fixture, or error-carrying result sets."""
     if not results:
         raise PublishRefusedError("no_results", "no results to publish")
     for entry in results:
@@ -205,49 +196,76 @@ def publish(
                 f"{entry['dataset']}/{entry['surface']} had "
                 f"{entry['errors']} surface error(s); refusing to publish",
             )
-    baseline = _load_baseline(baseline_path)
-    datasets = baseline["datasets"]
-    for entry in results:
-        dataset = entry["dataset"]
-        surface = entry["surface"]
-        dataset_rows = datasets.setdefault(dataset, {})
-        existing = dataset_rows.get(surface)
-        previous: dict[str, Any] = {}
-        previous_runs: dict[str, Any] = {}
-        if isinstance(existing, dict):
-            if isinstance(existing.get("recall_at_k"), dict):
-                previous = existing["recall_at_k"]
-            if isinstance(existing.get("run_ids"), dict):
-                previous_runs = existing["run_ids"]
-        measured = {str(k): value for k, value in entry["recall_at_k"].items()}
-        for k, value in measured.items():
-            floor = previous.get(k)
-            if floor is not None and float(value) < float(floor):
-                raise PublishRefusedError(
-                    "recall_floor_violated",
-                    f"{dataset}/{surface} R@{k}={float(value):.3f} is below "
-                    f"the floor {float(floor):.3f}",
-                )
-        run_ids = {**previous_runs, **dict.fromkeys(measured, entry["run_id"])}
-        dataset_rows[surface] = {
-            "run_id": entry["run_id"],
-            "run_ids": run_ids,
-            "recall_at_k": {**previous, **measured},
-            "errors": int(entry.get("errors", 0)),
-        }
-    tmp_path = baseline_path.with_name(baseline_path.name + ".tmp")
-    tmp_path.write_text(
-        json.dumps(baseline, indent=2, sort_keys=True) + "\n", encoding="utf-8"
-    )
-    tmp_path.replace(baseline_path)
 
+
+def _existing_rows(existing: Any) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Return previous recall floors and run_ids from an existing row."""
+    if not isinstance(existing, dict):
+        return {}, {}
+    previous = existing.get("recall_at_k")
+    previous_runs = existing.get("run_ids")
+    return (
+        previous if isinstance(previous, dict) else {},
+        previous_runs if isinstance(previous_runs, dict) else {},
+    )
+
+
+def _check_recall_floors(
+    dataset: str,
+    surface: str,
+    measured: dict[str, Any],
+    previous: dict[str, Any],
+) -> None:
+    """Refuse a measured recall value below the floor already on file."""
+    for k, value in measured.items():
+        floor = previous.get(k)
+        if floor is not None and float(value) < float(floor):
+            raise PublishRefusedError(
+                "recall_floor_violated",
+                f"{dataset}/{surface} R@{k}={float(value):.3f} is below "
+                f"the floor {float(floor):.3f}",
+            )
+
+
+def _merge_result(datasets: dict[str, Any], entry: dict[str, Any]) -> None:
+    """Merge one (dataset, surface) result into the baseline mapping."""
+    dataset = entry["dataset"]
+    surface = entry["surface"]
+    dataset_rows = datasets.setdefault(dataset, {})
+    previous, previous_runs = _existing_rows(dataset_rows.get(surface))
+    measured = {str(k): value for k, value in entry["recall_at_k"].items()}
+    _check_recall_floors(dataset, surface, measured, previous)
+    run_ids = {**previous_runs, **dict.fromkeys(measured, entry["run_id"])}
+    dataset_rows[surface] = {
+        "run_id": entry["run_id"],
+        "run_ids": run_ids,
+        "recall_at_k": {**previous, **measured},
+        "errors": int(entry.get("errors", 0)),
+    }
+
+
+def _iter_surface_rows(
+    datasets: dict[str, Any], *, sorted_order: bool = False
+) -> Iterator[tuple[str, str, dict[str, Any]]]:
+    """Yield (dataset, surface, row) for dict-shaped rows in the baseline."""
+    dataset_names = sorted(datasets) if sorted_order else list(datasets)
+    for dataset in dataset_names:
+        rows = datasets[dataset]
+        if not isinstance(rows, dict):
+            continue
+        surface_names = sorted(rows) if sorted_order else list(rows)
+        for surface in surface_names:
+            row = rows[surface]
+            if isinstance(row, dict):
+                yield dataset, surface, row
+
+
+def _write_report(datasets: dict[str, Any], report_path: Path) -> None:
+    """Render and atomically replace ``RESULTS.md`` from the baseline."""
     ks = sorted(
         {
             int(k)
-            for rows in datasets.values()
-            if isinstance(rows, dict)
-            for row in rows.values()
-            if isinstance(row, dict)
+            for _dataset, _surface, row in _iter_surface_rows(datasets)
             for k in row.get("recall_at_k", {})
         }
     )
@@ -268,38 +286,54 @@ def publish(
         "| Dataset | Surface | " + " | ".join(f"R@{k}" for k in ks) + " | Run |",
         "|---|---|" + "---|" * len(ks) + "---|",
     ]
-    for dataset in sorted(datasets):
-        rows = datasets[dataset]
-        if not isinstance(rows, dict):
-            continue
-        for surface in sorted(rows):
-            row = rows[surface]
-            if not isinstance(row, dict):
-                continue
-            values = row.get("recall_at_k", {})
-            cells = [f"{float(values.get(str(k), 0.0)):.3f}" for k in ks]
-            lines.append(
-                f"| {dataset} | {surface} | "
-                + " | ".join(cells)
-                + f" | {row.get('run_id', '—')} |"
-            )
+    for dataset, surface, row in _iter_surface_rows(datasets, sorted_order=True):
+        values = row.get("recall_at_k", {})
+        cells = [f"{float(values.get(str(k), 0.0)):.3f}" for k in ks]
+        lines.append(
+            f"| {dataset} | {surface} | "
+            + " | ".join(cells)
+            + f" | {row.get('run_id', '—')} |"
+        )
     report_tmp = report_path.with_name(report_path.name + ".tmp")
     report_tmp.write_text("\n".join(lines) + "\n", encoding="utf-8")
     report_tmp.replace(report_path)
 
+
+def _record_publish_metrics(datasets: dict[str, Any]) -> None:
+    """Report the published entity count and floors to the recall feed."""
     entity_count = sum(
         len(rows) for rows in datasets.values() if isinstance(rows, dict)
     )
     floors: dict[str, float] = {}
-    for dataset, rows in datasets.items():
-        if not isinstance(rows, dict):
-            continue
-        for surface, row in rows.items():
-            if not isinstance(row, dict):
-                continue
-            for k, value in row.get("recall_at_k", {}).items():
-                floors[f"{dataset}/{surface}/R@{k}"] = float(value)
+    for dataset, surface, row in _iter_surface_rows(datasets):
+        for k, value in row.get("recall_at_k", {}).items():
+            floors[f"{dataset}/{surface}/R@{k}"] = float(value)
     record_publish(entity_count, floors=floors)
+
+
+def publish(
+    results: Sequence[dict[str, Any]],
+    *,
+    baseline_path: Path | None = None,
+    report_path: Path | None = None,
+) -> None:
+    """Merge this run into ``baseline.json`` and render ``RESULTS.md``."""
+    if baseline_path is None:
+        baseline_path = BASELINE_PATH
+    if report_path is None:
+        report_path = REPORT_PATH
+    _validate_publishable(results)
+    baseline = _load_baseline(baseline_path)
+    datasets = baseline["datasets"]
+    for entry in results:
+        _merge_result(datasets, entry)
+    tmp_path = baseline_path.with_name(baseline_path.name + ".tmp")
+    tmp_path.write_text(
+        json.dumps(baseline, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+    )
+    tmp_path.replace(baseline_path)
+    _write_report(datasets, report_path)
+    _record_publish_metrics(datasets)
 
 
 def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:

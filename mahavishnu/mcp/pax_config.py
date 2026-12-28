@@ -350,17 +350,8 @@ def serialize_pax_config(config: PaxConfig) -> str:
     return json.dumps(payload, indent=2, ensure_ascii=False) + "\n"
 
 
-def _load_pax_document(path: Path, *, managed_names: set[str]) -> _PaxDocument:
-    """Load a Pax config for update, keeping unowned entries untouched.
-
-    Registry-owned entries (``managed_names``) are validated strictly so an
-    invalid owned entry fails before a write. Unowned entries that the strict
-    Pax schema rejects (for example an underscore-named foreign server or an
-    unmodeled field) and unknown top-level keys are preserved verbatim rather
-    than aborting activation.
-    """
-    if not path.exists():
-        return _PaxDocument(servers={}, trusted_projects=None, extras={}, raw={})
+def _read_pax_raw_object(path: Path) -> dict[str, Any]:
+    """Read a Pax config target as a JSON object, refusing symlinks."""
     if path.is_symlink():
         raise ConfigurationError(
             f"Refusing to read symlinked Pax config target: {path}",
@@ -378,6 +369,11 @@ def _load_pax_document(path: Path, *, managed_names: set[str]) -> _PaxDocument:
             f"Invalid Pax config {path}: expected a JSON object",
             details={"path": str(path)},
         )
+    return raw
+
+
+def _raw_servers_mapping(raw: dict[str, Any], *, path: Path) -> dict[str, Any]:
+    """Return the document's ``servers`` mapping, rejecting non-objects."""
     raw_servers = raw.get("servers", {})
     if raw_servers is None:
         raw_servers = {}
@@ -386,6 +382,13 @@ def _load_pax_document(path: Path, *, managed_names: set[str]) -> _PaxDocument:
             f"Invalid Pax config {path}: 'servers' must be an object",
             details={"path": str(path)},
         )
+    return raw_servers
+
+
+def _load_pax_servers(
+    raw_servers: dict[str, Any], *, path: Path, managed_names: set[str]
+) -> dict[str, Any]:
+    """Validate server entries; preserve invalid unowned entries verbatim."""
     adapter = TypeAdapter(PaxServer)
     servers: dict[str, Any] = {}
     for name, entry in raw_servers.items():
@@ -406,18 +409,39 @@ def _load_pax_document(path: Path, *, managed_names: set[str]) -> _PaxDocument:
                     details={"path": str(path), "server": name},
                 ) from exc
             servers[name] = entry
-    trusted = raw.get("trusted_projects")
-    if trusted is not None and (
-        not isinstance(trusted, dict)
-        or not all(
-            isinstance(key, str) and isinstance(value, str)
-            for key, value in trusted.items()
-        )
+    return servers
+
+
+def _validate_trusted_projects(trusted: Any, *, path: Path) -> dict[str, str] | None:
+    """Validate ``trusted_projects`` maps paths to digests."""
+    if trusted is None:
+        return None
+    if isinstance(trusted, dict) and all(
+        isinstance(key, str) and isinstance(value, str)
+        for key, value in trusted.items()
     ):
-        raise ConfigurationError(
-            f"Invalid Pax config {path}: trusted_projects must map paths to digests",
-            details={"path": str(path)},
-        )
+        return trusted
+    raise ConfigurationError(
+        f"Invalid Pax config {path}: trusted_projects must map paths to digests",
+        details={"path": str(path)},
+    )
+
+
+def _load_pax_document(path: Path, *, managed_names: set[str]) -> _PaxDocument:
+    """Load a Pax config for update, keeping unowned entries untouched.
+
+    Registry-owned entries (``managed_names``) are validated strictly so an
+    invalid owned entry fails before a write. Unowned entries that the strict
+    Pax schema rejects (for example an underscore-named foreign server or an
+    unmodeled field) and unknown top-level keys are preserved verbatim rather
+    than aborting activation.
+    """
+    if not path.exists():
+        return _PaxDocument(servers={}, trusted_projects=None, extras={}, raw={})
+    raw = _read_pax_raw_object(path)
+    raw_servers = _raw_servers_mapping(raw, path=path)
+    servers = _load_pax_servers(raw_servers, path=path, managed_names=managed_names)
+    trusted = _validate_trusted_projects(raw.get("trusted_projects"), path=path)
     extras = {
         key: value
         for key, value in raw.items()
@@ -568,6 +592,87 @@ def _duplicate_mcp_json_warnings(
     return (message,)
 
 
+def _validate_profile_name(profile_name: str, registry: McpRegistry) -> None:
+    """Reject a profile name the registry does not know."""
+    if profile_name not in registry.profiles:
+        raise ValidationError(
+            f"Unknown MCP profile: {profile_name}. "
+            f"Known profiles: {', '.join(sorted(registry.profiles))}",
+            details={"profile": profile_name, "known": sorted(registry.profiles)},
+        )
+
+
+def _apply_profile_servers(
+    profile_servers: list[Any],
+    existing_doc: _PaxDocument,
+    removals: set[str],
+) -> dict[str, Any]:
+    """Return the merged server map for the desired profile."""
+    new_servers: dict[str, Any] = dict(existing_doc.servers)
+    for server in profile_servers:
+        existing_entry = existing_doc.servers.get(server.name)
+        existing = (
+            existing_entry
+            if isinstance(existing_entry, (PaxHttpServer, PaxStdioServer))
+            else None
+        )
+        new_servers[server.name] = pax_entry_for_server(server, existing)
+    for name in removals:
+        new_servers.pop(name, None)
+    return new_servers
+
+
+def _server_models(raw_servers: dict[str, Any]) -> dict[str, Any]:
+    """Keep only strictly-typed Pax server models from a server map."""
+    return {
+        name: entry
+        for name, entry in raw_servers.items()
+        if isinstance(entry, (PaxHttpServer, PaxStdioServer))
+    }
+
+
+def _write_pax_target(
+    target: Path, serialized: str, *, profile_name: str, diff: ConfigDiff
+) -> Path | None:
+    """Back up and atomically write the target; return the backup path."""
+    backup_path: Path | None = None
+    if target.exists():
+        backup_path = target.with_name(target.name + ".bak")
+        shutil.copy2(target, backup_path)
+        backup_path.chmod(0o600)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    mode = 0o600
+    if target.exists():
+        mode = target.stat().st_mode & 0o777
+    atomic_write_text(target, serialized, mode=mode)
+    logger.info(
+        "mcp.config.written",
+        client=PAX_CLIENT,
+        profile=profile_name,
+        servers_added=diff.added,
+        servers_removed=diff.removed,
+        servers_updated=diff.updated,
+        target=str(target),
+    )
+    _increment_config_writes(client=PAX_CLIENT, profile=profile_name)
+    return backup_path
+
+
+def _record_active_profile(
+    state_file: Path, *, target_key: str, profile_name: str, desired_names: list[str]
+) -> None:
+    """Persist the active profile for the target when it changed."""
+    state = load_profiles_state(state_file)
+    new_state_entry = ActivePaxProfile(
+        profile=profile_name,
+        managed_servers=sorted(desired_names),
+        target=target_key,
+    )
+    if state.targets.get(target_key) != new_state_entry:
+        state.targets[target_key] = new_state_entry
+        _save_profiles_state(state_file, state)
+
+
 def _compute_and_apply(
     profile_name: str,
     *,
@@ -580,12 +685,7 @@ def _compute_and_apply(
     dry_run: bool,
     prior_managed: set[str],
 ) -> ActivationResult:
-    if profile_name not in registry.profiles:
-        raise ValidationError(
-            f"Unknown MCP profile: {profile_name}. "
-            f"Known profiles: {', '.join(sorted(registry.profiles))}",
-            details={"profile": profile_name, "known": sorted(registry.profiles)},
-        )
+    _validate_profile_name(profile_name, registry)
     raw_target = resolve_pax_target(
         scope=scope,
         project_dir=project_dir,
@@ -602,17 +702,7 @@ def _compute_and_apply(
     removals = (prior_managed & set(registry.servers)) - set(desired_names)
 
     existing_doc = _load_pax_document(resolved_target, managed_names=managed_names)
-    new_servers: dict[str, Any] = dict(existing_doc.servers)
-    for server in profile_servers:
-        existing_entry = existing_doc.servers.get(server.name)
-        existing = (
-            existing_entry
-            if isinstance(existing_entry, (PaxHttpServer, PaxStdioServer))
-            else None
-        )
-        new_servers[server.name] = pax_entry_for_server(server, existing)
-    for name in removals:
-        new_servers.pop(name, None)
+    new_servers = _apply_profile_servers(profile_servers, existing_doc, removals)
 
     new_doc = _PaxDocument(
         servers=new_servers,
@@ -622,19 +712,9 @@ def _compute_and_apply(
     )
     new_payload = _document_payload(new_doc)
     serialized = json.dumps(new_payload, indent=2, ensure_ascii=False) + "\n"
-    before_models = {
-        name: entry
-        for name, entry in existing_doc.servers.items()
-        if isinstance(entry, (PaxHttpServer, PaxStdioServer))
-    }
-    after_models = {
-        name: entry
-        for name, entry in new_servers.items()
-        if isinstance(entry, (PaxHttpServer, PaxStdioServer))
-    }
     diff = _diff_servers(
-        before_models,
-        after_models,
+        _server_models(existing_doc.servers),
+        _server_models(new_servers),
         managed_names=managed_names,
     )
     warnings = (
@@ -643,7 +723,6 @@ def _compute_and_apply(
         else ()
     )
     changed = new_payload != existing_doc.raw
-    backup_path: Path | None = None
 
     if dry_run:
         return ActivationResult(
@@ -655,36 +734,17 @@ def _compute_and_apply(
             warnings=warnings,
         )
 
+    backup_path: Path | None = None
     if changed:
-        if resolved_target.exists():
-            backup_path = resolved_target.with_name(resolved_target.name + ".bak")
-            shutil.copy2(resolved_target, backup_path)
-            backup_path.chmod(0o600)
-        resolved_target.parent.mkdir(parents=True, exist_ok=True)
-        mode = 0o600
-        if resolved_target.exists():
-            mode = resolved_target.stat().st_mode & 0o777
-        atomic_write_text(resolved_target, serialized, mode=mode)
-        logger.info(
-            "mcp.config.written",
-            client=PAX_CLIENT,
-            profile=profile_name,
-            servers_added=diff.added,
-            servers_removed=diff.removed,
-            servers_updated=diff.updated,
-            target=str(resolved_target),
+        backup_path = _write_pax_target(
+            resolved_target, serialized, profile_name=profile_name, diff=diff
         )
-        _increment_config_writes(client=PAX_CLIENT, profile=profile_name)
-
-    state = load_profiles_state(state_file)
-    new_state_entry = ActivePaxProfile(
-        profile=profile_name,
-        managed_servers=sorted(desired_names),
-        target=target_key,
+    _record_active_profile(
+        state_file,
+        target_key=target_key,
+        profile_name=profile_name,
+        desired_names=desired_names,
     )
-    if state.targets.get(target_key) != new_state_entry:
-        state.targets[target_key] = new_state_entry
-        _save_profiles_state(state_file, state)
 
     return ActivationResult(
         target=resolved_target,

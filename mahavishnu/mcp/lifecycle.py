@@ -150,6 +150,180 @@ async def stop_change_point_tick_loop(server: Any) -> None:
         logger.warning(f"Error stopping change-point tick loop: {exc}")
 
 
+def _init_signer_feed() -> None:
+    """Initialize the skills_signer feed state, degrading on typed errors."""
+    from .signer_feed import init_signer_feed_state
+
+    try:
+        init_signer_feed_state()
+    except _SIGNER_INIT_ERRORS as exc:  # keypair read or parse failed
+        logger.error(f"Failed to initialize skills_signer feed state: {exc}")
+        # Don't crash the server — /health reports skills_signer
+        # as degraded with the error message.
+
+
+def _init_eval_feed() -> None:
+    """Initialize the eval feed state, degrading on any failure."""
+    from .eval_feed import init_eval_feed_state
+
+    try:
+        init_eval_feed_state()
+    except Exception as exc:  # noqa: BLE001, RUF100  # background_task: eval feed init is pure in-memory with no typed raises; degrade /health instead of aborting startup
+        logger.error(f"Failed to initialize eval feed state: {exc}")
+
+
+def _init_hook_bridge_feed() -> None:
+    """Install the hook-bridge feed state (pure in-memory, unguarded)."""
+    from .hook_bridge_feed import init_hook_bridge_feed_state
+
+    init_hook_bridge_feed_state()
+
+
+async def _start_task_orphan_sweeper(server: Any) -> asyncio.Task | None:
+    """Start the task-orphan sweeper and return its background task."""
+    try:
+        # req: REQ-TASKLINK-009
+        sweeper_config = _load_sweeper_settings()
+        sweeper = TaskOrphanSweeper(
+            stream=sweeper_config.stream,
+            consumer_group=sweeper_config.consumer_group,
+            enabled=sweeper_config.enabled,
+            block_ms=sweeper_config.block_ms,
+            count=sweeper_config.count,
+            session_buddy_client=get_session_buddy_client(),
+        )
+        await sweeper.init()
+        sweeper_task = asyncio.create_task(
+            sweeper.run_forever(), name="task_orphan_sweeper"
+        )
+        server._task_orphan_sweeper = sweeper
+        server._task_orphan_sweeper_task = sweeper_task
+        logger.info("task_orphan_sweeper started (stream=%s)", sweeper_config.stream)
+        return sweeper_task
+    except Exception as exc:  # background task init — keep server alive on any failure  # noqa: BLE001, RUF100
+        logger.error(f"Failed to start task_orphan_sweeper: {exc}")
+        # Don't crash — /health reports task_orphan_sweeper
+        # degraded with the prior "not started" error message.
+        return None
+
+
+async def _init_plan_index(server: Any) -> None:
+    """Run the plan-index startup cycle in the background."""
+    from pathlib import Path
+
+    from ..core.bootstrap import resolve_mcp_url
+    from ..core.state_backends.mcp_kv import MCPKvClient, MCPKvConfig
+    from ..plan_index.cron import PeriodicTaskRunner
+    from ..plan_index.store import PlanIndexStore
+
+    try:
+        mcp_url = resolve_mcp_url(server.app.config)
+        kv_backend = MCPKvClient(
+            base_url=mcp_url,
+            config=MCPKvConfig(enabled=True),
+        )
+        server._plan_index_mcp_kv = kv_backend
+        store = PlanIndexStore(kv_backend)
+        # ``Path.cwd()`` is the mahavishnu repo root when
+        # launched via the launchd plist (``WorkingDirectory``
+        # is set), so ``discover_records`` finds the real
+        # ``docs/plans/*.md``. Falls back to ``None`` (zero-
+        # record cycle that still flips ``is_ok``) when cwd
+        # isn't the repo.
+        repo_root = Path.cwd() if Path("docs/plans").is_dir() else None
+        runner = PeriodicTaskRunner(store=store, repo_root=repo_root)
+        outcome = await runner.force_run()
+        # The cycle above IS the startup cycle; the periodic loop
+        # must not run it a second time back to back.
+        runner.start(run_immediately=False)
+        server._plan_index_runner = runner
+        logger.info(
+            f"plan_index cycle complete: success={outcome.success} "
+            f"errors={outcome.errors} entities={outcome.entities_count} "
+            f"(repo_root={repo_root or '<none — empty cycle>'})"
+        )
+    except _PLAN_INDEX_ERRORS as exc:  # config, KV client, lock or cycle failed
+        logger.error(f"Failed to start plan_index subsystem: {exc}")
+        # Don't crash — /health reports plan_index degraded.
+
+
+def _schedule_plan_index_init(server: Any) -> None:
+    """Schedule the plan-index startup cycle as a background task."""
+    plan_index_task = asyncio.create_task(
+        _init_plan_index(server), name="plan_index_init"
+    )
+    server._plan_index_init_task = plan_index_task
+
+
+async def _push_runtime_facts_on_startup(server: Any) -> None:
+    """Push runtime facts once at boot; fail-soft."""
+    app = getattr(server, "app", None)
+    report = getattr(app, "report_runtime_facts", None)
+    if not callable(report):
+        return
+    try:
+        await report()
+    except Exception as exc:  # noqa: BLE001, RUF100  # background_task: boot push is fail-soft; keep server alive
+        logger.warning(f"runtime-facts boot push failed: {exc}")
+
+
+def _schedule_runtime_facts_push(server: Any) -> None:
+    """Schedule the one-shot runtime-facts boot push."""
+    runtime_facts_task = asyncio.create_task(
+        _push_runtime_facts_on_startup(server), name="runtime_facts_boot_push"
+    )
+    server._runtime_facts_boot_task = runtime_facts_task
+
+
+async def _cancel_and_await(
+    task: asyncio.Task | None, *, warning: str, only_if_pending: bool
+) -> None:
+    """Cancel a background task (optionally only when pending) and await it."""
+    if task is None or (only_if_pending and task.done()):
+        return
+    task.cancel()
+    try:
+        await task
+    except asyncio.CancelledError:
+        pass
+    except Exception as exc:  # noqa: BLE001, RUF100  # background_task: teardown awaits an arbitrary background task; any failure is logged so shutdown continues
+        logger.warning(f"{warning}: {exc}")
+
+
+async def _teardown_task_orphan_sweeper(server: Any) -> None:
+    """Clean up the task-orphan sweeper, if it was started."""
+    sweeper = getattr(server, "_task_orphan_sweeper", None)
+    if sweeper is None:
+        return
+    try:
+        await sweeper.cleanup()
+        logger.info("task_orphan_sweeper stopped")
+    except _TEARDOWN_ERRORS as exc:  # sweeper teardown failed
+        logger.warning(f"Error stopping task_orphan_sweeper: {exc}")
+
+
+async def _teardown_plan_index_runner(server: Any) -> None:
+    """Stop the plan-index runner, if it was started."""
+    runner = getattr(server, "_plan_index_runner", None)
+    if runner is None:
+        return
+    try:
+        await runner.stop()
+        logger.info("plan_index runner stopped")
+    except _PLAN_INDEX_ERRORS as exc:  # loop surfaced a rebuild-cycle failure
+        logger.warning(f"Error stopping plan_index runner: {exc}")
+
+
+def _reset_signer_feed_state() -> None:
+    """Reset the signer feed state on shutdown, logging failures."""
+    from .signer_feed import reset_signer_feed_state
+
+    try:
+        reset_signer_feed_state()
+    except Exception as exc:  # noqa: BLE001, RUF100  # background_task: teardown resets a pure in-memory singleton (no typed raises); log rather than abort shutdown
+        logger.warning(f"Error resetting signer_feed_state: {exc}")
+
+
 def build_post_start_lifespan(server: Any) -> Any:
     """Return a FastMCP lifespan that runs all post-listener init.
 
@@ -179,61 +353,23 @@ def build_post_start_lifespan(server: Any) -> Any:
     async def _lifespan(fastmcp: Any) -> AsyncGenerator[dict[str, Any]]:
         # ── startup (after uvicorn binds, before accepting) ──
         # signer feed (pure data, no HTTP dep)
-        from .signer_feed import init_signer_feed_state
-
-        try:
-            init_signer_feed_state()
-        except _SIGNER_INIT_ERRORS as exc:  # keypair read or parse failed
-            logger.error(f"Failed to initialize skills_signer feed state: {exc}")
-            # Don't crash the server — /health reports skills_signer
-            # as degraded with the error message.
+        _init_signer_feed()
 
         # eval feed (pure data, no HTTP dep). Same contract as the
         # signer feed: a failure here degrades the eval check in
         # /health rather than taking the server down.
-        from .eval_feed import init_eval_feed_state
-
-        try:
-            init_eval_feed_state()
-        except Exception as exc:  # noqa: BLE001, RUF100  # background_task: eval feed init is pure in-memory with no typed raises; degrade /health instead of aborting startup
-            logger.error(f"Failed to initialize eval feed state: {exc}")
+        _init_eval_feed()
 
         # hook-bridge feed (pure data, no HTTP dep). Installing it is what
         # makes the bridge's errors_total / publish_failures_total real in
         # this process. It is pure in-memory state (a dataclass and a lock),
         # so unlike the signer feed there is nothing here to guard.
-        from .hook_bridge_feed import init_hook_bridge_feed_state
-
-        init_hook_bridge_feed_state()
+        _init_hook_bridge_feed()
 
         # sweeper spawn (Redis subscribe is fast; the run_forever()
         # body is the long-running part. Kept sync so the sweeper's
         # first health probe is live before the server starts serving.)
-        sweeper_task: asyncio.Task | None = None
-        try:
-            # req: REQ-TASKLINK-009
-            sweeper_config = _load_sweeper_settings()
-            sweeper = TaskOrphanSweeper(
-                stream=sweeper_config.stream,
-                consumer_group=sweeper_config.consumer_group,
-                enabled=sweeper_config.enabled,
-                block_ms=sweeper_config.block_ms,
-                count=sweeper_config.count,
-                session_buddy_client=get_session_buddy_client(),
-            )
-            await sweeper.init()
-            sweeper_task = asyncio.create_task(
-                sweeper.run_forever(), name="task_orphan_sweeper"
-            )
-            server._task_orphan_sweeper = sweeper
-            server._task_orphan_sweeper_task = sweeper_task
-            logger.info(
-                "task_orphan_sweeper started (stream=%s)", sweeper_config.stream
-            )
-        except Exception as exc:  # background task init — keep server alive on any failure  # MCP tool error handler — broad catch is the documented contract  # MCP tool error handler — broad catch is the documented contract  # noqa: BLE001, RUF100
-            logger.error(f"Failed to start task_orphan_sweeper: {exc}")
-            # Don't crash — /health reports task_orphan_sweeper
-            # degraded with the prior "not started" error message.
+        sweeper_task = await _start_task_orphan_sweeper(server)
 
         # plan_index rebuild (needs MCP server's own KV endpoints —
         # scheduled as a BACKGROUND TASK rather than awaited here).
@@ -247,66 +383,12 @@ def build_post_start_lifespan(server: Any) -> Any:
         # /health check after startup may briefly see plan_index as
         # ``warming_up``; the feed flips to ``ok`` once the background
         # task completes (typically < 5s).
-        async def _init_plan_index() -> None:
-            from pathlib import Path
-
-            from ..core.bootstrap import resolve_mcp_url
-            from ..core.state_backends.mcp_kv import MCPKvClient, MCPKvConfig
-            from ..plan_index.cron import PeriodicTaskRunner
-            from ..plan_index.store import PlanIndexStore
-
-            try:
-                mcp_url = resolve_mcp_url(server.app.config)
-                kv_backend = MCPKvClient(
-                    base_url=mcp_url,
-                    config=MCPKvConfig(enabled=True),
-                )
-                server._plan_index_mcp_kv = kv_backend
-                store = PlanIndexStore(kv_backend)
-                # ``Path.cwd()`` is the mahavishnu repo root when
-                # launched via the launchd plist (``WorkingDirectory``
-                # is set), so ``discover_records`` finds the real
-                # ``docs/plans/*.md``. Falls back to ``None`` (zero-
-                # record cycle that still flips ``is_ok``) when cwd
-                # isn't the repo.
-                repo_root = Path.cwd() if Path("docs/plans").is_dir() else None
-                runner = PeriodicTaskRunner(store=store, repo_root=repo_root)
-                outcome = await runner.force_run()
-                # The cycle above IS the startup cycle; the periodic loop
-                # must not run it a second time back to back.
-                runner.start(run_immediately=False)
-                server._plan_index_runner = runner
-                logger.info(
-                    f"plan_index cycle complete: success={outcome.success} "
-                    f"errors={outcome.errors} entities={outcome.entities_count} "
-                    f"(repo_root={repo_root or '<none — empty cycle>'})"
-                )
-            except _PLAN_INDEX_ERRORS as exc:  # config, KV client, lock or cycle failed
-                logger.error(f"Failed to start plan_index subsystem: {exc}")
-                # Don't crash — /health reports plan_index degraded.
-
-        plan_index_task = asyncio.create_task(
-            _init_plan_index(), name="plan_index_init"
-        )
-        server._plan_index_init_task = plan_index_task
+        _schedule_plan_index_init(server)
 
         # one-shot runtime-facts boot push (the watcher remains separate).
         # report_runtime_facts is fail-soft and records failures on the
         # app's circuit breaker; scheduling it keeps startup non-blocking.
-        async def _push_runtime_facts_on_startup() -> None:
-            app = getattr(server, "app", None)
-            report = getattr(app, "report_runtime_facts", None)
-            if not callable(report):
-                return
-            try:
-                await report()
-            except Exception as exc:  # noqa: BLE001, RUF100  # background_task: boot push is fail-soft; keep server alive
-                logger.warning(f"runtime-facts boot push failed: {exc}")
-
-        runtime_facts_task = asyncio.create_task(
-            _push_runtime_facts_on_startup(), name="runtime_facts_boot_push"
-        )
-        server._runtime_facts_boot_task = runtime_facts_task
+        _schedule_runtime_facts_push(server)
 
         # change-point detector tick loop.
         #
@@ -321,64 +403,34 @@ def build_post_start_lifespan(server: Any) -> Any:
         # ── shutdown (on SIGTERM) ──
         # Mirror stop_server's teardown semantics (lifespan replaces
         # stop_server for these three subsystems).
-        if sweeper_task is not None:
-            sweeper_task.cancel()
-            try:
-                await sweeper_task
-            except asyncio.CancelledError:
-                pass
-            except Exception as exc:  # noqa: BLE001, RUF100  # background_task: teardown awaits an arbitrary sweeper task; any failure is logged so shutdown continues
-                logger.warning(f"Error awaiting task_orphan_sweeper task: {exc}")
-        sweeper = getattr(server, "_task_orphan_sweeper", None)
-        if sweeper is not None:
-            try:
-                await sweeper.cleanup()
-                logger.info("task_orphan_sweeper stopped")
-            except _TEARDOWN_ERRORS as exc:  # sweeper teardown failed
-                logger.warning(f"Error stopping task_orphan_sweeper: {exc}")
+        await _cancel_and_await(
+            sweeper_task,
+            warning="Error awaiting task_orphan_sweeper task",
+            only_if_pending=False,
+        )
+        await _teardown_task_orphan_sweeper(server)
 
         # plan_index init task (may have completed by now or may still
         # be running; cancel and wait for cleanup)
-        plan_index_init_task = getattr(server, "_plan_index_init_task", None)
-        if plan_index_init_task is not None and not plan_index_init_task.done():
-            plan_index_init_task.cancel()
-            try:
-                await plan_index_init_task
-            except asyncio.CancelledError:
-                pass
-            except Exception as exc:  # noqa: BLE001, RUF100  # background_task: teardown awaits the plan-index init task; any escaped failure is logged so shutdown continues
-                logger.warning(f"Error cancelling plan_index_init task: {exc}")
+        await _cancel_and_await(
+            getattr(server, "_plan_index_init_task", None),
+            warning="Error cancelling plan_index_init task",
+            only_if_pending=True,
+        )
+        await _teardown_plan_index_runner(server)
 
-        runner = getattr(server, "_plan_index_runner", None)
-        if runner is not None:
-            try:
-                await runner.stop()
-                logger.info("plan_index runner stopped")
-            except _PLAN_INDEX_ERRORS as exc:  # loop surfaced a rebuild-cycle failure
-                logger.warning(f"Error stopping plan_index runner: {exc}")
-
-        runtime_facts_task = getattr(server, "_runtime_facts_boot_task", None)
-        if runtime_facts_task is not None and not runtime_facts_task.done():
-            runtime_facts_task.cancel()
-            try:
-                await runtime_facts_task
-            except asyncio.CancelledError:
-                pass
-            except Exception as exc:  # noqa: BLE001, RUF100  # background_task: teardown awaits the boot push; log and continue shutdown
-                logger.warning(f"Error awaiting runtime-facts boot push: {exc}")
+        await _cancel_and_await(
+            getattr(server, "_runtime_facts_boot_task", None),
+            warning="Error awaiting runtime-facts boot push",
+            only_if_pending=True,
+        )
 
         # change-point tick loop — cancel it so the task does not outlive
         # the event loop.
         await stop_change_point_tick_loop(server)
 
         await _stop_monitoring_service(server)
-
-        from .signer_feed import reset_signer_feed_state
-
-        try:
-            reset_signer_feed_state()
-        except Exception as exc:  # noqa: BLE001, RUF100  # background_task: teardown resets a pure in-memory singleton (no typed raises); log rather than abort shutdown
-            logger.warning(f"Error resetting signer_feed_state: {exc}")
+        _reset_signer_feed_state()
 
     return _lifespan
 
