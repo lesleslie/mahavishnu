@@ -2,8 +2,8 @@
 status: active
 role: canonical
 kind: reference
-date: 2026-12-21
-last_reviewed: 2026-12-21
+date: 2026-12-28
+last_reviewed: 2026-12-28
 superseded_by:
 topic: archive-index
 title: "Archive Index — every archived document in this repo"
@@ -35,11 +35,11 @@ changing what git stores.
 
 ## What is here
 
-- **468** archived documents across **7** archive
+- **470** archived documents across **7** archive
   directories.
-- **309** of them are archived **plans**, which are the
+- **310** of them are archived **plans**, which are the
   documents the archive policy governs (`docs/plans/.archive/`).
-- **334** carry a closed status (`shipped`, `complete` or
+- **336** carry a closed status (`shipped`, `complete` or
   `superseded`) — their work is finished, and they are the documents
   worth re-assessing when a feature is revived.
 - **64** carry no `date` in their frontmatter.
@@ -68,11 +68,11 @@ not prescribe what to do about any individual document.
 scan scope is the live stores, and `.archive/` is skipped — so the
 numbers below come from this generator's own pass over the archive.
 
-Scope: the 309 archived plans in `docs/plans/.archive/`.
+Scope: the 310 archived plans in `docs/plans/.archive/`.
 
 | Condition | Count |
 |---|---|
-| Archived with `status: shipped` | 278 |
+| Archived with `status: shipped` | 279 |
 | Archived with a different status | 31 |
 | ...of which `draft` | 23 |
 | Archived with no `status` field | 0 |
@@ -368,6 +368,7 @@ where the current truth lives.
 | 2026-10-30 | shipped | implementation | plan | task-workflow-backlink | Task → Workflow Back-Link — typed channel, durable dispatch, and wiring — `plans/.archive/2026-10-30-task-workflow-backlink.md` |
 | 2026-10-31 | shipped | canonical | plan | mcp-substrate-rewire | Rewire the MCP substrate from the decommissioned service to the live owners — `plans/.archive/2026-10-31-mcp-substrate-rewire.md` |
 | 2026-10-31 | shipped | canonical | plan | substrate-calltime-rewire | Bind the substrate call sites to the live store instead of a dead module lookup — `plans/.archive/2026-10-31-substrate-calltime-rewire.md` |
+| 2026-11-01 | shipped | superseded | plan | worker-dispatch-trustworthiness | Terminal CLI harness demos and a trustworthy one-shot dispatch protocol → superseded by `docs/plans/2026-11-01-control-plane-consolidation.md` — `plans/.archive/2026-11-01-terminal-cli-harness-demos-and-dispatch-trust.md` |
 | 2026-11-05 | shipped | implementation | plan | yaml-backed-model-routing | Make settings/models.yaml the live source of task-to-model routing — `plans/.archive/2026-11-05-yaml-backed-model-routing.md` |
 | 2026-11-07 | shipped | implementation | plan | bifrost-complexity-accounting | Complexity-router accounting — price the classifier, watch the session binding — `plans/.archive/2026-11-07-bifrost-complexity-accounting.md` |
 | 2026-11-07 | shipped | implementation | plan | quality-gate-complexity | Reduce pyscn complexity in four MCP/CLI hotspots and clear the redundant-cast ty warning — `plans/.archive/2026-11-07-pyscn-complexity-refactor.md` |
@@ -506,6 +507,7 @@ where the current truth lives.
 | 2026-09-05 | complete | historical | plan | permissions-mutable-dataclass | `PermissionInfo` dataclass is mutable — `recovery_hint` can be clobbered — `followups/.archive/2026-09-05-permissions-mutable-dataclass.md` |
 | 2026-09-05 | complete | historical | plan | terminal | `terminal_close_all` round-trips empty-string IDs to `manager.close_all` — `followups/.archive/2026-09-05-terminal-close-all-empty-id-roundtrip.md` |
 | 2026-09-05 | complete | historical | plan | terminal | `SessionID` regex rejects legitimate adapter IDs (e.g. macOS Terminal dots) — `followups/.archive/2026-09-05-terminal-send-regex-mismatch.md` |
+| 2026-09-10 | complete | implementation | plan | changepoint-two-stage-polish | Followups — Tier 1 changepoint two-stage polish — `followups/.archive/2026-09-10-changepoint-two-stage-polish.md` |
 | 2026-09-14 | complete | implementation | plan | audit-orphans-residual-caller-detection | Followup — `audit_orphans.py` residual caller-detection coverage — `followups/.archive/2026-09-14-audit-orphans-residual-caller-detection.md` |
 | — | — | — | plan | — | Agno Adapter Reads Wrong Config Field Path — Architecture Followup — `followups/.archive/2026-06-29-agno-adapter-config-field-path.md` |
 | — | — | — | plan | — | Dead-Letter Queue Silent Fallback — Data-Loss Followup — `followups/.archive/2026-06-29-dlq-silent-fallback.md` |
