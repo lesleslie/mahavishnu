@@ -2965,13 +2965,19 @@ def test_launcher_splash_gif_requires_iterm2(
     monkeypatch.setenv("TERM_PROGRAM", "iTerm.app")
     loaded = launcher._load_splash_gif()
     assert loaded is not None
-    encoded, size, width, height = loaded
+    encoded, size, width, height, frames = loaded
     assert size == gif.stat().st_size
     assert (width, height) == (480, 270)
+    assert frames == 0
     assert base64.b64decode(encoded) == gif.read_bytes()
 
     monkeypatch.setenv("PENNY_SPLASH_GIF", "0")
     assert launcher._load_splash_gif() is None
+    monkeypatch.delenv("PENNY_SPLASH_GIF", raising=False)
+    assert launcher._load_splash_gif() is None
+    monkeypatch.setattr(launcher, "SPLASH_GIF", gif)
+    monkeypatch.setenv("PENNY_SPLASH_GIF", "1")
+    assert launcher._load_splash_gif() is not None
 
 
 def test_launcher_splash_gif_sequence_chunks_inline_image(
@@ -3223,7 +3229,9 @@ def test_launcher_gif_seconds_reads_frame_delays() -> None:
     )
     gif = b"GIF89a" + b"\x01\x00\x01\x00\x00\x00\x00" + frame + frame + b"\x3b"
     assert launcher._gif_seconds(gif) == pytest.approx(0.1)
+    assert launcher._gif_stats(gif) == (pytest.approx(0.1), 2)
     assert launcher._gif_seconds(b"not a gif") == 0.0
+    assert launcher._gif_stats(b"not a gif") == (0.0, 0)
 
 
 def test_penny_live_console_animates_outside_prompt_transcript(

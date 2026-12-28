@@ -50,6 +50,10 @@ SPLASH_KITTY = (
     Path.home() / ".config" / "pydantic-ai-pax" / "penny-splash" / "splash-kitty.json"
 )
 ITERM_IMAGE_CHUNK = 512 * 1024
+ITERM_GIF_DECODE_PER_FRAME = 0.035
+"""Seconds iTerm2's sandboxed worker takes to decode one animated-GIF frame (measured)."""
+ITERM_GIF_DECODE_BASE = 0.5
+"""Extra seconds for transferring and registering the GIF before its animation clock starts."""
 KITTY_IMAGE_ID = 0x50454E4E
 KITTY_CHUNK = 4096
 UPDATE_PYTHON = "3.15"
@@ -2998,16 +3002,25 @@ def _iterm_terminal() -> bool:
     )
 
 
-def _load_splash_gif() -> tuple[str, int, int, int] | None:
-    """Read Penny's animated-GIF splash as base64, or None to keep the text frames."""
+def _load_splash_gif() -> tuple[str, int, int, int, int] | None:
+    """Read Penny's animated-GIF splash as base64, or None to keep the text frames.
+
+    iTerm2 decodes an animated GIF lazily in a sandboxed worker, roughly 35ms per
+    frame; the shipped 199-frame GIF takes ~7s to decode before the animation
+    starts. So the pixel GIF is opt-in via PENNY_SPLASH_GIF (a path, or `1` for
+    the active option's splash.gif); the lightweight colored frames play on
+    iTerm2 by default.
+    """
+    source = os.environ.get("PENNY_SPLASH_GIF")
     if (
         os.environ.get("PENNY_SPLASH_VIDEO") == "0"
-        or os.environ.get("PENNY_SPLASH_GIF") == "0"
+        or source is None
+        or source == ""
+        or source == "0"
         or not _iterm_terminal()
     ):
         return None
-    source = os.environ.get("PENNY_SPLASH_GIF")
-    path = Path(source or SPLASH_GIF).expanduser()
+    path = Path(SPLASH_GIF if source == "1" else source).expanduser()
     try:
         data = path.read_bytes()
     except OSError:
@@ -3019,7 +3032,7 @@ def _load_splash_gif() -> tuple[str, int, int, int] | None:
     if width <= 0 or height <= 0:
         return None
     encoded = base64.b64encode(data).decode("ascii")
-    return encoded, len(data), width, height
+    return encoded, len(data), width, height, _gif_stats(data)[1]
 
 
 def _kitty_terminal() -> bool:
@@ -3166,15 +3179,16 @@ def _splash_log(message: str) -> None:
         pass
 
 
-def _gif_seconds(data: bytes) -> float:
-    """Animated-GIF duration in seconds, from its graphic-control frame delays."""
+def _gif_stats(data: bytes) -> tuple[float, int]:
+    """Animated-GIF duration in seconds and frame count, from its frame delays."""
     if len(data) < 13 or data[:6] not in (b"GIF87a", b"GIF89a"):
-        return 0.0
+        return 0.0, 0
     packed = data[10]
     pos = 13
     if packed & 0x80:
         pos += 3 * (1 << ((packed & 0x07) + 1))
     total = 0
+    frames = 0
     delay = 0
     while pos < len(data):
         marker = data[pos]
@@ -3209,10 +3223,16 @@ def _gif_seconds(data: bytes) -> float:
                 if size == 0:
                     break
             total += delay or 10
+            frames += 1
             delay = 0
         else:
             break
-    return total / 100.0
+    return total / 100.0, frames
+
+
+def _gif_seconds(data: bytes) -> float:
+    """Animated-GIF duration in seconds, from its graphic-control frame delays."""
+    return _gif_stats(data)[0]
 
 
 def _patch_splash_frames(
@@ -3277,7 +3297,7 @@ def _patch_splash_gif(
     original_run: Callable[..., None],
 ) -> None:
     """Draw Penny's animated GIF inline (iTerm2), with the text frames as fallback."""
-    encoded, data_size, width, height = gif
+    encoded, data_size, width, height, _frames = gif
 
     def run(self: Any) -> None:
         size = self._size
@@ -3368,7 +3388,12 @@ def _patch_splash(module: ModuleType) -> None:
         _patch_splash_kitty(module, kitty, preferred_cols, fallback_run)
     clip_seconds = 0.0
     if gif is not None:
-        clip_seconds = _gif_seconds(base64.b64decode(gif[0]))
+        seconds, frames = _gif_stats(base64.b64decode(gif[0]))
+        clip_seconds = (
+            seconds
+            + frames * ITERM_GIF_DECODE_PER_FRAME
+            + ITERM_GIF_DECODE_BASE
+        )
     elif kitty is not None:
         clip_seconds = len(kitty[0]) * kitty[3] / 1000
     elif splash is not None:
