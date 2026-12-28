@@ -25,14 +25,14 @@ def _settings(**overrides: object) -> A2ASettings:
 
 def _app(
     worker_result: WorkerResult, settings: A2ASettings, auth_token: str | None = None
-):  # type: ignore[no-untyped-def]
+):
     """Build the A2A Starlette app with a mock execute_fn."""
     execute_fn = AsyncMock(return_value=worker_result)
     return build_a2a_router(settings, execute_fn, auth_token=auth_token), execute_fn
 
 
 @asynccontextmanager
-async def _client(app, *, token: str | None = None, streaming: bool = False):  # type: ignore[no-untyped-def]
+async def _client(app, *, token: str | None = None, streaming: bool = False):
     headers = {"Authorization": f"Bearer {token}"} if token else {}
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app),

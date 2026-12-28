@@ -19,7 +19,7 @@ def _remote_app(
     require_auth: bool = False,
     auth_token: str | None = None,
     recorder: list[dict[str, object]] | None = None,
-):  # type: ignore[no-untyped-def]
+):
     """Build an A2A app standing in for a remote agent."""
     seen = recorder if recorder is not None else []
 

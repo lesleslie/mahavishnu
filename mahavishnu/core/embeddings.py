@@ -35,11 +35,13 @@ path is the oneiric chain.
 from __future__ import annotations
 
 from enum import StrEnum
+import hashlib
 import logging
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
 from oneiric.adapters.embedding.openai import OpenAIEmbeddingAdapter
+from oneiric.core.lifecycle import LifecycleError
 from oneiric.observability.embeddings import (
     EmbeddingService as _OneiricEmbeddingService,
 )
@@ -209,20 +211,22 @@ class EmbeddingService(_OneiricEmbeddingService):
             self._backend = "openai"
             self._backend_dim = self._config.dimensions
         else:
-            await super().initialize()
-            if self.dimension() != self._config.dimensions:
-                logger.warning(
-                    "Probed embedding backend %s returned width %s, expected %s; "
-                    "falling back to mock",
-                    self.backend_name(),
-                    self.dimension(),
-                    self._config.dimensions,
-                )
-                # Keep the mock generator at the fleet width even when
-                # caller-supplied settings carried a different value.
-                self._settings.mock_dimension = self._config.dimensions
+            try:
+                await super().initialize()
+            except LifecycleError:
                 self._backend = "mock"
                 self._backend_dim = self._config.dimensions
+            else:
+                if self.dimension() != self._config.dimensions:
+                    logger.warning(
+                        "Probed embedding backend %s returned width %s, expected %s; "
+                        "falling back to mock",
+                        self.backend_name(),
+                        self.dimension(),
+                        self._config.dimensions,
+                    )
+                    self._backend = "mock"
+                    self._backend_dim = self._config.dimensions
         self._initialized = True
         logger.info(
             "Embedding backend resolved: %s (dimension=%s)",
@@ -259,7 +263,20 @@ class EmbeddingService(_OneiricEmbeddingService):
             return [
                 np.asarray(item.embedding, dtype=np.float32) for item in batch.results
             ]
+        if self._backend == "mock":
+            return [self._mock_vector(text) for text in texts]
         return await super().encode_batch(texts)
+
+    def _mock_vector(self, text: str) -> np.ndarray:
+        """Return a deterministic unit-width vector for ``text``."""
+        dimensions = self._config.dimensions
+        digest = hashlib.sha256(text.encode("utf-8")).digest()
+        repeats = (dimensions * 4 + len(digest) - 1) // len(digest)
+        raw = np.frombuffer((digest * repeats)[: dimensions * 4], dtype=np.uint32)
+        vector = raw.astype(np.float32) / np.iinfo(np.uint32).max
+        vector = vector * 2.0 - 1.0
+        norm = float(np.linalg.norm(vector))
+        return vector / norm if norm else vector
 
     async def embed(
         self,

@@ -85,21 +85,21 @@ def _install_pax_stubs(monkeypatch: pytest.MonkeyPatch) -> type:
             return cls
 
     capabilities = types.ModuleType("pydantic_ai.capabilities")
-    capabilities.AbstractCapability = AbstractCapability  # type: ignore[attr-defined]
-    capabilities.AgentCapability = Capability  # type: ignore[attr-defined]
-    capabilities.Capability = Capability  # type: ignore[attr-defined]
-    capabilities.on_event = _on_event  # type: ignore[attr-defined]
+    capabilities.AbstractCapability = AbstractCapability  # ty: ignore[missing-attribute]
+    capabilities.AgentCapability = Capability  # ty: ignore[missing-attribute]
+    capabilities.Capability = Capability  # ty: ignore[missing-attribute]
+    capabilities.on_event = _on_event  # ty: ignore[missing-attribute]
     messages = types.ModuleType("pydantic_ai.messages")
-    messages.ToolReturnPart = ToolReturnPart  # type: ignore[attr-defined]
+    messages.ToolReturnPart = ToolReturnPart  # ty: ignore[missing-attribute]
     pydantic_ai = types.ModuleType("pydantic_ai")
-    pydantic_ai.capabilities = capabilities  # type: ignore[attr-defined]
-    pydantic_ai.DeferredToolRequestsEvent = Placeholder  # type: ignore[attr-defined]
-    pydantic_ai.DeferredToolResultsEvent = Placeholder  # type: ignore[attr-defined]
-    pydantic_ai.messages = messages  # type: ignore[attr-defined]
-    pydantic_ai.RunContext = Placeholder  # type: ignore[attr-defined]
+    pydantic_ai.capabilities = capabilities  # ty: ignore[missing-attribute]
+    pydantic_ai.DeferredToolRequestsEvent = Placeholder  # ty: ignore[missing-attribute]
+    pydantic_ai.DeferredToolResultsEvent = Placeholder  # ty: ignore[missing-attribute]
+    pydantic_ai.messages = messages  # ty: ignore[missing-attribute]
+    pydantic_ai.RunContext = Placeholder  # ty: ignore[missing-attribute]
 
     commands = types.ModuleType("pydantic_ai_pax.commands")
-    commands.Command = Placeholder  # type: ignore[attr-defined]
+    commands.Command = Placeholder  # ty: ignore[missing-attribute]
     plugins = types.ModuleType("pydantic_ai_pax.plugins")
     for name in (
         "CommandEnd",
@@ -118,12 +118,12 @@ def _install_pax_stubs(monkeypatch: pytest.MonkeyPatch) -> type:
         "TurnStart",
     ):
         setattr(plugins, name, Placeholder)
-    plugins.Plugin = Plugin  # type: ignore[attr-defined]
+    plugins.Plugin = Plugin  # ty: ignore[missing-attribute]
     sign_in = types.ModuleType("pydantic_ai_pax.plugins.sign_in")
-    sign_in.SIGNING_IN = "signing_in"  # type: ignore[attr-defined]
-    plugins.sign_in = sign_in  # type: ignore[attr-defined]
+    sign_in.SIGNING_IN = "signing_in"  # ty: ignore[missing-attribute]
+    plugins.sign_in = sign_in  # ty: ignore[missing-attribute]
     process_plugins = types.ModuleType("pydantic_ai_pax.plugins.process_plugins")
-    process_plugins.handled_session = Placeholder  # type: ignore[attr-defined]
+    process_plugins.handled_session = Placeholder  # ty: ignore[missing-attribute]
     planning = types.ModuleType("pydantic_ai_harness.planning")
     for name in (
         "PlanCreatedEvent",
@@ -134,32 +134,32 @@ def _install_pax_stubs(monkeypatch: pytest.MonkeyPatch) -> type:
     ):
         setattr(planning, name, Placeholder)
     ask_user = types.ModuleType("pydantic_ai_harness.ask_user")
-    ask_user.AskUserAnsweredEvent = Placeholder  # type: ignore[attr-defined]
-    ask_user.AskUserRequestedEvent = Placeholder  # type: ignore[attr-defined]
+    ask_user.AskUserAnsweredEvent = Placeholder  # ty: ignore[missing-attribute]
+    ask_user.AskUserRequestedEvent = Placeholder  # ty: ignore[missing-attribute]
     permissions = types.ModuleType("pydantic_ai_harness.permissions")
-    permissions.permission_requests = lambda requests: []  # type: ignore[attr-defined]
+    permissions.permission_requests = lambda requests: []  # ty: ignore[missing-attribute]
     pydantic_ai_harness = types.ModuleType("pydantic_ai_harness")
-    pydantic_ai_harness.ask_user = ask_user  # type: ignore[attr-defined]
-    pydantic_ai_harness.permissions = permissions  # type: ignore[attr-defined]
-    pydantic_ai_harness.planning = planning  # type: ignore[attr-defined]
+    pydantic_ai_harness.ask_user = ask_user  # ty: ignore[missing-attribute]
+    pydantic_ai_harness.permissions = permissions  # ty: ignore[missing-attribute]
+    pydantic_ai_harness.planning = planning  # ty: ignore[missing-attribute]
     builtin_plugins = types.ModuleType("pydantic_ai_pax.builtin_plugins")
     plugin_planning = types.ModuleType("pydantic_ai_pax.builtin_plugins.planning")
-    plugin_planning.run_planning = Placeholder  # type: ignore[attr-defined]
+    plugin_planning.run_planning = Placeholder  # ty: ignore[missing-attribute]
     run_waits = types.ModuleType("pydantic_ai_pax.builtin_plugins.run_waits")
-    run_waits.RunWaits = Placeholder  # type: ignore[attr-defined]
-    run_waits.RunWaitsCapability = Placeholder  # type: ignore[attr-defined]
-    builtin_plugins.planning = plugin_planning  # type: ignore[attr-defined]
-    builtin_plugins.run_waits = run_waits  # type: ignore[attr-defined]
+    run_waits.RunWaits = Placeholder  # ty: ignore[missing-attribute]
+    run_waits.RunWaitsCapability = Placeholder  # ty: ignore[missing-attribute]
+    builtin_plugins.planning = plugin_planning  # ty: ignore[missing-attribute]
+    builtin_plugins.run_waits = run_waits  # ty: ignore[missing-attribute]
     ui = types.ModuleType("pydantic_ai_pax.ui")
     terminal_osc = types.ModuleType("pydantic_ai_pax.ui.terminal_osc")
     for name in ("terminal_writable", "tmux_passthrough", "write_terminal_osc"):
         setattr(terminal_osc, name, Placeholder)
-    ui.terminal_osc = terminal_osc  # type: ignore[attr-defined]
+    ui.terminal_osc = terminal_osc  # ty: ignore[missing-attribute]
     pydantic_ai_pax = types.ModuleType("pydantic_ai_pax")
-    pydantic_ai_pax.builtin_plugins = builtin_plugins  # type: ignore[attr-defined]
-    pydantic_ai_pax.commands = commands  # type: ignore[attr-defined]
-    pydantic_ai_pax.plugins = plugins  # type: ignore[attr-defined]
-    pydantic_ai_pax.ui = ui  # type: ignore[attr-defined]
+    pydantic_ai_pax.builtin_plugins = builtin_plugins  # ty: ignore[missing-attribute]
+    pydantic_ai_pax.commands = commands  # ty: ignore[missing-attribute]
+    pydantic_ai_pax.plugins = plugins  # ty: ignore[missing-attribute]
+    pydantic_ai_pax.ui = ui  # ty: ignore[missing-attribute]
 
     for name, module in {
         "pydantic_ai": pydantic_ai,
@@ -887,10 +887,10 @@ def test_kit_inbox_drain_sends_self_session_and_scope(
             return b'{"messages": [{"body": "hello"}]}'
 
     def fake_urlopen(request: object, timeout: float) -> Response:
-        captured["url"] = request.full_url  # type: ignore[attr-defined]
+        captured["url"] = request.full_url  # ty: ignore[missing-attribute]
         captured["headers"] = {
             key.lower(): value
-            for key, value in request.headers.items()  # type: ignore[attr-defined]
+            for key, value in request.headers.items()  # ty: ignore[missing-attribute]
         }
         captured["timeout"] = timeout
         return Response()
@@ -1435,7 +1435,7 @@ async def test_sb_call_rejects_write_tools_and_normalizes_results(
                 )
 
     fake_module = types.ModuleType("fastmcp")
-    fake_module.Client = FakeFastMCP.Client  # type: ignore[attr-defined]
+    fake_module.Client = FakeFastMCP.Client  # ty: ignore[missing-attribute]
     monkeypatch.setitem(sys.modules, "fastmcp", fake_module)
 
     value = await penny._sb_call("session_buddy_tasks_list", {"status": "open", "k": 1})
@@ -1899,8 +1899,8 @@ def _message(*parts: object) -> types.SimpleNamespace:
 
 
 async def _drain_lifecycle(plugin: object) -> None:
-    while plugin._tasks:  # type: ignore[attr-defined]
-        tasks = tuple(plugin._tasks)  # type: ignore[attr-defined]
+    while plugin._tasks:  # ty: ignore[missing-attribute]
+        tasks = tuple(plugin._tasks)  # ty: ignore[missing-attribute]
         await asyncio.gather(*tasks, return_exceptions=True)
 
 
@@ -2163,7 +2163,7 @@ async def test_continuity_lifecycle_real_close_guard_and_redaction(
     assert "session_buddy_end" in sb_calls
     wips = [call for call in kit_posts if call[0] == "/memories/wip"]
     assert len(wips) == 1
-    content = str(wips[0][1]["content"])  # type: ignore[index]
+    content = str(wips[0][1]["content"])  # ty: ignore[not-subscriptable]
     assert "hunter2" not in content
     assert "secret-token-123" not in content
     assert len(content) <= continuity.WIP_CONTENT_LIMIT

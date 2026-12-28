@@ -432,7 +432,7 @@ class OtelIngester:
         >>> # PostgreSQL (production)
         >>> ingester = OtelIngester(
         ...     storage_type="postgresql",
-        ...     pgvector_dsn="postgresql://user:pass@localhost/mahavishnu"
+        ...     pgvector_dsn="postgresql://user:pass@localhost/mahavishnu"  # betterleaks:allow
         ... )
         >>> await ingester.initialize()
     """
@@ -1368,7 +1368,7 @@ async def create_otel_ingester(
         >>> # PostgreSQL (production) with compressed embedding cache
         >>> ingester = await create_otel_ingester(
         ...     storage_type="postgresql",
-        ...     pgvector_dsn="postgresql://user:pass@localhost/mahavishnu",
+        ...     pgvector_dsn="postgresql://user:pass@localhost/mahavishnu",  # betterleaks:allow
         ...     turboquant_bits=4,
         ... )
     """

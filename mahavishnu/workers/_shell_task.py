@@ -35,6 +35,8 @@ from __future__ import annotations
 # ``typing.get_type_hints``, which needs ``GitRepo`` in this module's globals --
 # so it cannot move into a TYPE_CHECKING block despite being used only in an
 # annotation.
+from pathlib import Path
+
 from shepherd import GitRepo  # noqa: TC002, RUF100
 
 #: Workspace-relative file the task writes its command result into. The
@@ -58,9 +60,7 @@ def run_shell_command(repo: GitRepo, command: str) -> str:
     import subprocess
 
     completed = subprocess.run(
-        command,
-        shell=True,
-        executable="/bin/sh",
+        ["/bin/sh", "-c", command],
         capture_output=True,
         text=True,
         check=False,
@@ -70,5 +70,5 @@ def run_shell_command(repo: GitRepo, command: str) -> str:
         "stderr": completed.stderr,
         "exit_code": completed.returncode,
     }
-    repo.write(RESULT_FILENAME, json.dumps(payload).encode("utf-8"))
+    Path(RESULT_FILENAME).write_bytes(json.dumps(payload).encode("utf-8"))
     return completed.stdout

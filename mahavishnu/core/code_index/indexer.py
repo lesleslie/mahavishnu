@@ -258,7 +258,7 @@ def _session_buddy_graph_data(
         if symbol_type not in ("function", "class"):
             continue
         symbol_id = str(field(node, "symbol_id"))
-        node_id = hashlib.sha1(symbol_id.encode()).hexdigest()[:12]
+        node_id = hashlib.sha256(symbol_id.encode()).hexdigest()[:12]
         ids[symbol_id] = node_id
         graph_nodes.append(
             {

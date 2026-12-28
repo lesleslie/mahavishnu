@@ -14,7 +14,7 @@ import time
 from typing import TYPE_CHECKING, Any, cast
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator, Mapping
+    from collections.abc import Generator, Mapping
 
     from mahavishnu.observability.sampler import MetricSampler
 
@@ -245,7 +245,7 @@ def current_trace_env() -> dict[str, str]:
 
 
 @contextmanager
-def trace_context_scope(carrier: Mapping[str, str] | None) -> Iterator[None]:
+def trace_context_scope(carrier: Mapping[str, str] | None) -> Generator[None]:
     """Run a block with the span context in ``carrier`` as current.
 
     An engine submission path that carries a W3C carrier (Prefect flow
@@ -799,7 +799,7 @@ class ObservabilityManager:
         }
         return self.tracer.start_as_current_span(
             f"workflow.{workflow_id}.stage.{stage_index}.{stage_name}",
-            attributes=span_attributes,
+            attributes=cast("Any", span_attributes),
         )
 
     def end_workflow_trace(self, workflow_id: str, status: str = "completed"):
@@ -855,7 +855,8 @@ class ObservabilityManager:
         if permission_mode is not None:
             span_attributes["permission_mode"] = permission_mode
         span = self.tracer.start_as_current_span(
-            f"repo.process.{repo_path.split('/')[-1]}", attributes=span_attributes
+            f"repo.process.{repo_path.split('/')[-1]}",
+            attributes=cast("Any", span_attributes),
         )
         return span
 

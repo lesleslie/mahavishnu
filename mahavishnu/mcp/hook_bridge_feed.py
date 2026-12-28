@@ -33,6 +33,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 import json
 import os
+from pathlib import Path
 import sys
 import threading
 import time
@@ -138,7 +139,7 @@ def _read_state_file(path: str) -> _PersistedTotals | None:
 
 def _remove_quietly(path: str) -> None:
     try:
-        os.unlink(path)
+        Path(path).unlink()
     except OSError:
         return
 
@@ -209,7 +210,7 @@ def _apply_delta(
     lock_path = path + ".lock"
     with _PERSIST_LOCK:
         try:
-            os.makedirs(directory, exist_ok=True)
+            Path(directory).mkdir(parents=True, exist_ok=True)
             with open(lock_path, "a+", encoding="utf-8") as lock_handle:
                 _acquire_file_lock(lock_handle)
                 try:

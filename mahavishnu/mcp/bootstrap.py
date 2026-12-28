@@ -1031,12 +1031,12 @@ def _register_capability_block(server: FastMCPServer) -> None:
     from ..mcp.tools.capability_tools import register_capability_tools
     from ..mcp.tools.get_capability_result_tool import register_get_capability_result
 
-    def _capability_mcp_client() -> object | None:
+    def _capability_mcp_client() -> MCPClient | None:
         client = getattr(server, "mcp_client", None) or getattr(
             server.app, "_mcp_client", None
         )
         if client is not None:
-            return client
+            return cast("MCPClient", client)
         try:
             return MCPClient(
                 base_url=resolve_mcp_url(server.app.config),

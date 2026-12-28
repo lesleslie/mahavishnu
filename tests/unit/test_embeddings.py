@@ -195,7 +195,7 @@ class TestHybridChainEmbeddingService:
             "oneiric.observability.embeddings.EmbeddingService._probe_llama_cpp",
             fake_probe,
         )
-        settings = EmbeddingSettings(mock_dimension=1024, llama_cpp_enabled=True)
+        settings = EmbeddingSettings(dimension=1024, llama_cpp_enabled=True)
         service = EmbeddingService(config=EmbeddingConfig(), settings=settings)
         result = await service.embed(["hello"])
 
@@ -210,8 +210,8 @@ class TestEmbeddingServiceFleetSettings:
     def test_service_uses_configured_width(self) -> None:
         from mahavishnu.core.embeddings import EmbeddingService
 
-        service = EmbeddingService(config=EmbeddingConfig(dimensions=768))
-        assert service._settings.mock_dimension == 768
+        service = EmbeddingService(config=EmbeddingConfig(dimensions=1024))
+        assert service._settings.dimension == 1024
 
     async def test_openai_credential_uses_shared_adapter(self) -> None:
         from mahavishnu.core.embeddings import EmbeddingService

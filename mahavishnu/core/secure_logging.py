@@ -33,7 +33,7 @@ class CredentialType(StrEnum):
     SSH_PRIVATE_KEY = "ssh_private_key"
     SSH_PUBLIC_KEY = "ssh_public_key"
     API_KEY = "api_key"
-    PASSWORD = "password"
+    PASSWORD = "password"  # betterleaks:allow
     TOKEN = "token"
     SECRET = "secret"
     CERTIFICATE = "certificate"

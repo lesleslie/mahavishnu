@@ -56,7 +56,7 @@ def _strip_userinfo(url: str) -> str:
     Handles three forms:
     - git@host:path (shorthand) -> ssh://host/path
     - ssh://user@host/path -> ssh://host/path
-    - https://user:pass@host/path -> https://host/path
+    - https://user:pass@host/path -> https://host/path  # betterleaks:allow
     """
     if url.startswith("git@"):
         host_part, _, path_part = url.partition(":")

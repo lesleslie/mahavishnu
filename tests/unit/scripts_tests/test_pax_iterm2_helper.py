@@ -28,8 +28,8 @@ _HELPER = (
 def _load_helper(monkeypatch: pytest.MonkeyPatch) -> types.ModuleType:
     """Import helper.py without requiring the ``iterm2`` package."""
     fake = types.ModuleType("iterm2")
-    fake.Reference = lambda name: name  # type: ignore[attr-defined]
-    fake.Connection = type("Connection", (), {})  # type: ignore[attr-defined]
+    fake.Reference = lambda name: name  # ty: ignore[missing-attribute]
+    fake.Connection = type("Connection", (), {})  # ty: ignore[missing-attribute]
 
     class FakeComponent:
         def __init__(self, **kwargs: object) -> None:
@@ -49,15 +49,15 @@ def _load_helper(monkeypatch: pytest.MonkeyPatch) -> types.ModuleType:
         async def async_open_popover(self, session_id, html, size):
             self.popover = (session_id, html, size)
 
-    fake.StatusBarComponent = FakeComponent  # type: ignore[attr-defined]
-    fake.StringKnob = lambda **kwargs: kwargs  # type: ignore[attr-defined]
-    fake.Size = lambda width, height: (width, height)  # type: ignore[attr-defined]
-    fake.StatusBarRPC = lambda func: func  # type: ignore[attr-defined]
+    fake.StatusBarComponent = FakeComponent  # ty: ignore[missing-attribute]
+    fake.StringKnob = lambda **kwargs: kwargs  # ty: ignore[missing-attribute]
+    fake.Size = lambda width, height: (width, height)  # ty: ignore[missing-attribute]
+    fake.StatusBarRPC = lambda func: func  # ty: ignore[missing-attribute]
 
-    async def empty_app(connection):  # type: ignore[attr-defined]
+    async def empty_app(connection):  # ty: ignore[missing-attribute]
         return types.SimpleNamespace(windows=())
 
-    fake.async_get_app = empty_app  # type: ignore[attr-defined]
+    fake.async_get_app = empty_app  # ty: ignore[missing-attribute]
     monkeypatch.setitem(sys.modules, "iterm2", fake)
     spec = importlib.util.spec_from_file_location("pax_iterm2_helper_test", _HELPER)
     assert spec is not None and spec.loader is not None

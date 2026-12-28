@@ -13,8 +13,9 @@ both engines and workers in one pass.
 from __future__ import annotations
 
 from collections.abc import Mapping
+from itertools import chain
 import logging
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 import uuid
 
 from mcp_common.auth.permissions import Permission as MCPPermission
@@ -274,9 +275,7 @@ def register_capability_tools(
                 "candidates": [],
             }
         if not candidates and unavailable:
-            reason = "; ".join(
-                item for reasons in unavailable.values() for item in reasons
-            )
+            reason = "; ".join(chain.from_iterable(unavailable.values()))
             return {
                 "status": "error",
                 "error": f"no available candidate: {reason}",
@@ -471,7 +470,7 @@ def register_capability_tools(
             envelope_ids = await _dispatch_dag_waves(
                 dag,
                 trace_id=tid,
-                mcp=mcp,
+                mcp=cast("Any", mcp),
                 prompt_for_root=spec.prompt,
                 node_controls=node_controls,
             )

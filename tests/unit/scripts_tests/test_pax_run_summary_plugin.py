@@ -96,7 +96,7 @@ class _FakeTheme:
 
 def _stub_module(name: str) -> types.ModuleType:
     module = types.ModuleType(name)
-    module.__path__ = []  # type: ignore[attr-defined]
+    module.__path__ = []  # ty: ignore[missing-attribute]
     return module
 
 
@@ -117,35 +117,35 @@ def _install_stubs(monkeypatch: pytest.MonkeyPatch) -> None:
             return cls
 
     capabilities = _stub_module("pydantic_ai.capabilities")
-    capabilities.AgentCapability = Capability  # type: ignore[attr-defined]
-    capabilities.Capability = Capability  # type: ignore[attr-defined]
+    capabilities.AgentCapability = Capability  # ty: ignore[missing-attribute]
+    capabilities.Capability = Capability  # ty: ignore[missing-attribute]
     pydantic_ai = _stub_module("pydantic_ai")
-    pydantic_ai.AgentStreamEvent = object  # type: ignore[attr-defined]
-    pydantic_ai.FunctionToolCallEvent = _FakeFunctionToolCallEvent  # type: ignore[attr-defined]
-    pydantic_ai.capabilities = capabilities  # type: ignore[attr-defined]
+    pydantic_ai.AgentStreamEvent = object  # ty: ignore[missing-attribute]
+    pydantic_ai.FunctionToolCallEvent = _FakeFunctionToolCallEvent  # ty: ignore[missing-attribute]
+    pydantic_ai.capabilities = capabilities  # ty: ignore[missing-attribute]
 
     file_system = _stub_module("pydantic_ai_harness.file_system")
-    file_system.FileChangeRequestedEvent = _FakeFileChangeRequestedEvent  # type: ignore[attr-defined]
-    file_system.FileEditedEvent = _FakeFileEditedEvent  # type: ignore[attr-defined]
-    file_system.FileWrittenEvent = _FakeFileWrittenEvent  # type: ignore[attr-defined]
+    file_system.FileChangeRequestedEvent = _FakeFileChangeRequestedEvent  # ty: ignore[missing-attribute]
+    file_system.FileEditedEvent = _FakeFileEditedEvent  # ty: ignore[missing-attribute]
+    file_system.FileWrittenEvent = _FakeFileWrittenEvent  # ty: ignore[missing-attribute]
     harness = _stub_module("pydantic_ai_harness")
-    harness.file_system = file_system  # type: ignore[attr-defined]
+    harness.file_system = file_system  # ty: ignore[missing-attribute]
     shell = _stub_module("pydantic_ai_harness.shell")
-    shell.CommandStartedEvent = type("CommandStartedEvent", (), {})  # type: ignore[attr-defined]
-    harness.shell = shell  # type: ignore[attr-defined]
+    shell.CommandStartedEvent = type("CommandStartedEvent", (), {})  # ty: ignore[missing-attribute]
+    harness.shell = shell  # ty: ignore[missing-attribute]
 
     plugins = _stub_module("pydantic_ai_pax.plugins")
-    plugins.NoSettings = type("NoSettings", (), {})  # type: ignore[attr-defined]
-    plugins.Plugin = Plugin  # type: ignore[attr-defined]
-    plugins.PluginHost = type("PluginHost", (), {})  # type: ignore[attr-defined]
-    plugins.TaskProgress = type("TaskProgress", (), {})  # type: ignore[attr-defined]
+    plugins.NoSettings = type("NoSettings", (), {})  # ty: ignore[missing-attribute]
+    plugins.Plugin = Plugin  # ty: ignore[missing-attribute]
+    plugins.PluginHost = type("PluginHost", (), {})  # ty: ignore[missing-attribute]
+    plugins.TaskProgress = type("TaskProgress", (), {})  # ty: ignore[missing-attribute]
     rendering = _stub_module("pydantic_ai_pax.ui.rendering")
-    rendering.theme = _FakeTheme  # type: ignore[attr-defined]
+    rendering.theme = _FakeTheme  # ty: ignore[missing-attribute]
     ui = _stub_module("pydantic_ai_pax.ui")
-    ui.rendering = rendering  # type: ignore[attr-defined]
+    ui.rendering = rendering  # ty: ignore[missing-attribute]
     pax = _stub_module("pydantic_ai_pax")
-    pax.plugins = plugins  # type: ignore[attr-defined]
-    pax.ui = ui  # type: ignore[attr-defined]
+    pax.plugins = plugins  # ty: ignore[missing-attribute]
+    pax.ui = ui  # ty: ignore[missing-attribute]
 
     for name, module in {
         "pydantic_ai": pydantic_ai,
@@ -184,7 +184,7 @@ def _task(event: object) -> types.SimpleNamespace:
 
 def _render(renderable: object) -> str:
     console = Console(file=StringIO(), width=80, force_terminal=False)
-    console.print(renderable)  # type: ignore[arg-type]
+    console.print(renderable)  # ty: ignore[invalid-argument-type]
     return console.file.getvalue()
 
 

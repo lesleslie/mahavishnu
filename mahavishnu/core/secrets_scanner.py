@@ -41,7 +41,7 @@ class SecretType(StrEnum):
     API_KEY = "api_key"
     AWS_KEY = "aws_key"
     SSH_KEY = "ssh_key"
-    PASSWORD = "password"
+    PASSWORD = "password"  # betterleaks:allow
     TOKEN = "token"
     CERTIFICATE = "certificate"
     PRIVATE_KEY = "private_key"

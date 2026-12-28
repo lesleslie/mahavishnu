@@ -107,7 +107,6 @@ dependencies = [
     # at all, so nothing else would provide it.
     "opentelemetry-api>=1.45.1",
     "opentelemetry-sdk>=1.45.1",
-    "opentelemetry-instrumentation>=0.66b1",
     # Declared explicitly, not inherited transitively: it used to arrive as
     # a transitive dep, and the oneiric 0.33.2 re-resolution dropped it --
     # which silently turned off the host CPU/RAM auto-instrumentation
@@ -255,7 +254,6 @@ dev = [
     {include-group = "a2a"},
     {include-group = "cache"},
     {include-group = "content-ingest"},
-    {include-group = "storage-pg"},
     {include-group = "compression-zstd"},
     {include-group = "hatchet"},
     {include-group = "shepherd"},
@@ -289,11 +287,6 @@ a2a = [
 
 cache = [
     "coredis>=6.9.0",
-    # coredis drives its per-connection reader/writer tasks inside an
-    # anyio task group and documents ``anyio.run(...)`` as the entry
-    # point. The Bifrost cache eviction sweep imports it directly, so it
-    # is declared rather than relied on as a transitive dependency.
-    "anyio>=4.11.0",
 ]
 
 # Bodai ecosystem integrations
@@ -479,13 +472,6 @@ content-ingest = [
     "tree-sitter>=0.26.0",
     "tree-sitter-python>=0.25.0",
     "tree-sitter-go>=0.25.0",
-]
-
-# Optional: pgvector codec for Oneiric's registered pgvector adapter
-# (oneiric.adapters.vector.pgvector), used by the HNSW-backed OTel storage
-# backend. Lazy-imported at runtime.
-storage-pg = [
-    "pgvector>=0.5.1",
 ]
 
 [tool.hatch.metadata]
@@ -886,7 +872,6 @@ exclude_deps = [
     "tomli",  # py3.13 stdlib tomllib replacement; transitive on older resolvers
     "gitpython",  # used via `subprocess`-style wrappers and git CLI fallback
     "llama-cpp-python",  # local LLM provider; lazy-loaded by LLM router
-    "liteparse",  # optional native PDF parser; lazy-imported by the content ingester
     "bandit",
     "creosote",
     "detect-secrets",
@@ -909,14 +894,6 @@ exclude_deps = [
     # imports. Removing the redundant entries silences the "Redundant
     # exclusion" warnings without losing import coverage. The groups themselves
     # stay declared under [dependency-groups] below.
-    # shepherd-ai: PyPI distribution name installs a top-level `shepherd`
-    # package (also `commons_vcs`). Code does `from shepherd import ...` in
-    # workers/shepherd_backend.py:64,67. Creosote's distribution-vs-import-name
-    # matcher can't link the two, so it flags shepherd-ai as unused even though
-    # it is actively used. Excluding it silences the "Unused dependencies"
-    # warning without triggering "Redundant exclusion" (because creosote's
-    # import detection also can't see the link).
-    "shepherd-ai",
     # freezegun: only used in tests/integration/conftest_wireups.py. Creosote's
     # scan paths = ["mahavishnu"] excludes the tests/ tree, so it sees the dep
     # as unreferenced. Adding it here silences "Unused dependencies" without

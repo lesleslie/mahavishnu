@@ -43,7 +43,7 @@ _PROJECT_HOOKS_MANIFEST = _PLUGIN.parents[3] / "hooks" / "hooks.json"
 
 def _stub_module(name: str) -> types.ModuleType:
     module = types.ModuleType(name)
-    module.__path__ = []  # type: ignore[attr-defined]
+    module.__path__ = []  # ty: ignore[missing-attribute]
     return module
 
 
@@ -92,10 +92,10 @@ def _install_stubs(monkeypatch: pytest.MonkeyPatch) -> None:
             return cls
 
     capabilities = _stub_module("pydantic_ai.capabilities")
-    capabilities.AbstractCapability = AbstractCapability  # type: ignore[attr-defined]
+    capabilities.AbstractCapability = AbstractCapability  # ty: ignore[missing-attribute]
     exceptions = _stub_module("pydantic_ai.exceptions")
-    exceptions.SkipToolExecution = SkipToolExecution  # type: ignore[attr-defined]
-    exceptions.UserError = UserError  # type: ignore[attr-defined]
+    exceptions.SkipToolExecution = SkipToolExecution  # ty: ignore[missing-attribute]
+    exceptions.UserError = UserError  # ty: ignore[missing-attribute]
     messages = _stub_module("pydantic_ai.messages")
     for name in (
         "ModelRequest",
@@ -106,16 +106,16 @@ def _install_stubs(monkeypatch: pytest.MonkeyPatch) -> None:
         "UserPromptPart",
     ):
         setattr(messages, name, Placeholder)
-    messages.InstructionCapabilityPart = InstructionCapabilityPart  # type: ignore[attr-defined]
-    messages.OperatorText = OperatorText  # type: ignore[attr-defined]
-    messages.UserSource = UserSource  # type: ignore[attr-defined]
+    messages.InstructionCapabilityPart = InstructionCapabilityPart  # ty: ignore[missing-attribute]
+    messages.OperatorText = OperatorText  # ty: ignore[missing-attribute]
+    messages.UserSource = UserSource  # ty: ignore[missing-attribute]
     tools = _stub_module("pydantic_ai.tools")
-    tools.RunContext = RunContext  # type: ignore[attr-defined]
+    tools.RunContext = RunContext  # ty: ignore[missing-attribute]
     pydantic_ai = _stub_module("pydantic_ai")
-    pydantic_ai.capabilities = capabilities  # type: ignore[attr-defined]
-    pydantic_ai.exceptions = exceptions  # type: ignore[attr-defined]
-    pydantic_ai.messages = messages  # type: ignore[attr-defined]
-    pydantic_ai.tools = tools  # type: ignore[attr-defined]
+    pydantic_ai.capabilities = capabilities  # ty: ignore[missing-attribute]
+    pydantic_ai.exceptions = exceptions  # ty: ignore[missing-attribute]
+    pydantic_ai.messages = messages  # ty: ignore[missing-attribute]
+    pydantic_ai.tools = tools  # ty: ignore[missing-attribute]
 
     plugins = _stub_module("pydantic_ai_pax.plugins")
     for name in (
@@ -126,9 +126,9 @@ def _install_stubs(monkeypatch: pytest.MonkeyPatch) -> None:
         "TurnStart",
     ):
         setattr(plugins, name, Placeholder)
-    plugins.Plugin = Plugin  # type: ignore[attr-defined]
+    plugins.Plugin = Plugin  # ty: ignore[missing-attribute]
     pydantic_ai_pax = _stub_module("pydantic_ai_pax")
-    pydantic_ai_pax.plugins = plugins  # type: ignore[attr-defined]
+    pydantic_ai_pax.plugins = plugins  # ty: ignore[missing-attribute]
 
     for name, module in {
         "pydantic_ai": pydantic_ai,

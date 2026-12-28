@@ -239,7 +239,7 @@ class EmbeddingConfig(BaseModel):
         The installed oneiric ``EmbeddingSettings`` configures the probe
         chain (``llama_cpp``, ``minimax``, ``model2vec``, ``mock``) and
         exposes no model or OpenAI fields. The fleet width is the one
-        shared knob: wire it to ``mock_dimension`` so a fallback vector
+        shared knob: wire it to ``dimension`` so a fallback vector
         matches the configured index width instead of oneiric's 384
         default. The non-fleet probe legs are disabled by default --
         their models (local llama.cpp ``nomic-embed-text``, MiniMax
@@ -248,10 +248,10 @@ class EmbeddingConfig(BaseModel):
         configured width.
         """
         return _OneiricEmbeddingSettings(
-            mock_dimension=self.dimensions,
+            dimension=self.dimensions,
             llama_cpp_enabled=False,
+            openai_enabled=False,
             minimax_enabled=False,
-            model2vec_enabled=False,
         )
 
     def to_openai_settings(self) -> OpenAIEmbeddingSettings:

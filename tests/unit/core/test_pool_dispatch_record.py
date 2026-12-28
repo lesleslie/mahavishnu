@@ -199,7 +199,7 @@ class TestPoolMonitorSurfacesWorkflowId:
                 return PoolStatus.RUNNING
 
         manager = PoolManager(terminal_manager=MagicMock())
-        manager._pools["pool_a"] = _Pool()  # type: ignore[assignment]
+        manager._pools["pool_a"] = _Pool()  # ty: ignore[invalid-assignment]
         manager._remember_dispatch(
             "pool_a",
             "wf_recent1_pool_dispatch",
@@ -233,7 +233,7 @@ class TestPoolMonitorSurfacesWorkflowId:
                 return PoolStatus.RUNNING
 
         manager = PoolManager(terminal_manager=MagicMock())
-        manager._pools["pool_a"] = _Pool()  # type: ignore[assignment]
+        manager._pools["pool_a"] = _Pool()  # ty: ignore[invalid-assignment]
 
         aggregated = await manager.aggregate_results()
 

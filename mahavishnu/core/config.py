@@ -2888,7 +2888,7 @@ def _is_probeable_url(url: str) -> bool:
       ``file://`` and friends are not things it can fetch, and accepting
       them would only move the failure to probe time.
     - no host. ``http://`` alone is not a place to fetch from.
-    - embedded credentials (``http://user:pass@host``). The probe would
+    - embedded credentials (``http://user:pass@host``). The probe would  # betterleaks:allow
       send them, and a settings file is the wrong place for a secret.
 
     This is a shape check, not an allowlist of hosts, and the difference

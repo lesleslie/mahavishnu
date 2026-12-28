@@ -108,7 +108,7 @@ otel_ingester:
   similarity_threshold: 0.7
   # Optional persistent backend:
   # storage_type: "postgresql"
-  # pgvector_dsn: "postgresql://user:pass@localhost/mahavishnu"
+  # pgvector_dsn: "postgresql://user:pass@localhost/mahavishnu"  # betterleaks:allow
 ```
 
 ### Environment Variables

@@ -392,7 +392,7 @@ def partition(
 def sanitize_remote(remote: str | None) -> str | None:
     """Return a printable form of *remote* with any credentials removed.
 
-    A remote can carry a secret in its userinfo — ``https://user:token@host
+    A remote can carry a secret in its userinfo — ``https://user:token@host  # betterleaks:allow
     /org/repo.git`` — and the report ends up in terminal scrollback and in CI
     logs. Only the scheme, host, port and path are printed; those are enough
     to tell the operator which repository the diff will land in. A remote

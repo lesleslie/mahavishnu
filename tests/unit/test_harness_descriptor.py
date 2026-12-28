@@ -315,9 +315,9 @@ def test_write_logs_the_harness_and_never_the_token(
         if record.getMessage() == "routing.harness.configured"
     ]
     assert len(records) == 1
-    assert records[0].harness == "Claude Code"  # type: ignore[attr-defined]
-    assert records[0].base_url == CLAUDE_GATEWAY_URL  # type: ignore[attr-defined]
-    assert records[0].model_slots == CC_MODEL_SLOTS  # type: ignore[attr-defined]
+    assert records[0].harness == "Claude Code"  # ty: ignore[missing-attribute]
+    assert records[0].base_url == CLAUDE_GATEWAY_URL  # ty: ignore[missing-attribute]
+    assert records[0].model_slots == CC_MODEL_SLOTS  # ty: ignore[missing-attribute]
     assert TOKEN not in caplog.text
 
 

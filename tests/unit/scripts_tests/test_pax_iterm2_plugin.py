@@ -29,7 +29,7 @@ _PLUGIN = (
 
 def _stub_module(name: str) -> types.ModuleType:
     module = types.ModuleType(name)
-    module.__path__ = []  # type: ignore[attr-defined]
+    module.__path__ = []  # ty: ignore[missing-attribute]
     return module
 
 
@@ -52,16 +52,16 @@ def _install_stubs(
         return decorate
 
     capabilities = _stub_module("pydantic_ai.capabilities")
-    capabilities.AbstractCapability = AbstractCapability  # type: ignore[attr-defined]
-    capabilities.AgentCapability = AgentCapability  # type: ignore[attr-defined]
-    capabilities.on_event = on_event  # type: ignore[attr-defined]
+    capabilities.AbstractCapability = AbstractCapability  # ty: ignore[missing-attribute]
+    capabilities.AgentCapability = AgentCapability  # ty: ignore[missing-attribute]
+    capabilities.on_event = on_event  # ty: ignore[missing-attribute]
     pydantic_ai = _stub_module("pydantic_ai")
-    pydantic_ai.capabilities = capabilities  # type: ignore[attr-defined]
-    pydantic_ai.RunContext = type("RunContext", (), {})  # type: ignore[attr-defined]
-    pydantic_ai.DeferredToolRequestsEvent = type(  # type: ignore[attr-defined]
+    pydantic_ai.capabilities = capabilities  # ty: ignore[missing-attribute]
+    pydantic_ai.RunContext = type("RunContext", (), {})  # ty: ignore[missing-attribute]
+    pydantic_ai.DeferredToolRequestsEvent = type(  # ty: ignore[missing-attribute]
         "DeferredToolRequestsEvent", (), {}
     )
-    pydantic_ai.DeferredToolResultsEvent = type(  # type: ignore[attr-defined]
+    pydantic_ai.DeferredToolResultsEvent = type(  # ty: ignore[missing-attribute]
         "DeferredToolResultsEvent", (), {}
     )
 
@@ -76,20 +76,20 @@ def _install_stubs(
         pass
 
     planning = _stub_module("pydantic_ai_harness.planning")
-    planning.PlanCreatedEvent = type("PlanCreatedEvent", (), {})  # type: ignore[attr-defined]
-    planning.PlanDeletedEvent = type("PlanDeletedEvent", (), {})  # type: ignore[attr-defined]
-    planning.PlanItem = PlanItem  # type: ignore[attr-defined]
-    planning.PlanUpdatedEvent = type("PlanUpdatedEvent", (), {})  # type: ignore[attr-defined]
-    planning.TaskStatus = TaskStatus  # type: ignore[attr-defined]
+    planning.PlanCreatedEvent = type("PlanCreatedEvent", (), {})  # ty: ignore[missing-attribute]
+    planning.PlanDeletedEvent = type("PlanDeletedEvent", (), {})  # ty: ignore[missing-attribute]
+    planning.PlanItem = PlanItem  # ty: ignore[missing-attribute]
+    planning.PlanUpdatedEvent = type("PlanUpdatedEvent", (), {})  # ty: ignore[missing-attribute]
+    planning.TaskStatus = TaskStatus  # ty: ignore[missing-attribute]
     harness = _stub_module("pydantic_ai_harness")
-    harness.planning = planning  # type: ignore[attr-defined]
+    harness.planning = planning  # ty: ignore[missing-attribute]
     ask_user = _stub_module("pydantic_ai_harness.ask_user")
-    ask_user.AskUserRequestedEvent = type("AskUserRequestedEvent", (), {})  # type: ignore[attr-defined]
-    ask_user.AskUserAnsweredEvent = type("AskUserAnsweredEvent", (), {})  # type: ignore[attr-defined]
+    ask_user.AskUserRequestedEvent = type("AskUserRequestedEvent", (), {})  # ty: ignore[missing-attribute]
+    ask_user.AskUserAnsweredEvent = type("AskUserAnsweredEvent", (), {})  # ty: ignore[missing-attribute]
     permissions = _stub_module("pydantic_ai_harness.permissions")
-    permissions.permission_requests = lambda requests: []  # type: ignore[attr-defined]
-    harness.ask_user = ask_user  # type: ignore[attr-defined]
-    harness.permissions = permissions  # type: ignore[attr-defined]
+    permissions.permission_requests = lambda requests: []  # ty: ignore[missing-attribute]
+    harness.ask_user = ask_user  # ty: ignore[missing-attribute]
+    harness.permissions = permissions  # ty: ignore[missing-attribute]
 
     class RunWaits:
         def __init__(self, on_change: object = None) -> None:
@@ -171,38 +171,38 @@ def _install_stubs(
         def __init__(self, **kwargs: object) -> None:
             self.__dict__.update(kwargs)
 
-    plugins.Plugin = Plugin  # type: ignore[attr-defined]
-    plugins.FieldRow = FieldRow  # type: ignore[attr-defined]
-    plugins.ModelFieldSource = ModelFieldSource  # type: ignore[attr-defined]
-    plugins.SettingsMenu = SettingsMenu  # type: ignore[attr-defined]
+    plugins.Plugin = Plugin  # ty: ignore[missing-attribute]
+    plugins.FieldRow = FieldRow  # ty: ignore[missing-attribute]
+    plugins.ModelFieldSource = ModelFieldSource  # ty: ignore[missing-attribute]
+    plugins.SettingsMenu = SettingsMenu  # ty: ignore[missing-attribute]
     sign_in = _stub_module("pydantic_ai_pax.plugins.sign_in")
-    sign_in.SIGNING_IN = "signing_in"  # type: ignore[attr-defined]
-    plugins.sign_in = sign_in  # type: ignore[attr-defined]
+    sign_in.SIGNING_IN = "signing_in"  # ty: ignore[missing-attribute]
+    plugins.sign_in = sign_in  # ty: ignore[missing-attribute]
     builtin_planning = _stub_module("pydantic_ai_pax.builtin_plugins.planning")
-    builtin_planning.run_planning = lambda ctx: None  # type: ignore[attr-defined]
+    builtin_planning.run_planning = lambda ctx: None  # ty: ignore[missing-attribute]
     run_waits = _stub_module("pydantic_ai_pax.builtin_plugins.run_waits")
-    run_waits.RunWaits = RunWaits  # type: ignore[attr-defined]
-    run_waits.RunWaitsCapability = RunWaitsCapability  # type: ignore[attr-defined]
+    run_waits.RunWaits = RunWaits  # ty: ignore[missing-attribute]
+    run_waits.RunWaitsCapability = RunWaitsCapability  # ty: ignore[missing-attribute]
     builtin_plugins = _stub_module("pydantic_ai_pax.builtin_plugins")
-    builtin_plugins.planning = builtin_planning  # type: ignore[attr-defined]
-    builtin_plugins.run_waits = run_waits  # type: ignore[attr-defined]
+    builtin_plugins.planning = builtin_planning  # ty: ignore[missing-attribute]
+    builtin_plugins.run_waits = run_waits  # ty: ignore[missing-attribute]
     commands = _stub_module("pydantic_ai_pax.commands")
-    commands.Command = Command  # type: ignore[attr-defined]
+    commands.Command = Command  # ty: ignore[missing-attribute]
     process_plugins = _stub_module("pydantic_ai_pax.plugins.process_plugins")
-    process_plugins.handled_session = lambda: None  # type: ignore[attr-defined]
+    process_plugins.handled_session = lambda: None  # ty: ignore[missing-attribute]
     terminal_osc = _stub_module("pydantic_ai_pax.ui.terminal_osc")
-    terminal_osc.terminal_writable = lambda console: writable  # type: ignore[attr-defined]
-    terminal_osc.tmux_passthrough = lambda sequence: sequence  # type: ignore[attr-defined]
-    terminal_osc.write_terminal_osc = (  # type: ignore[attr-defined]
+    terminal_osc.terminal_writable = lambda console: writable  # ty: ignore[missing-attribute]
+    terminal_osc.tmux_passthrough = lambda sequence: sequence  # ty: ignore[missing-attribute]
+    terminal_osc.write_terminal_osc = (  # ty: ignore[missing-attribute]
         lambda console, data: writes.append(data) or True
     )
     ui = _stub_module("pydantic_ai_pax.ui")
-    ui.terminal_osc = terminal_osc  # type: ignore[attr-defined]
+    ui.terminal_osc = terminal_osc  # ty: ignore[missing-attribute]
     pax = _stub_module("pydantic_ai_pax")
-    pax.builtin_plugins = builtin_plugins  # type: ignore[attr-defined]
-    pax.commands = commands  # type: ignore[attr-defined]
-    pax.plugins = plugins  # type: ignore[attr-defined]
-    pax.ui = ui  # type: ignore[attr-defined]
+    pax.builtin_plugins = builtin_plugins  # ty: ignore[missing-attribute]
+    pax.commands = commands  # ty: ignore[missing-attribute]
+    pax.plugins = plugins  # ty: ignore[missing-attribute]
+    pax.ui = ui  # ty: ignore[missing-attribute]
 
     for name, module in {
         "pydantic_ai": pydantic_ai,
@@ -498,8 +498,8 @@ async def test_fleet_probe_gating_and_cancellation(
             return Response()
 
     fake_httpx = types.ModuleType("httpx")
-    fake_httpx.AsyncClient = FakeClient  # type: ignore[attr-defined]
-    fake_httpx.Timeout = object  # type: ignore[attr-defined]
+    fake_httpx.AsyncClient = FakeClient  # ty: ignore[missing-attribute]
+    fake_httpx.Timeout = object  # ty: ignore[missing-attribute]
     monkeypatch.setitem(sys.modules, "httpx", fake_httpx)
 
     async def fake_pool() -> str:
