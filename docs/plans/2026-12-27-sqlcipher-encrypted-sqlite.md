@@ -39,8 +39,7 @@ Fernet-encrypted files migrate in place with a backup, and the module's
 documentation no longer claims AES-256-GCM when it is running a different
 cipher.
 
-Success signal: the acceptance tests in the spec pass; `rg -n
-'AES-256-GCM' mahavishnu/storage/encrypted_sqlite.py` is empty for the
+Success signal: the acceptance tests in the spec pass; `rg -n 'AES-256-GCM' mahavishnu/storage/encrypted_sqlite.py` is empty for the
 current path; a real database opened with `EncryptedSQLite` has only the
 SQLCipher file on disk (plus encrypted WAL) and opens with the key from
 `SQLCIPHER_KEY`.
@@ -116,6 +115,7 @@ Declared in frontmatter; mirrored here for readers:
 and never creates a plaintext DB.
 
 **Tasks:**
+
 - Final-review propagation: implement shared `LOCK_SH` lifetime, zero-byte fail-closed, `sqlcipher3.Row`, exception translation, 0600/0700 modes, deterministic O_EXCL temp cleanup, and bind keys via `KEY ?`.
 - Add a `sqlcipher` optional PEP 735 dependency group
   (`sqlcipher3>=0.7,<0.8`) to `pyproject.toml` and include it in `dev`;
@@ -164,6 +164,7 @@ old `.db`/`.enc` pair are updated or replaced.
 **Goal:** key lifecycle and maintenance APIs are safe under SQLCipher.
 
 **Tasks:**
+
 - Final-review propagation: `rotate_key`/`restore` checkpoint and close (release own `LOCK_SH`), take `LOCK_EX` non-blocking, re-verify no other holder, replace, reopen under `LOCK_SH`; destination key before `src.backup(dest)`, verify backup before replacing; add Phase 2 tests.
 - Implement `async rotate_key(new_key)` as spec §3.3: under `.lock` flock,
   checkpoint WAL, export to a temp SQLCipher DB with the new key via
@@ -206,6 +207,7 @@ failure paths.
 data loss or plaintext leakage; failures leave the original intact.
 
 **Tasks:**
+
 - Final-review propagation: after verified SQLCipher migration delete `db_path`/`-wal`/`-shm` and `.fernet.bak` (log `encrypted-sqlite.legacy-backup-removed`); never initialize over a zero/truncated `.enc`; bind `ATTACH ... KEY ?`; add the Phase 3 tests including stale `-wal`/`-shm` and concurrent-connect.
 - Add a private legacy Fernet decrypt helper using PBKDF2-HMAC-SHA256
   100k with the fixed old salt, confined to `_migrate_legacy()`; detect
@@ -249,6 +251,7 @@ unchanged in intent.
 **Goal:** the new contract is pinned and stale claims are gone.
 
 **Tasks:**
+
 - Final-review propagation: keep validation/Required Code Changes canonical across spec §3.11 and plan; update plan/execution indexes before landing.
 - Replace/update tests in `tests/unit/test_storage_encrypted_sqlite.py`
   and `tests/integration/test_encrypted_sqlite.py`; add explicit

@@ -369,7 +369,7 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 | [`docs/plans/2026-12-24-scapy-mcp-enrichment-wiring.md`](2026-12-24-scapy-mcp-enrichment-wiring.md) | 2026-12-24 | `complete` | `canonical` |  | `authorized` | `scapy-mcp-enrichment-wiring` | Scapy-mcp enrichment wiring — the gate that names what is missing |
 | [`docs/plans/2026-12-23-penny-sb-kit-phase1-readonly.md`](2026-12-23-penny-sb-kit-phase1-readonly.md) | 2026-12-23 | `complete` | `implementation` |  | `authorized` | `continuity-contract` | Penny / Session-Buddy / Bodai-Kit Phase 1: read-only surface and skills |
 | [`docs/plans/2026-12-23-penny-sb-kit-phase2-lifecycle.md`](2026-12-23-penny-sb-kit-phase2-lifecycle.md) | 2026-12-23 | `complete` | `implementation` |  | `authorized` | `continuity-contract` | Penny / Session-Buddy / Bodai-Kit Phase 2: lifecycle and capture |
-| [`docs/plans/2026-12-20-oneiric-runtime-registry-and-feeds.md`](2026-12-20-oneiric-runtime-registry-and-feeds.md) | 2026-12-20 | `active` | `implementation` |  | `authorized` | `oneiric-runtime-registry` | Oneiric runtime registry, store writers, and truthful substrate feeds Implementation Plan |
+| [`docs/plans/2026-12-20-oneiric-runtime-registry-and-feeds.md`](2026-12-20-oneiric-runtime-registry-and-feeds.md) | 2026-12-20 | `complete` | `implementation` |  | `authorized` | `oneiric-runtime-registry` | Oneiric runtime registry, store writers, and truthful substrate feeds Implementation Plan |
 | [`docs/plans/2026-12-20-pax-constellation-layout.md`](2026-12-20-pax-constellation-layout.md) | 2026-12-20 | `active` | `implementation` |  | `authorized` | `constellation-tui` | Pax Constellation Layout Implementation |
 | [`docs/plans/2026-12-19-fresh-session-handoff.md`](2026-12-19-fresh-session-handoff.md) | 2026-12-19 | `active` | `canonical` |  | `authorized` | `fresh-session-handoff` | Fresh-session prompt — two follow-ups from the 2026-12-19 session |
 | [`docs/plans/2026-12-18-worktree-cohort-consolidation.md`](2026-12-18-worktree-cohort-consolidation.md) | 2026-12-18 | `active` | `canonical` |  | `authorized` | `worktree-cohort-consolidation` | Consolidate the co-located worktree cohort, and fix the gate's false positives |
@@ -669,9 +669,9 @@ Counts of entries per (lifecycle, role) cell across all 10 stores. Useful as a s
 | Role \\ Lifecycle | draft | active | partial | shipped | complete | Total |
 |---|---|---|---|---|---|---|
 | `canonical` | 6 | 108 | 2 | 2 | 31 | **149** |
-| `implementation` | 3 | 19 | 1 | 3 | 31 | **57** |
+| `implementation` | 3 | 18 | 1 | 3 | 32 | **57** |
 | `umbrella` | · | · | · | · | · | **0** |
 | `historical` | · | · | · | · | 34 | **34** |
 | `superseded` | · | · | 1 | · | 33 | **34** |
 
-| **Total** | **9** | **127** | **4** | **5** | **129** | **274** |
+| **Total** | **9** | **126** | **4** | **5** | **130** | **274** |

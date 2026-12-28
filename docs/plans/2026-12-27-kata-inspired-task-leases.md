@@ -76,8 +76,7 @@ sidecar metadata; no new table).
 - `~/Projects/session-buddy/session_buddy/mcp/tools/tasks_models.py`:
   `Task` has `owner`, `status` (`open|in_progress|blocked|done|cancelled`),
   `priority`, `tags`, `metadata`, no claim/lease fields; `TaskEvent`
-  event types are `created|updated|completed|cancelled|handoff_started|
-  handoff_completed|handoff_orphan`.
+  event types are `created|updated|completed|cancelled|handoff_started| handoff_completed|handoff_orphan`.
 - `tasks_tools.py` persists task metadata/history in the sidecar +
   reflection metadata (`_persist_task_update` appends to `history`);
   `tasks_history` reads `metadata["history"]` and currently maps entries
@@ -92,8 +91,7 @@ sidecar metadata; no new table).
   live in `tests/unit/test_tasks_models.py`, `test_tasks_tools.py`,
   `test_tasks_storage.py`, `test_tasks_events.py`; live tool surface test
   is `tests/integration/test_live_tool_surface.py`.
-- Kata's features considered: `kata next --unowned --agent`, `claim
-  --ttl 2h`, comments, close with commit; not adopted: daemon, team
+- Kata's features considered: `kata next --unowned --agent`, `claim --ttl 2h`, comments, close with commit; not adopted: daemon, team
   federation, its own store.
 
 ## 4.5 Requirements
@@ -122,6 +120,7 @@ implemented in `session-buddy`.
 the existing task metadata/history document.
 
 **Tasks:**
+
 - Extend `Task` in `tasks_models.py` with optional `claimed_by`,
   `claimed_at`, `lease_expires_at`, `lease_ttl_seconds`,
   `claimed_from_status`, `owner_set_by_claim`, `completion_commit`, and a
@@ -166,6 +165,7 @@ documents; no new database table is created.
 **Goal:** agents can lease work and discover unclaimed work through MCP.
 
 **Tasks:**
+
 - Final-review propagation: replace sidecar-only `BEGIN IMMEDIATE` with per-task asyncio.Lock + conditional dual-store CAS covering `tasks_update`/`tasks_complete`/`tasks_link_workflow`/claim/renew/release; add queue/public `tasks_create` visibility + `enforce_visibility_filter` queue semantics; add `lease_token_hash` + per-claim token; default TTL 86400s matching dispatch or require renewal; add Prometheus counters + expired-in-progress count.
 - Use a per-task asyncio.Lock (keyed by reflection_id) plus a conditional dual-store CAS (DuckDB reflection + SQLite sidecar, WAL/busy_timeout) for claim/renew/release/comment/update/complete/link_workflow: re-read and re-check claimability inside the lock before persisting, so concurrent claims produce exactly one winner.
 - Add `session_buddy_tasks_claim(ctx, task_id, ttl_seconds=86400)`,
@@ -219,6 +219,7 @@ no-event; tool registration test sees all four names.
 commit in its history.
 
 **Tasks:**
+
 - Final-review propagation: comment edit/delete per ADR 020 and single authoritative history store; screen comments/history before DuckDB + sidecar writes; MemoryGuard round-trip tests; bounded history cap; active lease-token holder may complete/update public/queue tasks.
 - Add `session_buddy_tasks_comment(ctx, task_id, body)` per spec §3.3
   (no `visibility` parameter; visibility inherited from task): require
@@ -262,6 +263,7 @@ on complete.
 contract is readable by future agents.
 
 **Tasks:**
+
 - Final-review propagation: register in Session-Buddy `profiles.py` `REGISTRATION_MAP`/tier, update `tools/__init__` re-exports and `discovery_tools`, refresh `scripts/capture_profile_fixtures.py` fixtures, `EXPECTED_FULL_TOOL_COUNT`/README/AGENTS counts, `TASK_SYSTEM_TOOLS`, and recapture Mahavishnu `tests/fixtures/mcp_surface/tools_list.json`; use `k`/cursor filter naming; test with file-backed sidecar.
 - Update Session-Buddy docs/tool descriptions and task documentation with
   claim/number semantics, error envelopes, and the no-sweeper decision.

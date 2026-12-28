@@ -73,8 +73,7 @@ running `splitrail otel serve` follower continues exporting after restart.
 
 ## 4. Current Findings
 
-- Splitrail (README `Piebald-AI/splitrail`): installed `splitrail
-  --version` reports **3.13.3** with `splitrail otel export`/`serve`
+- Splitrail (README `Piebald-AI/splitrail`): installed `splitrail --version` reports **3.13.3** with `splitrail otel export`/`serve`
   present; `~/.splitrail.toml` does not exist yet (`splitrail config show`
   reports no file — run `splitrail config init` first). It emits `gen_ai.*`
   traces and metrics over **OTLP/HTTP JSON only** ("Only `http_json` and
@@ -115,8 +114,7 @@ running `splitrail otel serve` follower continues exporting after restart.
   `_handle_metrics_batch`; both signals share the port;
   `opentelemetry-exporter-otlp-proto-grpc>=1.27` is a dependency). gRPC
   would avoid JSON decoding and hex-ID conversion entirely, but Splitrail
-  only emits OTLP/HTTP JSON (`Only http_json and http/json protocols are
-  supported; protobuf and gRPC settings are rejected` — Splitrail README),
+  only emits OTLP/HTTP JSON (`Only http_json and http/json protocols are supported; protobuf and gRPC settings are rejected` — Splitrail README),
   so direct gRPC is not available today. Alternatives are (a) an OTel
   collector/Alloy JSON→gRPC bridge forwarding to `:4317`, which avoids
   Akosha JSON decode but adds a collector process, or (b) a Splitrail
@@ -148,6 +146,7 @@ Mirror of frontmatter: `REQ-SPLITRAIL-001` (Akosha JSON receiver),
 from Splitrail in addition to protobuf.
 
 **Tasks (in `~/Projects/akosha`):**
+
 - Final-review propagation: map `service.name=="splitrail"` to `service.namespace="cli-tools"` (prefer no allowlist widening; else update `resource_validator.py`/`config.py` + docstring), build fixture from real dry-run, assert rejected=0 and resource_rejected/DLQ not rising; convert hex IDs to base64 str for ParseDict (or populate post-parse), catch `JSONDecodeError`/`UnicodeDecodeError`/`ParseError`/`ValueError`, enforce 16 MiB cap before content-type dispatch on both routes; pass content-type into handlers; fixtures for metric exemplar + malformed hex.
 - In `akosha/observability/otlp_receiver.py`, parse `Content-Type` (with
   parameters such as `; charset=utf-8`) and dispatch:
@@ -207,6 +206,7 @@ returns 200 and produces rows with `gen_ai_*` attributes.
 **Goal:** Splitrail spans/metrics land with full token + cost meaning.
 
 **Tasks (in `~/Projects/akosha`):**
+
 - Final-review propagation: add `_as_cost` helper (finite >=0) and use for both `gen_ai.usage.cost` and `splitrail.cost.usd`; pin cost carrier span/omission from real fixture; filter leaf `chat` spans in verification; pin metric names from captured fixture.
 - In the span attribute mapping in `otlp_receiver.py`, when
   `gen_ai.usage.cost` is absent, read `splitrail.cost.usd` through
@@ -262,12 +262,11 @@ with `has_gen_ai_attrs=true`, expected token counts, and a cost equal to
 and keep the follower running with verification and deduplication.
 
 **Tasks:**
+
 - Final-review propagation: init config in temp HOME to verify keys; pin Splitrail 3.13.3 exact release/checksum, 0600 config/state, disable `web`/`mcp`; launchd KeepAlive + named stderr log + freshness alert; runbook notes 14-day span/DLQ 24h retention, backfill duration, replay idempotence, display-name `exclude_analyzers`.
-- Verify Splitrail is 3.13.3+ (`splitrail --version`, `splitrail otel
-  --help`; already upgraded in this environment) and initialize config
+- Verify Splitrail is 3.13.3+ (`splitrail --version`, `splitrail otel --help`; already upgraded in this environment) and initialize config
   with `splitrail config init` since `~/.splitrail.toml` is absent today.
-- Configure `~/.splitrail.toml` `[otel]` (`endpoint =
-  "http://127.0.0.1:4318"`, `service_name = "splitrail"`, `enabled`
+- Configure `~/.splitrail.toml` `[otel]` (`endpoint = "http://127.0.0.1:4318"`, `service_name = "splitrail"`, `enabled`
   semantics follower vs TUI-only, `backfill_days`) and `[models]`
   pricing/aliases for MiniMax models (`MiniMax-M3.1-Flash`,
   `minimax-m3.1-flash`, `MiniMax-M3`, etc.) or explicitly document that
@@ -276,15 +275,12 @@ and keep the follower running with verification and deduplication.
   verify with `splitrail otel export --dry-run --pretty --days 7`) when
   Claude Code already emits its own OTLP telemetry to `:4318`.
 - Add an operator runbook section (e.g. docs/runbooks or the MCP/Otel docs)
-  with steps: (1) dry-run inspect, (2) one-shot backfill `splitrail otel
-  export --endpoint http://127.0.0.1:4318`, (3) follower `splitrail otel
-  serve` as a background/launchd-managed process (no new Mahavishnu
+  with steps: (1) dry-run inspect, (2) one-shot backfill `splitrail otel export --endpoint http://127.0.0.1:4318`, (3) follower `splitrail otel serve` as a background/launchd-managed process (no new Mahavishnu
   service required), (4) health verification via Akosha query/MCP showing
   `gen_ai_*` rows and `splitrail.cost.usd`, (5) dedupe guidance and
   `exclude_analyzers`.
 - Optionally add a tiny launcher script/wrapper under `scripts/` that
-  checks the target endpoint is listening before starting `splitrail otel
-  serve` (no daemon inside Mahavishnu; prints clear errors).
+  checks the target endpoint is listening before starting `splitrail otel serve` (no daemon inside Mahavishnu; prints clear errors).
 - Verify the existing Akosha health/metrics surfaces report no errors and
   document the splitrail state file (`splitrail/otel-state.json`)
   behaviour when pointing at a different collector.
@@ -322,6 +318,7 @@ added to Mahavishnu.
 **Goal:** the integration is pinned and discoverable.
 
 **Tasks:**
+
 - Final-review propagation: use Akosha receiver/fixture tests for demonstration (not mcpsnoop docs test); add doc-link audit; mark Splitrail requirements with `implementation_repo: akosha`.
 - Check in a small synthetic Splitrail OTLP JSON fixture (traces + metrics,
   no prompts/secrets, including hex trace/span IDs) at

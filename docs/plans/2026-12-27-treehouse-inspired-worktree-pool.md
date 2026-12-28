@@ -44,8 +44,7 @@ refuses unmerged or uncommitted work unless explicitly forced, resets the
 slot, and keeps only configured `keep` paths; cold worktrees remain the
 fallback everywhere else.
 
-Success signal: the spec acceptance tests pass; `mahavishnu worktree
-pool warm/lease/return/status` works against a temporary repo; a warm
+Success signal: the spec acceptance tests pass; `mahavishnu worktree pool warm/lease/return/status` works against a temporary repo; a warm
 slot retains a configured `.venv` marker across return/lease and drops
 uncommitted files; no existing worktree path/safety tests break.
 
@@ -121,6 +120,7 @@ Mirror of frontmatter: `REQ-WTPOOL-001` (seeding), `REQ-WTPOOL-002`
 checkout into a worktree.
 
 **Tasks:**
+
 - Final-review propagation: supersede symlink-parent check with fd-based `openat`/`O_DIRECTORY|O_NOFOLLOW` traversal; manifest-before-copy + delete/reseed on reset + corrupt-state scrub; trusted main-checkout-only `.worktreeinclude`; `git check-ref-format` + `--end-of-options`; 0600 files/0700 dirs regardless of source mode.
 - Add `mahavishnu/core/worktree_include.py` (or a section of
   `worktree_pool.py` if small) implementing spec §3.1: parse
@@ -168,6 +168,7 @@ structured and never leak file contents.
 pruned.
 
 **Tasks:**
+
 - Final-review propagation: mark leased under lock before checkout; `lease_id` CAS on return/reclaim; persist pid/start-time or heartbeat liveness and auto-reclaim only dead holders; crash recovery; add `idle_ttl_hours`/`keep_max_bytes` and default keep exclusions.
 - Add `mahavishnu/core/worktree_pool.py` with a JSON state file at
   `get_state_path("worktree_pool.json")` using
@@ -175,14 +176,13 @@ pruned.
   version 1, 0600, corrupt/version handling copied from
   `worktree_session_registry.py`; slot schema per spec §3.2 includes
   `seeded_manifest`.
-- Implement `warm(repo, base_branch, count)`, `acquire(repo, task_id,
-  caller, ttl_seconds, branch)`, `release(lease_id, ...)`,
+- Implement `warm(repo, base_branch, count)`, `acquire(repo, task_id, caller, ttl_seconds, branch)`, `release(lease_id, ...)`,
   `abandon(lease_id, ...)`, `status()`, `prune()`. Under
   `locked_json_modify`, `acquire` **reserves** the slot (`status=leased`
-  + fresh `lease_id`) before any git checkout/reseed so a crash cannot
-  leave an idle slot double-leased; a failed checkout/seed moves it to
-  `pruning` and returns an error. It creates a slot if under `max_slots`,
-  else returns structured `pool_exhausted`.
+  - fresh `lease_id`) before any git checkout/reseed so a crash cannot
+    leave an idle slot double-leased; a failed checkout/seed moves it to
+    `pruning` and returns an error. It creates a slot if under `max_slots`,
+    else returns structured `pool_exhausted`.
 - Slot worktrees are created via the existing provider path
   (`DirectGitWorktreeProvider`/`WorktreeCoordinator`) at
   `<base>/<repo.name>/pool/<slot-id>`; validate with
@@ -228,6 +228,7 @@ tests pass; no worktree path outside the canonical base is accepted.
 **Goal:** slots recycle safely and dispatch uses them automatically.
 
 **Tasks:**
+
 - Final-review propagation: call public `register_existing(info)` and always set `worktree_path`; skip `cleanup_worktree` for pool slots, release/abandon with `lease_id`; handle `return_diff` by abandoning ephemeral branch or leaving dirty; finalize-after-restart test; prune commands consult pool state and verify directory removal.
 - Implement reset in `release`: refuse uncommitted tracked changes or
   untracked non-ignored files unless `--discard-changes` with
@@ -289,6 +290,7 @@ disabled/exhausted; existing worktree prune/safety tests stay green.
 **Goal:** the pool is documented, tested, and visible to operators.
 
 **Tasks:**
+
 - Final-review propagation: add Prometheus `worktree_pool_lease_total{result}` and `worktree_pool_slots{status}`, alert thresholds, snake_case audit names, `worktree pool status --json`, and `docs/runbooks/WORKTREE_ISOLATION.md`; test leased slot survives prune and symlinked destination fails closed.
 - Add/extend tests for CLI commands, pool state corruption/quarantine,
   TTL expiry, seeded-manifest rotation/removal, prune interactions

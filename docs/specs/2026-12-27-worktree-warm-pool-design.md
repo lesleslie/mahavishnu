@@ -83,8 +83,7 @@ Per-repository opt-in files at the repository root (both committed):
   refreshed; on return/abandon/prune those files are deleted from the
   slot so secrets do not persist across leases or agents. Tests cover
   rotation and post-return removal.
-- `.worktreepool.toml` (optional) — `keep = [".venv", "node_modules",
-  "target"]` lists gitignored directories/files preserved across lease
+- `.worktreepool.toml` (optional) — `keep = [".venv", "node_modules", "target"]` lists gitignored directories/files preserved across lease
   resets (warm caches); `max_slots = 2` (cap 1..8). Missing file means
   the repo is not pool-enabled and existing behavior is unchanged. Keep
   paths must be gitignored; the committed file is an explicit trust
@@ -100,8 +99,7 @@ version 1, same read-only-on-version-mismatch/corruption policy as
 - `slot_id` (`pool-<8 hex>`), `repo_path`, `repo_name`, `base_branch`,
   `worktree_path`, `created_at`, `last_used_at`, `status`
   (`idle|leased|dirty|pruning`), `seeded_manifest: list[str]`, optional
-  `lease`: `{lease_id, task_id, session_id, caller, acquired_at,
-  expires_at}`.
+  `lease`: `{lease_id, task_id, session_id, caller, acquired_at, expires_at}`.
 - Slot creation (`warm`): use the existing worktree provider path
   (`DirectGitWorktreeProvider`) to add a worktree at the pool path on a
   placeholder branch at `base_branch` HEAD; apply `.worktreeinclude`

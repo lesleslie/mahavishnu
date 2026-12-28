@@ -50,8 +50,7 @@ recipes and what mcpsnoop redacts.
    MCP server or its clients.
 2. Provide a reproducible, offline MCP session check (`mcpsnoop check`)
    with a checked-in baseline directory and unit/integration coverage.
-3. Document local/CI usage, redaction flags, stdio usage (`mcpsnoop --
-   <server command>`), and OTLP export caveats (OTLP/HTTP JSON only).
+3. Document local/CI usage, redaction flags, stdio usage (`mcpsnoop -- <server command>`), and OTLP export caveats (OTLP/HTTP JSON only).
 
 ## 3. Non-Goals
 
@@ -77,17 +76,13 @@ recipes and what mcpsnoop redacts.
   endpoint is configured (`mcp_common/server/launcher.py:_attach_request_span_middleware`),
   and exposes no local wire capture or JSON-RPC inspection.
 - Installed `mcpsnoop --version` is **0.32.0**. Its help provides: stdio
-  shim `mcpsnoop -- <server command>`, `mcpsnoop http --target <url>
-  --listen :7000` transparent HTTP proxy with `--label`,
+  shim `mcpsnoop -- <server command>`, `mcpsnoop http --target <url> --listen :7000` transparent HTTP proxy with `--label`,
   `--otlp-endpoint`, `--trace-file`, redaction flags
   (`--redact-secrets`, `--redact-key`, `--redact-value`, `--redact-path`),
-  `open`/`inventory`/`diff`/`export`/`mock`/`prune`, `baseline
-  --accept/--reset`, and `check` with signals/assertions (`--baseline`,
+  `open`/`inventory`/`diff`/`export`/`mock`/`prune`, `baseline --accept/--reset`, and `check` with signals/assertions (`--baseline`,
   `--max-tools`, `--max-tool-def-bytes`, `--max-round-trips`,
   `--expect-tool`, `--forbid-tool`, format text/junit/sarif/json;
-  `--fail-on` accepts `error,invalid,warn,mismatch,pending,late-result,
-  duplicate,drift,loosened,deprecated,incomplete,schema,annotations,
-  instruction,injection,deadline,revision`).
+  `--fail-on` accepts `error,invalid,warn,mismatch,pending,late-result, duplicate,drift,loosened,deprecated,incomplete,schema,annotations, instruction,injection,deadline,revision`).
 - `--redact-secrets` only scrubs common secret JSON keys in saved trace
   payloads; it does not scrub arbitrary prompt/tool-argument text. The
   wrapper must also expose the repeatable `--redact-key`,
@@ -119,6 +114,7 @@ Mirror of frontmatter: `REQ-MCPSNOOP-001` (CLI wrapper),
 MCP server with one command.
 
 **Tasks:**
+
 - Final-review propagation: refuse launch when cwd/ancestors contain `.mcpsnoop.toml`; parse `host:port` and reject `:7000`/empty/`0.0.0.0`/`::`/`127.0.0.1.evil` unless `--allow-non-loopback`; create trace parent 0700/file 0600, refuse paths under repo/cwd, pin `MCPSNOOP_HOME` 0700; default `--redact-value` regexes; restrict `--otlp-endpoint` to loopback; tests for all.
 - Add `@mcp_app.command("snoop")` in `mahavishnu/_main_cli.py` (next to
   `mcp_start`) with options: `--host` (default `DEFAULT_MCP_HOST`),
@@ -172,6 +168,7 @@ tests pass; the command does not import mcpsnoop as a Python dependency.
 and fail on regressions.
 
 **Tasks:**
+
 - Final-review propagation: fix `--label fixture`; resolve session via `inventory --format json`/`--session`; print all `check` signal counts (`duplicate,pending,late-result,deadline,instruction,injection,mismatch`); opt-in `--live` mode; `pytest.mark.skipif(shutil.which("mcpsnoop") is None)`; check in `tests/fixtures/mcpsnoop/session.jsonl` with no prompt/secret text.
 - Check in a small, redacted fixture capture under
   `tests/fixtures/mcpsnoop/` generated from a minimal fixed fixture MCP
@@ -183,15 +180,13 @@ and fail on regressions.
 - Add `scripts/check_mcp_session.py` that takes a session log/directory
   (`--log`, default: explicit `--session` or resolved via `mcpsnoop inventory --format json` (label `fixture` for fixtures)) and a
   `--baseline tests/fixtures/mcpsnoop/baseline`, runs
-  `mcpsnoop check --format json --baseline <dir> --fail-on
-  error,invalid,warn,mismatch,drift,loosened,incomplete,injection,instruction <session>`
+  `mcpsnoop check --format json --baseline <dir> --fail-on error,invalid,warn,mismatch,drift,loosened,incomplete,injection,instruction <session>`
   (deliberately these signals; document why the others are not fatal),
   prints a concise summary, and exits non-zero on failure. Include
   `--update-baseline` which runs `mcpsnoop baseline --accept` (explicit,
   audited by git diff) and a `--print-command` mode for debugging.
 - Document the baseline refresh workflow and add tests that run
-  `scripts/check_mcp_session.py --log <fixture> --baseline <checked-in
-  baseline>` against the fixture (must pass) and a mutated copy of the
+  `scripts/check_mcp_session.py --log <fixture> --baseline <checked-in baseline>` against the fixture (must pass) and a mutated copy of the
   fixture (must fail), using `mcpsnoop` if available (use `pytest.mark.skipif(shutil.which("mcpsnoop") is None, reason=...)` when the binary is absent).
 - Keep `scripts/check_mcp_tool_surface.py` unchanged; its fixture remains
   the authoritative tool-name/description check for the live surface.
@@ -224,6 +219,7 @@ tests pass when mcpsnoop is installed (and skip explicitly otherwise).
 it for production telemetry.
 
 **Tasks:**
+
 - Final-review propagation: runbook includes `mcpsnoop prune --older-than 7d`, state-dir modes, default redact-value patterns, loopback-only OTLP caveat (no `service.namespace`).
 - Add a new MCP traffic debugging runbook `docs/mcp/MCP_TRAFFIC_DEBUGGING.md`
   (link from `docs/CLI_REFERENCE.md` under `mcp`): HTTP proxy recipe

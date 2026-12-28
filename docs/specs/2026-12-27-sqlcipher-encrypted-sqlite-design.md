@@ -111,12 +111,7 @@ copy, or unlink anything.
 - `async def rotate_key(self, new_key: str) -> None` exports the
   database to a temporary SQLCipher file with the new key
   (`ATTACH DATABASE '<tmp_new>' AS encrypted KEY ?;` (bind key as a parameter)
-  SELECT sqlcipher_export('encrypted'); DETACH DATABASE encrypted;`) under
-  an exclusive `<enc_path>.lock` flock after
-  `PRAGMA wal_checkpoint(TRUNCATE)`; it verifies a read, closes the old
-  connection, atomically renames the new file over `enc_path`, clears
-  stale `-wal`/`-shm` sidecars, and updates `self.encryption_key` in
-  memory. `PRAGMA rekey` is not run inside a transaction (SQLCipher
+  SELECT sqlcipher_export('encrypted'); DETACH DATABASE encrypted;`) under an exclusive `\<enc_path>.lock`flock after`PRAGMA wal_checkpoint(TRUNCATE)`; it verifies a read, closes the old connection, atomically renames the new file over `enc_path`, clears stale `-wal`/`-shm`sidecars, and updates`self.encryption_key`in memory.`PRAGMA rekey\` is not run inside a transaction (SQLCipher
   rejects/unsafely handles it in WAL mode or with concurrent connections).
   A second open connection/lock holder causes a refusal before any rename.
 - The key is never written to logs, error messages, or health payloads.
@@ -136,10 +131,7 @@ ciphertext with PBKDF2-HMAC-SHA256 (100k, fixed salt
    `_legacy_decrypt` helper; fixed salt kept only here).
 3. Write the decrypted legacy bytes to a **0600 temporary** plaintext
    file, then run the standard SQLCipher conversion from that plaintext
-   database: `ATTACH DATABASE '<enc.new>' AS encrypted KEY ?;` (bind key as a parameter)`
-   `SELECT sqlcipher_export('encrypted');` `DETACH DATABASE encrypted;`
-   then `PRAGMA wal_checkpoint(TRUNCATE)` and close both connections.
-   Remove the temp plaintext and any temp `-wal`/`-shm` in `finally`.
+   database: `ATTACH DATABASE '<enc.new>' AS encrypted KEY ?;` (bind key as a parameter)` `SELECT sqlcipher_export('encrypted');` `DETACH DATABASE encrypted;`then`PRAGMA wal_checkpoint(TRUNCATE)`and close both connections. Remove the temp plaintext and any temp`-wal`/`-shm`in`finally\`.
 4. Before replacing `enc_path`, remove stale `enc_path + "-wal"` and
    `enc_path + "-shm"` (old wrapper residue and leftover SQLCipher
    sidecars); atomically rename `.enc.new` over `enc_path`; keep the

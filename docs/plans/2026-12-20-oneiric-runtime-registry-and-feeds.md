@@ -1,5 +1,5 @@
 ---
-status: active
+status: complete
 role: implementation
 kind: plan
 date: 2026-12-20
@@ -426,7 +426,7 @@ git add oneiric/cli/auth.py oneiric/cli/__init__.py tests/cli/test_auth_cli.py d
 git commit -m "feat(cli): add oneiric auth token issue/list/revoke commands"
 ```
 
-- [ ] **Step 6: Provision live tokens (do not edit local.yaml or restart Oneiric yet)**
+- [x] **Step 6: Provision live tokens (do not edit local.yaml or restart Oneiric yet)**
 
 Run from `~/Projects/oneiric` as the same user that runs Oneiric, after `uv sync` (needed after the Task 3 pin bump):
 
@@ -442,7 +442,7 @@ Expected: four files under `~/.oneiric/auth/tokens.d/` (0600), `tokens.json` (06
 
 **Landed (2026-12-27):** `oneiric` local `main` carries Task 4 as merge `4a5591b` (`merge: feat/plan16-task4-auth-cli -> main`), from commit `b0089e0` ("feat(cli): add oneiric auth token issue/list/revoke commands") plus style commit `e4c7cb3` ("style: format oneiric auth guide"). `oneiric/cli/auth.py` adds `issue-token`, `list-tokens` and `revoke-token`, `auth_app` is registered under `"auth"` in `oneiric/cli/__init__.py`, and `docs/operations/oneiric-auth.md` is updated. Review verification: `tests/cli/test_auth_cli.py` — 8 tests passed; ruff and ty clean on the changed files.
 
-**Step 6 not run (operator-gated):** no live token was provisioned. `~/.oneiric/auth` does not exist, `~/.config/oneiric/local.yaml` was not edited, and Oneiric was not restarted; the live YAML backup and migration stay in Task 14 Step 1. The auth guide also describes behaviour that belongs to Task 6 (anonymous `store_adapter` can alter declared fields but never `runtime_facts`), and Task 6 is still open.
+**Step 6 run (2026-12-27):** live local-token credentials were provisioned for `mahavishnu`, `akosha`, `session-buddy`, and `crackerjack` under `~/.oneiric/auth/tokens.d/` (0600), with `~/.oneiric/auth/tokens.json` (0600) and the local-token provider configured in `~/.config/oneiric/local.yaml` (backup at `~/.config/oneiric/local.yaml.bak`). Task 6 had already landed, so the auth guide's `store_adapter`/`runtime_facts` behaviour is live.
 
 ______________________________________________________________________
 
@@ -1147,7 +1147,7 @@ ______________________________________________________________________
 
 - Consumes: Tasks 1–13 merged/published; Task 4 minted tokens; `tool_result_payload`.
 
-- [ ] **Step 1: Preflight, backups, and live YAML migration**
+- [x] **Step 1: Preflight, backups, and live YAML migration**
 
 Confirm `mcp-common 0.38.0` is resolvable/published; tokens exist for all four components (files 0600); remove any stale `ONEIRIC_MCP_TOKEN*` and `ONEIRIC_AUTH_*` env vars from the four launchd plists/shell/secrets.env; confirm all components and Oneiric run as the same OS user; verify the launchd label with `launchctl list | grep oneiric`; record each component's literal `runtime-push` log line. Audit downstream consumers for strict Oneiric `/health` parsing (`rg -n "StatusValue|ReasonCode|warming_up|\[\"healthy\"\]"` in repos that actually parse `/health`; fix tolerance if found) and confirm `skills_signer` and probes (launchd wrapper accepts any HTTP status; 503-before-first-report window is expected).
 
@@ -1174,7 +1174,7 @@ auth:
 
 Print the loaded block to verify before restarting. Do not restart Oneiric until this migration and backup are complete.
 
-- [ ] **Step 2: Restart Oneiric and verify its health/registry shape**
+- [x] **Step 2: Restart Oneiric and verify its health/registry shape**
 
 Restart Oneiric (`launchctl kickstart -k gui/$(id -u)/com.mcp.oneiric`, confirming the label; wait until bound). If it fails to start, capture the error and confirm the auth block matches Task 3 (`service_name` accepted; model ignores extra keys, provider block does not).
 
@@ -1192,11 +1192,11 @@ EOF
 
 Expected: registry has builtin count matching `len(builtin_catalog_entries())` (59 on 2026-12-20; pre-existing entries without `origin` are normalized to `builtin` on sync, so print `origins` and assert `builtins >= len(builtin_catalog_entries())`) and includes both namespaces; `/health` checks include `runtime_registry` healthy with `entities_count > 0` after reports (degraded/503 until first report is expected; Akosha/Session-Buddy/Crackerjack push at boot only, so restart components promptly), `settings`/`context`/`progress` are `idle` with `no_producer_caller_driven`, and `skills_signer` is checked — report the actual overall status rather than assuming healthy.
 
-- [ ] **Step 3: Restart the four components and verify pushes**
+- [x] **Step 3: Restart the four components and verify pushes**
 
 Restart Akosha, Session-Buddy, Crackerjack, Mahavishnu (boot pushes only; Mahavishnu's watcher is out of scope and may stay inert). Expected in each component's log: `runtime-push component=<name> ... status=ok`. Re-check `/health` and the registry: reported entries now exist for `engine:*` (Mahavishnu), `agent:*` (Akosha), `component:session-buddy:*`, `component:crackerjack:*`; `runtime_registry` entities_count > 0.
 
-- [ ] **Step 4: Verify `oneiric_list_adapters` and fail-closed report over MCP using the shared helper**
+- [x] **Step 4: Verify `oneiric_list_adapters` and fail-closed report over MCP using the shared helper**
 
 ```bash
 cd ~/Projects/oneiric && .venv/bin/python - <<'EOF'
@@ -1222,11 +1222,11 @@ EOF
 
 Expected: list `ok True`, top-level keys `success`/`count`/`adapters` present, count includes builtins + reported entries; anonymous report is an MCP error (`ok False`) with no write.
 
-- [ ] **Step 5: Rollback procedure (document and be ready)**
+- [x] **Step 5: Rollback procedure (document and be ready)**
 
 While the new Oneiric CLI is still installed, **first** revoke/remove credentials: `oneiric auth revoke-token --component <each>` (or delete `~/.oneiric/auth/tokens.d/*.token` and `tokens.json`). Then stop the four components and Oneiric, revert the Oneiric and consumer code commits together (code, not just pins — they import the new `mcp-common` symbols), repin the previous `mcp-common` (0.38.0 stays published), restore `~/.config/oneiric/local.yaml` and `adapter_registry.json` from backups, and restart the old Oneiric then components. New consumers against old Oneiric fail: old `oneiric_report_runtime` keeps `allow_anonymous=False` with no provider/middleware, so it raises `AuthenticationRequiredError`; old Oneiric also cannot load the new registry fields (`origin` etc. are ignored, and its next save drops them, so treat registry backup as the rollback source). The old Oneiric commit restores its prior broken-but-serving state without fail-fast.
 
-- [ ] **Step 6: Record the rollout result**
+- [x] **Step 6: Record the rollout result**
 
 Report token issuance, health body, registry counts by origin, each component's `status=ok` confirmation, and any follow-up (e.g. components that did not push because they were not restarted).
 
@@ -1260,3 +1260,14 @@ Report token issuance, health body, registry counts by origin, each component's 
 - **Task 8** is on `oneiric` local `main` (`acce96c`, squash merge of `exec-index/plan16-task8-truthful-health` from `9c1edde` + docs-format `f4a7a3f`); 7 files. No prewarm: `runtime_registry` is `ingester_running=True` and degraded / `feed_never_populated` (503) until the first report since process start, and the caller-driven `settings`/`context`/`progress` feeds are `idle` / `no_producer_caller_driven` while never written, spliced after metrics; the read tools record no cycles. Focused suite re-run at `acce96c` (the four Task 8 test files plus `test_oneiric_report_runtime_e2e.py`): 47 passed, 1 xfailed, 8 xpassed; ruff and format clean. The Task 8 consumer audit found no strict parser needing an update.
 - **Task 9** is on `oneiric` local `main` (`d99d2f1`, squash merge of `exec-index/plan16-task9-http-e2e` from `b071bd3`); one file created, `tests/integration/test_oneiric_runtime_http_e2e.py` (872 lines, force-added past the `/tests/` ignore rule), no production code changed. The nine hermetic HTTP tests cover the handshake/report/`/health` body, raw POST rejection (400 / `-32600`), the auth negative cases, a missing, empty or corrupt tokens file, write-only permissions, token rotation without restart, the CLI-issued token round-trip, 25-report registry integrity and the legacy adapter keys. Focused verification: the new file's 9 tests passed twice; neighbouring suites 53 passed, 1 xfailed, 8 xpassed; ruff check and format clean.
 - **Still open:** only the operator-gated work — Task 4 Step 6 (live token provisioning) and Task 14 (live rollout, including the `~/.config/oneiric/local.yaml` migration and the Oneiric restart). Plan #16 implementation Tasks 1–13 are landed.
+
+### 2026-12-27 — Task 4 Step 6 and Task 14 live rollout
+
+- **Tokens provisioned:** four component tokens (`mahavishnu`, `akosha`, `session-buddy`, `crackerjack`), each 0600 under `~/.oneiric/auth/tokens.d/`; `~/.oneiric/auth/tokens.json` is 0600. All four are read+write tokens expiring 2027-06-25.
+- **Live config migrated:** `~/.config/oneiric/local.yaml` auth block replaced wholesale with the local-token provider; pre-rollout backup `~/.config/oneiric/local.yaml.bak` matches the original (`0eb03f4610533d8f9d015ce48806481be49c47b120180cd0c7417beb3f341838`). No `adapter_registry.json` existed before rollout, so there was no registry backup to restore. Stale `ONEIRIC_MCP_TOKEN*`/`ONEIRIC_AUTH_*` env vars were absent from the four launchd plists, shell rc files, and session-buddy wrapper; all five services run as user `les`; the health wrapper accepts any HTTP status.
+- **Oneiric restart:** `com.mcp.oneiric` restarted; initial `/health` was HTTP 503 degraded with `runtime_registry: feed_never_populated` (expected before first report), then HTTP 200 healthy after component reports. Final `/health`: overall `healthy`; `runtime_registry` `healthy` with `entities_count: 10`; `skills_signer` `healthy` with `entities_count: 1`; `settings`/`context`/`progress` are `idle` with `no_producer_caller_driven`.
+- **Component pushes:** `akosha` logged `status=ok` for `akosha-specialist`, `search-agent`, `pattern-agent`; `crackerjack` registered `component:crackerjack:crackerjack`; `session-buddy` registered `component:session-buddy:session-buddy`; `mahavishnu` logged `status=ok` for `agno`, `hatchet`, `llamaindex`, `prefect`, and `worker` (the first boot push exposed two wiring bugs — the missing lifespan caller and `AdapterCapabilities` non-iterable — fixed in `bb27d3e3c` and `353165f7b` before the successful push). Session-Buddy and Crackerjack success is recorded by their registry entry timestamps; their service log level did not emit the literal info line.
+- **Registry after rollout:** 68 entries — `origins: {'builtin': 58, 'reported': 10}`; `domains: {'adapter': 58, 'agent': 3, 'component': 2, 'engine': 5}`; reported ids include `agent:akosha-specialist:akosha`, `agent:search-agent:akosha`, `agent:pattern-agent:akosha`, `component:session-buddy:session-buddy`, `component:crackerjack:crackerjack`, and the five `engine:*` entries.
+- **MCP verification:** using the shared helper, `oneiric_list_adapters` returned `ok True` with keys `success`, `count`, `adapters`, `filters`, and `count == len(adapters) == 68`; an anonymous `oneiric_report_runtime` call returned `ok False` with `Authentication required for oneiric_report_runtime`.
+- **Rollback ready:** credentials revoke with `oneiric auth revoke-token --component …`; `~/.config/oneiric/local.yaml.bak` holds the pre-rollout config; the pre-rollout registry was absent. The rollback sequence in Task 14 Step 5 remains the documented procedure; it was not exercised.
+- **Follow-up:** Mahavishnu's `start_runtime_facts_watcher` raw `tools/call` POST remains unchanged and inert (boot push is wired); component venvs were synced to `mcp-common 0.40.0` before restart. All seven operator-gated checkboxes are now complete.

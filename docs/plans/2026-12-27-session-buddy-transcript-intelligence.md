@@ -145,8 +145,9 @@ remain consistent.
 
 Mirror of frontmatter: `REQ-SBTRANSCRIPT-001` (structured ingestion),
 `002` (blame/review), `003` (fix/how/orient), `004` (handoff/wip/context
-+ staleness), `005` (redaction/retention/ownership tests/docs). All are
-implemented in `session-buddy`.
+
+- staleness), `005` (redaction/retention/ownership tests/docs). All are
+  implemented in `session-buddy`.
 
 ## 4.6 Second-round review corrections (binding)
 
@@ -166,6 +167,7 @@ implemented in `session-buddy`.
 DuckDB for Claude Code, Codex, and Pax, idempotently and incrementally.
 
 **Tasks (in `~/Projects/session-buddy`):**
+
 - Final-review propagation: extend `redaction.py` `_SECRET_PATTERNS` with exact command-line secret tests; run backfill in the MCP server process (DuckDB single writer); deletion cascade covers `delete_reflection`, `delete_conversation`, `reset_database` child drops with no shared-connection transaction; add `transcript_retention_days` real deleter + DuckDB CHECKPOINT/WAL purge/erasure-boundary documentation; source_type CHECK lacks `codex` (keep codex in transcript_events.harness or migrate CHECK); `ON CONFLICT DO NOTHING` + deterministic event_uuid; semicolon-free DDL; add `transcript_events` HealthFeedState in `_build_health_snapshot`/`get_health`; define `session.transcript_events_ingest_enabled`; hash redacted error fingerprints; test with file-backed shared DB.
 - Add a structured-event analyzer layer (e.g.
   `session_buddy/ingesters/structured_events.py`) with harness adapters:
@@ -174,8 +176,7 @@ DuckDB for Claude Code, Codex, and Pax, idempotently and incrementally.
   the existing idempotency/provenance rules (byte-offset/file signature,
   cursor reset when a transcript is truncated/rewritten).
 - Add DuckDB schema in `session_buddy/memory/schema_v2.py`: new table
-  via `CREATE TABLE IF NOT EXISTS transcript_events` (with `ALTER TABLE
-  ... ADD COLUMN IF NOT EXISTS` only for later column patches), primary
+  via `CREATE TABLE IF NOT EXISTS transcript_events` (with `ALTER TABLE ... ADD COLUMN IF NOT EXISTS` only for later column patches), primary
   key/`UNIQUE (session_id, harness, event_uuid)` (deterministic
   `event_uuid` for records lacking one), columns for `event_type`
   (`edit|command|tool|agent_start|session_end`), `project`,
@@ -242,19 +243,18 @@ tests remain green.
 "what prior sessions touched the files in this diff?".
 
 **Tasks:**
+
 - Final-review propagation: document local same-user trust model; project/namespace are filters not authz unless derived server-side via `derive_caller_identity`; resolve project through known-roots registry (`ecosystem.yaml`/observed projects), reject absolute/`..`, realpath+`O_NOFOLLOW`, test `project="/"`; run git with `-c core.fsmonitor=false -c diff.external= --no-ext-diff --no-textconv --no-optional-locks`, validate commits/ranges, reject leading `-`, `--` before paths.
 - Add a new module `session_buddy/mcp/tools/memory/transcript_tools.py`
   with `register_transcript_tools(mcp_server)` wired into the existing
   tool-registration entry point (same pattern as conversation/memory
   tools), and register:
-  - `session_buddy_blame(path, line=None, commit=None, project=None,
-    limit=20)`: resolve file paths relative to project; join
+  - `session_buddy_blame(path, line=None, commit=None, project=None, limit=20)`: resolve file paths relative to project; join
     `transcript_events` edit spans with git history (`git log`/blame for
     the repo when available) to return sessions/turns and confidence
     basis (`git-commit` vs `edit-span`), bounded snippets, project +
     namespace scope; never return full file contents.
-  - `session_buddy_review(rev_range=None, paths=None, project=None,
-    limit=20)`: list working-tree/changed files (or explicit paths) and
+  - `session_buddy_review(rev_range=None, paths=None, project=None, limit=20)`: list working-tree/changed files (or explicit paths) and
     prior sessions/curated notes that touched them; read-only.
 - Authz/scoping: conversation/memory tools have no identity/visibility
   helpers today — define the boundary as **project + namespace** scoping
@@ -271,9 +271,9 @@ tests remain green.
 - Handle repos absent/unavailable gracefully (`git` errors → edit-span
   attribution with an explicit `basis` note).
 - Tests at `tests/unit/mcp/test_transcript_tools.py`: temporary git repo
-  + synthetic events; line attribution via commit and edit span; `review`
-  on a working diff; project/namespace isolation; injection/traversal
-  rejection; missing file/git fallback.
+  - synthetic events; line attribution via commit and edit span; `review`
+    on a working diff; project/namespace isolation; injection/traversal
+    rejection; missing file/git fallback.
 
 **Exit criteria:** blame/review return expected sessions for fixtures;
 no raw file content leakage; tool registration visible; tests pass.
@@ -302,6 +302,7 @@ no raw file content leakage; tool registration visible; tests pass.
 and recent project activity.
 
 **Tasks:**
+
 - Final-review propagation: `fix` returns only allow-listed read-only/test/build commands and labels transcript-derived text as untrusted data; never auto-executes; tests for destructive bypasses.
 - Add tools (in `transcript_tools.py`, registered with the above):
   - `session_buddy_fix(error_text, project=None, limit=5)`: normalize
@@ -353,9 +354,9 @@ destructive commands never surface as fixes; tests pass.
 existing session data/tasks without duplicating Bodai-Kit.
 
 **Tasks:**
+
 - Final-review propagation: register in `profiles.py` `REGISTRATION_MAP`/tier, update `tools/__init__` re-exports + `discovery_tools.py`, refresh `scripts/capture_profile_fixtures.py` fixtures, `EXPECTED_FULL_TOOL_COUNT` + README/AGENTS counts, `TASK_SYSTEM_TOOLS` in `tests/integration/test_live_tool_surface.py`, recapture Mahavishnu `tests/fixtures/mcp_surface/tools_list.json`; full `session_buddy_*` names; handoff composes checkpoint/pre_compact_sync; additive staleness tests for existing consumers.
-- Add `session_buddy_handoff_packet(session_id=None, project=None,
-  task_id=None, to_harness=None)` returning a structured packet (goal,
+- Add `session_buddy_handoff_packet(session_id=None, project=None, task_id=None, to_harness=None)` returning a structured packet (goal,
   standing constraints, touched files, passed checks/failed commands,
   open tasks from Session-Buddy tasks if provided) plus a bounded Markdown
   digest (≤ 4 KB) suitable for injection into another agent; read-only,
@@ -407,6 +408,7 @@ Session-Buddy's store.
 **Goal:** make the safety and ownership contract explicit and tested.
 
 **Tasks:**
+
 - Add tests asserting: secrets in synthetic transcripts are redacted in
   `transcript_events` and tool outputs; retention/deletion applied through
   existing Session-Buddy deletion paths removes/hides related events;
