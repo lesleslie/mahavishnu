@@ -206,8 +206,7 @@ the dog, and `PENNY_CAT_SEED` repeats the walks.
   so the model runs a turn with no user prompt. Message bodies are framed as
   quoted data; the Kit session id comes from the latest wake result in the
   conversation (including a `bodai_kit_wake` call inside `run_code`).
-- **spinners.json** — `penny-spin`, `penny-roll`, `coin-toss`, `bar-wave`,
-  `typing-pulse`; selected by `display.spinner`.
+- **spinners.json** — `typing-pulse`; selected by `display.spinner`.
 
 ### iTerm2 HUD and peek helper
 
