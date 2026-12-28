@@ -429,7 +429,7 @@ class ObservabilityManager:
         * The launchd failure that actually stopped the server from
           binding port 8680 was the background QoS class, not the
           export path (see the ProcessType key in
-          ``~/.claude/scripts/mcp-launchd/mcp-ctl.sh``).
+          ``scripts/mcp-launchd/mcp-ctl.sh``).
 
         The change still earns its place: it removes a
         synchronous-export hazard from THIS module's code path, where a

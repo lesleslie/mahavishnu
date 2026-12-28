@@ -6,7 +6,10 @@ groups those servers into task-shaped profiles.
 
 **The registry is authoritative.** Hand-maintained server tables elsewhere
 (`mcp-ctl.sh`, `mcp-supervisor.sh`, repo `.mcp.json`, installed plists) are
-views derived from this registry, not independent sources of truth. Add or
+views derived from this registry, not independent sources of truth. The
+launchd tooling itself lives in `scripts/mcp-launchd/`; `install.sh` there
+copies it to `~/.local/state/mcp/scripts/mcp-launchd/` and symlinks
+`~/.local/bin/mcp-ctl` and `~/.local/bin/mcp-supervisor` to that runtime copy. Add or
 change a server here first; a server that is not in `servers.yaml` is not
 part of the fleet. Every launchd-managed server carries `launcher:` metadata
 (including launchd-only servers such as `opera-cloud` and `porkbun-dns`), so the

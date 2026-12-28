@@ -89,6 +89,26 @@ CURL_MAX_TIME=10
 # connect timeout only bounds the pathological case.
 CONNECT_TIMEOUT=2
 
+# Optional pre-launch wait: when MCP_LAUNCH_WAIT_PORT is set, wait for
+# that local TCP port to accept connections before starting the command.
+# Akosha's MCP server owns the fleet's OTLP receiver on :4318 and launchd
+# starts every RunAtLoad job at once; without the wait the other exporters
+# start before the receiver is bound and log connection-refused retries
+# for their first trace batches. Bounded by MCP_LAUNCH_WAIT_TIMEOUT (or
+# 180s): if the port never opens, the server starts anyway rather than
+# being held hostage to a missing dependency.
+if [ -n "${MCP_LAUNCH_WAIT_PORT:-}" ]; then
+  WAIT_TIMEOUT="${MCP_LAUNCH_WAIT_TIMEOUT:-180}"
+  WAIT_DEADLINE=$(( SECONDS + WAIT_TIMEOUT ))
+  until nc -z 127.0.0.1 "$MCP_LAUNCH_WAIT_PORT" 2>/dev/null; do
+    if [ "$SECONDS" -ge "$WAIT_DEADLINE" ]; then
+      echo "launch_with_healthcheck: port $MCP_LAUNCH_WAIT_PORT not listening after ${WAIT_TIMEOUT}s; starting anyway" >&2
+      break
+    fi
+    sleep 0.5
+  done
+fi
+
 # Start the actual command in background. We do NOT put it in its own
 # process group — we want to signal just this PID, not ourselves.
 "${CMD[@]}" &

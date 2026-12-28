@@ -13,9 +13,9 @@ any more:
   gone, and no Claude Code settings file still registers it.
 
 Two of those assertions are about the operator's own machine
-(``~/Library/LaunchAgents`` and the generator under ``~/.claude``), so they
-skip when the thing they inspect is not there. The settings assertion is
-repo-relative and always runs.
+(``~/Library/LaunchAgents``), so they skip when the thing they inspect is
+not there. The generator and settings assertions are repo-relative and
+always run.
 
 Plan: ``docs/plans/2026-11-28-native-llm-routing-service-implementation.md``
 (Task 3, extended by Task 10).
@@ -48,7 +48,7 @@ RETIRED_LAUNCH_AGENTS = (
 FLEET_PLIST_PATTERN = "com.mcp.*.plist"
 
 #: The generator that writes the fleet's plists.
-GENERATOR_RELATIVE_PATH = Path(".claude") / "scripts" / "mcp-launchd" / "mcp-ctl.sh"
+GENERATOR_RELATIVE_PATH = Path("scripts") / "mcp-launchd" / "mcp-ctl.sh"
 
 #: The servers the generator writes an environment block for.
 GENERATED_SERVERS = ("mahavishnu", "akosha", "session-buddy", "crackerjack")
@@ -85,8 +85,8 @@ def _launch_agents_dir() -> Path:
 
 
 def _generator_path() -> Path:
-    """The fleet plist generator, wherever the operator keeps it."""
-    return Path.home() / GENERATOR_RELATIVE_PATH
+    """The fleet plist generator, in this checkout."""
+    return REPO_ROOT / GENERATOR_RELATIVE_PATH
 
 
 def _retired_keys(text: str) -> set[str]:
@@ -107,7 +107,7 @@ def _retired_key_violations(agents_dir: Path) -> dict[str, set[str]]:
 def _extract_shell_function(script: str, name: str) -> str | None:
     """The shell function *name*'s definition, or None when it is absent.
 
-    The generator is a shell script the operator keeps outside the repo, so
+    The generator is a shell script in the repo, so
     the function is lifted out of it textually and run on its own. The
     closing brace is the first line that is exactly ``}`` -- the generator
     writes its functions that way.
