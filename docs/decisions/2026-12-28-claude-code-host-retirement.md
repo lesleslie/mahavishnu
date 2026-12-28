@@ -43,8 +43,10 @@ instruction file; Pax is the primary harness.
 
 - `QWEN.md` removal remains a separate Qwen-harness retirement decision
   (Phase 4).
-- Migrating the operator's existing `~/.claude/skills` and `~/.claude/agents`
-  content remains a separate operator-approved step.
+- The operator's existing `~/.claude/skills` and `~/.claude/agents` content was
+  already copied into the tracked home assets (`~/.agents`) in `f524e7bfd`
+  (2026-12-19); removing the stale legacy `~/.claude` copies and deciding whether
+  a mirror is maintained remains a separate operator-approved cleanup step.
 
 ## Status
 
