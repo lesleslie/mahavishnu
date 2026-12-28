@@ -1458,3 +1458,30 @@ stops and says so; it does not implement around a stale finding.
   paired with/without three-round procedure and the B1 cost fields to capture.
 - **Still open.** The operator-run live measurement remains open; the plan
   stays active.
+
+### 2026-12-28 — B5 live measurement attempted; incomplete (roster rotation)
+
+- **Attempted paired measurement.** Ran the three-round with/without review
+  measurement on branch `chore/oneiric-floor-043` (commit
+  `15dde4d5122db8f0898d86eb013690c84c438f4a`, base
+  `c8621b8bf305441e8d1067965d8e04c890b4ac18`). The without-list arm was run at
+  `388cce18a` (the true pre-B5 main commit; the runbook/script default
+  `94c5cbc9d` already contains the sweep-list code).
+- **Result: incomplete, not a verdict.** All six real rounds were captured,
+  but `scripts/measure_review_sweep_list.py report` returned
+  `verdict: incomplete` because `same_reviewer_roster` failed: B3's recorded
+  generalist rotation advanced between rounds (without: performance-review,
+  performance-review, test-coverage; with: performance-review,
+  test-coverage, critical-audit). The two arms are therefore not a paired
+  comparison and B5's live acceptance item remains open; the plan stays
+  `active` and no performance claim is recorded.
+- **Evidence.** The generated report (`/tmp/b5-report.md`, `/tmp/b5-report.json`
+  and the capture record `/tmp/b5-measurement.json`) is not committed because
+  `docs/reports/` is gitignored. Per-round capture validation passed except
+  the roster check; all rounds were measured and the sweep anchor was reused
+  in the with-list arm.
+- **Fixes for the next attempt.** Reset/pin the recorded `generalist` in the
+  review state (or otherwise keep the same three-reviewer roster across all
+  six rounds), preserve only the with-arm `sweep_list` when resetting reuse
+  fields, correct the default without-list commit, and make the missing
+  optional `findings` key and `build_sweep_list`/collector contract agree.
