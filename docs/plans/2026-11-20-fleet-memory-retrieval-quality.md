@@ -294,8 +294,8 @@ unified pgvector warm tier.
   (surface × dataset × R@k) and the exact reproduction command. *(2026-12-27:
   published — Akosha R@5/R@10 0.012/0.012; Session-Buddy 0.018/0.022;
   Mahavishnu 0.486/0.498.)*
-- [ ] Add a repo-local recall gate with a **floor** per surface (for example a pytest check wired into Crackerjack; this repo has no GitHub Actions). The floor is set at the measured baseline; it is not aspirational. *(2026-12-28: `tests/benchmarks/test_recall_floor.py` exists but is not yet wired into Crackerjack.)*
-- [ ] Capture the **pre-spine** baseline first if the corpus is still severed — that number is the control. If the spine has already landed, record that the pre-spine control is unavailable. After the spine lands, re-run and publish the delta. *(2026-12-28: the spine has landed; record the control as unavailable and the post-spine delta explicitly.)*
+- [x] Add a repo-local recall gate with a **floor** per surface (for example a pytest check wired into Crackerjack; this repo has no GitHub Actions). The floor is set at the measured baseline; it is not aspirational. *(2026-12-28: `tests/benchmarks/test_recall_floor.py` is the gate — it recomputes R@k from the committed per-question records and fails a missing, emptied, or below-floor surface. Crackerjack runs pytest over `tests/` only under `-t`, so `crackerjack run -t --full-tests` collects it; the merge gate `crackerjack run -v -f` runs fast hooks compiled into Crackerjack 0.97.3 with no repository-local hook slot, so it does not run the gate. The invocations are documented in `settings/crackerjack.yaml`, `RESULTS.md`, and the package docstring.)*
+- [x] Capture the **pre-spine** baseline first if the corpus is still severed — that number is the control. If the spine has already landed, record that the pre-spine control is unavailable. After the spine lands, re-run and publish the delta. *(2026-12-28: the spine's embedding-chain, width and corpus work landed before the first baseline (2026-12-27); the pre-spine control is recorded as unavailable and the delta as not computable in `mahavishnu/benchmarks/recall/RESULTS.md` § "Spine control and delta". The post-spine baseline is the three-surface table.)*
 
 **Exit criteria:** `RESULTS.md` exists with a committed baseline; the
 harness runs end to end; a deliberately broken surface **fails** the floor.
@@ -638,7 +638,7 @@ ______________________________________________________________________
 | `pytest session-buddy/tests/integration/test_capture_harness.py` | A Pax session reaches `bodai.hooks.*` with `harness: pax` set | test output |
 | `pytest session-buddy/tests/unit/test_akosha_sync_dry_run.py` | Session-Buddy `dry_run` previews without mutating | test output |
 | `akosha_search_all_systems(mode="hybrid")` | Returns rows neither single channel returns | Phase 1 harness delta |
-| Recall floor after the spine lands | Delta vs the pre-spine control published | `RESULTS.md` revision history |
+| Recall floor after the spine lands | Pre-spine control recorded as unavailable (no control was captured); post-spine baseline published | `RESULTS.md` § "Spine control and delta" |
 
 ## 8. Risks
 
@@ -784,3 +784,9 @@ ______________________________________________________________________
 - Phase 1's harness, loaders, per-question records and three published baselines are in the tree; the remaining Phase 1 items are the Crackerjack-wired floor gate and the pre-spine control note.
 - Phases 2–5 have no landed code: no `akosha/processing/fusion.py`, no `session_buddy/hooks/pax/`, no `half_life` symbol, and no MCP tool annotations.
 - Phase 2 remains gated on `akosha/docs/plans/2026-11-17-unified-pgvector-warm-tier.md` (draft).
+
+### 2026-12-28 — Phase 1 closed: recall floor gate and spine control recorded
+
+- **Recall floor gate wiring.** `tests/benchmarks/test_recall_floor.py` is the repo-local recall gate (floor per surface, recomputed from the committed per-question records; missing, empty, or below-floor results fail it). Crackerjack's test phase runs pytest over `tests/` only under `-t`, so `crackerjack run -t --full-tests` collects it; the merge gate `crackerjack run -v -f` runs fast hooks only. In Crackerjack 0.97.3 the hook lists are compiled into the installed package and the plugin-discovery code is never instantiated, so there is no repository-local hook slot to add the gate to `-v -f` without an upstream Crackerjack change. The gate's invocations are documented in `settings/crackerjack.yaml`, `mahavishnu/benchmarks/recall/RESULTS.md`, and `mahavishnu/benchmarks/recall/__init__.py`; new tests cover the emptied, below-floor, and missing-results fail paths.
+- **Pre-spine control / post-spine delta.** The spine's embedding-chain, width and corpus work had already landed (embedding chain 2026-12-21; Oneiric 0.43.0 and the consumer pins 2026-12-27) before the first baseline was measured and published on 2026-12-27, so no pre-spine control exists. `RESULTS.md` records the control as unavailable and the delta as not computable, with the three-surface post-spine baseline as the reference point. The spine plan remains `partial` (live `warm.db` rebuild and server restart open).
+- Phase 1's items are now all ticked; Phases 2–5 remain unstarted.

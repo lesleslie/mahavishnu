@@ -536,6 +536,11 @@ def test_publish_writes_baseline_and_report(tmp_path: Any) -> None:
     }
     text = report.read_text(encoding="utf-8")
     assert "| toy | akosha_search_all_systems | 0.500 | 1.000 | r1 |" in text
+    assert "## Gate" in text
+    assert "pytest tests/benchmarks/test_recall_floor.py --no-cov" in text
+    assert "## Spine control and delta" in text
+    assert "Pre-spine control: unavailable" in text
+    assert "not computable" in text
 
 
 def test_publish_refuses_surface_errors(tmp_path: Any) -> None:

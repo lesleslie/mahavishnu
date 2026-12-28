@@ -64,6 +64,61 @@ BASELINE_PATH = Path(__file__).resolve().parent / "baseline.json"
 REPORT_PATH = Path(__file__).resolve().parent / "RESULTS.md"
 DEFAULT_KS = (5, 10)
 
+#: Published in ``RESULTS.md``: how the repo-local floor gate is run.
+#:
+#: Crackerjack runs pytest over ``tests/`` only under ``-t``, so the gate
+#: is collected by ``crackerjack run -t`` (use ``--full-tests`` when the
+#: benchmark data changed, because the default ``--testmon`` selects by
+#: changed Python source). The fast merge gate
+#: (``crackerjack run -v -f``) runs hooks compiled into the installed
+#: Crackerjack package and has no repository-local hook slot in 0.97.3,
+#: so it does not run this gate.
+GATE_SECTION: tuple[str, ...] = (
+    "## Gate",
+    "",
+    "`tests/benchmarks/test_recall_floor.py` recomputes each surface's R@k",
+    "from the committed per-question records and fails when one is missing,",
+    "empty, or below its floor in `baseline.json`. Run it with:",
+    "",
+    "```bash",
+    "pytest tests/benchmarks/test_recall_floor.py --no-cov",
+    "crackerjack run -t --full-tests   # runs tests/, including the floor gate",
+    "```",
+    "",
+    "`crackerjack run -v -f` runs fast hooks only and has no",
+    "repository-local hook slot in Crackerjack 0.97.3, so it does not run",
+    "this gate.",
+)
+
+#: Published in ``RESULTS.md``: the pre-spine control and the delta the
+#: plan asks for.
+#:
+#: The fleet spine
+#: (``docs/plans/2026-11-19-fleet-standardisation.md``) had already landed
+#: its embedding-chain, width and corpus work before the first recall
+#: baseline was measured and published on 2026-12-27. No pre-spine run
+#: was captured, so the control is unavailable and the delta cannot be
+#: computed; the post-spine figures are the reference point.
+SPINE_CONTROL_SECTION: tuple[str, ...] = (
+    "## Spine control and delta",
+    "",
+    "- **Pre-spine control: unavailable.** The fleet spine's embedding",
+    "  chain landed 2026-12-21 and Oneiric 0.43.0 with the consumer pins",
+    "  landed 2026-12-27, before the first recall baseline was measured and",
+    "  published on 2026-12-27. No pre-spine run was captured, so there is",
+    "  no control number. The 2026-12-26 two-question probe that returned",
+    "  no ids was a non-measurement, not a baseline.",
+    "- **Post-spine baseline:** the table above — the three",
+    "  LongMemEval-oracle surfaces, measured 2026-12-27 on isolated servers",
+    "  loaded with the corpus under its exact ids (see the plan's Progress",
+    "  Notes). The spine plan is still `partial`: its live `warm.db`",
+    "  rebuild and server restart remain open.",
+    "- **Delta (post-spine minus pre-spine): not computable** — the",
+    "  pre-spine control is unavailable. The post-spine table is the",
+    "  reference point for the next re-run; record the measured change here",
+    "  when one is published.",
+)
+
 
 class PublishRefusedError(RuntimeError):
     """A run was not publishable as the baseline."""
@@ -294,6 +349,7 @@ def _write_report(datasets: dict[str, Any], report_path: Path) -> None:
             + " | ".join(cells)
             + f" | {row.get('run_id', '—')} |"
         )
+    lines.extend(("", *GATE_SECTION, "", *SPINE_CONTROL_SECTION))
     report_tmp = report_path.with_name(report_path.name + ".tmp")
     report_tmp.write_text("\n".join(lines) + "\n", encoding="utf-8")
     report_tmp.replace(report_path)

@@ -50,3 +50,23 @@
 # the gate, not the filename patterns, is what protects them.
 documentation:
   auto_plan_index_sync_on_publish: false
+
+# Repo-local recall floor gate (REQ-FLEETMEM-001).
+#
+# The gate is `tests/benchmarks/test_recall_floor.py`: it recomputes each
+# surface's R@k from the committed per-question records under
+# `mahavishnu/benchmarks/recall/results/` and fails when one is missing,
+# empty, or below its floor in `mahavishnu/benchmarks/recall/baseline.json`.
+#
+# Crackerjack runs pytest over `tests/` only under `-t`, so the gate is
+# collected by `crackerjack run -t` (use `--full-tests` when the benchmark
+# data changed — the default `--testmon` selects tests by changed Python
+# source, not by the JSON baseline/results) and can be run directly:
+#
+#     pytest tests/benchmarks/test_recall_floor.py --no-cov
+#
+# `crackerjack run -v -f` (the merge gate) runs fast hooks only. Crackerjack
+# 0.97.3 has no repository-local hook slot: FAST_HOOKS is compiled into the
+# installed package, and the plugin-discovery code in `crackerjack.plugins`
+# is not wired into the run. The floor gate therefore does not run under
+# `crackerjack run -v -f`.

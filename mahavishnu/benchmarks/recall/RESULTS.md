@@ -16,3 +16,36 @@ python -m mahavishnu.benchmarks.recall.run --dataset all --publish
 | longmemeval_oracle | akosha_search_all_systems | 0.012 | 0.012 | 20261227T222840Z |
 | longmemeval_oracle | mahavishnu_hybrid_search | 0.486 | 0.498 | 20261227T233906Z |
 | longmemeval_oracle | session_buddy_search_conversations | 0.018 | 0.022 | 20261227T225703Z |
+
+## Gate
+
+`tests/benchmarks/test_recall_floor.py` recomputes each surface's R@k
+from the committed per-question records and fails when one is missing,
+empty, or below its floor in `baseline.json`. Run it with:
+
+```bash
+pytest tests/benchmarks/test_recall_floor.py --no-cov
+crackerjack run -t --full-tests   # runs tests/, including the floor gate
+```
+
+`crackerjack run -v -f` runs fast hooks only and has no
+repository-local hook slot in Crackerjack 0.97.3, so it does not run
+this gate.
+
+## Spine control and delta
+
+- **Pre-spine control: unavailable.** The fleet spine's embedding
+  chain landed 2026-12-21 and Oneiric 0.43.0 with the consumer pins
+  landed 2026-12-27, before the first recall baseline was measured and
+  published on 2026-12-27. No pre-spine run was captured, so there is
+  no control number. The 2026-12-26 two-question probe that returned
+  no ids was a non-measurement, not a baseline.
+- **Post-spine baseline:** the table above — the three
+  LongMemEval-oracle surfaces, measured 2026-12-27 on isolated servers
+  loaded with the corpus under its exact ids (see the plan's Progress
+  Notes). The spine plan is still `partial`: its live `warm.db`
+  rebuild and server restart remain open.
+- **Delta (post-spine minus pre-spine): not computable** — the
+  pre-spine control is unavailable. The post-spine table is the
+  reference point for the next re-run; record the measured change here
+  when one is published.
