@@ -461,6 +461,9 @@ shepherd = [
 # lazy-imports pypdf/ebooklib; trafilatura powers the web_extract escalation path.
 content-ingest = [
     "pypdf>=6.20.0",
+    # Optional native PDF parser (lazy-imported by ContentIngester._read_pdf).
+    # Produces Markdown with headings/tables; OCR is disabled by default.
+    "liteparse>=2.26.0",
     "ebooklib>=0.20",
     "trafilatura>=2.3.1",
     # Lexical scoring for the content quality scorer's RELEVANCE metric
@@ -883,6 +886,7 @@ exclude_deps = [
     "tomli",  # py3.13 stdlib tomllib replacement; transitive on older resolvers
     "gitpython",  # used via `subprocess`-style wrappers and git CLI fallback
     "llama-cpp-python",  # local LLM provider; lazy-loaded by LLM router
+    "liteparse",  # optional native PDF parser; lazy-imported by the content ingester
     "bandit",
     "creosote",
     "detect-secrets",

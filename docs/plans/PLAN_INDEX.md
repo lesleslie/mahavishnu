@@ -353,7 +353,7 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 | Path | Date | Status | Role | Kind | Authorization | Topic | Title |
 |---|---|---|---|---|---|---|---|
 | [`docs/plans/EXECUTION_INDEX.md`](EXECUTION_INDEX.md) | 2026-12-28 | `active` | `canonical` | `reference` |  | `execution-index` | Execution Index — Advisory ranking for open plans |
-| [`docs/plans/2026-12-27-ingestion-crow-ssrf-liteparse.md`](2026-12-27-ingestion-crow-ssrf-liteparse.md) | 2026-12-27 | `draft` | `implementation` |  |  | `content-ingestion` | Ingestion hardening: Crow SSRF policy + web_extract fetch, then optional LiteParse PDF backend |
+| [`docs/plans/2026-12-27-ingestion-crow-ssrf-liteparse.md`](2026-12-27-ingestion-crow-ssrf-liteparse.md) | 2026-12-27 | `complete` | `implementation` |  |  | `content-ingestion` | Ingestion hardening: Crow SSRF policy + web_extract fetch, then optional LiteParse PDF backend |
 | [`docs/plans/2026-12-27-kata-inspired-task-leases.md`](2026-12-27-kata-inspired-task-leases.md) | 2026-12-27 | `active` | `implementation` |  |  | `task-leases` | Kata-inspired task claim leases, next-unowned, comments, and commit-linked completion |
 | [`docs/plans/2026-12-27-mcpsnoop-mcp-traffic-debugging.md`](2026-12-27-mcpsnoop-mcp-traffic-debugging.md) | 2026-12-27 | `active` | `implementation` |  |  | `mcp-traffic-debugging` | mcpsnoop integration for MCP traffic capture and surface checks |
 | [`docs/plans/2026-12-27-session-buddy-transcript-intelligence.md`](2026-12-27-session-buddy-transcript-intelligence.md) | 2026-12-27 | `active` | `implementation` |  |  | `session-transcript-intelligence` | Session-Buddy transcript-derived intelligence: blame, fix/how, handoff packets, and staleness (deja-vu-inspired) |
@@ -669,9 +669,9 @@ Counts of entries per (lifecycle, role) cell across all 10 stores. Useful as a s
 | Role \\ Lifecycle | draft | active | partial | shipped | complete | Total |
 |---|---|---|---|---|---|---|
 | `canonical` | 6 | 108 | 2 | 2 | 31 | **149** |
-| `implementation` | 3 | 18 | 1 | 3 | 32 | **57** |
+| `implementation` | 2 | 18 | 1 | 3 | 33 | **57** |
 | `umbrella` | · | · | · | · | · | **0** |
 | `historical` | · | · | · | · | 34 | **34** |
 | `superseded` | · | · | 1 | · | 33 | **34** |
 
-| **Total** | **9** | **126** | **4** | **5** | **130** | **274** |
+| **Total** | **8** | **126** | **4** | **5** | **131** | **274** |

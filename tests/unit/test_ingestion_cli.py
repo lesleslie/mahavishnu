@@ -217,6 +217,22 @@ class TestSubcommandRegistration:
         assert result.exit_code == 0
         assert "--parallel" in result.output
 
+    def test_url_help_documents_fetcher_options(self):
+        """The url command should expose --fetcher and --crow-url."""
+        app = _make_app()
+        result = runner.invoke(app, ["ingest", "url", "--help"])
+        assert result.exit_code == 0
+        assert "--fetcher" in result.output
+        assert "--crow-url" in result.output
+
+    def test_batch_help_documents_fetcher_options(self):
+        """The batch command should expose --fetcher and --crow-url."""
+        app = _make_app()
+        result = runner.invoke(app, ["ingest", "batch", "--help"])
+        assert result.exit_code == 0
+        assert "--fetcher" in result.output
+        assert "--crow-url" in result.output
+
     def test_url_missing_required_argument_errors(self):
         """Calling ``ingest url`` without a URL should fail with a non-zero code."""
         app = _make_app()
@@ -298,6 +314,51 @@ class TestIngestUrl:
             == EmbeddingProvider.OPENAI
         )
 
+    @patch("mahavishnu.cli.ingestion_cli.create_content_ingester")
+    def test_url_fetcher_and_crow_url_pass_through(self, mock_factory):
+        """--fetcher and --crow-url should reach the factory with output_dir."""
+        mock_factory.return_value = _mock_ingester()
+        with patch("mahavishnu.cli.ingestion_cli.run_sync", side_effect=_fake_run_sync):
+            app = _make_app()
+            result = runner.invoke(
+                app,
+                [
+                    "ingest",
+                    "url",
+                    "https://example.com",
+                    "--fetcher",
+                    "web_reader",
+                    "--crow-url",
+                    "http://crow:9999/mcp",
+                ],
+            )
+        assert result.exit_code == 0
+        factory_kwargs = mock_factory.call_args.kwargs
+        assert factory_kwargs["fetcher"] == "web_reader"
+        assert factory_kwargs["crow_url"] == "http://crow:9999/mcp"
+        assert factory_kwargs["output_dir"] == "ingested"
+
+    @patch("mahavishnu.cli.ingestion_cli.create_content_ingester")
+    def test_url_fetcher_defaults_to_crow(self, mock_factory):
+        """Without flags, the factory should get fetcher=crow and the Crow URL."""
+        mock_factory.return_value = _mock_ingester()
+        with patch("mahavishnu.cli.ingestion_cli.run_sync", side_effect=_fake_run_sync):
+            app = _make_app()
+            result = runner.invoke(app, ["ingest", "url", "https://example.com"])
+        assert result.exit_code == 0
+        factory_kwargs = mock_factory.call_args.kwargs
+        assert factory_kwargs["fetcher"] == "crow"
+        assert factory_kwargs["crow_url"] == "http://localhost:8693/mcp"
+
+    def test_url_invalid_fetcher_exits_nonzero(self):
+        """An unknown --fetcher value should be rejected with a clear error."""
+        app = _make_app()
+        result = runner.invoke(
+            app, ["ingest", "url", "https://example.com", "--fetcher", "bogus"]
+        )
+        assert result.exit_code != 0
+        assert "Unknown --fetcher" in result.output
+
 
 # ---------------------------------------------------------------------------
 # ingest file
@@ -326,6 +387,63 @@ class TestIngestFile:
             result = runner.invoke(app, ["ingest", "file", str(real_file)])
         assert result.exit_code == 0
         assert "Successfully ingested" in result.output
+
+    def test_file_help_lists_pdf_flags(self):
+        """``ingest file --help`` should advertise the PDF parser flags."""
+        app = _make_app()
+        result = runner.invoke(app, ["ingest", "file", "--help"])
+        assert result.exit_code == 0
+        assert "--pdf-parser" in result.output
+        assert "--pdf-ocr" in result.output
+
+    @patch("mahavishnu.cli.ingestion_cli.create_content_ingester")
+    def test_file_pdf_flags_pass_through(self, mock_factory, tmp_path):
+        """--pdf-parser and --pdf-ocr should reach the factory."""
+        real_file = tmp_path / "doc.pdf"
+        real_file.write_bytes(b"%PDF-1.4 fake pdf bytes")
+        mock_factory.return_value = _mock_ingester()
+        with patch("mahavishnu.cli.ingestion_cli.run_sync", side_effect=_fake_run_sync):
+            app = _make_app()
+            result = runner.invoke(
+                app,
+                [
+                    "ingest",
+                    "file",
+                    str(real_file),
+                    "--pdf-parser",
+                    "pypdf",
+                    "--pdf-ocr",
+                ],
+            )
+        assert result.exit_code == 0
+        factory_kwargs = mock_factory.call_args.kwargs
+        assert factory_kwargs["pdf_parser"] == "pypdf"
+        assert factory_kwargs["pdf_ocr_enabled"] is True
+
+    @patch("mahavishnu.cli.ingestion_cli.create_content_ingester")
+    def test_file_pdf_flags_default(self, mock_factory, tmp_path):
+        """Without flags, the factory should get auto parsing and no OCR."""
+        real_file = tmp_path / "doc.pdf"
+        real_file.write_bytes(b"%PDF-1.4 fake pdf bytes")
+        mock_factory.return_value = _mock_ingester()
+        with patch("mahavishnu.cli.ingestion_cli.run_sync", side_effect=_fake_run_sync):
+            app = _make_app()
+            result = runner.invoke(app, ["ingest", "file", str(real_file)])
+        assert result.exit_code == 0
+        factory_kwargs = mock_factory.call_args.kwargs
+        assert factory_kwargs["pdf_parser"] == "auto"
+        assert factory_kwargs["pdf_ocr_enabled"] is False
+
+    def test_file_invalid_pdf_parser_exits_nonzero(self, tmp_path):
+        """An unknown --pdf-parser value should be rejected with a clear error."""
+        real_file = tmp_path / "doc.pdf"
+        real_file.write_bytes(b"%PDF-1.4 fake pdf bytes")
+        app = _make_app()
+        result = runner.invoke(
+            app, ["ingest", "file", str(real_file), "--pdf-parser", "bogus"]
+        )
+        assert result.exit_code != 0
+        assert "Unknown --pdf-parser" in result.output
 
 
 # ---------------------------------------------------------------------------
@@ -371,6 +489,31 @@ class TestIngestBatch:
         assert result.exit_code == 0
         assert "Batch ingestion complete" in result.output
         assert "Success: 2" in result.output
+
+    @patch("mahavishnu.cli.ingestion_cli.create_content_ingester")
+    def test_batch_fetcher_and_crow_url_pass_through(self, mock_factory, tmp_path):
+        """--fetcher and --crow-url should reach the factory for batch."""
+        urls_file = tmp_path / "urls.txt"
+        urls_file.write_text("https://a.test\n", encoding="utf-8")
+        mock_factory.return_value = _mock_ingester()
+        with patch("mahavishnu.cli.ingestion_cli.run_sync", side_effect=_fake_run_sync):
+            app = _make_app()
+            result = runner.invoke(
+                app,
+                [
+                    "ingest",
+                    "batch",
+                    str(urls_file),
+                    "--fetcher",
+                    "web_reader",
+                    "--crow-url",
+                    "http://crow:9999/mcp",
+                ],
+            )
+        assert result.exit_code == 0
+        factory_kwargs = mock_factory.call_args.kwargs
+        assert factory_kwargs["fetcher"] == "web_reader"
+        assert factory_kwargs["crow_url"] == "http://crow:9999/mcp"
 
     @patch("mahavishnu.cli.ingestion_cli.create_content_ingester")
     def test_batch_partial_failure_exits_nonzero(self, mock_factory, tmp_path):

@@ -27,10 +27,9 @@ from datetime import UTC, datetime
 from enum import Enum
 from functools import lru_cache
 import hashlib
-import ipaddress
 from pathlib import Path
-import socket
-from typing import Any, Self, TypedDict, cast
+import time
+from typing import Any, Literal, Self, TypedDict, cast
 import urllib.parse
 
 import httpx2 as httpx
@@ -47,23 +46,9 @@ from ..core.embeddings import (
 )
 from ..core.mcp_result import unwrap_call_tool_result
 from ..core.observability import observe
+from ..mcp.crow.path_security import resolve_public_addresses
 from .quality_scorer import ContentQualityScorer
 from .turboquant_compressor import TurboQuantCompressor
-
-# SSRF protection: blocked IP ranges
-BLOCKED_IP_RANGES = [
-    ipaddress.ip_network("10.0.0.0/8"),  # Private Class A
-    ipaddress.ip_network("172.16.0.0/12"),  # Private Class B
-    ipaddress.ip_network("192.168.0.0/16"),  # Private Class C
-    ipaddress.ip_network("127.0.0.0/8"),  # Loopback
-    ipaddress.ip_network("169.254.0.0/16"),  # Link-local (cloud metadata)
-    ipaddress.ip_network("0.0.0.0/8"),  # Current network
-    ipaddress.ip_network("224.0.0.0/4"),  # Multicast
-    ipaddress.ip_network("240.0.0.0/4"),  # Reserved
-    ipaddress.ip_network("::1/128"),  # IPv6 loopback
-    ipaddress.ip_network("fe80::/10"),  # IPv6 link-local
-    ipaddress.ip_network("fc00::/7"),  # IPv6 private
-]
 
 # Blocked hostnames for SSRF protection
 BLOCKED_HOSTNAMES = [
@@ -103,14 +88,74 @@ _AKOSHA_CLOSE_ERRORS: tuple[type[BaseException], ...] = (
     asyncio.CancelledError,
 )
 
+#: Failures of the Crow MCP transport that justify falling back to web_reader.
+#: In-band Crow extraction errors are ``RuntimeError`` and deliberately not
+#: listed: they must surface rather than silently switch backend.
+_CROW_TRANSPORT_ERRORS: tuple[type[Exception], ...] = (
+    MCPError,
+    MCPServerError,
+    httpx.HTTPError,
+    OSError,
+    ExceptionGroup,
+)
+
+
+def _parse_pdf_with_liteparse(
+    file_path: Path,
+    *,
+    ocr_enabled: bool,
+    max_pages: int,
+    parse_timeout: float,
+) -> tuple[str, int, int, float]:
+    """Parse a PDF with LiteParse and return Markdown plus parse metadata.
+
+    Synchronous; callers run it through ``asyncio.to_thread``. ``pool_size=1``
+    is required whenever ``parse_timeout`` is set, and the parser is closed by
+    its context manager so the worker pool does not abort interpreter
+    shutdown.
+
+    Returns:
+        Tuple of (markdown text, page count, page error count, parse seconds).
+    """
+    import liteparse
+
+    started = time.perf_counter()
+    with liteparse.LiteParse(
+        ocr_enabled=ocr_enabled,
+        output_format="markdown",
+        quiet=True,
+        max_pages=max_pages,
+        parse_timeout=parse_timeout,
+        continue_on_page_error=True,
+        pool_size=1,
+    ) as parser:
+        result = parser.parse(file_path)
+    elapsed = time.perf_counter() - started
+
+    pages = result.pages
+    text = "\n\n".join((page.markdown or page.text or "") for page in pages).strip()
+    page_errors = len(result.page_errors)
+    return text, len(pages), page_errors, round(elapsed, 3)
+
+
+def _read_pdf_with_pypdf(file_path: Path) -> str:
+    """Extract text from a PDF with pypdf, the fallback parser.
+
+    Synchronous; callers run it through ``asyncio.to_thread``.
+    """
+    import pypdf
+
+    reader = pypdf.PdfReader(file_path)
+    return "\n".join(page.extract_text() for page in reader.pages)
+
 
 @lru_cache(maxsize=1)
 def _document_parser_errors() -> tuple[type[Exception], ...]:
     """Exception types raised by the optional PDF and EPUB parsers.
 
-    ``pypdf`` and ``ebooklib`` are lazy, optional dependencies, so their
-    error bases are resolved on first use rather than at import time. A
-    parser that is not installed contributes nothing: the readers already
+    ``pypdf``, ``ebooklib`` and ``liteparse`` are lazy, optional dependencies,
+    so their error bases are resolved on first use rather than at import time.
+    A parser that is not installed contributes nothing: the readers already
     turn that case into a ``RuntimeError``.
     """
     errors: list[type[Exception]] = []
@@ -124,6 +169,12 @@ def _document_parser_errors() -> tuple[type[Exception], ...]:
         from ebooklib.epub import EpubException
 
         errors.append(EpubException)
+    except ImportError:
+        pass
+    try:
+        from liteparse import ParseError, ParseTimeoutError
+
+        errors.extend((ParseError, ParseTimeoutError))
     except ImportError:
         pass
     return tuple(errors)
@@ -200,8 +251,15 @@ class IngestionResult:
 class ContentIngester:
     """Unified content ingestion pipeline.
 
+    Web fetches use Crow's ``web_extract`` tool by default, with web_reader as
+    the fallback backend.
+
+    PDFs use LiteParse (Markdown output) when it is installed in ``auto``
+    mode, with pypdf as the fallback; OCR is off by default.
+
     Integrates with:
-    - web_reader MCP server for fetching web content
+    - Crow MCP server (``web_extract``) for fetching web content by default
+    - web_reader MCP server as the fallback (or explicit ``fetcher="web_reader"``)
     - Akosha for embeddings and knowledge graph storage
     - Crackerjack for semantic file indexing
     - Session-Buddy for tracking ingestion history
@@ -224,8 +282,23 @@ class ContentIngester:
         session_buddy_url: str = "http://localhost:8678/mcp",
         web_reader_url: str = "http://localhost:8699/mcp",  # web_reader MCP port
         turboquant_bits: int | None = None,
+        fetcher: Literal["crow", "web_reader"] = "crow",
+        crow_url: str = "http://localhost:8693/mcp",
+        max_fetch_chars: int = 2_000_000,
+        fetch_timeout: float = 60.0,
+        pdf_parser: Literal["auto", "pypdf", "liteparse"] = "auto",
+        pdf_ocr_enabled: bool = False,
+        max_pdf_bytes: int = 50 * 1024 * 1024,
+        pdf_max_pages: int = 500,
+        pdf_parse_timeout: float = 120.0,
     ):
         """Initialize content ingester.
+
+        Web fetches use Crow ``web_extract`` by default, falling back to the
+        web_reader MCP server on Crow transport failures.
+
+        PDFs use LiteParse (Markdown output) when it is installed in ``auto``
+        mode, with pypdf as the fallback; OCR is off by default.
 
         Args:
             embedding_provider: Preferred embedding provider (None for auto-selection)
@@ -238,11 +311,41 @@ class ContentIngester:
             web_reader_url: web_reader MCP server URL
             turboquant_bits: Enable TurboQuant embedding compression (3 or 4 bits).
                 None disables compression. 4 is recommended (8x ratio, 0.978 similarity).
+            fetcher: Web fetch backend: ``"crow"`` (Crow web_extract, default)
+                or ``"web_reader"``
+            crow_url: Crow MCP server URL (used when fetcher is ``"crow"``)
+            max_fetch_chars: Maximum characters requested from Crow web_extract
+            fetch_timeout: Timeout in seconds for a Crow web_extract call
+            pdf_parser: PDF parser: ``"auto"`` (LiteParse if installed, else
+                pypdf; default), ``"pypdf"``, or ``"liteparse"``
+            pdf_ocr_enabled: Enable OCR while parsing PDFs (slower; default off)
+            max_pdf_bytes: Maximum PDF file size in bytes (default 50 MiB)
+            pdf_max_pages: Maximum PDF pages parsed (default 500)
+            pdf_parse_timeout: Timeout in seconds for a PDF parse (default 120)
         """
         if turboquant_bits is not None and turboquant_bits not in (3, 4):
             raise ValueError(
                 f"turboquant_bits must be 3 or 4, got {turboquant_bits}. "
                 "3 gives 10.7x ratio, 4 gives 8x ratio (recommended)."
+            )
+        if fetcher not in ("crow", "web_reader"):
+            raise ValueError(f"fetcher must be 'crow' or 'web_reader', got {fetcher!r}")
+        if max_fetch_chars <= 0:
+            raise ValueError(f"max_fetch_chars must be positive, got {max_fetch_chars}")
+        if fetch_timeout <= 0:
+            raise ValueError(f"fetch_timeout must be positive, got {fetch_timeout}")
+        if pdf_parser not in ("auto", "pypdf", "liteparse"):
+            raise ValueError(
+                "pdf_parser must be 'auto', 'pypdf', or 'liteparse', "
+                f"got {pdf_parser!r}"
+            )
+        if max_pdf_bytes <= 0:
+            raise ValueError(f"max_pdf_bytes must be positive, got {max_pdf_bytes}")
+        if pdf_max_pages <= 0:
+            raise ValueError(f"pdf_max_pages must be positive, got {pdf_max_pages}")
+        if pdf_parse_timeout <= 0:
+            raise ValueError(
+                f"pdf_parse_timeout must be positive, got {pdf_parse_timeout}"
             )
         self._embedding_provider = embedding_provider
         self._chunk_size = chunk_size
@@ -250,6 +353,14 @@ class ContentIngester:
         self._output_dir = Path(output_dir)
         self._output_dir.mkdir(parents=True, exist_ok=True)
         self._turboquant_bits = turboquant_bits
+        self._fetcher = fetcher
+        self._max_fetch_chars = max_fetch_chars
+        self._fetch_timeout = fetch_timeout
+        self._pdf_parser = pdf_parser
+        self._pdf_ocr_enabled = pdf_ocr_enabled
+        self._max_pdf_bytes = max_pdf_bytes
+        self._pdf_max_pages = pdf_max_pages
+        self._pdf_parse_timeout = pdf_parse_timeout
 
         # One scorer for the ingester, so the drift statistics cover the
         # whole ingestion run rather than one document.
@@ -260,12 +371,14 @@ class ContentIngester:
         self._crackerjack_url = crackerjack_url
         self._session_buddy_url = session_buddy_url
         self._web_reader_url = web_reader_url
+        self._crow_url = crow_url
 
         # Embedding service (lazy initialized)
         self._embedding_service: EmbeddingService | None = None
 
-        # Akosha uses the shared MCP client; the others use HTTP clients
+        # Akosha and Crow use the shared MCP client; the others use HTTP clients
         self._akosha_client: CommonMCPClient | None = None
+        self._crow_client: CommonMCPClient | None = None
         self._crackerjack_client: httpx.AsyncClient | None = None
         self._session_buddy_client: httpx.AsyncClient | None = None
         self._web_reader_client: httpx.AsyncClient | None = None
@@ -321,6 +434,10 @@ class ContentIngester:
                 self._akosha_client = CommonMCPClient(
                     base_url=self._akosha_url, timeout=30.0
                 )
+            if self._crow_client is None:
+                self._crow_client = CommonMCPClient(
+                    base_url=self._crow_url, timeout=30.0
+                )
             if self._crackerjack_client is None:
                 self._crackerjack_client = httpx.AsyncClient(
                     base_url=self._crackerjack_url, timeout=timeout
@@ -350,6 +467,11 @@ class ContentIngester:
                 # A failed MCP connect leaves the session half-entered, so
                 # aclose raises CancelledError/AssertionError; close must not abort.
                 self._log.warning("akosha_client_close_failed", error=str(exc))
+        if self._crow_client:
+            try:
+                await self._crow_client.aclose()
+            except _AKOSHA_CLOSE_ERRORS as exc:
+                self._log.warning("crow_client_close_failed", error=str(exc))
         if self._crackerjack_client:
             await self._crackerjack_client.aclose()
         if self._session_buddy_client:
@@ -473,30 +595,18 @@ class ContentIngester:
             if hostname_lower == blocked or hostname_lower.endswith(f".{blocked}"):
                 raise ValueError(f"Blocked hostname: {hostname}")
 
-    @staticmethod
-    def _check_ip_ranges(hostname: str, port: int | None, scheme: str) -> None:
-        default_port = 443 if scheme == "https" else 80
-        try:
-            addr_info = socket.getaddrinfo(hostname, port or default_port)
-        except socket.gaierror as e:
-            raise ValueError(f"DNS resolution failed for {hostname}: {e}") from e
-        for _family, _, _, _, sockaddr in addr_info:
-            try:
-                ip = ipaddress.ip_address(sockaddr[0])
-            except ValueError:
-                continue
-            for blocked_range in BLOCKED_IP_RANGES:
-                if ip in blocked_range:
-                    raise ValueError(f"Blocked IP range: {ip} is in {blocked_range}")
-
+    # req: REQ-INGEST-001
     def _validate_url(self, url: str) -> None:
         """Validate URL for SSRF protection.
+
+        The address policy is shared with the crow server's SSRF guard
+        (``mahavishnu.mcp.crow.path_security``).
 
         Args:
             url: URL to validate
 
         Raises:
-            ValueError: If URL is blocked or invalid
+            ValueError: If URL is blocked, invalid, or fails DNS resolution
         """
         parsed = urllib.parse.urlparse(url)
 
@@ -510,10 +620,15 @@ class ContentIngester:
             raise ValueError("Invalid URL: no hostname")
 
         self._check_hostname_blocklist(hostname)
-        self._check_ip_ranges(hostname, parsed.port, parsed.scheme)
+        # Accessing ``parsed.port`` validates it (raises ValueError when out
+        # of range), preserving the previous guard's behaviour.
+        _ = parsed.port
+        try:
+            resolve_public_addresses(url)
+        except (PermissionError, TypeError) as exc:
+            raise ValueError(f"Blocked IP range: {exc}") from exc
 
-    @observe(span_name="content_ingester.fetch_url")
-    async def _fetch_url(self, url: str) -> dict[str, Any]:
+    async def _fetch_url_via_web_reader(self, url: str) -> dict[str, Any]:
         """Fetch content from URL using web_reader MCP server.
 
         Args:
@@ -584,12 +699,129 @@ class ContentIngester:
                 "text": text,
                 "title": title,
                 "url": url,
-                "metadata": metadata,
+                "metadata": {
+                    **metadata,
+                    "fetcher": "web_reader",
+                    "final_url": metadata.get("final_url", url),
+                    "status_code": metadata.get("status_code"),
+                    "content_type": metadata.get("content_type", ""),
+                    "truncated": bool(metadata.get("truncated", False)),
+                    "fallback_used": False,
+                },
             }
 
         except Exception as e:  # URL fetch wraps any fetcher/parser failure into a RuntimeError so callers see a stable error type
             self._log.error("fetch_failed", url=url, error=str(e))
             raise RuntimeError(f"Failed to fetch URL {url}: {e}") from e
+
+    async def _fetch_url_via_crow(self, url: str) -> dict[str, Any]:
+        """Fetch content from URL using the Crow ``web_extract`` tool.
+
+        Args:
+            url: URL to fetch
+
+        Returns:
+            Dictionary with content and metadata
+
+        Raises:
+            RuntimeError: If the Crow client is not initialized or Crow
+                returns an in-band error or empty content
+        """
+        if self._crow_client is None:
+            raise RuntimeError("Crow client not initialized")
+
+        result = await self._crow_client.call_tool(
+            "web_extract",
+            {"url": url, "max_length": self._max_fetch_chars},
+            timeout=self._fetch_timeout,
+        )
+        payload = unwrap_call_tool_result(result)
+        if not isinstance(payload, dict):
+            raise RuntimeError(  # noqa: TRY004 — Crow payload contract is RuntimeError
+                "crow web_extract error: unexpected payload"
+            )
+        if payload.get("error"):
+            raise RuntimeError(f"crow web_extract error: {payload['error']}")
+
+        content = payload.get("content") or ""
+        if not content:
+            raise RuntimeError("crow web_extract error: empty content")
+
+        final_url = payload.get("final_url") or url
+        return {
+            "text": content,
+            "title": payload.get("title"),
+            "url": final_url,
+            "metadata": {
+                "fetcher": "crow",
+                "final_url": final_url,
+                "status_code": payload.get("status_code"),
+                "content_type": payload.get("content_type", ""),
+                "truncated": bool(payload.get("truncated", False)),
+                "duration_ms": payload.get("duration_ms", 0),
+                "fallback_used": False,
+            },
+        }
+
+    # req: REQ-INGEST-003
+    @observe(span_name="content_ingester.fetch_url")
+    async def _fetch_url(self, url: str) -> dict[str, Any]:
+        """Fetch content from URL, using Crow ``web_extract`` by default.
+
+        With ``fetcher="crow"`` (the default) content is fetched through
+        Crow's ``web_extract`` tool, falling back to the web_reader MCP
+        server on Crow transport failures. URL validation failures and
+        in-band Crow extraction errors do not fall back.
+
+        Args:
+            url: URL to fetch
+
+        Returns:
+            Dictionary with content and metadata
+
+        Raises:
+            RuntimeError: If fetch fails
+            ValueError: If URL is blocked (SSRF protection)
+        """
+        # SSRF protection: validate URL before fetching
+        self._validate_url(url)
+
+        start = time.perf_counter()
+        if self._fetcher == "crow":
+            if self._crow_client is None:
+                self._log.warning(
+                    "fetch_backend_fallback",
+                    url=url,
+                    error="crow_client_not_initialized",
+                )
+                fetched = await self._fetch_url_via_web_reader(url)
+                fetched["metadata"] = {
+                    **fetched.get("metadata", {}),
+                    "fallback_used": True,
+                }
+            else:
+                try:
+                    fetched = await self._fetch_url_via_crow(url)
+                except _CROW_TRANSPORT_ERRORS as exc:
+                    self._log.warning("fetch_backend_fallback", url=url, error=str(exc))
+                    fetched = await self._fetch_url_via_web_reader(url)
+                    fetched["metadata"] = {
+                        **fetched.get("metadata", {}),
+                        "fallback_used": True,
+                    }
+        else:
+            fetched = await self._fetch_url_via_web_reader(url)
+
+        metadata = fetched.get("metadata", {})
+        self._log.info(
+            "fetch_url",
+            url=url,
+            fetcher=metadata.get("fetcher"),
+            final_url=metadata.get("final_url", fetched.get("url", url)),
+            truncated=metadata.get("truncated", False),
+            elapsed_ms=int((time.perf_counter() - start) * 1000),
+        )
+        return fetched
 
     @observe(span_name="content_ingester.generate_embeddings")
     async def _generate_embeddings(self, texts: list[str]) -> list[list[float]]:
@@ -963,10 +1195,12 @@ class ContentIngester:
             content_type=content_type.value,
         )
 
+        parse_meta: dict[str, Any] = {}
+
         try:
             # Read file based on type
             if content_type == ContentType.PDF:
-                text = await self._read_pdf(file_path)
+                text = await self._read_pdf(file_path, parse_meta)
             elif content_type == ContentType.EPUB:
                 text = await self._read_epub(file_path)
             elif content_type in (ContentType.MARKDOWN, ContentType.TEXT):
@@ -1007,6 +1241,7 @@ class ContentIngester:
                     "chunk_count": len(chunks),
                     "quality": quality,
                     "ingested_at": datetime.now(UTC).isoformat(),
+                    **parse_meta,
                 },
             )
 
@@ -1029,6 +1264,7 @@ class ContentIngester:
                     "word_count": len(text.split()),
                     "char_count": len(text),
                     "quality": quality,
+                    **parse_meta,
                 },
                 turboquant_compression=tq_info_file,
             )
@@ -1062,26 +1298,97 @@ class ContentIngester:
                 error=str(e),
             )
 
-    async def _read_pdf(self, file_path: Path) -> str:
+    # req: REQ-INGEST-004
+    async def _read_pdf(
+        self, file_path: Path, meta: dict[str, Any] | None = None
+    ) -> str:
         """Extract text from PDF file.
+
+        Uses LiteParse (Markdown output) when it is installed and the parser
+        is ``"auto"`` or ``"liteparse"``; in ``"auto"`` mode a missing install
+        or a LiteParse parse error falls back to pypdf. OCR is off by default
+        and untrusted input is capped by ``max_pdf_bytes``, ``pdf_max_pages``
+        and ``pdf_parse_timeout``.
 
         Args:
             file_path: Path to PDF file
+            meta: Optional out-dict populated with parser metadata
+                (``pdf_parser``, plus ``page_count``, ``page_errors`` and
+                ``parse_seconds`` for LiteParse)
 
         Returns:
             Extracted text
+
+        Raises:
+            ValueError: If the file exceeds ``max_pdf_bytes``
+            RuntimeError: If the selected parser is not installed
         """
+        if file_path.exists():
+            size = file_path.stat().st_size
+            if size > self._max_pdf_bytes:
+                raise ValueError(
+                    f"PDF file size {size} exceeds max_pdf_bytes={self._max_pdf_bytes}"
+                )
+
+        if self._pdf_parser in ("auto", "liteparse"):
+            try:
+                import liteparse
+            except ImportError:
+                if self._pdf_parser == "liteparse":
+                    raise RuntimeError(
+                        "liteparse not installed. "
+                        "Install with: uv pip install liteparse"
+                    ) from None
+                self._log.warning(
+                    "pdf_parser_fallback",
+                    path=str(file_path),
+                    reason="liteparse_not_installed",
+                    to="pypdf",
+                )
+            else:
+                try:
+                    (
+                        text,
+                        page_count,
+                        page_errors,
+                        parse_seconds,
+                    ) = await asyncio.to_thread(
+                        _parse_pdf_with_liteparse,
+                        file_path,
+                        ocr_enabled=self._pdf_ocr_enabled,
+                        max_pages=self._pdf_max_pages,
+                        parse_timeout=self._pdf_parse_timeout,
+                    )
+                except (liteparse.ParseError, liteparse.ParseTimeoutError) as exc:
+                    if self._pdf_parser == "liteparse":
+                        raise
+                    self._log.warning(
+                        "pdf_parser_fallback",
+                        path=str(file_path),
+                        reason=str(exc),
+                        to="pypdf",
+                    )
+                else:
+                    if meta is not None:
+                        meta.update(
+                            {
+                                "pdf_parser": "liteparse",
+                                "page_count": page_count,
+                                "page_errors": page_errors,
+                                "parse_seconds": parse_seconds,
+                            }
+                        )
+                    return text
+
         try:
-            import pypdf
-
-            reader = pypdf.PdfReader(file_path)
-            text = "\n".join([page.extract_text() for page in reader.pages])
-            return text
-
+            text = await asyncio.to_thread(_read_pdf_with_pypdf, file_path)
         except ImportError:
             raise RuntimeError(
                 "pypdf not installed. Install with: uv pip install pypdf"
             ) from None
+        if meta is not None:
+            meta["pdf_parser"] = "pypdf"
+        return text
 
     async def _read_epub(self, file_path: Path) -> str:
         """Extract text from EPUB file.
@@ -1208,6 +1515,16 @@ def create_content_ingester(
     chunk_size: int = 1000,
     chunk_overlap: int = 200,
     turboquant_bits: int | None = None,
+    output_dir: str | Path = "ingested",
+    fetcher: Literal["crow", "web_reader"] = "crow",
+    crow_url: str = "http://localhost:8693/mcp",
+    max_fetch_chars: int = 2_000_000,
+    fetch_timeout: float = 60.0,
+    pdf_parser: Literal["auto", "pypdf", "liteparse"] = "auto",
+    pdf_ocr_enabled: bool = False,
+    max_pdf_bytes: int = 50 * 1024 * 1024,
+    pdf_max_pages: int = 500,
+    pdf_parse_timeout: float = 120.0,
 ) -> ContentIngester:
     """Create or get cached content ingester instance.
 
@@ -1216,6 +1533,18 @@ def create_content_ingester(
         chunk_size: Maximum characters per chunk
         chunk_overlap: Character overlap between chunks
         turboquant_bits: Enable TurboQuant compression (3 or 4). None disables.
+        output_dir: Directory to save ingested content
+        fetcher: Web fetch backend: ``"crow"`` (Crow web_extract, default) or
+            ``"web_reader"``
+        crow_url: Crow MCP server URL (used when fetcher is ``"crow"``)
+        max_fetch_chars: Maximum characters requested from Crow web_extract
+        fetch_timeout: Timeout in seconds for a Crow web_extract call
+        pdf_parser: PDF parser: ``"auto"`` (LiteParse if installed, else pypdf),
+            ``"pypdf"``, or ``"liteparse"``
+        pdf_ocr_enabled: Enable OCR while parsing PDFs (slower; default off)
+        max_pdf_bytes: Maximum PDF file size in bytes
+        pdf_max_pages: Maximum PDF pages parsed
+        pdf_parse_timeout: Timeout in seconds for a PDF parse
 
     Returns:
         ContentIngester instance (cached)
@@ -1230,5 +1559,15 @@ def create_content_ingester(
         embedding_provider=embedding_provider,
         chunk_size=chunk_size,
         chunk_overlap=chunk_overlap,
+        output_dir=output_dir,
         turboquant_bits=turboquant_bits,
+        fetcher=fetcher,
+        crow_url=crow_url,
+        max_fetch_chars=max_fetch_chars,
+        fetch_timeout=fetch_timeout,
+        pdf_parser=pdf_parser,
+        pdf_ocr_enabled=pdf_ocr_enabled,
+        max_pdf_bytes=max_pdf_bytes,
+        pdf_max_pages=pdf_max_pages,
+        pdf_parse_timeout=pdf_parse_timeout,
     )

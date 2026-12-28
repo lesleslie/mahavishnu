@@ -331,8 +331,13 @@ mahavishnu quality gate-drift [--repo <path>] [--json]  # Report tracked files t
 ```bash
 mahavishnu ingest url <url> [--chunk-size 1000] [--chunk-overlap 200]
                            [--output ingested] [--provider <p>]
+                           [--fetcher crow|web_reader]
+                           [--crow-url http://localhost:8693/mcp]
 mahavishnu ingest file <path> [--chunk-size N] [--chunk-overlap N] [--provider <p>]
+                           [--pdf-parser auto|pypdf|liteparse] [--pdf-ocr]
 mahavishnu ingest batch <urls.txt> [--parallel N] [--provider <p>]
+                           [--fetcher crow|web_reader]
+                           [--crow-url http://localhost:8693/mcp]
                            [--baseline-mean F] [--baseline-variance F]
 mahavishnu ingest stats [--provider <p>]
 ```
@@ -347,6 +352,21 @@ deterministic mock fallback runs at 1024 dimensions.
 `ingest batch` scores every document it ingests and reports the
 distribution of those scores. With `--baseline-mean`, it also reports
 whether that distribution has drifted from the baseline.
+
+`ingest file` parses PDFs with the optional LiteParse backend when it is
+installed (`uv sync --group content-ingest`) and `--pdf-parser auto` (the
+default) is in effect; otherwise it falls back to pypdf and records
+`pdf_parser: "pypdf"` in the result metadata. `--pdf-parser pypdf` pins the
+fallback parser and `--pdf-parser liteparse` fails if LiteParse is not
+installed. OCR is off by default (`--pdf-ocr` enables it; it is much slower).
+LiteParse results also record `page_count`, `page_errors`, and
+`parse_seconds` in the result metadata.
+
+`--fetcher` picks the web fetch backend for `ingest url` and `ingest batch`:
+`crow` (default; calls Crow's `web_extract` on `--crow-url`, default
+`http://localhost:8693/mcp`) or `web_reader`. When Crow is unreachable the
+ingester falls back to web_reader and records `fallback_used: true` (with
+`fetcher: "web_reader"`) in the result metadata.
 
 ## Coordination
 

@@ -8,7 +8,7 @@ Two helpers:
   null bytes early to avoid Path-construction bypasses.
 - ``validate_url(url)`` — enforces ``http(s)`` only, resolves DNS, and
   blocks any address falling within the reserved private/loopback/link-local
-  ranges enumerated in ``_PRIVATE_NETS``. Catches the IPv4-mapped IPv6
+  ranges enumerated in ``PRIVATE_NETS``. Catches the IPv4-mapped IPv6
   bypass (``::ffff:127.0.0.1``) via ``_is_blocked`` coercion.
 - ``resolve_public_addresses(url)`` — the same policy, returning the
   approved addresses so a caller can pin its connection to them.
@@ -28,7 +28,7 @@ from urllib.parse import urlparse
 # real-world SSRF attempts exploited the gap; the corresponding test in
 # tests/unit/mcp/crow/test_path_security.py::test_validate_url_blocks_all_reserved_ranges
 # pins coverage.
-_PRIVATE_NETS = [
+PRIVATE_NETS = (
     # IPv4 RFC 1918 private
     ipaddress.ip_network("10.0.0.0/8"),
     ipaddress.ip_network("172.16.0.0/12"),
@@ -53,7 +53,10 @@ _PRIVATE_NETS = [
     # IPv4-mapped IPv6 — must be checked AFTER .ipv4_mapped coercion below.
     # Without coercion, `::ffff:127.0.0.1` slips past 127.0.0.0/8.
     ipaddress.ip_network("::ffff:0:0/96"),
-]
+)
+
+# Backwards-compatible alias for internal callers and existing tests.
+_PRIVATE_NETS = PRIVATE_NETS
 
 
 def resolve_workspace_path(path: str, workspace_root: Path) -> Path:
@@ -76,15 +79,15 @@ def resolve_workspace_path(path: str, workspace_root: Path) -> Path:
 
 
 def _is_blocked(ip: ipaddress._BaseAddress) -> bool:
-    """Coerce IPv4-mapped IPv6 to IPv4 then check against _PRIVATE_NETS.
+    """Coerce IPv4-mapped IPv6 to IPv4 then check against PRIVATE_NETS.
 
     ``::ffff:127.0.0.1`` would otherwise slip past ``127.0.0.0/8``. Convert
     via ``.ipv4_mapped`` before containment check (RFC 4291 §2.5.5.2).
     """
     mapped = getattr(ip, "ipv4_mapped", None)
     if mapped is not None:
-        return any(mapped in net for net in _PRIVATE_NETS)
-    return any(ip in net for net in _PRIVATE_NETS)
+        return any(mapped in net for net in PRIVATE_NETS)
+    return any(ip in net for net in PRIVATE_NETS)
 
 
 def resolve_public_addresses(url: str) -> list[str]:
@@ -98,7 +101,7 @@ def resolve_public_addresses(url: str) -> list[str]:
 
     Raises:
         ValueError: non-http scheme, missing scheme, or DNS failure.
-        PermissionError: any resolved address falls in _PRIVATE_NETS.
+        PermissionError: any resolved address falls in PRIVATE_NETS.
     """
     parsed = urlparse(url)
     if parsed.scheme not in ("http", "https"):
@@ -130,6 +133,6 @@ def validate_url(url: str) -> None:
 
     Raises:
         ValueError: non-http scheme, missing scheme, or DNS failure.
-        PermissionError: any resolved address falls in _PRIVATE_NETS.
+        PermissionError: any resolved address falls in PRIVATE_NETS.
     """
     resolve_public_addresses(url)

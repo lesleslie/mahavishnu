@@ -10,6 +10,7 @@ Example:
 """
 
 from pathlib import Path
+from typing import Literal
 
 import structlog
 import typer
@@ -44,6 +45,36 @@ def _resolve_provider(name: str | None) -> EmbeddingProvider | None:
         raise typer.BadParameter(
             f"Unknown --provider {name!r}. Valid: {valid}"
         ) from None
+
+
+def _resolve_fetcher(name: str) -> Literal["crow", "web_reader"]:
+    """Map a CLI --fetcher string to the ingester's fetcher literal.
+
+    Raises ``typer.BadParameter`` for unrecognised values so Typer renders
+    a nice error and exits non-zero.
+    """
+    if name == "crow":
+        return "crow"
+    if name == "web_reader":
+        return "web_reader"
+    raise typer.BadParameter(f"Unknown --fetcher {name!r}. Valid: crow, web_reader")
+
+
+def _resolve_pdf_parser(name: str) -> Literal["auto", "pypdf", "liteparse"]:
+    """Map a CLI --pdf-parser string to the ingester's PDF parser literal.
+
+    Raises ``typer.BadParameter`` for unrecognised values so Typer renders
+    a nice error and exits non-zero.
+    """
+    if name == "auto":
+        return "auto"
+    if name == "pypdf":
+        return "pypdf"
+    if name == "liteparse":
+        return "liteparse"
+    raise typer.BadParameter(
+        f"Unknown --pdf-parser {name!r}. Valid: auto, pypdf, liteparse"
+    )
 
 
 def _format_result(result: dict) -> None:
@@ -122,6 +153,16 @@ def ingest_url(
             "embedding configuration."
         ),
     ),
+    fetcher: str = typer.Option(
+        "crow",
+        "--fetcher",
+        help="Web fetch backend: crow (Crow web_extract, default) or web_reader",
+    ),
+    crow_url: str = typer.Option(
+        "http://localhost:8693/mcp",
+        "--crow-url",
+        help="Crow MCP server URL (used when --fetcher crow)",
+    ),
 ):
     """Ingest content from a URL.
 
@@ -146,6 +187,8 @@ def ingest_url(
             output_dir=output_dir,
             turboquant_bits=_DEFAULT_TURBOQUANT_BITS,
             embedding_provider=_resolve_provider(provider),
+            fetcher=_resolve_fetcher(fetcher),
+            crow_url=crow_url,
         )
 
         async with ingester:
@@ -178,10 +221,23 @@ def ingest_file(
             "embedding configuration."
         ),
     ),
+    pdf_parser: str = typer.Option(
+        "auto",
+        "--pdf-parser",
+        help=(
+            "PDF parser: auto (LiteParse if installed, else pypdf), pypdf, or liteparse"
+        ),
+    ),
+    pdf_ocr: bool = typer.Option(
+        False,
+        "--pdf-ocr",
+        help="Enable OCR for PDF parsing (slower; default off)",
+    ),
 ):
     """Ingest content from a local file.
 
-    Supports PDF, EPUB, Markdown, and text files.
+    Supports PDF, EPUB, Markdown, and text files. PDFs use LiteParse (Markdown
+    output) when installed, with pypdf as the fallback; OCR is off by default.
 
     Embedding backend selection is automatic: the fleet embedding
     configuration selects the oneiric embedding client.
@@ -189,6 +245,7 @@ def ingest_file(
     Example:
         $ mahavishnu ingest file document.pdf
         $ mahavishnu ingest file book.epub
+        $ mahavishnu ingest file report.pdf --pdf-parser liteparse --pdf-ocr
     """
     # Validate file exists
     path = Path(file_path)
@@ -202,6 +259,8 @@ def ingest_file(
             chunk_overlap=chunk_overlap,
             turboquant_bits=_DEFAULT_TURBOQUANT_BITS,
             embedding_provider=_resolve_provider(provider),
+            pdf_parser=_resolve_pdf_parser(pdf_parser),
+            pdf_ocr_enabled=pdf_ocr,
         )
 
         async with ingester:
@@ -248,6 +307,16 @@ def ingest_batch(
             "mean, a variance above 1.5x this is reported as drift."
         ),
     ),
+    fetcher: str = typer.Option(
+        "crow",
+        "--fetcher",
+        help="Web fetch backend: crow (Crow web_extract, default) or web_reader",
+    ),
+    crow_url: str = typer.Option(
+        "http://localhost:8693/mcp",
+        "--crow-url",
+        help="Crow MCP server URL (used when --fetcher crow)",
+    ),
 ):
     """Ingest multiple URLs from a file.
 
@@ -289,6 +358,8 @@ def ingest_batch(
         ingester = create_content_ingester(
             turboquant_bits=_DEFAULT_TURBOQUANT_BITS,
             embedding_provider=_resolve_provider(provider),
+            fetcher=_resolve_fetcher(fetcher),
+            crow_url=crow_url,
         )
 
         async with ingester:

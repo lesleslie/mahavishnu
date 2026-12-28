@@ -41,8 +41,8 @@ Source: `mahavishnu/mcp/crow/path_security.py`. `_PRIVATE_NETS` covers the follo
 def _is_blocked(ip):
     mapped = getattr(ip, "ipv4_mapped", None)
     if mapped is not None:
-        return any(mapped in net for net in _PRIVATE_NETS)
-    return any(ip in net for net in _PRIVATE_NETS)
+        return any(mapped in net for net in PRIVATE_NETS)
+    return any(ip in net for net in PRIVATE_NETS)
 ```
 
 **Why IPv4-mapped IPv6 matters:** `::ffff:127.0.0.1` is a valid IPv6 literal that wraps an IPv4 loopback. Without coercion (`ipaddress.IPv6Address.ipv4_mapped`), containment checks against IPv6-only networks would miss it. See RFC 4291 §2.5.5.2. The dedicated regression test is `tests/unit/mcp/crow/test_path_security.py::test_validate_url_blocks_all_reserved_ranges` (parametrized over all ranges, including the IPv4-mapped case).
@@ -68,6 +68,8 @@ while True:
 ```
 
 `max_redirect_hops` defaults to `5` (`CrowSettings.max_redirect_hops`). A chain exceeding the cap raises `RuntimeError`.
+
+`web_extract` (`mahavishnu/mcp/crow/tools/web_extract.py`) uses the same manual redirect loop with a per-hop `validate_url()` check and the same `max_redirect_hops` cap (raising `RuntimeError` when exceeded). Its `ExtractResult` includes `final_url` (the URL after redirects) and `title` (from `<title>`, `meta[property="og:title"]`, or `<h1>`; `None` for non-HTML responses). Regression coverage lives in `tests/unit/mcp/crow/test_web_extract.py`.
 
 Regression coverage (in `tests/unit/mcp/crow/test_web_tools.py`):
 
@@ -179,8 +181,8 @@ There are **no embedded secrets** in the crow server itself. If `crow_mcp_comman
 ### False-positive triage (`_PRIVATE_NETS` blocks a legitimate URL)
 
 1. Confirm the block: tool raises `PermissionError` matching `SSRF`. The resolved address is in the message.
-2. If the target genuinely resolves to a public IP that is misclassified (rare — `_PRIVATE_NETS` is conservative), check the hostname's DNS records with `dig +short <host>`.
-3. **Do not** widen `_PRIVATE_NETS` to suppress a single host. The right path is to expose the host via a public proxy or update the URL.
+2. If the target genuinely resolves to a public IP that is misclassified (rare — `PRIVATE_NETS` is conservative), check the hostname's DNS records with `dig +short <host>`.
+3. **Do not** widen `PRIVATE_NETS` to suppress a single host. The right path is to expose the host via a public proxy or update the URL.
 4. If the consumer is internal-only and you accept the SSRF risk, set `workspace_root` and `crow:` configuration per-env in `settings/local.yaml` rather than relaxing network policy.
 
 ## 9. Failure Modes & Mitigations
@@ -209,6 +211,7 @@ There are **no embedded secrets** in the crow server itself. If `crow_mcp_comman
 | Redirect chain within cap | `test_web_fetch_redirect_chain_within_max_hops` | same |
 | Redirect chain exceeds cap | `test_web_fetch_redirect_chain_exceeds_max_hops` | same |
 | Relative `Location` resolved | `test_web_fetch_redirect_to_relative_url_resolves_against_current` | same |
+| `web_extract` redirect validation, hop cap, title/final_url | web_extract redirect and title tests | `tests/unit/mcp/crow/test_web_extract.py` |
 | Batch partial failure isolated | `test_web_fetch_batch_partial_failure` | same |
 
 Run the suite:

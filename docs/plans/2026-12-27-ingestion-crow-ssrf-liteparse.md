@@ -1,5 +1,5 @@
 ---
-status: draft
+status: complete
 role: implementation
 kind: plan
 date: 2026-12-27

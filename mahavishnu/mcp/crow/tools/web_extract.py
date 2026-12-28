@@ -17,10 +17,14 @@ last-resort path so the function never raises on pathological HTML — it
 returns a stripped raw string instead.
 
 ``web_extract(url, settings, max_length)`` — fetch and return the
-article's text content. Reuses ``validate_url`` for SSRF protection.
+article's text content along with its ``title`` and ``final_url``. Follows
+redirects manually (the shared client is ``follow_redirects=False``),
+calling ``validate_url`` on every hop so an open redirect or DNS rebind
+cannot land on a private address. Returns ``title: None`` for non-HTML.
 
 ``web_extract_batch(urls, settings, max_length)`` — bounded-concurrency
-fan-out, per-URL failure capture in-band.
+fan-out, per-URL failure capture in-band; delegates each URL to
+``web_extract`` so it inherits the same redirect validation.
 """
 
 from __future__ import annotations
@@ -29,6 +33,7 @@ import asyncio
 from html.parser import HTMLParser
 import re
 from typing import TYPE_CHECKING, Any, TypedDict
+from urllib.parse import urljoin
 
 import httpx2
 from rapidfuzz import fuzz, process
@@ -51,12 +56,17 @@ if TYPE_CHECKING:
 
 class ExtractResult(TypedDict):
     url: str
+    final_url: str
+    title: str | None
     content: str
     truncated: bool
     content_type: str
     status_code: int | None
     error: str | None
     duration_ms: int
+
+
+_REDIRECT_STATUSES = frozenset({301, 302, 303, 307, 308})
 
 
 # Tags whose contents should be dropped entirely (script/style).
@@ -211,6 +221,40 @@ def _stdlib_fallback(html: str) -> str:
     return text.strip()
 
 
+def _extract_title(html: str) -> str | None:
+    """Extract a page title: ``<title>``, then ``og:title``, then ``<h1>``.
+
+    Returns ``None`` when the document has none of these or the parser
+    rejects the HTML.
+    """
+    try:
+        tree = _SelectolaxParser(html)
+        title_node = tree.css_first("title")
+        if title_node is not None:
+            text = (title_node.text(strip=True) or "").strip()
+            if text:
+                return text
+        og_node = tree.css_first('meta[property="og:title"]')
+        if og_node is not None:
+            content = og_node.attributes.get("content")
+            if content and content.strip():
+                return content.strip()
+        h1_node = tree.css_first("h1")
+        if h1_node is not None:
+            text = (h1_node.text(strip=True) or "").strip()
+            if text:
+                return text
+    except _SELECTOLAX_ERRORS:  # parser rejected the HTML
+        return None
+    return None
+
+
+def _extract_page(html: str, content_type: str) -> tuple[str, str | None]:
+    """Extract article text and (for HTML only) the page title."""
+    title = _extract_title(html) if "html" in content_type.lower() else None
+    return _extract_article(html), title
+
+
 def _extract_article(html: str) -> str:
     """3-tier extraction: selectolax (article) -> trafilatura -> stdlib.
 
@@ -261,52 +305,78 @@ def trafilatura_extract_lib(html: str, output_format: str = "txt") -> str | None
     return _t.extract(html, output_format=output_format)
 
 
+# req: REQ-INGEST-002
 async def web_extract(
     url: str,
     settings: CrowSettings,
     max_length: int = 5000,
 ) -> ExtractResult:
-    """Fetch ``url`` and return its article text.
+    """Fetch ``url`` and return its article text, title and ``final_url``.
 
     Raises ``ValueError`` / ``PermissionError`` from ``validate_url``
-    before any HTTP call.
+    before any HTTP call and on every redirect hop, and ``RuntimeError``
+    when the redirect chain exceeds ``settings.max_redirect_hops``.
     """
     import time
 
     validate_url(url)
     client = get_http_client()
     t0 = time.perf_counter()
-    try:
-        resp = await client.get(url, headers={"Accept": "text/html,*/*"})
-    except _FETCH_ERRORS as exc:  # surfaced as a structured ExtractResult
-        return ExtractResult(
-            url=url,
-            content="",
-            truncated=False,
-            content_type="",
-            status_code=None,
-            error=str(exc),
-            duration_ms=int((time.perf_counter() - t0) * 1000),
-        )
+    current_url = url
+    hops = 0
+    while True:
+        try:
+            resp = await client.get(current_url, headers={"Accept": "text/html,*/*"})
+        except _FETCH_ERRORS as exc:  # surfaced as a structured ExtractResult
+            return ExtractResult(
+                url=url,
+                final_url=current_url,
+                title=None,
+                content="",
+                truncated=False,
+                content_type="",
+                status_code=None,
+                error=str(exc),
+                duration_ms=int((time.perf_counter() - t0) * 1000),
+            )
+        if resp.status_code not in _REDIRECT_STATUSES:
+            break
+        location = resp.headers.get("location", "")
+        if not location:
+            break
+        if hops >= settings.max_redirect_hops:
+            raise RuntimeError(
+                f"redirect chain exceeded max_redirect_hops={settings.max_redirect_hops}"
+            )
+        current_url = urljoin(current_url, location)
+        # CRITICAL: re-validate every hop, outside the except block above so
+        # SSRF blocks propagate instead of becoming an in-band error.
+        validate_url(current_url)
+        hops += 1
     elapsed = int((time.perf_counter() - t0) * 1000)
+    content_type = resp.headers.get("content-type", "")
     if resp.status_code >= 400:
         return ExtractResult(
             url=url,
+            final_url=current_url,
+            title=None,
             content="",
             truncated=False,
-            content_type=resp.headers.get("content-type", ""),
+            content_type=content_type,
             status_code=resp.status_code,
             error=f"HTTP {resp.status_code}",
             duration_ms=elapsed,
         )
-    body = await asyncio.to_thread(_extract_article, resp.text)
+    body, title = await asyncio.to_thread(_extract_page, resp.text, content_type)
     truncated = len(body) > max_length
     chunk = body[:max_length]
     return ExtractResult(
         url=url,
+        final_url=current_url,
+        title=title,
         content=chunk,
         truncated=truncated,
-        content_type=resp.headers.get("content-type", ""),
+        content_type=content_type,
         status_code=resp.status_code,
         error=None,
         duration_ms=elapsed,
@@ -368,6 +438,7 @@ _web_extract_batch_impl = web_extract_batch
 __all__ = [
     "ExtractResult",
     "_extract_article",
+    "_extract_title",
     "_find_near_duplicates",
     "_selectolax_extract",
     "_trafilatura_extract",

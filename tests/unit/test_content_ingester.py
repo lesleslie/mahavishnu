@@ -22,10 +22,14 @@ Covers:
 from __future__ import annotations
 
 import asyncio
+from contextlib import contextmanager
 import ipaddress
 import json
 from pathlib import Path
 import socket
+import threading
+import types
+from typing import Self
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import httpx2 as httpx
@@ -36,13 +40,14 @@ from structlog.testing import capture_logs
 
 from mahavishnu.ingesters.content_ingester import (
     BLOCKED_HOSTNAMES,
-    BLOCKED_IP_RANGES,
     ContentIngester,
     ContentType,
     IngestionResult,
     TurboQuantCompressionInfo,
+    _document_parser_errors,
     create_content_ingester,
 )
+from mahavishnu.mcp.crow.path_security import PRIVATE_NETS
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -103,6 +108,31 @@ def _make_akosha_client(payload: dict | None = None) -> MagicMock:
         payload if payload is not None else {"status": "stored"}
     )
     client.call_tool = AsyncMock(return_value=result)
+    client.aclose = AsyncMock()
+    return client
+
+
+def _make_crow_payload(**overrides: object) -> dict:
+    """Build a representative Crow ``web_extract`` payload."""
+    payload: dict = {
+        "url": "https://example.com",
+        "final_url": "https://example.com/final",
+        "title": "Page Title",
+        "content": "Hello world content",
+        "truncated": False,
+        "content_type": "text/html",
+        "status_code": 200,
+        "error": None,
+        "duration_ms": 42,
+    }
+    payload.update(overrides)
+    return payload
+
+
+def _make_crow_client(payload: dict) -> MagicMock:
+    """Build a fake CommonMCPClient for Crow in ContentIngester tests."""
+    client = MagicMock()
+    client.call_tool = AsyncMock(return_value=_make_akosha_result(payload))
     client.aclose = AsyncMock()
     return client
 
@@ -239,6 +269,16 @@ class TestContentIngesterInit:
         assert ingester._crackerjack_url == "http://localhost:8676/mcp"
         assert ingester._session_buddy_url == "http://localhost:8678/mcp"
         assert ingester._web_reader_url == "http://localhost:8699/mcp"
+        assert ingester._fetcher == "crow"
+        assert ingester._crow_url == "http://localhost:8693/mcp"
+        assert ingester._max_fetch_chars == 2_000_000
+        assert ingester._fetch_timeout == 60.0
+        assert ingester._pdf_parser == "auto"
+        assert ingester._pdf_ocr_enabled is False
+        assert ingester._max_pdf_bytes == 50 * 1024 * 1024
+        assert ingester._pdf_max_pages == 500
+        assert ingester._pdf_parse_timeout == 120.0
+        assert ingester._crow_client is None
         assert ingester._initialized is False
         assert ingester._embedding_service is None
         assert ingester._akosha_client is None
@@ -252,11 +292,29 @@ class TestContentIngesterInit:
             crackerjack_url="http://custom:8676/mcp",
             session_buddy_url="http://custom:8678/mcp",
             web_reader_url="http://custom:8699/mcp",
+            fetcher="web_reader",
+            crow_url="http://custom:8693/mcp",
+            max_fetch_chars=5000,
+            fetch_timeout=12.5,
+            pdf_parser="liteparse",
+            pdf_ocr_enabled=True,
+            max_pdf_bytes=1024,
+            pdf_max_pages=7,
+            pdf_parse_timeout=5.5,
         )
         assert ingester._chunk_size == 500
         assert ingester._chunk_overlap == 100
         assert ingester._output_dir == tmp_path / "custom"
         assert ingester._akosha_url == "http://custom:8682/mcp"
+        assert ingester._fetcher == "web_reader"
+        assert ingester._crow_url == "http://custom:8693/mcp"
+        assert ingester._max_fetch_chars == 5000
+        assert ingester._fetch_timeout == 12.5
+        assert ingester._pdf_parser == "liteparse"
+        assert ingester._pdf_ocr_enabled is True
+        assert ingester._max_pdf_bytes == 1024
+        assert ingester._pdf_max_pages == 7
+        assert ingester._pdf_parse_timeout == 5.5
 
     def test_output_dir_created(self, tmp_path: Path):
         nested = tmp_path / "a" / "b" / "c"
@@ -283,6 +341,51 @@ class TestContentIngesterInit:
         assert ingester._turboquant_bits is None
         assert ingester._compressor is None
 
+    def test_invalid_fetcher_raises(self, tmp_path: Path):
+        with pytest.raises(ValueError, match="fetcher must be 'crow' or 'web_reader'"):
+            ContentIngester(output_dir=str(tmp_path), fetcher="bogus")
+
+    def test_non_positive_max_fetch_chars_raises(self, tmp_path: Path):
+        with pytest.raises(ValueError, match="max_fetch_chars must be positive"):
+            ContentIngester(output_dir=str(tmp_path), max_fetch_chars=0)
+
+    @pytest.mark.parametrize("fetch_timeout", [0, -1.0])
+    def test_non_positive_fetch_timeout_raises(
+        self, tmp_path: Path, fetch_timeout: float
+    ):
+        with pytest.raises(ValueError, match="fetch_timeout must be positive"):
+            ContentIngester(output_dir=str(tmp_path), fetch_timeout=fetch_timeout)
+
+    def test_invalid_pdf_parser_raises(self, tmp_path: Path):
+        with pytest.raises(
+            ValueError,
+            match="pdf_parser must be 'auto', 'pypdf', or 'liteparse'",
+        ):
+            ContentIngester(output_dir=str(tmp_path), pdf_parser="bogus")
+
+    @pytest.mark.parametrize("max_pdf_bytes", [0, -1])
+    def test_non_positive_max_pdf_bytes_raises(
+        self, tmp_path: Path, max_pdf_bytes: int
+    ):
+        with pytest.raises(ValueError, match="max_pdf_bytes must be positive"):
+            ContentIngester(output_dir=str(tmp_path), max_pdf_bytes=max_pdf_bytes)
+
+    @pytest.mark.parametrize("pdf_max_pages", [0, -1])
+    def test_non_positive_pdf_max_pages_raises(
+        self, tmp_path: Path, pdf_max_pages: int
+    ):
+        with pytest.raises(ValueError, match="pdf_max_pages must be positive"):
+            ContentIngester(output_dir=str(tmp_path), pdf_max_pages=pdf_max_pages)
+
+    @pytest.mark.parametrize("pdf_parse_timeout", [0, -1.0])
+    def test_non_positive_pdf_parse_timeout_raises(
+        self, tmp_path: Path, pdf_parse_timeout: float
+    ):
+        with pytest.raises(ValueError, match="pdf_parse_timeout must be positive"):
+            ContentIngester(
+                output_dir=str(tmp_path), pdf_parse_timeout=pdf_parse_timeout
+            )
+
 
 # ---------------------------------------------------------------------------
 # ContentIngester -- Initialize / Close
@@ -303,6 +406,7 @@ class TestContentIngesterInitialize:
         assert ingester._initialized is True
         assert ingester._embedding_service is not None
         assert ingester._akosha_client is not None
+        assert ingester._crow_client is not None
         assert ingester._crackerjack_client is not None
         assert ingester._session_buddy_client is not None
         assert ingester._web_reader_client is not None
@@ -381,6 +485,29 @@ class TestContentIngesterInitialize:
         mock_akosha.aclose.assert_awaited_once()
 
     @pytest.mark.asyncio
+    async def test_close_tolerates_crow_session_unwind(self, tmp_path: Path):
+        """A failed Crow session makes aclose raise; close must not abort."""
+        ingester = ContentIngester(output_dir=str(tmp_path))
+        mock_crow = MagicMock()
+        mock_crow.aclose = AsyncMock(
+            side_effect=asyncio.CancelledError("Cancelled via cancel scope")
+        )
+        ingester._akosha_client = None
+        ingester._crow_client = mock_crow
+        ingester._crackerjack_client = None
+        ingester._session_buddy_client = None
+        ingester._web_reader_client = None
+
+        log = MagicMock()
+        ingester._log = log
+
+        await ingester.close()
+
+        mock_crow.aclose.assert_awaited_once()
+        log.warning.assert_called_once()
+        assert log.warning.call_args.args == ("crow_client_close_failed",)
+
+    @pytest.mark.asyncio
     async def test_close_calls_aclose_on_all_clients(self, tmp_path: Path):
         ingester = ContentIngester(output_dir=str(tmp_path))
         with patch(
@@ -391,10 +518,12 @@ class TestContentIngesterInitialize:
 
         # Replace clients with mocks we can verify
         mock_akosha = AsyncMock()
+        mock_crow = AsyncMock()
         mock_crackerjack = AsyncMock()
         mock_session = AsyncMock()
         mock_web_reader = AsyncMock()
         ingester._akosha_client = mock_akosha
+        ingester._crow_client = mock_crow
         ingester._crackerjack_client = mock_crackerjack
         ingester._session_buddy_client = mock_session
         ingester._web_reader_client = mock_web_reader
@@ -402,6 +531,7 @@ class TestContentIngesterInitialize:
         await ingester.close()
 
         mock_akosha.aclose.assert_awaited_once()
+        mock_crow.aclose.assert_awaited_once()
         mock_crackerjack.aclose.assert_awaited_once()
         mock_session.aclose.assert_awaited_once()
         mock_web_reader.aclose.assert_awaited_once()
@@ -635,6 +765,7 @@ class TestChunkText:
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.req(["REQ-INGEST-001", "REQ-INGEST-005"])
 class TestValidateUrl:
     """Tests for _validate_url SSRF protection."""
 
@@ -644,9 +775,7 @@ class TestValidateUrl:
     def test_valid_https_url(self):
         ing = self._make_ingester()
         # This will attempt DNS resolution; we mock socket.getaddrinfo
-        with patch(
-            "mahavishnu.ingesters.content_ingester.socket.getaddrinfo"
-        ) as mock_dns:
+        with patch("mahavishnu.mcp.crow.path_security.socket.getaddrinfo") as mock_dns:
             mock_dns.return_value = [
                 (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 443))
             ]
@@ -654,9 +783,7 @@ class TestValidateUrl:
 
     def test_valid_http_url(self):
         ing = self._make_ingester()
-        with patch(
-            "mahavishnu.ingesters.content_ingester.socket.getaddrinfo"
-        ) as mock_dns:
+        with patch("mahavishnu.mcp.crow.path_security.socket.getaddrinfo") as mock_dns:
             mock_dns.return_value = [
                 (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 80))
             ]
@@ -705,9 +832,7 @@ class TestValidateUrl:
 
     def test_blocked_ip_loopback(self):
         ing = self._make_ingester()
-        with patch(
-            "mahavishnu.ingesters.content_ingester.socket.getaddrinfo"
-        ) as mock_dns:
+        with patch("mahavishnu.mcp.crow.path_security.socket.getaddrinfo") as mock_dns:
             mock_dns.return_value = [
                 (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("127.0.0.1", 443))
             ]
@@ -716,9 +841,7 @@ class TestValidateUrl:
 
     def test_blocked_ip_private_class_a(self):
         ing = self._make_ingester()
-        with patch(
-            "mahavishnu.ingesters.content_ingester.socket.getaddrinfo"
-        ) as mock_dns:
+        with patch("mahavishnu.mcp.crow.path_security.socket.getaddrinfo") as mock_dns:
             mock_dns.return_value = [
                 (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("10.0.0.1", 443))
             ]
@@ -727,9 +850,7 @@ class TestValidateUrl:
 
     def test_blocked_ip_private_class_b(self):
         ing = self._make_ingester()
-        with patch(
-            "mahavishnu.ingesters.content_ingester.socket.getaddrinfo"
-        ) as mock_dns:
+        with patch("mahavishnu.mcp.crow.path_security.socket.getaddrinfo") as mock_dns:
             mock_dns.return_value = [
                 (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("172.16.0.1", 443))
             ]
@@ -738,9 +859,7 @@ class TestValidateUrl:
 
     def test_blocked_ip_private_class_c(self):
         ing = self._make_ingester()
-        with patch(
-            "mahavishnu.ingesters.content_ingester.socket.getaddrinfo"
-        ) as mock_dns:
+        with patch("mahavishnu.mcp.crow.path_security.socket.getaddrinfo") as mock_dns:
             mock_dns.return_value = [
                 (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("192.168.1.1", 443))
             ]
@@ -749,9 +868,7 @@ class TestValidateUrl:
 
     def test_blocked_ip_link_local(self):
         ing = self._make_ingester()
-        with patch(
-            "mahavishnu.ingesters.content_ingester.socket.getaddrinfo"
-        ) as mock_dns:
+        with patch("mahavishnu.mcp.crow.path_security.socket.getaddrinfo") as mock_dns:
             mock_dns.return_value = [
                 (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("169.254.169.254", 80))
             ]
@@ -760,9 +877,7 @@ class TestValidateUrl:
 
     def test_blocked_ip_multicast(self):
         ing = self._make_ingester()
-        with patch(
-            "mahavishnu.ingesters.content_ingester.socket.getaddrinfo"
-        ) as mock_dns:
+        with patch("mahavishnu.mcp.crow.path_security.socket.getaddrinfo") as mock_dns:
             mock_dns.return_value = [
                 (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("224.0.0.1", 80))
             ]
@@ -771,9 +886,7 @@ class TestValidateUrl:
 
     def test_blocked_ipv6_loopback(self):
         ing = self._make_ingester()
-        with patch(
-            "mahavishnu.ingesters.content_ingester.socket.getaddrinfo"
-        ) as mock_dns:
+        with patch("mahavishnu.mcp.crow.path_security.socket.getaddrinfo") as mock_dns:
             mock_dns.return_value = [
                 (socket.AF_INET6, socket.SOCK_STREAM, 6, "", ("::1", 443, 0, 0))
             ]
@@ -784,7 +897,7 @@ class TestValidateUrl:
         ing = self._make_ingester()
         with (
             patch(
-                "mahavishnu.ingesters.content_ingester.socket.getaddrinfo",
+                "mahavishnu.mcp.crow.path_security.socket.getaddrinfo",
                 side_effect=socket.gaierror("DNS failed"),
             ),
             pytest.raises(ValueError, match="DNS resolution failed"),
@@ -794,9 +907,7 @@ class TestValidateUrl:
     def test_multiple_dns_results_blocked_ip(self):
         """DNS returns multiple IPs, one blocked."""
         ing = self._make_ingester()
-        with patch(
-            "mahavishnu.ingesters.content_ingester.socket.getaddrinfo"
-        ) as mock_dns:
+        with patch("mahavishnu.mcp.crow.path_security.socket.getaddrinfo") as mock_dns:
             mock_dns.return_value = [
                 (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 443)),
                 (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("10.0.0.1", 443)),
@@ -804,18 +915,71 @@ class TestValidateUrl:
             with pytest.raises(ValueError, match="Blocked IP range"):
                 ing._validate_url("https://dual-home.example.com")
 
+    def test_blocked_ip_cgnat(self):
+        ing = self._make_ingester()
+        with patch("mahavishnu.mcp.crow.path_security.socket.getaddrinfo") as mock_dns:
+            mock_dns.return_value = [
+                (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("100.64.0.1", 443))
+            ]
+            with pytest.raises(ValueError, match="Blocked IP range"):
+                ing._validate_url("https://evil.com")
+
+    def test_blocked_ip_ipv4_mapped_ipv6(self):
+        ing = self._make_ingester()
+        with patch("mahavishnu.mcp.crow.path_security.socket.getaddrinfo") as mock_dns:
+            mock_dns.return_value = [
+                (
+                    socket.AF_INET6,
+                    socket.SOCK_STREAM,
+                    6,
+                    "",
+                    ("::ffff:127.0.0.1", 443, 0, 0),
+                )
+            ]
+            with pytest.raises(ValueError, match="Blocked IP range"):
+                ing._validate_url("https://evil.com")
+
+    def test_blocked_ip_ipv6_unspecified(self):
+        ing = self._make_ingester()
+        with patch("mahavishnu.mcp.crow.path_security.socket.getaddrinfo") as mock_dns:
+            mock_dns.return_value = [
+                (socket.AF_INET6, socket.SOCK_STREAM, 6, "", ("::", 443, 0, 0))
+            ]
+            with pytest.raises(ValueError, match="Blocked IP range"):
+                ing._validate_url("https://evil.com")
+
+    def test_blocked_ip_reserved(self):
+        ing = self._make_ingester()
+        with patch("mahavishnu.mcp.crow.path_security.socket.getaddrinfo") as mock_dns:
+            mock_dns.return_value = [
+                (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("240.0.0.1", 443))
+            ]
+            with pytest.raises(ValueError, match="Blocked IP range"):
+                ing._validate_url("https://evil.com")
+
+    def test_blocked_ip_non_string_sockaddr_host(self):
+        """A resolver answer whose host is not a string is rejected."""
+        ing = self._make_ingester()
+        with patch("mahavishnu.mcp.crow.path_security.socket.getaddrinfo") as mock_dns:
+            mock_dns.return_value = [
+                (socket.AF_INET, socket.SOCK_STREAM, 6, "", (1234, 443))
+            ]
+            with pytest.raises(ValueError, match="Blocked IP range"):
+                ing._validate_url("https://evil.com")
+
 
 # ---------------------------------------------------------------------------
 # ContentIngester -- _fetch_url
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.req(["REQ-INGEST-003", "REQ-INGEST-005"])
 class TestFetchUrl:
     """Tests for _fetch_url."""
 
     @pytest.mark.asyncio
     async def test_fetch_success(self, tmp_path: Path):
-        ingester = ContentIngester(output_dir=str(tmp_path))
+        ingester = ContentIngester(output_dir=str(tmp_path), fetcher="web_reader")
         ingester._initialized = True
         ingester._web_reader_client = AsyncMock(spec=httpx.AsyncClient)
 
@@ -833,11 +997,17 @@ class TestFetchUrl:
         assert result["text"] == "Hello world content"
         assert result["title"] == "Test"
         assert result["url"] == "https://example.com"
+        assert result["metadata"]["fetcher"] == "web_reader"
+        assert result["metadata"]["fallback_used"] is False
+        assert result["metadata"]["final_url"] == "https://example.com"
+        assert result["metadata"]["status_code"] is None
+        assert result["metadata"]["content_type"] == ""
+        assert result["metadata"]["truncated"] is False
 
     @pytest.mark.asyncio
     async def test_fetch_with_metadata_titles(self, tmp_path: Path):
         """Title extraction prefers metadata.title, og:title, twitter:title."""
-        ingester = ContentIngester(output_dir=str(tmp_path))
+        ingester = ContentIngester(output_dir=str(tmp_path), fetcher="web_reader")
         ingester._initialized = True
         ingester._web_reader_client = AsyncMock(spec=httpx.AsyncClient)
 
@@ -856,7 +1026,7 @@ class TestFetchUrl:
 
     @pytest.mark.asyncio
     async def test_fetch_with_twitter_title(self, tmp_path: Path):
-        ingester = ContentIngester(output_dir=str(tmp_path))
+        ingester = ContentIngester(output_dir=str(tmp_path), fetcher="web_reader")
         ingester._initialized = True
         ingester._web_reader_client = AsyncMock(spec=httpx.AsyncClient)
 
@@ -874,7 +1044,7 @@ class TestFetchUrl:
 
     @pytest.mark.asyncio
     async def test_fetch_no_title(self, tmp_path: Path):
-        ingester = ContentIngester(output_dir=str(tmp_path))
+        ingester = ContentIngester(output_dir=str(tmp_path), fetcher="web_reader")
         ingester._initialized = True
         ingester._web_reader_client = AsyncMock(spec=httpx.AsyncClient)
 
@@ -890,7 +1060,7 @@ class TestFetchUrl:
 
     @pytest.mark.asyncio
     async def test_fetch_http_error_status(self, tmp_path: Path):
-        ingester = ContentIngester(output_dir=str(tmp_path))
+        ingester = ContentIngester(output_dir=str(tmp_path), fetcher="web_reader")
         ingester._initialized = True
         ingester._web_reader_client = AsyncMock(spec=httpx.AsyncClient)
 
@@ -904,7 +1074,7 @@ class TestFetchUrl:
 
     @pytest.mark.asyncio
     async def test_fetch_jsonrpc_error(self, tmp_path: Path):
-        ingester = ContentIngester(output_dir=str(tmp_path))
+        ingester = ContentIngester(output_dir=str(tmp_path), fetcher="web_reader")
         ingester._initialized = True
         ingester._web_reader_client = AsyncMock(spec=httpx.AsyncClient)
 
@@ -923,7 +1093,7 @@ class TestFetchUrl:
 
     @pytest.mark.asyncio
     async def test_fetch_empty_result(self, tmp_path: Path):
-        ingester = ContentIngester(output_dir=str(tmp_path))
+        ingester = ContentIngester(output_dir=str(tmp_path), fetcher="web_reader")
         ingester._initialized = True
         ingester._web_reader_client = AsyncMock(spec=httpx.AsyncClient)
 
@@ -939,7 +1109,7 @@ class TestFetchUrl:
 
     @pytest.mark.asyncio
     async def test_fetch_not_initialized(self, tmp_path: Path):
-        ingester = ContentIngester(output_dir=str(tmp_path))
+        ingester = ContentIngester(output_dir=str(tmp_path), fetcher="web_reader")
         ingester._web_reader_client = None
         with (
             patch.object(ingester, "_validate_url"),
@@ -949,14 +1119,14 @@ class TestFetchUrl:
 
     @pytest.mark.asyncio
     async def test_fetch_ssrf_blocked(self, tmp_path: Path):
-        ingester = ContentIngester(output_dir=str(tmp_path))
+        ingester = ContentIngester(output_dir=str(tmp_path), fetcher="web_reader")
         ingester._initialized = True
         with pytest.raises(ValueError, match="Blocked hostname"):
             await ingester._fetch_url("http://localhost/secret")
 
     @pytest.mark.asyncio
     async def test_fetch_network_error(self, tmp_path: Path):
-        ingester = ContentIngester(output_dir=str(tmp_path))
+        ingester = ContentIngester(output_dir=str(tmp_path), fetcher="web_reader")
         ingester._initialized = True
         ingester._web_reader_client = AsyncMock(spec=httpx.AsyncClient)
         ingester._web_reader_client.post.side_effect = httpx.ConnectError(
@@ -972,7 +1142,7 @@ class TestFetchUrl:
     @pytest.mark.asyncio
     async def test_fetch_single_result_object(self, tmp_path: Path):
         """Result is a dict, not a list -- should be wrapped."""
-        ingester = ContentIngester(output_dir=str(tmp_path))
+        ingester = ContentIngester(output_dir=str(tmp_path), fetcher="web_reader")
         ingester._initialized = True
         ingester._web_reader_client = AsyncMock(spec=httpx.AsyncClient)
 
@@ -986,6 +1156,184 @@ class TestFetchUrl:
             result = await ingester._fetch_url("https://example.com")
         assert result["text"] == "content"
         assert result["title"] == "Single"
+
+    @pytest.mark.asyncio
+    async def test_fetch_via_crow_success(self, tmp_path: Path):
+        ingester = ContentIngester(
+            output_dir=str(tmp_path),
+            fetcher="crow",
+            max_fetch_chars=12345,
+            fetch_timeout=60.0,
+        )
+        ingester._initialized = True
+        crow_client = _make_crow_client(_make_crow_payload())
+        ingester._crow_client = crow_client
+        ingester._web_reader_client = AsyncMock(spec=httpx.AsyncClient)
+
+        with patch.object(ingester, "_validate_url"):
+            result = await ingester._fetch_url("https://example.com")
+
+        assert result["text"] == "Hello world content"
+        assert result["title"] == "Page Title"
+        assert result["url"] == "https://example.com/final"
+        metadata = result["metadata"]
+        assert metadata["fetcher"] == "crow"
+        assert metadata["final_url"] == "https://example.com/final"
+        assert metadata["status_code"] == 200
+        assert metadata["content_type"] == "text/html"
+        assert metadata["truncated"] is False
+        assert metadata["duration_ms"] == 42
+        assert metadata["fallback_used"] is False
+
+        crow_client.call_tool.assert_awaited_once_with(
+            "web_extract",
+            {"url": "https://example.com", "max_length": 12345},
+            timeout=60.0,
+        )
+        # Explicit timeout overrides CommonMCPClient.call_tool's 5.0 s default.
+        assert crow_client.call_tool.await_args.kwargs["timeout"] > 5.0
+        ingester._web_reader_client.post.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_fetch_via_crow_truncated_flag(self, tmp_path: Path):
+        ingester = ContentIngester(output_dir=str(tmp_path), fetcher="crow")
+        ingester._initialized = True
+        ingester._crow_client = _make_crow_client(_make_crow_payload(truncated=True))
+        ingester._web_reader_client = AsyncMock(spec=httpx.AsyncClient)
+
+        with patch.object(ingester, "_validate_url"):
+            result = await ingester._fetch_url("https://example.com")
+
+        assert result["metadata"]["truncated"] is True
+        assert result["metadata"]["fetcher"] == "crow"
+        assert result["metadata"]["fallback_used"] is False
+        ingester._web_reader_client.post.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_fetch_via_crow_in_band_error_does_not_fall_back(
+        self, tmp_path: Path
+    ):
+        ingester = ContentIngester(output_dir=str(tmp_path), fetcher="crow")
+        ingester._initialized = True
+        crow_client = _make_crow_client(
+            _make_crow_payload(content="", error="HTTP 404")
+        )
+        ingester._crow_client = crow_client
+        ingester._web_reader_client = AsyncMock(spec=httpx.AsyncClient)
+
+        with (
+            patch.object(ingester, "_validate_url"),
+            pytest.raises(RuntimeError, match="crow web_extract error"),
+        ):
+            await ingester._fetch_url("https://example.com")
+
+        crow_client.call_tool.assert_awaited_once()
+        ingester._web_reader_client.post.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_fetch_via_crow_empty_content_does_not_fall_back(
+        self, tmp_path: Path
+    ):
+        ingester = ContentIngester(output_dir=str(tmp_path), fetcher="crow")
+        ingester._initialized = True
+        ingester._crow_client = _make_crow_client(
+            _make_crow_payload(content="", error=None)
+        )
+        ingester._web_reader_client = AsyncMock(spec=httpx.AsyncClient)
+
+        with (
+            patch.object(ingester, "_validate_url"),
+            pytest.raises(RuntimeError, match="crow web_extract error: empty content"),
+        ):
+            await ingester._fetch_url("https://example.com")
+
+        ingester._web_reader_client.post.assert_not_awaited()
+
+    @pytest.mark.parametrize(
+        "transport_error",
+        [
+            httpx.ConnectError("connection refused"),
+            MCPServerError("crow down"),
+        ],
+    )
+    @pytest.mark.asyncio
+    async def test_fetch_via_crow_transport_error_falls_back(
+        self, tmp_path: Path, transport_error: Exception
+    ):
+        ingester = ContentIngester(output_dir=str(tmp_path), fetcher="crow")
+        ingester._initialized = True
+        crow_client = MagicMock()
+        crow_client.call_tool = AsyncMock(side_effect=transport_error)
+        crow_client.aclose = AsyncMock()
+        ingester._crow_client = crow_client
+        ingester._web_reader_client = AsyncMock(spec=httpx.AsyncClient)
+        ingester._web_reader_client.post.return_value = _make_mcp_response(
+            200, _make_web_reader_response(text="fallback content", title="Fallback")
+        )
+
+        with patch.object(ingester, "_validate_url"):
+            result = await ingester._fetch_url("https://example.com")
+
+        assert result["text"] == "fallback content"
+        assert result["title"] == "Fallback"
+        assert result["metadata"]["fetcher"] == "web_reader"
+        assert result["metadata"]["fallback_used"] is True
+        crow_client.call_tool.assert_awaited_once()
+        ingester._web_reader_client.post.assert_awaited_once()
+
+    @pytest.mark.asyncio
+    async def test_fetch_crow_client_none_falls_back_to_web_reader(
+        self, tmp_path: Path
+    ):
+        ingester = ContentIngester(output_dir=str(tmp_path))
+        ingester._initialized = True
+        ingester._crow_client = None
+        ingester._web_reader_client = AsyncMock(spec=httpx.AsyncClient)
+        ingester._web_reader_client.post.return_value = _make_mcp_response(
+            200, _make_web_reader_response(text="fallback content", title="Fallback")
+        )
+
+        with patch.object(ingester, "_validate_url"):
+            result = await ingester._fetch_url("https://example.com")
+
+        assert result["text"] == "fallback content"
+        assert result["metadata"]["fetcher"] == "web_reader"
+        assert result["metadata"]["fallback_used"] is True
+        ingester._web_reader_client.post.assert_awaited_once()
+
+    @pytest.mark.asyncio
+    async def test_fetch_ssrf_blocked_calls_no_backend(self, tmp_path: Path):
+        ingester = ContentIngester(output_dir=str(tmp_path), fetcher="crow")
+        ingester._initialized = True
+        crow_client = _make_crow_client(_make_crow_payload())
+        ingester._crow_client = crow_client
+        ingester._web_reader_client = AsyncMock(spec=httpx.AsyncClient)
+
+        with pytest.raises(ValueError, match="Blocked hostname"):
+            await ingester._fetch_url("http://localhost/secret")
+
+        crow_client.call_tool.assert_not_awaited()
+        ingester._web_reader_client.post.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_fetch_web_reader_skips_crow(self, tmp_path: Path):
+        ingester = ContentIngester(output_dir=str(tmp_path), fetcher="web_reader")
+        ingester._initialized = True
+        crow_client = _make_crow_client(_make_crow_payload())
+        ingester._crow_client = crow_client
+        ingester._web_reader_client = AsyncMock(spec=httpx.AsyncClient)
+        ingester._web_reader_client.post.return_value = _make_mcp_response(
+            200, _make_web_reader_response(text="reader content", title="Reader")
+        )
+
+        with patch.object(ingester, "_validate_url"):
+            result = await ingester._fetch_url("https://example.com")
+
+        assert result["text"] == "reader content"
+        assert result["metadata"]["fetcher"] == "web_reader"
+        assert result["metadata"]["fallback_used"] is False
+        crow_client.call_tool.assert_not_awaited()
+        ingester._web_reader_client.post.assert_awaited_once()
 
 
 # ---------------------------------------------------------------------------
@@ -1337,6 +1685,8 @@ class TestIngestUrl:
         assert result.error is None
         assert "word_count" in result.metadata
         assert "char_count" in result.metadata
+        assert result.metadata["fetcher"] == "web_reader"
+        assert result.metadata["fallback_used"] is True
 
     @pytest.mark.asyncio
     async def test_ingest_blog_success(self, tmp_path: Path):
@@ -1687,12 +2037,119 @@ class TestIngestFile:
 # ---------------------------------------------------------------------------
 
 
+# liteparse's own ParseError / ParseTimeoutError. The real package is an
+# optional dependency, so the fakes below stand in for it.
+class _FakeParseError(Exception):
+    """Minimal stand-in for ``liteparse.ParseError``."""
+
+
+class _FakeParseTimeoutError(Exception):
+    """Minimal stand-in for ``liteparse.ParseTimeoutError``."""
+
+
+class _FakeLiteParsePage:
+    """Minimal stand-in for a LiteParse page (``.markdown`` / ``.text``)."""
+
+    def __init__(self, markdown: str = "", text: str = "") -> None:
+        self.markdown = markdown
+        self.text = text
+
+
+class _FakeLiteParseResult:
+    """Minimal stand-in for the object returned by ``LiteParse.parse``."""
+
+    def __init__(
+        self,
+        pages: list[_FakeLiteParsePage],
+        page_errors: list[object] | None = None,
+    ) -> None:
+        self.pages = pages
+        self.page_errors = list(page_errors or [])
+
+
+def _make_fake_liteparse(
+    result: _FakeLiteParseResult | None = None,
+    *,
+    error: BaseException | None = None,
+    calls: list[dict[str, object]] | None = None,
+    parse_thread_ids: list[int] | None = None,
+) -> types.ModuleType:
+    """Build a fake ``liteparse`` module exposing LiteParse and its errors.
+
+    ``calls`` records each LiteParse construction (kwargs and whether the
+    context manager exited); ``parse_thread_ids`` records the thread each
+    ``parse`` call ran on.
+    """
+    module = types.ModuleType("liteparse")
+    module.ParseError = _FakeParseError
+    module.ParseTimeoutError = _FakeParseTimeoutError
+    recorded: list[dict[str, object]] = calls if calls is not None else []
+    default_result = result or _FakeLiteParseResult(
+        [
+            _FakeLiteParsePage("# Heading\n\nbody1", "body1"),
+            _FakeLiteParsePage("", "body2"),
+        ]
+    )
+
+    class LiteParse:
+        def __init__(self, **kwargs: object) -> None:
+            self._record: dict[str, object] = {"kwargs": kwargs, "closed": False}
+            recorded.append(self._record)
+
+        def __enter__(self) -> Self:
+            return self
+
+        def __exit__(self, *exc_info: object) -> bool:
+            self._record["closed"] = True
+            return False
+
+        def parse(self, file_path: Path) -> _FakeLiteParseResult:
+            if parse_thread_ids is not None:
+                parse_thread_ids.append(threading.get_ident())
+            if error is not None:
+                raise error
+            return default_result
+
+    module.LiteParse = LiteParse
+    return module
+
+
+def _make_fake_pypdf(page_texts: list[str]) -> MagicMock:
+    """Build a fake ``pypdf`` module whose PdfReader yields ``page_texts``."""
+    pages = []
+    for page_text in page_texts:
+        page = MagicMock()
+        page.extract_text.return_value = page_text
+        pages.append(page)
+    reader = MagicMock()
+    reader.pages = pages
+    module = MagicMock()
+    module.PdfReader.return_value = reader
+    return module
+
+
+@contextmanager
+def _patched_parser_modules(**modules: object):
+    """Patch ``sys.modules`` parser entries and keep the error cache clean.
+
+    ``_document_parser_errors`` is ``lru_cache``'d, so a fake liteparse seen
+    by it would otherwise leak its exception classes into later tests.
+    """
+    _document_parser_errors.cache_clear()
+    try:
+        with patch.dict("sys.modules", modules):
+            yield
+    finally:
+        _document_parser_errors.cache_clear()
+
+
+@pytest.mark.req(["REQ-INGEST-004", "REQ-INGEST-005"])
 class TestReadPdf:
     """Tests for _read_pdf."""
 
     @pytest.mark.asyncio
     async def test_read_pdf_success(self, tmp_path: Path):
-        ingester = ContentIngester(output_dir=str(tmp_path))
+        ingester = ContentIngester(output_dir=str(tmp_path), pdf_parser="pypdf")
 
         mock_page1 = MagicMock()
         mock_page1.extract_text.return_value = "Page one content"
@@ -1711,7 +2168,7 @@ class TestReadPdf:
 
     @pytest.mark.asyncio
     async def test_read_pdf_import_error(self, tmp_path: Path):
-        ingester = ContentIngester(output_dir=str(tmp_path))
+        ingester = ContentIngester(output_dir=str(tmp_path), pdf_parser="pypdf")
 
         # Make import of pypdf raise ImportError
         import builtins
@@ -1726,6 +2183,240 @@ class TestReadPdf:
         with patch("builtins.__import__", side_effect=_mock_import):
             with pytest.raises(RuntimeError, match="pypdf not installed"):
                 await ingester._read_pdf(tmp_path / "test.pdf")
+
+    @pytest.mark.asyncio
+    async def test_auto_uses_liteparse(self, tmp_path: Path):
+        pdf = tmp_path / "document.pdf"
+        pdf.write_bytes(b"%PDF-1.4 fake pdf bytes")
+        ingester = ContentIngester(
+            output_dir=str(tmp_path), pdf_max_pages=12, pdf_parse_timeout=3.5
+        )
+        calls: list[dict[str, object]] = []
+        result = _FakeLiteParseResult(
+            pages=[
+                _FakeLiteParsePage("# Heading\n\nbody1", "body1"),
+                _FakeLiteParsePage("", "body2"),
+            ],
+            page_errors=[object()],
+        )
+        fake = _make_fake_liteparse(result, calls=calls)
+        meta: dict[str, object] = {}
+
+        with _patched_parser_modules(liteparse=fake):
+            text = await ingester._read_pdf(pdf, meta)
+
+        assert text == "# Heading\n\nbody1\n\nbody2"
+        assert meta["pdf_parser"] == "liteparse"
+        assert meta["page_count"] == 2
+        assert meta["page_errors"] == 1
+        assert isinstance(meta["parse_seconds"], float)
+        assert meta["parse_seconds"] >= 0
+        assert len(calls) == 1
+        assert calls[0]["closed"] is True
+        assert calls[0]["kwargs"] == {
+            "ocr_enabled": False,
+            "output_format": "markdown",
+            "quiet": True,
+            "max_pages": 12,
+            "parse_timeout": 3.5,
+            "continue_on_page_error": True,
+            "pool_size": 1,
+        }
+
+    @pytest.mark.asyncio
+    async def test_ocr_and_page_limits_forwarded_to_liteparse(self, tmp_path: Path):
+        pdf = tmp_path / "document.pdf"
+        pdf.write_bytes(b"%PDF-1.4 fake pdf bytes")
+        ingester = ContentIngester(
+            output_dir=str(tmp_path),
+            pdf_ocr_enabled=True,
+            pdf_max_pages=7,
+            pdf_parse_timeout=5.0,
+        )
+        calls: list[dict[str, object]] = []
+        fake = _make_fake_liteparse(calls=calls)
+
+        with _patched_parser_modules(liteparse=fake):
+            await ingester._read_pdf(pdf)
+
+        kwargs = calls[0]["kwargs"]
+        assert isinstance(kwargs, dict)
+        assert kwargs["ocr_enabled"] is True
+        assert kwargs["max_pages"] == 7
+        assert kwargs["parse_timeout"] == 5.0
+
+    @pytest.mark.asyncio
+    async def test_parse_runs_off_the_event_loop(self, tmp_path: Path):
+        pdf = tmp_path / "document.pdf"
+        pdf.write_bytes(b"%PDF-1.4 fake pdf bytes")
+        ingester = ContentIngester(output_dir=str(tmp_path))
+        thread_ids: list[int] = []
+        fake = _make_fake_liteparse(parse_thread_ids=thread_ids)
+        main_thread_id = threading.get_ident()
+
+        with _patched_parser_modules(liteparse=fake):
+            await ingester._read_pdf(pdf)
+
+        assert thread_ids
+        assert thread_ids[0] != main_thread_id
+
+    @pytest.mark.asyncio
+    async def test_auto_falls_back_to_pypdf_when_liteparse_missing(
+        self, tmp_path: Path
+    ):
+        pdf = tmp_path / "document.pdf"
+        pdf.write_bytes(b"%PDF-1.4 fake pdf bytes")
+        ingester = ContentIngester(output_dir=str(tmp_path))
+        ingester._log = MagicMock()
+        pypdf = _make_fake_pypdf(["pypdf text"])
+        meta: dict[str, object] = {}
+
+        with _patched_parser_modules(liteparse=None, pypdf=pypdf):
+            text = await ingester._read_pdf(pdf, meta)
+
+        assert text == "pypdf text"
+        assert meta["pdf_parser"] == "pypdf"
+        ingester._log.warning.assert_called_once_with(
+            "pdf_parser_fallback",
+            path=str(pdf),
+            reason="liteparse_not_installed",
+            to="pypdf",
+        )
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("error_type", [_FakeParseError, _FakeParseTimeoutError])
+    async def test_auto_falls_back_to_pypdf_on_liteparse_error(
+        self, tmp_path: Path, error_type: type[Exception]
+    ):
+        pdf = tmp_path / "document.pdf"
+        pdf.write_bytes(b"%PDF-1.4 fake pdf bytes")
+        ingester = ContentIngester(output_dir=str(tmp_path))
+        ingester._log = MagicMock()
+        fake = _make_fake_liteparse(error=error_type("boom"))
+        pypdf = _make_fake_pypdf(["fallback text"])
+        meta: dict[str, object] = {}
+
+        with _patched_parser_modules(liteparse=fake, pypdf=pypdf):
+            text = await ingester._read_pdf(pdf, meta)
+
+        assert text == "fallback text"
+        assert meta["pdf_parser"] == "pypdf"
+        ingester._log.warning.assert_called_once_with(
+            "pdf_parser_fallback",
+            path=str(pdf),
+            reason="boom",
+            to="pypdf",
+        )
+        pypdf.PdfReader.assert_called_once_with(pdf)
+
+    @pytest.mark.asyncio
+    async def test_explicit_liteparse_missing_raises(self, tmp_path: Path):
+        ingester = ContentIngester(output_dir=str(tmp_path), pdf_parser="liteparse")
+
+        with _patched_parser_modules(liteparse=None):
+            with pytest.raises(
+                RuntimeError, match="liteparse not installed"
+            ) as exc_info:
+                await ingester._read_pdf(tmp_path / "test.pdf")
+
+        assert "uv pip install liteparse" in str(exc_info.value)
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("error_type", [_FakeParseError, _FakeParseTimeoutError])
+    async def test_explicit_liteparse_error_propagates(
+        self, tmp_path: Path, error_type: type[Exception]
+    ):
+        pdf = tmp_path / "document.pdf"
+        pdf.write_bytes(b"%PDF-1.4 fake pdf bytes")
+        ingester = ContentIngester(output_dir=str(tmp_path), pdf_parser="liteparse")
+        fake = _make_fake_liteparse(error=error_type("boom"))
+        pypdf = _make_fake_pypdf(["should not be used"])
+
+        with _patched_parser_modules(liteparse=fake, pypdf=pypdf):
+            with pytest.raises(error_type, match="boom"):
+                await ingester._read_pdf(pdf)
+
+        pypdf.PdfReader.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_file_size_cap_rejects_oversized_pdf(self, tmp_path: Path):
+        pdf = tmp_path / "big.pdf"
+        pdf.write_bytes(b"x" * 11)
+        ingester = ContentIngester(
+            output_dir=str(tmp_path), pdf_parser="pypdf", max_pdf_bytes=10
+        )
+        pypdf = _make_fake_pypdf(["should not be used"])
+
+        with _patched_parser_modules(pypdf=pypdf):
+            with pytest.raises(ValueError, match="exceeds max_pdf_bytes"):
+                await ingester._read_pdf(pdf)
+
+        pypdf.PdfReader.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_pypdf_path_records_parser_metadata(self, tmp_path: Path):
+        ingester = ContentIngester(output_dir=str(tmp_path), pdf_parser="pypdf")
+        pypdf = _make_fake_pypdf(["Page one", "Page two"])
+        meta: dict[str, object] = {}
+
+        with _patched_parser_modules(pypdf=pypdf):
+            text = await ingester._read_pdf(tmp_path / "test.pdf", meta)
+
+        assert text == "Page one\nPage two"
+        assert meta == {"pdf_parser": "pypdf"}
+
+    def test_document_parser_errors_includes_liteparse_errors(self):
+        fake = _make_fake_liteparse()
+
+        with _patched_parser_modules(liteparse=fake):
+            errors = _document_parser_errors()
+
+        assert _FakeParseError in errors
+        assert _FakeParseTimeoutError in errors
+
+    @pytest.mark.asyncio
+    async def test_ingest_file_records_liteparse_metadata(self, tmp_path: Path):
+        pdf_file = tmp_path / "report.pdf"
+        pdf_file.write_bytes(b"%PDF-1.4 fake pdf bytes")
+        ingester = ContentIngester(output_dir=str(tmp_path))
+        ingester._initialized = True
+        ingester._akosha_client = _make_akosha_client()
+        ingester._crackerjack_client = AsyncMock(spec=httpx.AsyncClient)
+        ingester._session_buddy_client = AsyncMock(spec=httpx.AsyncClient)
+
+        mock_service = AsyncMock()
+        mock_service.embed.return_value = MagicMock(embeddings=[[0.1] * 10])
+        ingester._embedding_service = mock_service
+
+        ingester._crackerjack_client.post.return_value = _make_mcp_response(200)
+        ingester._session_buddy_client.post.return_value = _make_mcp_response(200)
+
+        result_data = _FakeLiteParseResult(
+            pages=[
+                _FakeLiteParsePage("# Report\n\nfirst page", "first page"),
+                _FakeLiteParsePage("second page", "second page"),
+            ],
+            page_errors=[object()],
+        )
+        fake = _make_fake_liteparse(result_data)
+
+        with _patched_parser_modules(liteparse=fake):
+            result = await ingester.ingest_file(pdf_file)
+
+        assert result.success is True
+        assert result.metadata["pdf_parser"] == "liteparse"
+        assert result.metadata["page_count"] == 2
+        assert result.metadata["page_errors"] == 1
+        assert isinstance(result.metadata["parse_seconds"], float)
+        assert result.metadata["parse_seconds"] >= 0
+
+        name, arguments = ingester._akosha_client.call_tool.await_args.args
+        assert name == "akosha_store_memory"
+        akosha_meta = arguments["metadata"]
+        assert akosha_meta["pdf_parser"] == "liteparse"
+        assert akosha_meta["page_count"] == 2
+        assert akosha_meta["page_errors"] == 1
+        assert isinstance(akosha_meta["parse_seconds"], float)
 
 
 # ---------------------------------------------------------------------------
@@ -1843,7 +2534,7 @@ class TestIngestFileBookFormats:
 
     @pytest.mark.asyncio
     async def test_ingest_pdf_file(self, tmp_path: Path):
-        ingester = ContentIngester(output_dir=str(tmp_path))
+        ingester = ContentIngester(output_dir=str(tmp_path), pdf_parser="pypdf")
         ingester._initialized = True
         ingester._akosha_client = _make_akosha_client()
         ingester._crackerjack_client = AsyncMock(spec=httpx.AsyncClient)
@@ -1878,7 +2569,7 @@ class TestIngestFileBookFormats:
     @pytest.mark.asyncio
     async def test_ingest_pdf_missing_pypdf(self, tmp_path: Path):
         """PDF ingestion fails gracefully when pypdf is not installed."""
-        ingester = ContentIngester(output_dir=str(tmp_path))
+        ingester = ContentIngester(output_dir=str(tmp_path), pdf_parser="pypdf")
         ingester._initialized = True
 
         pdf_file = tmp_path / "missing.pdf"
@@ -2074,6 +2765,38 @@ class TestCreateContentIngester:
         ingester = create_content_ingester()
         assert ingester._turboquant_bits is None
 
+    def test_forwards_fetch_and_output_options(self, tmp_path: Path):
+        ingester = create_content_ingester(
+            output_dir=str(tmp_path),
+            chunk_size=777,
+            fetcher="web_reader",
+            crow_url="http://crow.test:8693/mcp",
+            max_fetch_chars=5000,
+            fetch_timeout=12.5,
+        )
+        assert ingester._output_dir == tmp_path
+        assert ingester._chunk_size == 777
+        assert ingester._fetcher == "web_reader"
+        assert ingester._crow_url == "http://crow.test:8693/mcp"
+        assert ingester._max_fetch_chars == 5000
+        assert ingester._fetch_timeout == 12.5
+
+    def test_forwards_pdf_options(self, tmp_path: Path):
+        ingester = create_content_ingester(
+            output_dir=str(tmp_path),
+            chunk_size=778,
+            pdf_parser="pypdf",
+            pdf_ocr_enabled=True,
+            max_pdf_bytes=4096,
+            pdf_max_pages=9,
+            pdf_parse_timeout=7.5,
+        )
+        assert ingester._pdf_parser == "pypdf"
+        assert ingester._pdf_ocr_enabled is True
+        assert ingester._max_pdf_bytes == 4096
+        assert ingester._pdf_max_pages == 9
+        assert ingester._pdf_parse_timeout == 7.5
+
 
 # ---------------------------------------------------------------------------
 # TurboQuant integration — ContentIngester
@@ -2188,32 +2911,41 @@ class TestContentIngesterTurboQuant:
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.req(["REQ-INGEST-001", "REQ-INGEST-005"])
 class TestSsrfConstants:
     """Validate SSRF protection constants are comprehensive."""
 
     def test_blocked_ip_ranges_include_loopback(self):
         loopback = ipaddress.ip_network("127.0.0.0/8")
-        assert loopback in BLOCKED_IP_RANGES
+        assert loopback in PRIVATE_NETS
 
     def test_blocked_ip_ranges_include_private(self):
         private_a = ipaddress.ip_network("10.0.0.0/8")
         private_b = ipaddress.ip_network("172.16.0.0/12")
         private_c = ipaddress.ip_network("192.168.0.0/16")
-        assert private_a in BLOCKED_IP_RANGES
-        assert private_b in BLOCKED_IP_RANGES
-        assert private_c in BLOCKED_IP_RANGES
+        assert private_a in PRIVATE_NETS
+        assert private_b in PRIVATE_NETS
+        assert private_c in PRIVATE_NETS
 
     def test_blocked_ip_ranges_include_link_local(self):
         link_local = ipaddress.ip_network("169.254.0.0/16")
-        assert link_local in BLOCKED_IP_RANGES
+        assert link_local in PRIVATE_NETS
+
+    def test_blocked_ip_ranges_include_cgnat(self):
+        cgnat = ipaddress.ip_network("100.64.0.0/10")
+        assert cgnat in PRIVATE_NETS
 
     def test_blocked_ip_ranges_include_ipv6(self):
         v6_loopback = ipaddress.ip_network("::1/128")
         v6_link_local = ipaddress.ip_network("fe80::/10")
         v6_private = ipaddress.ip_network("fc00::/7")
-        assert v6_loopback in BLOCKED_IP_RANGES
-        assert v6_link_local in BLOCKED_IP_RANGES
-        assert v6_private in BLOCKED_IP_RANGES
+        assert v6_loopback in PRIVATE_NETS
+        assert v6_link_local in PRIVATE_NETS
+        assert v6_private in PRIVATE_NETS
+
+    def test_blocked_ip_ranges_include_ipv4_mapped_ipv6(self):
+        v4_mapped = ipaddress.ip_network("::ffff:0:0/96")
+        assert v4_mapped in PRIVATE_NETS
 
     def test_blocked_hostnames_include_localhost(self):
         assert "localhost" in BLOCKED_HOSTNAMES
@@ -2702,7 +3434,9 @@ class TestNarrowedExceptionBoundaries:
 
     @staticmethod
     def _ingester(tmp_path: Path) -> ContentIngester:
-        ingester = ContentIngester(output_dir=str(tmp_path))
+        # Pin pypdf so PDF tests exercise the fallback path deterministically,
+        # even when the optional liteparse package is installed.
+        ingester = ContentIngester(output_dir=str(tmp_path), pdf_parser="pypdf")
         ingester._initialized = True
         ingester._embedding_service = AsyncMock()
         ingester._embedding_service.embed.return_value = MagicMock(
