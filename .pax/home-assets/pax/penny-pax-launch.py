@@ -57,6 +57,8 @@ ITERM_GIF_DECODE_PER_FRAME = 0.035
 """Seconds iTerm2's sandboxed worker takes to decode one animated-GIF frame (measured)."""
 ITERM_GIF_DECODE_BASE = 0.5
 """Extra seconds for transferring and registering the GIF before its animation clock starts."""
+GIF_ONE_SHOT_FINAL_DELAY = 0xFFFF
+"""Last-frame delay, in centiseconds (655.35s), so the one-shot splash GIF holds its final frame."""
 KITTY_IMAGE_ID = 0x50454E4E
 KITTY_CHUNK = 4096
 UPDATE_PYTHON = "3.15"
@@ -3506,6 +3508,83 @@ def _gif_stats(data: bytes) -> tuple[float, int]:
     return total / 100.0, frames
 
 
+def _gif_play_once(data: bytes) -> bytes:
+    """Return `data` so the animated GIF plays once and rests on its last frame.
+
+    iTerm2 ignores a GIF's loop count and repeats frames on its final cumulative
+    delay (`iTermAnimatedImageInfo`), so extend the last frame's delay to the
+    16-bit ceiling and drop the NETSCAPE loop extension. Static GIFs are left
+    untouched.
+    """
+    if len(data) < 13 or data[:6] not in (b"GIF87a", b"GIF89a"):
+        return data
+    packed = data[10]
+    pos = 13
+    if packed & 0x80:
+        pos += 3 * (1 << ((packed & 0x07) + 1))
+    frames = 0
+    pending_delay: int | None = None
+    final_delay: int | None = None
+    loop_extension: tuple[int, int] | None = None
+    while pos < len(data):
+        marker = data[pos]
+        pos += 1
+        if marker == 0x3B:
+            break
+        if marker == 0x21 and pos < len(data):
+            label = data[pos]
+            pos += 1
+            start = pos - 2
+            if label == 0xF9 and pos + 5 <= len(data) and data[pos] == 4:
+                pending_delay = pos + 2
+            elif (
+                label == 0xFF
+                and pos + 12 <= len(data)
+                and data[pos] == 0x0B
+                and data[pos + 1 : pos + 12] == b"NETSCAPE2.0"
+            ):
+                end = pos
+                while end < len(data):
+                    size = data[end]
+                    end += 1 + size
+                    if size == 0:
+                        break
+                loop_extension = (start, end)
+            while pos < len(data):
+                size = data[pos]
+                pos += 1 + size
+                if size == 0:
+                    break
+        elif marker == 0x2C:
+            if pos + 9 > len(data):
+                break
+            final_delay = pending_delay
+            pending_delay = None
+            image_packed = data[pos + 8]
+            pos += 9
+            if image_packed & 0x80:
+                pos += 3 * (1 << ((image_packed & 0x07) + 1))
+            if pos >= len(data):
+                break
+            pos += 1
+            while pos < len(data):
+                size = data[pos]
+                pos += 1 + size
+                if size == 0:
+                    break
+            frames += 1
+        else:
+            break
+    if frames < 2 or final_delay is None:
+        return data
+    out = bytearray(data)
+    out[final_delay : final_delay + 2] = GIF_ONE_SHOT_FINAL_DELAY.to_bytes(2, "little")
+    if loop_extension is not None:
+        start, end = loop_extension
+        del out[start:end]
+    return bytes(out)
+
+
 def _gif_seconds(data: bytes) -> float:
     """Animated-GIF duration in seconds, from its graphic-control frame delays."""
     return _gif_stats(data)[0]
@@ -3572,8 +3651,13 @@ def _patch_splash_gif(
     preferred_cols: int,
     original_run: Callable[..., None],
 ) -> None:
-    """Draw Penny's animated GIF inline (iTerm2), with the text frames as fallback."""
+    """Draw Penny's one-shot GIF inline (iTerm2), with the text frames as fallback."""
     encoded, data_size, width, height, _frames = gif
+    raw = base64.b64decode(encoded)
+    one_shot = _gif_play_once(raw)
+    if one_shot is not raw:
+        encoded = base64.b64encode(one_shot).decode("ascii")
+        data_size = len(one_shot)
 
     def run(self: Any) -> None:
         size = self._size

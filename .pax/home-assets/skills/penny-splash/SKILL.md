@@ -125,7 +125,12 @@ gifski -r 10 -Q 70 -W 480 -o "$W/splash.gif" "$W/penny_pax_2.mp4"
 - **iTerm2**: the animated GIF is the default. iTerm2 3.6+ draws Kitty
   graphics **still images but ignores Kitty animation frames** (`a=f`/`a=a`),
   so the Kitty JSON would show only frame 0 there. iTerm2 decodes the animated
-  GIF lazily (~35 ms/frame); the hold adds that decode time.
+  GIF lazily (~35 ms/frame); the hold adds that decode time. iTerm2 ignores a
+  GIF's loop count and repeats frames on the final cumulative delay, so the
+  launcher sends a one-shot copy: it drops the NETSCAPE loop extension and sets
+  the last frame's delay to the 16-bit ceiling (655.35s). The clip plays from
+  start to finish once and rests on its last frame; the hold still uses the
+  original clip length.
 - **Kitty / Ghostty**: the Kitty graphics animation (`splash-kitty.json`) is
   the default and near-instant; the hold is frames × gap_ms.
 - **Other terminals**: the colour ASCII `frames.json`.

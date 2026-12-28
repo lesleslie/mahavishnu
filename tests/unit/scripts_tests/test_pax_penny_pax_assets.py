@@ -3029,6 +3029,28 @@ def _splash_gif_bytes(width: int = 480, height: int = 270) -> bytes:
     )
 
 
+def _animated_splash_gif_bytes() -> bytes:
+    def frame(delay: int) -> bytes:
+        return (
+            b"\x21\xf9\x04\x00"
+            + delay.to_bytes(2, "little")
+            + b"\x00\x00"
+            + b"\x2c\x00\x00\x00\x00\x02\x00\x02\x00\x00"
+            + b"\x02\x02\x4c\x01\x00"
+        )
+
+    return (
+        b"GIF89a"
+        + (2).to_bytes(2, "little")
+        + (2).to_bytes(2, "little")
+        + b"\x00\x00\x00"
+        + b"\x21\xff\x0bNETSCAPE2.0\x03\x01\x00\x00\x00"
+        + frame(10)
+        + frame(10)
+        + b"\x3b"
+    )
+
+
 def test_launcher_status_footer_labels_and_fixed_columns() -> None:
     launcher = _load_module(_LAUNCHER, "pax_penny_pax_status_test")
     theme = types.SimpleNamespace(MUTED="muted", LITHIUM="lithium")
@@ -3152,6 +3174,60 @@ def test_launcher_splash_gif_sequence_chunks_inline_image(
     ]
     assert chunks == [encoded[i : i + 8] for i in range(0, len(encoded), 8)]
     assert sequence.endswith("\x1b]1337;FileEnd\x07")
+
+
+def test_launcher_gif_play_once_holds_last_frame_and_drops_loop() -> None:
+    launcher = _load_module(_LAUNCHER, "pax_penny_pax_launcher_test")
+    data = _animated_splash_gif_bytes()
+    once = launcher._gif_play_once(data)
+    assert b"NETSCAPE2.0" not in once
+    assert len(once) == len(data) - 19
+    assert launcher._gif_stats(once)[1] == 2
+    gces = [
+        offset
+        for offset in range(len(once))
+        if once.startswith(b"\x21\xf9\x04", offset)
+    ]
+    delays = [
+        int.from_bytes(once[offset + 4 : offset + 6], "little") for offset in gces
+    ]
+    assert delays == [10, launcher.GIF_ONE_SHOT_FINAL_DELAY]
+    assert launcher._gif_play_once(once) == once
+    static = _splash_gif_bytes()
+    assert launcher._gif_play_once(static) == static
+
+
+def test_launcher_splash_gif_sends_one_shot_payload(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    launcher = _load_module(_LAUNCHER, "pax_penny_pax_launcher_test")
+    monkeypatch.setattr(launcher, "ITERM_IMAGE_CHUNK", 16)
+    data = _animated_splash_gif_bytes()
+    encoded = base64.b64encode(data).decode("ascii")
+
+    class FakeSplash:
+        def _run(self) -> None:
+            return None
+
+    module = types.SimpleNamespace(Splash=FakeSplash)
+    launcher._patch_splash_gif(
+        module, (encoded, len(data), 2, 2, 2), 10, FakeSplash._run
+    )
+    splash = module.Splash()
+    splash._size = os.terminal_size((120, 40))
+    splash._stream = io.StringIO()
+    splash._stop = types.SimpleNamespace(is_set=lambda: True, wait=lambda _: None)
+    splash._run()
+    sequence = splash._stream.getvalue()
+    one_shot = launcher._gif_play_once(data)
+    assert f"size={len(one_shot)};" in sequence
+    parts = sequence.split("\x1b]1337;")[1:]
+    chunks = [
+        part.removeprefix("FilePart=").removesuffix("\x07")
+        for part in parts
+        if part.startswith("FilePart=")
+    ]
+    assert base64.b64decode("".join(chunks), validate=True) == one_shot
 
 
 def test_launcher_splash_box_fits_the_terminal() -> None:

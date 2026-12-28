@@ -50,8 +50,13 @@ the transfer size, and its GIF is 480×270 gifski q70 at 10 fps (110 frames).
 iTerm2 draws Kitty-graphics still images but ignores the Kitty animation frames
 (`a=f`/`a=a`), so its splash stays on the animated GIF by default; iTerm2's
 sandboxed worker decodes an animated GIF lazily at about 35 ms per frame, so the
-animation starts after ~3.9 s and the hold extends by that decode time. Set
-`PENNY_SPLASH_GIF=0` to fall back to the ASCII frames (100×28, 20 fps). By default
+animation starts after ~3.9 s and the hold extends by that decode time. iTerm2
+ignores a GIF's loop count and repeats frames on its final cumulative delay, so
+the launcher sends a one-shot copy: the NETSCAPE loop extension is dropped and
+the final frame's delay is extended to the 16-bit ceiling, so the clip plays
+from start to finish once and rests on its last frame until the splash closes.
+Set `PENNY_SPLASH_GIF=0` to fall back to the ASCII frames (100×28, 20 fps). By
+default
 the splash stays up for one
 full pass of the clip (11s) before Pax takes over; launch with
 `penny-pax --no-splash` to skip the splash for one start, or set
