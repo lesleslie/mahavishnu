@@ -13,7 +13,7 @@ title = "Mahavishnu Betterleaks Configuration"
 
 prefilter = '''
 matchesAny(attributes["path"], [
-    `^(?:\./)?(?:\.crackerjack|\.cache|\.venv|build|dist|htmlcov)/`,
+    `^(?:\./)?(?:\.git|\.crackerjack|\.cache|\.venv|build|dist|htmlcov)/`,
     `(?:^|/)(?:__pycache__|\.backups|backups)/`,
     `\.py[co]$`,
     `^(?:\./)?\.idea/workspace\.xml$`,
