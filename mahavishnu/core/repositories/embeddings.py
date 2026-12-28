@@ -31,6 +31,15 @@ logger = logging.getLogger(__name__)
 #: is 2000 dimensions, so 1024 indexes without a cast expression.
 EMBEDDING_DIMENSION = 1024
 
+#: Fleet-wide admissible embedding width bounds, shared with Oneiric's
+#: ``OTelStorageSettings.embedding_dimension`` and Crackerjack's
+#: ``SemanticConfig.embedding_dimension``. Kept wider than the current fleet
+#: width so the contract does not encode it as a hidden ceiling; the stored
+#: column width (``EMBEDDING_DIMENSION``) is enforced at runtime by
+#: ``validate_embedding_vector``.
+EMBEDDING_DIM_MIN = 128
+EMBEDDING_DIM_MAX = 4096
+
 # ---------------------------------------------------------------------------
 # Static query constants — no f-strings, all user values via positional params.
 # ---------------------------------------------------------------------------
@@ -120,15 +129,21 @@ class EmbeddingCreate(BaseModel):
     model_name: str = Field(..., description="Embedding model name")
     embedding_dim: int = Field(
         default=EMBEDDING_DIMENSION,
-        ge=EMBEDDING_DIMENSION,
-        le=EMBEDDING_DIMENSION,
-        description="Embedding dimension (fixed to the stored vector width)",
+        ge=EMBEDDING_DIM_MIN,
+        le=EMBEDDING_DIM_MAX,
+        description=(
+            "Embedding dimension. Contract bound is the fleet-wide "
+            "128..4096 range; must match the stored vector width"
+        ),
     )
     embedding: list[float] = Field(
         ...,
-        min_length=EMBEDDING_DIMENSION,
-        max_length=EMBEDDING_DIMENSION,
-        description="Embedding vector (fixed to the stored vector width)",
+        min_length=EMBEDDING_DIM_MIN,
+        max_length=EMBEDDING_DIM_MAX,
+        description=(
+            "Embedding vector. Contract bound is the fleet-wide "
+            "128..4096 range; must match the stored vector width"
+        ),
     )
     metadata: dict[str, Any] = Field(
         default_factory=dict, description="Additional metadata"
@@ -171,11 +186,21 @@ class EmbeddingUpdate(BaseModel):
 
     embedding: list[float] | None = Field(
         None,
-        min_length=EMBEDDING_DIMENSION,
-        max_length=EMBEDDING_DIMENSION,
-        description="Updated embedding vector (fixed to the stored vector width)",
+        min_length=EMBEDDING_DIM_MIN,
+        max_length=EMBEDDING_DIM_MAX,
+        description=(
+            "Updated embedding vector. Contract bound is the fleet-wide "
+            "128..4096 range; must match the stored vector width"
+        ),
     )
     metadata: dict[str, Any] | None = Field(None, description="Metadata updates")
+
+    @model_validator(mode="after")
+    def _validate_embedding_width(self) -> EmbeddingUpdate:
+        """Reject vectors that do not match the stored column width."""
+        if self.embedding is not None:
+            validate_embedding_vector(self.embedding)
+        return self
 
 
 # =============================================================================
@@ -311,6 +336,8 @@ class EmbeddingRepository(
 
 __all__ = [
     "EMBEDDING_DIMENSION",
+    "EMBEDDING_DIM_MAX",
+    "EMBEDDING_DIM_MIN",
     "EmbeddingCreate",
     "EmbeddingRead",
     "EmbeddingRepository",

@@ -979,7 +979,7 @@ blocker for an installed fleet.
   `FLEET_EMBEDDING_DIM` — `models.py` `Vector(FLEET_EMBEDDING_DIM)`,
   `queries.py` shape check, `migrations.py` `VECTOR({FLEET_EMBEDDING_DIM})`,
   `settings.py` `embedding_dimension` default with `le=4096`.)*
-- [ ] **Raise the `le=1024` validation bounds — and note that the fleet
+- [x] **Raise the `le=1024` validation bounds — and note that the fleet
   width lands exactly on the current ceiling.** Four fields in the
   fleet cap a width at 1024: `EmbeddingCreate.embedding_dim` and
   `EmbeddingCreate.embedding` (mahavishnu
@@ -999,10 +999,15 @@ blocker for an installed fleet.
   above 1024 fails Mahavishnu's entire settings load until Oneiric
   releases.** Raise them to `le=4096` so the bound stops being a
   hidden ceiling on the contract.
-  *(Partial 2026-12-26: Oneiric's `OTelStorageSettings` (`cf6f69b`) and
-  Crackerjack's `SemanticConfig` use `le=4096`; Mahavishnu's
-  `EmbeddingCreate` now fixes the width to `EMBEDDING_DIMENSION` (1024)
-  rather than raising its bound.)*
+  *(Verified 2026-12-28: Oneiric 0.43.1's `OTelStorageSettings`
+  (`embedding_dimension`, `ge=128, le=4096`) and Crackerjack 0.97.3's
+  `SemanticConfig` (`embedding_dimension`, `ge=128, le=4096`) carry the
+  raised bound. Mahavishnu's `EmbeddingCreate.embedding_dim` (`ge=128, le=4096`) and `EmbeddingCreate.embedding` (`min_length=128, max_length=4096`) now match, and `EmbeddingUpdate.embedding` was raised
+  the same way; `validate_embedding_vector` (run as both models' `after`
+  validator and by `search_similar`/hybrid search) still rejects any
+  width other than `EMBEDDING_DIMENSION` (1024), so the schema bound is
+  the fleet contract range and the stored `vector(1024)` column stays a
+  runtime check.)*
 - [x] **Make `SubstrateSettings` the source of truth for the width, and
   add the missing validator.** `embedding__dim` (`:211-219`) and
   `warm__embedding_dim` (`:106-115`) both default **384**. Their

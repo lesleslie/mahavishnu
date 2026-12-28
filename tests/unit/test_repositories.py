@@ -1219,6 +1219,21 @@ class TestPydanticModels:
                 embedding_dim=1025,
             )
 
+    def test_embedding_create_rejects_in_contract_but_non_stored_width(self):
+        import pydantic
+
+        from mahavishnu.core.repositories.embeddings import EmbeddingCreate
+
+        # 1536 is inside the 128..4096 contract bound but not the stored
+        # vector column width.
+        with pytest.raises(pydantic.ValidationError, match="expected 1024"):
+            EmbeddingCreate(
+                document_id=uuid4(),
+                model_name="test",
+                embedding=[0.1] * 1536,
+                embedding_dim=1536,
+            )
+
     def test_embedding_create_rejects_dim_length_mismatch(self):
         import pydantic
 
@@ -1252,6 +1267,8 @@ class TestPydanticModels:
         assert validate_embedding_vector([0.1] * EMBEDDING_DIMENSION) == 1024
         with pytest.raises(ValueError, match="does not match embedding length"):
             validate_embedding_vector([0.1] * EMBEDDING_DIMENSION, 768)
+        with pytest.raises(ValueError, match="width 1536, expected 1024"):
+            validate_embedding_vector([0.1] * 1536)
 
     def test_widen_embedding_migration_targets_fleet_width(self):
         from mahavishnu.core.migrations import find_revision_file
@@ -1318,14 +1335,28 @@ class TestPydanticModels:
         sql = find_revision_file("V202612210002").read_text()
         assert "metadata JSONB NOT NULL DEFAULT '{}'::jsonb" in sql
 
-    def test_embedding_create_schema_advertises_exact_width(self):
-        from mahavishnu.core.repositories.embeddings import EmbeddingCreate
+    def test_embedding_models_advertise_fleet_contract_bounds(self):
+        from mahavishnu.core.repositories.embeddings import (
+            EMBEDDING_DIM_MAX,
+            EMBEDDING_DIM_MIN,
+            EmbeddingCreate,
+            EmbeddingUpdate,
+        )
 
-        schema = EmbeddingCreate.model_json_schema()["properties"]
-        assert schema["embedding_dim"]["minimum"] == 1024
-        assert schema["embedding_dim"]["maximum"] == 1024
-        assert schema["embedding"]["minItems"] == 1024
-        assert schema["embedding"]["maxItems"] == 1024
+        assert (EMBEDDING_DIM_MIN, EMBEDDING_DIM_MAX) == (128, 4096)
+        create_schema = EmbeddingCreate.model_json_schema()["properties"]
+        assert create_schema["embedding"]["minItems"] == 128
+        assert create_schema["embedding"]["maxItems"] == 4096
+        assert create_schema["embedding_dim"]["minimum"] == 128
+        assert create_schema["embedding_dim"]["maximum"] == 4096
+
+        # EmbeddingUpdate.embedding is optional, so the array schema is the
+        # first branch of its anyOf.
+        update_array = EmbeddingUpdate.model_json_schema()["properties"]["embedding"][
+            "anyOf"
+        ][0]
+        assert update_array["minItems"] == 128
+        assert update_array["maxItems"] == 4096
 
     def test_embedding_update_rejects_wrong_width(self):
         import pydantic
@@ -1334,6 +1365,8 @@ class TestPydanticModels:
 
         with pytest.raises(pydantic.ValidationError):
             EmbeddingUpdate(embedding=[0.1] * 384)
+        with pytest.raises(pydantic.ValidationError, match="expected 1024"):
+            EmbeddingUpdate(embedding=[0.1] * 1536)
         update = EmbeddingUpdate(embedding=[0.1] * 1024)
         assert update.embedding is not None
         assert len(update.embedding) == 1024
