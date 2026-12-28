@@ -103,7 +103,8 @@
     {
       "command": [
         "{python}",
-        ".pax/hooks/agent-merge-on-end.py"
+        "-m",
+        "mahavishnu.core.merge_hook"
       ],
       "event": "session_end",
       "timeout": 660

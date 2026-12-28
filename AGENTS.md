@@ -111,8 +111,9 @@ plans and specs do not land under `docs/superpowers/`. See
 
 ### Merge Workflow
 
-The `mahavishnu_merge_to_main` MCP tool, the `agent-merge-on-end.py`
-SessionEnd hook, and the `mahavishnu.core.merge_to_main` orchestration
+The `mahavishnu_merge_to_main` MCP tool, the shared
+`python -m mahavishnu.core.merge_hook` trigger (invoked by Pax's
+`session_end` hook), and the `mahavishnu.core.merge_to_main` orchestration
 module all live in this repo. The pre-push consolidation gate (stage 4.5)
 also lives here — see
 `docs/decisions/2026-10-13-prepushconsolidationgate.md`. Other 5

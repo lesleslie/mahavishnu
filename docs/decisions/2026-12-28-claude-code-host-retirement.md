@@ -1,0 +1,52 @@
+---
+status: draft
+role: canonical
+kind: decision
+date: 2026-12-28
+last_reviewed: 2026-12-28
+superseded_by:
+blocks_on: []
+authorization: operator_required
+topic: host-integration-consolidation
+title: "Retire Claude Code as a coding-agent host for the six repositories"
+related:
+  - docs/decisions/2026-12-19-pydantic-ai-pax-only-focus.md
+  - docs/plans/2026-12-14-host-integration-consolidation.md
+---
+
+# Retire Claude Code as a coding-agent host for the six repositories
+
+## Context
+
+`docs/decisions/2026-12-19-pydantic-ai-pax-only-focus.md` sets the fleet's
+forward direction: Mahavishnu supports only Pydantic AI and Pax, and Claude
+Code is a host only until retired. Host-integration Phase 5 removed the four
+`.claude/hooks/agent-merge-on-end.py` merge adapters and their `SessionEnd`
+wiring; Phase 6 is gated on a recorded decision that Claude Code is no longer
+a host for these repositories.
+
+## Proposed decision rule
+
+Claude Code is no longer a coding-agent host for mahavishnu, session-buddy,
+akosha, crackerjack, oneiric and mcp-common. The six repositories delete their
+`CLAUDE.md` pointers in one coordinated change and do not add new
+Claude-Code-specific hooks or settings. `AGENTS.md` remains the canonical
+instruction file; Pax is the primary harness.
+
+## What this would change
+
+- Delete the `CLAUDE.md` pointer file in each of the six repositories.
+- Stop maintaining Claude-Code-only compatibility layers unless separately
+  approved.
+
+## What this does not change
+
+- `QWEN.md` removal remains a separate Qwen-harness retirement decision
+  (Phase 4).
+- Migrating the operator's existing `~/.claude/skills` and `~/.claude/agents`
+  content remains a separate operator-approved step.
+
+## Status
+
+**Draft** — waiting for operator sign-off. This draft does not by itself
+satisfy the Phase 6 gate and does not delete any `CLAUDE.md` pointer.

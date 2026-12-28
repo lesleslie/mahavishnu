@@ -1,8 +1,9 @@
 """Unit tests for the shared merge trigger ``mahavishnu.core.merge_hook``.
 
 REQ-HOSTINT-001: the merge logic moved out of the host hook copies into
-one host-neutral module; the Claude Code and Pax ``agent-merge-on-end.py``
-files are thin adapters over ``python -m mahavishnu.core.merge_hook``.
+one host-neutral module; host hooks invoke ``python -m
+mahavishnu.core.merge_hook`` directly. The Claude Code and Pax adapter
+files were removed in host-integration Phase 5.
 
 Per spec §4.2 the trigger's primary skip condition (after the
 ``MAHAVISHNU_AUTO_MERGE`` env-var gate and the ``is_worktree`` check)
@@ -32,17 +33,14 @@ from __future__ import annotations
 
 import json
 import os
-from pathlib import Path
 import subprocess
 import sys
-from typing import Any, Protocol, cast
+from typing import TYPE_CHECKING, Any, Protocol, cast
 
 import pytest
 
-_ROOT = Path(__file__).resolve().parents[3]
-_CLAUDE_ADAPTER = _ROOT / ".claude" / "hooks" / "agent-merge-on-end.py"
-_PAX_ADAPTER = _ROOT / ".pax" / "hooks" / "agent-merge-on-end.py"
-
+if TYPE_CHECKING:
+    from pathlib import Path
 
 class MergeHook(Protocol):
     """The trigger surface these tests use."""
@@ -251,33 +249,6 @@ def test_the_hook_skips_a_worktree_only_once_the_marker_is_written(
     assert hook_module.is_sticky_failed(str(worktree)) is True
     assert hook_module.run_hook(worktree_path=str(worktree), payload={}) == 0
     assert len(shim.invoked) == 1, "a sticky-failed worktree must not be retried"
-
-
-# ── thin host adapters over the shared module ─────────────────────────
-
-
-@pytest.mark.parametrize("adapter", [_CLAUDE_ADAPTER, _PAX_ADAPTER])
-def test_adapter_forwards_payload_to_shared_trigger(adapter: Path) -> None:
-    """Each host shim pipes stdin to merge_hook and returns its exit code."""
-    env = {**os.environ, "MAHAVISHNU_AUTO_MERGE": "0"}
-    result = subprocess.run(
-        [sys.executable, str(adapter)],
-        input=json.dumps({"cwd": "/tmp/does-not-matter", "session_id": "s1"}),
-        capture_output=True,
-        text=True,
-        check=False,
-        env=env,
-        timeout=60,
-    )
-
-    assert result.returncode == 0
-    assert "auto-merge disabled" in result.stderr
-
-
-@pytest.mark.parametrize("adapter", [_CLAUDE_ADAPTER, _PAX_ADAPTER])
-def test_adapter_stays_thin(adapter: Path) -> None:
-    """The adapters carry no merge logic: fewer than 30 lines each."""
-    assert len(adapter.read_text(encoding="utf-8").splitlines()) < 30
 
 
 def test_module_entry_point_reads_stdin() -> None:
