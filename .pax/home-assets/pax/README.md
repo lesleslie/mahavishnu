@@ -35,7 +35,7 @@ brands Pax as Penny Pax and names the command `penny-pax` in hints and messages.
 Runtime state (not tracked): `~/.config/pydantic-ai-pax/penny-splash/` holds the
 splash options and the active selection. Each option lives in
 `options/<name>/` with `frames.json` (pre-rendered ASCII frames the launcher and
-welcome panel replay), `splash.gif` (opt-in animated GIF on iTerm2) and
+welcome panel replay), `splash.gif` (animated GIF drawn inline on iTerm2) and
 `splash-kitty.json` (PNG frame list animated through the Kitty graphics protocol
 on Kitty and Ghostty); each falls back to the frames when absent or unsupported.
 The `frames.json`, `splash.gif` and `splash-kitty.json` symlinks at the
@@ -45,12 +45,12 @@ default. `~/.local/bin/penny-splash-select <name|number>` switches options
 `penny_pax_1.mp4`, 10 fps) and the default `penny_pax_2` (52–62s, 20 fps);
 `penny_pax_2.mp4` is the graded 52–62s source clip. The splash only plays while
 Pax imports, so frame rate sets how many frames are seen: `penny_pax_2` doubles
-the frame rate of every path (GIF 480×270 gifski q70, Kitty PNG 400×225, ASCII
-100×28) at about 1.5× the transfer size. iTerm2 plays the ASCII frames (100×28,
-20 fps) by default: its sandboxed worker decodes an animated GIF lazily at about
-35 ms per frame, so the 199-frame splash.gif is only drawn after ~7 s, leaving
-only a couple of seconds before the hold ends. Set `PENNY_SPLASH_GIF=1` to opt
-into the pixel GIF on iTerm2 (the hold then adds the decode time). By default
+the frame rate of every path (Kitty PNG 400×225, ASCII 100×28) at about 1.5×
+the transfer size, and its GIF is 480×270 gifski q70 at 10 fps (100 frames).
+iTerm2 plays that pixel GIF by default; its sandboxed worker decodes an animated
+GIF lazily at about 35 ms per frame, so the animation starts after ~3.5 s and
+the hold extends by that decode time. Set `PENNY_SPLASH_GIF=0` to fall back to
+the ASCII frames (100×28, 20 fps) on iTerm2. By default
 the splash stays up for one
 full pass of the clip (10s) before Pax takes over; launch with
 `penny-pax --no-splash` to skip the splash for one start, or set
@@ -89,7 +89,7 @@ those changes must live here.
 | `runtime.tasks` | `_patch_tasks` | Task rows, background-tool rows and the `/tasks` panel coloured by task type / activity, with a spacer row below the task panel and short task/question briefs |
 | `ui.menus.task_view` | `_patch_task_view` | `/tasks` inspector rows coloured by task type and tool |
 | `runtime.session_runtime` | `_patch_session_runtime` | Gives the editor the shown session's status so the spinner follows it |
-| `ui.rendering.splash` | `_patch_splash` | Replays the pre-rendered splash instead of Pax's animation: the ASCII frames by default on iTerm2 (the animated GIF only when `PENNY_SPLASH_GIF` asks for it), the PNG frames via Kitty's graphics animation on Kitty/Ghostty, else the ASCII frames |
+| `ui.rendering.splash` | `_patch_splash` | Replays the pre-rendered splash instead of Pax's animation: the animated GIF inline on iTerm2 by default (`PENNY_SPLASH_GIF=0` keeps the ASCII frames), the PNG frames via Kitty's graphics animation on Kitty/Ghostty, else the ASCII frames |
 | `pydantic_ai_harness.file_system._events` / `_changes` / `_toolset` | `_patch_diff_*` | Raises diff limits (event chars, source chars, line pairs) |
 | `pydantic_ai_pax.cli.self_update` | `_pin_update_command` | Pins `/update` to Python 3.15 and runs `uv` against `~` |
 | `pydantic_ai_pax.cli.install` | `_brand_command` | Names the command `penny-pax` (agent name `Penny Pax`) in resume hints and similar messages |
@@ -299,7 +299,7 @@ tracked background tasks cancelled on session end.
 | `penny-pax --no-splash` | Skip the startup splash for one launch (equivalent to `PAX_NO_SPLASH=1` or `PENNY_SPLASH_VIDEO=0`) |
 | `PENNY_SPLASH_HOLD` | Minimum seconds the splash stays up before Pax takes over: a number, `auto` (default — the full clip length, 10s for the shipped options) or `0` to close as soon as imports finish |
 | `PENNY_SPLASH_DEBUG=1` | Append splash asset selection and hold timing to `/tmp/penny-splash-debug.log` |
-| `PENNY_SPLASH_GIF` | Opt into the animated-GIF splash on iTerm2: `1` uses `~/.config/pydantic-ai-pax/penny-splash/splash.gif`, or give a path; unset/`0` plays the ASCII frames. iTerm2 decodes animated GIFs slowly (~35 ms/frame, measured ~7 s for the shipped 199-frame GIF), so the hold extends by that decode time |
+| `PENNY_SPLASH_GIF` | Animated-GIF splash on iTerm2: default/`1` uses `~/.config/pydantic-ai-pax/penny-splash/splash.gif`, or give a path; `0` plays the ASCII frames. iTerm2 decodes animated GIFs slowly (~35 ms/frame, ~3.5 s for the shipped 100-frame GIF), so the hold extends by that decode time |
 | `PENNY_SPLASH_KITTY` | Path to the Kitty graphics splash JSON for Kitty/Ghostty (default `~/.config/pydantic-ai-pax/penny-splash/splash-kitty.json`); `0` disables the Kitty animation and keeps the text frames |
 | `PENNY_SPLASH_FRAMES` | Path to startup splash frames JSON; falls back to `PENNY_WELCOME_FRAMES`, then `~/.config/pydantic-ai-pax/penny-splash/frames.json` |
 | `PENNY_WELCOME_FRAMES` | Path to welcome-panel video frames JSON; falls back to `PENNY_SPLASH_FRAMES`, then `~/.config/pydantic-ai-pax/penny-splash/frames.json` |
