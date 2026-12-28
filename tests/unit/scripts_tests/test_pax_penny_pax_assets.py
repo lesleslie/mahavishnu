@@ -26,6 +26,7 @@ _LAUNCHER = _PAX_DIR / "penny-pax-launch.py"
 _KIT_INBOX = _PAX_DIR / "plugins" / "kit_inbox.py"
 _ITERM2 = _PAX_DIR / "plugins" / "iterm2.py"
 _PENNY = _PAX_DIR / "plugins" / "penny.py"
+_MINIMAX = _PAX_DIR / "plugins" / "minimax.py"
 _CONTINUITY = _PAX_DIR / "plugins" / "continuity_lifecycle.py"
 _KNOWLEDGE = _PAX_DIR / "plugins" / "continuity_knowledge.py"
 
@@ -3387,6 +3388,8 @@ def test_launcher_splash_start_records_hold_origin(
     monkeypatch.setattr(launcher, "_load_splash_kitty", lambda: None)
     started: list[bool] = []
     stopped: list[bool] = []
+    preloaded: list[bool] = []
+    monkeypatch.setattr(launcher, "_start_preload", lambda: preloaded.append(True))
 
     class FakeSplash:
         def start(self) -> None:
@@ -3411,6 +3414,7 @@ def test_launcher_splash_start_records_hold_origin(
     splash.start()
     assert started == [True]
     assert splash._penny_splash_started == 50.0
+    assert preloaded == [True]
     monkeypatch.setattr(launcher, "time", types.SimpleNamespace(monotonic=lambda: 53.0))
     splash.stop()
     assert sum(waited) == pytest.approx(7.0)
@@ -3428,6 +3432,8 @@ def test_launcher_splash_hold_skips_when_no_splash_thread_started(
     monkeypatch.setattr(launcher, "_load_splash_gif", lambda: None)
     monkeypatch.setattr(launcher, "_load_splash_kitty", lambda: None)
     stopped: list[bool] = []
+    preloaded: list[bool] = []
+    monkeypatch.setattr(launcher, "_start_preload", lambda: preloaded.append(True))
 
     class FakeSplash:
         def start(self) -> None:
@@ -3453,6 +3459,60 @@ def test_launcher_splash_hold_skips_when_no_splash_thread_started(
     splash.stop()
     assert waited == []
     assert stopped == [True]
+    assert preloaded == []
+
+
+def test_launcher_preload_imports_modules_and_keeps_going_after_failure(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    launcher = _load_module(_LAUNCHER, "pax_penny_pax_launcher_test")
+    attempted: list[str] = []
+    logged: list[str] = []
+
+    def import_module(name: str) -> object:
+        attempted.append(name)
+        if name == "bad":
+            raise ImportError("missing optional dependency")
+        return object()
+
+    monkeypatch.setattr(launcher, "PRELOAD_MODULES", ("first", "bad", "last"))
+    monkeypatch.setattr(launcher.importlib, "import_module", import_module)
+    monkeypatch.setattr(launcher, "_splash_log", logged.append)
+
+    launcher._preload_modules()
+
+    assert attempted == ["first", "bad", "last"]
+    assert any("preload bad failed" in message for message in logged)
+    assert any("preload last in" in message for message in logged)
+
+
+def test_launcher_start_preload_runs_once(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    launcher = _load_module(_LAUNCHER, "pax_penny_pax_launcher_test")
+    created: list[object] = []
+
+    class FakeThread:
+        def __init__(self, *, target: object, name: str) -> None:
+            self.target = target
+            self.name = name
+            self.started = 0
+            created.append(self)
+
+        def start(self) -> None:
+            self.started += 1
+
+    monkeypatch.setattr(launcher, "_preload_thread", None)
+    monkeypatch.setattr(launcher.threading, "Thread", FakeThread)
+
+    launcher._start_preload()
+    launcher._start_preload()
+
+    assert len(created) == 1
+    thread = created[0]
+    assert isinstance(thread, FakeThread)
+    assert thread.name == "penny-pax-preload"
+    assert thread.started == 1
 
 
 def test_launcher_gif_seconds_reads_frame_delays() -> None:
@@ -3652,3 +3712,194 @@ async def test_penny_welcome_prints_settled_panel_once_through_transcript_output
 
     assert "mahavishnu" in surface.output.getvalue()
     assert surface.getvalue().count("mahavishnu") == 1
+
+
+_MINIMAX_HEAVY_MODULES = (
+    "pydantic_ai.models.openai",
+    "pydantic_ai.profiles.openai",
+    "pydantic_ai.providers",
+    "pydantic_ai.providers.openai_compatible",
+)
+
+
+def _install_minimax_light_stubs(
+    monkeypatch: pytest.MonkeyPatch,
+) -> types.SimpleNamespace:
+    class UserError(Exception):
+        pass
+
+    class Model:
+        pass
+
+    class ModelProvider:
+        def __init__(self, **kwargs: object) -> None:
+            self.kwargs = kwargs
+            for key, value in kwargs.items():
+                setattr(self, key, value)
+
+    class Plugin:
+        def __init__(self, host: object = None, settings: object = None) -> None:
+            self.host = host
+            self.settings = settings
+
+    class ModelProfile:
+        pass
+
+    class InlineDefsJsonSchemaTransformer:
+        pass
+
+    exceptions = types.ModuleType("pydantic_ai.exceptions")
+    exceptions.UserError = UserError  # ty: ignore[missing-attribute]
+    models = types.ModuleType("pydantic_ai.models")
+    models.Model = Model  # ty: ignore[missing-attribute]
+    profiles = types.ModuleType("pydantic_ai.profiles")
+    profiles.ModelProfile = ModelProfile  # ty: ignore[missing-attribute]
+    profiles.InlineDefsJsonSchemaTransformer = InlineDefsJsonSchemaTransformer  # ty: ignore[missing-attribute]
+    pydantic_ai = types.ModuleType("pydantic_ai")
+    pydantic_ai.exceptions = exceptions  # ty: ignore[missing-attribute]
+    pydantic_ai.models = models  # ty: ignore[missing-attribute]
+    pydantic_ai.profiles = profiles  # ty: ignore[missing-attribute]
+    plugins = types.ModuleType("pydantic_ai_pax.plugins")
+    plugins.ModelProvider = ModelProvider  # ty: ignore[missing-attribute]
+    plugins.Plugin = Plugin  # ty: ignore[missing-attribute]
+    pydantic_ai_pax = types.ModuleType("pydantic_ai_pax")
+    pydantic_ai_pax.plugins = plugins  # ty: ignore[missing-attribute]
+
+    for name, module in {
+        "pydantic_ai": pydantic_ai,
+        "pydantic_ai.exceptions": exceptions,
+        "pydantic_ai.models": models,
+        "pydantic_ai.profiles": profiles,
+        "pydantic_ai_pax": pydantic_ai_pax,
+        "pydantic_ai_pax.plugins": plugins,
+    }.items():
+        monkeypatch.setitem(sys.modules, name, module)
+    return types.SimpleNamespace(
+        UserError=UserError,
+        Model=Model,
+        ModelProvider=ModelProvider,
+        Plugin=Plugin,
+        ModelProfile=ModelProfile,
+        InlineDefsJsonSchemaTransformer=InlineDefsJsonSchemaTransformer,
+    )
+
+
+def _install_minimax_heavy_stubs(
+    monkeypatch: pytest.MonkeyPatch,
+) -> types.SimpleNamespace:
+    class OpenAIModelProfile:
+        def __init__(self, **kwargs: object) -> None:
+            self.kwargs = kwargs
+
+    class OpenAICompatibleProvider:
+        def __init__(self, *args: object, **kwargs: object) -> None:
+            self.args = args
+            self.kwargs = kwargs
+
+    class OpenAIChatModel:
+        def __init__(self, name: str, provider: object = None) -> None:
+            self.name = name
+            self.provider = provider
+
+    profiles_openai = types.ModuleType("pydantic_ai.profiles.openai")
+    profiles_openai.OpenAIModelProfile = OpenAIModelProfile  # ty: ignore[missing-attribute]
+    models_openai = types.ModuleType("pydantic_ai.models.openai")
+    models_openai.OpenAIChatModel = OpenAIChatModel  # ty: ignore[missing-attribute]
+    providers = types.ModuleType("pydantic_ai.providers")
+    openai_compatible = types.ModuleType("pydantic_ai.providers.openai_compatible")
+    openai_compatible.OpenAICompatibleProvider = OpenAICompatibleProvider  # ty: ignore[missing-attribute]
+    providers.openai_compatible = openai_compatible  # ty: ignore[missing-attribute]
+
+    for name, module in {
+        "pydantic_ai.models.openai": models_openai,
+        "pydantic_ai.profiles.openai": profiles_openai,
+        "pydantic_ai.providers": providers,
+        "pydantic_ai.providers.openai_compatible": openai_compatible,
+    }.items():
+        monkeypatch.setitem(sys.modules, name, module)
+    return types.SimpleNamespace(
+        OpenAIModelProfile=OpenAIModelProfile,
+        OpenAICompatibleProvider=OpenAICompatibleProvider,
+        OpenAIChatModel=OpenAIChatModel,
+    )
+
+
+def test_loading_minimax_plugin_does_not_import_openai_sdk(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _install_minimax_light_stubs(monkeypatch)
+    for name in _MINIMAX_HEAVY_MODULES:
+        monkeypatch.delitem(sys.modules, name, raising=False)
+
+    class BlockedFinder:
+        def find_spec(
+            self, fullname: str, path: object = None, target: object = None
+        ) -> None:
+            if (
+                fullname in _MINIMAX_HEAVY_MODULES
+                or fullname == "openai"
+                or fullname.startswith("openai.")
+            ):
+                raise ImportError(f"plugin loading imported {fullname}")
+
+    monkeypatch.setattr(sys, "meta_path", [BlockedFinder(), *sys.meta_path])
+    before = set(sys.modules)
+
+    minimax = _load_module(_MINIMAX, "pax_minimax_plugin_test")
+
+    loaded = set(sys.modules) - before
+    assert not any(name == "openai" or name.startswith("openai.") for name in loaded)
+    assert not any(name in _MINIMAX_HEAVY_MODULES for name in loaded)
+    assert minimax.PROVIDER.prefix == "minimax"
+
+
+def test_minimax_resolve_builds_openai_compatible_model_with_profile(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    light = _install_minimax_light_stubs(monkeypatch)
+    heavy = _install_minimax_heavy_stubs(monkeypatch)
+    monkeypatch.setenv("MINIMAX_API_KEY", "test-key")
+    monkeypatch.delenv("MINIMAX_BASE_URL", raising=False)
+    minimax = _load_module(_MINIMAX, "pax_minimax_plugin_test")
+
+    model = minimax.resolve("DeepSeek-Flash")
+
+    assert isinstance(model, heavy.OpenAIChatModel)
+    assert model.name == "DeepSeek-Flash"
+    provider = model.provider
+    assert isinstance(provider, heavy.OpenAICompatibleProvider)
+    assert provider.args == ("minimax",)
+    assert provider.kwargs["base_url"] == "https://api.minimax.io/v1"
+    assert provider.kwargs["api_key"] == "test-key"
+    profile = provider.kwargs["profile"]
+    assert isinstance(profile, heavy.OpenAIModelProfile)
+    assert profile.kwargs == {
+        "json_schema_transformer": light.InlineDefsJsonSchemaTransformer,
+        "supports_thinking": True,
+        "thinking_always_enabled": True,
+        "openai_chat_supports_max_reasoning_effort": True,
+        "context_window": 1_000_000,
+    }
+    assert minimax._profile() is profile
+
+    monkeypatch.setenv("MINIMAX_BASE_URL", "https://proxy.test/v1")
+    overridden = minimax.resolve("MiniMax-M4")
+    assert overridden.provider.kwargs["base_url"] == "https://proxy.test/v1"
+    assert overridden.name == "MiniMax-M4"
+    assert overridden.provider.kwargs["profile"] is profile
+
+
+def test_minimax_get_model_providers_returns_provider(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _install_minimax_light_stubs(monkeypatch)
+    minimax = _load_module(_MINIMAX, "pax_minimax_plugin_test2")
+
+    providers = minimax.MiniMax().get_model_providers()
+
+    assert len(providers) == 1
+    provider = providers[0]
+    assert provider.prefix == "minimax"
+    assert provider.models == ("MiniMax-M4", "MiniMax-M3.1-Flash", "DeepSeek-Flash")
+    assert provider.settings_from == "openai-chat"
+    assert provider.resolve is minimax.resolve

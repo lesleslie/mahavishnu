@@ -14,6 +14,7 @@ Covers Phase 2 of the host-integration consolidation:
 
 from __future__ import annotations
 
+import asyncio
 import errno
 import importlib
 import importlib.util
@@ -598,6 +599,164 @@ async def test_zero_turn_session_marker_is_discarded_not_missed(
     assert not marker.exists()
     assert _missed_entries(tmp_path, module) == []
     assert not any("missed session_end" in w for w in next_host.warnings)
+
+
+class _GateRunner(_Runner):
+    """Runner whose session_start hook blocks until the test releases `gate`."""
+
+    def __init__(
+        self,
+        events: list[tuple[str, str]],
+        result_type: Any,
+        *,
+        gate: asyncio.Event,
+        started: asyncio.Event,
+        outputs: dict[str, str] | None = None,
+    ) -> None:
+        super().__init__(events, result_type)
+        self._gate = gate
+        self._started = started
+        self._outputs = outputs or {}
+
+    async def run(
+        self, entry: dict[str, Any], payload: dict[str, Any], cwd: str
+    ) -> Any:
+        del cwd
+        json.dumps(payload)
+        self.calls.append((entry["_name"], payload))
+        event = entry["event"]
+        if event == "session_start":
+            self._started.set()
+            await self._gate.wait()
+        return self._result_type(0, self._outputs.get(event, ""), "")
+
+
+def _context_stdout(event: str, text: str) -> str:
+    return json.dumps(
+        {"hookSpecificOutput": {"hookEventName": event, "additionalContext": text}}
+    )
+
+
+@pytest.mark.req(["REQ-HOSTINT-002"])
+async def test_session_start_returns_before_hooks_finish(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    module = _harness_module(monkeypatch, tmp_path)
+    gate = asyncio.Event()
+    started = asyncio.Event()
+    runner = _GateRunner(
+        [("jot-session-start", "session_start")],
+        module.HookResult,
+        gate=gate,
+        started=started,
+        outputs={"session_start": _context_stdout("SessionStart", "kit context")},
+    )
+    host = _Host(tmp_path, "sess-bg")
+    plugin = module.HarnessHooks(host, None)
+    plugin._runner = runner
+
+    await asyncio.wait_for(
+        plugin.on_session_start(SimpleNamespace(reason="startup")), timeout=1.0
+    )
+    # Setup is synchronous even while the hook subprocess is blocked.
+    assert module._session_marker_path("sess-bg").is_file()
+    await asyncio.wait_for(started.wait(), timeout=1.0)
+    assert plugin.take_pending() == []
+
+    gate.set()
+    await asyncio.wait_for(plugin.wait_session_start(), timeout=1.0)
+    assert plugin.take_pending() == ["kit context"]
+    assert host.warnings == []
+
+
+@pytest.mark.req(["REQ-HOSTINT-002"])
+async def test_for_run_waits_for_session_start_context(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    module = _harness_module(monkeypatch, tmp_path)
+    gate = asyncio.Event()
+    started = asyncio.Event()
+    runner = _GateRunner(
+        [("jot-session-start", "session_start")],
+        module.HookResult,
+        gate=gate,
+        started=started,
+        outputs={"session_start": _context_stdout("SessionStart", "kit context")},
+    )
+    host = _Host(tmp_path, "sess-for-run")
+    plugin = module.HarnessHooks(host, None)
+    plugin._runner = runner
+    await plugin.on_session_start(SimpleNamespace(reason="startup"))
+    await asyncio.wait_for(started.wait(), timeout=1.0)
+
+    capability = module.HookContextCapability(plugin=plugin)
+    run_task = asyncio.create_task(capability.for_run(None))
+    await asyncio.sleep(0)
+    assert not run_task.done()
+
+    gate.set()
+    copy = await asyncio.wait_for(run_task, timeout=1.0)
+    assert copy._lines == ("kit context",)
+    assert plugin.take_pending() == []
+
+
+@pytest.mark.req(["REQ-HOSTINT-002"])
+async def test_turn_start_waits_and_orders_session_start_before_prompt_context(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    module = _harness_module(monkeypatch, tmp_path)
+    gate = asyncio.Event()
+    started = asyncio.Event()
+    runner = _GateRunner(
+        [
+            ("jot-session-start", "session_start"),
+            ("prompt-hook", "user_prompt_submit"),
+        ],
+        module.HookResult,
+        gate=gate,
+        started=started,
+        outputs={
+            "session_start": _context_stdout("SessionStart", "kit context"),
+            "user_prompt_submit": _context_stdout("UserPromptSubmit", "prompt context"),
+        },
+    )
+    host = _Host(tmp_path, "sess-order")
+    plugin = module.HarnessHooks(host, None)
+    plugin._runner = runner
+    await plugin.on_session_start(SimpleNamespace(reason="startup"))
+    await asyncio.wait_for(started.wait(), timeout=1.0)
+
+    turn_task = asyncio.create_task(
+        plugin.on_turn_start(SimpleNamespace(text="hello", automated=False))
+    )
+    await asyncio.sleep(0)
+    await asyncio.sleep(0)
+    assert not turn_task.done()
+    assert [name for name, _ in runner.calls] == ["jot-session-start"]
+
+    gate.set()
+    await asyncio.wait_for(turn_task, timeout=1.0)
+    assert [name for name, _ in runner.calls] == ["jot-session-start", "prompt-hook"]
+    assert plugin.take_pending() == ["kit context", "prompt context"]
+    assert host.warnings == []
+
+
+@pytest.mark.req(["REQ-HOSTINT-002"])
+async def test_session_start_failure_warns_without_breaking_startup(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    module = _harness_module(monkeypatch, tmp_path)
+    runner = _Runner([("failing-start", "session_start")], module.HookResult)
+    host = _Host(tmp_path, "sess-start-fail")
+    plugin = module.HarnessHooks(host, None)
+    plugin._runner = runner
+    plugin._runner._fail_on = "failing-start"
+
+    await plugin.on_session_start(SimpleNamespace(reason="startup"))
+    await asyncio.wait_for(plugin.wait_session_start(), timeout=1.0)
+
+    assert any("session_start failed" in warning for warning in host.warnings)
+    assert module._session_marker_path("sess-start-fail").is_file()
 
 
 @pytest.mark.req(["REQ-HOSTINT-002"])

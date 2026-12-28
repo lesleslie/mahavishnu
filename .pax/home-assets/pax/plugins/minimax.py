@@ -22,16 +22,18 @@ which that list does not cover, gets the same ones:
 
 from __future__ import annotations
 
+import functools
 import os
-from collections.abc import Sequence
+from typing import TYPE_CHECKING
 
 from pydantic_ai.exceptions import UserError
-from pydantic_ai.models import Model
-from pydantic_ai.models.openai import OpenAIChatModel
-from pydantic_ai.profiles import InlineDefsJsonSchemaTransformer, ModelProfile
-from pydantic_ai.profiles.openai import OpenAIModelProfile
-from pydantic_ai.providers.openai_compatible import OpenAICompatibleProvider
 from pydantic_ai_pax.plugins import ModelProvider, Plugin
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+
+    from pydantic_ai.models import Model
+    from pydantic_ai.profiles import ModelProfile
 
 BASE_URL = 'https://api.minimax.io/v1'
 """MiniMax's OpenAI-compatible endpoint, unless `MINIMAX_BASE_URL` says otherwise."""
@@ -42,14 +44,20 @@ KEY_NAME = 'MINIMAX_API_KEY'
 MODELS = ('MiniMax-M4', 'MiniMax-M3.1-Flash', 'DeepSeek-Flash')
 """The models `/model add` and `/set model` offer under the prefix."""
 
-PROFILE = OpenAIModelProfile(
-    json_schema_transformer=InlineDefsJsonSchemaTransformer,
-    supports_thinking=True,
-    thinking_always_enabled=True,
-    openai_chat_supports_max_reasoning_effort=True,
-    context_window=1_000_000,
-)
-"""What every MiniMax model gets, merged over the OpenAI-compatible default."""
+
+@functools.cache
+def _profile() -> ModelProfile:
+    """What every MiniMax model gets, built on first use so plugin loading stays light."""
+    from pydantic_ai.profiles import InlineDefsJsonSchemaTransformer
+    from pydantic_ai.profiles.openai import OpenAIModelProfile
+
+    return OpenAIModelProfile(
+        json_schema_transformer=InlineDefsJsonSchemaTransformer,
+        supports_thinking=True,
+        thinking_always_enabled=True,
+        openai_chat_supports_max_reasoning_effort=True,
+        context_window=1_000_000,
+    )
 
 
 def _api_key() -> str:
@@ -67,11 +75,14 @@ def _api_key() -> str:
 
 def resolve(name: str) -> Model:
     """Build `minimax:NAME` for the name given without its prefix."""
+    from pydantic_ai.models.openai import OpenAIChatModel
+    from pydantic_ai.providers.openai_compatible import OpenAICompatibleProvider
+
     provider = OpenAICompatibleProvider(
         'minimax',
         base_url=os.environ.get('MINIMAX_BASE_URL', BASE_URL),
         api_key=_api_key(),
-        profile=PROFILE,
+        profile=_profile(),
     )
     return OpenAIChatModel(name, provider=provider)
 

@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 from dataclasses import replace
 import hashlib
+import importlib
 from importlib.abc import MetaPathFinder
 from importlib.machinery import PathFinder, SourceFileLoader
 import json
@@ -16,6 +17,7 @@ import random
 import re
 import sys
 from textwrap import indent
+import threading
 import time
 from typing import TYPE_CHECKING
 
@@ -62,6 +64,22 @@ GIF_ONE_SHOT_FINAL_DELAY = 0xFFFF
 KITTY_IMAGE_ID = 0x50454E4E
 KITTY_CHUNK = 4096
 UPDATE_PYTHON = "3.15"
+PRELOAD_MODULES = (
+    "pydantic_ai.models.openai",
+    "pydantic_ai.mcp",
+    "pydantic_ai_pax.mcp.client",
+    "fastmcp",
+    "pydantic_ai_harness.google_workspace",
+)
+"""Heavy SDKs that enabled plugins import while Pax loads them after the splash.
+
+Pax's own `warm_imports` thread loads these only once the prompt is ready, but plugin
+loading runs before it: `minimax` imports the OpenAI SDK, `google_workspace` imports
+`pydantic_ai.mcp`, and `logfire_mcp` imports FastMCP. Importing them while the splash
+is up moves that work inside the splash's hold instead of after it stops.
+"""
+_preload_thread: threading.Thread | None = None
+_preload_lock = threading.Lock()
 
 # Diff limits, raised from Pax's defaults (8192 event chars, 32768 source chars, 65536
 # line pairs) so edits to normal-sized files show their diff instead of "Diff truncated."
@@ -3457,6 +3475,37 @@ def _splash_log(message: str) -> None:
         pass
 
 
+def _preload_modules() -> None:
+    """Import the plugins' heavy SDKs on a background thread while the splash is up."""
+    started = time.monotonic()
+    _splash_log(f"preload start: {', '.join(PRELOAD_MODULES)}")
+    for name in PRELOAD_MODULES:
+        module_started = time.monotonic()
+        try:
+            importlib.import_module(name)
+        except Exception as exc:  # noqa: BLE001 -- an optional dependency may be absent; Pax reports it on load
+            _splash_log(
+                f"preload {name} failed in {time.monotonic() - module_started:.2f}s: {exc}"
+            )
+        else:
+            _splash_log(
+                f"preload {name} in {time.monotonic() - module_started:.2f}s"
+            )
+    _splash_log(f"preload finished in {time.monotonic() - started:.2f}s")
+
+
+def _start_preload() -> None:
+    """Start the background preload once, before the splash stops on the real screen."""
+    global _preload_thread
+    with _preload_lock:
+        if _preload_thread is not None:
+            return
+        _preload_thread = threading.Thread(
+            target=_preload_modules, name="penny-pax-preload"
+        )
+        _preload_thread.start()
+
+
 def _gif_stats(data: bytes) -> tuple[float, int]:
     """Animated-GIF duration in seconds and frame count, from its frame delays."""
     if len(data) < 13 or data[:6] not in (b"GIF87a", b"GIF89a"):
@@ -3765,6 +3814,7 @@ def _patch_splash(module: ModuleType) -> None:
             original_start(self)
             if getattr(self, "_thread", None) is not None:
                 self._penny_splash_started = time.monotonic()
+                _start_preload()
                 _splash_log(
                     f"start recorded; clip={clip_seconds:g}s hold={_splash_hold_seconds(clip_seconds):g}s"
                 )

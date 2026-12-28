@@ -9,7 +9,10 @@ additionalContext back to the model, and Pax has no settings hook for
 session start/end. This drop-in runs the manifests as a session-scoped plugin:
 
 - `session_start` / `session_end` -> Plugin.on_session_start / on_session_end
-  (session_end work runs once, only on a real close, not on reload/unload).
+  (session_start setup is synchronous but the hook subprocesses run in a
+  background task so plugin loading / banner paint never wait on them; the
+  first run and turn start await that task before consuming its context.
+  session_end work runs once, only on a real close, not on reload/unload).
   A session that has started a turn leaves a marker under the hook state
   directory (`turn_started: true`); when a later session start finds a marker
   whose process is gone (a killed Pax), the missed-event detector records that
@@ -510,6 +513,7 @@ class HookContextCapability(AbstractCapability[object]):
 
     async def for_run(self, ctx: RunContext[object]) -> AbstractCapability[object]:
         copy = replace(self)
+        await self.plugin.wait_session_start()
         copy._lines = tuple(self.plugin.take_pending())
         return copy
 
@@ -616,6 +620,7 @@ class HarnessHooks(Plugin):
         self._runner: HookRunner | None = None
         self._session_end_handled = False
         self._marker_turn_started = False
+        self._session_start_task: asyncio.Task[None] | None = None
 
     @property
     def runner(self) -> HookRunner:
@@ -713,12 +718,50 @@ class HarnessHooks(Plugin):
         try:
             source = "startup" if event.reason == "startup" else "resume"
             payload = self.payload("SessionStart", source=source)
+            self._session_start_task = asyncio.create_task(
+                self._run_session_start(payload)
+            )
+        except Exception as exc:  # noqa: BLE001 - background_task: hook failures must never break Pax startup
+            self.host.warn(f"pax harness hooks session_start failed: {exc}")
+
+    async def _run_session_start(self, payload: dict[str, Any]) -> None:
+        try:
             for result in await self._run_event(
                 "session_start", payload, parallel=True
             ):
                 pieces, _ = _parse_context(result.stdout)
                 self.add_pending(pieces)
         except Exception as exc:  # noqa: BLE001 - background_task: hook failures must never break Pax startup
+            self.host.warn(f"pax harness hooks session_start failed: {exc}")
+
+    async def wait_session_start(self) -> None:
+        """Await the background session_start hooks so their context is pending."""
+        task = self._session_start_task
+        if task is None:
+            return
+        self._session_start_task = None
+        try:
+            await asyncio.shield(task)
+        except asyncio.CancelledError:
+            if task.cancelled():
+                return
+            raise
+        except Exception as exc:  # noqa: BLE001 - background_task: hook failures must never break a run
+            self.host.warn(f"pax harness hooks session_start failed: {exc}")
+
+    async def _cancel_session_start(self) -> None:
+        task = self._session_start_task
+        if task is None:
+            return
+        self._session_start_task = None
+        if task.done():
+            return
+        task.cancel()
+        try:
+            await task
+        except asyncio.CancelledError:
+            pass
+        except Exception as exc:  # noqa: BLE001 - background_task: cleanup must never break session end
             self.host.warn(f"pax harness hooks session_start failed: {exc}")
 
     async def on_turn_start(self, event: TurnStart) -> None:
@@ -732,6 +775,8 @@ class HarnessHooks(Plugin):
                 self.host.warn(f"pax harness hooks session marker failed: {exc}")
         if event.automated:
             return
+        # session_start context must stay ahead of user_prompt_submit pieces.
+        await self.wait_session_start()
         try:
             payload = self.payload("UserPromptSubmit", prompt=event.text)
             for result in await self._run_event("user_prompt_submit", payload):
@@ -864,6 +909,7 @@ class HarnessHooks(Plugin):
             self.host.warn(f"pax harness hooks pre_compact failed: {exc}")
 
     async def on_session_end(self, event: SessionEnd) -> None:
+        await self._cancel_session_start()
         if not _is_real_close():
             return
         if self._session_end_handled:
