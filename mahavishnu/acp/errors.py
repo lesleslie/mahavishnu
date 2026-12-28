@@ -23,7 +23,7 @@ convention"):
 |--------|----------------------------------------|
 | -32001 | Auth required (no prior authenticate)  |
 | -32002 | Auth invalid (wrong token)             |
-| -32003 | Session persistence not implemented   |
+| -32003 | Reserved (v1.0 only; not returned since v1.5.1) |
 | -32004 | Too many concurrent sessions           |
 """
 

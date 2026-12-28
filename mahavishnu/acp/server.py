@@ -28,10 +28,16 @@ The module-level :func:`serve` is a thin convenience wrapper around
 
 | Method             | Auth gate | Behavior                                            |
 |--------------------|-----------|-----------------------------------------------------|
-| ``initialize``     | n/a       | Returns ``InitializeResponse`` with ``loadSession:false`` |
+| ``initialize``     | n/a       | Returns ``InitializeResponse`` with ``loadSession:true`` |
 | ``authenticate``   | n/a       | Verifies bearer via ``verify_token``               |
-| ``session/new``    | required  | Creates ``ACPSession``; rate-limited to 16          |
-| ``session/load``   | required  | Returns ``-32003`` (persistence is v1.5)            |
+| ``session/new``    | required  | Creates and persists ``ACPSession``; rate-limited to 16 |
+| ``session/load``   | required  | Loads a persisted session from its JSONL file       |
+| ``session/list``   | required  | Lists active and persisted sessions                 |
+| ``session/resume`` | required  | Activates a persisted session                       |
+| ``session/set_mode`` | required | Stores the session mode                            |
+| ``session/close``  | required  | Removes a session from the active map               |
+| ``session/delete`` | required  | Removes an active session and deletes its JSONL file |
+| ``logout``         | required  | Clears the per-process authentication gate          |
 | ``session/prompt`` | required  | Calls ``execute_fn`` with 600s ``asyncio.wait_for`` |
 | ``session/cancel`` | required  | Cancels the session's running task                  |
 
@@ -69,7 +75,6 @@ from mahavishnu.acp.errors import (
     INVALID_REQUEST,
     METHOD_NOT_FOUND,
     PARSE_ERROR,
-    SESSION_PERSISTENCE_NOT_IMPLEMENTED,
     TOO_MANY_CONCURRENT_SESSIONS,
     ACPError,
 )
@@ -82,10 +87,25 @@ from mahavishnu.acp.protocol import (
     JsonRpcErrorResponse,
     JsonRpcRequest,
     JsonRpcResponse,
+    LogoutRequest,
     McpCapabilities,
+    SessionCloseRequest,
+    SessionCloseResponse,
+    SessionDeleteRequest,
+    SessionDeleteResponse,
+    SessionListEntry,
+    SessionListRequest,
+    SessionListResponse,
+    SessionLoadRequest,
+    SessionLoadResponse,
     SessionNewRequest,
     SessionNewResponse,
+    SessionResumeRequest,
+    SessionResumeResponse,
+    SessionSetModeRequest,
+    SessionSetModeResponse,
 )
+from mahavishnu.acp.sessions import ACPSessionStore, utc_now_iso
 
 logger = logging.getLogger("mahavishnu.acp.server")
 
@@ -184,12 +204,16 @@ class ACPSession:
     session_id: str
     task: asyncio.Task | None = field(default=None, repr=False)
     cancel_requested: bool = False
-    authenticated: bool = False  # session-level flag for v1.5.1's persistence layer
+    authenticated: bool = False
+    created_at: str = ""
+    updated_at: str = ""
+    mode: str | None = None
+    message_count: int = 0
 
 
 def new_session_id() -> str:
-    """Mint a fresh RFC 4122 v4 UUID string for a new session."""
-    return str(uuid.uuid4())
+    """Mint a fresh RFC 9562 v7 (time-ordered) UUID string for a new session."""
+    return str(uuid.uuid7())
 
 
 # === Server ===
@@ -214,6 +238,7 @@ class ACPServer:
         max_concurrent_sessions: int = MAX_CONCURRENT_SESSIONS,
         session_timeout_seconds: float = DEFAULT_SESSION_TIMEOUT_SECONDS,
         cancel_grace_seconds: float = CANCEL_GRACE_SECONDS,
+        sessions_dir: Path | None = None,
     ) -> None:
         """Initialize the dispatcher.
 
@@ -227,6 +252,8 @@ class ACPServer:
             session_timeout_seconds: ``asyncio.wait_for`` cap for ``execute_fn``.
             cancel_grace_seconds: How long to wait for a cancelled task to die
                 before declaring ``cancel_refused``.
+            sessions_dir: Directory for the JSONL session store. ``None`` uses
+                ``~/.mahavishnu/acp-sessions`` (or ``MAHAVISHNU_ACP_SESSIONS_DIR``).
         """
         self._execute_fn = execute_fn
         self._explicit_bearer = bearer_token
@@ -236,6 +263,7 @@ class ACPServer:
         self._session_timeout = session_timeout_seconds
         self._cancel_grace = cancel_grace_seconds
         self._sessions: dict[str, ACPSession] = {}
+        self._store = ACPSessionStore(sessions_dir)
 
     # --- Public API ---
 
@@ -419,6 +447,18 @@ class ACPServer:
             return self._handle_session_new(req.id, params)
         if method == "session/load":
             return self._handle_session_load(req.id, params)
+        if method == "session/list":
+            return self._handle_session_list(req.id, params)
+        if method == "session/resume":
+            return self._handle_session_resume(req.id, params)
+        if method == "session/set_mode":
+            return self._handle_session_set_mode(req.id, params)
+        if method == "session/close":
+            return self._handle_session_close(req.id, params)
+        if method == "session/delete":
+            return self._handle_session_delete(req.id, params)
+        if method == "logout":
+            return self._handle_logout(req.id, params)
         if method == "session/prompt":
             return await self._handle_session_prompt(req.id, params)
         if method == "session/cancel":
@@ -441,7 +481,7 @@ class ACPServer:
         response = InitializeResponse(
             protocolVersion=init_req.protocolVersion,
             agentCapabilities=AgentCapabilities(
-                loadSession=False,
+                loadSession=True,
                 mcpCapabilities=McpCapabilities(http=False, sse=False),
             ),
         )
@@ -495,25 +535,241 @@ class ACPServer:
                 f"max {self._max_sessions} concurrent sessions reached",
             )
         sid = new_session_id()
-        self._sessions[sid] = ACPSession(session_id=sid, authenticated=True)
+        created_at = utc_now_iso()
+        self._sessions[sid] = ACPSession(
+            session_id=sid,
+            authenticated=True,
+            created_at=created_at,
+            updated_at=created_at,
+        )
+        self._persist_create(sid, created_at)
         logger.info("acp.session_started session_id=%s", sid)
         response = SessionNewResponse(sessionId=sid)
         return JsonRpcResponse.model_validate(
             {"jsonrpc": "2.0", "id": req_id, "result": response.model_dump()}
         ).model_dump()
 
+    def _persist_create(self, session_id: str, created_at: str) -> None:
+        try:
+            self._store.create(session_id, created_at=created_at)
+        except OSError:
+            logger.exception("acp.persistence_create_failed session_id=%s", session_id)
+
+    def _persist_event(self, session_id: str, event_type: str, **fields: Any) -> None:
+        try:
+            self._store.append_event(session_id, event_type, **fields)
+        except OSError, ValueError:
+            logger.exception("acp.persistence_write_failed session_id=%s", session_id)
+
+    def _activate_session(self, session_id: str) -> ACPSession:
+        existing = self._sessions.get(session_id)
+        if existing is not None:
+            return existing
+        loaded = self._store.load(session_id)
+        if loaded is None:
+            raise ACPError(INVALID_PARAMS, f"unknown session_id: {session_id!r}")
+        if len(self._sessions) >= self._max_sessions:
+            raise ACPError(
+                TOO_MANY_CONCURRENT_SESSIONS,
+                f"max {self._max_sessions} concurrent sessions reached",
+            )
+        session = ACPSession(
+            session_id=loaded.session_id,
+            authenticated=True,
+            created_at=loaded.created_at,
+            updated_at=loaded.updated_at,
+            mode=loaded.mode,
+            message_count=loaded.message_count,
+        )
+        self._sessions[session.session_id] = session
+        return session
+
     def _handle_session_load(
         self,
         req_id: Any,
         params: dict[str, Any],
     ) -> dict[str, Any]:
-        # Plan Decision 1: session/load is required-auth-then-returns-32003.
-        # The auth check is enforced in _dispatch; this handler always
-        # raises.
-        raise ACPError(
-            SESSION_PERSISTENCE_NOT_IMPLEMENTED,
-            "session/load is not implemented in v1 (shipped in v1.5.1)",
+        try:
+            load_req = SessionLoadRequest.model_validate(params)
+        except Exception as exc:
+            raise ACPError(
+                INVALID_PARAMS, f"invalid session/load params: {exc}"
+            ) from exc
+        session = self._activate_session(load_req.sessionId)
+        logger.info(
+            "acp.session_loaded session_id=%s message_count=%d",
+            session.session_id,
+            session.message_count,
         )
+        response = SessionLoadResponse(
+            sessionId=session.session_id,
+            messageCount=session.message_count,
+            mode=session.mode,
+        )
+        return JsonRpcResponse.model_validate(
+            {"jsonrpc": "2.0", "id": req_id, "result": response.model_dump()}
+        ).model_dump()
+
+    def _handle_session_list(
+        self,
+        req_id: Any,
+        params: dict[str, Any],
+    ) -> dict[str, Any]:
+        try:
+            SessionListRequest.model_validate(params)
+        except Exception as exc:
+            raise ACPError(
+                INVALID_PARAMS, f"invalid session/list params: {exc}"
+            ) from exc
+        entries: dict[str, SessionListEntry] = {}
+        for summary in self._store.list_sessions():
+            entries[summary.session_id] = SessionListEntry(
+                sessionId=summary.session_id,
+                createdAt=summary.created_at,
+                updatedAt=summary.updated_at,
+                messageCount=summary.message_count,
+                mode=summary.mode,
+                active=False,
+            )
+        for sid, session in self._sessions.items():
+            entries[sid] = SessionListEntry(
+                sessionId=sid,
+                createdAt=session.created_at,
+                updatedAt=session.updated_at or session.created_at,
+                messageCount=session.message_count,
+                mode=session.mode,
+                active=True,
+            )
+        ordered = sorted(
+            entries.values(),
+            key=lambda entry: (entry.updatedAt, entry.sessionId),
+            reverse=True,
+        )
+        response = SessionListResponse(sessions=ordered)
+        return JsonRpcResponse.model_validate(
+            {"jsonrpc": "2.0", "id": req_id, "result": response.model_dump()}
+        ).model_dump()
+
+    def _handle_session_resume(
+        self,
+        req_id: Any,
+        params: dict[str, Any],
+    ) -> dict[str, Any]:
+        try:
+            resume_req = SessionResumeRequest.model_validate(params)
+        except Exception as exc:
+            raise ACPError(
+                INVALID_PARAMS, f"invalid session/resume params: {exc}"
+            ) from exc
+        session = self._activate_session(resume_req.sessionId)
+        logger.info("acp.session_resumed session_id=%s", session.session_id)
+        response = SessionResumeResponse(
+            sessionId=session.session_id,
+            messageCount=session.message_count,
+            mode=session.mode,
+        )
+        return JsonRpcResponse.model_validate(
+            {"jsonrpc": "2.0", "id": req_id, "result": response.model_dump()}
+        ).model_dump()
+
+    def _handle_session_set_mode(
+        self,
+        req_id: Any,
+        params: dict[str, Any],
+    ) -> dict[str, Any]:
+        try:
+            mode_req = SessionSetModeRequest.model_validate(params)
+        except Exception as exc:
+            raise ACPError(
+                INVALID_PARAMS, f"invalid session/set_mode params: {exc}"
+            ) from exc
+        session = self._activate_session(mode_req.sessionId)
+        now = utc_now_iso()
+        session.mode = mode_req.mode
+        session.updated_at = now
+        self._persist_event(
+            session.session_id, "mode", mode=mode_req.mode, timestamp=now
+        )
+        logger.info(
+            "acp.session_mode_set session_id=%s mode=%s",
+            session.session_id,
+            mode_req.mode,
+        )
+        response = SessionSetModeResponse(
+            sessionId=session.session_id, mode=mode_req.mode
+        )
+        return JsonRpcResponse.model_validate(
+            {"jsonrpc": "2.0", "id": req_id, "result": response.model_dump()}
+        ).model_dump()
+
+    def _handle_session_close(
+        self,
+        req_id: Any,
+        params: dict[str, Any],
+    ) -> dict[str, Any]:
+        try:
+            close_req = SessionCloseRequest.model_validate(params)
+        except Exception as exc:
+            raise ACPError(
+                INVALID_PARAMS, f"invalid session/close params: {exc}"
+            ) from exc
+        session = self._sessions.pop(close_req.sessionId, None)
+        if session is None and not self._store.exists(close_req.sessionId):
+            raise ACPError(
+                INVALID_PARAMS, f"unknown session_id: {close_req.sessionId!r}"
+            )
+        if session is not None and session.task is not None and not session.task.done():
+            session.cancel_requested = True
+            session.task.cancel()
+        self._persist_event(close_req.sessionId, "close")
+        logger.info("acp.session_closed session_id=%s", close_req.sessionId)
+        response = SessionCloseResponse(sessionId=close_req.sessionId, closed=True)
+        return JsonRpcResponse.model_validate(
+            {"jsonrpc": "2.0", "id": req_id, "result": response.model_dump()}
+        ).model_dump()
+
+    def _handle_session_delete(
+        self,
+        req_id: Any,
+        params: dict[str, Any],
+    ) -> dict[str, Any]:
+        try:
+            delete_req = SessionDeleteRequest.model_validate(params)
+        except Exception as exc:
+            raise ACPError(
+                INVALID_PARAMS, f"invalid session/delete params: {exc}"
+            ) from exc
+        session = self._sessions.pop(delete_req.sessionId, None)
+        if session is not None and session.task is not None and not session.task.done():
+            session.cancel_requested = True
+            session.task.cancel()
+        deleted = self._store.delete(delete_req.sessionId)
+        if session is None and not deleted:
+            raise ACPError(
+                INVALID_PARAMS, f"unknown session_id: {delete_req.sessionId!r}"
+            )
+        logger.info("acp.session_deleted session_id=%s", delete_req.sessionId)
+        response = SessionDeleteResponse(
+            sessionId=delete_req.sessionId, deleted=deleted
+        )
+        return JsonRpcResponse.model_validate(
+            {"jsonrpc": "2.0", "id": req_id, "result": response.model_dump()}
+        ).model_dump()
+
+    def _handle_logout(
+        self,
+        req_id: Any,
+        params: dict[str, Any],
+    ) -> dict[str, Any]:
+        try:
+            LogoutRequest.model_validate(params)
+        except Exception as exc:
+            raise ACPError(INVALID_PARAMS, f"invalid logout params: {exc}") from exc
+        self._authenticated = False
+        logger.info("acp.logout")
+        return JsonRpcResponse.model_validate(
+            {"jsonrpc": "2.0", "id": req_id, "result": {}}
+        ).model_dump()
 
     async def _handle_session_prompt(
         self,
@@ -553,6 +809,15 @@ class ACPServer:
         # TextContent element in v1 (text only); concatenate them for
         # the prompt string.
         prompt_text = "\n".join(c.text for c in prompt_req.content)
+        prompt_timestamp = utc_now_iso()
+        self._persist_event(
+            session.session_id,
+            "prompt",
+            content=[item.model_dump() for item in prompt_req.content],
+            timestamp=prompt_timestamp,
+        )
+        session.updated_at = prompt_timestamp
+        session.message_count += 1
 
         async def _run() -> Any:
             return await self._execute_fn({"prompt": prompt_text})
@@ -580,14 +845,32 @@ class ACPServer:
                 result = await _run_with_timeout()
                 span_state["stop_reason"] = "completed"
                 span_state["status"] = "ok"
-            except ACPError:
+            except ACPError as exc:
                 span_state["stop_reason"] = "error"
                 span_state["status"] = "error"
+                self._persist_event(
+                    session.session_id,
+                    "error",
+                    code=exc.code,
+                    message=exc.message,
+                )
                 raise
             except Exception:
                 span_state["stop_reason"] = "internal_error"
                 span_state["status"] = "error"
+                self._persist_event(
+                    session.session_id, "error", message="internal_error"
+                )
                 raise
+        completed_at = utc_now_iso()
+        self._persist_event(
+            session.session_id,
+            "response",
+            stopReason="completed",
+            result=result,
+            timestamp=completed_at,
+        )
+        session.updated_at = completed_at
 
         return JsonRpcResponse.model_validate(
             {
@@ -819,6 +1102,7 @@ async def serve(
     bearer_token: str | None = None,
     max_concurrent_sessions: int = MAX_CONCURRENT_SESSIONS,
     session_timeout_seconds: float = DEFAULT_SESSION_TIMEOUT_SECONDS,
+    sessions_dir: Path | None = None,
 ) -> None:
     """Module-level convenience: construct ``ACPServer`` and run its ``serve`` loop.
 
@@ -836,6 +1120,7 @@ async def serve(
         bearer_token=bearer_token,
         max_concurrent_sessions=max_concurrent_sessions,
         session_timeout_seconds=session_timeout_seconds,
+        sessions_dir=sessions_dir,
     )
     if stdin is None:
         # Path A: refuse obviously-broken stdin (TTY, /dev/null, negative fd).

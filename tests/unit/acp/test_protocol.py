@@ -69,7 +69,7 @@ SPEC_FIELD_NAMES: list[tuple[str, dict, type, tuple[str, ...]]] = [
         {
             "protocolVersion": "0.0.1",
             "agentCapabilities": {
-                "loadSession": False,
+                "loadSession": True,
                 "mcpCapabilities": {"http": False, "sse": False},
             },
         },
@@ -139,10 +139,10 @@ class TestInitialize:
         assert wire["clientInfo"]["name"] == "smoke"
         assert InitializeRequest.model_validate(wire) == req
 
-    def test_response_default_load_session_false(self) -> None:
-        """Plan Decision 1: v1 returns -32003 for ``session/load``; loadSession defaults to False."""
+    def test_response_default_load_session_true(self) -> None:
+        """v1.5.1 persistence bundle: session/load is implemented; loadSession defaults to True."""
         resp = InitializeResponse(protocolVersion="0.0.1")
-        assert resp.agentCapabilities.loadSession is False
+        assert resp.agentCapabilities.loadSession is True
         assert resp.agentCapabilities.mcpCapabilities.http is False
         assert resp.agentCapabilities.mcpCapabilities.sse is False
 

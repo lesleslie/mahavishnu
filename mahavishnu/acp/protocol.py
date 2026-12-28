@@ -20,8 +20,8 @@ mandatory ``sessionId`` on every notification) — *not* the A2A conventions.
   come from the v1.0 plan §Phase 1 Task 2 (final bullet) and reflect ACP's
   reasonable-input expectations, not a security boundary (the dispatcher's
   stdin reader is the real boundary, with its 1 MB line cap).
-- **Session IDs are RFC 4122 v4 UUIDs** in v1. v1.5 will migrate to v7
-  (time-ordered) per the persistence bundle (v1.5.4) once persistence ships.
+- **Session IDs are RFC 9562 v7 UUIDs** (time-ordered) since the v1.5.4
+  persistence bundle.
 
 ## Module map
 
@@ -30,6 +30,12 @@ The wire shapes are grouped by direction and lifecycle phase:
 - ``InitializeRequest`` / ``InitializeResponse`` — handshake
 - ``AuthenticateRequest`` — bearer auth gate
 - ``SessionNewRequest`` / ``SessionNewResponse`` — session creation
+- ``SessionLoadRequest`` / ``SessionLoadResponse`` — load a persisted session
+- ``SessionListRequest`` / ``SessionListResponse`` — list sessions
+- ``SessionResumeRequest`` / ``SessionResumeResponse`` — resume a session
+- ``SessionSetModeRequest`` / ``SessionSetModeResponse`` — set a session mode
+- ``SessionCloseRequest`` / ``SessionCloseResponse`` — close a session
+- ``SessionDeleteRequest`` / ``SessionDeleteResponse`` — delete a session
 - ``SessionPromptRequest`` — client → agent prompt
 - ``SessionCancelRequest`` — client → agent cancel
 - ``SessionUpdate`` (discriminated union) — agent → client notification stream
@@ -72,14 +78,13 @@ class McpCapabilities(BaseModel):
 class AgentCapabilities(BaseModel):
     """ACP ``agentCapabilities`` — what the agent supports.
 
-    ``loadSession`` defaults to ``False`` in v1 (the v1 dispatcher returns
-    ``-32003 Not implemented`` for ``session/load`` per plan Decision 1).
-    The v1.5.1 persistence bundle flips this to ``True``.
+    ``loadSession`` is ``True`` since the v1.5.1 persistence bundle: the
+    dispatcher implements ``session/load`` against the JSONL session store.
     """
 
     model_config = ConfigDict(extra="forbid")
 
-    loadSession: bool = False
+    loadSession: bool = True
     mcpCapabilities: McpCapabilities = Field(default_factory=McpCapabilities)
 
 
@@ -145,9 +150,8 @@ class SessionNewRequest(BaseModel):
 class SessionNewResponse(BaseModel):
     """ACP ``session/new`` response (agent → client).
 
-    ``sessionId`` is an RFC 4122 v4 UUID string in v1. The v1.5.4
-    persistence bundle migrates to v7 (time-ordered) once the persistence
-    file format (v1.5.1) is in place.
+    ``sessionId`` is an RFC 9562 v7 (time-ordered) UUID string since the
+    v1.5.4 persistence bundle.
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -156,6 +160,130 @@ class SessionNewResponse(BaseModel):
         min_length=1,
         max_length=SESSION_ID_MAX,
     )
+
+
+# === Session persistence and management (v1.5) ===
+
+
+class SessionLoadRequest(BaseModel):
+    """ACP ``session/load`` request (client -> agent)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    sessionId: Annotated[str, Field(min_length=1, max_length=SESSION_ID_MAX)]
+
+
+class SessionLoadResponse(BaseModel):
+    """ACP ``session/load`` response (agent -> client)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    sessionId: Annotated[str, Field(min_length=1, max_length=SESSION_ID_MAX)]
+    messageCount: int = 0
+    mode: str | None = None
+
+
+class SessionListRequest(BaseModel):
+    """ACP ``session/list`` request (client -> agent)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+
+class SessionListEntry(BaseModel):
+    """One session entry returned by ``session/list``."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    sessionId: Annotated[str, Field(min_length=1, max_length=SESSION_ID_MAX)]
+    createdAt: str
+    updatedAt: str
+    messageCount: int = 0
+    mode: str | None = None
+    active: bool = False
+
+
+class SessionListResponse(BaseModel):
+    """ACP ``session/list`` response (agent -> client)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    sessions: list[SessionListEntry] = Field(default_factory=list)
+
+
+class SessionResumeRequest(BaseModel):
+    """ACP ``session/resume`` request (client -> agent)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    sessionId: Annotated[str, Field(min_length=1, max_length=SESSION_ID_MAX)]
+
+
+class SessionResumeResponse(BaseModel):
+    """ACP ``session/resume`` response (agent -> client)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    sessionId: Annotated[str, Field(min_length=1, max_length=SESSION_ID_MAX)]
+    messageCount: int = 0
+    mode: str | None = None
+
+
+class SessionSetModeRequest(BaseModel):
+    """ACP ``session/set_mode`` request (client -> agent)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    sessionId: Annotated[str, Field(min_length=1, max_length=SESSION_ID_MAX)]
+    mode: Annotated[str, Field(min_length=1, max_length=64)]
+
+
+class SessionSetModeResponse(BaseModel):
+    """ACP ``session/set_mode`` response (agent -> client)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    sessionId: Annotated[str, Field(min_length=1, max_length=SESSION_ID_MAX)]
+    mode: str
+
+
+class SessionCloseRequest(BaseModel):
+    """ACP ``session/close`` request (client -> agent)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    sessionId: Annotated[str, Field(min_length=1, max_length=SESSION_ID_MAX)]
+
+
+class SessionCloseResponse(BaseModel):
+    """ACP ``session/close`` response (agent -> client)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    sessionId: Annotated[str, Field(min_length=1, max_length=SESSION_ID_MAX)]
+    closed: bool = True
+
+
+class SessionDeleteRequest(BaseModel):
+    """ACP ``session/delete`` request (client -> agent)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    sessionId: Annotated[str, Field(min_length=1, max_length=SESSION_ID_MAX)]
+
+
+class SessionDeleteResponse(BaseModel):
+    """ACP ``session/delete`` response (agent -> client)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    sessionId: Annotated[str, Field(min_length=1, max_length=SESSION_ID_MAX)]
+    deleted: bool = True
+
+
+class LogoutRequest(BaseModel):
+    """ACP ``logout`` request (client -> agent)."""
+
+    model_config = ConfigDict(extra="forbid")
 
 
 # === Session content (discriminated union by ``type``) ===
@@ -334,12 +462,26 @@ __all__ = [
     "JsonRpcErrorResponse",
     "JsonRpcRequest",
     "JsonRpcResponse",
+    "LogoutRequest",
     "McpCapabilities",
     "SessionCancelRequest",
+    "SessionCloseRequest",
+    "SessionCloseResponse",
     "SessionContent",
+    "SessionDeleteRequest",
+    "SessionDeleteResponse",
+    "SessionListEntry",
+    "SessionListRequest",
+    "SessionListResponse",
+    "SessionLoadRequest",
+    "SessionLoadResponse",
     "SessionNewRequest",
     "SessionNewResponse",
     "SessionPromptRequest",
+    "SessionResumeRequest",
+    "SessionResumeResponse",
+    "SessionSetModeRequest",
+    "SessionSetModeResponse",
     "SessionStatus",
     "SessionUpdate",
     "StatusUpdate",
