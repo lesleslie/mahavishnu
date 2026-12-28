@@ -667,6 +667,42 @@ def test_mcp_tool_summary_counts_loaded_against_all_configured(
     assert plugin._mcp_tool_summary(host) == "mcp 187/190 tools"
 
 
+def test_mcp_server_status_lists_configured_servers(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    plugin, _ = _load_plugin(monkeypatch)
+    states = {
+        "mahavishnu": "running",
+        "crow": "ready",
+        "venv": "error",
+        "tavily": "stopped",
+    }
+    entries = [types.SimpleNamespace(name=name) for name in states]
+
+    class Servers:
+        def entries(self) -> list[object]:
+            return entries
+
+        def state(self, entry: object) -> str:
+            return states[entry.name]
+
+    loaded_plugin = types.SimpleNamespace(
+        plugin=types.SimpleNamespace(servers=Servers())
+    )
+
+    class Plugins:
+        def loaded(self, name: str) -> object | None:
+            return loaded_plugin if name == "mcp" else None
+
+    host = types.SimpleNamespace(plugins=types.SimpleNamespace(_here=Plugins))
+    assert plugin._mcp_server_status(host) == {
+        "mahavishnu": "ok",
+        "crow": "ok",
+        "venv": "fail",
+        "tavily": "fail",
+    }
+
+
 @pytest.mark.req(["REQ-ITERM2HUD-007"])
 async def test_fleet_probe_gating_and_cancellation(
     monkeypatch: pytest.MonkeyPatch,
@@ -716,6 +752,12 @@ async def test_fleet_probe_gating_and_cancellation(
     detail = json.loads(data["detail"])
     assert detail["services"]["mahavishnu"] == "ok"
     assert len(detail["services"]) == 6
+    with_mcp = await plugin._probe_fleet(
+        "mcp 187/190 tools",
+        {"chrome-devtools": "ok", "tavily": "fail", "mahavishnu": "fail"},
+    )
+    assert with_mcp["fleet"] == "fleet 7/8"
+    assert with_mcp["mcp"] == "mcp 187/190 tools"
     custom = await plugin._probe_fleet("mcp 187/190 tools")
     assert custom["mcp"] == "mcp 187/190 tools"
     assert json.loads(custom["detail"])["mcp_tools"] == "mcp 187/190 tools"

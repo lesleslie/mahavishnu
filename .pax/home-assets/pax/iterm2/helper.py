@@ -442,10 +442,14 @@ def _render_hud_fields(
     Returns None when target_width is given and the natural text does not fit.
     """
     separator = FIELD_SEPARATOR
-    texts = [text for _, text in fields_in]
-    natural = sum(len(text) for text in texts) + len(separator) * max(
-        0, len(texts) - 1
-    )
+    weights = [
+        max(
+            1,
+            widths.get(code, 0)
+            or (STATUS_FIELD_WIDTH if code == "head" else len(text)),
+        )
+        for code, text in fields_in
+    ]
     if target_width is None or target_width <= 0:
         parts = [
             _fit_field(
@@ -455,27 +459,22 @@ def _render_hud_fields(
             for code, text in fields_in
         ]
         return separator.join(parts).rstrip()
-    if natural > target_width:
+    sep_total = len(separator) * max(0, len(fields_in) - 1)
+    available = target_width - sep_total
+    if available < len(fields_in):
         return None
-    slack = target_width - natural
-    weights = [
-        max(
-            1,
-            widths.get(code, 0)
-            or (STATUS_FIELD_WIDTH if code == "head" else len(text)),
-        )
-        for code, text in fields_in
-    ]
     total_weight = sum(weights)
-    shares = [slack * weight / total_weight for weight in weights]
-    extras = [int(share) for share in shares]
-    remaining = slack - sum(extras)
-    order = sorted(range(len(shares)), key=lambda i: (-(shares[i] - extras[i]), i))
+    shares = [available * weight / total_weight for weight in weights]
+    field_widths = [int(share) for share in shares]
+    remaining = available - sum(field_widths)
+    order = sorted(
+        range(len(shares)), key=lambda i: (-(shares[i] - field_widths[i]), i)
+    )
     for i in order[:remaining]:
-        extras[i] += 1
+        field_widths[i] += 1
     parts = [
-        _fit_field(text, len(text) + extra)
-        for (_, text), extra in zip(fields_in, extras, strict=True)
+        _fit_field(text, max(1, field_width))
+        for (_, text), field_width in zip(fields_in, field_widths, strict=True)
     ]
     return separator.join(parts)
 
@@ -613,29 +612,9 @@ def compose_hud(
         return [*head, *((code, text) for _, code, text in items)]
 
     if width is not None and width > 0:
-        drop_order = [
-            *[code for tier, code, _ in ordered if tier == 4],
-            "70",
-            "62",
-            "63",
-            "64",
-            "32",
-            "31",
-            "20",
-            "40",
-        ]
-        remaining = list(ordered)
-        width_steps = [list(remaining)]
-        for code in dict.fromkeys(drop_order):
-            filtered = [item for item in remaining if item[1] != code]
-            if filtered == remaining:
-                continue
-            remaining = filtered
-            width_steps.append(list(remaining))
-        for items in width_steps:
-            rendered = _render_hud_fields(fields_for(items), widths, width)
-            if rendered is not None:
-                return [rendered]
+        rendered = _render_hud_fields(fields_for(ordered), widths, width)
+        if rendered is not None:
+            return [rendered]
         return [_fit_field(baseline, width)]
 
     variants: list[str] = []

@@ -232,12 +232,16 @@ the dog, and `PENNY_CAT_SEED` repeats the walks.
 
 `iterm2/helper.py` holds one iTerm2 Python API connection. It registers the
 `Pax` status-bar component (attention-first rendering from `fields.json`; fields
-are separated by ` | ` and expand to fill the session's terminal width; the
+are separated by ` | `, and each holds a fixed fraction of the session's
+terminal width (proportional to its configured width) so columns stay put as
+values change; the
 first field is the Bodai-Kit callsign (falling back to `Penny Pax` until the
 wake result arrives), the elapsed field reads
 `elapsed: <time>`, tool fields read `shell: <time>` while a tool runs and fall
 back to `pax <state>` (`pax working`, `pax idle`, `pax done`) otherwise, and
-field `64` reads `mcp <loaded>/<total> tools` across all configured MCP servers;
+field `64` reads `mcp <loaded>/<total> tools` across all configured MCP servers, and field `62`
+counts the core services plus every configured MCP server (an MCP server counts
+available while enabled and usable);
 the `Fields` knob overrides the plugin's `pax_hud_fields` selection; click for
 the detail popover) and listens on `iterm2/helper.sock` for `/peek` requests. It
 bumps the status-bar layout font to `Menlo-Regular 13` on profiles that carry

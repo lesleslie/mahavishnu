@@ -821,8 +821,8 @@ def _loaded_mcp_servers(conversation: object) -> set[str]:
     return {name.removeprefix("mcp_") for name in loaded if name.startswith("mcp_")}
 
 
-def _mcp_tool_summary(host: object) -> str | None:
-    """Loaded/total MCP tool counts across every configured server."""
+def _mcp_plugin_servers(host: object) -> Any | None:
+    """The Pax MCP plugin's configured-server registry, or None when unavailable."""
     plugins = getattr(host, "plugins", None)
     here = getattr(plugins, "_here", None)
     if callable(here):
@@ -833,9 +833,40 @@ def _mcp_tool_summary(host: object) -> str | None:
     loaded = getattr(plugins, "loaded", None)
     if not callable(loaded):
         return None
-    loaded_plugin = loaded("mcp")
+    try:
+        loaded_plugin = loaded("mcp")
+    except Exception:  # noqa: BLE001 - health_probe
+        return None
     mcp_plugin = getattr(loaded_plugin, "plugin", None)
-    servers = getattr(mcp_plugin, "servers", None)
+    return getattr(mcp_plugin, "servers", None)
+
+
+def _mcp_server_status(host: object) -> dict[str, str]:
+    """Availability of every configured MCP server: ok when enabled and usable."""
+    servers = _mcp_plugin_servers(host)
+    if servers is None:
+        return {}
+    try:
+        entries = list(servers.entries())
+    except Exception:  # noqa: BLE001 - health_probe
+        return {}
+    status: dict[str, str] = {}
+    for entry in entries:
+        name = str(getattr(entry, "name", "") or "")
+        if not name:
+            continue
+        try:
+            state = str(servers.state(entry))
+        except Exception:  # noqa: BLE001 - health_probe
+            status[name] = "fail"
+            continue
+        status[name] = "ok" if state in {"running", "ready"} else "fail"
+    return status
+
+
+def _mcp_tool_summary(host: object) -> str | None:
+    """Loaded/total MCP tool counts across every configured server."""
+    servers = _mcp_plugin_servers(host)
     if servers is None:
         return None
     loaded_names = _loaded_mcp_servers(getattr(host, "conversation", None))
@@ -881,7 +912,10 @@ def _mcp_tool_summary(host: object) -> str | None:
     return f"mcp {loaded_tools}/{total_tools} tools"
 
 
-async def _probe_fleet(mcp_tools: str | None = None) -> dict[str, str]:
+async def _probe_fleet(
+    mcp_tools: str | None = None,
+    mcp_servers: dict[str, str] | None = None,
+) -> dict[str, str]:
     """Cached-safe one-shot health/pool/MCP probe (no credentials, local only)."""
     try:
         import httpx
@@ -927,8 +961,11 @@ async def _probe_fleet(mcp_tools: str | None = None) -> dict[str, str]:
     for result in mcp_results:
         if isinstance(result, tuple) and result[1]:
             mcp_status[result[0]] = result[1]
-    ok = sum(1 for value in status.values() if value == "ok")
-    fleet = f"fleet {ok}/{len(FLEET_COMPONENTS)}" if status else ""
+    combined = dict(status)
+    for name, value in (mcp_servers or {}).items():
+        combined.setdefault(name, value)
+    ok = sum(1 for value in combined.values() if value == "ok")
+    fleet = f"fleet {ok}/{len(combined)}" if combined else ""
     mcp_ok = sum(1 for value in mcp_status.values() if value == "ok")
     mcp_text = mcp_tools or (f"mcp {mcp_ok}/{len(MCP_KEYS)}" if mcp_status else "")
     pool = await _probe_pool()
@@ -936,6 +973,7 @@ async def _probe_fleet(mcp_tools: str | None = None) -> dict[str, str]:
         {
             "services": status,
             "mcp": mcp_status,
+            "mcp_servers": mcp_servers or {},
             "mcp_tools": mcp_tools or "",
             "pool": pool,
         },
@@ -1509,7 +1547,9 @@ class Iterm2(Plugin[Iterm2Settings]):
         interval = max(15, int(self.settings.fleet_probe_seconds))
         while True:
             try:
-                data = await _probe_fleet(_mcp_tool_summary(self.host))
+                data = await _probe_fleet(
+                    _mcp_tool_summary(self.host), _mcp_server_status(self.host)
+                )
             except asyncio.CancelledError:
                 raise
             except Exception:  # noqa: BLE001 - probe failures keep last value

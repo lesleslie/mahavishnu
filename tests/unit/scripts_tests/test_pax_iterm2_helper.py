@@ -676,15 +676,15 @@ def test_compose_hud_expands_to_width_and_keeps_git_paren(
         },
         fields=["14", "20", "40", "62", "63", "64", "70"],
         now=1000.0,
-        width=120,
+        width=180,
     )
     text = rendered[0]
-    assert len(text) == 120
+    assert len(text) == 180
     assert " | " in text
     assert " \u00b7 " not in text
     assert "main \u219129 (rebasing)" in text
     assert "pax idle" in text
-    assert text.startswith("Penny Pax")
+    assert "Penny Pax" in text
 
 
 @pytest.mark.req(["REQ-ITERM2HUD-002", "REQ-ITERM2HUD-008"])
@@ -718,22 +718,40 @@ def test_compose_hud_tool_field_falls_back_to_state(
 
 
 @pytest.mark.req(["REQ-ITERM2HUD-008"])
-def test_compose_hud_drops_tiers_before_truncating_the_git_paren(
+def test_compose_hud_keeps_fixed_field_fractions_as_values_change(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     helper = _load_helper(monkeypatch)
     monkeypatch.setenv("PENNY_ITERM2_DIR", str(tmp_path))
-    rendered = helper.compose_hud(
-        {
-            "pax_state": "working",
-            "pax_started": "940",
-            "pax_git": "main \u219129 (rebasing)",
-            "pax_fleet": "fleet 6/6",
-            "pax_host": "les@les-pro",
-        },
-        fields=["14", "40", "62", "70"],
+    values = {
+        "pax_state": "working",
+        "pax_started": "940",
+        "pax_git": "main \u219129 (rebasing)",
+        "pax_fleet": "fleet 6/6",
+        "pax_host": "les@les-pro",
+    }
+    with_tool = helper.compose_hud(
+        {**values, "pax_tool": "run_code", "pax_tool_started": "949"},
+        fields=["14", "20", "40", "62", "70"],
         now=1000.0,
-        width=64,
-    )
-    assert len(rendered[0]) == 64
-    assert "main \u219129 (rebasing)" in rendered[0]
+        width=180,
+    )[0]
+    with_short_tool = helper.compose_hud(
+        {**values, "pax_tool": "sh", "pax_tool_started": "999"},
+        fields=["14", "20", "40", "62", "70"],
+        now=1000.0,
+        width=180,
+    )[0]
+    no_tool = helper.compose_hud(
+        values,
+        fields=["14", "20", "40", "62", "70"],
+        now=1000.0,
+        width=180,
+    )[0]
+    assert len(with_tool) == len(with_short_tool) == len(no_tool) == 180
+    assert with_tool.count(" | ") == with_short_tool.count(" | ") == 5
+    assert [i for i in range(len(with_tool)) if with_tool.startswith(" | ", i)] == [
+        i for i in range(len(no_tool)) if no_tool.startswith(" | ", i)
+    ]
+    assert "main \u219129 (rebasing)" in no_tool
+    assert "pax working" in no_tool
