@@ -258,6 +258,35 @@ def test_launcher_brand_command_uses_penny_pax_names() -> None:
     assert fake.agent_name() == "Penny Pax"
 
 
+def test_launcher_shell_code_uses_diff_highlighter_without_dimming() -> None:
+    launcher = _load_module(_LAUNCHER, "pax_penny_pax_shell_highlight_test")
+
+    class FakeHighlighter:
+        def highlight_block(self, code: str, language: str) -> str:
+            assert language == "python"
+            color = "38;2;255;70;137" if "x" in code else "39"
+            return f"\x1b[{color}m{code}\x1b[39m\n"
+
+    theme = types.SimpleNamespace(
+        diff_renderer=lambda: types.SimpleNamespace(highlighter=FakeHighlighter())
+    )
+    module = types.SimpleNamespace(theme=theme)
+    launcher._patch_command_syntax(module)
+
+    highlighted = module._lex("x = 1", language="python", syntax_theme=object())
+
+    assert highlighted.plain == "x = 1"
+    assert highlighted.spans
+    for span in highlighted.spans:
+        assert span.style is not None
+        assert span.style.dim is not True
+        assert span.style.color is not None
+        assert span.style.color.triplet is not None
+        assert span.style.color.triplet.red == 255
+    assert module._SECONDARY.dim is not True
+    assert module._SECONDARY.underline is False
+
+
 def test_launcher_task_summary_prefers_purpose_and_clips() -> None:
     launcher = _load_module(_LAUNCHER, "pax_penny_pax_launcher_test")
 

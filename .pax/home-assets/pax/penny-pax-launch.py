@@ -29,6 +29,7 @@ WELCOME_MODULE = "pydantic_ai_pax.ui.rendering.welcome"
 APP_MODULE = "pydantic_ai_pax.app"
 THEME_MODULE = "pydantic_ai_pax.ui.rendering.theme"
 TOOL_OUTPUT_MODULE = "pydantic_ai_pax.ui.rendering.tool_output"
+COMMAND_SYNTAX_MODULE = "pydantic_ai_pax.ui.rendering.command_syntax"
 EXPLORED_GROUP_MODULE = "pydantic_ai_pax.ui.rendering.explored_group"
 RENDERING_MODULE = "pydantic_ai_pax.ui.rendering.rendering"
 LIVE_PROMPT_MODULE = "pydantic_ai_pax.ui.prompt.live_prompt"
@@ -437,6 +438,29 @@ def _patch_sandbox_calls(module: ModuleType) -> None:
         return events
 
     module.SandboxCallOrder.tool_events = tool_events
+
+
+def _patch_command_syntax(module: ModuleType) -> None:
+    """Highlight shell commands with the diff palette at full brightness.
+
+    Pax's command header uses dimmed ANSI syntax colours; the diff view uses
+    Termflow's true-colour highlighter. Reuse that highlighter so shell code
+    reads as bright as code in an ``edit_file`` diff.
+    """
+    from rich.style import Style
+    from rich.text import Text
+
+    theme = module.theme
+
+    def _lex(code: str, *, language: str, syntax_theme: object) -> Text:
+        highlighter = theme.diff_renderer().highlighter
+        highlighted = Text.from_ansi(highlighter.highlight_block(code, language))
+        if not code.endswith("\n") and highlighted.plain.endswith("\n"):
+            highlighted.right_crop(1)
+        return highlighted
+
+    module._lex = _lex
+    module._SECONDARY = Style(underline=False)
 
 
 def _patch_tool_output(module: ModuleType) -> None:
@@ -3849,6 +3873,7 @@ def _patches() -> dict[str, Callable[[ModuleType], None]]:
     if os.environ.get("PENNY_COLOURS") != "0":
         patches[THEME_MODULE] = _recolour_theme
         patches[TOOL_OUTPUT_MODULE] = _patch_tool_output
+        patches[COMMAND_SYNTAX_MODULE] = _patch_command_syntax
         patches[EXPLORED_GROUP_MODULE] = _patch_explored_group
         patches[SANDBOX_CALLS_MODULE] = _patch_sandbox_calls
         patches[RENDERING_MODULE] = _patch_markdown_style
