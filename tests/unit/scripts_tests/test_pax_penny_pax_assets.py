@@ -3056,7 +3056,9 @@ def test_launcher_status_footer_labels_and_fixed_columns() -> None:
     launcher = _load_module(_LAUNCHER, "pax_penny_pax_status_test")
     theme = types.SimpleNamespace(MUTED="muted", LITHIUM="lithium")
 
-    def join(fields: dict[str, list[tuple[str, str]]], order: list[str]) -> list[tuple[str, str]]:
+    def join(
+        fields: dict[str, list[tuple[str, str]]], order: list[str]
+    ) -> list[tuple[str, str]]:
         painted: list[tuple[str, str]] = []
         for name in order:
             fragments = [(role, text) for role, text in fields[name] if text]
@@ -3113,7 +3115,9 @@ def test_launcher_status_footer_labels_and_fixed_columns() -> None:
             return fields, shorter
 
     changed = "".join(text for _, text in Changed().toolbar(width=80))
-    assert [i for i in range(len(changed)) if changed.startswith(" | ", i)] == separators
+    assert [
+        i for i in range(len(changed)) if changed.startswith(" | ", i)
+    ] == separators
 
 
 def test_launcher_strips_no_splash_flag() -> None:
@@ -3909,3 +3913,95 @@ def test_minimax_get_model_providers_returns_provider(
     assert provider.models == ("MiniMax-M4", "MiniMax-M3.1-Flash", "DeepSeek-Flash")
     assert provider.settings_from == "openai-chat"
     assert provider.resolve is minimax.resolve
+
+
+def test_launcher_registers_penny_palette_for_theme_names(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    launcher = _load_module(_LAUNCHER, "pax_penny_palette_register_test")
+
+    class TerminalPalette:
+        def __init__(
+            self, *, name: str, bg: str, fg: str, ansi: tuple[str, ...]
+        ) -> None:
+            self.name, self.bg, self.fg, self.ansi = name, bg, fg, ansi
+
+    themes = types.ModuleType("termflow.themes")
+    themes.PALETTES = {}  # ty: ignore[missing-attribute]
+    themes.TerminalPalette = TerminalPalette  # ty: ignore[missing-attribute]
+    termflow = types.ModuleType("termflow")
+    termflow.themes = themes  # ty: ignore[missing-attribute]
+    monkeypatch.setitem(sys.modules, "termflow", termflow)
+    monkeypatch.setitem(sys.modules, "termflow.themes", themes)
+
+    launcher._register_penny_palette()
+    launcher._register_penny_palette()
+
+    palette = themes.PALETTES["penny"]
+    assert palette.bg == "#000000"
+    assert palette.fg == "#BBBBBB"
+    assert len(palette.ansi) == 16
+    assert palette.ansi[1] == "#FF2424"
+    assert palette.ansi[4] == "#2A55FF"
+    assert palette.ansi[12] == "#6B93FF"
+    assert (
+        launcher.PATCHES[launcher.THEME_NAMES_MODULE]
+        is launcher._register_penny_palette
+    )
+
+
+def test_launcher_penny_slots_keep_each_colour_separate(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    launcher = _load_module(_LAUNCHER, "pax_penny_palette_slots_test")
+    monkeypatch.setattr(launcher, "_patch_plain_diff", lambda module: None)
+    monkeypatch.setattr(launcher, "_register_penny_palette", lambda module=None: None)
+    theme = types.SimpleNamespace(
+        LITHIUM="#E520E9",
+        CALCIUM="#FF6550",
+        PURPLE="#9B77FF",
+        AQUA="#77FFD8",
+        SUGAR="#FBFFEA",
+        LIGHT_PURPLE="#F0E0FD",
+        DARK_PURPLE="#36182D",
+        ELEMENT_PURPLE="#49353F",
+        GREY="#8F888E",
+        AI_CYAN="#00FFEB",
+        AI_YELLOW="#D0FF71",
+        AMBER="#FFB347",
+        _SLOTS={
+            "#E520E9": 12,
+            "#FF6550": 1,
+            "#9B77FF": 5,
+            "#77FFD8": 14,
+            "#FBFFEA": 7,
+            "#F0E0FD": 15,
+            "#36182D": 0,
+            "#8F888E": 8,
+            "#49353F": 8,
+            "#00FFEB": 6,
+            "#D0FF71": 3,
+            "#FFB347": 11,
+        },
+        _readable=lambda colour, bg, fg: f"adjusted:{colour}",
+        name=lambda: "penny",
+        DIFF_ADDITION="#225C2B",
+        DIFF_DELETION="#7A2936",
+    )
+
+    launcher._recolour_theme(theme)
+
+    slots = theme._SLOTS
+    assert slots["#6B93FF"] == 12
+    assert slots["#2A55FF"] == 4
+    assert slots["#22D3EE"] == 6
+    assert slots["#2CF54A"] == 14
+    assert slots["#FFF566"] == 3
+    assert slots["#FF2424"] == 1
+    assert slots["#9A9086"] == 8
+    assert slots["#A06BFF"] == 5
+    assert slots["#FF9E2E"] == 13
+    assert slots["#49353F"] == 10
+    assert theme._readable("#2A55FF", "#000000", "#BBBBBB") == "#2A55FF"
+    theme.name = lambda: "tokyo_night"
+    assert theme._readable("#2A55FF", "#000000", "#BBBBBB") == "adjusted:#2A55FF"

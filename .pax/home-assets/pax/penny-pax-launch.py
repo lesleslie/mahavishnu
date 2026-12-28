@@ -30,6 +30,7 @@ if TYPE_CHECKING:
 WELCOME_MODULE = "pydantic_ai_pax.ui.rendering.welcome"
 APP_MODULE = "pydantic_ai_pax.app"
 THEME_MODULE = "pydantic_ai_pax.ui.rendering.theme"
+THEME_NAMES_MODULE = "pydantic_ai_pax.config.theme_names"
 TOOL_OUTPUT_MODULE = "pydantic_ai_pax.ui.rendering.tool_output"
 COMMAND_SYNTAX_MODULE = "pydantic_ai_pax.ui.rendering.command_syntax"
 EXPLORED_GROUP_MODULE = "pydantic_ai_pax.ui.rendering.explored_group"
@@ -118,6 +119,37 @@ LIGHT_EDIT_ORANGE = "#9A5310"
 RUN_CODE_BLUE = "#2A55FF"
 DIFF_ADDITION = "#1D7A3A"
 DIFF_DELETION = "#9B2640"
+
+PENNY_PALETTE = "penny"
+"""Theme name of the Penny palette offered beside Termflow's bundled palettes."""
+PENNY_PALETTE_BG = "#000000"
+PENNY_PALETTE_FG = "#BBBBBB"
+"""The palette's default background and foreground, matching the terminal's classic default profile."""
+PENNY_PALETTE_ANSI = (
+    "#36182D",  # 0  dark purple
+    "#FF2424",  # 1  ERROR (CALCIUM)      — syntax: variables, constants, errors
+    "#2CF54A",  # 2  SUCCESS (AQUA)       — syntax: function and class names, insertions
+    "#FFF566",  # 3  WARNING (AI_YELLOW)  — syntax: strings
+    "#2A55FF",  # 4  INFO (AI_CYAN)       — syntax: keywords, numbers
+    "#A06BFF",  # 5  SHELL_VIOLET         — syntax: word operators, decorators, subheadings
+    "#22D3EE",  # 6  THINKING (PURPLE)    — syntax: types, builtins, attributes, namespaces
+    "#C9D6E2",  # 7  SUGAR
+    "#9A9086",  # 8  MUTED (GREY)
+    "#FF5555",  # 9  bright red           — syntax: deletions, generic errors
+    "#49353F",  # 10 ELEMENT_PURPLE
+    "#FFB347",  # 11 AMBER (SHELL)
+    "#6B93FF",  # 12 ACCENT (LITHIUM)     — syntax: tags
+    "#FF9E2E",  # 13 EDIT_ORANGE
+    "#2CF54A",  # 14 SUCCESS (AQUA, bright green)
+    "#F0E0FD",  # 15 light purple
+)
+"""Penny's 16 ANSI slots, so `/theme penny` resolves every role to the colour it already has.
+
+The slots also serve Pax's syntax map (`ANSI_LIGHT` resolves through the palette): keywords take slot 4
+(INFO), types/builtins slot 6 (THINKING), function and class names slot 2 (SUCCESS), strings slot 3
+(WARNING), numbers slot 4, variables/constants slot 1 (ERROR), word operators and decorators slot 5
+(SHELL_VIOLET) and tags slot 12 (ACCENT).
+"""
 
 TOOL_ACCENTS: dict[str, str] = {
     "read_file": "SUCCESS",
@@ -246,6 +278,24 @@ def _patch_plugin_report(module: ModuleType) -> None:
     module._report_own_plugins = report_own
 
 
+def _register_penny_palette(module: ModuleType | None = None) -> None:
+    """Add the `penny` palette to Termflow's registry, before Pax validates `display.theme`.
+
+    Patched onto `pydantic_ai_pax.config.theme_names`; its `names()` reads `termflow.themes.PALETTES`
+    when it runs, so `/theme penny` and a saved `display.theme = "penny"` both resolve.
+    """
+    from termflow.themes import PALETTES, TerminalPalette
+
+    if PENNY_PALETTE in PALETTES:
+        return
+    PALETTES[PENNY_PALETTE] = TerminalPalette(
+        name=PENNY_PALETTE,
+        bg=PENNY_PALETTE_BG,
+        fg=PENNY_PALETTE_FG,
+        ansi=PENNY_PALETTE_ANSI,
+    )
+
+
 def _recolour_theme(module: ModuleType) -> None:
     """Give Pax's roles Penny's colours, keeping the slots and light shades consistent."""
     namespace = vars(module)
@@ -261,11 +311,15 @@ def _recolour_theme(module: ModuleType) -> None:
             (swap[colour][1] if colour in swap else colour): slot
             for colour, slot in namespace["_SLOTS"].items()
         }
-        # INFO paints cobalt now; share ACCENT's bright-blue slot under palettes and 16-colour `sgr`.
-        namespace["_SLOTS"][PENNY_ROLES["AI_CYAN"][1]] = 12
-        namespace["_SLOTS"][RUN_CODE_BLUE] = 12
+        # Each Penny colour gets its own slot (matching PENNY_PALETTE_ANSI) so a palette such as
+        # `penny` resolves every role to its own colour instead of collapsing pairs onto one slot.
+        namespace["_SLOTS"][PENNY_ROLES["AI_CYAN"][1]] = 4
+        namespace["_SLOTS"][RUN_CODE_BLUE] = 4
+        namespace["_SLOTS"][PENNY_ROLES["PURPLE"][1]] = 6
         namespace["_SLOTS"][SHELL_VIOLET] = 5
-        namespace["_SLOTS"][EDIT_ORANGE] = 3
+        namespace["_SLOTS"][EDIT_ORANGE] = 13
+        if isinstance(namespace.get("ELEMENT_PURPLE"), str):
+            namespace["_SLOTS"][namespace["ELEMENT_PURPLE"]] = 10
     if "_ON_LIGHT" in namespace:
         namespace["_ON_LIGHT"] = {
             (swap[colour][1] if colour in swap else colour): (
@@ -291,6 +345,18 @@ def _recolour_theme(module: ModuleType) -> None:
         role = spec[0]
         if role:
             namespace[role] = f"bold {spec[1]}" if spec[5] else spec[1]
+    _register_penny_palette()
+    # The `penny` palette carries the role hexes verbatim; skip Pax's contrast nudge under it so the
+    # palette resolves to the same colours the default theme uses (Penny's light shades cover light terminals).
+    if callable(getattr(module, "_readable", None)):
+        original_readable = module._readable
+
+        def _readable(colour: str, bg: str, fg: str) -> str:
+            if module.name() == PENNY_PALETTE:
+                return colour
+            return original_readable(colour, bg, fg)
+
+        module._readable = _readable
     if isinstance(namespace.get("DIFF_ADDITION"), str):
         namespace["DIFF_ADDITION"] = DIFF_ADDITION
     if isinstance(namespace.get("DIFF_DELETION"), str):
@@ -2691,8 +2757,7 @@ def _fixed_footer_row(
     separators = 3 * (len(visible) - 1)
     available = width - separators
     naturals = [
-        sum(module.cell_len(text) for _, text in fragments)
-        for _, fragments in visible
+        sum(module.cell_len(text) for _, text in fragments) for _, fragments in visible
     ]
     if available < sum(naturals):
         return fallback
@@ -3455,11 +3520,7 @@ def _splash_frame_wait(elapsed: float, fps: float) -> float:
 
 def _gif_clip_seconds(seconds: float, frames: int) -> float:
     """The GIF's displayed length plus its decoder/transfer budget."""
-    return (
-        seconds
-        + frames * ITERM_GIF_DECODE_PER_FRAME
-        + ITERM_GIF_DECODE_BASE
-    )
+    return seconds + frames * ITERM_GIF_DECODE_PER_FRAME + ITERM_GIF_DECODE_BASE
 
 
 def _splash_hold_seconds(clip_seconds: float) -> float:
@@ -3501,9 +3562,7 @@ def _preload_modules() -> None:
                 f"preload {name} failed in {time.monotonic() - module_started:.2f}s: {exc}"
             )
         else:
-            _splash_log(
-                f"preload {name} in {time.monotonic() - module_started:.2f}s"
-            )
+            _splash_log(f"preload {name} in {time.monotonic() - module_started:.2f}s")
     _splash_log(f"preload finished in {time.monotonic() - started:.2f}s")
 
 
@@ -4019,6 +4078,7 @@ def _patches() -> dict[str, Callable[[ModuleType], None]]:
         DIFF_TOOLSET_MODULE: _patch_diff_toolset,
         SELF_UPDATE_MODULE: _pin_update_command,
         INSTALL_MODULE: _brand_command,
+        THEME_NAMES_MODULE: _register_penny_palette,
     }
     if os.environ.get("PENNY_COLOURS") != "0":
         patches[THEME_MODULE] = _recolour_theme

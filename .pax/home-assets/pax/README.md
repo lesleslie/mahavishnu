@@ -89,7 +89,8 @@ those changes must live here.
 | Pax module | Patch | Effect |
 |---|---|---|
 | `ui.rendering.welcome` | `_patch_welcome` | Drops Pax's wordmark; colours the welcome hint's slash commands violet |
-| `ui.rendering.theme` | `_recolour_theme` | Penny's role colours (`PENNY_ROLES`), light-terminal shades, 16-colour slots, diff colours; installs the plain diff renderer |
+| `ui.rendering.theme` | `_recolour_theme` | Penny's role colours (`PENNY_ROLES`), light-terminal shades, per-role 16-colour slots, diff colours; installs the plain diff renderer |
+| `config.theme_names` | `_register_penny_palette` | Adds the `penny` palette (`PENNY_PALETTE_ANSI`) to Termflow's registry so `/theme penny` validates and renders |
 | `ui.rendering.tool_output` | `_patch_tool_output` | Tool-name accents (`TOOL_ACCENTS`); live markdown-block headers with a pulsing dot that settles green/red; violet shell headers; green `exit 0` result rows |
 | `ui.rendering.explored_group` | `_patch_explored_group` | Green `● Explored …` line with a pulsing dot that settles on the group's outcome |
 | `ui.rendering.rendering` | `_patch_markdown_style` | Orange markdown borders/bullets/numbers, cyan inline code, green prompt marker; prompt echoes pad their tinted rows to the full terminal width, like diff rows; wraps `StreamRenderer._render_result` to settle tool-call dots by outcome, and `StreamRenderer._render_with_plugins` so plugin-drawn tool headers (from `run_summary.py`) render as live dot blocks |
@@ -104,6 +105,38 @@ those changes must live here.
 | `pydantic_ai_pax.cli.install` | `_brand_command` | Names the command `penny-pax` (agent name `Penny Pax`) in resume hints and similar messages |
 | `pydantic_ai_pax.app` | `_patch_plugin_report` | Leaves a blank line after the startup plugin lines |
 | `pydantic_ai_pax` (every module) | `_rebrand_source`, `_PennyLoader` | Shows `Pax` as `Penny Pax` in Pax's own output, caching compiled bytecode under `~/.cache/pydantic-ai-pax/penny-pyc`; keeps the managed-settings paths intact |
+
+### The `penny` theme
+
+Selecting `/theme penny` (or saving `display.theme = "penny"`) uses a Termflow
+`TerminalPalette` assembled from the Penny colours, so palette mode resolves
+roles to the hexes they already have:
+
+- `PENNY_PALETTE_ANSI` holds the 16 slots: ERROR `#FF2424` (1), SUCCESS
+  `#2CF54A` (2, also 14), WARNING `#FFF566` (3), INFO `#2A55FF` (4),
+  SHELL_VIOLET `#A06BFF` (5), THINKING `#22D3EE` (6), SUGAR `#C9D6E2` (7), MUTED
+  `#9A9086` (8), ELEMENT_PURPLE `#49353F` (10), AMBER `#FFB347` (11), ACCENT
+  `#6B93FF` (12), EDIT_ORANGE `#FF9E2E` (13), LIGHT_PURPLE `#F0E0FD` (15),
+  DARK_PURPLE `#36182D` (0), bright red `#FF5555` (9); background `#000000`,
+  foreground `#BBBBBB`.
+- `_recolour_theme` gives each role its own slot (INFO 4, THINKING 6,
+  SHELL_VIOLET 5, EDIT_ORANGE 13) so the two blues, thinking/violet and
+  warning/orange stay distinct under any palette instead of collapsing.
+- Under the `penny` palette only, `_readable` returns colours unchanged, so the
+  slots are not contrast-nudged away from the hexes above.
+- Code blocks use Pax's `ANSI_LIGHT` map through those slots (keywords INFO
+  blue, types/builtins THINKING cyan, function and class names SUCCESS green,
+  strings WARNING yellow, numbers INFO blue, variables/constants ERROR red,
+  word operators and decorators SHELL_VIOLET, tags ACCENT). This is not the
+  `rrt` Pygments style; that would need a `theme.syntax_theme()` override.
+- Choosing any palette (including `penny`) applies its background, foreground
+  and slots to the terminal session with OSC 4/10/11 (`app.py` passes the
+  console's file) and resets them on exit or on `/theme default`. The palette
+  matches the classic terminal defaults, but a terminal whose colours were set
+  outside its profile is replaced while Pax runs.
+- `PENNY_COLOURS=0` still registers the `penny` name (so a saved
+  `display.theme = "penny"` validates) but skips `_recolour_theme`, so roles
+  fall back to Pax's stock slot map (INFO/THINKING/EDIT_ORANGE slots differ).
 
 ### Prompt pets
 
@@ -252,7 +285,7 @@ the dog, and `PENNY_CAT_SEED` repeats the walks.
 
 `iterm2/helper.py` holds one iTerm2 Python API connection. It registers the
 `Pax` status-bar component (attention-first rendering from `fields.json`; fields
-are separated by ` | `, and each holds a fixed fraction of the session's
+are separated by `|`, and each holds a fixed fraction of the session's
 terminal width (proportional to its configured width) so columns stay put as
 values change; the
 first field is the Bodai-Kit callsign (falling back to `Penny Pax` until the
@@ -326,7 +359,7 @@ The splash option is chosen with `~/.local/bin/penny-splash-select <name|number>
 (see Runtime state), not an environment variable.
 
 Also relevant: `display.tool_calls` (`detailed` / `grouped`), `display.spinner`,
-`display.theme`, `MAHAVISHNU_MCP_URL` for `/fleet`; `KIT_API_URL` /
+`display.theme` (`/theme penny` selects the Penny palette), `MAHAVISHNU_MCP_URL` for `/fleet`; `KIT_API_URL` /
 `KIT_API_KEY` (or `pax.env`) for the read-only Kit commands and welcome brief;
 `SESSION_BUDDY_MCP_URL` for the Session-Buddy read-only commands.
 
