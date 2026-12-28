@@ -25,12 +25,23 @@ _HELPER = (
     / "helper.py"
 )
 
+_HUD_BACKGROUND = {
+    "Red Component": 0.0,
+    "Green Component": 0.0,
+    "Blue Component": 0.0,
+    "Alpha Component": 1.0,
+    "Color Space": "P3",
+}
+
 
 def _status_bar_layout(
     registration: bytes, font: str = ".AppleSystemUIFont 12"
 ) -> dict[str, object]:
     return {
-        "advanced configuration": {"font": font},
+        "advanced configuration": {
+            "font": font,
+            "background color": dict(_HUD_BACKGROUND),
+        },
         "components": [
             {
                 "class": "iTermStatusBarRPCProvidedTextComponent",
@@ -366,6 +377,16 @@ def test_updated_hud_layout_bumps_pax_font_only(
     updated = helper._updated_hud_layout(pax_layout)
     assert updated is not None
     assert updated["advanced configuration"]["font"] == "Menlo-Regular 13"
+    assert updated["advanced configuration"]["background color"] == (
+        helper.HUD_BACKGROUND_COLOR
+    )
+    missing_background = _status_bar_layout(b"pax_hud", "Menlo-Regular 13")
+    del missing_background["advanced configuration"]["background color"]  # type: ignore[attr-defined]
+    fixed = helper._updated_hud_layout(missing_background)
+    assert fixed is not None
+    assert fixed["advanced configuration"]["background color"] == (
+        helper.HUD_BACKGROUND_COLOR
+    )
     component = updated["components"][0]["configuration"]
     assert component["layout advanced configuration dictionary value"]["font"] == (
         "Menlo-Regular 13"

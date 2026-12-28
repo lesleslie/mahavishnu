@@ -781,6 +781,15 @@ HUD_TEXT_COLOR: dict[str, Any] = {
 }
 """Footer muted grey #9A9086, converted to Display P3 for the iTerm2 status bar."""
 
+HUD_BACKGROUND_COLOR: dict[str, Any] = {
+    "Red Component": 0.0,
+    "Green Component": 0.0,
+    "Blue Component": 0.0,
+    "Alpha Component": 1.0,
+    "Color Space": "P3",
+}
+"""Black status-bar background, matching the component's shared background knob."""
+
 
 def _updated_hud_layout(layout: Any) -> dict[str, Any] | None:
     if not _layout_has_pax(layout):
@@ -804,6 +813,9 @@ def _updated_hud_layout(layout: Any) -> dict[str, Any] | None:
                 bump(item)
 
     bump(updated)
+    advanced = updated.setdefault("advanced configuration", {})
+    if isinstance(advanced, dict):
+        advanced["background color"] = dict(HUD_BACKGROUND_COLOR)
     return updated if updated != layout else None
 
 
