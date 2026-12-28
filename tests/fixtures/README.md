@@ -599,5 +599,5 @@ async def test_async(mock_app):
 ## Additional Resources
 
 - [Pytest Fixture Documentation](https://docs.pytest.org/en/stable/fixture.html)
-- [Project CLAUDE.md](../../CLAUDE.md) - Project-specific testing guidelines
+- [Project AGENTS.md](../../AGENTS.md) - Project-specific testing guidelines
 - Testing Best Practices - Additional testing guidelines

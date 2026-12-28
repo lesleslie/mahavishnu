@@ -1,5 +1,5 @@
 ---
-status: partial
+status: complete
 role: implementation
 date: 2026-12-14
 last_reviewed: 2026-12-28
@@ -223,6 +223,19 @@ Per the operator's instruction to draft only, a draft decision
 `docs/decisions/2026-12-28-claude-code-host-retirement.md` is filed in
 mahavishnu. Phase 6 remains held until that decision is recorded active; the
 `CLAUDE.md` pointers in all six repositories remain in place.
+
+### 2026-12-28 — Phase 6 complete; Qwen retirement executed
+
+The operator approved `docs/decisions/2026-12-28-claude-code-host-retirement.md`
+(now active) and directed removal of the repository-level `CLAUDE.md` pointers
+and stale `QWEN.md` files. Removed `CLAUDE.md` from all six repositories (plus
+mahavishnu's `.claude/CLAUDE.md` and crackerjack's `docs/guides/CLAUDE.md`) and
+`QWEN.md` from mahavishnu, crackerjack, and oneiric. The Qwen retirement is
+recorded in `docs/decisions/2026-12-28-qwen-harness-retirement.md`. Updated
+`mcp_common.instruction_drift` so an absent `CLAUDE.md` is clean after the
+retirement, while a present pointer must still be exact. `REQ-HOSTINT-006` is
+fulfilled; the plan is complete. The legacy home `~/.claude` and `~/.qwen`
+copies were left untouched.
 
 ## 7. Verification
 

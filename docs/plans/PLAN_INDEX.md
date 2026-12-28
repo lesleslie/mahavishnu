@@ -143,7 +143,7 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 
 | Path | Date | Status | Role | Kind | Authorization | Topic | Title |
 |---|---|---|---|---|---|---|---|
-| [`docs/decisions/2026-12-28-claude-code-host-retirement.md`](../../docs/decisions/2026-12-28-claude-code-host-retirement.md) | 2026-12-28 | `draft` | `canonical` | `decision` | `operator_required` | `host-integration-consolidation` | Retire Claude Code as a coding-agent host for the six repositories |
+| [`docs/decisions/2026-12-28-claude-code-host-retirement.md`](../../docs/decisions/2026-12-28-claude-code-host-retirement.md) | 2026-12-28 | `active` | `canonical` | `decision` | `authorized` | `host-integration-consolidation` | Retire Claude Code as a coding-agent host for the six repositories |
 | [`docs/decisions/2026-12-27-native-gateway-launchd-proposal.md`](../../docs/decisions/2026-12-27-native-gateway-launchd-proposal.md) | 2026-12-27 | `draft` | `canonical` | `decision` |  | `llm-routing` | Native gateway launchd, token, and harness configuration proposal |
 | [`docs/decisions/2026-12-26-fastmcp-4.2.9-override.md`](../../docs/decisions/2026-12-26-fastmcp-4.2.9-override.md) | 2026-12-26 | `active` | `canonical` | `decision` |  | `fastmcp-override` | Override the pydantic-ai fastmcp cap to admit fastmcp 4.2.9 for Session-Buddy 0.41.0 |
 | [`docs/decisions/2026-12-25-a2a-sdk-and-pax-sidecar.md`](../../docs/decisions/2026-12-25-a2a-sdk-and-pax-sidecar.md) | 2026-12-25 | `active` | `canonical` | `decision` |  | `a2a-protocol` | A2A: official SDK and the Pax sidecar |
@@ -375,7 +375,7 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 | [`docs/plans/2026-12-20-pax-constellation-layout.md`](2026-12-20-pax-constellation-layout.md) | 2026-12-20 | `active` | `implementation` |  | `authorized` | `constellation-tui` | Pax Constellation Layout Implementation |
 | [`docs/plans/2026-12-19-fresh-session-handoff.md`](2026-12-19-fresh-session-handoff.md) | 2026-12-19 | `complete` | `canonical` |  | `authorized` | `fresh-session-handoff` | Fresh-session prompt — two follow-ups from the 2026-12-19 session |
 | [`docs/plans/2026-12-18-worktree-cohort-consolidation.md`](2026-12-18-worktree-cohort-consolidation.md) | 2026-12-18 | `complete` | `canonical` |  | `authorized` | `worktree-cohort-consolidation` | Consolidate the co-located worktree cohort, and fix the gate's false positives |
-| [`docs/plans/2026-12-14-host-integration-consolidation.md`](2026-12-14-host-integration-consolidation.md) | 2026-12-14 | `partial` | `implementation` |  | `authorized` | `host-integration-consolidation` | One Host Integration Per Surface, Hosted In mcp-common |
+| [`docs/plans/2026-12-14-host-integration-consolidation.md`](2026-12-14-host-integration-consolidation.md) | 2026-12-14 | `complete` | `implementation` |  | `authorized` | `host-integration-consolidation` | One Host Integration Per Surface, Hosted In mcp-common |
 | [`docs/plans/2026-12-14-workflow-stage-on-demand-pilot.md`](2026-12-14-workflow-stage-on-demand-pilot.md) | 2026-12-14 | `complete` | `implementation` |  | `authorized` | `control-plane-consolidation` | Run one workflow stage on demand — pilot |
 | [`docs/plans/2026-12-11-pax-main-harness-and-review-economics.md`](2026-12-11-pax-main-harness-and-review-economics.md) | 2026-12-11 | `active` | `implementation` |  | `authorized` | `pax-adoption` | Pax as the main harness, and the review economics that pay for it |
 | [`docs/plans/2026-12-06-pydantic-ai-component-adoption.md`](2026-12-06-pydantic-ai-component-adoption.md) | 2026-12-06 | `active` | `implementation` |  | `authorized` | `pydantic-ai-adoption` | Pydantic AI in the components: typed extraction, the legacy provider deletion, and the Oneiric seams adoption needs |
@@ -672,10 +672,10 @@ Counts of entries per (lifecycle, role) cell across all 10 stores. Useful as a s
 
 | Role \\ Lifecycle | draft | active | partial | shipped | complete | Total |
 |---|---|---|---|---|---|---|
-| `canonical` | 7 | 105 | 1 | 2 | 35 | **150** |
-| `implementation` | 2 | 16 | 1 | 3 | 35 | **57** |
+| `canonical` | 6 | 106 | 1 | 2 | 35 | **150** |
+| `implementation` | 2 | 16 | · | 3 | 36 | **57** |
 | `umbrella` | · | · | · | · | · | **0** |
 | `historical` | · | · | · | · | 34 | **34** |
 | `superseded` | · | · | · | · | 34 | **34** |
 
-| **Total** | **9** | **121** | **2** | **5** | **138** | **275** |
+| **Total** | **8** | **122** | **1** | **5** | **139** | **275** |
