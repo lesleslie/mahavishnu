@@ -1264,8 +1264,7 @@ def _welcome_live_console(console: Console) -> Iterator[Console]:
     """
     surface = getattr(console, "file", None)
     raw = getattr(surface, "output", None)
-    held = getattr(surface, "held", None)
-    if raw is None or not callable(held):
+    if raw is None:
         yield console
         return
     live_console = Console(
@@ -1279,6 +1278,13 @@ def _welcome_live_console(console: Console) -> Iterator[Console]:
         legacy_windows=console.legacy_windows,
         highlight=False,
     )
+    held = getattr(surface, "held", None)
+    if not callable(held):
+        # Pax wraps terminal output in a TranscriptOutput during session-start
+        # hooks; animate on its raw stream so frames stay out of the transcript,
+        # while the caller's final console.print records the settled panel once.
+        yield live_console
+        return
     original_paint = surface.paint
     with held(leave_screen=True):
         surface.paint = lambda *args, **kwargs: None  # ty: ignore[invalid-assignment]
