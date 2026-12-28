@@ -2950,6 +2950,19 @@ def _splash_gif_bytes(width: int = 480, height: int = 270) -> bytes:
     )
 
 
+def test_launcher_strips_no_splash_flag() -> None:
+    launcher = _load_module(_LAUNCHER, "pax_penny_pax_no_splash_test")
+    argv = ["pax-path", "--no-splash"]
+    assert launcher._strip_no_splash(argv) is True
+    assert argv == ["pax-path"]
+    other = ["pax-path", "--resume", "--no-splash", "abc"]
+    assert launcher._strip_no_splash(other) is True
+    assert other == ["pax-path", "--resume", "abc"]
+    untouched = ["pax-path", "--resume"]
+    assert launcher._strip_no_splash(untouched) is False
+    assert untouched == ["pax-path", "--resume"]
+
+
 def test_launcher_splash_gif_requires_iterm2(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:

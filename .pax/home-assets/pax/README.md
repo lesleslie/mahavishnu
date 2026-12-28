@@ -52,7 +52,9 @@ the frame rate of every path (GIF 480×270 gifski q70, Kitty PNG 400×225, ASCII
 only a couple of seconds before the hold ends. Set `PENNY_SPLASH_GIF=1` to opt
 into the pixel GIF on iTerm2 (the hold then adds the decode time). By default
 the splash stays up for one
-full pass of the clip (10s) before Pax takes over; `PENNY_SPLASH_HOLD` overrides
+full pass of the clip (10s) before Pax takes over; launch with
+`penny-pax --no-splash` to skip the splash for one start, or set
+`PENNY_SPLASH_HOLD` to override
 that (seconds, `auto` for the clip length, `0` to close as soon as imports
 finish); the hold is measured from `Splash.start()`, so it also applies to the
 fallback paths. `~/.config/pydantic-ai-pax/state/continuity/`
@@ -294,6 +296,7 @@ tracked background tasks cancelled on session end.
 | `PENNY_DOG=0` | Keep the prompt cat but never spawn the dog |
 | `PENNY_CAT_SEED` | Repeatable pet walks; unset means fresh each start |
 | `PENNY_SPLASH_VIDEO=0` | Do not replay the splash (GIF or frames) |
+| `penny-pax --no-splash` | Skip the startup splash for one launch (equivalent to `PAX_NO_SPLASH=1` or `PENNY_SPLASH_VIDEO=0`) |
 | `PENNY_SPLASH_HOLD` | Minimum seconds the splash stays up before Pax takes over: a number, `auto` (default — the full clip length, 10s for the shipped options) or `0` to close as soon as imports finish |
 | `PENNY_SPLASH_DEBUG=1` | Append splash asset selection and hold timing to `/tmp/penny-splash-debug.log` |
 | `PENNY_SPLASH_GIF` | Opt into the animated-GIF splash on iTerm2: `1` uses `~/.config/pydantic-ai-pax/penny-splash/splash.gif`, or give a path; unset/`0` plays the ASCII frames. iTerm2 decodes animated GIFs slowly (~35 ms/frame, measured ~7 s for the shipped 199-frame GIF), so the hold extends by that decode time |

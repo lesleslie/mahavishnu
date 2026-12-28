@@ -3617,9 +3617,19 @@ def _patches() -> dict[str, Callable[[ModuleType], None]]:
 PATCHES = _patches()
 
 
+def _strip_no_splash(argv: list[str]) -> bool:
+    """Remove `--no-splash` from argv, returning whether it was present."""
+    if "--no-splash" not in argv:
+        return False
+    argv[:] = [arg for arg in argv if arg != "--no-splash"]
+    return True
+
+
 def main() -> None:
     # The shell supplies the original executable path, followed by its arguments.
     del sys.argv[0]
+    if _strip_no_splash(sys.argv):
+        os.environ["PAX_NO_SPLASH"] = "1"
     sys.meta_path.insert(0, _PennyFinder())
 
     from pydantic_ai_pax.__main__ import main as pax_main
