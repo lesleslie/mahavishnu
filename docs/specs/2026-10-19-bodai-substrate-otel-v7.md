@@ -3,7 +3,7 @@ status: complete
 role: canonical
 kind: spec
 date: 2026-10-19
-last_reviewed: 2026-11-22
+last_reviewed: 2026-12-28
 superseded_by:
 blocks_on: []
 topic: substrate-otel
@@ -109,7 +109,7 @@ In scope (the 8 items, refined from v1/v2):
 2. **Akkosha's `OTLPReceiver`** — gRPC `:4317` + HTTP `:4318` lifecycles; lifespan-ordered after `HotStore.initialize()`.
 3. **yoyo migrations in akosha** managing only **two** tiny tables: `_akosha_otel_receiver_state` (version-stamp) and `_dlq_rows` (per-row quarantine). Sibling `.rollback.sql` per migration.
 4. **Per-row validation** before batch INSERT. Bad rows quarantined; per-row metric emitted. **`_dlq_insert` itself is wrapped in try/except** (the DLQ has its own failure mode).
-5. **Partial-batch INSERT semantics** — `ON CONFLICT (trace_id, span_id) DO NOTHING RETURNING span_id` (the dedup constraint spans both axes; cross-producer trace_id collisions are caught).
+5. **Partial-batch INSERT semantics** — untargeted `ON CONFLICT DO NOTHING RETURNING span_id` (amended 2026-10-23: `span_id` is the PRIMARY KEY and narrower than the composite UNIQUE; see §5.1's DEFECT note).
 6. **OTel attribute normalization** (dotted → underscore) — OTel exporter handles this; **server-side normalizer in OTLPReceiver** re-checks (older SDK / non-standard producers fall back through the normalizer).
 7. **`service.namespace` migration** (`mcp-ecosystem` → dual-label → `bodai`) with explicit consumer-file-path enumeration + per-repo owners + CI gate.
 8. **Heartbeat-watcher known-server roster** — separate `known_mcp_servers` field; empty roster is itself a P0 condition.
@@ -545,7 +545,7 @@ async def run_canary_emitter(self, stop_event: asyncio.Event) -> None:
     return
 ```
 
-A `LifecycleError("spans_substrate_missing")` (from `mcp_common.errors`) fires if `receiver.start()` is called before the substrate table exists. **Fail-loud, never silent boot.**
+A `LifecycleError("spans_substrate_missing")` (from `oneiric.core.lifecycle` — see the corrected imports note above) fires if `receiver.start()` is called before the substrate table exists. **Fail-loud, never silent boot.**
 
 ### 6.1 Per-row validation + DLQ
 
@@ -745,7 +745,7 @@ class HotStore(DuckdbHotStore):
 
         Atomic batch INSERT. Implements:
           INSERT INTO spans_substrate (...) VALUES (...)
-          ON CONFLICT (trace_id, span_id) DO NOTHING
+          ON CONFLICT DO NOTHING          -- untargeted; see the §5.1 DEFECT note
           RETURNING span_id;
 
         Returns (inserted_count, deduped_count) where:
@@ -813,6 +813,8 @@ def pre_validate(self, span: dict) -> RowValidationError | None:
 
 That's the complete chain. Future fields added in this list (NOT to extend `...etc.` — that was v2's error).
 
+**Amended 2026-10-23 (PR-A3), recorded in the spec 2026-12-28.** Service identity and resource attributes are read from `ResourceSpans`, not `Span`. Required-field absence is not filled with an `"unknown"` sentinel: missing values survive into `pre_validate` and go to `_dlq_rows`, so a misconfigured producer is visible instead of silently attributed. `received_at_unix_nano` is stamped from the receiver's clock, never the producer's.
+
 ______________________________________________________________________
 
 ## 8. Partial-batch INSERT semantics
@@ -821,11 +823,11 @@ ______________________________________________________________________
 
 ```sql
 INSERT INTO spans_substrate (trace_id, span_id, ...) VALUES (?, ?, ...)
-ON CONFLICT (trace_id, span_id) DO NOTHING
+ON CONFLICT DO NOTHING   -- untargeted since 2026-10-23; see §5.1 DEFECT note
 RETURNING span_id;
 ```
 
-The dedup constraint spans **both** `trace_id` and `span_id`. v2's `ON CONFLICT (span_id)` alone was wrong — cross-producer `(same span_id, different trace_id)` pairs would silently drop spans (OTel scope violation). v3's composite UNIQUE INDEX `uq_span_identity (trace_id, span_id)` is added by PR-0a.
+The dedup constraint spans **both** `trace_id` and `span_id`. v2's `ON CONFLICT (span_id)` alone was wrong — cross-producer `(same span_id, different trace_id)` pairs would silently drop spans (OTel scope violation). v3's composite UNIQUE INDEX `uq_span_identity (trace_id, span_id)` is added by PR-0a. **Amended 2026-10-23 (PR-A3):** the shipped clause is **untargeted** `ON CONFLICT DO NOTHING` — with `span_id` the PRIMARY KEY, a targeted `(trace_id, span_id)` clause leaves span_id-only collisions to raise `ConstraintException`; see the §5.1 DEFECT note.
 
 Per-batch outcome semantics:
 
@@ -1876,7 +1878,7 @@ change. Backup:
 
 | Item | Change |
 |---|---|
-| `~/.zshrc:188,191,193` | 3 OTLP endpoint exports repointed to the substrate (`:4318` stays canonical). **Not** `CLAUDE_CODE_PROMETHEUS_PORT` (:186) — a scrape port, not an endpoint |
+| `~/.zshrc:188,191,193` | **No change needed** — all three already target `http://127.0.0.1:4318`, which after the move is the substrate receiver; see the CORRECTED note below. **Not** `CLAUDE_CODE_PROMETHEUS_PORT` (:186) — a scrape port, not an endpoint |
 | `akosha` | `AKOSHA_OTLP_ENDPOINT` → substrate receiver, not a collector |
 | `mahavishnu` | `MAHAVISHNU_OBSERVABILITY__OTLP_ENDPOINT=http://127.0.0.1:4318` — the HTTP port. An `http://` URL must not target `:4317`, which is gRPC |
 | `settings/local.yaml:4-19` | delete the dead 2026-09-28 relay comment block |

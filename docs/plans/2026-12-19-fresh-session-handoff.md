@@ -308,19 +308,19 @@ defects and the nonsense fallback are fixed on `session-buddy` `main`:
   unexpanded path never resolved, so a launchd-managed server loaded 0
   secrets, left `SESSION_BUDDY_CLOUD_SYNC__CLOUD_*` unset, and failed
   every end-of-session sync with `NoCredentialsError`.
-- **Tests on `main`:** `tests/unit/storage/test_cloud_sync.py`
+- **Tests on `main`:** `session-buddy/tests/unit/storage/test_cloud_sync.py`
   (`TestCreateS3Adapter`, `TestAdapterLifecycle`, `TestOneiricS3Contract`,
   driven by an injected `_RecordingS3Adapter` — "no real cloud connection
-  is made"), `tests/unit/storage/test_akosha_config.py`, and
-  `tests/cli/test_start_server_handler.py` (pins the expanded secrets
+  is made"), `session-buddy/tests/unit/storage/test_akosha_config.py`, and
+  `session-buddy/tests/cli/test_start_server_handler.py` (pins the expanded secrets
   path). `f67993e9`'s message records 684 passing tests across
   `tests/unit/storage`, `tests/unit/mcp/tools/memory` and
-  `tests/unit/test_akosha_sync.py`, with 7 failures identical on the base
+  `session-buddy/tests/unit/test_akosha_sync.py`, with 7 failures identical on the base
   commit `da1859e0`.
 
 **Not established — do not claim it.** Nothing in the repo evidences a live
 upload or a read-back: the unit tests inject a recording adapter, and
-`tests/integration/test_akosha_sync_integration.py` says it uses "mocked
+`session-buddy/tests/integration/test_akosha_sync_integration.py` says it uses "mocked
 cloud services". Whether the operator's `~/.config/secrets.env` defines the
 `SESSION_BUDDY_CLOUD_SYNC__CLOUD_*` keys was not inspected — it holds
 secrets. **A live upload plus a read-back from the bucket is still the
@@ -384,7 +384,7 @@ rewrote `session_buddy/memory/duckdb_open.py`:
   statements (`:447-511`). `purge_wal` is the last resort, and an
   "unknown index type" failure is explicitly not treated as WAL poison
   (`:553-580`).
-- **Tests on `main`:** `tests/unit/memory/test_duckdb_open.py` — the probe
+- **Tests on `main`:** `session-buddy/tests/unit/memory/test_duckdb_open.py` — the probe
   reports a healthy and a poisoned database, gets the parent's connection
   configuration, a probe that never answered counts as healthy, the WAL's
   writes survive the flush, and hostile index names and columns are

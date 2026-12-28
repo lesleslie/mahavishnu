@@ -280,6 +280,8 @@ Sorted oldest-first by filename.
 
 - `tool-description-rubric.md` *(no rule summary above)*
 
+- `2026-12-27-native-gateway-launchd-proposal.md` *(no rule summary above)*
+
 - `ty-ignore-codes.md` *(no rule summary above)*
 
 - `wire-up-contract.md` *(no rule summary above)*

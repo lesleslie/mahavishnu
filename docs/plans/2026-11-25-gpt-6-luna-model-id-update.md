@@ -283,7 +283,7 @@ behind Bifrost's own fallback.
 
 - [x] **Step 5: Finish targeted lint and requirement audits.** Ruff passed on
   changed Python files with the known baseline TRY002 isolated at
-  `tests/unit/test_agno_adapter_impl.py:103`. All three plan IDs are referenced
+  `test_agno_adapter_impl.py:103`. All three plan IDs are referenced
   with no target orphans/phantoms; the full audit reports six pre-existing
   orphans elsewhere. The orphan audit found no new symbols in this task; its
   broader inventory contains pre-existing findings.

@@ -203,7 +203,7 @@ No pytest OTel plugin exists anywhere in the fleet. What exists:
 |---|---|
 | pytest guard | `session_buddy/mcp/telemetry.py:104` — `if endpoint is None and "pytest" in sys.modules: return False` |
 | provider reset (the correct one) | `mcp-common/tests/unit/test_producer_telemetry.py:54-70` |
-| hand-rolled exporters | 5 files / 8 `InMemorySpanExporter` constructions in mahavishnu: `tests/integration/test_eval_cardinality.py` (3), `tests/integration/test_tool_call_telemetry_e2e.py` (1), `tests/unit/acp/test_observability_validation.py` (1), `tests/unit/test_check_merge_driver.py` (2), `tests/unit/test_task_orphan_sweeper.py` (1). `tests/unit/pools/test_pi_observability.py` uses `InMemoryMetricReader`, not spans, and is not part of this. |
+| hand-rolled exporters | 5 files / 8 `InMemorySpanExporter` constructions in mahavishnu: `tests/integration/test_eval_cardinality.py` (3), `tests/integration/test_tool_call_telemetry_e2e.py` (1), `tests/unit/acp/test_observability_validation.py` (1), `tests/unit/test_check_merge_driver.py` (2), `tests/unit/test_task_orphan_sweeper.py` (1). `tests/unit/pools/` (one file since removed, still counted in the original 5) uses `InMemoryMetricReader`, not spans, and is not part of this. |
 | autouse global provider | `akosha/tests/conftest.py:14` — installs one with **no exporter**, autouse ⇒ every akosha test runs under it |
 | crackerjack | **zero OTel code** |
 
@@ -403,13 +403,13 @@ handling.
 > `service.name="<repo>-tests"`, `service.namespace="bodai"`,
 > `deployment.environment="test"`, one `pytest.test` span per test, and
 > deferral to a tracer provider already installed at `pytest_configure`.
-> Tests: `tests/unit/test_pytest_otel.py`.
+> Tests: `crackerjack/tests/unit/test_pytest_otel.py`.
 >
 > The `crackerjack run` wiring landed at `5f17c29f`: the same two flags on
 > `Options` and the shared CLI options table, forwarded into the pytest
 > command by `TestCommandBuilder`, both off by default, so an unflagged
 > run builds the same command as before. Tests:
-> `tests/cli/test_otel_test_spans_wiring.py`.
+> `crackerjack/tests/cli/test_otel_test_spans_wiring.py`.
 >
 > **Live proof — 2026-12-26.** With
 > `PYTHONPATH=/Users/les/Projects/crackerjack` (the current source — the
@@ -437,7 +437,7 @@ handling.
 >
 > **Provider ordering (§6.4 #1) — resolved 2026-12-26.** Akosha's original
 > `tests/conftest.py` is already compatible with the plugin: with the plugin
-> enabled, `tests/unit/test_tracing.py` passed 53 tests, because
+> enabled, `akosha/tests/unit/test_tracing.py` passed 53 tests, because
 > `akosha.observability.tracing.setup_telemetry` reuses an already-installed
 > non-proxy tracer provider while still initializing `_tracer` / `_meter`. A
 > proposed conftest deferral that skipped `setup_telemetry` entirely was tested

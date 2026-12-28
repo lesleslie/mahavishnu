@@ -17,9 +17,9 @@ title: "Execution Index — Advisory ranking for open plans"
 ## Summary
 
 - Scope: docs/plans/ and docs/specs/ and docs/feature-tracking/; kind plan or spec; role canonical, implementation, umbrella; status active, draft, partial
-- Corpus documents: 122
+- Corpus documents: 121
 - Status vocabulary: the feature-tracking store carries its own statuses, mapped onto the plan lifecycle before the class is read (`built` as `partial`, `deferred` as `draft`); the Status column shows the document's own status
-- Excluded from the ranking: 96 (closed status: 86, kind out of scope: 7, role out of scope: 3)
+- Excluded from the ranking: 95 (closed status: 86, kind out of scope: 7, role out of scope: 2)
 - Needs evidence: 0
 - Ranked plans: 26
 - Bundles: 1

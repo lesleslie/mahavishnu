@@ -201,7 +201,7 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 | [`docs/decisions/2026-11-05-simdjson-abi-bump-breaks-node.md`](../../docs/decisions/2026-11-05-simdjson-abi-bump-breaks-node.md) | 2026-11-05 | `active` | `canonical` | `decision` |  | `simdjson-abi-bump-breaks-node` | `simdjson` ABI bump breaks `node` — pin it, and rebuild node against it |
 | [`docs/decisions/2026-11-05-terminal-codex-worker-and-bifrost-routing.md`](../../docs/decisions/2026-11-05-terminal-codex-worker-and-bifrost-routing.md) | 2026-11-05 | `complete` | `superseded` | `decision` |  | `terminal-codex-worker` | The terminal-codex worker stays, and codex joins the Bifrost gateway |
 | [`docs/decisions/2026-10-29-learning-pipeline-tools-authz-block.md`](../../docs/decisions/2026-10-29-learning-pipeline-tools-authz-block.md) | 2026-10-29 | `active` | `canonical` | `decision` |  | `learning-pipeline-tools-authz-block` | Learning-pipeline MCP tools — blocked on an authentication-identity gap |
-| [`docs/decisions/2026-10-23-otel-substrate-spec-corrections.md`](../../docs/decisions/2026-10-23-otel-substrate-spec-corrections.md) | 2026-10-23 | `partial` | `canonical` | `decision` |  | `observability` | Spec corrections found while building the OTLP receiver |
+| [`docs/decisions/2026-10-23-otel-substrate-spec-corrections.md`](../../docs/decisions/2026-10-23-otel-substrate-spec-corrections.md) | 2026-10-23 | `complete` | `canonical` | `decision` |  | `observability` | Spec corrections found while building the OTLP receiver |
 | [`docs/decisions/2026-10-21-fitness-analyzer-pair-inventory.md`](../../docs/decisions/2026-10-21-fitness-analyzer-pair-inventory.md) | 2026-10-21 | `active` | `canonical` |  |  | `fitness-analyzer-pair-inventory` | Fitness analyzer pair inventory: declared ∪ observed |
 | [`docs/decisions/2026-10-21-otel-substrate-port-ownership.md`](../../docs/decisions/2026-10-21-otel-substrate-port-ownership.md) | 2026-10-21 | `active` | `canonical` |  |  | `otel-port-ownership` | OTel substrate owns the canonical OTLP ports |
 | [`docs/decisions/2026-10-19-prefect-demo-process-pool-limitation.md`](../../docs/decisions/2026-10-19-prefect-demo-process-pool-limitation.md) | 2026-10-19 | `complete` | `historical` | `decision` |  | `adapter-architecture` | Prefect demo `flow=fn` ad-hoc pattern fails against Prefect 3.x process worker pools |
@@ -294,12 +294,12 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 
 | Path | Date | Status | Role | Kind | Authorization | Topic | Title |
 |---|---|---|---|---|---|---|---|
+| [`docs/followups/2026-12-28-otel-substrate-corrections-residual.md`](../../docs/followups/2026-12-28-otel-substrate-corrections-residual.md) | 2026-12-28 | `active` | `implementation` | `followup` |  | `otel-substrate-corrections-residual` | OTel substrate receiver — residual observation and R-6 wiring |
 | [`docs/followups/2026-10-14-validator-move-consumer-followup.md`](../../docs/followups/2026-10-14-validator-move-consumer-followup.md) | 2026-10-14 | `complete` | `implementation` | `followup` |  | `shared-frontmatter-validator` | Followup — Consumer-repo followup for the frontmatter-validator move |
 | [`docs/followups/ZUBAN_PANIC_INFERRED_RS_2788.md`](../../docs/followups/ZUBAN_PANIC_INFERRED_RS_2788.md) | 2026-10-14 | `complete` | `historical` | `followup` |  | `type-checking` | zuban 0.8.0 panic at `inferred.rs:2788` on session-buddy |
 | [`docs/followups/2026-10-09-spawn-cli-stale-worker-allowlist.md`](../../docs/followups/2026-10-09-spawn-cli-stale-worker-allowlist.md) | 2026-10-09 | `complete` | `implementation` |  |  | `cli-deprecation-drift` | `mahavishnu pool spawn` — Stale Worker-Type Allowlist (post 2026-09-24 deprecation) |
 | [`docs/followups/2026-09-19-sb-subagent-lockfile-producer.md`](../../docs/followups/2026-09-19-sb-subagent-lockfile-producer.md) | 2026-09-19 | `complete` | `canonical` |  |  | `persistence` | Session-Buddy Subagent Lockfile Producer — Cross-Repo Followup |
 | [`docs/followups/2026-09-14-merge-semantic-duration-ms-instrumentation.md`](../../docs/followups/2026-09-14-merge-semantic-duration-ms-instrumentation.md) | 2026-09-14 | `complete` | `implementation` |  |  | `merge-semantic-duration-instrumentation` | Followup — `merge.semantic.duration_ms` OTel histogram |
-| [`docs/followups/2026-09-10-changepoint-two-stage-polish.md`](../../docs/followups/2026-09-10-changepoint-two-stage-polish.md) | 2026-09-10 | `partial` | `implementation` |  |  | `changepoint-two-stage-polish` | Followups — Tier 1 changepoint two-stage polish |
 | [`docs/followups/2026-09-10-tier2-hyperbolic-embeddings.md`](../../docs/followups/2026-09-10-tier2-hyperbolic-embeddings.md) | 2026-09-10 | `active` | `canonical` | `followup` |  | `tier2-hyperbolic-embeddings` | Tier 2 Follow-up: Hyperbolic Embeddings for Session-Buddy Code Graphs |
 | [`docs/followups/2026-09-10-tier2-multi-metric-drift.md`](../../docs/followups/2026-09-10-tier2-multi-metric-drift.md) | 2026-09-10 | `active` | `canonical` | `followup` |  | `tier2-multi-metric-drift` | Tier 2 Follow-up: Multi-Metric Drift Detection |
 | [`docs/followups/2026-09-10-tier2-optimal-transport.md`](../../docs/followups/2026-09-10-tier2-optimal-transport.md) | 2026-09-10 | `active` | `canonical` | `followup` |  | `tier2-optimal-transport` | Tier 2 Follow-up: Optimal Transport for Akosha Pattern Comparison |
@@ -407,7 +407,6 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 | [`docs/plans/2026-11-01-adapter-composition-executor.md`](2026-11-01-adapter-composition-executor.md) | 2026-11-01 | `complete` | `superseded` |  |  | `adapter-composition` | Adapter composition — making engine and worker substrates compose as one workflow |
 | [`docs/plans/2026-11-01-bifrost-cache-eviction-and-threshold.md`](2026-11-01-bifrost-cache-eviction-and-threshold.md) | 2026-11-01 | `complete` | `superseded` |  |  | `bifrost-cache-eviction-and-threshold` | Plan — Bifrost cache eviction sweep and cache-tuning retune |
 | [`docs/plans/2026-11-01-control-plane-consolidation.md`](2026-11-01-control-plane-consolidation.md) | 2026-11-01 | `complete` | `canonical` |  | `authorized` | `control-plane-consolidation` | Control-plane consolidation — one registry, one envelope, one workflow lane |
-| [`docs/plans/2026-11-01-terminal-cli-harness-demos-and-dispatch-trust.md`](2026-11-01-terminal-cli-harness-demos-and-dispatch-trust.md) | 2026-11-01 | `partial` | `superseded` |  |  | `worker-dispatch-trustworthiness` | Terminal CLI harness demos and a trustworthy one-shot dispatch protocol |
 | [`docs/plans/2026-10-29-bifrost-bodai-cache-wiring.md`](2026-10-29-bifrost-bodai-cache-wiring.md) | 2026-10-29 | `complete` | `superseded` |  |  | `bifrost-cache-wiring` | Bifrost — Bodai Routing, Virtual-Key Auth, and `cache_mode` Wiring |
 | [`docs/plans/2026-10-21-bifrost-cli-consolidation.md`](2026-10-21-bifrost-cli-consolidation.md) | 2026-10-21 | `complete` | `superseded` |  |  | `bifrost-cli-consolidation` | 2026 10 21 bifrost cli consolidation |
 | [`docs/plans/2026-10-19-bifrost-mcp-skills-aggregation.md`](2026-10-19-bifrost-mcp-skills-aggregation.md) | 2026-10-19 | `complete` | `superseded` |  |  | `bifrost-mcp-skills-aggregation` | Bifrost MCP aggregation + Skills distribution — local single-VK plan |
@@ -484,12 +483,13 @@ Documents grouped by their `kind:` value. Templates, references, and audits appe
 | [`docs/specs/2026-09-25-clone-refactor-wireup-design.md`](../../docs/specs/2026-09-25-clone-refactor-wireup-design.md) | 2026-09-25 | Clone-Refactor Wire-Up + Dispatch-to-Pool Env-Failure — Design |
 | [`docs/specs/2026-09-09-jot-read-design.md`](../../docs/specs/2026-09-09-jot-read-design.md) | 2026-09-09 | Jot Inbox: Read Sub-Plan Design |
 
-### `followup` (7 entries)
+### `followup` (8 entries)
 
 
 
 | Path | Date | Title |
 |---|---|---|
+| [`docs/followups/2026-12-28-otel-substrate-corrections-residual.md`](../../docs/followups/2026-12-28-otel-substrate-corrections-residual.md) | 2026-12-28 | OTel substrate receiver — residual observation and R-6 wiring |
 | [`docs/followups/2026-10-14-validator-move-consumer-followup.md`](../../docs/followups/2026-10-14-validator-move-consumer-followup.md) | 2026-10-14 | Followup — Consumer-repo followup for the frontmatter-validator move |
 | [`docs/followups/ZUBAN_PANIC_INFERRED_RS_2788.md`](../../docs/followups/ZUBAN_PANIC_INFERRED_RS_2788.md) | 2026-10-14 | zuban 0.8.0 panic at `inferred.rs:2788` on session-buddy |
 | [`docs/followups/2026-09-10-tier2-hyperbolic-embeddings.md`](../../docs/followups/2026-09-10-tier2-hyperbolic-embeddings.md) | 2026-09-10 | Tier 2 Follow-up: Hyperbolic Embeddings for Session-Buddy Code Graphs |
@@ -658,7 +658,7 @@ Durable decision records — covers both ADRs in `docs/adr/` and repo-local poli
 | [`docs/decisions/technical-debt-roadmap.md`](../../docs/decisions/technical-debt-roadmap.md) | 2026-07-16 | Technical Debt Roadmap |
 | [`docs/decisions/wire-up-contract.md`](../../docs/decisions/wire-up-contract.md) | 2026-07-16 | Wire-up contract |
 
-### `plan` (146 entries)
+### `plan` (144 entries)
 
 Work items. The bulk of the registry — see the per-store tables above for full detail with status/role/topic.
 
@@ -670,10 +670,10 @@ Counts of entries per (lifecycle, role) cell across all 10 stores. Useful as a s
 
 | Role \\ Lifecycle | draft | active | partial | shipped | complete | Total |
 |---|---|---|---|---|---|---|
-| `canonical` | 6 | 105 | 2 | 2 | 34 | **149** |
-| `implementation` | 2 | 15 | 2 | 3 | 35 | **57** |
+| `canonical` | 6 | 105 | 1 | 2 | 35 | **149** |
+| `implementation` | 2 | 16 | 1 | 3 | 35 | **57** |
 | `umbrella` | · | · | · | · | · | **0** |
 | `historical` | · | · | · | · | 34 | **34** |
-| `superseded` | · | · | 1 | · | 34 | **35** |
+| `superseded` | · | · | · | · | 34 | **34** |
 
-| **Total** | **8** | **120** | **5** | **5** | **137** | **275** |
+| **Total** | **8** | **121** | **2** | **5** | **138** | **274** |
