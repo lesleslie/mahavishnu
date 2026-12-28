@@ -148,14 +148,7 @@ FALLBACK_FIELDS = (
         "order": 20,
         "width": 22,
     },
-    {
-        "code": "22",
-        "label": "Tool count and errors",
-        "group": "activity",
-        "order": 22,
-        "width": 20,
-    },
-    {"code": "31", "label": "Plan shape", "group": "plan", "order": 31, "width": 20},
+    {"code": "31", "label": "Plan shape", "group": "plan", "order": 31, "width": 24},
     {"code": "32", "label": "Running tasks", "group": "plan", "order": 32, "width": 22},
     {"code": "40", "label": "Git state", "group": "repo", "order": 40, "width": 18},
     {"code": "62", "label": "Fleet health", "group": "fleet", "order": 62, "width": 11},
@@ -168,7 +161,7 @@ FALLBACK_FIELDS = (
     },
     {
         "code": "64",
-        "label": "MCP tools loaded / total",
+        "label": "Ecosystem tools loaded / total",
         "group": "fleet",
         "order": 64,
         "width": 20,
@@ -461,7 +454,8 @@ def _render_hud_fields(
         return separator.join(parts).rstrip()
     sep_total = len(separator) * max(0, len(fields_in) - 1)
     available = target_width - sep_total
-    if available < len(fields_in):
+    natural_lengths = [len(text) for _, text in fields_in]
+    if available < sum(natural_lengths):
         return None
     total_weight = sum(weights)
     shares = [available * weight / total_weight for weight in weights]
@@ -472,12 +466,36 @@ def _render_hud_fields(
     )
     for i in order[:remaining]:
         field_widths[i] += 1
+    deficits = [
+        max(0, natural - width)
+        for natural, width in zip(natural_lengths, field_widths, strict=True)
+    ]
+    if any(deficits):
+        for index, deficit in enumerate(deficits):
+            if deficit <= 0:
+                continue
+            donors = sorted(
+                (
+                    (field_widths[other] - natural_lengths[other], other)
+                    for other in range(len(fields_in))
+                    if other != index
+                ),
+                reverse=True,
+            )
+            for spare, donor in donors:
+                if deficit <= 0:
+                    break
+                give = min(spare, deficit)
+                if give <= 0:
+                    continue
+                field_widths[donor] -= give
+                field_widths[index] += give
+                deficit -= give
     parts = [
         _fit_field(text, max(1, field_width))
         for (_, text), field_width in zip(fields_in, field_widths, strict=True)
     ]
     return separator.join(parts)
-
 
 def compose_hud(
     values: Mapping[str, Any],
@@ -555,20 +573,11 @@ def compose_hud(
         else:
             text = f"pax {_state_badge(state_text)}"
         add("20", text, 2)
-    if "22" in selected:
-        count = _parse_int(values.get("pax_tool_count"))
-        errors = _parse_int(values.get("pax_tool_errors"))
-        if count:
-            word = "tool" if count == 1 else "tools"
-            text = f"{count} {word}"
-            if errors:
-                text += f" ({errors} failed)"
-            add("22", text, 4)
     if "31" in selected:
         plan = _sanitize(values.get("pax_plan"), 20)
         if plan:
             blocked_count = _parse_int(values.get("pax_plan_blocked"))
-            text = f"{plan} done"
+            text = f"tasks: {plan}"
             if blocked_count:
                 text += f" ({blocked_count} blocked)"
             add("31", text, 2)
@@ -593,7 +602,10 @@ def compose_hud(
     if "63" in selected:
         add("63", _sanitize(values.get("pax_pool"), 24), 3)
     if "64" in selected:
-        add("64", _sanitize(values.get("pax_mcp"), 24), 3)
+        mcp = _sanitize(values.get("pax_mcp"), 24)
+        if mcp.startswith("mcp ") and mcp.endswith(" tools"):
+            mcp = f"tools: {mcp[4:-6]}"
+        add("64", mcp, 3)
     if "70" in selected:
         add("70", _sanitize(values.get("pax_host"), 32), 3)
 
@@ -612,9 +624,10 @@ def compose_hud(
         return [*head, *((code, text) for _, code, text in items)]
 
     if width is not None and width > 0:
-        rendered = _render_hud_fields(fields_for(ordered), widths, width)
-        if rendered is not None:
-            return [rendered]
+        for items in steps:
+            rendered = _render_hud_fields(fields_for(items), widths, width)
+            if rendered is not None:
+                return [rendered]
         return [_fit_field(baseline, width)]
 
     variants: list[str] = []

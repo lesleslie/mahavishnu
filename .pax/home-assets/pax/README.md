@@ -218,7 +218,7 @@ the dog, and `PENNY_CAT_SEED` repeats the walks.
   `fleet_probe_seconds`; the settings menu exposes per-field toggles and the
   `standard`, `minimal`, `attention`, `fleet`, and `none` presets. The default
   visible fields are `10,11,12,13,14,20,31,40`; all selectable V1 codes are
-  `10,11,12,13,14,16,20,22,31,32,40,62,63,64,70`. Deferred: `35,53,54,61,66`
+  `10,11,12,13,14,16,20,31,32,40,62,63,64,70`. Deferred: `35,53,54,61,66`
   and the removed badge code `83`.
 - **kit_inbox.py** — while the session is idle, asks Kit
   (`/federation/state?deliver_carry=1&self_session=<kit session>&scope=all`) for
@@ -237,9 +237,9 @@ terminal width (proportional to its configured width) so columns stay put as
 values change; the
 first field is the Bodai-Kit callsign (falling back to `Penny Pax` until the
 wake result arrives), the elapsed field reads
-`elapsed: <time>`, tool fields read `shell: <time>` while a tool runs and fall
+`elapsed: <time>`, field `31` reads `tasks: <done>/<total>`, tool fields read `shell: <time>` while a tool runs and fall
 back to `pax <state>` (`pax working`, `pax idle`, `pax done`) otherwise, and
-field `64` reads `mcp <loaded>/<total> tools` across all configured MCP servers, and field `62`
+field `64` reads `tools: <loaded>/<total>` across all configured MCP servers, and field `62`
 counts the core services plus every configured MCP server (an MCP server counts
 available while enabled and usable);
 the `Fields` knob overrides the plugin's `pax_hud_fields` selection; click for
@@ -276,7 +276,7 @@ core `/health` endpoints (Bodai-Kit is health-only), Mahavishnu
 `mahavishnu_pool_health`, and five HTTP MCP endpoints. Field `64` prefers the
 live MCP runtime's loaded/total tool counts across every configured MCP server
 (user, project, and trusted `.mcp.json`), falling back to the five core HTTP
-endpoints (`mcp 5/5`) when that runtime is unavailable. Disable with
+endpoints (`mcp: 5/5`) when that runtime is unavailable. Disable with
 `fleet_probe=false` or by deselecting those codes. All slow work runs in
 tracked background tasks cancelled on session end.
 

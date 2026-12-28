@@ -615,6 +615,15 @@ def test_tool_tracking_errors_and_task_summary(
 
 
 @pytest.mark.req(["REQ-ITERM2HUD-007", "REQ-ITERM2HUD-008"])
+def test_hud_fields_drop_retired_tool_count_code(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    plugin, _ = _load_plugin(monkeypatch)
+    monkeypatch.setenv("PENNY_ITERM2_DIR", str(tmp_path))
+    settings = plugin.Iterm2Settings(hud_fields=["20", "22", "31", "64"])
+    assert settings.hud_fields == ["20", "31", "64"]
+
+
 def test_mcp_tool_summary_counts_loaded_against_all_configured(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -664,7 +673,7 @@ def test_mcp_tool_summary_counts_loaded_against_all_configured(
         plugins=here, conversation=types.SimpleNamespace(messages=())
     )
     monkeypatch.setattr(plugin, "_loaded_mcp_servers", lambda conversation: {"crow"})
-    assert plugin._mcp_tool_summary(host) == "mcp 187/190 tools"
+    assert plugin._mcp_tool_summary(host) == "tools: 187/190"
 
 
 def test_mcp_server_status_lists_configured_servers(
@@ -747,20 +756,20 @@ async def test_fleet_probe_gating_and_cancellation(
     assert enabled._should_probe_fleet() is True
     data = await plugin._probe_fleet()
     assert data["fleet"] == "fleet 6/6"
-    assert data["mcp"] == "mcp 5/5"
+    assert data["mcp"] == "mcp: 5/5"
     assert data["pool"] == "pool 3 workers"
     detail = json.loads(data["detail"])
     assert detail["services"]["mahavishnu"] == "ok"
     assert len(detail["services"]) == 6
     with_mcp = await plugin._probe_fleet(
-        "mcp 187/190 tools",
+        "tools: 187/190",
         {"chrome-devtools": "ok", "tavily": "fail", "mahavishnu": "fail"},
     )
     assert with_mcp["fleet"] == "fleet 7/8"
-    assert with_mcp["mcp"] == "mcp 187/190 tools"
-    custom = await plugin._probe_fleet("mcp 187/190 tools")
-    assert custom["mcp"] == "mcp 187/190 tools"
-    assert json.loads(custom["detail"])["mcp_tools"] == "mcp 187/190 tools"
+    assert with_mcp["mcp"] == "tools: 187/190"
+    custom = await plugin._probe_fleet("tools: 187/190")
+    assert custom["mcp"] == "tools: 187/190"
+    assert json.loads(custom["detail"])["mcp_tools"] == "tools: 187/190"
     task = asyncio.create_task(asyncio.sleep(60))
     enabled._fleet_task = task
     enabled._cancel_fleet()

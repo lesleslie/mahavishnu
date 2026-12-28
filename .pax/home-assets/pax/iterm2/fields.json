@@ -60,18 +60,11 @@
       "width": 22
     },
     {
-      "code": "22",
-      "group": "activity",
-      "label": "Tool count and errors",
-      "order": 22,
-      "width": 20
-    },
-    {
       "code": "31",
       "group": "plan",
       "label": "Plan shape",
       "order": 31,
-      "width": 20
+      "width": 24
     },
     {
       "code": "32",
@@ -104,7 +97,7 @@
     {
       "code": "64",
       "group": "fleet",
-      "label": "MCP tools loaded / total",
+      "label": "Ecosystem tools loaded / total",
       "order": 64,
       "width": 20
     },

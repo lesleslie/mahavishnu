@@ -168,7 +168,6 @@ FALLBACK_FIELDS = (
     },
     {"code": "16", "label": "Cross-tab attention", "group": "attention", "order": 16},
     {"code": "20", "label": "Current tool", "group": "activity", "order": 20},
-    {"code": "22", "label": "Tool count and errors", "group": "activity", "order": 22},
     {"code": "31", "label": "Plan shape", "group": "plan", "order": 31},
     {"code": "32", "label": "Running tasks", "group": "plan", "order": 32},
     {"code": "40", "label": "Git state", "group": "repo", "order": 40},
@@ -176,7 +175,7 @@ FALLBACK_FIELDS = (
     {"code": "63", "label": "Pool capacity", "group": "fleet", "order": 63},
     {
         "code": "64",
-        "label": "MCP tools loaded / total",
+        "label": "Ecosystem tools loaded / total",
         "group": "fleet",
         "order": 64,
     },
@@ -909,7 +908,7 @@ def _mcp_tool_summary(host: object) -> str | None:
             loaded_tools += count
     if total_tools <= 0:
         return None
-    return f"mcp {loaded_tools}/{total_tools} tools"
+    return f"tools: {loaded_tools}/{total_tools}"
 
 
 async def _probe_fleet(
@@ -967,7 +966,7 @@ async def _probe_fleet(
     ok = sum(1 for value in combined.values() if value == "ok")
     fleet = f"fleet {ok}/{len(combined)}" if combined else ""
     mcp_ok = sum(1 for value in mcp_status.values() if value == "ok")
-    mcp_text = mcp_tools or (f"mcp {mcp_ok}/{len(MCP_KEYS)}" if mcp_status else "")
+    mcp_text = mcp_tools or (f"mcp: {mcp_ok}/{len(MCP_KEYS)}" if mcp_status else "")
     pool = await _probe_pool()
     detail = json.dumps(
         {

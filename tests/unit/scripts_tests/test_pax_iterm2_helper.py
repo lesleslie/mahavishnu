@@ -266,7 +266,6 @@ def test_compose_hud_full_fields_and_width_variants(
         "14",
         "16",
         "20",
-        "22",
         "31",
         "32",
         "40",
@@ -292,7 +291,7 @@ def test_compose_hud_full_fields_and_width_variants(
             "pax_git": "main*↑2↓1",
             "pax_fleet": "fleet 6/6",
             "pax_pool": "pool 3 workers",
-            "pax_mcp": "mcp 5/5",
+            "pax_mcp": "tools: 5/5",
             "pax_host": "ssh: mac",
         },
         fields=fields,
@@ -300,10 +299,10 @@ def test_compose_hud_full_fields_and_width_variants(
         attention_count=2,
     )
     assert variants[0] == (
-        "     Penny Pax       |   elapsed: 10s   |  2 pax need input  | "
-        "      shell: 5s        |  2 tools (1 failed)  | 2/3 done (1 blocked) | "
-        " 1 task (Explore 5s)   |     main*↑2↓1      |  fleet 6/6  | "
-        " pool 3 workers  |       mcp 5/5        |     ssh: mac"
+        '     Penny Pax       |   elapsed: 10s   |  2 pax need input  |  '
+        '     shell: 5s        |  tasks: 2/3 (1 blocked)  |  1 task (Expl'
+        'ore 5s)   |     main*↑2↓1      |  fleet 6/6  |  pool 3 workers  '
+        '|      tools: 5/5      |     ssh: mac'
     )
     assert len(variants) == 4
     assert "need input" not in variants[1]
@@ -683,6 +682,7 @@ def test_compose_hud_expands_to_width_and_keeps_git_paren(
     assert " | " in text
     assert " \u00b7 " not in text
     assert "main \u219129 (rebasing)" in text
+    assert "tools: 0/828" in text
     assert "pax idle" in text
     assert "Penny Pax" in text
 
