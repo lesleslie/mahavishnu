@@ -571,3 +571,6 @@ data/ml/quality-labelling-worksheet.md
 # the same reason as the review state above: a file the worktree does
 # not track must not make stage 4's rebase see a dirty tree.
 .review-steer/
+
+# Disposable smoke-run output under the tracked recall benchmark results tree.
+mahavishnu/benchmarks/recall/results/**/smoke-*-temp.jsonl
