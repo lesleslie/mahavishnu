@@ -1,13 +1,13 @@
 ---
 name: swiftui-ipc-client
-description: Use when building native macOS SwiftUI apps that communicate with Python backends via Unix Domain Socket (JSON-RPC 2.0). Use when implementing IPC between Swift frontend and Python backend. Based on mdinject architecture pattern.
+description: Use when building native macOS SwiftUI apps that communicate with Python backends via Unix Domain Socket (JSON-RPC 2.0). Use when implementing IPC between Swift frontend and Python backend. Based on a native SwiftUI-to-Python IPC architecture pattern.
 ---
 
 # SwiftUI IPC Client Development Skill
 
 **Purpose**: Guide development of native macOS SwiftUI applications that communicate with Python backends via Unix Domain Socket (JSON-RPC 2.0)
 
-**Based On**: mdinject architecture pattern
+**Based On**: a native SwiftUI-to-Python IPC architecture pattern
 
 ______________________________________________________________________
 
@@ -266,8 +266,8 @@ ______________________________________________________________________
 
 ```
 app/
-├── MdInjectApp/
-│   ├── MdInjectApp.swift          # App entry point
+├── MyApp/
+│   ├── MyApp.swift                # App entry point
 │   ├── AppState.swift             # @Observable state
 │   │
 │   ├── IPC/
@@ -302,8 +302,9 @@ ______________________________________________________________________
 
 ## Reference Implementation
 
-See `~/Projects/mdinject/` for the reference implementation:
+See the reference implementation, a native macOS SwiftUI application with a
+Python backend, in its own repository:
 
 - `app/IPC_SPEC.md` - Protocol specification
-- `app/MdInjectApp/IPC/` - Swift IPC client code
-- `mdinject/ipc/` - Python IPC server code
+- `app/MyApp/IPC/` - Swift IPC client code
+- `<package>/ipc/` - Python IPC server code

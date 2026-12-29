@@ -36,13 +36,14 @@ authorization: authorized
 
 > **Status — 2026-12-28.** Phases A–C landed in `a52341cc2` (2026-12-26).
 > Phases D (product-repo relocation), E (indexes and guard tightening) and
-> F3 (`mdinject` guard) remain open. The leak guard
-> `tests/unit/test_private_repo_leaks.py` currently fails on four live
-> files: `.pax/home-assets/skills/find-capability/SKILL.md`,
+> F3 (`mdinject` guard) remain open. The four live leak-guard violations
+> (`.pax/home-assets/skills/find-capability/SKILL.md`,
 > `.pax/home-assets/skills/swiftui-ipc-client/SKILL.md`,
-> `scripts/audit_scapy_enrichment.py`, and
-> `tests/unit/scripts_tests/test_audit_scapy_enrichment.py` — resolve those
-> before Phase E can close.
+> `scripts/audit_scapy_enrichment.py`,
+> `tests/unit/scripts_tests/test_audit_scapy_enrichment.py`) were scrubbed on
+> branch `fix/leak-guard-scrub-2026-12-28` (commit `c64f38a3b`);
+> `tests/unit/test_private_repo_leaks.py` passes on that branch. Phase E can
+> close once the branch lands.
 
 > **How the requirements are marked.** The three requirements this plan
 > implements in the product's own repository (`REQ-DOCRELOC-002`,

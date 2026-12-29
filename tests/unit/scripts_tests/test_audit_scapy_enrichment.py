@@ -24,6 +24,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from scripts.audit_scapy_enrichment import (
+    CONSUMER_REPO,
     KIND_FILE,
     KIND_GLOB,
     KIND_MANIFEST,
@@ -48,6 +49,18 @@ if TYPE_CHECKING:
 
 pytestmark = pytest.mark.unit
 
+#: A fictional name for the synthetic consumer repository. The real one
+#: is a proprietary project, so the script finds its checkout by
+#: property from the per-machine catalog; the fixture only has to put a
+#: name in the catalog and the enrichment module in the checkout.
+_CONSUMER_REPO = "demo-consumer"
+
+
+@pytest.fixture(autouse=True)
+def _catalog(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Point the per-machine catalog at the fixture consumer repository."""
+    monkeypatch.setenv("BODAI_PRIVATE_REPOS", _CONSUMER_REPO)
+
 
 # --------------------------------------------------------------------------
 # A synthetic three-repository tree
@@ -55,20 +68,22 @@ pytestmark = pytest.mark.unit
 
 _MAHAVISHNU_FILES: dict[str, str] = {
     "docs/adr/0016-scapy-mcp-integration.md": (
-        "| `flowscape.enrichment.entities_count` | gauge |\n"
+        "| `consumer.enrichment.entities_count` | gauge |\n"
     ),
     "docs/decisions/mcp-backend-wiring-discipline.md": (
         "### 7. Consumer-side aggregation (amended 2026-09-06)\n"
     ),
-    "docs/legal/GDPR_POSTURE.md": ("**Position:** **Flowscape is the controller.**\n"),
+    "docs/legal/GDPR_POSTURE.md": (
+        "**Position:** **The consumer is the controller.**\n"
+    ),
     "docs/feature-tracking/scapy-mcp-enrichment.md": (
         "Demonstrable by `python scripts/audit_scapy_enrichment.py --strict`\n"
     ),
     "settings/ecosystem.yaml": "- name: scapy-mcp\n  package: scapy_mcp\n",
 }
 
-_FLOWSCAPE_FILES: dict[str, str] = {
-    "flowscape/graph_enrichment.py": (
+_CONSUMER_FILES: dict[str, str] = {
+    f"{_CONSUMER_REPO}/graph_enrichment.py": (
         "class EnrichmentProvider(ABC):\n"
         "    def enrich_batch(self, edges):\n"
         "        ...\n"
@@ -78,25 +93,27 @@ _FLOWSCAPE_FILES: dict[str, str] = {
         "\n"
         '    model_config = ConfigDict(extra="forbid")\n'
     ),
-    "flowscape/scapy_provider.py": (
+    f"{_CONSUMER_REPO}/scapy_provider.py": (
         "class ScapyMcpEnrichmentProvider(EnrichmentProvider):\n"
         "    async def _call(self):\n"
         '        return await self._client.call("dissect_bytes")\n'
     ),
-    "flowscape/enrichment_feed.py": (
+    f"{_CONSUMER_REPO}/enrichment_feed.py": (
         "entities_count: int = 0\n"
         'last_updated_timestamp: str = ""\n'
         "errors_total: int = 0\n"
         "cycles_total: int = 0\n"
         "wire_format_violation_total: int = 0\n"
     ),
-    "flowscape/cli.py": (
+    f"{_CONSUMER_REPO}/cli.py": (
         "def doctor(enrichment: bool = False):\n"
         "    '''Report the --enrichment feed state.'''\n"
         "    ...\n"
     ),
     "tests/integration/test_enrichment.py": "def test_enrich():\n    ...\n",
-    "proto/flowscape.proto": ("message GraphEdge {\n}\nmessage HeuristicEvent {\n}\n"),
+    f"proto/{_CONSUMER_REPO}.proto": (
+        "message GraphEdge {\n}\nmessage HeuristicEvent {\n}\n"
+    ),
 }
 
 _SCAPY_MCP_FILES: dict[str, str] = {
@@ -117,7 +134,7 @@ def _build_fleet(root: Path, *, complete: bool = True) -> Path:
 
     ``root`` becomes ``<tmp>/mahavishnu``, and the siblings land next
     to it, which is the layout the audit resolves. When ``complete`` is
-    false the flowscape client provider is left out, so the audit has
+    false the consumer client provider is left out, so the audit has
     exactly one missing surface to name.
     """
     mahavishnu = root / "mahavishnu"
@@ -125,12 +142,12 @@ def _build_fleet(root: Path, *, complete: bool = True) -> Path:
     (mahavishnu / ".git").mkdir(exist_ok=True)
     _write_tree(mahavishnu, _MAHAVISHNU_FILES)
 
-    flowscape = root / "flowscape"
-    flowscape.mkdir(parents=True, exist_ok=True)
-    flowscape_files = dict(_FLOWSCAPE_FILES)
+    consumer = root / _CONSUMER_REPO
+    consumer.mkdir(parents=True, exist_ok=True)
+    consumer_files = dict(_CONSUMER_FILES)
     if not complete:
-        flowscape_files.pop("flowscape/scapy_provider.py")
-    _write_tree(flowscape, flowscape_files)
+        consumer_files.pop(f"{_CONSUMER_REPO}/scapy_provider.py")
+    _write_tree(consumer, consumer_files)
 
     scapy_mcp = root / "scapy-mcp"
     scapy_mcp.mkdir(parents=True, exist_ok=True)
@@ -172,23 +189,56 @@ def test_resolve_repo_finds_a_sibling_of_the_main_checkout(tmp_path: Path) -> No
     worktree = main_checkout / ".git" / "worktrees" / "wt-123"
     worktree.mkdir(parents=True)
     (worktree / ".git").write_text(f"gitdir: {worktree}\n", encoding="utf-8")
-    (tmp_path / "Projects" / "flowscape").mkdir()
+    package = tmp_path / "Projects" / _CONSUMER_REPO / _CONSUMER_REPO
+    package.mkdir(parents=True)
+    (package / "graph_enrichment.py").write_text("", encoding="utf-8")
 
-    resolved = _resolve_repo("flowscape", worktree, {})
-    assert resolved == tmp_path / "Projects" / "flowscape"
+    resolved = _resolve_repo(CONSUMER_REPO, worktree, {})
+    assert resolved == tmp_path / "Projects" / _CONSUMER_REPO
 
 
 def test_resolve_repo_prefers_an_explicit_mapping(tmp_path: Path) -> None:
     """An explicit ``--external-repo`` mapping wins over sibling discovery."""
-    elsewhere = tmp_path / "elsewhere" / "flowscape"
+    elsewhere = tmp_path / "elsewhere" / _CONSUMER_REPO
     elsewhere.mkdir(parents=True)
-    resolved = _resolve_repo("flowscape", tmp_path, {"flowscape": elsewhere})
+    resolved = _resolve_repo(CONSUMER_REPO, tmp_path, {CONSUMER_REPO: elsewhere})
     assert resolved == elsewhere
 
 
 def test_resolve_repo_reports_a_missing_clone_as_none(tmp_path: Path) -> None:
     """A repository that is not cloned here cannot be judged."""
-    assert _resolve_repo("flowscape", tmp_path, {}) is None
+    assert _resolve_repo(CONSUMER_REPO, tmp_path, {}) is None
+
+
+def test_resolve_repo_finds_the_consumer_by_property(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """The consumer checkout is the catalog repository carrying the module.
+
+    A catalog repository whose checkout does not carry the enrichment
+    module is not the consumer, so the audit never guesses by name.
+    """
+    monkeypatch.setenv("BODAI_PRIVATE_REPOS", f"other-private\n{_CONSUMER_REPO}")
+    root = tmp_path / "mahavishnu"
+    (root / ".git").mkdir(parents=True)
+    (tmp_path / "other-private").mkdir()
+    package = tmp_path / _CONSUMER_REPO / _CONSUMER_REPO
+    package.mkdir(parents=True)
+    (package / "graph_enrichment.py").write_text("", encoding="utf-8")
+
+    assert _resolve_repo(CONSUMER_REPO, root, {}) == tmp_path / _CONSUMER_REPO
+
+
+def test_resolve_repo_ignores_a_catalog_repo_without_the_module(
+    tmp_path: Path,
+) -> None:
+    """A catalog name whose checkout lacks the module is not the consumer."""
+    root = tmp_path / "mahavishnu"
+    (root / ".git").mkdir(parents=True)
+    (tmp_path / _CONSUMER_REPO).mkdir()
+
+    assert _resolve_repo(CONSUMER_REPO, root, {}) is None
 
 
 # --------------------------------------------------------------------------
@@ -517,7 +567,7 @@ def test_render_baseline_records_the_clause_each_gap_comes_from(
         for item in payload["findings"]
         if item["key"] == "enrichment-client-provider"
     )
-    assert entry["repo"] == "flowscape"
+    assert entry["repo"] == CONSUMER_REPO
     assert entry["status"] == "missing_surface"
     assert entry["requirement"]
 
@@ -550,4 +600,4 @@ def test_an_unreadable_root_is_a_scan_error(tmp_path: Path) -> None:
 
 def test_a_malformed_external_repo_argument_is_rejected(tmp_path: Path) -> None:
     """``--external-repo`` needs ``NAME=PATH``."""
-    assert main(["--external-repo", "flowscape"]) == 2
+    assert main(["--external-repo", CONSUMER_REPO]) == 2

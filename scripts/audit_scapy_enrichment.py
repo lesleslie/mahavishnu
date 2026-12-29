@@ -2,8 +2,8 @@
 """Audit the scapy-mcp enrichment wiring across the three-repository feature.
 
 ADR 0016 (``docs/adr/0016-scapy-mcp-integration.md``) specifies the
-scapy-mcp enrichment integration for Flowscape, and the specification is
-complete through rev 4. The *wiring* is not. The feature-tracking record
+scapy-mcp enrichment integration for the consumer repository, and the
+specification is complete through rev 4. The *wiring* is not. The feature-tracking record
 answered "is it wired yet?" in prose, which drifts; this audit answers it
 mechanically.
 
@@ -19,10 +19,11 @@ wire-up contract's feature-state rule
 This is a **wiring audit, not a behaviour test**. It reports whether a
 surface *exists* in the repository that owns it. The feature's
 behavioural smoke check — an enrichment round-trip against a mock
-scapy-mcp server — stays in Flowscape's own integration suite, because
-that is where the code under test lives. This audit answers the
-question the integration suite cannot answer from inside Flowscape:
-whether the whole three-repository chain is in place.
+scapy-mcp server — stays in the consumer repository's own integration
+suite, because that is where the code under test lives. This audit
+answers the question the integration suite cannot answer from inside
+the consumer repository: whether the whole three-repository chain is in
+place.
 
 Usage::
 
@@ -30,7 +31,15 @@ Usage::
     python scripts/audit_scapy_enrichment.py --strict
     python scripts/audit_scapy_enrichment.py --json
     python scripts/audit_scapy_enrichment.py \\
-        --external-repo flowscape=/Users/les/Projects/flowscape
+        --external-repo consumer=/path/to/consumer-checkout
+
+The consumer repository is a proprietary project that exists on one
+machine only, so this file does not name it. The name lives in the
+per-machine catalog (``~/.local/state/mahavishnu/private-repos.txt``, or
+the ``BODAI_PRIVATE_REPOS`` environment variable), and its sibling
+checkout is found by property: the catalog repository whose checkout
+carries the enrichment module. ``--external-repo consumer=PATH`` points
+the logical consumer repository at a checkout directly.
 
 Exit codes: 0 clean (or every finding is already baselined), 1 findings
 beyond the baseline, 2 the scan could not run.
@@ -40,6 +49,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import sys
 from dataclasses import dataclass
@@ -52,6 +62,26 @@ REPO_ROOT: Final[Path] = Path(__file__).resolve().parent.parent
 #: The repository that owns this script. Its surfaces resolve against
 #: ``REPO_ROOT``; every other repository is a sibling checkout.
 SELF_REPO: Final[str] = "mahavishnu"
+
+#: The logical name of the consumer repository that owns the enrichment
+#: implementation. It is a proprietary one-machine project, so the name
+#: is not recorded here: it lives in the per-machine catalog, and the
+#: checkout is found by property (see :func:`_consumer_checkout`).
+CONSUMER_REPO: Final[str] = "consumer"
+
+#: The placeholder a consumer surface's path uses for the repository's
+#: own name. The package directory shares the repository's name, so it
+#: expands to whatever the resolved checkout is called.
+REPO_SELF: Final[str] = "{repo}"
+
+#: The module that marks the consumer repository's checkout.
+CONSUMER_MARKER_FILE: Final[str] = "graph_enrichment.py"
+
+#: The per-machine catalog of proprietary repository names.
+PRIVATE_REPOS_ENV: Final[str] = "BODAI_PRIVATE_REPOS"
+PRIVATE_REPOS_PATH: Final[Path] = (
+    Path.home() / ".local" / "state" / "mahavishnu" / "private-repos.txt"
+)
 
 #: The statuses that mean "this surface is not in place".
 FAILING_STATUSES: Final[frozenset[str]] = frozenset(
@@ -121,8 +151,8 @@ class Verdict:
 
 
 #: The surfaces the enrichment wiring depends on, in the order a reader
-#: should meet them: the mahavishnu-side record, then Flowscape's
-#: implementation, then the scapy-mcp server it calls.
+#: should meet them: the mahavishnu-side record, then the consumer
+#: repository's implementation, then the scapy-mcp server it calls.
 SURFACES: Final[tuple[Surface, ...]] = (
     # -- mahavishnu: the decision, the policy, the record --------------
     Surface(
@@ -132,7 +162,7 @@ SURFACES: Final[tuple[Surface, ...]] = (
         requirement="ADR 0016 §'Required feed observability metrics'",
         note="the four mandatory feed signals are specified",
         paths=("docs/adr/0016-scapy-mcp-integration.md",),
-        markers=(r"flowscape\.enrichment\.entities_count",),
+        markers=(r"enrichment\.entities_count",),
     ),
     Surface(
         id="wiring-policy-consumer-side",
@@ -150,7 +180,7 @@ SURFACES: Final[tuple[Surface, ...]] = (
         requirement="ADR 0016 review L4 B5 / CB-3",
         note="the GDPR posture document exists and takes a position",
         paths=("docs/legal/GDPR_POSTURE.md",),
-        markers=(r"Flowscape is the controller",),
+        markers=(r"\bis\s+the\s+controller\b",),
     ),
     Surface(
         id="feature-tracking-record",
@@ -170,62 +200,62 @@ SURFACES: Final[tuple[Surface, ...]] = (
         paths=("settings/ecosystem.yaml",),
         markers=(r"^\s*-\s*name:\s*scapy-mcp\s*$",),
     ),
-    # -- flowscape: the consumer -----------------------------------------
+    # -- the consumer repository: the implementation ---------------------
     Surface(
         id="enrichment-provider-abc",
-        repo="flowscape",
+        repo=CONSUMER_REPO,
         kind=KIND_FILE,
         requirement="ADR 0016 review L3 B2",
         note="the enrichment provider is an ABC, not a Protocol",
-        paths=("flowscape/graph_enrichment.py",),
+        paths=(f"{REPO_SELF}/graph_enrichment.py",),
         markers=(r"class\s+EnrichmentProvider\(ABC\)",),
     ),
     Surface(
         id="enrichment-registry-name-driven",
-        repo="flowscape",
+        repo=CONSUMER_REPO,
         kind=KIND_FILE,
         requirement="ADR 0016 review L3 B1",
         note="provider lookup is name-driven, with no default() classmethod",
-        paths=("flowscape/graph_enrichment.py",),
+        paths=(f"{REPO_SELF}/graph_enrichment.py",),
         markers=(r"def\s+get_provider\(",),
     ),
     Surface(
         id="enrichment-metadata-forbid",
-        repo="flowscape",
+        repo=CONSUMER_REPO,
         kind=KIND_FILE,
         requirement="ADR 0016 review L2 I-3.5",
         note="the enrichment payload forbids extra fields",
-        paths=("flowscape/graph_enrichment.py",),
+        paths=(f"{REPO_SELF}/graph_enrichment.py",),
         markers=(r'extra="forbid"',),
     ),
     Surface(
         id="enrichment-batch-interface",
-        repo="flowscape",
+        repo=CONSUMER_REPO,
         kind=KIND_FILE,
         requirement="ADR 0016 review CB-2",
         note="enrichment is called once per tick, over the whole edge batch",
-        paths=("flowscape/graph_enrichment.py",),
+        paths=(f"{REPO_SELF}/graph_enrichment.py",),
         markers=(r"def\s+enrich_batch\(",),
     ),
     Surface(
         id="enrichment-client-provider",
-        repo="flowscape",
+        repo=CONSUMER_REPO,
         kind=KIND_SEARCH,
         requirement="ADR 0016 §'Architecture'",
         note=("a provider that reaches scapy-mcp through dissect_bytes exists"),
-        paths=("flowscape",),
+        paths=(REPO_SELF,),
         markers=(r"EnrichmentProvider", r"dissect_bytes"),
     ),
     Surface(
         id="enrichment-feed-signals",
-        repo="flowscape",
+        repo=CONSUMER_REPO,
         kind=KIND_SEARCH,
         requirement="wiring-discipline §7.2 / ADR 0016 review L1 B1",
         note=(
             "the four mandatory feed signals are exposed: entities_count, "
             "last_updated_timestamp, errors_total, cycles_total"
         ),
-        paths=("flowscape",),
+        paths=(REPO_SELF,),
         markers=(
             r"entities_count",
             r"last_updated_timestamp",
@@ -235,28 +265,28 @@ SURFACES: Final[tuple[Surface, ...]] = (
     ),
     Surface(
         id="doctor-enrichment-envelope",
-        repo="flowscape",
+        repo=CONSUMER_REPO,
         kind=KIND_SEARCH,
         requirement="wiring-discipline §7.3 / ADR 0016 review L5 B-Op4",
-        note="flowscape doctor --enrichment reports the consumer-side feed",
-        paths=("flowscape",),
+        note="the consumer doctor --enrichment reports the consumer-side feed",
+        paths=(REPO_SELF,),
         markers=(r"--enrichment", r"doctor"),
     ),
     Surface(
         id="wire-format-guard",
-        repo="flowscape",
+        repo=CONSUMER_REPO,
         kind=KIND_SEARCH,
         requirement="ADR 0016 review L5 B-Op6",
         note=(
             "the runtime guard counts a hook return value that carries a "
             "payload-bearing field name"
         ),
-        paths=("flowscape",),
+        paths=(REPO_SELF,),
         markers=(r"wire_format_violation",),
     ),
     Surface(
         id="enrichment-integration-test",
-        repo="flowscape",
+        repo=CONSUMER_REPO,
         kind=KIND_GLOB,
         requirement="wiring-discipline §7.5",
         note="the enrichment integration test exists",
@@ -265,20 +295,20 @@ SURFACES: Final[tuple[Surface, ...]] = (
     ),
     Surface(
         id="proto-graph-edge",
-        repo="flowscape",
+        repo=CONSUMER_REPO,
         kind=KIND_FILE,
         requirement="ADR 0016 review CB-5",
         note="the proto defines the GraphEdge message",
-        paths=("proto/flowscape.proto",),
+        paths=(f"proto/{REPO_SELF}.proto",),
         markers=(r"message\s+GraphEdge\b",),
     ),
     Surface(
         id="proto-heuristic-event",
-        repo="flowscape",
+        repo=CONSUMER_REPO,
         kind=KIND_FILE,
         requirement="ADR 0016 review CB-5",
         note="the proto defines the HeuristicEvent message",
-        paths=("proto/flowscape.proto",),
+        paths=(f"proto/{REPO_SELF}.proto",),
         markers=(r"message\s+HeuristicEvent\b",),
     ),
     # -- scapy-mcp: the provider being called -----------------------------
@@ -302,7 +332,7 @@ def _main_checkout(root: Path) -> Path:
     repositories live next to that main checkout, not next to the
     worktree — so an audit run from ``.../worktrees/mahavishnu/
     wt-xxxx`` has to climb back out to the main checkout before it can
-    find ``~/Projects/flowscape``.
+    find the sibling checkouts.
     """
     git_path = root / ".git"
     if git_path.is_dir():
@@ -324,6 +354,35 @@ def _main_checkout(root: Path) -> Path:
     return root
 
 
+def _private_repo_names() -> tuple[str, ...]:
+    """The proprietary repository names from the per-machine catalog.
+
+    The catalog lives outside every repository so no tracked file can
+    publish the names it withholds: ``~/.local/state/mahavishnu/
+    private-repos.txt`` or the ``BODAI_PRIVATE_REPOS`` environment
+    variable. An absent catalog has no names.
+    """
+    raw = os.environ.get(PRIVATE_REPOS_ENV, "")
+    if not raw.strip() and PRIVATE_REPOS_PATH.is_file():
+        raw = PRIVATE_REPOS_PATH.read_text(encoding="utf-8")
+    return tuple(name.strip() for name in re.split(r"[,\n]", raw) if name.strip())
+
+
+def _consumer_checkout(parent: Path) -> Path | None:
+    """Find the consumer repository's sibling checkout by property.
+
+    The consumer is the catalog repository whose checkout carries the
+    enrichment module: a module named :data:`CONSUMER_MARKER_FILE` in a
+    package named for the repository. The name is never recorded here,
+    so a checkout that does not carry the module is not the consumer.
+    """
+    for name in _private_repo_names():
+        checkout = parent / name
+        if (checkout / name / CONSUMER_MARKER_FILE).is_file():
+            return checkout
+    return None
+
+
 def _resolve_repo(
     repo: str,
     root: Path,
@@ -333,16 +392,21 @@ def _resolve_repo(
 
     The owning repository is resolved in this order: the script's own
     repository, an explicit ``--external-repo`` mapping, then a sibling
-    checkout of the main checkout that owns this one. ``None`` means the
-    clone is missing, which is a reason to skip the surface, not to fail
-    it — the same posture :mod:`scripts.audit_requirements` takes for an
-    unverified sibling requirement.
+    checkout of the main checkout that owns this one. The logical
+    :data:`CONSUMER_REPO` resolves to the catalog checkout that carries
+    the enrichment module. ``None`` means the clone is missing, which is
+    a reason to skip the surface, not to fail it — the same posture
+    :mod:`scripts.audit_requirements` takes for an unverified sibling
+    requirement.
     """
     if repo == SELF_REPO:
         return root
     if repo in external:
         return external[repo]
-    sibling = _main_checkout(root).parent / repo
+    parent = _main_checkout(root).parent
+    if repo == CONSUMER_REPO:
+        return _consumer_checkout(parent)
+    sibling = parent / repo
     return sibling if sibling.is_dir() else None
 
 
@@ -366,19 +430,36 @@ def _markers_present(text: str, markers: tuple[str, ...]) -> tuple[bool, int, st
     return True, line, markers[-1]
 
 
+def _expand_path(relative: str, repo_root: Path) -> Path:
+    """Resolve a surface path against a checkout.
+
+    A consumer surface writes ``{repo}`` where the checkout's own
+    directory name belongs: the repository's package shares its name,
+    and that name is read from the checkout rather than recorded here.
+    """
+    return repo_root / relative.replace(REPO_SELF, repo_root.name)
+
+
+def _display_path(relative: str) -> str:
+    """Render a surface path before any checkout has been resolved."""
+    return relative.replace(REPO_SELF, "<repo>")
+
+
 def _check_file(surface: Surface, repo_root: Path) -> Verdict:
     """Check a surface whose path is known."""
     subject: Path | None = None
+    relative_found = _display_path(surface.paths[0])
     for relative in surface.paths:
-        candidate = repo_root / relative
+        candidate = _expand_path(relative, repo_root)
         if candidate.is_file():
             subject = candidate
+            relative_found = relative.replace(REPO_SELF, repo_root.name)
             break
     if subject is None:
         return Verdict(
             surface,
             "missing_file",
-            f"{surface.repo}/{surface.paths[0]}",
+            f"{surface.repo}/{_display_path(surface.paths[0])}",
             "the file does not exist",
         )
     text = subject.read_text(encoding="utf-8", errors="replace")
@@ -387,13 +468,13 @@ def _check_file(surface: Surface, repo_root: Path) -> Verdict:
         return Verdict(
             surface,
             "missing_marker",
-            f"{surface.repo}/{surface.paths[0]}:1",
+            f"{surface.repo}/{relative_found}:1",
             f"the file does not contain {missing!r}",
         )
     return Verdict(
         surface,
         "present",
-        f"{surface.repo}/{surface.paths[0]}:{line}",
+        f"{surface.repo}/{relative_found}:{line}",
         surface.note,
     )
 
@@ -432,12 +513,12 @@ def _check_manifest(surface: Surface, repo_root: Path) -> Verdict:
 
 def _check_search(surface: Surface, repo_root: Path) -> Verdict:
     """Check a surface by scanning a directory for a file carrying it."""
-    base = repo_root / surface.paths[0]
+    base = _expand_path(surface.paths[0], repo_root)
     if not base.is_dir():
         return Verdict(
             surface,
             "missing_file",
-            f"{surface.repo}/{surface.paths[0]}",
+            f"{surface.repo}/{_display_path(surface.paths[0])}",
             "the directory does not exist",
         )
     for candidate in sorted(base.rglob("*.py")):
@@ -461,12 +542,12 @@ def _check_search(surface: Surface, repo_root: Path) -> Verdict:
 
 def _check_glob(surface: Surface, repo_root: Path) -> Verdict:
     """Check a surface by finding a file whose name matches a pattern."""
-    base = repo_root / surface.paths[0]
+    base = _expand_path(surface.paths[0], repo_root)
     if not base.is_dir():
         return Verdict(
             surface,
             "missing_file",
-            f"{surface.repo}/{surface.paths[0]}",
+            f"{surface.repo}/{_display_path(surface.paths[0])}",
             "the directory does not exist",
         )
     for candidate in sorted(base.glob(surface.pattern)):
@@ -485,7 +566,7 @@ def _check_glob(surface: Surface, repo_root: Path) -> Verdict:
     return Verdict(
         surface,
         "missing_surface",
-        f"{surface.repo}/{surface.paths[0]}/{surface.pattern}",
+        f"{surface.repo}/{_display_path(surface.paths[0])}/{surface.pattern}",
         "no file matches the pattern",
     )
 

@@ -44,7 +44,7 @@ Mahavishnu uses 16 defined roles to organize repositories (authoritative list: t
 | **inspector** | Validates quality | test, lint, scan, validate | crackerjack |
 | **builder** | Builds applications | render, route, build | fastblocks |
 | **seer** | Reveals patterns | aggregate, detect, correlate | akosha |
-| **app** | End-user applications | interface, serve-users | mdinject, splashstand |
+| **app** | End-user applications | interface, serve-users | a consumer app |
 | **asset** | UI libraries | style, componentize | fastbulma |
 | **foundation** | Shared utilities | share, standardize | mcp-common |
 | **visualizer** | Creates diagrams | draw, visualize | excalidraw-mcp, mermaid-mcp |
