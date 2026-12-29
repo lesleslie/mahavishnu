@@ -12,6 +12,8 @@ Tests cover:
 from __future__ import annotations
 
 import asyncio
+from types import SimpleNamespace
+from typing import TYPE_CHECKING, Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -27,7 +29,11 @@ from mahavishnu.agents.pydantic_ai import (
     PydanticAIAdapterError,
     PydanticAISettings,
 )
+from mahavishnu.core.dead_letter_queue import DeadLetterQueue
 from mahavishnu.core.errors import ErrorCode
+
+if TYPE_CHECKING:
+    from collections.abc import AsyncIterator
 
 # ============================================================================
 # Fixtures
@@ -508,10 +514,13 @@ class TestNarrowedExceptionBoundaries:
     async def test_execute_returns_failed_on_typed_error(
         self, initialized_adapter: PydanticAIAdapter
     ) -> None:
+        pytest.importorskip("pydantic_ai")
+        from pydantic_ai.exceptions import AgentRunError
+
         with patch.object(
             initialized_adapter,
             "_execute_with_fallback",
-            AsyncMock(side_effect=RuntimeError("model down")),
+            AsyncMock(side_effect=AgentRunError("model down")),
         ):
             result = await initialized_adapter.execute(
                 task={"prompt": "hello"}, repos=[]
@@ -532,11 +541,26 @@ class TestNarrowedExceptionBoundaries:
                 await initialized_adapter.execute(task={"prompt": "hello"}, repos=[])
 
     @pytest.mark.asyncio
+    async def test_execute_propagates_raw_runtime_error_bug(
+        self, initialized_adapter: PydanticAIAdapter
+    ) -> None:
+        with patch.object(
+            initialized_adapter,
+            "_execute_with_fallback",
+            AsyncMock(side_effect=RuntimeError("bug")),
+        ):
+            with pytest.raises(RuntimeError):
+                await initialized_adapter.execute(task={"prompt": "hello"}, repos=[])
+
+    @pytest.mark.asyncio
     async def test_execute_agent_converts_typed_error(
         self, initialized_adapter: PydanticAIAdapter
     ) -> None:
+        pytest.importorskip("pydantic_ai")
+        from pydantic_ai.exceptions import AgentRunError
+
         agent = MagicMock()
-        agent.run = AsyncMock(side_effect=ValueError("bad output"))
+        agent.run = AsyncMock(side_effect=AgentRunError("bad output"))
         initialized_adapter._agents["agent-1"] = {
             "name": "test",
             "agent": agent,
@@ -609,12 +633,15 @@ class TestNarrowedExceptionBoundaries:
     async def test_execute_with_fallback_converts_typed_error(
         self, initialized_adapter: PydanticAIAdapter
     ) -> None:
+        pytest.importorskip("pydantic_ai")
+        from pydantic_ai.exceptions import AgentRunError
+
         class _FailingAgent:
             def __init__(self, **kwargs: object) -> None:
                 self.kwargs = kwargs
 
             async def run(self, prompt: str, **kwargs: object) -> object:
-                raise RuntimeError("model down")
+                raise AgentRunError("model down")
 
         with patch("pydantic_ai.Agent", _FailingAgent):
             result = await initialized_adapter._execute_with_fallback(
@@ -718,3 +745,626 @@ class TestMinimaxModelMapping:
 
         assert model.system == "minimax"
         assert model.profile.get("default_structured_output_mode") == "tool"
+
+
+# ============================================================================
+# Phase K — adapter runtime (typed retry, hooks, client-side toolset)
+# ============================================================================
+
+
+class TestRetryTaxonomy:
+    """A 401 is not retried; a transient 503 is retried."""
+
+    @staticmethod
+    def _adapter(*, retry_max_attempts: int = 3) -> PydanticAIAdapter:
+        settings = PydanticAISettings(
+            primary_model=ModelConfig(provider="openai", model_name="primary"),
+            fallback_models=[ModelConfig(provider="openai", model_name="fallback")],
+            retry_max_attempts=retry_max_attempts,
+            retry_initial_delay=0.0,
+        )
+        adapter = PydanticAIAdapter(settings)
+        adapter._pydantic_ai_available = True
+        adapter._initialized = True
+        return adapter
+
+    async def test_401_not_retried_and_no_fallback(self) -> None:
+        pytest.importorskip("pydantic_ai")
+        from pydantic_ai.exceptions import (
+            ModelAuthenticationError,
+            ModelHTTPError,
+        )
+        from pydantic_ai.messages import ModelMessage, ModelResponse, TextPart
+        from pydantic_ai.models.function import AgentInfo, FunctionModel
+
+        calls: list[str] = []
+
+        def primary(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+            calls.append("primary")
+            raise ModelHTTPError.for_category(
+                ModelAuthenticationError, status_code=401, model_name="primary"
+            )
+
+        async def primary_stream(
+            messages: list[ModelMessage], info: AgentInfo
+        ) -> AsyncIterator[str]:
+            calls.append("primary")
+            raise ModelHTTPError.for_category(
+                ModelAuthenticationError, status_code=401, model_name="primary"
+            )
+            yield ""  # pragma: no cover - unreachable, makes this a generator
+
+        def fallback(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+            calls.append("fallback")
+            return ModelResponse(parts=[TextPart("fallback ok")])
+
+        async def fallback_stream(
+            messages: list[ModelMessage], info: AgentInfo
+        ) -> AsyncIterator[str]:
+            calls.append("fallback")
+            yield "fallback ok"
+
+        models = {
+            "primary": FunctionModel(primary, stream_function=primary_stream),
+            "fallback": FunctionModel(fallback, stream_function=fallback_stream),
+        }
+        adapter = self._adapter()
+        with patch(
+            "mahavishnu.agents.pydantic_ai._build_model",
+            side_effect=lambda config: models[config.model_name],
+        ):
+            result = await adapter._execute_with_fallback(
+                execution_id="exec-401",
+                task={"prompt": "hello", "output_type": str},
+                repos=[],
+            )
+
+        assert result.status == AgentStatus.FAILED
+        assert calls == ["primary"]
+        assert "401" in (result.error or "")
+
+    async def test_503_retried_then_succeeds(self) -> None:
+        pytest.importorskip("pydantic_ai")
+        from pydantic_ai.exceptions import ModelHTTPError, ModelUnavailableError
+        from pydantic_ai.messages import ModelMessage, ModelResponse, TextPart
+        from pydantic_ai.models.function import AgentInfo, FunctionModel
+
+        calls: list[str] = []
+
+        def _unavailable() -> ModelHTTPError:
+            return ModelHTTPError.for_category(
+                ModelUnavailableError, status_code=503, model_name="primary"
+            )
+
+        def primary(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+            calls.append("primary")
+            if len(calls) == 1:
+                raise _unavailable()
+            return ModelResponse(parts=[TextPart("ok")])
+
+        async def primary_stream(
+            messages: list[ModelMessage], info: AgentInfo
+        ) -> AsyncIterator[str]:
+            calls.append("primary")
+            if len(calls) == 1:
+                raise _unavailable()
+            yield "ok"
+
+        def fallback(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+            calls.append("fallback")
+            return ModelResponse(parts=[TextPart("fallback ok")])
+
+        async def fallback_stream(
+            messages: list[ModelMessage], info: AgentInfo
+        ) -> AsyncIterator[str]:
+            calls.append("fallback")
+            yield "fallback ok"
+
+        models = {
+            "primary": FunctionModel(primary, stream_function=primary_stream),
+            "fallback": FunctionModel(fallback, stream_function=fallback_stream),
+        }
+        adapter = self._adapter()
+        with patch(
+            "mahavishnu.agents.pydantic_ai._build_model",
+            side_effect=lambda config: models[config.model_name],
+        ):
+            result = await adapter._execute_with_fallback(
+                execution_id="exec-503",
+                task={"prompt": "hello", "output_type": str},
+                repos=[],
+            )
+
+        assert result.status == AgentStatus.COMPLETED
+        assert result.output == "ok"
+        assert calls == ["primary", "primary"]
+
+    async def test_persistent_503_falls_back_after_retries(self) -> None:
+        pytest.importorskip("pydantic_ai")
+        from pydantic_ai.exceptions import ModelHTTPError, ModelUnavailableError
+        from pydantic_ai.messages import ModelMessage, ModelResponse, TextPart
+        from pydantic_ai.models.function import AgentInfo, FunctionModel
+
+        calls: list[str] = []
+
+        def _unavailable() -> ModelHTTPError:
+            return ModelHTTPError.for_category(
+                ModelUnavailableError, status_code=503, model_name="primary"
+            )
+
+        def primary(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+            calls.append("primary")
+            raise _unavailable()
+
+        async def primary_stream(
+            messages: list[ModelMessage], info: AgentInfo
+        ) -> AsyncIterator[str]:
+            calls.append("primary")
+            raise _unavailable()
+            yield ""  # pragma: no cover - unreachable, makes this a generator
+
+        def fallback(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+            calls.append("fallback")
+            return ModelResponse(parts=[TextPart("fallback ok")])
+
+        async def fallback_stream(
+            messages: list[ModelMessage], info: AgentInfo
+        ) -> AsyncIterator[str]:
+            calls.append("fallback")
+            yield "fallback ok"
+
+        models = {
+            "primary": FunctionModel(primary, stream_function=primary_stream),
+            "fallback": FunctionModel(fallback, stream_function=fallback_stream),
+        }
+        adapter = self._adapter(retry_max_attempts=2)
+        with patch(
+            "mahavishnu.agents.pydantic_ai._build_model",
+            side_effect=lambda config: models[config.model_name],
+        ):
+            result = await adapter._execute_with_fallback(
+                execution_id="exec-503-fallback",
+                task={"prompt": "hello", "output_type": str},
+                repos=[],
+            )
+
+        assert result.status == AgentStatus.COMPLETED
+        assert result.fallback_triggered is True
+        assert calls == ["primary", "primary", "fallback"]
+
+
+class TestContentFilterGuard:
+    """The adapter's provider path raises ContentFilterError on a filtered response."""
+
+    async def test_content_filter_response_raises_content_filter_error(self) -> None:
+        pytest.importorskip("pydantic_ai")
+        from pydantic_ai.capabilities import RaiseContentFilterError
+        from pydantic_ai.exceptions import ContentFilterError
+        from pydantic_ai.messages import ModelResponse, TextPart
+        from pydantic_ai.models import ModelRequestContext, ModelRequestParameters
+        from pydantic_ai.models.test import TestModel
+        from pydantic_ai.tools import RunContext
+        from pydantic_ai.usage import RunUsage
+
+        adapter = PydanticAIAdapter(PydanticAISettings())
+        guard = next(
+            cap
+            for cap in adapter._build_capabilities()
+            if isinstance(cap, RaiseContentFilterError)
+        )
+        model = TestModel()
+        ctx = RunContext(deps=None, model=model, usage=RunUsage(), run_id="run-1")
+        request = ModelRequestContext(
+            model=model,
+            messages=[],
+            model_settings=None,
+            model_request_parameters=ModelRequestParameters(),
+        )
+        response = ModelResponse(
+            parts=[TextPart("partial")], finish_reason="content_filter"
+        )
+
+        with pytest.raises(ContentFilterError) as exc_info:
+            await guard.after_model_request(
+                ctx, request_context=request, response=response
+            )
+
+        body = exc_info.value.body
+        assert body is not None
+        assert "partial" in body
+
+
+class TestToolFailureDeadLetter:
+    """A tool failure produces a FailedTask row in the DLQ."""
+
+    async def test_tool_failure_enqueues_dead_letter_task(self) -> None:
+        pytest.importorskip("pydantic_ai")
+        from pydantic_ai import Agent
+        from pydantic_ai.models.test import TestModel
+        from pydantic_ai.toolsets.function import FunctionToolset
+
+        dlq = DeadLetterQueue()
+        adapter = PydanticAIAdapter(PydanticAISettings(), dead_letter_queue=dlq)
+        adapter._pydantic_ai_available = True
+        adapter._initialized = True
+
+        toolset = FunctionToolset()
+
+        def explode(x: int = 0) -> str:
+            """Explode on purpose."""
+            raise RuntimeError("tool exploded")
+
+        toolset.add_function(explode)
+
+        agent = Agent(
+            TestModel(),
+            toolsets=[toolset],
+            capabilities=adapter._build_capabilities(),
+        )
+        with pytest.raises(RuntimeError, match="tool exploded"):
+            await agent.run("hi")
+
+        tasks = await dlq.list_tasks()
+        assert len(tasks) == 1
+        failed = tasks[0]
+        assert failed.adapter == "pydantic_ai"
+        assert failed.error == "tool exploded"
+        assert failed.error_category == "tool_execution"
+        assert failed.metadata["tool_name"] == "explode"
+
+
+class TestComponentPrefixToolset:
+    """The adapter's MCP tool names carry the component prefix."""
+
+    async def test_wrapped_toolset_prefixes_tool_names(self) -> None:
+        pytest.importorskip("pydantic_ai")
+        from pydantic_ai.models.test import TestModel
+        from pydantic_ai.tools import RunContext
+        from pydantic_ai.toolsets import PrefixedToolset, SetMetadataToolset
+        from pydantic_ai.toolsets.function import FunctionToolset
+        from pydantic_ai.usage import RunUsage
+
+        adapter = PydanticAIAdapter(PydanticAISettings())
+        adapter._pydantic_ai_available = True
+
+        toolset = FunctionToolset()
+
+        def ping(x: int = 0) -> str:
+            """Ping."""
+            return str(x)
+
+        toolset.add_function(ping)
+
+        wrapped = adapter._wrap_component_toolset("crow", toolset)
+        assert isinstance(wrapped, SetMetadataToolset)
+        assert isinstance(wrapped.wrapped, PrefixedToolset)
+        assert wrapped.wrapped.prefix == "crow"
+
+        ctx = RunContext(
+            deps=None,
+            model=TestModel(),
+            usage=RunUsage(),
+            run_id="run-1",
+        )
+        tools = await wrapped.get_tools(ctx)
+        assert set(tools) == {"crow_ping"}
+        assert tools["crow_ping"].tool_def.metadata == {"component": "crow"}
+
+    async def test_initialize_mcp_servers_wraps_toolset(
+        self, mcp_tool_config: MCPToolConfig
+    ) -> None:
+        pytest.importorskip("pydantic_ai")
+        from pydantic_ai.toolsets import PrefixedToolset, SetMetadataToolset
+
+        settings = PydanticAISettings(mcp_tools=[mcp_tool_config])
+        adapter = PydanticAIAdapter(settings)
+        with patch("pydantic_ai.mcp.MCPToolset", MagicMock()):
+            await adapter._initialize_mcp_servers()
+
+        server = adapter._mcp_servers["test_tool"]
+        assert isinstance(server, SetMetadataToolset)
+        assert isinstance(server.wrapped, PrefixedToolset)
+        assert server.wrapped.prefix == "test_tool"
+        assert server.metadata == {"component": "test_tool"}
+
+    async def test_prepare_tools_withholds_unprefixed_tools(self) -> None:
+        pytest.importorskip("pydantic_ai")
+        from pydantic_ai.tools import ToolDefinition
+
+        adapter = PydanticAIAdapter(
+            PydanticAISettings(
+                mcp_tools=[
+                    MCPToolConfig(name="crow", command="crow", args=[], enabled=True)
+                ]
+            )
+        )
+        defs = [
+            ToolDefinition(name="crow_ping", metadata={"component": "crow"}),
+            ToolDefinition(name="ping", metadata={"component": "crow"}),
+            ToolDefinition(name="foo_x", metadata={"component": "foo"}),
+            ToolDefinition(name="final_result", kind="output"),
+            ToolDefinition(name="bare"),
+        ]
+        prepared = await adapter._prepare_tools(None, defs)
+        assert [d.name for d in prepared] == ["crow_ping", "final_result"]
+
+
+class TestPrepareModelRequestHook:
+    """The per-model reasoning_effort policy lands in ModelSettings."""
+
+    async def test_policy_injects_thinking_level(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        pytest.importorskip("pydantic_ai")
+        from pydantic_ai.models import ModelRequestContext, ModelRequestParameters
+        from pydantic_ai.models.test import TestModel
+        from pydantic_ai.tools import RunContext
+        from pydantic_ai.usage import RunUsage
+
+        from mahavishnu.core import model_routing
+
+        policy_calls: list[dict[str, str]] = []
+
+        def _policy() -> dict[str, str]:
+            policy_calls.append({"MiniMax-M4": "high", "DeepSeek-Flash": "adaptive"})
+            return policy_calls[-1]
+
+        monkeypatch.setattr(
+            model_routing,
+            "resolve_minimax_reasoning_effort",
+            _policy,
+        )
+        adapter = PydanticAIAdapter(PydanticAISettings())
+        hooks = adapter._build_hooks()
+        model = TestModel(model_name="MiniMax-M4")
+        ctx = RunContext(deps=None, model=model, usage=RunUsage(), run_id="run-1")
+        request = ModelRequestContext(
+            model=model,
+            messages=[],
+            model_settings={"temperature": 0.2},
+            model_request_parameters=ModelRequestParameters(),
+        )
+
+        prepared = await hooks.prepare_model_request(ctx, request)
+        prepared_again = await hooks.prepare_model_request(ctx, request)
+
+        assert prepared.model_settings == {"temperature": 0.2, "thinking": "high"}
+        assert prepared_again.model_settings == prepared.model_settings
+        assert len(policy_calls) == 1
+
+    async def test_adaptive_policy_sends_no_effort(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        pytest.importorskip("pydantic_ai")
+        from pydantic_ai.models import ModelRequestContext, ModelRequestParameters
+        from pydantic_ai.models.test import TestModel
+        from pydantic_ai.tools import RunContext
+        from pydantic_ai.usage import RunUsage
+
+        from mahavishnu.core import model_routing
+
+        monkeypatch.setattr(
+            model_routing,
+            "resolve_minimax_reasoning_effort",
+            lambda: {"DeepSeek-Flash": "adaptive"},
+        )
+        adapter = PydanticAIAdapter(PydanticAISettings())
+        hooks = adapter._build_hooks()
+        model = TestModel(model_name="DeepSeek-Flash")
+        ctx = RunContext(deps=None, model=model, usage=RunUsage(), run_id="run-1")
+        request = ModelRequestContext(
+            model=model,
+            messages=[],
+            model_settings={"temperature": 0.2},
+            model_request_parameters=ModelRequestParameters(),
+        )
+
+        prepared = await hooks.prepare_model_request(ctx, request)
+
+        assert prepared.model_settings == {"temperature": 0.2}
+
+
+class TestRunEventBridge:
+    """Run events are bridged into the injected pool broadcaster."""
+
+    async def test_tool_events_are_broadcast(self) -> None:
+        pytest.importorskip("pydantic_ai")
+        from pydantic_ai.messages import (
+            FunctionToolCallEvent,
+            FunctionToolResultEvent,
+            ToolCallPart,
+            ToolReturnPart,
+        )
+        from pydantic_ai.models.test import TestModel
+        from pydantic_ai.tools import RunContext
+        from pydantic_ai.usage import RunUsage
+
+        class _Broadcaster:
+            def __init__(self) -> None:
+                self.assigned: list[tuple[str, str, dict[str, Any]]] = []
+                self.completed: list[tuple[str, str, dict[str, Any]]] = []
+
+            async def broadcast_task_assigned(
+                self, pool_id: str, worker_id: str, task: dict[str, Any]
+            ) -> bool:
+                self.assigned.append((pool_id, worker_id, task))
+                return True
+
+            async def broadcast_task_completed(
+                self, pool_id: str, worker_id: str, result: dict[str, Any]
+            ) -> bool:
+                self.completed.append((pool_id, worker_id, result))
+                return True
+
+        broadcaster = _Broadcaster()
+        adapter = PydanticAIAdapter(PydanticAISettings(), event_broadcaster=broadcaster)
+        hooks = adapter._build_hooks()
+        ctx = RunContext(deps=None, model=TestModel(), usage=RunUsage(), run_id="run-7")
+
+        await hooks.on_event(
+            ctx,
+            event=FunctionToolCallEvent(
+                part=ToolCallPart(
+                    tool_name="crow_ping",
+                    args={"x": 1, "api_key": "sk-live-secret"},
+                    tool_call_id="call-1",
+                )
+            ),
+        )
+        await hooks.on_event(
+            ctx,
+            event=FunctionToolResultEvent(
+                part=ToolReturnPart(
+                    tool_name="crow_ping",
+                    content="x" * 5000,
+                    tool_call_id="call-1",
+                )
+            ),
+        )
+        await asyncio.gather(*adapter._broadcast_tasks)
+
+        assert broadcaster.assigned == [
+            (
+                "pydantic_ai",
+                "run-7",
+                {
+                    "tool_name": "crow_ping",
+                    "tool_call_id": "call-1",
+                    "run_id": "run-7",
+                    "args": {"x": 1, "api_key": "***REDACTED***"},
+                },
+            )
+        ]
+        assert broadcaster.completed[0][0:2] == ("pydantic_ai", "run-7")
+        assert broadcaster.completed[0][2]["content"] == f"{'x' * 4096}…"
+
+
+class TestTaskOptions:
+    """Task-level timeout and model overrides reach the pydantic-ai run."""
+
+    async def test_execute_with_fallback_honours_task_timeout(self) -> None:
+        pytest.importorskip("pydantic_ai")
+        captured: dict[str, Any] = {}
+
+        class _Agent:
+            def __init__(self, **kwargs: Any) -> None:
+                self.kwargs = kwargs
+
+            async def run(self, prompt: str, **kwargs: Any) -> Any:
+                captured.update(kwargs)
+                return SimpleNamespace(output="ok", usage=None)
+
+        adapter = PydanticAIAdapter(
+            PydanticAISettings(
+                primary_model=ModelConfig(provider="openai", model_name="gpt-4")
+            )
+        )
+        adapter._pydantic_ai_available = True
+        adapter._initialized = True
+        with (
+            patch("pydantic_ai.Agent", _Agent),
+            patch("mahavishnu.agents.pydantic_ai._build_model", return_value=object()),
+        ):
+            result = await adapter._execute_with_fallback(
+                execution_id="exec-timeout",
+                task={"prompt": "hi", "timeout_seconds": 12},
+                repos=[],
+            )
+
+        assert result.status == AgentStatus.COMPLETED
+        assert captured["timeout"] == 12.0
+
+    async def test_execute_with_fallback_honours_task_model_override(self) -> None:
+        pytest.importorskip("pydantic_ai")
+        built: list[ModelConfig] = []
+
+        class _Agent:
+            def __init__(self, **kwargs: Any) -> None:
+                self.kwargs = kwargs
+
+            async def run(self, prompt: str, **kwargs: Any) -> Any:
+                return SimpleNamespace(output="ok", usage=None)
+
+        def _build(config: ModelConfig) -> object:
+            built.append(config)
+            return object()
+
+        adapter = PydanticAIAdapter(
+            PydanticAISettings(
+                primary_model=ModelConfig(provider="openai", model_name="gpt-4")
+            )
+        )
+        adapter._pydantic_ai_available = True
+        adapter._initialized = True
+        with (
+            patch("pydantic_ai.Agent", _Agent),
+            patch("mahavishnu.agents.pydantic_ai._build_model", _build),
+        ):
+            result = await adapter._execute_with_fallback(
+                execution_id="exec-model",
+                task={"prompt": "hi", "model": "minimax:MiniMax-X"},
+                repos=[],
+            )
+
+        assert result.status == AgentStatus.COMPLETED
+        assert built[0].provider == "minimax"
+        assert built[0].model_name == "MiniMax-X"
+        assert result.model_used == "minimax:MiniMax-X"
+
+
+class TestDefaultModelConfig:
+    """The default pydantic-ai primary model resolves from operator routing."""
+
+    def test_default_primary_model_config_uses_routing_authority(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        pytest.importorskip("pydantic_ai")
+        from mahavishnu.agents.pydantic_ai import default_primary_model_config
+        from mahavishnu.core import model_routing
+
+        monkeypatch.setattr(
+            model_routing,
+            "resolve_minimax_routing",
+            lambda: {model_routing.TaskCategory.CODE_GENERATION: "MiniMax-Test"},
+        )
+
+        config = default_primary_model_config()
+
+        assert config.provider == "minimax"
+        assert config.model_name == "MiniMax-Test"
+
+
+class TestModelCache:
+    """Models are built once per configuration and closed on shutdown."""
+
+    def test_get_model_caches_per_config(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        pytest.importorskip("pydantic_ai")
+        import mahavishnu.agents.pydantic_ai as pydantic_ai_module
+
+        built: list[ModelConfig] = []
+
+        def _build(config: ModelConfig) -> object:
+            built.append(config)
+            return object()
+
+        monkeypatch.setattr(pydantic_ai_module, "_build_model", _build)
+        adapter = PydanticAIAdapter(PydanticAISettings())
+        config = ModelConfig(provider="openai", model_name="gpt-4")
+
+        first = adapter._get_model(config)
+        second = adapter._get_model(config)
+
+        assert first is second
+        assert len(built) == 1
+
+    async def test_shutdown_closes_cached_model_clients(self) -> None:
+        pytest.importorskip("pydantic_ai")
+        adapter = PydanticAIAdapter(PydanticAISettings())
+        model = MagicMock()
+        model.provider.client.close = AsyncMock()
+        adapter._model_cache[("openai", "gpt-4", None)] = model
+
+        await adapter.shutdown()
+
+        model.provider.client.close.assert_awaited_once()
+        assert adapter._model_cache == {}

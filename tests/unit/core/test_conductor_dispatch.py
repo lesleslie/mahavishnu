@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import asyncio
 import json
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -90,9 +90,12 @@ def _restore_dispatch_registry() -> Iterator[None]:
     """Restore the module-global adapter registry after each test."""
     saved_registry = dict(emit_node_dispatch._REGISTRY)
     saved_dispatch = dict(_EMIT_NODE_DISPATCH)
+    saved_failures = dict(emit_node_dispatch._PYDANTICAI_INIT_FAILURES)
     yield
     emit_node_dispatch._REGISTRY.clear()
     emit_node_dispatch._REGISTRY.update(saved_registry)
+    emit_node_dispatch._PYDANTICAI_INIT_FAILURES.clear()
+    emit_node_dispatch._PYDANTICAI_INIT_FAILURES.update(saved_failures)
     _EMIT_NODE_DISPATCH.clear()
     _EMIT_NODE_DISPATCH.update(saved_dispatch)
 
@@ -747,7 +750,7 @@ async def test_emit_pydantic_ai_node_fails_closed_when_disabled(
     """The adapters.pydantic_ai_enabled gate keeps the emit-node path unreachable."""
     import types
 
-    emit_node_dispatch._REGISTRY.pop("pydantic_ai", None)
+    monkeypatch.delitem(emit_node_dispatch._REGISTRY, "pydantic_ai", raising=False)
     monkeypatch.setattr(
         "mahavishnu.core.config.get_settings",
         lambda *a, **k: types.SimpleNamespace(
@@ -767,3 +770,349 @@ async def test_emit_pydantic_ai_node_fails_closed_when_disabled(
     assert handle.status == "failed"
     assert "disabled" in (handle.error or "")
     assert "pydantic_ai" not in emit_node_dispatch._REGISTRY
+
+
+async def test_emit_pydantic_ai_node_wires_dlq_and_broadcaster(
+    fake_mcp: _FakeMCPClient,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Any,
+) -> None:
+    """The production construction site injects the DLQ and pool broadcaster."""
+    import types
+
+    from mahavishnu.core.dead_letter_queue import DeadLetterQueue
+    from mahavishnu.pools.websocket import WebSocketBroadcaster
+
+    captured: dict[str, Any] = {}
+
+    class _FakePydanticAIAdapter:
+        def __init__(
+            self,
+            settings: Any,
+            *,
+            dead_letter_queue: Any = None,
+            event_broadcaster: Any = None,
+        ) -> None:
+            self.settings = settings
+            captured["dead_letter_queue"] = dead_letter_queue
+            captured["event_broadcaster"] = event_broadcaster
+
+        async def initialize(self) -> None:
+            self._initialized = True
+
+        async def execute(
+            self, task: dict[str, Any], repos: list[str]
+        ) -> dict[str, Any]:
+            captured["task"] = task
+            return {"status": "completed", "results": []}
+
+    monkeypatch.delitem(emit_node_dispatch._REGISTRY, "pydantic_ai", raising=False)
+    monkeypatch.setattr(
+        "mahavishnu.agents.pydantic_ai.PydanticAIAdapter",
+        _FakePydanticAIAdapter,
+    )
+    monkeypatch.setattr(
+        "mahavishnu.core.dlq_integration.DLQ_STATE_PATH",
+        tmp_path / "dlq.json",
+    )
+    monkeypatch.setattr(
+        "mahavishnu.core.config.get_settings",
+        lambda *a, **k: types.SimpleNamespace(
+            adapters=types.SimpleNamespace(pydantic_ai_enabled=True),
+            dlq=types.SimpleNamespace(
+                max_size=100,
+                fail_on_opensearch_unavailable=False,
+            ),
+        ),
+    )
+    spec = NodeSpec(
+        node_id="n-pai-wired",
+        engine_id="pydantic_ai",
+        capability_id="engine:durable-flow",
+        trace_id=cast("Any", "0" * 32),
+        prompt="hi",
+        timeout_seconds=45,
+    )
+    handle = await emit_node_dispatch.emit_pydanticai_node(spec, cast("Any", fake_mcp))
+
+    assert handle.status == "completed"
+    assert isinstance(captured["dead_letter_queue"], DeadLetterQueue)
+    assert isinstance(captured["event_broadcaster"], WebSocketBroadcaster)
+    assert captured["task"]["timeout_seconds"] == 45
+
+
+async def test_emit_pydantic_ai_node_reuses_app_dlq(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Any,
+) -> None:
+    """Runtime wiring reuses the app-owned DLQ instead of opening a second one."""
+    import types
+
+    from mahavishnu.core.dead_letter_queue import DeadLetterQueue
+
+    app_dlq = DeadLetterQueue(state_path=tmp_path / "dlq.json")
+    monkeypatch.setattr(
+        "mahavishnu.core.context.get_app_from_context",
+        lambda: types.SimpleNamespace(dlq=app_dlq),
+    )
+    monkeypatch.setattr(
+        "mahavishnu.core.context.get_websocket_server",
+        lambda: None,
+    )
+
+    dlq, _broadcaster = emit_node_dispatch._pydanticai_runtime()
+
+    assert dlq is app_dlq
+
+
+async def test_emit_pydantic_ai_node_shares_fallback_dlq(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Outside an app, runtime wiring reuses one in-memory DLQ (no state file)."""
+    from mahavishnu.core.dead_letter_queue import DeadLetterQueue
+
+    monkeypatch.setattr(
+        "mahavishnu.core.context.get_app_from_context",
+        lambda: None,
+    )
+    monkeypatch.setattr(
+        "mahavishnu.core.context.get_websocket_server",
+        lambda: None,
+    )
+
+    first, _ = emit_node_dispatch._pydanticai_runtime()
+    second, _ = emit_node_dispatch._pydanticai_runtime()
+
+    assert isinstance(first, DeadLetterQueue)
+    assert first is second
+    assert first._state_path is None
+
+
+async def test_emit_pydantic_ai_node_initializes_bootstrapped_adapter(
+    fake_mcp: _FakeMCPClient,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Any,
+) -> None:
+    """A registered bootstrap adapter is runtime-bound and initialized on dispatch."""
+    import types
+
+    calls: dict[str, Any] = {}
+
+    class _FakePydanticAIAdapter:
+        def __init__(self) -> None:
+            self._initialized = False
+
+        def bind_runtime(
+            self,
+            *,
+            dead_letter_queue: Any = None,
+            event_broadcaster: Any = None,
+        ) -> None:
+            calls["dead_letter_queue"] = dead_letter_queue
+            calls["event_broadcaster"] = event_broadcaster
+
+        async def initialize(self) -> None:
+            calls["initialized"] = True
+            self._initialized = True
+
+        async def execute(
+            self, task: dict[str, Any], repos: list[str]
+        ) -> dict[str, Any]:
+            return {"status": "completed", "results": []}
+
+    instance = _FakePydanticAIAdapter()
+    monkeypatch.setattr(
+        "mahavishnu.agents.pydantic_ai.PydanticAIAdapter", _FakePydanticAIAdapter
+    )
+    monkeypatch.setitem(emit_node_dispatch._REGISTRY, "pydantic_ai", instance)
+    monkeypatch.setattr(
+        "mahavishnu.core.dlq_integration.DLQ_STATE_PATH", tmp_path / "dlq.json"
+    )
+    monkeypatch.setattr(
+        "mahavishnu.core.config.get_settings",
+        lambda *a, **k: types.SimpleNamespace(
+            adapters=types.SimpleNamespace(pydantic_ai_enabled=True),
+            dlq=types.SimpleNamespace(
+                max_size=100,
+                fail_on_opensearch_unavailable=False,
+            ),
+        ),
+    )
+    spec = NodeSpec(
+        node_id="n-pai-bootstrap",
+        engine_id="pydantic_ai",
+        capability_id="engine:durable-flow",
+        trace_id=cast("Any", "0" * 32),
+        prompt="hi",
+    )
+
+    handle = await emit_node_dispatch.emit_pydanticai_node(spec, cast("Any", fake_mcp))
+
+    assert handle.status == "completed"
+    assert calls["initialized"] is True
+    assert calls["dead_letter_queue"] is not None
+    assert calls["event_broadcaster"] is not None
+
+
+async def test_emit_pydantic_ai_node_persists_initialization_failure(
+    fake_mcp: _FakeMCPClient,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Any,
+) -> None:
+    """Initialization failure persists a failed envelope like sibling paths."""
+    import types
+
+    constructed = 0
+    init_calls = 0
+
+    class _FailingPydanticAIAdapter:
+        def __init__(self, *args: Any, **kwargs: Any) -> None:
+            nonlocal constructed
+            constructed += 1
+            self._initialized = False
+
+        async def initialize(self) -> None:
+            nonlocal init_calls
+            init_calls += 1
+            raise RuntimeError("mcp server failed to start")
+
+    monkeypatch.delitem(emit_node_dispatch._REGISTRY, "pydantic_ai", raising=False)
+    monkeypatch.setattr(
+        "mahavishnu.agents.pydantic_ai.PydanticAIAdapter",
+        _FailingPydanticAIAdapter,
+    )
+    monkeypatch.setattr(
+        "mahavishnu.core.dlq_integration.DLQ_STATE_PATH", tmp_path / "dlq.json"
+    )
+    monkeypatch.setattr(
+        "mahavishnu.core.config.get_settings",
+        lambda *a, **k: types.SimpleNamespace(
+            adapters=types.SimpleNamespace(pydantic_ai_enabled=True),
+            dlq=types.SimpleNamespace(
+                max_size=100,
+                fail_on_opensearch_unavailable=False,
+            ),
+        ),
+    )
+    spec = NodeSpec(
+        node_id="n-pai-init-fail",
+        engine_id="pydantic_ai",
+        capability_id="engine:durable-flow",
+        trace_id=cast("Any", "0" * 32),
+        prompt="hi",
+    )
+
+    handle = await emit_node_dispatch.emit_pydanticai_node(spec, cast("Any", fake_mcp))
+
+    assert handle.status == "failed"
+    assert "initialization failed" in (handle.error or "")
+    keys = [k for k in fake_mcp.store if k.startswith(f"envelopes/{'0' * 32}/")]
+    assert len(keys) == 1
+    persisted = json.loads(fake_mcp.store[keys[0]].decode())
+    assert "initialization failed" in persisted["io_out"]["error"]
+    assert "pydantic_ai" not in emit_node_dispatch._REGISTRY
+
+    second = await emit_node_dispatch.emit_pydanticai_node(spec, cast("Any", fake_mcp))
+
+    assert second.status == "failed"
+    assert init_calls == 1
+    assert constructed == 1
+
+
+async def test_emit_pydantic_ai_node_serialises_concurrent_construction(
+    fake_mcp: _FakeMCPClient,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Any,
+) -> None:
+    """Concurrent pydantic_ai nodes construct and initialize the adapter once."""
+    import types
+
+    constructed = 0
+
+    class _SlowPydanticAIAdapter:
+        def __init__(self, *args: Any, **kwargs: Any) -> None:
+            nonlocal constructed
+            constructed += 1
+            self._initialized = False
+
+        async def initialize(self) -> None:
+            await asyncio.sleep(0.02)
+            self._initialized = True
+
+        async def execute(
+            self, task: dict[str, Any], repos: list[str]
+        ) -> dict[str, Any]:
+            return {"status": "completed", "results": []}
+
+    monkeypatch.delitem(emit_node_dispatch._REGISTRY, "pydantic_ai", raising=False)
+    monkeypatch.setattr(
+        "mahavishnu.agents.pydantic_ai.PydanticAIAdapter",
+        _SlowPydanticAIAdapter,
+    )
+    monkeypatch.setattr(
+        "mahavishnu.core.dlq_integration.DLQ_STATE_PATH", tmp_path / "dlq.json"
+    )
+    monkeypatch.setattr(
+        "mahavishnu.core.config.get_settings",
+        lambda *a, **k: types.SimpleNamespace(
+            adapters=types.SimpleNamespace(pydantic_ai_enabled=True),
+            dlq=types.SimpleNamespace(
+                max_size=100,
+                fail_on_opensearch_unavailable=False,
+            ),
+        ),
+    )
+    specs = [
+        NodeSpec(
+            node_id=f"n-pai-{index}",
+            engine_id="pydantic_ai",
+            capability_id="engine:durable-flow",
+            trace_id=cast("Any", "0" * 32),
+            prompt="hi",
+        )
+        for index in range(2)
+    ]
+
+    handles = await asyncio.gather(
+        *(
+            emit_node_dispatch.emit_pydanticai_node(spec, cast("Any", fake_mcp))
+            for spec in specs
+        )
+    )
+
+    assert constructed == 1
+    assert [handle.status for handle in handles] == ["completed", "completed"]
+
+
+async def test_dispatch_persists_error_from_failed_result_dict(
+    adapters: dict[str, MagicMock], fake_mcp: _FakeMCPClient
+) -> None:
+    """A returned failed status still records its error in the envelope."""
+    adapters["prefect"].execute.return_value = {
+        "status": "failed",
+        "error": "401 Unauthorized",
+        "output": None,
+    }
+    _register(adapters)
+
+    eid = await emit_node(
+        node=_make_node("prefect"),
+        trace_id=TraceId("0" * 32),
+        mcp=fake_mcp,
+        prompt="x",
+    )
+
+    persisted = json.loads(fake_mcp.store[f"envelopes/{'0' * 32}/{eid}"].decode())
+    assert persisted["io_out"]["error"] == "401 Unauthorized"
+
+
+def test_pydanticai_lock_is_per_event_loop() -> None:
+    """Each event loop gets its own pydantic_ai dispatch lock."""
+
+    async def _get_lock() -> asyncio.Lock:
+        return emit_node_dispatch._pydanticai_lock()
+
+    first = asyncio.run(_get_lock())
+    second = asyncio.run(_get_lock())
+
+    assert first is not second

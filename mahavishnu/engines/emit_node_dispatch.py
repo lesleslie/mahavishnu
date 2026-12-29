@@ -18,11 +18,14 @@ because the ``ai`` PEP 735 dependency group is optional
 
 from __future__ import annotations
 
+import asyncio
 from datetime import UTC, datetime
 import json
 import logging
+import threading
 from typing import TYPE_CHECKING, Any
 import uuid
+import weakref
 
 from mahavishnu.core.capabilities import (
     CapabilityEnvelope,
@@ -76,6 +79,184 @@ def _new_envelope_id() -> EnvelopeId:
     The type annotation widens the return to ``EnvelopeId`` for callers.
     """
     return str(uuid.uuid4())
+
+
+#: Config-loading failures that fail closed (no broad ``Exception`` needed).
+_CONFIG_LOAD_ERRORS: tuple[type[Exception], ...] = (
+    AttributeError,
+    ImportError,
+    OSError,
+    RuntimeError,
+    TypeError,
+    ValueError,
+)
+
+#: Contract failures a pydantic_ai adapter initialize may raise.
+_PYDANTICAI_INIT_ERRORS: tuple[type[Exception], ...] = (
+    MahavishnuError,
+    ImportError,
+    OSError,
+    RuntimeError,
+    TypeError,
+    ValueError,
+    ExceptionGroup,
+)
+
+#: Serialises pydantic_ai adapter construction/binding/initialization across
+#: concurrent DAG nodes sharing the process-global adapter registry. One lock
+#: per event loop: a contended asyncio.Lock binds to its loop, so a shared
+#: instance would break the next loop that contends on it.
+_PYDANTICAI_LOCKS: weakref.WeakKeyDictionary[
+    asyncio.AbstractEventLoop, asyncio.Lock
+] = weakref.WeakKeyDictionary()
+_PYDANTICAI_LOCKS_GUARD = threading.Lock()
+
+#: One shared in-memory fallback DLQ for dispatch outside an app; never opens
+#: the shared DLQ state file, so it is neither a second writer nor sync I/O.
+_FALLBACK_DLQ: Any | None = None
+
+#: Last initialization failure per engine id, so later nodes do not re-run
+#: initialize() and build a fresh DLQ.
+_PYDANTICAI_INIT_FAILURES: dict[str, str] = {}
+
+
+def _pydanticai_lock() -> asyncio.Lock:
+    """Return the pydantic-ai dispatch lock for the running event loop."""
+    loop = asyncio.get_running_loop()
+    lock = _PYDANTICAI_LOCKS.get(loop)
+    if lock is None:
+        with _PYDANTICAI_LOCKS_GUARD:
+            lock = _PYDANTICAI_LOCKS.get(loop)
+            if lock is None:
+                lock = asyncio.Lock()
+                _PYDANTICAI_LOCKS[loop] = lock
+    return lock
+
+
+def _fallback_dlq() -> Any:
+    """Return the process-wide in-memory DLQ used when no app DLQ exists."""
+    global _FALLBACK_DLQ
+    if _FALLBACK_DLQ is None:
+        from mahavishnu.core.dead_letter_queue import DeadLetterQueue
+
+        _FALLBACK_DLQ = DeadLetterQueue()
+    return _FALLBACK_DLQ
+
+
+def _pydanticai_runtime() -> tuple[Any, Any]:
+    """Return the app-owned DLQ and pool broadcaster for the pydantic-ai adapter.
+
+    Reuses ``app.dlq`` when the app context exposes one so tool failures reach
+    the same OpenSearch client and metrics as the rest of the failure paths;
+    outside an app a shared in-memory DLQ is used instead of opening the
+    shared state file from the async dispatch path.
+    """
+    from mahavishnu.core.context import get_app_from_context, get_websocket_server
+    from mahavishnu.pools.websocket import create_broadcaster
+
+    app = get_app_from_context()
+    dlq = getattr(app, "dlq", None) if app is not None else None
+    if dlq is None:
+        dlq = _fallback_dlq()
+    return dlq, create_broadcaster(get_websocket_server())
+
+
+async def _failed_pydanticai_handle(
+    spec: NodeSpec, mcp: MCPClient, message: str
+) -> NodeHandle:
+    """Persist a failed envelope for a pydantic_ai node and return its handle."""
+    envelope = _build_envelope(
+        spec,
+        io_out={"error": message},
+        parent_envelope_ids=spec.parent_envelope_ids,
+    )
+    await write_envelope(envelope, mcp=mcp)
+    return NodeHandle(
+        envelope_id=envelope.envelope_id,
+        engine_id=spec.engine_id,
+        status="failed",
+        error=message,
+        output=None,
+        stage_index=spec.stage_index,
+        stage_count=spec.stage_count,
+        derived_input=spec.derived_input,
+        permission_mode=spec.permission_mode,
+        permission_mode_opt_in=spec.permission_mode_opt_in,
+        workflow_id=spec.workflow_id,
+    )
+
+
+async def _failed_pydanticai_init(
+    spec: NodeSpec, mcp: MCPClient, exc: Exception
+) -> NodeHandle:
+    """Record and persist an initialization failure for one engine id."""
+    message = f"pydantic_ai adapter initialization failed: {exc}"
+    logger.exception("pydantic_ai adapter initialization failed")
+    _PYDANTICAI_INIT_FAILURES[spec.engine_id] = message
+    return await _failed_pydanticai_handle(spec, mcp, message)
+
+
+async def _ensure_pydanticai_adapter(
+    spec: NodeSpec, mcp: MCPClient
+) -> tuple[Any | None, NodeHandle | None]:
+    """Return an initialized pydantic_ai adapter or a failed NodeHandle."""
+    from mahavishnu.agents.pydantic_ai import (
+        PydanticAIAdapter,
+        PydanticAISettings,
+        default_primary_model_config,
+    )
+    from mahavishnu.core.config import get_settings
+
+    adapter = _lookup(spec.engine_id)
+    if adapter is not None and getattr(adapter, "_initialized", True):
+        return adapter, None
+
+    prior_failure = _PYDANTICAI_INIT_FAILURES.get(spec.engine_id)
+    if prior_failure is not None:
+        return None, await _failed_pydanticai_handle(spec, mcp, prior_failure)
+
+    try:
+        settings = get_settings()
+    except _CONFIG_LOAD_ERRORS:
+        settings = None
+        enabled = False
+    else:
+        enabled = settings.adapters.pydantic_ai_enabled
+
+    if adapter is None:
+        if not enabled:
+            return None, await _failed_pydanticai_handle(
+                spec,
+                mcp,
+                "pydantic_ai adapter disabled; set adapters.pydantic_ai_enabled=true",
+            )
+        primary_model = default_primary_model_config()
+        dead_letter_queue, event_broadcaster = _pydanticai_runtime()
+        adapter = PydanticAIAdapter(
+            PydanticAISettings(primary_model=primary_model),
+            dead_letter_queue=dead_letter_queue,
+            event_broadcaster=event_broadcaster,
+        )
+        try:
+            await adapter.initialize()
+        except _PYDANTICAI_INIT_ERRORS as exc:
+            return None, await _failed_pydanticai_init(spec, mcp, exc)
+        _PYDANTICAI_INIT_FAILURES.pop(spec.engine_id, None)
+        _REGISTRY[spec.engine_id] = adapter
+        return adapter, None
+
+    if isinstance(adapter, PydanticAIAdapter):
+        dead_letter_queue, event_broadcaster = _pydanticai_runtime()
+        adapter.bind_runtime(
+            dead_letter_queue=dead_letter_queue,
+            event_broadcaster=event_broadcaster,
+        )
+        try:
+            await adapter.initialize()
+        except _PYDANTICAI_INIT_ERRORS as exc:
+            return None, await _failed_pydanticai_init(spec, mcp, exc)
+        _PYDANTICAI_INIT_FAILURES.pop(spec.engine_id, None)
+    return adapter, None
 
 
 def _build_envelope(
@@ -241,6 +422,8 @@ async def _dispatch_with_envelope(
     if output_text is not None:
         io_out["output"] = output_text
     error = response.get("error") if isinstance(response, dict) else None
+    if error:
+        io_out["error"] = str(error)
 
     envelope = _build_envelope(
         spec,
@@ -410,56 +593,18 @@ async def emit_pydanticai_node(spec: NodeSpec, mcp: MCPClient) -> NodeHandle:
             workflow_id=spec.workflow_id,
         )
 
-    # Register the live adapter if caller hasn't done so already — this keeps
-    # the ai group lazy but lets unit tests skip ``register()`` for the
-    # pydantic_ai engine.
-    if spec.engine_id not in _REGISTRY:
-        from mahavishnu.agents.pydantic_ai import ModelConfig, PydanticAISettings
-        from mahavishnu.core.config import get_settings
-        from mahavishnu.core.routing_defaults import (
-            provider_base_url,
-            provider_model,
-        )
-
-        try:
-            enabled = get_settings().adapters.pydantic_ai_enabled
-        except Exception:  # noqa: BLE001 - unreadable config fails closed
-            enabled = False
-        if not enabled:
-            envelope = _build_envelope(
-                spec,
-                io_out={"error": "pydantic_ai adapter disabled"},
-                parent_envelope_ids=spec.parent_envelope_ids,
-            )
-            await write_envelope(envelope, mcp=mcp)
-            return NodeHandle(
-                envelope_id=envelope.envelope_id,
-                engine_id=spec.engine_id,
-                status="failed",
-                error=(
-                    "pydantic_ai adapter disabled; "
-                    "set adapters.pydantic_ai_enabled=true"
-                ),
-                output=None,
-                stage_index=spec.stage_index,
-                stage_count=spec.stage_count,
-                derived_input=spec.derived_input,
-                permission_mode=spec.permission_mode,
-                permission_mode_opt_in=spec.permission_mode_opt_in,
-                workflow_id=spec.workflow_id,
-            )
-
-        primary_model = ModelConfig(
-            provider="minimax",
-            model_name=provider_model("minimax-openai", "deep") or "MiniMax-M4",
-            base_url=provider_base_url("minimax-openai") or None,
-        )
-        instance: OrchestratorAdapter = PydanticAIAdapter(
-            PydanticAISettings(primary_model=primary_model)
-        )
-        await instance.initialize()
-        _REGISTRY[spec.engine_id] = instance
+    # The bootstrap-created adapter is registered before it is initialized
+    # (and before app.dlq exists), so both the construction and the
+    # registered-but-uninitialized paths go through the serialised helper.
     adapter = _lookup(spec.engine_id)
+    if adapter is None or (
+        isinstance(adapter, PydanticAIAdapter)
+        and not getattr(adapter, "_initialized", False)
+    ):
+        async with _pydanticai_lock():
+            adapter, failure = await _ensure_pydanticai_adapter(spec, mcp)
+            if failure is not None:
+                return failure
     if adapter is None:
         raise NotImplementedError(
             f"per-engine emit_node dispatch registered but no adapter instance wired for engine_id={spec.engine_id!r}"
@@ -471,6 +616,7 @@ async def emit_pydanticai_node(spec: NodeSpec, mcp: MCPClient) -> NodeHandle:
             "trace_id": str(spec.trace_id),
             "parent_envelope_ids": [str(p) for p in spec.parent_envelope_ids],
         },
+        "timeout_seconds": spec.timeout_seconds,
     }
     return await _dispatch_with_envelope(spec, mcp=mcp, adapter=adapter, task=task)
 
@@ -542,6 +688,7 @@ def register(adapters: dict[str, OrchestratorAdapter]) -> None:
     """
     _REGISTRY.clear()
     _REGISTRY.update(adapters)
+    _PYDANTICAI_INIT_FAILURES.clear()
     _EMIT_NODE_DISPATCH.clear()
     for engine_id, func in _EMIT_TABLE.items():
         _EMIT_NODE_DISPATCH[engine_id] = func

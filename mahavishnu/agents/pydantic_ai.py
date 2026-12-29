@@ -14,10 +14,14 @@ emits ``gen_ai.*`` OpenTelemetry attributes (``gen_ai.request.model``,
 from __future__ import annotations
 
 import asyncio
+from dataclasses import replace
 from datetime import UTC, datetime
 from enum import StrEnum
+from functools import lru_cache
+from inspect import isawaitable
 import logging
 import re
+import time
 from typing import TYPE_CHECKING, Any, TypeVar, cast
 
 import httpx2 as httpx
@@ -56,6 +60,8 @@ OutputT = TypeVar("OutputT", bound=BaseModel)
 if TYPE_CHECKING:
     from pydantic_ai.settings import ModelSettings
 
+    from mahavishnu.core.dead_letter_queue import DeadLetterQueue
+
 logger = logging.getLogger(__name__)
 
 # Constants
@@ -63,28 +69,48 @@ MAX_AGENTS = 100
 MAX_PROMPT_LENGTH = 100000
 MCP_SHUTDOWN_TIMEOUT = 10
 
+#: Unified pydantic-ai ``thinking`` levels accepted in ``ModelSettings``.
+_THINKING_EFFORTS = frozenset({"low", "medium", "high", "xhigh", "max"})
+
+#: Pool room the run-event bridge broadcasts into.
+_POOL_BROADCAST_ID = "pydantic_ai"
+
+#: Maximum size of a tool argument or result payload sent to the broadcaster.
+_BROADCAST_CONTENT_LIMIT = 4096
+
+#: Sentinel distinguishing an absent ``server`` attribute from an explicit None.
+_UNSET = object()
+
 # HTTP failures shared by every httpx-backed boundary: transport errors and
 # malformed URLs (``InvalidURL`` is not an ``HTTPError`` subclass).
 _HTTPX_ERRORS: tuple[type[Exception], ...] = (httpx.HTTPError, httpx.InvalidURL)
 
-# Failures an adapter execution or MCP server lifecycle step converts into a
-# FAILED result or a logged skip: core errors, HTTP/URL/socket failures
-# (``TimeoutError`` is an ``OSError``), pydantic-ai's run errors
-# (``AgentRunError``/``UserError`` derive from ``RuntimeError``), malformed
-# payloads, lazy provider imports, and the ``ExceptionGroup`` anyio raises
-# when an MCP task group fails.
-_ADAPTER_ERRORS: tuple[type[Exception], ...] = (
-    MahavishnuError,
-    *_HTTPX_ERRORS,
-    OSError,
-    RuntimeError,
-    ValueError,
-    TypeError,
-    LookupError,
-    AttributeError,
-    ImportError,
-    ExceptionGroup,
-)
+
+@lru_cache(maxsize=1)
+def _adapter_errors() -> tuple[type[Exception], ...]:
+    """Typed failures an adapter execution converts into a FAILED result.
+
+    Covers core errors, HTTP/URL/socket failures (``TimeoutError`` is an
+    ``OSError``), lazy provider imports, the ``ExceptionGroup`` anyio raises
+    for a failed MCP task group, and pydantic-ai's own error hierarchy
+    (``AgentRunError``/``UserError``). Plain ``RuntimeError``, ``TypeError``,
+    ``AttributeError`` and ``LookupError`` are bugs and propagate.
+    """
+    try:
+        from pydantic_ai.exceptions import AgentRunError, UserError
+    except ImportError:
+        pydantic_errors: tuple[type[Exception], ...] = ()
+    else:
+        pydantic_errors = (AgentRunError, UserError)
+    return (
+        MahavishnuError,
+        *_HTTPX_ERRORS,
+        OSError,
+        ImportError,
+        ExceptionGroup,
+        *pydantic_errors,
+    )
+
 
 # Failures while closing one MCP server: transport/teardown errors and the
 # anyio task group's ``ExceptionGroup``.
@@ -187,6 +213,142 @@ def _build_model(config: ModelConfig) -> Any:
     return config.to_model_string()
 
 
+def default_primary_model_config() -> ModelConfig:
+    """Resolve the default pydantic-ai primary model from operator routing config.
+
+    ``settings/models.yaml``'s ``task_routing`` block is the fleet authority
+    (via ``resolve_minimax_routing()``), so editing that file changes the
+    agent's model without a code change; the built-in routing table is the
+    fallback.
+    """
+    from mahavishnu.core.model_routing import (
+        TaskCategory,
+        resolve_minimax_routing,
+        resolve_provider_setting,
+    )
+
+    routing = resolve_minimax_routing()
+    model_name = (
+        routing.get(TaskCategory.CODE_GENERATION)
+        or routing.get(TaskCategory.GENERAL)
+        or "MiniMax-M4"
+    )
+    base_url = (resolve_provider_setting("minimax", "base_url") or "").rstrip("/")
+    if not base_url:
+        from mahavishnu.core.routing_defaults import provider_base_url
+
+        base_url = provider_base_url("minimax-openai").rstrip("/")
+    return ModelConfig(
+        provider="minimax",
+        model_name=model_name,
+        base_url=base_url or None,
+    )
+
+
+async def _close_model(model: Any) -> None:
+    """Close the HTTP client owned by a cached pydantic-ai model/provider."""
+    provider = getattr(model, "provider", None)
+    client = getattr(provider, "client", None) if provider is not None else None
+    close = getattr(client, "close", None)
+    if not callable(close):
+        return
+    try:
+        result = close()
+        if isawaitable(result):
+            await result
+    except Exception:
+        logger.exception("Failed to close cached pydantic-ai model client")
+
+
+_BROADCAST_REDACTOR: Any | None = None
+_BROADCAST_SENSITIVE_KEYS: tuple[str, ...] = ()
+
+
+def _broadcast_redaction() -> tuple[Any, tuple[str, ...]]:
+    """Lazily build the credential redactor used for broadcast payloads."""
+    global _BROADCAST_REDACTOR, _BROADCAST_SENSITIVE_KEYS
+    if _BROADCAST_REDACTOR is None:
+        from mahavishnu.core.secure_logging import (
+            CredentialRedactor,
+            _default_sensitive_keys,
+        )
+
+        _BROADCAST_REDACTOR = CredentialRedactor()
+        _BROADCAST_SENSITIVE_KEYS = tuple(_default_sensitive_keys())
+    return _BROADCAST_REDACTOR, _BROADCAST_SENSITIVE_KEYS
+
+
+def _bound_walk(
+    value: Any,
+    budget: int,
+    redactor: Any,
+    sensitive_keys: tuple[str, ...],
+    key: str | None,
+) -> tuple[Any, int]:
+    """Redact and bound one payload value while walking it."""
+    if key is not None and any(fragment in key.lower() for fragment in sensitive_keys):
+        return "***REDACTED***", max(budget - 16, 0)
+    if budget <= 0:
+        return "…", 0
+    if value is None or isinstance(value, (bool, int, float)):
+        return value, budget
+    if isinstance(value, str):
+        truncated = len(value) > budget
+        sample = value[:budget]
+        redacted = redactor.redact_string(sample)
+        if len(redacted) > budget:
+            redacted = redacted[:budget]
+            truncated = True
+        if truncated:
+            return f"{redacted}…", 0
+        return redacted, budget - len(redacted)
+    if isinstance(value, dict):
+        result: dict[str, Any] = {}
+        remaining = budget
+        for item_key, item in value.items():
+            key_text = str(item_key)
+            bounded, remaining = _bound_walk(
+                item, remaining, redactor, sensitive_keys, key_text
+            )
+            result[key_text] = bounded
+            if remaining <= 0:
+                break
+        if len(result) < len(value):
+            result["…"] = "truncated"
+        return result, remaining
+    if isinstance(value, (list, tuple, set)):
+        bounded_items: list[Any] = []
+        remaining = budget
+        for index, item in enumerate(value):
+            bounded, remaining = _bound_walk(
+                item, remaining, redactor, sensitive_keys, None
+            )
+            bounded_items.append(bounded)
+            if remaining <= 0:
+                if index + 1 < len(value):
+                    bounded_items.append("…")
+                break
+        return bounded_items, remaining
+    rendered = repr(value)
+    truncated = len(rendered) > budget
+    redacted = redactor.redact_string(rendered[:budget])
+    if len(redacted) > budget:
+        redacted = redacted[:budget]
+        truncated = True
+    if truncated:
+        return f"{redacted}…", 0
+    return redacted, budget - len(redacted)
+
+
+def _bounded_broadcast_value(value: Any) -> Any:
+    """Redact and truncate a broadcast payload value to the content limit."""
+    redactor, sensitive_keys = _broadcast_redaction()
+    bounded, _remaining = _bound_walk(
+        value, _BROADCAST_CONTENT_LIMIT, redactor, sensitive_keys, None
+    )
+    return bounded
+
+
 def _usage_limits(settings: PydanticAISettings) -> Any:
     """Build the per-run request and tool-call limits from adapter settings."""
     from pydantic_ai import UsageLimits
@@ -195,6 +357,63 @@ def _usage_limits(settings: PydanticAISettings) -> Any:
         request_limit=settings.usage_request_limit,
         tool_calls_limit=settings.usage_tool_calls_limit,
     )
+
+
+def _component_prefix(name: str) -> str:
+    """Normalise an MCP server name to its ``<component>_`` tool prefix."""
+    prefix = re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_")
+    return prefix or "mcp"
+
+
+def _model_config_name(model: Any) -> str | None:
+    """Return the model id a pydantic-ai model object is configured with."""
+    for attr in ("model_name", "model_id"):
+        value = getattr(model, attr, None)
+        if isinstance(value, str) and value:
+            return value.split(":", 1)[-1]
+    return None
+
+
+def _json_safe(value: Any) -> Any:
+    """Coerce a tool argument or result into a JSON-serialisable value."""
+    if value is None or isinstance(value, (str, int, float, bool)):
+        return value
+    if isinstance(value, dict):
+        return {str(key): _json_safe(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple, set)):
+        return [_json_safe(item) for item in value]
+    return repr(value)
+
+
+@lru_cache(maxsize=1)
+def _model_error_types() -> tuple[tuple[type[Exception], ...], Any]:
+    """Cache pydantic-ai's typed model-error taxonomy for hot-path checks."""
+    from pydantic_ai.capabilities import TRANSIENT_MODEL_ERRORS
+    from pydantic_ai.exceptions import ModelHTTPError
+
+    return TRANSIENT_MODEL_ERRORS, ModelHTTPError
+
+
+def _is_transient_model_error(error: Exception) -> bool:
+    """Return whether a model error belongs to pydantic-ai's transient taxonomy."""
+    transient_errors, http_error = _model_error_types()
+
+    if isinstance(error, transient_errors):
+        return True
+    if isinstance(error, http_error):
+        return error.status_code in {408, 429} or error.status_code >= 500
+    return False
+
+
+def _load_reasoning_effort_policy() -> dict[str, str]:
+    """Read the fleet's MiniMax ``reasoning_effort`` policy once per adapter."""
+    try:
+        from mahavishnu.core.model_routing import resolve_minimax_reasoning_effort
+
+        return resolve_minimax_reasoning_effort()
+    except Exception:
+        logger.exception("Failed to read reasoning_effort policy")
+        return {}
 
 
 class AgentStatus(StrEnum):
@@ -351,6 +570,17 @@ class PydanticAISettings(BaseModel):
     usage_tool_calls_limit: int = Field(
         default=20, ge=1, description="Maximum tool calls per agent run"
     )
+    retry_max_attempts: int = Field(
+        default=3,
+        ge=1,
+        le=10,
+        description="Attempts per model for a transient model error before falling back",
+    )
+    retry_initial_delay: float = Field(
+        default=1.0,
+        ge=0.0,
+        description="Seconds before the first retry of a transient model error",
+    )
 
     @field_validator("fallback_strategy")
     @classmethod
@@ -445,12 +675,17 @@ class PydanticAIAdapter[OutputT: BaseModel](OrchestratorAdapter):
         self,
         settings: PydanticAISettings | None = None,
         output_type: type[OutputT] | None = None,
+        *,
+        dead_letter_queue: DeadLetterQueue | None = None,
+        event_broadcaster: Any | None = None,
     ):
         """Initialize Pydantic-AI adapter.
 
         Args:
             settings: Adapter configuration (uses defaults if None)
             output_type: Optional Pydantic model for structured output
+            dead_letter_queue: DLQ receiving failed tool executions (optional)
+            event_broadcaster: Pool WebSocket broadcaster receiving run events
         """
         self.settings = settings or PydanticAISettings()
         self.output_type = output_type
@@ -461,6 +696,14 @@ class PydanticAIAdapter[OutputT: BaseModel](OrchestratorAdapter):
         self._init_lock = asyncio.Lock()
         self._initialized = False
         self._pydantic_ai_available = False
+        self._dead_letter_queue = dead_letter_queue
+        self._event_broadcaster = event_broadcaster
+        self._tool_started_at: dict[str, float] = {}
+        self._reasoning_effort_policy: dict[str, str] | None = None
+        self._withheld_warned: set[str] = set()
+        self._component_prefixes_cache: tuple[str, ...] | None = None
+        self._model_cache: dict[tuple[str, str, str | None], Any] = {}
+        self._broadcast_tasks: set[asyncio.Task[Any]] = set()
 
         # Check if pydantic-ai is available
         try:
@@ -483,6 +726,27 @@ class PydanticAIAdapter[OutputT: BaseModel](OrchestratorAdapter):
             self._pydantic_ai_available,
             primary_model_str,
         )
+
+    def bind_runtime(
+        self,
+        *,
+        dead_letter_queue: DeadLetterQueue | None = None,
+        event_broadcaster: Any | None = None,
+    ) -> None:
+        """Attach the app-owned DLQ and pool broadcaster once they exist."""
+        if dead_letter_queue is not None:
+            self._dead_letter_queue = dead_letter_queue
+        if event_broadcaster is not None:
+            self._event_broadcaster = event_broadcaster
+
+    def _get_model(self, config: ModelConfig) -> Any:
+        """Return the cached pydantic-ai model for ``config``, building once."""
+        key = (config.provider, config.model_name, config.base_url)
+        model = self._model_cache.get(key)
+        if model is None:
+            model = _build_model(config)
+            self._model_cache[key] = model
+        return model
 
     @property
     def adapter_type(self) -> AdapterType:
@@ -639,8 +903,14 @@ class PydanticAIAdapter[OutputT: BaseModel](OrchestratorAdapter):
                 )
 
             try:
+                # Resolve the reasoning_effort policy once off the event loop
+                # instead of running sync file I/O on every model request.
+                self._reasoning_effort_policy = await asyncio.to_thread(
+                    _load_reasoning_effort_policy
+                )
                 # Initialize MCP servers if configured
                 await self._initialize_mcp_servers()
+                self._component_prefixes_cache = None
 
                 # Validate model configurations
                 if self.settings.primary_model:
@@ -677,6 +947,7 @@ class PydanticAIAdapter[OutputT: BaseModel](OrchestratorAdapter):
                 - output_type: type[BaseModel] | None - Override output type
                 - tools: list[str] | None - Tool names to enable
                 - model: str | None - Override model
+                - timeout_seconds: int | float | None - Per-run timeout
             repos: List of repository paths (passed as context)
 
         Returns:
@@ -710,7 +981,7 @@ class PydanticAIAdapter[OutputT: BaseModel](OrchestratorAdapter):
 
             except PydanticAIAdapterError:
                 raise
-            except _ADAPTER_ERRORS as e:  # return a FAILED result
+            except _adapter_errors() as e:  # return a FAILED result
                 logger.error(
                     "Agent execution failed: %s", self._sanitize_error_message(e)
                 )
@@ -810,14 +1081,13 @@ class PydanticAIAdapter[OutputT: BaseModel](OrchestratorAdapter):
             )
 
         from pydantic_ai import Agent
-        from pydantic_ai.capabilities import Instrumentation
 
         agent_id = generate_config_id()
         if model is not None:
             model_arg: Any = model
             model_label = model
         elif self.settings.primary_model is not None:
-            model_arg = _build_model(self.settings.primary_model)
+            model_arg = self._get_model(self.settings.primary_model)
             model_label = self.settings.primary_model.to_model_string()
         else:
             model_arg = "openai:gpt-4"
@@ -834,9 +1104,9 @@ class PydanticAIAdapter[OutputT: BaseModel](OrchestratorAdapter):
             agent = Agent(  # ty: ignore[no-matching-overload]
                 model=model_arg,
                 system_prompt=instructions,
-                output_type=output_type or self.output_type,
+                output_type=output_type or self.output_type or str,
                 toolsets=agent_tools if agent_tools else None,
-                capabilities=[Instrumentation()],
+                capabilities=self._build_capabilities(),
             )
 
             self._agents[agent_id] = {
@@ -961,7 +1231,7 @@ class PydanticAIAdapter[OutputT: BaseModel](OrchestratorAdapter):
                     list(result.all_messages()),
                 )
 
-            except _ADAPTER_ERRORS as e:  # return a FAILED result
+            except _adapter_errors() as e:  # return a FAILED result
                 logger.error(
                     "Agent execution failed: %s", self._sanitize_error_message(e)
                 )
@@ -1062,10 +1332,20 @@ class PydanticAIAdapter[OutputT: BaseModel](OrchestratorAdapter):
     async def shutdown(self) -> None:
         """Shutdown adapter and cleanup resources.
 
-        Closes MCP servers with timeout protection and clears agent cache.
+        Closes MCP servers and cached model clients with timeout protection
+        and clears the agent cache.
         """
         async with self._init_lock:
+            if self._broadcast_tasks:
+                for task in list(self._broadcast_tasks):
+                    task.cancel()
+                await asyncio.gather(*self._broadcast_tasks, return_exceptions=True)
+                self._broadcast_tasks.clear()
             await self._cleanup_mcp_servers()
+            models = list(self._model_cache.values())
+            self._model_cache.clear()
+            for model in models:
+                await _close_model(model)
 
             self._agents.clear()
             self._initialized = False
@@ -1099,6 +1379,296 @@ class PydanticAIAdapter[OutputT: BaseModel](OrchestratorAdapter):
 
     # Private methods
 
+    def _build_hooks(self) -> Any:
+        """Build the lifecycle hooks every adapter agent carries."""
+        from pydantic_ai.capabilities import Hooks
+
+        return Hooks(
+            prepare_model_request=self._prepare_model_request,
+            prepare_tools=self._prepare_tools,
+            before_tool_execute=self._before_tool_execute,
+            tool_execute_error=self._on_tool_execute_error,
+            event=self._on_run_event,
+        )
+
+    def _build_capabilities(self) -> list[Any]:
+        """Build the pydantic-ai capabilities every adapter agent carries.
+
+        ``RetryOnModelErrors`` retries only pydantic-ai's typed transient
+        taxonomy (a 503 is retried, a 401 is not);
+        ``RaiseContentFilterError`` turns a content-filtered response into a
+        ``ContentFilterError``; the hooks enforce the component-prefix
+        convention and record tool failures.
+        """
+        from pydantic_ai.capabilities import (
+            Instrumentation,
+            RaiseContentFilterError,
+            RetryOnModelErrors,
+        )
+
+        return [
+            Instrumentation(),
+            RetryOnModelErrors(
+                max_attempts=self.settings.retry_max_attempts,
+                initial_delay=self.settings.retry_initial_delay,
+            ),
+            RaiseContentFilterError(),
+            self._build_hooks(),
+        ]
+
+    async def _prepare_model_request(self, ctx: Any, request_context: Any) -> Any:
+        """Inject the per-model ``reasoning_effort`` policy into ModelSettings.
+
+        The policy's ``adaptive`` sentinel sends no effort at all; every other
+        level becomes pydantic-ai's unified ``thinking`` setting, which maps to
+        the provider's wire ``reasoning_effort``. An explicit setting already
+        on the request wins over the policy.
+        """
+        model_name = _model_config_name(getattr(request_context, "model", None))
+        if model_name is None:
+            return request_context
+        settings = request_context.model_settings or {}
+        if "thinking" in settings or "openai_reasoning_effort" in settings:
+            return request_context
+        if self._reasoning_effort_policy is None:
+            self._reasoning_effort_policy = await asyncio.to_thread(
+                _load_reasoning_effort_policy
+            )
+        effort = self._reasoning_effort_for(model_name)
+        if effort is None:
+            return request_context
+        return replace(request_context, model_settings={**settings, "thinking": effort})
+
+    def _reasoning_effort_for(self, model_name: str) -> str | None:
+        """Return the wire thinking effort for a model, or None for adaptive."""
+        level = (self._reasoning_effort_policy or {}).get(model_name)
+        if level is None or level == "adaptive":
+            return None
+        if level not in _THINKING_EFFORTS:
+            logger.warning(
+                "Unknown reasoning_effort level %r for model %s; skipping",
+                level,
+                model_name,
+            )
+            return None
+        return level
+
+    def _component_prefixes(self) -> tuple[str, ...]:
+        """Return the normalised component prefixes of configured MCP servers."""
+        if self._component_prefixes_cache is None:
+            names = {c.name for c in self.settings.mcp_tools if c.enabled}
+            names.update(self._mcp_servers)
+            self._component_prefixes_cache = tuple(
+                sorted({_component_prefix(n) for n in names if n})
+            )
+        return self._component_prefixes_cache
+
+    def _warn_withheld_tool(self, key: str, message: str, *args: Any) -> None:
+        """Log a withheld-tool warning once per adapter instance."""
+        if key in self._withheld_warned:
+            return
+        self._withheld_warned.add(key)
+        logger.warning(message, *args)
+
+    async def _prepare_tools(self, ctx: Any, tool_defs: list[Any]) -> list[Any]:
+        """Enforce the component-prefix convention on model-facing tools.
+
+        A tool whose name does not carry its component prefix is withheld from
+        the request and logged once. Output tools and structured-output tools
+        pass through untouched. With no MCP component configured there is no
+        convention to judge the list against, so it passes through unchanged.
+        """
+        prefixes = self._component_prefixes()
+        if not prefixes:
+            return tool_defs
+        prepared: list[Any] = []
+        for tool_def in tool_defs:
+            name = getattr(tool_def, "name", "")
+            if (
+                getattr(tool_def, "kind", "function") == "output"
+                or name == "final_result"
+            ):
+                prepared.append(tool_def)
+                continue
+            metadata = getattr(tool_def, "metadata", None) or {}
+            component = metadata.get("component")
+            prefix: str | None = None
+            if isinstance(component, str):
+                candidate = _component_prefix(component)
+                if candidate not in prefixes:
+                    self._warn_withheld_tool(
+                        f"component:{name}:{component}",
+                        "Withholding tool %r: component %r is not a configured prefix",
+                        name,
+                        component,
+                    )
+                    continue
+                prefix = candidate
+            if prefix is None:
+                prefix = next((p for p in prefixes if name.startswith(f"{p}_")), None)
+            if prefix is None or not name.startswith(f"{prefix}_"):
+                self._warn_withheld_tool(
+                    f"prefix:{name}",
+                    "Withholding tool %r: name lacks a configured component prefix",
+                    name,
+                )
+                continue
+            prepared.append(tool_def)
+        return prepared
+
+    async def _before_tool_execute(
+        self, ctx: Any, *, call: Any, tool_def: Any, args: Any
+    ) -> Any:
+        """Record the call start so a later failure can carry its duration."""
+        call_id = getattr(call, "tool_call_id", None)
+        if isinstance(call_id, str):
+            if len(self._tool_started_at) >= 256:
+                self._tool_started_at.clear()
+            self._tool_started_at[call_id] = time.monotonic()
+        return args
+
+    async def _on_tool_execute_error(
+        self,
+        ctx: Any,
+        *,
+        call: Any,
+        tool_def: Any,
+        args: Any,
+        error: Exception,
+    ) -> Any:
+        """Record a tool failure in the DLQ, then propagate the error.
+
+        Returning a value here would suppress the error and use it as the
+        tool result; the failure is routed to the DLQ and re-raised instead.
+        """
+        call_id = getattr(call, "tool_call_id", None)
+        started = (
+            self._tool_started_at.pop(call_id, None)
+            if isinstance(call_id, str)
+            else None
+        )
+        await self._record_tool_failure(
+            ctx=ctx,
+            call=call,
+            tool_def=tool_def,
+            args=args,
+            error=error,
+            started=started,
+        )
+        raise error
+
+    async def _record_tool_failure(
+        self,
+        *,
+        ctx: Any,
+        call: Any,
+        tool_def: Any,
+        args: Any,
+        error: Exception,
+        started: float | None,
+    ) -> None:
+        """Best-effort enqueue of a ``FailedTask`` for a failed tool call."""
+        dlq = self._dead_letter_queue
+        tool_name = getattr(tool_def, "name", None) or getattr(
+            call, "tool_name", "unknown"
+        )
+        call_id = getattr(call, "tool_call_id", None) or "unknown"
+        run_id = getattr(ctx, "run_id", None)
+        if dlq is None:
+            logger.warning("Tool %s failed: %s", tool_name, error)
+            return
+        from mahavishnu.core.dead_letter_queue import RetryPolicy
+
+        safe_args = _json_safe(args)
+        metadata: dict[str, Any] = {
+            "tool_name": tool_name,
+            "tool_call_id": call_id,
+            "agent_run_id": run_id,
+            "tool_args": safe_args,
+        }
+        if started is not None:
+            metadata["duration_ms"] = int((time.monotonic() - started) * 1000)
+        task = {
+            "type": "pydantic_ai_tool_failure",
+            "tool_name": tool_name,
+            "args": safe_args,
+            "agent_run_id": run_id,
+        }
+        try:
+            await dlq.enqueue(
+                task_id=f"pydantic_ai:tool:{run_id or 'run'}:{call_id}",
+                task=task,
+                repos=[],
+                error=str(error),
+                retry_policy=RetryPolicy.NEVER,
+                max_retries=0,
+                metadata=metadata,
+                error_category="tool_execution",
+                adapter="pydantic_ai",
+            )
+        except Exception:
+            logger.exception("Failed to enqueue tool failure for %s", tool_name)
+
+    async def _on_run_event(self, ctx: Any, event: Any) -> None:
+        """Bridge pydantic-ai stream events into the pool broadcaster."""
+        broadcaster = self._event_broadcaster
+        if broadcaster is None or getattr(broadcaster, "server", _UNSET) is None:
+            return
+        kind = getattr(event, "event_kind", None)
+        if kind not in ("function_tool_call", "function_tool_result"):
+            return
+        part = getattr(event, "part", None)
+        if part is None:
+            return
+        run_id = getattr(ctx, "run_id", None)
+        worker_id = str(run_id) if run_id else _POOL_BROADCAST_ID
+        payload: dict[str, Any] = {
+            "tool_name": getattr(part, "tool_name", None),
+            "tool_call_id": getattr(part, "tool_call_id", None),
+            "run_id": run_id,
+        }
+        if kind == "function_tool_call":
+            payload["args"] = _bounded_broadcast_value(getattr(part, "args", None))
+        else:
+            payload["content"] = _bounded_broadcast_value(
+                getattr(part, "content", None)
+            )
+        task = asyncio.create_task(
+            self._broadcast_run_event(broadcaster, kind, worker_id, payload)
+        )
+        self._broadcast_tasks.add(task)
+        task.add_done_callback(self._broadcast_tasks.discard)
+
+    async def _broadcast_run_event(
+        self,
+        broadcaster: Any,
+        kind: str,
+        worker_id: str,
+        payload: dict[str, Any],
+    ) -> None:
+        """Send one bridged run event without blocking the agent run."""
+        try:
+            if kind == "function_tool_call":
+                await broadcaster.broadcast_task_assigned(
+                    _POOL_BROADCAST_ID, worker_id, payload
+                )
+            else:
+                await broadcaster.broadcast_task_completed(
+                    _POOL_BROADCAST_ID, worker_id, payload
+                )
+        except Exception:
+            logger.exception("Failed to broadcast pydantic-ai run event %s", kind)
+
+    def _wrap_component_toolset(self, name: str, toolset: Any) -> Any:
+        """Wrap a client-side MCP toolset in the component-prefix convention."""
+        from pydantic_ai.toolsets import PrefixedToolset, SetMetadataToolset
+
+        component = _component_prefix(name)
+        return SetMetadataToolset(
+            PrefixedToolset(toolset, prefix=component),
+            metadata={"component": component},
+        )
+
     async def _initialize_mcp_servers(self) -> None:
         """Initialize configured MCP tool servers."""
         if not self.settings.mcp_tools:
@@ -1112,11 +1682,14 @@ class PydanticAIAdapter[OutputT: BaseModel](OrchestratorAdapter):
                 continue
 
             try:
-                server = MCPToolset(
-                    StdioTransport(
-                        command=tool_config.command,
-                        args=tool_config.args,
-                        env=tool_config.env if tool_config.env else None,
+                server = self._wrap_component_toolset(
+                    tool_config.name,
+                    MCPToolset(
+                        StdioTransport(
+                            command=tool_config.command,
+                            args=tool_config.args,
+                            env=tool_config.env if tool_config.env else None,
+                        ),
                     ),
                 )
 
@@ -1176,13 +1749,30 @@ class PydanticAIAdapter[OutputT: BaseModel](OrchestratorAdapter):
         """
         from pydantic_ai import Agent
 
-        # Build model list based on fallback strategy
-        models = []
-        if self.settings.primary_model:
-            models.append(self.settings.primary_model)
+        # Build model list based on fallback strategy; an explicit task model
+        # override replaces the configured chain.
+        models: list[ModelConfig] = []
+        model_override = task.get("model")
+        if isinstance(model_override, str) and model_override.strip():
+            override_value = model_override.strip()
+            provider, separator, model_name = override_value.partition(":")
+            if not separator or not model_name:
+                default_provider = (
+                    self.settings.primary_model.provider
+                    if self.settings.primary_model
+                    else "openai"
+                )
+                models.append(
+                    ModelConfig(provider=default_provider, model_name=override_value)
+                )
+            else:
+                models.append(ModelConfig(provider=provider, model_name=model_name))
+        else:
+            if self.settings.primary_model:
+                models.append(self.settings.primary_model)
 
-        if self.settings.fallback_strategy != FallbackStrategy.DISABLED:
-            models.extend(self.settings.fallback_models)
+            if self.settings.fallback_strategy != FallbackStrategy.DISABLED:
+                models.extend(self.settings.fallback_models)
 
         if not models:
             raise PydanticAIAdapterError(
@@ -1193,8 +1783,14 @@ class PydanticAIAdapter[OutputT: BaseModel](OrchestratorAdapter):
         # Get task configuration
         prompt = task.get("prompt", "")
         system_prompt = task.get("system_prompt")
-        output_type = task.get("output_type", self.output_type)
+        output_type = task.get("output_type") or self.output_type or str
         tool_names = task.get("tools", [])
+        timeout_seconds = task.get("timeout_seconds")
+        run_timeout = (
+            float(timeout_seconds)
+            if isinstance(timeout_seconds, (int, float)) and timeout_seconds > 0
+            else None
+        )
 
         # Build tool list
         tools = []
@@ -1202,18 +1798,19 @@ class PydanticAIAdapter[OutputT: BaseModel](OrchestratorAdapter):
             if tool_name in self._mcp_servers:
                 tools.append(self._mcp_servers[tool_name])
 
-        from pydantic_ai.capabilities import Instrumentation
-
+        system_prompt_arg: Any = (
+            [system_prompt] if isinstance(system_prompt, str) else system_prompt or []
+        )
         last_error: Exception | None = None
 
         for i, model_config in enumerate(models):
             try:
                 agent = Agent(
-                    model=_build_model(model_config),
-                    system_prompt=cast("Any", system_prompt),
+                    model=self._get_model(model_config),
+                    system_prompt=system_prompt_arg,
                     output_type=output_type,
                     toolsets=cast("Any", tools) if tools else None,
-                    capabilities=[Instrumentation()],
+                    capabilities=self._build_capabilities(),
                 )
 
                 # Build context with repos
@@ -1226,6 +1823,7 @@ class PydanticAIAdapter[OutputT: BaseModel](OrchestratorAdapter):
                     full_prompt,
                     model_settings=_model_settings(model_config),
                     usage_limits=_usage_limits(self.settings),
+                    timeout=run_timeout,
                 )
 
                 # Extract output
@@ -1248,7 +1846,7 @@ class PydanticAIAdapter[OutputT: BaseModel](OrchestratorAdapter):
                     tokens_used=_total_tokens(result),
                 )
 
-            except _ADAPTER_ERRORS as e:  # try the next fallback model
+            except _adapter_errors() as e:  # fall back only on a transient failure
                 last_error = e
                 logger.warning(
                     "Model %s failed: %s",
@@ -1256,9 +1854,11 @@ class PydanticAIAdapter[OutputT: BaseModel](OrchestratorAdapter):
                     self._sanitize_error_message(e),
                 )
 
-                # If not the last model, continue to fallback
-                if i < len(models) - 1:
+                # A non-transient failure (e.g. a 401) is neither retried nor
+                # moved to a fallback model; only TRANSIENT_MODEL_ERRORS are.
+                if _is_transient_model_error(e) and i < len(models) - 1:
                     continue
+                break
 
         # All models failed
         error_msg = (

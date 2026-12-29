@@ -624,6 +624,7 @@ class TestBootstrapDeepHelpers:
 
         assert len(received) == 1
         assert isinstance(received[0], PydanticAISettings)
+        assert received[0].primary_model is not None
         assert "pydantic_ai" in app.adapters
 
     def test_instantiate_adapters_error_and_importerror_paths(

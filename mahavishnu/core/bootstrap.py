@@ -403,9 +403,14 @@ def _instantiate_adapters(
             if adapter_name == "hatchet":
                 config_arg = app.config.hatchet
             elif adapter_name == "pydantic_ai":
-                from ..agents.pydantic_ai import PydanticAISettings
+                from ..agents.pydantic_ai import (
+                    PydanticAISettings,
+                    default_primary_model_config,
+                )
 
-                config_arg = PydanticAISettings()
+                config_arg = PydanticAISettings(
+                    primary_model=default_primary_model_config()
+                )
             else:
                 config_arg = app.config
             app.adapters[adapter_name] = adapter_class(config_arg)
