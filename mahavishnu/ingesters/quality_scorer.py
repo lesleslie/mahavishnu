@@ -3,7 +3,7 @@
 Replaces the stub QualityEvaluator with real heuristic-based scoring.
 
 Scoring dimensions:
-- **Readability**: Sentence length, paragraph structure, jargon density, formatting
+- **Readability**: Extraction artifacts, sentence length, paragraph structure, jargon, formatting
 - **Technical depth**: Reasoning, trade-offs, implications, prose/code quality
 - **Completeness**: Topic coverage, prerequisites, next steps, examples
 
@@ -16,6 +16,7 @@ Thresholds (from docs/specs/content-quality-dataset.md):
 
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from enum import StrEnum
@@ -189,15 +190,137 @@ def _score_formatting(text: str) -> float:
     return min(1.0, score)
 
 
+#: Boilerplate phrases that mark navigation, cookie or footer residue in an
+#: extracted page (the rubric's band 2: "heavy extraction artifacts dominate
+#: the text (nav menus, cookie consent text, CSS class names)").
+_READABILITY_BOILERPLATE_PATTERNS: tuple[str, ...] = (
+    r"\baccept cookies?\b",
+    r"\bprivacy policy\b",
+    r"\bsign in\b",
+    r"\bskip to content\b",
+    r"\ball rights reserved\b",
+    r"\bsubscribe\b",
+    r"\bnewsletter\b",
+    r"\badvertisement\b",
+    r"\bcookie\b",
+)
+
+#: HTML and CSS residue left by extraction.
+_READABILITY_ARTIFACT_PATTERNS: tuple[str, ...] = (
+    'class="',
+    'style="',
+    r"\bpx;",
+    r"rgba\(",
+    r"<div\b",
+    r"<span\b",
+    r"<a href",
+    r"&nbsp;",
+)
+
+#: The weight of one link (markdown link or bare URL) in the extraction-noise
+#: rate, relative to one boilerplate, artifact or repeated-heading hit.
+_READABILITY_LINK_WEIGHT = 0.3
+
+#: The extraction-noise rate, in weighted hits per 100 words, at which the
+#: extraction-cleanliness sub-score reaches 0.0.
+_READABILITY_NOISE_ZERO_RATE = 2.0
+
+
+def _score_extraction_cleanliness(text: str) -> float:
+    """Score how free of extraction artifacts the text is.
+
+    The rubric's readability bands are defined mostly by extraction
+    cleanliness: band 2 is "heavy extraction artifacts dominate the text
+    (nav menus, cookie consent text, CSS class names)", and the other
+    readability sub-scores carried no signal for it.
+
+    Args:
+        text: Content to score.
+
+    Returns:
+        1.0 when the text carries no boilerplate, HTML or CSS residue, links
+        or repeated headings; lower as the weighted noise rate (hits per 100
+        words) rises; 0.0 at ``_READABILITY_NOISE_ZERO_RATE`` or more.
+    """
+    words = len(text.split())
+    if words == 0:
+        return 1.0
+
+    boilerplate = sum(
+        len(re.findall(pattern, text, re.IGNORECASE))
+        for pattern in _READABILITY_BOILERPLATE_PATTERNS
+    )
+    artifacts = sum(
+        len(re.findall(pattern, text, re.IGNORECASE))
+        for pattern in _READABILITY_ARTIFACT_PATTERNS
+    )
+    links = len(re.findall(r"\[[^\]]+\]\([^)]+\)", text)) + len(
+        re.findall(r"https?://", text)
+    )
+    headings = [
+        h.strip().lower() for h in re.findall(r"^#+\s*(.+)$", text, re.MULTILINE)
+    ]
+    repeated_headings = sum(
+        count - 1 for count in Counter(headings).values() if count > 1
+    )
+    noise_rate = (
+        100.0
+        * (
+            boilerplate
+            + artifacts
+            + repeated_headings
+            + _READABILITY_LINK_WEIGHT * links
+        )
+        / words
+    )
+    return max(0.0, 1.0 - noise_rate / _READABILITY_NOISE_ZERO_RATE)
+
+
+#: Weights of the readability sub-scores. The extraction-cleanliness sub-score
+#: carries a quarter because the rubric's bands are defined mostly by it; the
+#: sentence, paragraph, jargon and formatting sub-scores share the rest. The
+#: equal quarter each sub-score had before crowded every document into the top
+#: bands (41 of 54 corpus samples in bucket 5).
+_READABILITY_EXTRACTION_WEIGHT = 0.25
+_READABILITY_SENTENCE_WEIGHT = 0.20
+_READABILITY_PARAGRAPH_WEIGHT = 0.20
+_READABILITY_JARGON_WEIGHT = 0.20
+_READABILITY_FORMATTING_WEIGHT = 0.15
+
+#: Corpus-anchored band edges for the weighted readability signal. Measured on
+#: the 54-sample corpus (``data/ml/content-quality-samples.jsonl``): the raw
+#: signal's 2nd percentile is 0.655533 and its 92nd percentile is 0.992941.
+#: Values at or below the low edge map to the 0.20 floor, values at or above
+#: the high edge to 1.0, and the span stretches linearly across the scale. On
+#: the corpus that yields buckets {1: 2, 2: 2, 3: 3, 4: 24, 5: 23} (top bucket
+#: 23/54, inside the relaxed one-half cap), human readability correlation
+#: +0.816, and aggregate label agreement 25/54.
+_READABILITY_RAW_BAND_LOW = 0.655533
+_READABILITY_RAW_BAND_HIGH = 0.992941
+_READABILITY_FLOOR = 0.20
+
+
+# Implements: REQ-READDEPTH-001, REQ-READDEPTH-003
 def score_readability(text: str) -> float:
-    """Compute readability score (0.0–1.0)."""
+    """Compute readability score (0.0-1.0).
+
+    The score is a weighted mean of five sub-scores -- extraction
+    cleanliness, sentence length, paragraph structure, jargon and
+    formatting -- mapped through corpus-anchored band edges so the
+    operating band spans the rubric's 1-5 scale.
+    """
     if not text.strip():
         return 0.0
-    s1 = _score_sentence_length(text)
-    s2 = _score_paragraph_structure(text)
-    s3 = _score_jargon(text)
-    s4 = _score_formatting(text)
-    return 0.25 * s1 + 0.25 * s2 + 0.25 * s3 + 0.25 * s4
+    raw = (
+        _READABILITY_EXTRACTION_WEIGHT * _score_extraction_cleanliness(text)
+        + _READABILITY_SENTENCE_WEIGHT * _score_sentence_length(text)
+        + _READABILITY_PARAGRAPH_WEIGHT * _score_paragraph_structure(text)
+        + _READABILITY_JARGON_WEIGHT * _score_jargon(text)
+        + _READABILITY_FORMATTING_WEIGHT * _score_formatting(text)
+    )
+    span = _READABILITY_RAW_BAND_HIGH - _READABILITY_RAW_BAND_LOW
+    normalised = max(0.0, min(1.0, (raw - _READABILITY_RAW_BAND_LOW) / span))
+    return _READABILITY_FLOOR + (1.0 - _READABILITY_FLOOR) * normalised
 
 
 #: Distinct cue families at which a depth criterion fills its component.
@@ -693,7 +816,10 @@ class ContentQualityScorer:
             MetricScore(
                 name=QualityMetric.READABILITY.value,
                 score=round(readability, 3),
-                description="Content readability (sentence length, structure, jargon, formatting)",
+                description=(
+                    "Content readability (extraction artifacts, sentence "
+                    "length, structure, jargon, formatting)"
+                ),
             ),
             MetricScore(
                 name="technical_depth",

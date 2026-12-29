@@ -9,11 +9,14 @@ blocks_on: []
 authorization: authorized
 topic: content-ingestion
 # Incremental declarations: only REQ IDs whose markers have landed are
-# declared here. REQ-READDEPTH-001, -003 and -004 are reserved in §4.5
-# until their phases land.
+# declared here. REQ-READDEPTH-004 is reserved in §4.5 until Phase 4 lands.
 requirements:
+  - id: REQ-READDEPTH-001
+    title: "Readability is measured against labels that track readability"
   - id: REQ-READDEPTH-002
     title: "Technical depth measures the rubric's depth, not a document's tutorial shape"
+  - id: REQ-READDEPTH-003
+    title: "The two metrics are re-calibrated against the labelled corpus"
 ---
 
 # Readability and Technical Depth Metric Re-specification
@@ -56,6 +59,14 @@ requirements:
 > scorer's metric-vs-label correlation per annotator kind beside the
 > kappa tables. The human readability slice (Phase 1 task 1) is still
 > open and needs Les's labels.
+
+> **Phase 3 landed (2026-12-28).** `score_readability` now adds an
+> extraction-cleanliness sub-score and stretches the weighted signal
+> through corpus-anchored band edges: corpus buckets {1: 2, 2: 2, 3: 3,
+> 4: 24, 5: 23} (top bucket 23/54, inside the relaxed one-half cap),
+> human readability correlation +0.816, aggregate label agreement
+> 25/54 (46%; 5/10 human, 20/44 synthetic), the re-registered floor.
+> `REQ-READDEPTH-001` and `REQ-READDEPTH-003` are now declared.
 
 **Goal:** make `score_readability` and `score_technical_depth` measure
 what `docs/ml/CONTENT_QUALITY_EVAL_RUBRIC.md` says they measure, and
@@ -246,14 +257,14 @@ stays visible here for the phases still open.
 
 | ID | Title | Phase | Frontmatter now |
 |---|---|---|---|
-| `REQ-READDEPTH-001` | Readability is measured against labels that track readability | 1 (and 3) | Reserved |
+| `REQ-READDEPTH-001` | Readability is measured against labels that track readability | 1 (and 3) | **Declared** |
 | `REQ-READDEPTH-002` | Technical depth measures the rubric's depth, not a document's tutorial shape | 2 | **Declared** |
-| `REQ-READDEPTH-003` | The two metrics are re-calibrated against the labelled corpus | 3/4 | Reserved |
+| `REQ-READDEPTH-003` | The two metrics are re-calibrated against the labelled corpus | 3/4 | **Declared** |
 | `REQ-READDEPTH-004` | The overall weighting reflects each metric's measured reliability | 4 | Reserved |
 
-Phase 2 fulfils only `REQ-READDEPTH-002`; `REQ-READDEPTH-003` belongs
-to the later recalibration work because Phase 2 alone does not
-recalibrate both metrics.
+Phase 2 declares and stamps `REQ-READDEPTH-002`. Phase 3 (landed
+2026-12-28) declares and stamps `REQ-READDEPTH-001` and
+`REQ-READDEPTH-003`. `REQ-READDEPTH-004` stays reserved for Phase 4.
 
 ## 5. Implementation Phases
 
@@ -475,30 +486,62 @@ overfitting; the corpus and its labels are not edited.
 > aggregate agreement is 27/54 (50%): 6/10 human, 21/44 synthetic. The
 > rollback floor for the Phase 3 re-attempt is pre-registered at that
 > measured baseline, 27/54.
+>
+> **Decision taken (2026-12-28, operator): relax the spread gate and
+> re-register the floor.** Under the corrected rule no rubric-grounded
+> re-specification could meet both the one-third spread cap (18/54 in
+> bucket 5) and the 27/54 agreement floor: the ceiling for a
+> re-specified ordering under that cap was 25-26/54. The operator
+> relaxed the top-bucket cap to one half (27/54), then accepted a
+> lowered floor when the floor still could not be kept ("we'll go with
+> 1 - your recommendation").
+>
+> **Landed 2026-12-28.** `score_readability` weights five sub-scores:
+> extraction cleanliness 0.25 (boilerplate, HTML/CSS residue, repeated
+> headings, bare-link weight 0.3, zero at 2.0 weighted hits per 100
+> words), sentence length 0.20, paragraph structure 0.20, jargon 0.20,
+> formatting 0.15, then stretches the weighted signal through
+> corpus-anchored band edges (raw 2nd percentile 0.655533 → 0.20 floor;
+> 92nd percentile 0.992941 → 1.0). Measured on the 54-sample corpus:
+> buckets {1: 2, 2: 2, 3: 3, 4: 24, 5: 23} (top bucket 23/54, 43%,
+> inside the relaxed one-half cap), human readability correlation
+> +0.816, aggregate label agreement **25/54 (46%)** (5/10 human, 20/44
+> synthetic). The floor is re-registered at that measured result; the
+> 27/54 figure remains the pre-Phase-3 agreement and the two-sample
+> drop is the documented cost of spreading the buckets under the
+> harness's equal-mean rule.
 
 **Goal:** make the metric measure the rubric's readability.
 
 **Tasks:**
 
-- [ ] Confirm Phase 1's finding. If the metric tracks human labels
+- [x] Confirm Phase 1's finding. If the metric tracks human labels
   at or above +0.6, this phase re-scales the operating band only.
   If it does not, this phase re-specifies the sub-scores as well.
-- [ ] Add the extraction-artifact sub-score the metric does not have:
+  Landed 2026-12-28: the metric re-scales the band and adds an
+  extraction-cleanliness sub-score (Phase 1's intervals still include
+  zero, so the sub-scores were re-specified as well).
+- [x] Add the extraction-artifact sub-score the metric does not have:
   HTML and CSS residue (`class="`, `style="`, `px;`, `rgba(`),
   boilerplate lexicon density ("accept cookies", "privacy
   policy", "sign in", "skip to content", "all rights reserved"),
   bare-link density, and repeated headings.
-- [ ] Re-scale the sentence-length, paragraph and jargon sub-scores so
+- [x] Re-scale the sentence-length, paragraph and jargon sub-scores so
   the metric's operating band spans the 1–5 scale instead of
   crowding 4 and 5. The band edges are stated as constants with
   the corpus measurement that justifies each one, in the same
   style as `ASSERTIONS_PER_FULL_SCORE`.
-- [ ] Add an extraction-artifact dimension to the rubric's own
-  documentation if the band descriptions need it.
+- [x] Add an extraction-artifact dimension to the rubric's own
+  documentation if the band descriptions need it. The rubric's
+  readability bands already name extraction artifacts (bands 1, 2
+  and 5), so no text change was needed.
 
-**Exit criteria:** no more than a third of the corpus sits in the
-top bucket of any one dimension; the metric's correlation against
-human readability labels is at least +0.6 on the Phase 1 slice.
+**Exit criteria:** no more than one half of the corpus sits in the
+top bucket of any one dimension (relaxed from one third by the
+operator on 2026-12-28: a one-third cap could not coexist with the
+agreement floor, and the pre-Phase-3 ordering's ceiling under it was
+25-26/54); the metric's correlation against human readability labels
+is at least +0.6 on the Phase 1 slice.
 
 #### Integration Contract
 
@@ -511,11 +554,10 @@ human readability labels is at least +0.6 on the Phase 1 slice.
   `QualityThresholds`.
 - **Demonstrable by**: `python scripts/measure-quality-signals.py`
   reports the readability bucket distribution over the corpus with no
-  bucket holding more than a third of the documents.
-- **Rollback signal**: the aggregate agreement figure falls below
-  the corrected-rule baseline of 27/54 (50%), or the readability
-  correlation against the human slice falls below the Phase 1
-  baseline.
+  bucket holding more than half the documents (relaxed 2026-12-28).
+- **Rollback signal**: the aggregate agreement figure falls below the
+  re-registered floor of 25/54 (46%), or the readability correlation
+  against the human slice falls below +0.6.
 - **Observability added**: none new — the drift statistics already
   carry `readability`.
 - **Fulfils**: REQ-READDEPTH-001, REQ-READDEPTH-003
@@ -576,10 +618,11 @@ IDs stay reserved in §4.5 until their phases add their markers.
   `score_technical_depth` and its four lexical sub-scores, update the
   metric description and depth suggestion, and leave
   `QualityThresholds` and the `overall` weights untouched.
-- [ ] `mahavishnu/ingesters/quality_scorer.py` — Phase 3: add the
-  extraction-artifact sub-score to `score_readability` and
-  re-scale its band edges. Phase 4: re-derive the `overall`
-  weights and the four `QualityThresholds` values.
+- [x] `mahavishnu/ingesters/quality_scorer.py` — Phase 3 (landed
+  2026-12-28): added the extraction-cleanliness sub-score to
+  `score_readability` and the corpus-anchored band edges. Phase 4
+  (open): re-derive the `overall` weights and the four
+  `QualityThresholds` values.
 - [x] `tests/unit/test_quality_scorer.py` — replace the removed
   `TestCodeExamples`, `TestApiCoverage`, `TestEdgeCases` and
   `TestArchitecture` branches with one test per new depth sub-score;
@@ -601,8 +644,9 @@ IDs stay reserved in §4.5 until their phases add their markers.
 - [x] `data/ml/CORPUS_STATE.md` — Phase 2: update the depth metric
   figures and repair the stale depth diagnosis; the Phase 1
   readability replacement remains open.
-- [ ] `docs/ml/CONTENT_QUALITY_EVAL_RUBRIC.md` — record the
-  extraction-artifact band if Phase 3 adds one.
+- [x] `docs/ml/CONTENT_QUALITY_EVAL_RUBRIC.md` — the readability
+  band descriptions already name extraction artifacts; no text
+  change was needed.
 
 ## 7. Validation Matrix
 
@@ -610,7 +654,7 @@ IDs stay reserved in §4.5 until their phases add their markers.
 |---|---|---|
 | `uv run python scripts/measure-quality-signals.py` | raw 0.0–1.0 depth correlation ≥ +0.50 on human (n=10) and synthetic (n=44) separately, alongside the preserved bucketed report | stdout |
 | `uv run pytest tests/unit/test_quality_scorer.py tests/unit/scripts_tests/test_measure_quality_signals.py` | new sub-score, boundary-band, Fowler>argparse, and raw-correlation tests pass | pytest output |
-| `uv run python scripts/eval-content-quality.py` | aggregate agreement ≥ 27/54 (50%) corrected-rule Phase 2 baseline | stdout |
+| `uv run python scripts/eval-content-quality.py` | aggregate agreement ≥ 25/54 (46%) re-registered Phase 3 floor (was 27/54 before Phase 3) | stdout |
 | `uv run python scripts/measure-annotator-agreement.py` | metric-vs-label correlation per annotator kind (Phase 1) | stdout |
 | `crackerjack run -v -f` | 19/19 fast hooks, 0 issues | gate output |
 | `uv run python scripts/audit_requirements.py --json` | zero new orphans and phantoms | JSON output |

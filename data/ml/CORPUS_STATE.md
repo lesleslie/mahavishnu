@@ -176,7 +176,7 @@ the same evidence:
 |---|---|---|
 | relevance | 0.798 | 0.492 |
 | completeness | 0.442 | 0.391 |
-| readability | 0.440 | 0.142 |
+| readability | 0.768 | 0.122 |
 | depth | 0.712 | 0.716 |
 
 The raw 0–1 depth correlation is **+0.802** on the human samples and
@@ -185,28 +185,30 @@ pre-Phase-2 bucketed 0.153 and 0.180.
 
 95% confidence intervals on the raw 0.0–1.0 correlations, computed via
 Fisher z by `scripts/measure-annotator-agreement.py`: human readability
-0.626 [−0.006, 0.901], depth 0.802 [0.348, 0.951], completeness 0.332
+0.816 [0.383, 0.955], depth 0.802 [0.348, 0.951], completeness 0.332
 [−0.376, 0.795], relevance 0.789 [0.316, 0.948]; synthetic readability
-−0.085 [−0.373, 0.217], depth 0.728 [0.549, 0.843], completeness 0.406
-[0.124, 0.627], relevance 0.492 [0.228, 0.688]. The human readability
-interval includes zero, so its sign is not established.
+0.198 [−0.105, 0.468], depth 0.728 [0.549, 0.843], completeness 0.406
+[0.124, 0.627], relevance 0.492 [0.228, 0.688]. After Phase 3 (2026-12-28)
+the human readability interval excludes zero; the synthetic interval
+still includes zero, so the sign is established on the human slice only.
 
-The harness's aggregate agreement with the label is **6/10 (60%)** on
-the human samples and **21/44 (48%)** on the machine-drafted ones, so
-**27/54 (50%)** over both. Until 2026-12-28 it read 5/10, 16/44 and
-21/54: it compared the four dimensions the scorer measures against
-thresholds calibrated on the five-dimension human mean, and accuracy
-has no producer while its corpus labels average 4.52, lifting that
-mean by about 0.9. The harness now compares the four-dimension mean
-against thresholds derived from this corpus's four-dimension label
-bands (good 3.75, acceptable 2.625 — the midpoints of the bands'
-nearest edges), which reproduce 52/54 human labels. The earlier
-pre-Phase-2 baseline of 20/54 was measured under the old thresholds;
-the floor is the corrected-rule baseline of 27/54. Before 2026-12-01
-it read 5/10, and the difference was not a regression in the scorer:
-the harness used to score two of its five columns with constants,
-which pulled every sample's mean toward the middle and flattered the
-comparison.
+The harness's aggregate agreement with the label is **5/10 (50%)** on
+the human samples and **20/44 (45%)** on the machine-drafted ones, so
+**25/54 (46%)** over both after Phase 3 (2026-12-28). The corrected-rule
+thresholds below lifted the pre-Phase-3 agreement from 5/10, 16/44 and
+21/54 to 6/10, 21/44 and 27/54; Phase 3's spread of the readability
+buckets lowered it to 25/54, and the floor is re-registered at that
+measured result. Before the threshold correction the harness compared the
+four dimensions the scorer measures against thresholds calibrated on the
+five-dimension human mean, and accuracy has no producer while its corpus
+labels average 4.52, lifting that mean by about 0.9. The harness now
+compares the four-dimension mean against thresholds derived from this
+corpus's four-dimension label bands (good 3.75, acceptable 2.625 — the
+midpoints of the bands' nearest edges), which reproduce 52/54 human
+labels. Before 2026-12-01 it read 5/10, and the difference was not a
+regression in the scorer: the harness used to score two of its five
+columns with constants, which pulled every sample's mean toward the
+middle and flattered the comparison.
 
 ### What the larger sample changed
 
@@ -339,21 +341,22 @@ The ten documents span the pool's readability bands and source types
 (3×6, 4×2, 5×2). Against the corpus's readability labels the slice
 agrees 8/10 exactly and 9/10 within one point (kappa 0.688), so
 readability is labelable at the spec's 0.6 target. Against the shipped
-`score_readability` the slice correlates +0.113 raw (95% CI
-[−0.556, 0.694]). For comparison: the human ten +0.626 [−0.006, 0.901],
-the synthetic forty-four −0.085 [−0.373, 0.217]. Every interval includes
-zero, so the sign of the metric's correlation with readability labels is
-not established on any slice.
+`score_readability` (after Phase 3, 2026-12-28) the slice correlates
++0.256 raw (95% CI [−0.446, 0.763]); before Phase 3 it was +0.113.
+For comparison: the human ten +0.816 [0.383, 0.955], the synthetic
+forty-four +0.198 [−0.105, 0.468]. The human interval now excludes zero;
+the machine slices' intervals still include it.
 
 On 2026-12-27 the slice was extended from 10 to 45 documents with 35
 history-based best-guess labels (`synthetic:history-best-guess`), copied
 from existing corpus/sample or verification history rather than produced
 by an independent annotation pass. The extended slice agrees 42/44 exactly
 with the corpus labels (kappa 0.923) and the history-based group correlates
-−0.279 with `score_readability` (95% CI [−0.560, 0.060], n=35); the
-linden-keel ten remains +0.113 [−0.556, 0.694]. The best-guess labels are
-not independent evidence, and every interval still includes zero, so the
-sign remains open pending independent labels or a larger candidate pool.
+−0.054 with `score_readability` after Phase 3 (95% CI [−0.381, 0.284],
+n=35); the linden-keel ten is +0.256 [−0.446, 0.763]. The best-guess
+labels are not independent evidence, and both intervals still include
+zero, so the sign remains open on this slice pending independent labels
+or a larger candidate pool.
 
 ## Adding a sample
 
@@ -468,16 +471,18 @@ correlation can be computed for a dimension with no score.
   sub-scores: the raw correlation is now +0.802 human and +0.728
   synthetic, with Fowler at depth 4 and argparse and Coroutines at 3
   and 1.
-- **`score_readability`'s near-zero correlation is the annotator, not
-  the metric.** The metric's raw score separates the two annotator
-  kinds (synthetic −0.085, human +0.626), and the machine's
-  readability labels barely track word count (+0.189, against the
-  human's +0.862). Which side is wrong is open — but the metric is
-  missing the rubric's extraction-artifact band either way, so it is
-  not right yet.
+- **`score_readability` was missing the rubric's extraction-artifact
+  band.** Phase 3 (2026-12-28) added the extraction-cleanliness
+  sub-score (boilerplate, HTML/CSS residue, repeated headings, links)
+  and corpus-anchored band edges. The raw correlation with human
+  readability labels is now +0.816 (95% CI [0.383, 0.955]) and with the
+  synthetic forty-four +0.198; the corpus buckets are {1: 2, 2: 2,
+  3: 3, 4: 24, 5: 23} (was {3: 1, 4: 12, 5: 41}), and the harness
+  aggregate agreement is 25/54 (re-registered floor; was 27/54).
 
-Readability remains open and is planned in
+Readability Phase 3 landed (2026-12-28). Phase 1's human slice and
+Phase 4's re-weighting remain open in
 `docs/plans/2026-12-05-readability-and-depth-metric-respecification.md`.
-Phase 2 landed; Phases 1, 3 and 4 remain open. Until the reweighting in
+Until the reweighting in
 Phase 4 lands, no metric in `mahavishnu/ingesters/quality_scorer.py`
 should be weighted into the overall score without that evidence.

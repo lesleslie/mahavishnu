@@ -8,12 +8,16 @@ from pathlib import Path
 import pytest
 
 from mahavishnu.ingesters.quality_scorer import (
+    _READABILITY_FLOOR,
+    _READABILITY_RAW_BAND_HIGH,
+    _READABILITY_RAW_BAND_LOW,
     ContentQualityScorer,
     EvaluationReport,
     MetricScore,
     QualityMetric,
     QualityThresholds,
     _score_code_quality,
+    _score_extraction_cleanliness,
     _score_implications,
     _score_reasoning,
     _score_tradeoffs,
@@ -43,6 +47,77 @@ class TestReadability:
         text = "A " * 100 + "."  # Very long single sentence
         score = score_readability(text)
         assert score < 0.6
+
+
+@pytest.mark.req(["REQ-READDEPTH-001", "REQ-READDEPTH-003"])
+class TestExtractionCleanliness:
+    """The extraction-artifact sub-score the rubric's bands ask for."""
+
+    def test_clean_text_scores_one(self) -> None:
+        assert _score_extraction_cleanliness(_clean_prose()) == 1.0
+
+    def test_boilerplate_lowers_the_subscore(self) -> None:
+        text = _clean_prose() + " Accept cookies. Privacy policy. Sign in."
+        assert _score_extraction_cleanliness(text) < 1.0
+
+    def test_html_and_css_residue_lowers_the_subscore(self) -> None:
+        text = _clean_prose() + ' <div class="nav" style="padding: 4px;">x</div>'
+        assert _score_extraction_cleanliness(text) < 1.0
+
+    def test_links_lower_the_subscore(self) -> None:
+        text = (
+            _clean_prose()
+            + " See [docs](https://example.com/a) and https://example.com/b"
+        )
+        assert _score_extraction_cleanliness(text) < 1.0
+
+    def test_repeated_headings_lower_the_subscore(self) -> None:
+        text = "# Title\n\nA paragraph.\n\n# Title\n\nAnother paragraph."
+        assert _score_extraction_cleanliness(text) < 1.0
+
+    def test_a_boilerplate_heavy_page_scores_lower_than_clean_prose(self) -> None:
+        clean = _clean_document()
+        noisy = clean + "\n\nAccept cookies. Privacy policy. Sign in."
+        assert score_readability(noisy) < score_readability(clean)
+
+
+class TestTheOperatingBandSpansTheScale:
+    """The corpus-anchored band edges stretch the score across 1-5."""
+
+    def test_the_corpus_anchors_are_recorded(self) -> None:
+        assert _READABILITY_RAW_BAND_LOW == 0.655533
+        assert _READABILITY_RAW_BAND_HIGH == 0.992941
+        assert _READABILITY_FLOOR == 0.20
+        assert _READABILITY_FLOOR < 1.0
+
+    def test_a_noisy_page_maps_to_the_floor_not_below_it(self) -> None:
+        noisy = "# t\n\n" + ("Accept cookies. Privacy policy. " * 60)
+        assert score_readability(noisy) >= _READABILITY_FLOOR
+
+    def test_a_clean_rich_document_clears_the_old_crowding(self) -> None:
+        rich = (
+            "# Guide\n\n## Setup\n\n"
+            + "Short clear sentence with context. " * 20
+            + "\n\n- item one\n- item two\n- item three\n\n"
+            + "```python\ntry:\n    run()\nexcept ValueError:\n    pass\n```\n"
+        )
+        assert score_readability(rich) > 0.7
+
+
+def _clean_prose() -> str:
+    return (
+        "A short paragraph of ordinary prose without any page furniture. "
+        "It has two sentences and no headings, links or boilerplate. "
+        "The second paragraph says one more plain thing."
+    )
+
+
+def _clean_document() -> str:
+    paragraph = (
+        "This sentence is clear and short. It explains one plain idea. "
+        "Another short sentence follows here."
+    )
+    return "\n\n".join(paragraph for _ in range(12))
 
 
 @pytest.mark.req(["REQ-READDEPTH-002"])
@@ -171,9 +246,11 @@ class TestSentenceLength:
         # 10 periods: re.split yields empty strings only → s1 = 0.0
         # s2 = 1.0 (1 paragraph, but 0 sentences which is <=5 so good=1)
         # s3 = 1.0 (1 token ".........." / 1 word, 0 jargon)
-        # s4 = 0.3 (no formatting)
-        # Total = 0.25*0 + 0.25*1.0 + 0.25*1.0 + 0.25*0.3 = 0.575
-        assert score_readability("." * 10) == 0.575
+        # s4 = 0.3 (no formatting), extraction cleanliness = 1.0 (no noise)
+        # Raw = 0.20*0 + 0.20*1 + 0.20*1 + 0.15*0.3 + 0.25*1 = 0.695
+        # Mapped through the corpus band edges (0.655533-0.992941) into the
+        # 0.20-1.0 scale: 0.293577.
+        assert score_readability("." * 10) == pytest.approx(0.293577)
 
     def test_short_sentences_ideal(self) -> None:
         """Average <= 25 words per sentence scores 1.0 for length component."""
@@ -191,9 +268,11 @@ class TestSentenceLength:
         # s2 = 1.0 (1 paragraph, 1 sentence), s3 ≈ 1.0 (1 jargon hit / 30 words
         #     is 3.3% — but `word0`..`word29` don't match jargon patterns; ratio=0
         #     → 1.0), s4 = 0.3 (no formatting)
-        # With s1=0.75: 0.25*0.75 + 0.25*1.0 + 0.25*1.0 + 0.25*0.3 = 0.7625
+        # With s1=0.75, s2=s3=clean=1.0 and s4=0.3, the weighted raw signal is
+        # 0.20*1 + 0.20*0.75 + 0.20*1 + 0.15*0.3 + 0.25*1 = 0.845, which the
+        # corpus band edges map to 0.649229.
         score = score_readability(text)
-        assert 0.7 < score < 0.85
+        assert 0.6 < score < 0.7
 
     def test_very_long_sentences_degrades_further(self) -> None:
         """Average > 35 words hits the deeper-degradation branch but stays >= 0."""
@@ -254,9 +333,11 @@ class TestJargon:
         """
         # "---" → re.split on [.!?]+ yields ["---"] (1 sentence, 1 word)
         # → s1 = 1.0; 1 paragraph with 1 sentence (≤5) → s2 = 1.0
-        # 1 word, 0 jargon hits → s3 = 1.0; no formatting → s4 = 0.3
-        # Total = 0.25*1 + 0.25*1 + 0.25*1 + 0.25*0.3 = 0.825
-        assert score_readability("---") == 0.825
+        # 1 word, 0 jargon hits → s3 = 1.0; no formatting → s4 = 0.3;
+        # extraction cleanliness = 1.0. Raw = 0.20 + 0.20 + 0.20 + 0.045
+        # + 0.25 = 0.895 → mapped through the corpus band edges into the
+        # 0.20-1.0 scale: 0.767780.
+        assert score_readability("---") == pytest.approx(0.767780)
 
     def test_plain_text_no_jargon(self) -> None:
         """0% jargon → 1.0 from jargon component."""
