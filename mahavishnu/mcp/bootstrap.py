@@ -383,6 +383,9 @@ _COMPONENT_FEED_SOURCES: dict[str, str] = {
     ),
     "dlq": "mahavishnu.core.dead_letter_queue.DeadLetterQueue.persist_state",
     "recall_benchmark": "mahavishnu.benchmarks.recall.run.publish",
+    "tool_annotations": (
+        "mcp_common.health.tool_annotations.collect_tool_annotations_health"
+    ),
 }
 
 
@@ -447,6 +450,59 @@ async def _dlq_depth_check() -> dict[str, Any]:
     if not readable:
         return {**base, "ok": False, "status": "degraded"}
     return {**base, "ok": True, "status": "healthy"}
+
+
+async def _tool_annotations_check(server: object) -> dict[str, Any]:
+    """Report the ``tool_annotations`` feed for the served ``tools/list``.
+
+    Phase 4 of the fleet memory retrieval quality plan (REQ-FLEETMEM-004):
+    every served tool should carry the four ``ToolAnnotations`` hints.
+    The measurement runs against the underlying FastMCP server (not the
+    wrapper) so its ``ToolAnnotationsTransform`` has applied, and the
+    ``mcp_common.tool.annotation_missing`` counter lands on the private
+    health registry the ``/metrics`` route already scrapes.
+
+    A listing failure must not break ``/health``: it records a degraded
+    entry with a reason code instead of raising.
+    """
+    from mcp_common.health.tool_annotations import collect_tool_annotations_health
+
+    from mahavishnu.core.health_aggregator import get_health_metrics_registry
+
+    source = _COMPONENT_FEED_SOURCES["tool_annotations"]
+    target = getattr(server, "server", server)
+    try:
+        entry = await collect_tool_annotations_health(
+            target,
+            registry=get_health_metrics_registry(),
+            repo="mahavishnu",
+        )
+    except Exception:  # health probe must never break /health
+        logger.exception("tool_annotations health measurement failed")
+        return {
+            "ok": False,
+            "status": "degraded",
+            "healthy": False,
+            "reason_codes": ["tool_listing_failed"],
+            "feed": "tool_annotations",
+            "source": source,
+            "entities_count": 0,
+            "last_updated_timestamp": None,
+            "cycles_total": 0,
+            "errors_total": 1,
+            "annotated_count": 0,
+            "total_count": 0,
+            "missing_count": 0,
+        }
+    status = str(entry.get("status", ""))
+    return {
+        **entry,
+        # warming_up (an empty, not-yet-populated listing) is operational
+        # on /health, matching the other MCP-local feeds.
+        "ok": bool(entry.get("healthy")) or status == "warming_up",
+        "feed": "tool_annotations",
+        "source": source,
+    }
 
 
 async def collect_component_checks(server: FastMCPServer) -> dict[str, dict[str, Any]]:
@@ -577,6 +633,7 @@ async def collect_component_checks(server: FastMCPServer) -> dict[str, dict[str,
         }
 
     checks["dlq"] = await _dlq_depth_check()
+    checks["tool_annotations"] = await _tool_annotations_check(server)
 
     # Recall benchmark feed (mcp-backend-wiring-discipline 4-signal
     # contract). The runner publishes in its own process, so the state

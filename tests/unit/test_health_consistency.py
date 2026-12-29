@@ -21,6 +21,7 @@ demanded a ``SQLCIPHER_KEY`` the server never needed.
 
 from __future__ import annotations
 
+from types import SimpleNamespace
 from typing import Any
 from unittest.mock import MagicMock
 
@@ -542,8 +543,141 @@ async def test_component_checks_name_their_producers(
         "task_orphan_sweeper",
         "dlq",
         "recall_benchmark",
+        "tool_annotations",
     }
     for name, check in checks.items():
         assert isinstance(check.get("source"), str) and check["source"], (
             f"component feed {name!r} has no source naming its producer"
         )
+
+
+# ---------------------------------------------------------------------------
+# Tool annotations feed (mcp-common 0.41.0, REQ-FLEETMEM-004)
+# ---------------------------------------------------------------------------
+
+_ANNOTATION_HINTS: dict[str, bool] = {
+    "read_only_hint": True,
+    "destructive_hint": False,
+    "idempotent_hint": True,
+    "open_world_hint": False,
+}
+
+
+def _served_tool(name: str, *, annotated: bool) -> Any:
+    """A tool object as ``tools/list`` carries it, annotated or bare."""
+    annotations = SimpleNamespace(**_ANNOTATION_HINTS) if annotated else None
+    return SimpleNamespace(name=name, annotations=annotations)
+
+
+def _server_listing(*tools: Any) -> Any:
+    """A server object whose ``list_tools()`` returns ``tools``."""
+
+    async def _list_tools(*_args: Any, **_kwargs: Any) -> list[Any]:
+        return list(tools)
+
+    return SimpleNamespace(list_tools=_list_tools)
+
+
+@pytest.mark.asyncio
+async def test_tool_annotations_check_ok_when_every_tool_is_annotated() -> None:
+    """All served tools annotated → healthy feed with full coverage."""
+    from mahavishnu.mcp.bootstrap import collect_component_checks
+
+    server = _server_listing(
+        _served_tool("mahavishnu_list_repos", annotated=True),
+        _served_tool("mahavishnu_get_health", annotated=True),
+    )
+
+    check = (await collect_component_checks(server))["tool_annotations"]
+
+    assert check["ok"] is True
+    assert check["status"] == "healthy"
+    assert check["healthy"] is True
+    assert check["annotated_count"] == check["total_count"] == 2
+    assert check["missing_count"] == 0
+    assert check["reason_codes"] == []
+    assert check["feed"] == "tool_annotations"
+    assert check["source"] == (
+        "mcp_common.health.tool_annotations.collect_tool_annotations_health"
+    )
+
+
+@pytest.mark.asyncio
+async def test_tool_annotations_check_degrades_when_a_tool_is_unannotated() -> None:
+    """One unannotated tool → degraded entry with a non-zero missing count."""
+    from mahavishnu.mcp.bootstrap import collect_component_checks
+
+    server = _server_listing(
+        _served_tool("mahavishnu_list_repos", annotated=True),
+        _served_tool("mahavishnu_unannotated", annotated=False),
+    )
+
+    check = (await collect_component_checks(server))["tool_annotations"]
+
+    assert check["ok"] is False
+    assert check["status"] == "degraded"
+    assert check["healthy"] is False
+    assert check["missing_count"] == 1
+    assert check["missing_count"] > 0
+    assert check["annotated_count"] == 1
+    assert check["total_count"] == 2
+    assert check["reason_codes"]
+    assert check["errors_total"] == 1
+    assert check["feed"] == "tool_annotations"
+
+
+@pytest.mark.asyncio
+async def test_tool_annotations_check_degrades_when_listing_fails() -> None:
+    """A listing failure records degraded instead of breaking /health."""
+
+    async def _failing_list_tools(*_args: Any, **_kwargs: Any) -> list[Any]:
+        msg = "tools/list unavailable"
+        raise RuntimeError(msg)
+
+    server: Any = SimpleNamespace(list_tools=_failing_list_tools)
+
+    from mahavishnu.mcp.bootstrap import collect_component_checks
+
+    check = (await collect_component_checks(server))["tool_annotations"]
+
+    assert check["ok"] is False
+    assert check["status"] == "degraded"
+    assert check["healthy"] is False
+    assert check["reason_codes"] == ["tool_listing_failed"]
+    assert check["feed"] == "tool_annotations"
+    assert check["source"]
+
+
+@pytest.mark.asyncio
+async def test_tool_annotations_feed_matches_between_http_and_mcp(
+    server: FastMCPServer,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """An unannotated tool degrades both surfaces identically."""
+
+    async def _list_one_unannotated(*_args: Any, **_kwargs: Any) -> list[Any]:
+        return [_served_tool("mahavishnu_unannotated", annotated=False)]
+
+    monkeypatch.setattr(server.server, "list_tools", _list_one_unannotated)
+
+    client = TestClient(server.server.http_app())
+    http_response = client.get("/health")
+    http_body = http_response.json()
+
+    async with Client(server.server) as mcp_client:
+        result = await mcp_client.call_tool("get_health", {})
+
+    assert result.is_error is False
+    mcp_body = result.structured_content
+    assert mcp_body is not None
+
+    http_check = http_body["checks"]["tool_annotations"]
+    mcp_check = mcp_body["checks"]["tool_annotations"]
+    assert http_check["status"] == "degraded"
+    assert http_check["missing_count"] > 0
+    assert http_check["reason_codes"]
+    assert _stable({"tool_annotations": mcp_check}) == _stable(
+        {"tool_annotations": http_check}
+    )
+    assert mcp_body["http_status"] == http_response.status_code
+    assert mcp_body["data_feeds_ok"] == http_body["data_feeds_ok"]
