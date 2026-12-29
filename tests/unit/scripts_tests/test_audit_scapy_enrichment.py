@@ -67,11 +67,15 @@ def _catalog(monkeypatch: pytest.MonkeyPatch) -> None:
 # --------------------------------------------------------------------------
 
 _MAHAVISHNU_FILES: dict[str, str] = {
-    "docs/adr/0016-scapy-mcp-integration.md": (
-        "| `consumer.enrichment.entities_count` | gauge |\n"
-    ),
     "docs/decisions/mcp-backend-wiring-discipline.md": (
         "### 7. Consumer-side aggregation (amended 2026-09-06)\n"
+    ),
+    "settings/ecosystem.yaml": "- name: scapy-mcp\n  package: scapy_mcp\n",
+}
+
+_CONSUMER_FILES: dict[str, str] = {
+    "docs/decisions/0008-scapy-mcp-integration.md": (
+        "| `consumer.enrichment.entities_count` | gauge |\n"
     ),
     "docs/legal/GDPR_POSTURE.md": (
         "**Position:** **The consumer is the controller.**\n"
@@ -79,10 +83,6 @@ _MAHAVISHNU_FILES: dict[str, str] = {
     "docs/feature-tracking/scapy-mcp-enrichment.md": (
         "Demonstrable by `python scripts/audit_scapy_enrichment.py --strict`\n"
     ),
-    "settings/ecosystem.yaml": "- name: scapy-mcp\n  package: scapy_mcp\n",
-}
-
-_CONSUMER_FILES: dict[str, str] = {
     f"{_CONSUMER_REPO}/graph_enrichment.py": (
         "class EnrichmentProvider(ABC):\n"
         "    def enrich_batch(self, edges):\n"

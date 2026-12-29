@@ -212,8 +212,7 @@ constants, which pulled every sample's mean toward the middle and
 flattered the comparison.
 
 **Phase 4 re-weighted the overall and re-derived the flag thresholds
-(2026-12-28).** `overall` is now `0.42 * readability + 0.39 * depth +
-0.19 * completeness`, each weight its measured reliability divided by
+(2026-12-28).** `overall` is now `0.42 * readability + 0.39 * depth + 0.19 * completeness`, each weight its measured reliability divided by
 the sum (readability +0.816 on the human slice, because the synthetic
 readability labels do not track the metric; depth +0.802 human and
 +0.728 synthetic, mean 0.765; completeness +0.332 human and +0.406

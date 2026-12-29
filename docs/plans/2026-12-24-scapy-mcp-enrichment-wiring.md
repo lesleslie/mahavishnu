@@ -18,7 +18,7 @@ authorization: authorized
 
 > **Status: complete (2026-12-26).** Phases 1–3 are done. On 2026-12-26
 > `python scripts/audit_scapy_enrichment.py --strict` exits 0 (`state: wired`, 17 present / 0 missing), Flowscape `main` at `fe3c655` carries
-> the client provider and CLI wiring, and
+> the client provider and CLI wiring, and the product repository's
 > `docs/feature-tracking/scapy-mcp-enrichment.md` is `status: wired`.
 
 ## 1. Outcome
@@ -56,15 +56,16 @@ it exited 1 and named seven absent surfaces; it now exits 0.
    Python-side edge model alone.
 3. **The GDPR controller/processor reframe and the Article 35 DPIA.**
    Those are v1.x-public-release prerequisites, not pre-1.0 internal
-   work. `docs/legal/GDPR_POSTURE.md` exists and takes a position.
+   work. The product repository's `docs/legal/GDPR_POSTURE.md` exists and
+   takes a position.
 4. **A behaviour test for the enrichment round-trip.** That belongs in
    Flowscape's own integration suite, against the code under test.
 
 ## 4. Current Findings
 
 The feature is `built`, not `wired`. The specifications are complete
-through ADR 0016 rev 4 (`docs/adr/0016-scapy-mcp-integration.md`), the
-consumer-side policy amendment landed in
+through ADR 0016 rev 4 (`docs/decisions/0008-scapy-mcp-integration.md` in
+the product repository), the consumer-side policy amendment landed in
 `docs/decisions/mcp-backend-wiring-discipline.md` §7, and the posture
 document exists. What is missing is the code that reaches scapy-mcp.
 
@@ -138,7 +139,7 @@ while `--strict` exits 1.
 
 ### Phase 2: The canonical record states the wiring truthfully
 
-**Goal:** `docs/feature-tracking/scapy-mcp-enrichment.md` names the real
+**Goal:** the product repository's `docs/feature-tracking/scapy-mcp-enrichment.md` names the real
 trigger path, the real blocker, and a check that can be run.
 
 **Tasks:** correct the trigger path to the per-tick batch call; replace
@@ -156,8 +157,9 @@ surface reports present.
 
 - **Triggered from**: the audit's `feature-tracking-record` surface,
   which asserts that the record names this audit as its check.
-- **Returns to / updates**: `docs/feature-tracking/scapy-mcp-enrichment.md`
-  — the record the execution index ranks.
+- **Returns to / updates**: the product repository's
+  `docs/feature-tracking/scapy-mcp-enrichment.md` — the record the execution
+  index ranks.
 - **Demonstrable by**: `python scripts/audit_scapy_enrichment.py --json`
   reports `feature-tracking-record` with status `present`.
 - **Rollback signal**: the audit reports the surface as
@@ -216,9 +218,10 @@ exits 0.
   audit against the real tree, and the baseline's integrity.
 - [x] `docs/audit-inventory/scapy-enrichment-baseline.json` (new) — the
   known gaps.
-- [x] `docs/feature-tracking/scapy-mcp-enrichment.md` (revised) — the
-  record, corrected.
-- [x] `docs/adr/0016-scapy-mcp-integration.md` (rev 5) — the stale
+- [x] the product repository's `docs/feature-tracking/scapy-mcp-enrichment.md`
+  (revised) — the record, corrected.
+- [x] the product repository's `docs/decisions/0008-scapy-mcp-integration.md`
+  (rev 5) — the stale
   "still open" entries corrected, and the check named.
 
 ## 7. Validation Matrix
@@ -252,8 +255,11 @@ it.
 
 ## Related
 
-- ADR: `docs/adr/0016-scapy-mcp-integration.md`
-- Review findings: `docs/adr/0016-multi-agent-review.md`
-- Record: `docs/feature-tracking/scapy-mcp-enrichment.md`
+- ADR: `docs/decisions/0008-scapy-mcp-integration.md` (in the product
+  repository)
+- Review findings: `docs/decisions/0009-multi-agent-review.md` (in the product
+  repository)
+- Record: `docs/feature-tracking/scapy-mcp-enrichment.md` (in the product
+  repository)
 - Policy: `docs/decisions/mcp-backend-wiring-discipline.md` §7
 - Policy: `docs/decisions/wire-up-contract.md` §4

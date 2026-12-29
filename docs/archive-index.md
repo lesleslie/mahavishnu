@@ -2,8 +2,8 @@
 status: active
 role: canonical
 kind: reference
-date: 2026-12-28
-last_reviewed: 2026-12-28
+date: 2026-12-29
+last_reviewed: 2026-12-29
 superseded_by:
 topic: archive-index
 title: "Archive Index — every archived document in this repo"
@@ -35,9 +35,9 @@ changing what git stores.
 
 ## What is here
 
-- **470** archived documents across **7** archive
+- **468** archived documents across **7** archive
   directories.
-- **310** of them are archived **plans**, which are the
+- **309** of them are archived **plans**, which are the
   documents the archive policy governs (`docs/plans/.archive/`).
 - **336** carry a closed status (`shipped`, `complete` or
   `superseded`) — their work is finished, and they are the documents
@@ -68,13 +68,13 @@ not prescribe what to do about any individual document.
 scan scope is the live stores, and `.archive/` is skipped — so the
 numbers below come from this generator's own pass over the archive.
 
-Scope: the 310 archived plans in `docs/plans/.archive/`.
+Scope: the 309 archived plans in `docs/plans/.archive/`.
 
 | Condition | Count |
 |---|---|
 | Archived with `status: shipped` | 279 |
-| Archived with a different status | 31 |
-| ...of which `draft` | 23 |
+| Archived with a different status | 30 |
+| ...of which `draft` | 22 |
 | Archived with no `status` field | 0 |
 | Carrying a status outside the schema's five-value vocabulary | 0 |
 
@@ -109,7 +109,6 @@ where the current truth lives.
 | 2026-07-16 | draft | implementation | plan | dhara-substrate-implementation | Dhara Substrate Implementation Plan — `plans/.archive/2026-06-27-mcp-substrate-implementation.md` |
 | 2026-07-16 | draft | implementation | plan | constellation-tui | Constellation TUI Implementation Plan — `plans/.archive/2026-07-15-constellation-tui.md` |
 | 2026-08-12 | draft | implementation | plan | bodai-conformance | Bodai Ecosystem Conformance — `plans/.archive/2026-08-12-bodai-conformance.md` |
-| 2026-08-31 | draft | canonical | plan | flowscape-v1-bootstrap | Plan: `flowscape` v1 Bootstrap — `plans/.archive/2026-08-31-flowscape.md` |
 | 2026-09-18 | draft | implementation | plan | mcp-registrar | MCP Registrar Implementation Plan — `plans/.archive/implementation-reports/2026-09-18-mcp-registrar-implementation.md` |
 | 2026-09-26 | draft | implementation | plan | adapter-architecture | Evaluation Methodology — Implementation Plan (DEFERRED) — `plans/.archive/2026-09-26-eval-methodology.md` |
 | 2026-09-26 | draft | implementation | plan | mcp-design | C-10: ecosystem event intake (radically simplified — niche-filter scope cut) — `plans/.archive/2026-09-26-impl-C-10-ecosystem-intake.md` |
@@ -421,7 +420,6 @@ where the current truth lives.
 | 2026-07-16 | draft | implementation | plan | convergence-control-plane | Project-Scoped SOP Evolution v1.0 — Design — `specs/.archive/2026-06-22-project-scoped-sop-evolution-design.md` |
 | 2026-07-16 | draft | implementation | plan | convergence-control-plane | Three-Layer Self-Heal v1.0 — Design — `specs/.archive/2026-06-22-three-layer-self-heal-design.md` |
 | 2026-07-16 | draft | implementation | plan | convergence-control-plane | Three-Zone Skill Pipeline v1.0 — Design — `specs/.archive/2026-06-22-three-zone-skill-pipeline-design.md` |
-| 2026-08-31 | draft | implementation | plan | flowscape | flowscape — Modern Network Visualization for macOS — `specs/.archive/2026-08-31-flowscape-design.md` |
 | 2026-09-18 | draft | implementation | plan | mcp-registrar | Mahavishnu MCP Registrar — `specs/.archive/2026-09-18-mcp-registrar-design.md` |
 | 2026-10-19 | draft | canonical | plan | convergence-control-plane | Master Plan Index + Centralized Regenerator (Round 3 Revision) — `specs/.archive/implementation-plans/2026-10-19-master-plan-index-and-regenerator-design.md` |
 | 2026-07-16 | shipped | superseded | plan | tui | Bodai TUI: Claude Code-Style Terminal Application → superseded by `docs/specs/.archive/2026-07-15-constellation-tui-design.md` — `specs/.archive/2026-04-09-tui-design.md` |

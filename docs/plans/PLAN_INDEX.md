@@ -103,8 +103,6 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 | [`docs/adr/0001-mahavishnu-niche.md`](../../docs/adr/0001-mahavishnu-niche.md) | 2026-09-26 | `complete` | `canonical` | `decision` |  | `mahavishnu-niche` | ADR 0001: Mahavishnu's Niche — LLM Control Plane + Repo Orchestrator |
 | [`docs/adr/018-gateway-pattern-evaluation.md`](../../docs/adr/018-gateway-pattern-evaluation.md) | 2026-09-16 | `active` | `canonical` | `decision` |  | `mcp-design` | ADR 018: MCP Gateway Pattern — Options A (status quo), B (full gateway), C (hybrid) |
 | [`docs/adr/017-oneiric-shared-persistence-substrate.md`](../../docs/adr/017-oneiric-shared-persistence-substrate.md) | 2026-09-14 | `complete` | `canonical` | `decision` |  | `persistence` | ADR 017: Oneiric as the shared persistence substrate for Bodai |
-| [`docs/adr/0016-multi-agent-review.md`](../../docs/adr/0016-multi-agent-review.md) | 2026-09-06 | `complete` | `historical` | `decision` |  | `scapy-mcp-integration-review` | ADR 0016 Multi-Agent Review — Findings |
-| [`docs/adr/0016-scapy-mcp-integration.md`](../../docs/adr/0016-scapy-mcp-integration.md) | 2026-09-06 | `complete` | `canonical` | `decision` |  | `mcp-enrichment-posture` | ADR 0016 scapy-mcp Client-Mode Enrichment Integration |
 | [`docs/adr/015-multi-agent-review.md`](../../docs/adr/015-multi-agent-review.md) | 2026-08-23 | `complete` | `historical` | `decision` |  | `storage-abstraction-review` | ADR 015 Multi-Agent Review — Findings |
 | [`docs/adr/015-worktree-and-cache-storage-v4.md`](../../docs/adr/015-worktree-and-cache-storage-v4.md) | 2026-08-23 | `complete` | `canonical` | `decision` |  | `storage-consolidation` | ADR 015: Worktree and Cache Storage Architecture (Revised v4) |
 | [`docs/adr/016-phase-4-streaming-tar-evolution.md`](../../docs/adr/016-phase-4-streaming-tar-evolution.md) | 2026-08-23 | `active` | `canonical` | `decision` |  | `streaming-tar-evolution` | ADR 016: Phase 4 — Python 3.15 ecosystem migration + streaming tar evolution |
@@ -278,7 +276,6 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 | [`docs/feature-tracking/plan-index-metadata.md`](../../docs/feature-tracking/plan-index-metadata.md) | 2026-09-10 | `adopted` | `canonical` |  |  | `plan-index-metadata` | Feature: Plan Index MCP-canonical metadata layer |
 | [`docs/feature-tracking/pi-pool-backend.md`](../../docs/feature-tracking/pi-pool-backend.md) | 2026-09-07 | `wired` | `historical` |  |  | `—` | Feature: pi-pool-backend — **REMOVED 2026-12-25** |
 | [`docs/feature-tracking/2026-09-06-orphan-sweep.md`](../../docs/feature-tracking/2026-09-06-orphan-sweep.md) | 2026-09-06 | `wired` | `canonical` |  |  | `—` | Orphan Sweep — settle sync wrappers + CloudWorker + check_prerequisites |
-| [`docs/feature-tracking/scapy-mcp-enrichment.md`](../../docs/feature-tracking/scapy-mcp-enrichment.md) | 2026-09-06 | `wired` | `canonical` |  |  | `—` | Feature: scapy-mcp-enrichment |
 | [`docs/feature-tracking/2026-08-10-m-approval-log.md`](../../docs/feature-tracking/2026-08-10-m-approval-log.md) | 2026-08-10 | `wired` | `canonical` |  |  | `—` | Feature: approval-log pipeline (validate-on-write + validate-on-read) |
 | [`docs/feature-tracking/2026-08-10-m-webhook-durable.md`](../../docs/feature-tracking/2026-08-10-m-webhook-durable.md) | 2026-08-10 | `wired` | `canonical` |  |  | `—` | Feature: webhook durable ingress (validate-on-write + validate-on-read) |
 | [`docs/feature-tracking/2026-08-10-m-workflow-outcome.md`](../../docs/feature-tracking/2026-08-10-m-workflow-outcome.md) | 2026-08-10 | `wired` | `canonical` |  |  | `—` | Feature: workflow-outcome pipeline (validate-on-write + validate-on-read) |
@@ -541,7 +538,7 @@ Reports on past work (e.g., plan-audit documents). The audit itself is not a wor
 | [`docs/audit-inventory/2026-11-28-doc-contradiction-audit.md`](../../docs/audit-inventory/2026-11-28-doc-contradiction-audit.md) | 2026-11-28 | Documentation contradiction and drift audit — 2026-11-28 |
 | [`docs/plans/2026-11-27-pydantic-ai-fleet-adoption.md`](2026-11-27-pydantic-ai-fleet-adoption.md) | 2026-11-27 | Pydantic AI adoption across the fleet |
 
-### `decision` (116 entries)
+### `decision` (114 entries)
 
 Durable decision records — covers both ADRs in `docs/adr/` and repo-local policies in `docs/decisions/`.
 
@@ -628,8 +625,6 @@ Durable decision records — covers both ADRs in `docs/adr/` and repo-local poli
 | [`docs/decisions/sdd-bundling-defensive-pattern.md`](../../docs/decisions/sdd-bundling-defensive-pattern.md) | 2026-09-19 | SDD Bundling Defensive Pattern |
 | [`docs/adr/018-gateway-pattern-evaluation.md`](../../docs/adr/018-gateway-pattern-evaluation.md) | 2026-09-16 | ADR 018: MCP Gateway Pattern — Options A (status quo), B (full gateway), C (hybrid) |
 | [`docs/adr/017-oneiric-shared-persistence-substrate.md`](../../docs/adr/017-oneiric-shared-persistence-substrate.md) | 2026-09-14 | ADR 017: Oneiric as the shared persistence substrate for Bodai |
-| [`docs/adr/0016-multi-agent-review.md`](../../docs/adr/0016-multi-agent-review.md) | 2026-09-06 | ADR 0016 Multi-Agent Review — Findings |
-| [`docs/adr/0016-scapy-mcp-integration.md`](../../docs/adr/0016-scapy-mcp-integration.md) | 2026-09-06 | ADR 0016 scapy-mcp Client-Mode Enrichment Integration |
 | [`docs/decisions/mcp-backend-wiring-discipline.md`](../../docs/decisions/mcp-backend-wiring-discipline.md) | 2026-09-05 | MCP Backend Wiring Discipline |
 | [`docs/decisions/2026-08-29-settle-vs-langgraph.md`](../../docs/decisions/2026-08-29-settle-vs-langgraph.md) | 2026-08-29 | 2026-08-29 — Settle vs LangGraph `interrupt()` + checkpointing vs Prefect paused-flow state |
 | [`docs/decisions/2026-08-28-cross-repo-fanout-cwd-isolation.md`](../../docs/decisions/2026-08-28-cross-repo-fanout-cwd-isolation.md) | 2026-08-28 | Cross-repo fanout CWD isolation |
@@ -664,7 +659,7 @@ Durable decision records — covers both ADRs in `docs/adr/` and repo-local poli
 | [`docs/decisions/technical-debt-roadmap.md`](../../docs/decisions/technical-debt-roadmap.md) | 2026-07-16 | Technical Debt Roadmap |
 | [`docs/decisions/wire-up-contract.md`](../../docs/decisions/wire-up-contract.md) | 2026-07-16 | Wire-up contract |
 
-### `plan` (144 entries)
+### `plan` (143 entries)
 
 Work items. The bulk of the registry — see the per-store tables above for full detail with status/role/topic.
 
@@ -676,10 +671,10 @@ Counts of entries per (lifecycle, role) cell across all 10 stores. Useful as a s
 
 | Role \\ Lifecycle | draft | active | partial | shipped | complete | Total |
 |---|---|---|---|---|---|---|
-| `canonical` | 6 | 108 | 1 | 2 | 35 | **152** |
+| `canonical` | 6 | 108 | 1 | 2 | 34 | **151** |
 | `implementation` | 2 | 10 | 5 | 3 | 37 | **57** |
 | `umbrella` | · | · | · | · | · | **0** |
-| `historical` | · | · | · | · | 34 | **34** |
+| `historical` | · | · | · | · | 33 | **33** |
 | `superseded` | · | · | · | · | 34 | **34** |
 
-| **Total** | **8** | **118** | **6** | **5** | **140** | **277** |
+| **Total** | **8** | **118** | **6** | **5** | **138** | **275** |

@@ -35,15 +35,23 @@ authorization: authorized
 # Private Product Doc Relocation
 
 > **Status — 2026-12-28.** Phases A–C landed in `a52341cc2` (2026-12-26).
-> Phases D (product-repo relocation), E (indexes and guard tightening) and
-> F3 (`mdinject` guard) remain open. The four live leak-guard violations
+> Phase D (product-repo relocation) landed in the product repository on
+> branch `docs/doc-relocation-2026-12-28` (commit `5461d74`). Phase E landed
+> in mahavishnu on branch `feat/doc-relocation-phase-e-2026-12-28` (commit
+> `80ccf3d62`): the four
+> tracked documents and the two local archive copies are removed, the
+> generated indexes are rebuilt, references are repointed at the product
+> repository, and the leak guard's dated-record allowlist is trimmed. The
+> guard tightening itself landed in `d53347346` (2026-12-28). The four live
+> leak-guard violations
 > (`.pax/home-assets/skills/find-capability/SKILL.md`,
 > `.pax/home-assets/skills/swiftui-ipc-client/SKILL.md`,
 > `scripts/audit_scapy_enrichment.py`,
 > `tests/unit/scripts_tests/test_audit_scapy_enrichment.py`) were scrubbed on
 > branch `fix/leak-guard-scrub-2026-12-28` (commit `c64f38a3b`);
-> `tests/unit/test_private_repo_leaks.py` passes on that branch. Phase E can
-> close once the branch lands.
+> `tests/unit/test_private_repo_leaks.py` passes. Phase F3 remains open: the
+> framework repository's guard is on branch
+> `feat/private-name-guard-2026-12-28` (commit `dfd1b98`), not yet landed.
 
 > **How the requirements are marked.** The three requirements this plan
 > implements in the product's own repository (`REQ-DOCRELOC-002`,
@@ -266,6 +274,14 @@ name in a table. This is the replacement for the four documents leaving.
 
 ### 7.4 Phase D — the relocation (product repository)
 
+**Landed (2026-12-28)** in the product repository on branch
+`docs/doc-relocation-2026-12-28` (commit `5461d74`). The four tracked
+documents live at `docs/decisions/0008-scapy-mcp-integration.md`,
+`docs/decisions/0009-multi-agent-review.md`, `docs/legal/GDPR_POSTURE.md`
+and `docs/feature-tracking/scapy-mcp-enrichment.md`; the implementation
+plan and design specification are tracked under `docs/superpowers/` in the
+same repository.
+
 The four tracked documents move into the product's own repository, in
 that repository's house style rather than the public repository's. Its
 decision records use a numbered prefix and a bold-header convention, and
@@ -293,6 +309,13 @@ path.
 **REQ-DOCRELOC-002** (product half), **REQ-DOCRELOC-004.**
 
 ### 7.5 Phase E — the indexes and the guard (mahavishnu)
+
+**Landed (2026-12-28)** in mahavishnu on branch
+`feat/doc-relocation-phase-e-2026-12-28` (commit `80ccf3d62`); the guard
+tightening landed earlier in `d53347346`. The four documents and the two
+local archive copies
+are gone, the generated indexes are rebuilt, and references point at the
+product repository's paths as plain text.
 
 The generated indexes are rebuilt rather than hand-edited: the plan
 index gains this plan and loses the four moved documents, and the
@@ -421,6 +444,9 @@ The guard is not one implementation copied. Each repository carries its
 own, in that repository's test language, reading the same per-machine
 catalog. A shared library would be a published version of the rule
 lagging behind the code it guards.
+
+**Status (2026-12-28):** the framework repository's guard is on branch
+`feat/private-name-guard-2026-12-28` (commit `dfd1b98`), not yet landed.
 
 **REQ-PRIVSCRUB-007** (the framework repository), **REQ-PRIVSCRUB-008**
 (the IPC client library).

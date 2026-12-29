@@ -74,8 +74,6 @@ DATED_NAME = re.compile(r"^\d{4}-\d{2}-\d{2}-")
 ALLOWED_DATED_RECORD_PATHS = frozenset(
     {
         "CHANGELOG.md",
-        "docs/adr/0016-multi-agent-review.md",
-        "docs/adr/0016-scapy-mcp-integration.md",
         "docs/archive-index.md",
         "docs/audit-inventory/2026-11-28-doc-contradiction-audit.md",
         "docs/audit-inventory/scapy-enrichment-baseline.json",
@@ -85,8 +83,6 @@ ALLOWED_DATED_RECORD_PATHS = frozenset(
         "docs/decisions/2026-11-23-adapter-naming-convention.md",
         "docs/decisions/2026-12-14-pax-only-worker-surfaces.md",
         "docs/decisions/README.md",
-        "docs/feature-tracking/scapy-mcp-enrichment.md",
-        "docs/legal/GDPR_POSTURE.md",
         "docs/plans/2026-11-07-mcp-profile-groups-and-shared-llm-egress.md",
         "docs/plans/2026-11-23-oneiric-adapter-naming-convention.md",
         "docs/plans/2026-11-23-private-product-doc-relocation.md",

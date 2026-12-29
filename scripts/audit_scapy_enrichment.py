@@ -1,17 +1,18 @@
 #!/usr/bin/env python3
 """Audit the scapy-mcp enrichment wiring across the three-repository feature.
 
-ADR 0016 (``docs/adr/0016-scapy-mcp-integration.md``) specifies the
-scapy-mcp enrichment integration for the consumer repository, and the
-specification is complete through rev 4. The *wiring* is not. The feature-tracking record
+ADR 0016 (``docs/decisions/0008-scapy-mcp-integration.md`` in the
+consumer repository) specifies the scapy-mcp enrichment integration for
+the consumer repository, and the specification is complete through rev 4.
+The *wiring* is not. The feature-tracking record in that repository
 answered "is it wired yet?" in prose, which drifts; this audit answers it
 mechanically.
 
 Every entry in :data:`SURFACES` is one thing the wiring depends on, and
 each one names the clause it comes from: a numbered item in the ADR 0016
 review's "Recommended path forward" list
-(``docs/adr/0016-multi-agent-review.md``), the wiring-discipline
-policy's consumer-side section
+(``docs/decisions/0009-multi-agent-review.md`` in the consumer
+repository), the wiring-discipline policy's consumer-side section
 (``docs/decisions/mcp-backend-wiring-discipline.md`` §7), or the
 wire-up contract's feature-state rule
 (``docs/decisions/wire-up-contract.md`` §4).
@@ -154,14 +155,14 @@ class Verdict:
 #: should meet them: the mahavishnu-side record, then the consumer
 #: repository's implementation, then the scapy-mcp server it calls.
 SURFACES: Final[tuple[Surface, ...]] = (
-    # -- mahavishnu: the decision, the policy, the record --------------
+    # -- the records: the decision, the policy, the feature record -----
     Surface(
         id="adr-0016-feed-contract",
-        repo=SELF_REPO,
+        repo=CONSUMER_REPO,
         kind=KIND_FILE,
         requirement="ADR 0016 §'Required feed observability metrics'",
         note="the four mandatory feed signals are specified",
-        paths=("docs/adr/0016-scapy-mcp-integration.md",),
+        paths=("docs/decisions/0008-scapy-mcp-integration.md",),
         markers=(r"enrichment\.entities_count",),
     ),
     Surface(
@@ -175,7 +176,7 @@ SURFACES: Final[tuple[Surface, ...]] = (
     ),
     Surface(
         id="gdpr-posture",
-        repo=SELF_REPO,
+        repo=CONSUMER_REPO,
         kind=KIND_FILE,
         requirement="ADR 0016 review L4 B5 / CB-3",
         note="the GDPR posture document exists and takes a position",
@@ -184,7 +185,7 @@ SURFACES: Final[tuple[Surface, ...]] = (
     ),
     Surface(
         id="feature-tracking-record",
-        repo=SELF_REPO,
+        repo=CONSUMER_REPO,
         kind=KIND_FILE,
         requirement="wire-up-contract §4",
         note=("the canonical feature record names this audit as its end-to-end check"),
@@ -695,9 +696,9 @@ def _report(verdicts: list[Verdict], new_keys: set[str], baselined: bool) -> Non
         print(
             "A surface is missing. The wiring-discipline policy "
             "(docs/decisions/mcp-backend-wiring-discipline.md §7) makes the "
-            "consumer-side aggregation a first-class component; see "
-            "docs/feature-tracking/scapy-mcp-enrichment.md for what each "
-            "surface buys."
+            "consumer-side aggregation a first-class component; see the "
+            "consumer repository's docs/feature-tracking/"
+            "scapy-mcp-enrichment.md for what each surface buys."
         )
     else:
         print("Every surface is in place: the enrichment wiring is complete.")
