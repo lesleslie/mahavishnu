@@ -51,8 +51,10 @@ record the deployment shape, which remains open — see §6.
 
     One implicit dependency survives and needs its own handling:
     session-buddy's embedding leg relies on the gateway-side plugin
-    configuration for `text-embedding-3-large` at 768 dimensions, so removing
-    Bifrost sends that leg to `api.openai.com` at full price.
+    configuration for `text-embedding-3-large` at 1024 dimensions (the fleet
+    width set on 2026-11-20, `docs/plans/2026-11-19-fleet-standardisation.md`
+    O1; the 768 this record first cited was the gateway-side plugin's width),
+    so removing Bifrost sends that leg to `api.openai.com` at full price.
 
     This also retires REQ-MCP-008 in
     `docs/plans/2026-11-07-mcp-profile-groups-and-shared-llm-egress.md` ("MCP
@@ -177,9 +179,11 @@ record the deployment shape, which remains open — see §6.
     is the same capability with the same provider: `SelectModel` lives in core
     `pydantic_ai.capabilities.select_model` and exposes `SelectModel`,
     `ModelSelector` and `ModelSelectionContext`. The fleet's installed
-    `pydantic-ai-slim` is 2.68.0, so **the classifier needs no new
-    dependency**; the Jev provider does require the `typesafe` extra, which
-    the base install does not carry.
+    `pydantic-ai-slim` is 2.83.0 (the lock resolves 2.83.0,
+    `uv.lock:4806-4807`; corrected 2026-12-28 from the 2.68.0 this record
+    first cited), so **the classifier needs no new dependency**; the Jev
+    provider does require the `typesafe` extra, which the base install does
+    not carry.
 
     `SelectModel` and `ModelFallback` compose rather than conflict — the
     `ModelFallback` docstring states that its chain "is the model selected for

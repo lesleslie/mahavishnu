@@ -348,7 +348,7 @@ it needs a guard that the two agree.
 
 ### 4.7 The umbrella plan's corrections
 
-Verified against the tree on 6 December 2026:
+Verified against the tree on 6 December 2026. **Re-verified 2026-12-28:** the `pyproject.toml` anchors have moved — `watchfiles>=1.3.0` is at `:173`, the dependencies list closes at `:174`, `:158` is `"llama-cpp-python>=0.3.36"`, and the `ai` group's slim floor is at `:406`; `uv.lock:4806-4807` resolves `pydantic-ai-slim` 2.83.0 (since `f51129ca5`, 2026-12-27), and the Pax uv-tool venv holds `pydantic-ai-harness` 1.1.1.dev14+ac83f79ebb pinning `pydantic-ai-slim==2.85.1.dev14+ac83f79ebb` (latest published 1.1.0 pins 2.85.0). The 6 December figures below stay as recorded.
 
 1. **Six references to `pyproject.toml:159` are wrong.** Line 158 is
    `"watchfiles>=1.3.0"` and line 159 is the closing bracket. The harness
@@ -429,7 +429,7 @@ need `implementation_repo: session-buddy`, `implementation_repo: oneiric` or
 
 | Phase | Repository | Status | Waits on | Cost of waiting |
 |---|---|---|---|---|
-| 1 | mahavishnu (docs) | partial | umbrella line anchors moved | the record keeps contradicting the tree |
+| 1 | mahavishnu (docs) | **complete** (2026-12-28) | — | — |
 | 2 | session-buddy | ready | nothing; it is a measurement | the false `llm_provider` label keeps being written |
 | 3 | session-buddy | gated | Phase 2's finding; the floor is `~=2.79` | a silent schema failure stays silent |
 | 4 | session-buddy | ready | nothing; the extension is confirmed | dead code keeps advertising a provider path |
@@ -438,9 +438,11 @@ need `implementation_repo: session-buddy`, `implementation_repo: oneiric` or
 
 **Status reconciliation (2026-12-28).** Phase 6 landed in crackerjack
 (`e9466189`: unused fixer deleted, provider metadata moved to the routing
-catalogue). Phase 1 is partial: D3 is answered in the umbrella, but the
-umbrella's line anchors moved after its 2026-12-21/24 edits. Phases 2–5
-are not started. The fastmcp cap cost noted under Global constraints is
+catalogue). Phase 1 is complete (2026-12-28) — the umbrella's six
+`pyproject.toml:159` references are replaced with the verified anchors, D3
+reads as answered, the routing decision record is corrected, and the Pax
+owed-edit state is recorded; see Phase 1's progress note. Phases 2–5 are
+not started. The fastmcp cap cost noted under Global constraints is
 superseded by `docs/decisions/2026-12-26-fastmcp-4.2.9-override.md`.
 
 Three rules govern the sequence. Phase 2 precedes Phase 3 because the cascade
@@ -464,41 +466,89 @@ has an answer.
 
 **Tasks:**
 
-1. **D3.** In §6.3's D3 row (`:4484`) record the answer: (b), skip the pilot,
+- [x] **D3.** In §6.3's D3 row (`:4484`) record the answer: (b), skip the pilot,
    with (c) declined and its trigger, and say that the six-way routing
    duplication Phase N would have measured is left to the routing plan. In
    §6.1's table (`:3178`) change N's status from `ready` to `not run`, a value
    the table's vocabulary does not yet have, and say what its `Waits on` cell
    becomes. In §5 (`:3093`) drop N from the list of phases waiting on a
    decision. In Phase N's body (`:3832-3866`) add a disposition line.
-2. **Versions.** Add a dated "current versions" note at the head of §4.1
+- [x] **Versions.** Add a dated "current versions" note at the head of §4.1
    stating that the lock resolves 2.80.0, that the installed harness 0.79.0
    pins 2.79.0, and that the published harness 0.80.0 pins 2.80.0.
    Correct only the sentences that state the present. **Do not rewrite the
    historical measurements**, and do not touch `0.77.0` at `:3217`, which is a
    Pax version.
-3. **The six `pyproject.toml:159` references.** Replace each with the verified
+- [x] **The six `pyproject.toml:159` references.** Replace each with the verified
    state: line 158 is `"watchfiles>=1.3.0"`, line 159 is the closing bracket,
    no `pydantic-ai-harness` line exists, and the `ai` group declares the slim
    floor at `:392`. The three that cite `:159` for the `acp` extra should say
    the extra is not declared anywhere.
-4. **D14.** In §6.3's D14 row (`:4495`) and §6.2's row (`:4470`) record that
+- [x] **D14.** In §6.3's D14 row (`:4495`) and §6.2's row (`:4470`) record that
    the rows are right about the three provider modules, name the three modules
    they do not mention (`models.py`, live; `base.py`; `security.py`), and
    point at Phase 4, where the operator confirmed on 6 December 2026 that
    `base.py` and `security.py` go and `models.py` stays.
-5. **Phase N's status.** Align §6.1 with §5 and §6.3 (item 1 covers the
+- [x] **Phase N's status.** Align §6.1 with §5 and §6.3 (item 1 covers the
    substantive half).
-6. **§6.2 rows.** Update the output-validation row (`:4450`) to name Phase 3
+- [x] **§6.2 rows.** Update the output-validation row (`:4450`) to name Phase 3
    as the carrier for its Session-Buddy half, and the Prefect COMPOSE row to
    add the verified fact that our Prefect engine runs no model, tool or MCP
    call. Do not add a duplicate row for either.
-7. **The routing decision record.** `:180` says the installed slim is 2.68.0;
+- [x] **The routing decision record.** `:180` says the installed slim is 2.68.0;
    the lock resolves 2.80.0. `:54` describes `text-embedding-3-large` at 768
    dimensions; the 20 November decision sets 1024.
-8. **The Pax decision's owed edits.** Record the state: no `pax` value in
+- [x] **The Pax decision's owed edits.** Record the state: no `pax` value in
    `mahavishnu/bodai_hook_bridge.py`, and the scratch notebook still has no
    carrier. Either land them or name an owner.
+
+> **Progress — 2026-12-28.** Phase 1 is complete on branch
+> `docs/pydantic-ai-phase1-reconcile`; all eight tasks are ticked. Tasks 1
+> and 5 had already landed (D3 = (b) reads answered in the umbrella §6.1,
+> §6.3 and Phase N's body). The rest:
+>
+> - **Versions.** §4.1 of the umbrella now carries a dated "current
+>   versions" note. The 6 December values were re-verified and have moved:
+>   `uv.lock:4806-4807` resolves `pydantic-ai-slim` 2.83.0 (since
+>   `f51129ca5`, 2026-12-27), not 2.80.0; the Pax uv-tool venv holds
+>   `pydantic-ai-harness` 1.1.1.dev14+ac83f79ebb pinning
+>   `pydantic-ai-slim==2.85.1.dev14+ac83f79ebb`, not 0.79.0/2.79.0; and the
+>   latest published harness is 1.1.0 pinning 2.85.0, not 0.80.0/2.80.0.
+>   The note records the verified state and leaves the 6 December
+>   measurements as written.
+> - **`pyproject.toml:159`.** All six references are gone (`rg` returns
+>   nothing). The verified 2026-12-28 anchors differ from §4.7's 6 December
+>   ones: `:158` is `"llama-cpp-python>=0.3.36"`, `:159` is a comment `#
+>   Serverless GPU`, the dependencies list closes at `:174`,
+>   `watchfiles>=1.3.0` is at `:173`, and the `ai` group's slim floor is at
+>   `:406`. The three references that cited `:159` for the `acp` extra now
+>   say the extra is not declared anywhere in `pyproject.toml`.
+> - **D14.** §6.2's row and §6.3's D14 row now state they are right about
+>   the three provider modules, name the three omitted in
+>   `session_buddy/llm/` — `models.py` (live,
+>   `session_buddy/llm_providers.py:14`), `base.py`, `security.py` — and
+>   point at Phase 4 of this plan, where `base.py` and `security.py` go and
+>   `models.py` stays.
+> - **§6.2 rows.** The output-validation row names Phase 3 of this plan as
+>   the carrier for its Session-Buddy half; the Prefect COMPOSE row records
+>   the verified fact that `mahavishnu/adapters/orchestration/prefect.py`
+>   runs no model, tool or MCP call. No duplicate rows.
+> - **Routing record.**
+>   `docs/decisions/2026-11-27-native-llm-routing-service.md` `:54` now says
+>   1024 dimensions (verified as the fleet width in
+>   `session_buddy/memory/embedding_dim.py:42`), and `:180` says the
+>   installed slim is 2.83.0.
+> - **Pax decision's owed edits.** The `pax` harness value **landed** on
+>   2026-12-13 in `a0dd4acc1` (`feat(hooks): teach the Bodai hook bridge
+>   the pax harness`, REQ-PAXADOPT-002): `mahavishnu/bodai_hook_bridge.py`
+>   lists `"pax"` among the harness values and maps Pax's four hook events
+>   (`before_tool`, `after_tool`, `turn_start`, `turn_end`). The per-agent
+>   scratch notebook still has **no carrier**; the owner named is the
+>   operator through the umbrella's D1 (§6.3), because it waits on whether
+>   the fleet runs its own pydantic-ai agents at all (the Pax plan defers it
+>   at §3 item 9).
+>
+> Phases 2–5 remain open; the plan stays `status: partial`.
 
 **Exit criteria:** `rg -n 'pyproject\.toml:159'` on the umbrella plan returns
 nothing; D3 reads as answered; the two other records are corrected.
@@ -909,9 +959,9 @@ Every command runs from the directory named in its first column.
 | Check | Command | Expected | Evidence |
 |---|---|---|---|
 | Frontmatter schema (`~/Projects/mahavishnu`) | `.venv/bin/python scripts/audit_doc_frontmatter.py` | exit 0 | this plan's and the decision record's frontmatter |
-| Fleet floor (`~/Projects/mahavishnu`) | `rg -n 'pydantic-ai-slim' pyproject.toml` | the `ai` group's requirement reads `~=2.79` at `:392` — the other matches are comments, except `:1168`, which is the live `exclude-newer` value for the same package; `uv.lock` resolves 2.80.0 | rule 3; the operator's edit, made on 2026-12-09 |
+| Fleet floor (`~/Projects/mahavishnu`) | `rg -n 'pydantic-ai-slim' pyproject.toml` | the `ai` group's requirement reads `~=2.79` at `:406` — the other matches are comments, and the class-4 carve-out entries were deleted on 2026-12-18 (`pyproject.toml:1228-1232`); `uv.lock` resolves 2.83.0 (verified 2026-12-28) | rule 3; the operator's edit, made on 2026-12-09 |
 | Plan index in sync (`~/Projects/mahavishnu`) | `.venv/bin/python scripts/regenerate_plan_index.py --check` | exit 0, once this plan is tracked | `docs/plans/PLAN_INDEX.md` |
-| Umbrella corrections (`~/Projects/mahavishnu`) | `rg -n 'pyproject\.toml:159' docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md` | no matches; six today | Phase 1 |
+| Umbrella corrections (`~/Projects/mahavishnu`) | `rg -n 'pyproject\.toml:159' docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md` | no matches (six before Phase 1 landed, 2026-12-28) | Phase 1 |
 | Extraction measurement (`~/Projects/session-buddy`) | `.venv/bin/pytest tests/unit/memory/test_entity_extractor.py -q -k outcome` | green | Phase 2 |
 | Extraction tests (`~/Projects/session-buddy`) | `.venv/bin/pytest tests/unit/memory/test_entity_extractor.py tests/unit/test_entity_extractor_fallback.py -q` | green, including the anti-regression test | Phase 3 |
 | Deletion sweeps (`~/Projects/session-buddy`) | the two `rg` commands in Phase 4's Demonstrable by | no matches; the first matches 9 lines and the second 115 today | Phase 4 |

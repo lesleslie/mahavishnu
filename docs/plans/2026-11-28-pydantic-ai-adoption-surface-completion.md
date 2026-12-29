@@ -162,6 +162,16 @@ split along the same seam:
 
 ### 4.1 The availability reality the first audit recorded from a different machine
 
+> **Current versions (verified 2026-12-28).** `uv.lock` resolves
+> `pydantic-ai-slim` 2.83.0 (`uv.lock:4806-4807`) and `pydantic-graph` 2.83.0
+> (`uv.lock:4930-4931`); the mahavishnu venv holds 2.83.0. The Pax uv-tool
+> venv holds `pydantic-ai-harness` 1.1.1.dev14+ac83f79ebb, pinning
+> `pydantic-ai-slim==2.85.1.dev14+ac83f79ebb`, and the latest published
+> harness (1.1.0) pins `pydantic-ai-slim==2.85.0`. The installed harness
+> 0.79.0 (pinning 2.79.0) and published harness 0.80.0 (pinning 2.80.0)
+> recorded on 6 December 2026 have since been superseded. The 2.71.0 table
+> below is that 6 December measurement and is left as written.
+
 The prior audit's §4.1 states `pydantic-ai` **2.76.0**. The mahavishnu venv
 on this machine has **2.71.0**. Three of the five packages are in a different
 state than the audit assumed:
@@ -838,12 +848,15 @@ Recorded so they are not re-litigated.
 | **Caching** | The real 2.71.0 feature is the `Caching` capability over `ModelSettings.cache`/`CacheConfig` (`pydantic_ai/settings.py:43`) — **provider prompt-prefix caching** with fixed retention tiers (`'5m'`/`'30m'`/`'1h'`/`'12h'`), not a semantic response cache. `ModelProfile.supports_cache` defaults to `False` (`profiles/__init__.py:611`), and MiniMax's profile sets neither it nor `supported_cache_retentions`, so **MiniMax has no prompt caching in 2.71.0**. Bifrost's semantic cache was a different product with a fleet-owned TTL/Redis store — retired with the gateway on 2026-11-27. **Verdict: REJECT** |
 | **Multimodal content** | The fleet has none to replace: `BinaryContent`/`FilePart`/`EmbeddedResource`/`data:image` — zero hits fleet-wide. The only `base64` uses are key material (`skills_signer/manifest.py:194`, `:225`) and a KDF (`storage/encrypted_sqlite.py:145`). **Verdict: REJECT**, with a note for the future: MiniMax's profile sets `supports_image_input: True` |
 
-One related negative finding: **`pydantic_ai_harness` is a dead dependency.**
-`pyproject.toml:159` declares `pydantic-ai-harness[ipython]>=0.71.0`, but the
-package is imported nowhere in `mahavishnu/` or `tests/`. That is consistent
-with Phase E not having run — but it also means the
-harness capabilities in §4.5 would arrive with an already-installed
-dependency.
+One related negative finding: **`pydantic_ai_harness` is not a dependency
+at all.** No `pydantic-ai-harness` line exists in `pyproject.toml` (`:158` is
+`"llama-cpp-python>=0.3.36"`, `:159` is a comment, and the dependencies list
+closes at `:174`), and the package is imported nowhere in `mahavishnu/` or
+`tests/`. The `ai` dependency group declares the slim floor at `:406`
+(`"pydantic-ai-slim[mcp,openai,anthropic,google,groq]~=2.79"`). That is
+consistent with Phase E not having run — but it also means the harness
+capabilities in §4.5 would arrive as a new dependency, not an
+already-installed one.
 
 Two smaller drifts found while reading: `CLAUDE.md:42` claims "39
 profile-gated groups" while `mcp/tools/profiles.py` declares **31** distinct
@@ -1797,9 +1810,10 @@ Two constraints on adoption:
 
 - **`agent-client-protocol` is absent from the fleet venv.** The harness
   declares it as an extra (`METADATA:30-31`:
-  `agent-client-protocol<0.12,>=0.11; extra == 'acp'`), but the fleet's
-  dependency is `pydantic-ai-harness[ipython]>=0.71.0` (`pyproject.toml:159`)
-  — **without** the `acp` extra. `import acp` fails today.
+  `agent-client-protocol<0.12,>=0.11; extra == 'acp'`), but the fleet
+  declares no `pydantic-ai-harness` dependency at all (no such line exists
+  in `pyproject.toml`; the line previously cited is a comment), and the
+  `acp` extra is not declared anywhere. `import acp` fails today.
 - **It is the sole remaining experimental capability upstream.** The harness
   `AGENTS.md` states verbatim: *"The experimental tier is retired; ACP is the
   sole remaining experimental capability."* The other ten `experimental/`
@@ -3853,10 +3867,10 @@ whether it should exist, and against which implementation.
      it is or is not suitable for the fleet's MCP/orchestration path.
    - Install the ACP SDK into a scratch environment:
      `uv pip install "agent-client-protocol>=0.11,<0.12"`, then verify
-     `python -c "import acp; print(acp.PROTOCOL_VERSION)"`. (The fleet's
-     declared dependency `pydantic-ai-harness[ipython]>=0.71.0`,
-     `pyproject.toml:159`, omits the `acp` extra; adopting the module means
-     adding it.)
+     `python -c "import acp; print(acp.PROTOCOL_VERSION)"`. (No
+     `pydantic-ai-harness` dependency is declared in `pyproject.toml`, and
+     the `acp` extra is not declared anywhere; adopting the module means
+     adding both.)
    - Write a throwaway script **outside every repo** that builds a minimal
      pydantic-ai `Agent` and calls `run_acp_stdio_sync(agent, session_config=...)`, with the `session_config` wiring one
      `mcp__mahavishnu__*` tool so the agent exercises the fleet's actual
@@ -3899,8 +3913,8 @@ behind the pilot's verdict.
 - **Triggered from**: a scratch ACP agent script and the `mahavishnu acp serve` entry point — both outside the fleet's declared dependencies
   until the pilot's verdict authorises the extra.
 - **Returns to / updates**: a recorded ACP verdict in this plan, and either
-  the `acp` extra added to `pyproject.toml:159` or an archived bespoke
-  server with a re-open trigger.
+  the `acp` extra added to `pyproject.toml` (it is not declared anywhere
+  today) or an archived bespoke server with a re-open trigger.
 - **Demonstrable by**: a pilot log showing the pydantic-ai arm streaming
   text, invoking a fleet tool, honouring an approval prompt, cancelling
   promptly and reopening a session — with the control arm's `-32602` captured
@@ -4089,14 +4103,14 @@ do not, with the reason each is not carried:
 | Verdict | Where | Why no phase |
 |---|---|---|
 | pydantic-graph consolidation (5 circuit breakers, 2 workflow DAGs, 2 dependency graphs, 19 status enums) | §4.3.4 | Real duplication, but pydantic-graph is the wrong tool for it. Route on its own merits — the duplication is larger than pydantic-graph would have solved |
-| Output validation WRAP (crackerjack `_extract_json_from_response`, session-buddy `entity_extractor.py`) | §4.4.9 | Cross-repo and needs each call site's own answer-type; a wrapper cannot infer it |
+| Output validation WRAP (crackerjack `_extract_json_from_response`, session-buddy `entity_extractor.py`) | §4.4.9 | Cross-repo and needs each call site's own answer-type; a wrapper cannot infer it. Its Session-Buddy half is carried by Phase 3 of `docs/plans/2026-12-06-pydantic-ai-component-adoption.md` (typed extraction replacing `entity_extractor.py`'s cascade); the crackerjack half remains without a carrier |
 | OpenHands PARTIALLY SUBSUMED, `Macroscope` for `run_quality_check` | §4.11 | Its replacement needs a chosen sandbox provider — which is Phase O's output, so it is sequenced behind O rather than carried here |
 | Stale harness reference refresh | §4.13 | A prerequisite for any sandbox decision, with no owner; it belongs with whoever owns Phase O |
 | `capture_run_conversation` / `direct.model_request_sync` | §4.4.5 | EVALUATE, small, and independent of any decision here |
 | `AskUser`, `SystemReminders` | §4.5 | EVALUATE; the human-in-the-loop approval surface is Phase M's subject, and these two are not in its path |
-| Prefect COMPOSE (compose `PrefectDurability` once an agent lives in a fleet `@flow`) | §4.8.1 | The composition point does not exist yet — it requires an agent inside a Prefect flow, which no phase creates |
+| Prefect COMPOSE (compose `PrefectDurability` once an agent lives in a fleet `@flow`) | §4.8.1 | The composition point does not exist yet — it requires an agent inside a Prefect flow, which no phase creates. Verified 2026-12-28: our Prefect engine (`mahavishnu/adapters/orchestration/prefect.py`) runs no model, tool or MCP call — no LLM call site, no tool loop and no MCP tool call; it orchestrates flows, deployments, flow runs, schedules and the flow registry only |
 | Fleet-side human-in-the-loop approval | §4.4.6 | Phase M uses upstream's `HandleDeferredToolCalls` only as the Temporal-pilot mechanism; the fleet-side approval system is a separate design |
-| The prior audit's per-agent scratch notebook | prior audit §4.4 | A sanctioned, additive allowance with no carrier here; it needs a decision on whether the fleet runs its own pydantic-ai agents at all |
+| The prior audit's per-agent scratch notebook | prior audit §4.4 | A sanctioned, additive allowance with no carrier here; it needs a decision on whether the fleet runs its own pydantic-ai agents at all. **State 2026-12-28:** still no carrier. Owner: the operator, through D1 (§6.3), which asks whether the fleet runs its own pydantic-ai agents. The Pax plan (`docs/plans/2026-12-11-pax-main-harness-and-review-economics.md` §3 item 9) defers it for the same reason: it is a capability of a hosted agent run, and that plan builds no hosted-agent surface |
 | The prior audit's Embedder provider fan-out inside Oneiric's chain | prior audit §4.9.2 | The client seat is reaffirmed in §4.8.3; the fan-out replacement is a oneiric-internal change with its own owner |
 | `ConversationStore` as a store replacement | §4.17.5 | REJECTED, and the `conversation_id` half it did yield is Phase V task 1 |
 | AG-UI, `TemplateStr`, image generation | §4.17.1 | REJECTED with no surviving half |
@@ -4109,7 +4123,7 @@ do not, with the reason each is not carried:
 | `core/concurrency_gate.py` vs `models/concurrency.py` (`ConcurrencyLimitedModel`) | §4.20.7 | EVALUATE, but the fleet's 98-line gate has a documented per-process limitation and no pydantic-ai caller yet |
 | De-duplicating the two divergent fleet message models | §4.17.4 | It is a **cross-repo API change** — the two differ in more than tool fields (`role` typing, `timestamp`, `metadata`), and unifying them couples session-buddy to oneiric's API in a repo that deliberately carries no pydantic-ai dependency. It needs an owner and an answer to D12, not a compaction phase |
 | oneiric's declared-but-unwired tool support (`supports_tools=True` on 12 models, zero production callers) | §4.17.4 | A **oneiric-internal** hygiene item with no cross-repo decision attached: either wire `function_call()` into a real caller, or stop advertising the capability. It is neither an upstream adoption nor a pydantic-ai surface — see §6.3's D10 |
-| session-buddy's dead legacy provider layer (`llm/providers/{openai,anthropic,gemini}_provider.py`) | §4.19.2 | **Dead code**: instantiated only in tests; the live transport is oneiric's `OpenAICompatibleProvider` since `2e4e65f3`. Deleting it is a session-buddy-internal cleanup with its own owner, and it changes no behaviour — see §6.3's D14 |
+| session-buddy's dead legacy provider layer (`llm/providers/{openai,anthropic,gemini}_provider.py`) | §4.19.2 | **Dead code**: instantiated only in tests; the live transport is oneiric's `OpenAICompatibleProvider` since `2e4e65f3`. The row is right about those three modules; three more in `session_buddy/llm/` are omitted: `models.py` (live — `session_buddy/llm_providers.py:14` imports `LLMMessage` and `LLMResponse` from it), `base.py` and `security.py`. Phase 4 of `docs/plans/2026-12-06-pydantic-ai-component-adoption.md` deletes `base.py` and `security.py` with the three provider modules and keeps `models.py` (operator confirmed 6 December 2026). Deleting the layer is a session-buddy-internal cleanup with its own owner, and it changes no behaviour — see §6.3's D14 |
 
 ### 6.3 Decisions the operator still owns
 
@@ -4122,7 +4136,7 @@ not know the plan is waiting on them. This section consolidates them.
 | # | Decision | Where | Options | What each option costs | Blocks |
 |---|---|---|---|---|---|
 | **D1** | Does the fleet run *its own* pydantic-ai agents, or does pydantic-ai only ever sit behind the fleet's existing runners? | §4.4.2 (J3), §4.21 (the consumption inventory), §6.2's scratch-notebook row | (a) the fleet **runs** agents — it hosts them, gives each an identity, keeps per-agent state, and exposes them over MCP; (b) the fleet **authors** agents in a pydantic-ai-native format (`AgentSpec`) while someone else's runtime executes them; (c) pydantic-ai is only ever a library the fleet's runners call; (d) undecided, so nothing depending on it starts | (a) is greenfield — a catalogue, a runtime, a per-agent lifecycle — and competes with the fleet's MCP-first posture; (b) is a 48-file format conversion plus a registry, and the target runtimes do not read `AgentSpec` today; (c) keeps J3 permanently EVALUATE and makes the notebook allowance moot | **No phase.** It gates two *unphased* items: J3 and the prior audit's per-agent scratch notebook |
-| **D2** | ACP: adopt upstream's module, narrow to a shell, or defer? | Phase Q | (a) adopt upstream's module as the editor-facing shell and retire the bespoke dispatcher; (b) narrow to "ACP shell yes, fleet orchestration behind it no"; (c) defer ACP and archive the bespoke server with a re-open trigger | (a) and (b) both add the `acp` extra to `pyproject.toml:159`; (c) keeps the fleet's own server, which is **not** ACP v1 (§4.15.1) | Phase P's successor; the `acp` extra |
+| **D2** | ACP: adopt upstream's module, narrow to a shell, or defer? | Phase Q | (a) adopt upstream's module as the editor-facing shell and retire the bespoke dispatcher; (b) narrow to "ACP shell yes, fleet orchestration behind it no"; (c) defer ACP and archive the bespoke server with a re-open trigger | (a) and (b) both add the `acp` extra to `pyproject.toml` (not declared anywhere today); (c) keeps the fleet's own server, which is **not** ACP v1 (§4.15.1) | Phase P's successor; the `acp` extra |
 | **D3** | Is an Agno single-agent slice worth a pilot? **→ DECIDED: (b), skip the pilot** (2026-12-21) | Phase N | (a) pilot one slice; (b) skip the pilot and treat the six-way routing duplication on its own merits; (c) scope a full Agno → pydantic-ai migration | (a) answers only the pydantic-ai half of the duplication question — §4.3.4 already rules that pydantic-graph is the wrong tool for the rest; (c) is the open question the prior audit left | **Closed.** Agno is a legacy surface under `docs/decisions/2026-12-19-pydantic-ai-pax-only-focus.md`; Phase N is not run |
 | **D4** | Does upstream's `ToolOutputLimits` replace the fleet's own worker-tool-output plan, or sit under it? **→ DECIDED: (a), upstream replaces the fleet plan's mechanism** (2026-12-21) | Phase T task 4; `docs/plans/2026-11-02-worker-tool-output-compaction.md` | (a) upstream's capability replaces the fleet plan's mechanism; (b) the fleet plan's filter stands; (c) compose — upstream's tier for tool output, the fleet's for everything else | only (a) satisfies REQ-COMP-02 losslessly: upstream's `Spill` is zero-LLM and persists the full payload, which a fleet-authored filter could not do against a message model that cannot pair a tool result to its call (§4.17.4) | **Closed.** `docs/plans/2026-11-02-worker-tool-output-compaction.md` is marked `role: superseded`; Phase T task 4 adopts `ToolOutputLimits` and the two plans do not run in parallel |
 | **D5** | Folded YAML in agent descriptions: normalise, or require a YAML-aware reader? | Phase R task 3 | (a) normalise any remaining folded descriptions to single-line scalars; (b) keep the folded form and require every reader to use a YAML parser | Current state (2026-12-21): 0 folded descriptions in both `.agents/agents/` and legacy `.claude/agents/`; treat this as a verification rather than a 56-file diff. The fleet's own auditors already use `yaml` — only Pax's disk-Markdown parser does not | Phase R; J3; any Markdown frontmatter reader |
@@ -4134,7 +4148,7 @@ not know the plan is waiting on them. This section consolidates them.
 | **D11** | Does the fleet want its own human-in-the-loop approval system? | §4.4.6 | (a) yes — design one; (b) no — upstream's deferred-tool approval covers it | Phase M uses `HandleDeferredToolCalls` only as the pilot mechanism | nothing today; it is a separate design |
 | **D12** | Should the two divergent fleet message models be unified? | §4.17.4 | (a) one shared dataclass; (b) leave them separate | (a) couples session-buddy to oneiric's API, and the two differ in more than tool fields (`role` typing, `timestamp`, `metadata`) | nothing today — §6.2 records why it has no carrier |
 | **D13** | Phases D and E stay open: code mode and durable-execution scope | §6 | — | Phase C (Pax) was closed by the 2026-12-11 decision; this document does not close D or E | — |
-| **D14** | session-buddy's dead legacy provider layer: delete it or keep it? | §4.19.2; §6.2 | (a) delete the three modules; (b) keep them as a fallback | (a) is behaviour-neutral — nothing instantiates them — and removes three modules that invite the belief the fleet has a tool-capable provider path; (b) preserves a re-entry point if oneiric's transport ever stops sufficing | nothing today — a session-buddy-internal cleanup |
+| **D14** | session-buddy's dead legacy provider layer: delete it or keep it? | §4.19.2; §6.2. The rows are right about the three provider modules and omit three more in `session_buddy/llm/`: `models.py` (live — `session_buddy/llm_providers.py:14`), `base.py` and `security.py`. Phase 4 of `docs/plans/2026-12-06-pydantic-ai-component-adoption.md` deletes `base.py` and `security.py` with the three provider modules and keeps `models.py` (operator confirmed 6 December 2026) | (a) delete the three provider modules (extended to `base.py` and `security.py`); (b) keep them as a fallback | (a) is behaviour-neutral — nothing instantiates them — and removes three modules that invite the belief the fleet has a tool-capable provider path; (b) preserves a re-entry point if oneiric's transport ever stops sufficing | nothing today — a session-buddy-internal cleanup |
 
 #### D10 in detail — the fleet's message model and tool results
 
@@ -4369,7 +4383,7 @@ the non-sibling repos against their own trees.
 | a pool task runs under the new worker type inside the same Seatbelt profile | The jail refuses a write outside the granted root — asserted by a test that fails against a non-jailed run | Phase O exit criteria | O |
 | `pytest tests/unit/acp/` | Passes with a cancel test and a synthesizer-wiring test covered | Phase P exit criteria | P |
 | `python -c "from mahavishnu.acp.protocol import InitializeRequest; InitializeRequest.model_validate({'protocolVersion': 1, 'clientCapabilities': {}})"` | Fails with `extra_forbidden` — the fleet server is not ACP v1 | §4.15.1 evidence; Phase Q gate | Q |
-| `python -c "import acp"` | Fails today (extra not declared at `pyproject.toml:159`); succeeds after the Phase Q verdict authorises it | Phase Q prerequisite | Q |
+| `python -c "import acp"` | Fails today (the `acp` extra is not declared anywhere in `pyproject.toml`); succeeds after the Phase Q verdict authorises it | Phase Q prerequisite | Q |
 | `python scripts/tool_frontmatter_validator.py` | Passes on the fleet's estate; fails on a file with a stale `mcp__<server>__<tool>` name and on a bare `tools:` key | Phase R exit criteria | R |
 | `grep -rn "^description: >-" .agents/agents/ .claude/agents/` | Zero hits (current estate is already clean) — or unchanged if the Phase R decision was to require a YAML-parsing reader | Phase R exit criteria | R |
 | `session_buddy_auto_compact` on a long conversation | Returns a summary that differs from the input and writes a shorter row; the suggestion heuristic fires on token pressure, not on `file_count > 50` | Phase S exit criteria | S |
