@@ -430,7 +430,7 @@ need `implementation_repo: session-buddy`, `implementation_repo: oneiric` or
 | Phase | Repository | Status | Waits on | Cost of waiting |
 |---|---|---|---|---|
 | 1 | mahavishnu (docs) | **complete** (2026-12-28) | — | — |
-| 2 | session-buddy | ready | nothing; it is a measurement | the false `llm_provider` label keeps being written |
+| 2 | session-buddy | **in progress** (2026-12-28; tasks 1–3 landed, sample running) | nothing; it is a measurement | the false `llm_provider` label keeps being written |
 | 3 | session-buddy | gated | Phase 2's finding; the floor is `~=2.79` | a silent schema failure stays silent |
 | 4 | session-buddy | ready | nothing; the extension is confirmed | dead code keeps advertising a provider path |
 | 5 | oneiric | partly gated | item 3 on its first consumer | the seams stay unspecified |
@@ -441,8 +441,10 @@ need `implementation_repo: session-buddy`, `implementation_repo: oneiric` or
 catalogue). Phase 1 is complete (2026-12-28) — the umbrella's six
 `pyproject.toml:159` references are replaced with the verified anchors, D3
 reads as answered, the routing decision record is corrected, and the Pax
-owed-edit state is recorded; see Phase 1's progress note. Phases 2–5 are
-not started. The fastmcp cap cost noted under Global constraints is
+owed-edit state is recorded; see Phase 1's progress note. Phase 2 is in
+progress (2026-12-28): tasks 1–3 landed and the outcome sample is running.
+Phases 3–5 are not started. The fastmcp cap cost noted under Global
+constraints is
 superseded by `docs/decisions/2026-12-26-fastmcp-4.2.9-override.md`.
 
 Three rules govern the sequence. Phase 2 precedes Phase 3 because the cascade
@@ -603,6 +605,36 @@ this deployment before replacing it.
    replacement or a behaviour change?** Given task 2, the honest answer is
    that it is both: the label is already false, and a real model call may or
    may not be succeeding today.
+
+> **Progress 2026-12-28 (phase 2, in progress).** Tasks 1–3 are done; task
+> 4's sample runs from 2026-12-28 (50 calls or seven days, whichever comes
+> first).
+>
+> - **Flag:** `get_feature_flags().enable_llm_entity_extraction` resolves
+>   `True` in this deployment.
+> - **What the cascade actually calls:** the Oneiric routing catalogue's
+>   fallback chain is now `('minimax-anthropic', 'minimax-openai', 'openai')`;
+>   `LLMManager` keeps only `Surface.OPENAI` providers and skips any whose
+>   env key is unset, so `LLMManager().list_providers()` resolves to
+>   `['minimax-openai']` (`openai` skipped: `OPENAI_API_KEY` unset;
+>   `minimax-anthropic` is an anthropic-wire provider; `llama_server` is
+>   gone). The catalogue's `task_routing` has no `chat` key (it routes
+>   `simple`, `code_generation`, ... to `DeepSeek-Flash`), and the engine
+>   passes no `model`, so `OpenAICompatibleAdapter._resolve_model` returns
+>   `""`: all three legs repeat the same call asking `minimax-openai` for an
+>   empty model id, then fall to pattern. This supersedes the §4.2 chain/model
+>   note, which was measured before the catalogue changed.
+> - **Log lines (task 3) landed:** `EntityExtractionEngine.extract_entities`
+>   now classifies each leg (`transport_error` when the call raises,
+>   `schema_error` when the reply fails `ProcessedMemory` validation, `ok` on
+>   a validated reply) and the pattern fallback (`pattern`), emitting
+>   `entity_extraction.provider=<name> entity_extraction.outcome=<value>` at
+>   each point. Landed in session-buddy on
+>   `feat/rank5-phase2-extraction-outcomes`; tests cover all four outcomes.
+> - **Task 5, preliminary answer:** it is both a like-for-like replacement
+>   and a behaviour change: the label is already false, and in this
+>   deployment the call resolves an empty model so it cannot be succeeding
+>   today. The sample's counts will confirm the outcome distribution.
 
 **Exit criteria:** a one-paragraph finding with the resolved flag, what the
 cascade calls, the two count distributions, and the answer.
