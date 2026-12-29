@@ -23,6 +23,7 @@ import html
 import json
 import os
 from pathlib import Path
+import re
 import sys
 import time
 import traceback
@@ -183,6 +184,43 @@ HUD_FONT = "Menlo-Regular 13"
 HUD_FONT_SIZE = 13.0
 STATUS_FIELD_WIDTH = 20
 FIELD_SEPARATOR = " | "
+HUD_WIDTH_MARGIN = 2
+"""Columns left unused so the HTML component's measured text fits without truncation."""
+HUD_OK_COLOR = "#77FFD8"
+"""Pax theme.SUCCESS (aqua green)."""
+HUD_WARN_COLOR = "#D0FF71"
+"""Pax theme.WARNING."""
+HUD_ERROR_COLOR = "#FF6550"
+"""Pax theme.ERROR."""
+HUD_FIELD_ORDER = {
+    "10": 0,
+    "11": 1,
+    "12": 2,
+    "13": 3,
+    "14": 4,
+    "16": 5,
+    "31": 6,
+    "32": 7,
+    "40": 8,
+    "63": 9,
+    "62": 10,
+    "64": 11,
+    "70": 12,
+    "20": 99,
+}
+"""Pool, fleet, and tools sit together; activity trails at the right end."""
+_GIT_TOKEN_RE = re.compile(r"↑\d+|↓\d+|\((?:merging|rebasing|cherry-picking)\)")
+_RATIO_RE = re.compile(r"^(\d+)\s*/\s*(\d+)$")
+_WORKERS_RE = re.compile(r"^(\d+)\s+workers?$")
+_RED_RE = re.compile(
+    r"\b(down|unavailable|unreachable|error|fail\w*|offline|stopped|critical|dead)\b"
+)
+_YELLOW_RE = re.compile(
+    r"\b(degrad\w*|warn\w*|partial|starting|initializ\w*|unknown|stale)\b"
+)
+_GREEN_RE = re.compile(
+    r"\b(ok|healthy|running|ready|active|online|operational|up)\b"
+)
 WELCOME_BANNER_MARKER = "for ecosystem health"
 """Text on the welcome panel's hint line; present while the banner is still on screen."""
 try:
@@ -462,6 +500,93 @@ def _state_badge(state_text: str) -> str:
     return labels.get(state_text, state_text)
 
 
+def _escape_html(text: str) -> str:
+    """Escape text for the iTerm2 status bar's minimal HTML parser."""
+    return (
+        text.replace("&", "&amp;")
+        .replace("<", "&lt;")
+        .replace(">", "&gt;")
+        .replace('"', "&quot;")
+        .replace("'", "&#39;")
+    )
+
+
+def _colored(text: str, color: str | None = None) -> str:
+    escaped = _escape_html(text)
+    if not color or not text:
+        return escaped
+    return f'<font color="{color}">{escaped}</font>'
+
+
+def _value_color(value: str) -> str | None:
+    """Color for a `label: value` reading, matching the HUD's state mapping."""
+    text = value.strip().lower()
+    if not text:
+        return None
+    if match := _RATIO_RE.match(text):
+        ok, total = int(match.group(1)), int(match.group(2))
+        if total <= 0 or ok <= 0:
+            return HUD_ERROR_COLOR
+        return HUD_OK_COLOR if ok >= total else HUD_WARN_COLOR
+    if match := _WORKERS_RE.match(text):
+        return HUD_OK_COLOR if int(match.group(1)) > 0 else HUD_ERROR_COLOR
+    if text.startswith(("not ", "no ")) or _RED_RE.search(text):
+        return HUD_ERROR_COLOR
+    if _YELLOW_RE.search(text):
+        return HUD_WARN_COLOR
+    if _GREEN_RE.search(text):
+        return HUD_OK_COLOR
+    return None
+
+
+def _label_value_html(text: str) -> str:
+    """Escape a field and color its value after the first colon."""
+    colon = text.find(":")
+    if colon == -1:
+        return _escape_html(text)
+    rest = text[colon + 1 :]
+    lead_len = len(rest) - len(rest.lstrip(" "))
+    core = rest.strip(" ")
+    trail = rest[lead_len + len(core) :]
+    color = _value_color(core)
+    return (
+        _escape_html(text[: colon + 1])
+        + _escape_html(rest[:lead_len])
+        + _colored(core, color)
+        + _escape_html(trail)
+    )
+
+
+def _git_field_html(text: str) -> str:
+    """Escape git state, coloring ahead green, behind red, and in-progress markers yellow."""
+    parts: list[str] = []
+    cursor = 0
+    for match in _GIT_TOKEN_RE.finditer(text):
+        if match.start() > cursor:
+            parts.append(_escape_html(text[cursor : match.start()]))
+        token = match.group(0)
+        if token.startswith("↑"):
+            color = HUD_OK_COLOR
+        elif token.startswith("↓"):
+            color = HUD_ERROR_COLOR
+        else:
+            color = HUD_WARN_COLOR
+        parts.append(_colored(token, color))
+        cursor = match.end()
+    if cursor < len(text):
+        parts.append(_escape_html(text[cursor:]))
+    return "".join(parts)
+
+
+def _hud_field_html(code: str, text: str) -> str:
+    """Render one fitted field as HTML; widths are measured on the plain text first."""
+    if code == "40":
+        return _git_field_html(text)
+    if code in {"62", "63", "64"}:
+        return _label_value_html(text)
+    return _escape_html(text)
+
+
 def _render_hud_fields(
     fields_in: Sequence[tuple[str, str]],
     widths: Mapping[str, int],
@@ -482,9 +607,12 @@ def _render_hud_fields(
     ]
     if target_width is None or target_width <= 0:
         parts = [
-            _fit_field(
-                text,
-                widths.get(code, STATUS_FIELD_WIDTH if code == "head" else 0),
+            _hud_field_html(
+                code,
+                _fit_field(
+                    text,
+                    widths.get(code, STATUS_FIELD_WIDTH if code == "head" else 0),
+                ),
             )
             for code, text in fields_in
         ]
@@ -529,8 +657,8 @@ def _render_hud_fields(
                 field_widths[index] += give
                 deficit -= give
     parts = [
-        _fit_field(text, max(1, field_width))
-        for (_, text), field_width in zip(fields_in, field_widths, strict=True)
+        _hud_field_html(code, _fit_field(text, max(1, field_width)))
+        for (code, text), field_width in zip(fields_in, field_widths, strict=True)
     ]
     return separator.join(parts)
 
@@ -547,7 +675,7 @@ def compose_hud(
     if not state_text:
         return ""
     if fields is None:
-        return hud_variants(
+        variants = hud_variants(
             state_text,
             values.get("pax_model"),
             values.get("pax_branch"),
@@ -556,6 +684,9 @@ def compose_hud(
             values.get("pax_plan"),
             values.get("pax_started"),
         )
+        if isinstance(variants, list):
+            return [_escape_html(variant) for variant in variants]
+        return _escape_html(variants)
     widths = {
         entry["code"]: int(entry.get("width", 0))
         for entry in _load_registry()["fields"]
@@ -646,7 +777,9 @@ def compose_hud(
     if "70" in selected:
         add("70", _sanitize(values.get("pax_size"), 32), 3)
 
-    ordered = sorted(fragments, key=lambda item: item[1])
+    ordered = sorted(
+        fragments, key=lambda item: (HUD_FIELD_ORDER.get(item[1], 50), item[1])
+    )
     steps: list[list[tuple[int, str, str]]] = [list(ordered)]
     current = list(ordered)
     for tier in (4, 3, 2):
@@ -665,7 +798,7 @@ def compose_hud(
             rendered = _render_hud_fields(fields_for(items), widths, width)
             if rendered is not None:
                 return [rendered]
-        return [_fit_field(baseline, width)]
+        return [_hud_field_html("head", _fit_field(baseline, width))]
 
     variants: list[str] = []
     for items in steps:
@@ -857,6 +990,7 @@ async def _register_status_bar(
         exemplar="Penny Pax | elapsed: 12s | shell: 42s | main*↑2↓1",
         update_cadence=1.0,
         identifier="com.bodai.penny-pax.hud",
+        format=iterm2.StatusBarComponent.Format.HTML,
     )
 
     async def pax_hud(
@@ -933,11 +1067,12 @@ async def _register_status_bar(
         rows_height = _parse_int(session_rows) or _session_heights.get(current_id, 0)
         if columns_width and rows_height:
             values["pax_size"] = f"{columns_width}×{rows_height}"
+        width = max(1, columns_width - HUD_WIDTH_MARGIN) if columns_width else None
         return compose_hud(
             values,
             fields=selected,
             attention_count=attention_count,
-            width=columns_width or None,
+            width=width,
         )
 
     pax_hud = iterm2.StatusBarRPC(pax_hud)
