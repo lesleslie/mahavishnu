@@ -3,7 +3,7 @@ status: active
 role: implementation
 kind: plan
 date: 2026-12-27
-last_reviewed: 2026-12-28
+last_reviewed: 2026-12-29
 superseded_by:
 blocks_on: []
 authorization: authorized
@@ -356,10 +356,10 @@ change.
 
 In `~/Projects/akosha`:
 
-- [ ] `akosha/observability/otlp_receiver.py` — content-type-aware JSON
+- [x] `akosha/observability/otlp_receiver.py` — content-type-aware JSON
   decode for `/v1/traces` and `/v1/metrics`; splitrail cost mapping;
   response media type.
-- [ ] Akosha OTLP receiver tests (existing module) — JSON/protobuf cases,
+- [x] Akosha OTLP receiver tests (existing module) — JSON/protobuf cases,
   synthetic splitrail fixture, cost precedence, metrics parse.
 
 In `~/Projects/mahavishnu`:

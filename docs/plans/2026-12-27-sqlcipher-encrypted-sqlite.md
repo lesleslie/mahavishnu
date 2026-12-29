@@ -1,9 +1,9 @@
 ---
-status: active
+status: complete
 role: implementation
 kind: plan
 date: 2026-12-27
-last_reviewed: 2026-12-28
+last_reviewed: 2026-12-29
 superseded_by:
 blocks_on: []
 authorization: authorized
@@ -48,13 +48,13 @@ so re-check wheel availability against the fleet's Python 3.15 target.
 
 ## 3. Required change
 
-- [ ] `mahavishnu/storage/encrypted_sqlite.py` (lines 7, 59–60): replace the
+- [x] `mahavishnu/storage/encrypted_sqlite.py` (lines 7, 59–60): replace the
   AES-256-GCM claim with the cipher actually used (Fernet — AES-128-CBC +
   HMAC-SHA256 — with PBKDF2-SHA256), and point at the superseded SQLCipher
   design as the deferred option.
-- [ ] `docs/architecture/MEMORY_ARCHITECTURE.md`: correct the `EncryptedSqlite`
+- [x] `docs/architecture/MEMORY_ARCHITECTURE.md`: correct the `EncryptedSqlite`
   row that claims AES-256-GCM.
-- [ ] No dependency added, no `uv.lock` change, no code-behaviour change.
+- [x] No dependency added, no `uv.lock` change, no code-behaviour change.
 
 ## 4. Integration Contract
 

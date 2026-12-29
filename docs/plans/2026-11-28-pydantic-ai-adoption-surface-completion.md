@@ -3212,18 +3212,18 @@ ordering to the reader. Three rules govern the sequence:
 | F | ready | `pydantic-evals` installed in the `ai` group (a prerequisite, not a phase) |
 | G | conditional | Phase D of the prior audit, and only if deferred tool loading proves insufficient |
 | H | ready | -- |
-| I | ready | -- |
+| I | **complete** (2026-12-29) | -- (landed in mahavishnu 4107ae373) |
 | **J** | **complete** (2026-12-29) | -- (prerequisite for L and T) |
-| K | sequenced | J task 3 (a runnable model) |
-| L | sequenced | J task 5 (the `Instrumentation` capability) |
+| K | **complete** (2026-12-29) | -- (landed in mahavishnu 726149ecc) |
+| L | **complete** (2026-12-29) | -- (landed in akosha 841d965) |
 | M | ready | -- |
 | N | **pruned** | D3 closed (b), 2026-12-21 — Agno is a legacy surface under the Pax-only focus; no pilot |
 | O | **moved/landed** | landed — `terminal-pax` exists; owner `docs/decisions/2026-12-14-pax-only-worker-surfaces.md` / routing Task 17 |
 | P | conditional | likely discarded if Q's outcome adopts pydantic-ai's wire |
-| Q | ready | nothing external — but its outcome authorises the `acp` extra, which is why it gates P's successor |
+| Q | **complete** (2026-12-29) | -- (verdict recorded in docs/decisions/2026-12-29-acp-pilot-verdict.md, 39a2314cc; stays DEFER) |
 | R | **moved** | owner `docs/plans/2026-12-14-host-integration-consolidation.md` (REQ-HOSTINT-003/004) |
 | S | **moved** | owner `docs/plans/2026-12-27-session-buddy-transcript-intelligence.md` |
-| T | sequenced | J task 7 (`message_history=`) |
+| T | **complete** (2026-12-29) | -- (landed in mahavishnu 1446cca98) |
 | U | **moved** | owner `docs/plans/2026-12-14-host-integration-consolidation.md` (REQ-HOSTINT-003) |
 | V | ready | -- |
 

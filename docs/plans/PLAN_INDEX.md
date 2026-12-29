@@ -361,7 +361,7 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 | [`docs/plans/2026-12-27-mcpsnoop-mcp-traffic-debugging.md`](2026-12-27-mcpsnoop-mcp-traffic-debugging.md) | 2026-12-27 | `active` | `implementation` |  | `authorized` | `mcp-traffic-debugging` | mcpsnoop integration for MCP traffic capture and surface checks |
 | [`docs/plans/2026-12-27-session-buddy-transcript-intelligence.md`](2026-12-27-session-buddy-transcript-intelligence.md) | 2026-12-27 | `active` | `implementation` |  | `authorized` | `session-transcript-intelligence` | Session-Buddy transcript-derived intelligence: blame, fix/how, handoff packets, and staleness (deja-vu-inspired) |
 | [`docs/plans/2026-12-27-splitrail-agent-cost-telemetry.md`](2026-12-27-splitrail-agent-cost-telemetry.md) | 2026-12-27 | `active` | `implementation` |  | `authorized` | `agent-cost-telemetry` | Splitrail agent token/cost telemetry into the Akosha OTel substrate |
-| [`docs/plans/2026-12-27-sqlcipher-encrypted-sqlite.md`](2026-12-27-sqlcipher-encrypted-sqlite.md) | 2026-12-27 | `active` | `implementation` |  | `authorized` | `encrypted-sqlite` | EncryptedSQLite docstring truth-fix — SQLCipher build-out deferred |
+| [`docs/plans/2026-12-27-sqlcipher-encrypted-sqlite.md`](2026-12-27-sqlcipher-encrypted-sqlite.md) | 2026-12-27 | `complete` | `implementation` |  | `authorized` | `encrypted-sqlite` | EncryptedSQLite docstring truth-fix — SQLCipher build-out deferred |
 | [`docs/plans/2026-12-27-treehouse-inspired-worktree-pool.md`](2026-12-27-treehouse-inspired-worktree-pool.md) | 2026-12-27 | `active` | `implementation` |  | `authorized` | `worktree-management` | Treehouse-inspired warm worktree pool with lease/return and .worktreeinclude seeding |
 | [`docs/plans/2026-12-24-continuity-action-bridges.md`](2026-12-24-continuity-action-bridges.md) | 2026-12-24 | `complete` | `implementation` |  | `authorized` | `continuity-contract` | Continuity action bridges: explicit Kit loop and Session-Buddy task actions |
 | [`docs/plans/2026-12-24-continuity-model-list.md`](2026-12-24-continuity-model-list.md) | 2026-12-24 | `complete` | `implementation` |  | `authorized` | `continuity-contract` | Continuity model list: read-only Kit model registry display |
@@ -675,9 +675,9 @@ Counts of entries per (lifecycle, role) cell across all 10 stores. Useful as a s
 | Role \\ Lifecycle | draft | active | partial | shipped | complete | Total |
 |---|---|---|---|---|---|---|
 | `canonical` | 6 | 109 | 1 | 2 | 34 | **152** |
-| `implementation` | 3 | 10 | 4 | 3 | 38 | **58** |
+| `implementation` | 3 | 9 | 4 | 3 | 39 | **58** |
 | `umbrella` | · | · | · | · | · | **0** |
 | `historical` | · | · | · | · | 33 | **33** |
 | `superseded` | · | · | · | · | 34 | **34** |
 
-| **Total** | **9** | **119** | **5** | **5** | **139** | **277** |
+| **Total** | **9** | **118** | **5** | **5** | **140** | **277** |
