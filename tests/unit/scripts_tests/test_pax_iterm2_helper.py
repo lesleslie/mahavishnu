@@ -565,6 +565,25 @@ async def test_status_bar_rpc_returns_width_adaptive_variants(
     assert lengths[0] == 158
     assert lengths == sorted(lengths, reverse=True)
     assert len(set(lengths)) == len(lengths)
+    helper._session_cell_widths["self"] = 1464.0 / 160
+    filled = await rpc(
+        {"fields": ""},
+        state="idle",
+        hud_fields="20,40",
+        _session_id="self",
+        session_columns="160",
+        session_rows="51",
+    )
+    assert len(re.sub(r"<[^>]+>", "", filled[0])) == 183
+
+
+def test_hud_width_columns_fills_status_bar_points(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    helper = _load_helper(monkeypatch)
+    assert helper.hud_width_columns(160, 1464.0 / 160) == 183
+    assert helper.hud_width_columns(160, 0.0) == 158
+    assert helper.hud_width_columns(0, 9.15) is None
 
 
 @pytest.mark.req(["REQ-ITERM2HUD-002", "REQ-ITERM2HUD-008"])

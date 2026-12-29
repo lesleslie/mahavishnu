@@ -186,6 +186,10 @@ STATUS_FIELD_WIDTH = 20
 FIELD_SEPARATOR = " | "
 HUD_WIDTH_MARGIN = 2
 """Columns left unused so the HTML component's measured text fits without truncation."""
+HUD_CHAR_WIDTH_PT = 7.82666015625
+"""Advance width of one Menlo-Regular 13 glyph — the HUD font's character cell."""
+HUD_BAR_MARGIN_PT = 28.0
+"""Status-bar side margins plus a little slack so the measured text always fits."""
 HUD_TRIM_STEPS = 8
 """One-column trims composed below the full width so a slightly narrower frame still fits."""
 HUD_FALLBACK_FRACTIONS = (0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.3, 0.2)
@@ -241,6 +245,8 @@ _open_sessions: list[str] = []
 _attention_cache: list[dict[str, str]] = []
 _session_widths: dict[str, int] = {}
 _session_heights: dict[str, int] = {}
+_session_cell_widths: dict[str, float] = {}
+"""Terminal cell width in points per session, measured from its frame and columns."""
 
 
 def config_dir() -> Path:
@@ -811,6 +817,21 @@ def compose_hud(
             variants.append(candidate)
     return variants
 
+def hud_width_columns(columns: int, cell_width_pt: float) -> int | None:
+    """HUD columns that fill the status bar's point width.
+
+    The status bar lays text out in the HUD font (a fixed point advance), not
+    in terminal cells, so the budget scales `columns` by the terminal cell
+    width in points. Without a measured cell width it falls back to `columns`.
+    """
+    if columns <= 0:
+        return None
+    if cell_width_pt > 0:
+        px_width = columns * cell_width_pt
+        return max(1, int((px_width - HUD_BAR_MARGIN_PT) / HUD_CHAR_WIDTH_PT))
+    return max(1, columns - HUD_WIDTH_MARGIN)
+
+
 def hud_width_variants(
     values: Mapping[str, Any],
     *,
@@ -1109,7 +1130,9 @@ async def _register_status_bar(
         rows_height = _parse_int(session_rows) or _session_heights.get(current_id, 0)
         if columns_width and rows_height:
             values["pax_size"] = f"{columns_width}×{rows_height}"
-        width = max(1, columns_width - HUD_WIDTH_MARGIN) if columns_width else None
+        width = hud_width_columns(
+            columns_width, _session_cell_widths.get(current_id, 0.0)
+        )
         return hud_width_variants(
             values,
             fields=selected,
@@ -1353,6 +1376,10 @@ async def _poll_once(connection: iterm2.Connection, now: float | None = None) ->
             _session_widths[sid] = width
         if sid and height > 0:
             _session_heights[sid] = height
+        frame = getattr(session, "frame", None)
+        frame_width = int(getattr(getattr(frame, "size", None), "width", 0) or 0)
+        if sid and width > 0 and frame_width > 0:
+            _session_cell_widths[sid] = frame_width / width
         state = (await _get_var(session, "pax_state")).strip()
         if not state:
             continue
@@ -1430,6 +1457,7 @@ def _shutdown() -> None:
     _component = None
     _attention_cache.clear()
     _session_widths.clear()
+    _session_cell_widths.clear()
 
 
 def _acquire_lock() -> None:
