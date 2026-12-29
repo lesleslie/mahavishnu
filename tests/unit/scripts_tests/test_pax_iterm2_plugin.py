@@ -330,7 +330,7 @@ def test_active_tool_colors_dot_and_restores_working_color(
 @pytest.mark.req(["REQ-ITERM2HUD-002"])
 def test_clear_resets_legacy_tint_and_dot(monkeypatch: pytest.MonkeyPatch) -> None:
     plugin, writes = _load_plugin(monkeypatch)
-    instance = plugin.Iterm2(_Host(), plugin.Iterm2Settings())
+    instance = plugin.Iterm2(_Host(), plugin.Iterm2Settings(badge=True))
     writes.clear()
     instance._clear()
     data = "".join(writes)
@@ -343,10 +343,11 @@ def test_clear_resets_legacy_tint_and_dot(monkeypatch: pytest.MonkeyPatch) -> No
 def test_badge_sequences_and_format(monkeypatch: pytest.MonkeyPatch) -> None:
     plugin, _ = _load_plugin(monkeypatch)
     assert plugin._set_badge("hi") == "\x1b]1337;SetBadgeFormat=aGk=\x1b\\"
+    assert plugin.BADGE_WORDMARK == "P\u2009A\u2009X"
     instance = plugin.Iterm2(_Host(), plugin.Iterm2Settings())
-    assert instance._badge_format() == "PAX"
+    assert instance._badge_format() == "P\u2009A\u2009X"
     instance._callsign = "Ochre Lantern"
-    assert instance._badge_format() == "PAX"
+    assert instance._badge_format() == "P\u2009A\u2009X"
 
 
 @pytest.mark.req(["REQ-ITERM2HUD-002"])
@@ -355,11 +356,11 @@ def test_badge_colour_is_subtle_tint_of_background(
 ) -> None:
     plugin, _ = _load_plugin(monkeypatch)
     monkeypatch.setattr(plugin, "_terminal_background", lambda: "#202020")
-    assert plugin._badge_colour() == "#3B3B3B"
+    assert plugin._badge_colour() == "#2D2D2D"
     monkeypatch.setattr(plugin, "_terminal_background", lambda: "#000000")
-    assert plugin._badge_colour() == "#1F1F1F"
+    assert plugin._badge_colour() == "#0F0F0F"
     monkeypatch.setattr(plugin, "_terminal_background", lambda: "#F0F0F0")
-    assert plugin._badge_colour() == "#D3D3D3"
+    assert plugin._badge_colour() == "#E2E2E2"
 
 
 @pytest.mark.req(["REQ-ITERM2HUD-002"])
@@ -378,21 +379,33 @@ def test_report_sets_subtle_badge_with_size_once(
     class BadgeHost(_Host):
         conversation = _Conversation(messages=(types.SimpleNamespace(parts=(part,)),))
 
-    instance = plugin.Iterm2(BadgeHost(), plugin.Iterm2Settings())
+    instance = plugin.Iterm2(BadgeHost(), plugin.Iterm2Settings(badge=True))
     instance._refresh_callsign(force=True)
     writes.clear()
     instance._report()
     data = "".join(writes)
-    assert "1337;SetColors=badge=3B3B3B" in data
+    assert "1337;SetColors=badge=2D2D2D" in data
     marker = "1337;SetBadgeFormat="
     assert marker in data
     encoded = data.split(marker, 1)[1].split("\x1b\\", 1)[0]
-    assert base64.b64decode(encoded).decode() == "PAX"
+    assert base64.b64decode(encoded).decode() == "P\u2009A\u2009X"
     writes.clear()
     instance._report()
     again = "".join(writes)
     assert "SetBadgeFormat" not in again
     assert "SetColors=badge=" not in again
+
+
+@pytest.mark.req(["REQ-ITERM2HUD-002"])
+def test_badge_is_off_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
+    plugin, writes = _load_plugin(monkeypatch)
+    assert plugin.Iterm2Settings().badge is False
+    instance = plugin.Iterm2(_Host(), plugin.Iterm2Settings())
+    writes.clear()
+    instance._report()
+    data = "".join(writes)
+    assert "SetBadgeFormat" not in data
+    assert "SetColors=badge=" not in data
 
 
 @pytest.mark.req(["REQ-ITERM2HUD-002"])
@@ -433,7 +446,7 @@ async def test_badge_waits_until_welcome_banner_scrolls_away(
     plugin, writes = _load_plugin(monkeypatch)
     monkeypatch.setattr(plugin, "BADGE_POLL_SECONDS", 0.0)
     monkeypatch.setattr(plugin, "BADGE_GRACE_SECONDS", 0.0)
-    instance = plugin.Iterm2(_Host(), plugin.Iterm2Settings())
+    instance = plugin.Iterm2(_Host(), plugin.Iterm2Settings(badge=True))
     instance._badge_visible = False
     writes.clear()
     instance._report()
@@ -499,6 +512,7 @@ def test_settings_menu_toggles_fields_and_presets(
     assert "field.10" in rows
     assert "badge" in rows
     assert "preset" in rows
+    assert rows["badge"].default == "false"
     assert source.current(rows["field.10"]) == "true"
     source.apply(rows["field.10"], "false")
     assert "10" not in host.current.hud_fields
@@ -816,15 +830,11 @@ def test_helper_is_current_tracks_source_mtime(
     monkeypatch.setattr(plugin, "_iter_config_dir", lambda: tmp_path)
     mtime = script.stat().st_mtime_ns
     assert (
-        plugin.Iterm2._helper_is_current(
-            None, {"ok": True, "source_mtime": mtime}
-        )
+        plugin.Iterm2._helper_is_current(None, {"ok": True, "source_mtime": mtime})
         is True
     )
     assert (
-        plugin.Iterm2._helper_is_current(
-            None, {"ok": True, "source_mtime": mtime - 1}
-        )
+        plugin.Iterm2._helper_is_current(None, {"ok": True, "source_mtime": mtime - 1})
         is False
     )
     assert plugin.Iterm2._helper_is_current(None, {"ok": True}) is False

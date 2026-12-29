@@ -22,7 +22,7 @@ published to `$HOME` by `scripts/publish_home_assets.py` (see the
 | `plugins/tool_execution_mode.py` | `~/.config/pydantic-ai-pax/plugins/tool_execution_mode.py` | Pax setting for pydantic-ai tool-call execution mode (`parallel` / `sequential` / `parallel_ordered_events`) |
 | `plugins/harness_hooks.py` | `~/.config/pydantic-ai-pax/plugins/harness_hooks.py` | Pax port of the Claude Code hook set (`pax/hooks/`) |
 | `plugins/minimax.py` | `~/.config/pydantic-ai-pax/plugins/minimax.py` | `minimax:` model provider (OpenAI-compatible MiniMax chat models) |
-| `plugins/iterm2.py` | `~/.config/pydantic-ai-pax/plugins/iterm2.py` | iTerm2 tab state chrome, HUD variables, subtle badge, and `/peek` |
+| `plugins/iterm2.py` | `~/.config/pydantic-ai-pax/plugins/iterm2.py` | iTerm2 tab state chrome, HUD variables, watermark badge (off by default), and `/peek` |
 | `iterm2/` | `~/.config/pydantic-ai-pax/iterm2/` | iTerm2 Python-API helper for the status-bar HUD and `/peek` panes |
 | `spinners.json` | `~/.config/pydantic-ai-pax/spinners.json` | Penny working animations (`/spinner` picks one) |
 | `hooks/` | `~/.config/pydantic-ai-pax/hooks/` | Hook scripts and `hooks.json` manifest read by `harness_hooks.py` |
@@ -287,12 +287,12 @@ the dog, and `PENNY_CAT_SEED` repeats the walks.
   `/keys` entry) and `MINIMAX_BASE_URL`.
 - **iterm2.py** — when running inside iTerm2, uses the native animated tab
   outline from `terminal_status` (OSC 9;4), colours the tab-status dot by the
-  active state/tool, updates the `user.pax_*` variables, and sets a faint
-  background badge with the PAX wordmark once the welcome banner has scrolled
-  off the visible screen (the helper checks the banner's hint line on the
-  screen). The badge tint blends 12% away from the terminal background, so it
-  is present but subtle.
-  Set `PENNY_ITERM2_BADGE=0` to hide it (or `=1` to force it on) as a quick debug
+  active state/tool, updates the `user.pax_*` variables, and — when enabled —
+  sets a faint watermark badge with the thin-spaced `P A X` wordmark once the
+  welcome banner has scrolled off the visible screen (the helper checks the
+  banner's hint line on the screen). The badge is off by default; when enabled
+  its tint blends 6% away from the terminal background. Set
+  `PENNY_ITERM2_BADGE=1` to show it (or `=0` to hide it) as a quick debug
   switch, or toggle `badge` in the plugin settings menu. It bounces the Dock
   once when approval or input is needed. It adds `/peek [plan|diff [--stat] [path]| file <path>|image <path>|close]` (floating pane, falling back to a
   split, running `less -R` or `imgcat`). Settings are `dot_color`, `badge`,

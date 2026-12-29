@@ -939,7 +939,7 @@ def test_iterm2_plugin_sets_a_subtle_badge(
     iterm2 = _load_module(_ITERM2, "pax_iterm2_plugin_test")
 
     assert "badge" in iterm2.Iterm2Settings.model_fields
-    assert iterm2.Iterm2Settings().badge is True
+    assert iterm2.Iterm2Settings().badge is False
     assert iterm2._set_badge("pax") == "\x1b]1337;SetBadgeFormat=cGF4\x1b\\"
 
 

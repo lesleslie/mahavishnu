@@ -1,8 +1,8 @@
-"""iTerm2 integration: action-reactive tab dot, HUD variables, subtle badge, and /peek panes.
+"""iTerm2 integration: action-reactive tab dot, HUD variables, badge, and /peek panes.
 
 Tab status dot, badge and user variables are written with iTerm2 escape
-sequences, so they need no helper process. The badge shows the PAX wordmark,
-in a faint tint just off the terminal background. The native animated tab outline
+sequences, so they need no helper process. The badge is off by default; when
+enabled it shows a faint PAX watermark just off the terminal background. The native animated tab outline
 comes from Pax's built-in ``terminal_status`` plugin (OSC 9;4). The helper
 (``iterm2/helper.py``) registers the optional Pax status-bar component and
 serves ``/peek`` pane requests over a Unix socket.
@@ -112,10 +112,12 @@ TOOL_COLOR_FAMILIES = (
     (("schedule", "timer"), "4CC9F0"),
 )
 DEFAULT_TOOL_COLOR = "6B93FF"
-BADGE_LIGHTEN = 0.12
-"""How far the badge tint moves from the terminal background (subtle, not loud)."""
+BADGE_LIGHTEN = 0.06
+"""How far the badge tint moves from the terminal background (watermark faint)."""
+BADGE_WORDMARK = "P\u2009A\u2009X"
+"""Badge text: the PAX wordmark, thin-spaced like a quiet watermark."""
 BADGE_ENV = "PENNY_ITERM2_BADGE"
-"""Set to 0/false to hide the badge, or 1/true to force it on (debug switch)."""
+"""Set to 1/true to show the badge, or 0/false to hide it (debug switch)."""
 BADGE_POLL_SECONDS = 0.4
 """Seconds between helper checks while the badge waits for the welcome banner to scroll away."""
 BADGE_GRACE_SECONDS = 4.0
@@ -295,7 +297,7 @@ class Iterm2Settings(BaseModel):
 
     model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
     dot_color: bool = True
-    badge: bool = True
+    badge: bool = False
     attention: bool = True
     hud: bool = True
     hud_fields: list[str] = Field(
@@ -333,8 +335,8 @@ _BASE_SETTINGS_ROWS = (
     ),
     FieldRow(
         key="badge",
-        description="Show the subtle PAX badge",
-        default="true",
+        description="Show the subtle PAX watermark badge",
+        default="false",
         choices=("false", "true"),
         allow_custom=False,
     ),
@@ -1640,8 +1642,8 @@ class Iterm2(Plugin[Iterm2Settings]):
         }
 
     def _badge_format(self) -> str:
-        """Badge text: the PAX wordmark."""
-        return "PAX"
+        """Badge text: the PAX wordmark, spaced like a faint watermark."""
+        return BADGE_WORDMARK
 
     def _refresh_callsign(self, *, force: bool = False) -> None:
         """Pick up the Bodai-Kit callsign from the latest wake result, throttled while missing."""
@@ -1789,7 +1791,7 @@ class Iterm2(Plugin[Iterm2Settings]):
             return False
         try:
             return int(reported) == current
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             return False
 
     async def _stop_helper(self) -> None:
