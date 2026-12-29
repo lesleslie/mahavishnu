@@ -1,20 +1,33 @@
 """Encrypted SQLite wrapper using application-level encryption.
 
 This module provides encrypted SQLite database connections for sensitive data
-storage (code graphs, session data, etc.) using AES-256 encryption.
+storage (code graphs, session data, etc.) using Fernet (AES-128-CBC +
+HMAC-SHA256) from ``cryptography.fernet``.
 
 Security Features:
-- AES-256-GCM encryption (authenticated encryption)
-- Per-database encryption keys
+- Fernet authenticated encryption (AES-128-CBC + HMAC-SHA256)
+- PBKDF2-HMAC-SHA256 key derivation (100,000 iterations, fixed salt — the
+  same passphrase always derives the same key)
 - Key derivation from environment variables
 - Automatic key validation
-- Python 3.13+ compatible (no C extensions)
+- Python 3.14+ compatible (depends on ``cryptography``, which ships native
+  extensions)
 
 Architecture:
-- Application-level encryption (database pages encrypted before storage)
+- Application-level encryption (the database file is encrypted to ``.enc`` on
+  ``close()`` and decrypted to ``.db`` on ``connect()``; while open, the
+  plaintext ``.db`` and its WAL exist alongside the ``.enc`` file)
 - Compatible with standard sqlite3 module
 - Graceful degradation if encryption unavailable (with warning)
+
+Note:
+- Page-level SQLCipher encryption was designed but deferred; see the
+  superseded design at
+  ``docs/specs/2026-12-27-sqlcipher-encrypted-sqlite-design.md`` and the
+  narrowed plan at ``docs/plans/2026-12-27-sqlcipher-encrypted-sqlite.md``.
 """
+
+# req: REQ-SQLCIPHER-004 — docs state the cipher actually used (Fernet)
 
 from __future__ import annotations
 
@@ -54,12 +67,18 @@ _VERIFY_ERRORS: tuple[type[Exception], ...] = (
 
 
 class EncryptedSQLite:
-    """Encrypted SQLite database using application-level AES-256 encryption.
+    """Encrypted SQLite database using application-level Fernet encryption.
 
-    This implementation encrypts the entire database file at rest using
-    AES-256-GCM via cryptography.fernet, which provides:
+    This implementation encrypts the database file at rest — that is, the
+    ``.enc`` file held between ``close()`` and ``connect()`` — using
+    cryptography.fernet.Fernet (AES-128-CBC + HMAC-SHA256, authenticated),
+    with keys derived from the passphrase via PBKDF2-HMAC-SHA256 (100,000
+    iterations, fixed salt — identical passphrases derive identical keys).
+    While the database is open, the decrypted ``.db`` file and its WAL exist
+    in plaintext beside it. It provides:
     - Authenticated encryption (detects tampering)
-    - Python 3.13+ compatibility (pure Python, no C extensions)
+    - Python 3.14+ compatibility (depends on ``cryptography``, which ships
+      native extensions)
     - Standard library compatibility (works with sqlite3 module)
 
     Usage:
@@ -78,11 +97,14 @@ class EncryptedSQLite:
         ```
 
     Note:
-        For XDG Base Directory compliance, use get_data_path() to generate
-        XDG-compliant paths. Data will be stored in:
-        - Linux: ~/.local/share/mahavishnu/
-        - macOS: ~/Library/Application Support/mahavishnu/
-        - Windows: C:\\Users\\<user>\\AppData\\Local\\mahavishnu\\
+        - Page-level SQLCipher encryption was designed but deferred; see the
+          superseded design at
+          ``docs/specs/2026-12-27-sqlcipher-encrypted-sqlite-design.md``.
+        - For XDG Base Directory compliance, use get_data_path() to generate
+          XDG-compliant paths. Data will be stored in:
+          - Linux: ~/.local/share/mahavishnu/
+          - macOS: ~/Library/Application Support/mahavishnu/
+          - Windows: C:\\Users\\<user>\\AppData\\Local\\mahavishnu\\
     """
 
     def __init__(
@@ -120,7 +142,7 @@ class EncryptedSQLite:
             if len(self.encryption_key) < 32:
                 raise EncryptionKeyError(
                     f"Encryption key too short ({len(self.encryption_key)} chars). "
-                    f"Minimum 32 characters recommended for AES-256 security."
+                    f"Minimum 32 characters recommended for AES-128 security."
                 )
             self._fernet = self._create_fernet(self.encryption_key)
             self._using_encryption = True
@@ -600,7 +622,7 @@ def generate_encryption_key(length: int = 32) -> str:
     """Generate cryptographically secure encryption key.
 
     Args:
-        length: Key length in characters (default 32 for AES-256)
+        length: Key length in characters (default 32, the minimum passphrase length)
 
     Returns:
         Random encryption key

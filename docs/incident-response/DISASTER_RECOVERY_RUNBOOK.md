@@ -122,7 +122,9 @@ monthly 12 — and it is swept automatically after every backup.
   `app.config.backup_directory`, falling back to `./backups` relative to
   the working directory
 - **Offsite**: [To be configured - S3/GCS/Azure Blob]
-- **Encryption**: AES-256 at rest
+- **Encryption**: `BackupManager` does not encrypt archives at rest;
+  sensitive stores such as `EncryptedSQLite` use application-level Fernet
+  encryption (AES-128-CBC + HMAC-SHA256)
 
 ### Backup Components
 

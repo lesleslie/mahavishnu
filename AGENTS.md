@@ -1211,7 +1211,7 @@ Five storage backends, each behind a declared dependency group.
 
 - PostgreSQL via `asyncpg`: pooled connections, transactions, and health checks in `mahavishnu/core/database.py`; the task event store runs on the same pool (`mahavishnu/core/event_store.py`), and `mahavishnu/core/migrations.py` applies the schema migrations.
 - Redis via `coredis`: the Bodai event bus and its consumer groups (`mahavishnu/core/events/redis_stream_group.py`). The client lives in the `cache` dependency group.
-- SQLite: the local migration target and eval store (`mahavishnu/core/migrations.py` adapts PostgreSQL DDL for SQLite; `mahavishnu/core/eval/storage_backends/sqlite.py` is the eval backend), plus `mahavishnu/storage/encrypted_sqlite.py` for AES-256-GCM application-level encryption of sensitive local stores.
+- SQLite: the local migration target and eval store (`mahavishnu/core/migrations.py` adapts PostgreSQL DDL for SQLite; `mahavishnu/core/eval/storage_backends/sqlite.py` is the eval backend), plus `mahavishnu/storage/encrypted_sqlite.py` for application-level Fernet encryption (AES-128-CBC + HMAC-SHA256) of sensitive local stores.
 - DuckDB: zero-dependency OTel trace storage for development and small datasets (`mahavishnu/ingesters/otel_ingester.py`); PostgreSQL + pgvector is the production path.
 - Optional groups: `pgvector` (`storage-pg`), `coredis` (`cache`), `aiosqlite` (dev). `uv sync --all-groups` installs them; a lean `uv sync` does not.
 

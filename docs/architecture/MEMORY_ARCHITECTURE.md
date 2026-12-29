@@ -1329,7 +1329,7 @@ ______________________________________________________________________
 - `mahavishnu/core/ecosystem_status.py` — `EcosystemStatusReport` + `RoutingDecision` + `CanonicalStatus` (Control Plane Phase 3).
 - `mahavishnu/core/backup_recovery.py` — `BackupManager` + backup catalog.
 - `mahavishnu/core/events/bodai_subscriber.py` — `bodai_subscriber` flush loop + `~/.mahavishnu/bodai-event-queue.json`.
-- `mahavishnu/storage/encrypted_sqlite.py` — `EncryptedSqlite` (AES-256-GCM) for sensitive persisted state.
+- `mahavishnu/storage/encrypted_sqlite.py` — `EncryptedSQLite` / `EncryptedSQLitePool` (Fernet: AES-128-CBC + HMAC-SHA256, PBKDF2-SHA256 key derivation; SQLCipher deferred) for sensitive persisted state.
 - `tests/integration/test_dispatch_to_pool_flow.py` — Contract 5.1 / 5.2 / 5.3 regression tests.
 - `tests/integration/test_pool_routing_peer_affinity.py` — Contract 5.4 regression tests.
 - `tests/integration/test_mcp_tools.py` — Contract 5.5 (`discover_tools` capability="ready" regression).
