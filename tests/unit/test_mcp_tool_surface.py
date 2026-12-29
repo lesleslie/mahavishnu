@@ -14,7 +14,15 @@ The snapshot lives at
 
 Regenerate it whenever a server's tool surface changes. A stale
 snapshot is itself a defect: it would let a regression through.
+
+The snapshot's ``annotations`` were derived with
+``mcp_common.tools.annotations.derive_annotations`` (the same helper the
+servers use at registration) because the running fleet still had the
+pre-annotation mcp-common loaded when they were added. A live ``--capture``
+once the servers restart records the annotations off the served
+``tools/list`` instead.
 """
+
 from __future__ import annotations
 
 import copy
@@ -86,6 +94,12 @@ def test_the_capture_writer_matches_the_repo_json_formatter(
     literally, and the file is byte-for-byte what the formatter would
     produce. Reverting the writer's options turns this red.
     """
+    annotations = {
+        "readOnlyHint": True,
+        "destructiveHint": False,
+        "idempotentHint": True,
+        "openWorldHint": True,
+    }
     probe = guard.Surface()
     probe.tools["mahavishnu"].append(
         guard.ToolRecord(
@@ -93,6 +107,7 @@ def test_the_capture_writer_matches_the_repo_json_formatter(
             description="A description with a section sign § and an em dash —.",
             signature="async def mahavishnu_probe()",
             server="mahavishnu",
+            annotations=annotations,
         )
     )
     monkeypatch.setattr(guard, "probe_live", lambda urls: probe)
@@ -107,6 +122,10 @@ def test_the_capture_writer_matches_the_repo_json_formatter(
         json.dumps(json.loads(written), indent=2, sort_keys=True, ensure_ascii=False)
         + "\n"
     )
+    captured = json.loads(written)["servers"]["mahavishnu"]["tools"][0]
+    assert captured["annotations"] == annotations, (
+        "the capture writer must carry the served annotations into the snapshot"
+    )
 
 
 def test_the_fleet_surface_has_no_violations(guard: ModuleType, surface: Any) -> None:
@@ -120,12 +139,18 @@ def test_the_fleet_surface_has_no_violations(guard: ModuleType, surface: Any) ->
     """
     findings = guard.analyse(surface)
 
-    reported = {
-        label: items for label, items in findings.items() if items
-    }
+    reported = {label: items for label, items in findings.items() if items}
     assert not reported, "MCP tool surface violations:\n" + "\n".join(
         f"  {label}: {items}" for label, items in reported.items()
     )
+
+
+_VALID_ANNOTATIONS = {
+    "readOnlyHint": True,
+    "destructiveHint": False,
+    "idempotentHint": True,
+    "openWorldHint": True,
+}
 
 
 def test_a_duplicate_tool_name_is_reported(guard: ModuleType, surface: Any) -> None:
@@ -140,6 +165,7 @@ def test_a_duplicate_tool_name_is_reported(guard: ModuleType, surface: Any) -> N
             "name": "mahavishnu_only_tool",
             "description": "A tool that belongs to one server only.",
             "signature": "",
+            "annotations": dict(_VALID_ANNOTATIONS),
         }
     )
     broken["servers"]["session-buddy"]["tools"].append(
@@ -147,6 +173,7 @@ def test_a_duplicate_tool_name_is_reported(guard: ModuleType, surface: Any) -> N
             "name": "mahavishnu_only_tool",
             "description": "A tool that belongs to one server only.",
             "signature": "",
+            "annotations": dict(_VALID_ANNOTATIONS),
         }
     )
 
@@ -161,13 +188,145 @@ def test_an_empty_description_is_reported(guard: ModuleType, surface: Any) -> No
     payload = json.loads(FIXTURE_PATH.read_text(encoding="utf-8"))
     broken = copy.deepcopy(payload)
     broken["servers"]["akosha"]["tools"].append(
-        {"name": "akosha_only_tool", "description": None, "signature": ""}
+        {
+            "name": "akosha_only_tool",
+            "description": None,
+            "signature": "",
+            "annotations": dict(_VALID_ANNOTATIONS),
+        }
+    )
+
+    findings = guard.analyse(guard.load_fixture_from_payload(broken))
+    assert any("akosha_only_tool" in item for item in findings["empty description"]), (
+        "a tool with no description must be reported"
+    )
+
+
+def test_an_unannotated_tool_is_reported(guard: ModuleType, surface: Any) -> None:
+    """A tool served without annotations must fail the analysis."""
+    payload = json.loads(FIXTURE_PATH.read_text(encoding="utf-8"))
+    broken = copy.deepcopy(payload)
+    broken["servers"]["akosha"]["tools"].append(
+        {
+            "name": "akosha_unannotated_tool",
+            "description": "A tool served with no behaviour annotations.",
+            "signature": "",
+        }
     )
 
     findings = guard.analyse(guard.load_fixture_from_payload(broken))
     assert any(
-        "akosha_only_tool" in item for item in findings["empty description"]
-    ), "a tool with no description must be reported"
+        "akosha_unannotated_tool" in item
+        for item in findings["missing behaviour annotations"]
+    ), "a tool served without annotations must be reported"
+
+
+def test_a_partial_or_non_boolean_annotation_is_reported(
+    guard: ModuleType, surface: Any
+) -> None:
+    """Every one of the four hints must be present, and must be a boolean."""
+    payload = json.loads(FIXTURE_PATH.read_text(encoding="utf-8"))
+    broken = copy.deepcopy(payload)
+    broken["servers"]["akosha"]["tools"].append(
+        {
+            "name": "akosha_partial_tool",
+            "description": "A tool missing openWorldHint.",
+            "signature": "",
+            "annotations": {
+                "readOnlyHint": True,
+                "destructiveHint": False,
+                "idempotentHint": True,
+            },
+        }
+    )
+    broken["servers"]["oneiric"]["tools"].append(
+        {
+            "name": "oneiric_non_boolean_tool",
+            "description": "A tool whose hint is not a boolean.",
+            "signature": "",
+            "annotations": {
+                "readOnlyHint": "true",
+                "destructiveHint": False,
+                "idempotentHint": True,
+                "openWorldHint": True,
+            },
+        }
+    )
+
+    findings = guard.analyse(guard.load_fixture_from_payload(broken))[
+        "missing behaviour annotations"
+    ]
+    partial = next(item for item in findings if "akosha_partial_tool" in item)
+    assert "openWorldHint" in partial
+    assert any(
+        "oneiric_non_boolean_tool" in item and "readOnlyHint" in item
+        for item in findings
+    )
+
+
+def test_annotations_are_read_from_the_served_tools_list(
+    guard: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The guard judges the wire schema, not Python attributes.
+
+    A tool whose annotations were set on the server object but never
+    reached ``tools/list`` is served unannotated: the fake server here
+    returns one annotated tool and one whose annotations never made it,
+    and only the wire payload is visible to the guard.
+    """
+    served = [
+        {
+            "name": "mahavishnu_annotated",
+            "description": "An annotated tool.",
+            "inputSchema": {"properties": {}, "required": []},
+            "annotations": dict(_VALID_ANNOTATIONS),
+        },
+        {
+            "name": "mahavishnu_dropped",
+            "description": "An unannotated tool.",
+            "inputSchema": {"properties": {}, "required": []},
+        },
+    ]
+    monkeypatch.setattr(guard, "fetch_tools", lambda url: served)
+
+    probe = guard.probe_live({"mahavishnu": "http://localhost:8680/mcp"})
+    records = {record.name: record for record in probe.tools["mahavishnu"]}
+    assert records["mahavishnu_annotated"].annotations == _VALID_ANNOTATIONS
+    assert records["mahavishnu_dropped"].annotations is None
+    assert records["mahavishnu_annotated"].missing_annotations == []
+    assert records["mahavishnu_dropped"].missing_annotations == list(
+        guard.REQUIRED_ANNOTATIONS
+    )
+
+    findings = guard.check_annotations(probe)
+    assert any("mahavishnu_dropped" in item for item in findings)
+    assert not any("mahavishnu_annotated" in item for item in findings)
+
+
+def test_the_snapshot_annotations_match_the_mcp_common_derivation(
+    guard: ModuleType, surface: Any
+) -> None:
+    """The checked-in snapshot is coherent with the registration helper.
+
+    The snapshot's annotations were derived with mcp-common's helper (the
+    live fleet had not restarted with the annotation transform when they
+    were added), so they must equal what that helper derives for each
+    tool name. Skipped on an mcp-common that predates the annotations
+    module.
+    """
+    annotations_module = pytest.importorskip(
+        "mcp_common.tools.annotations",
+        reason="mcp-common with tools.annotations is not installed",
+    )
+    for server, records in surface.tools.items():
+        for record in records:
+            expected = annotations_module.derive_annotations(record.name).model_dump(
+                by_alias=True, exclude_none=True
+            )
+            assert record.annotations == expected, (
+                f"{server}: {record.name} annotations drifted from the "
+                "mcp-common derivation"
+            )
 
 
 def test_a_registry_phantom_is_reported(guard: ModuleType, surface: Any) -> None:
@@ -175,7 +334,8 @@ def test_a_registry_phantom_is_reported(guard: ModuleType, surface: Any) -> None
     payload = json.loads(FIXTURE_PATH.read_text(encoding="utf-8"))
     broken = copy.deepcopy(payload)
     broken["servers"]["mahavishnu"]["tools"] = [
-        tool for tool in broken["servers"]["mahavishnu"]["tools"]
+        tool
+        for tool in broken["servers"]["mahavishnu"]["tools"]
         if tool["name"] != "mahavishnu_get_tool_versions"
     ]
 

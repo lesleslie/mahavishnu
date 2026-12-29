@@ -7,7 +7,7 @@ Implements Phase 4 of ``docs/plans/2026-11-07-mcp-tool-disambiguation.md``.
 The plan's own framing is the reason this exists: *the next duplicate
 fails the build instead of waiting to be found.*
 
-Four checks run over the fleet's ``tools/list`` responses:
+Five checks run over the fleet's ``tools/list`` responses:
 
 1. **No empty description.** FastMCP publishes ``description: null`` when
    the registered function has no docstring, and MCP clients that
@@ -24,6 +24,14 @@ Four checks run over the fleet's ``tools/list`` responses:
    ``discover_tools``.
 4. **One parameter signature per shared name**, with an allowlist for
    the intentional per-service differences.
+5. **No unannotated tool.** Every served tool must carry the four MCP
+   ``ToolAnnotations`` hints (``readOnlyHint``, ``destructiveHint``,
+   ``idempotentHint``, ``openWorldHint``) on the wire. The check reads
+   the served ``tools/list`` payload, not the server's Python objects:
+   an annotation set at registration but dropped before the wire is as
+   unreadable to a client as no annotation at all. Phase 4 of
+   ``docs/plans/2026-11-20-fleet-memory-retrieval-quality.md``
+   (REQ-FLEETMEM-004).
 
 Two modes:
 
@@ -124,6 +132,17 @@ COMPONENT_PREFIXES: dict[str, str] = {
 # without these exemptions rejects 43 live tools.
 PREFIX_EXEMPT_TOOLS = SHARED_BASELINE_TOOLS
 
+# The four MCP ``ToolAnnotations`` hints every served tool must carry on
+# ``tools/list`` (Phase 4 of the fleet memory retrieval quality plan,
+# REQ-FLEETMEM-004). Wire names, as a client receives them. ``title`` is
+# optional in the MCP schema and is not required here.
+REQUIRED_ANNOTATIONS: tuple[str, ...] = (
+    "readOnlyHint",
+    "destructiveHint",
+    "idempotentHint",
+    "openWorldHint",
+)
+
 # Shared names whose parameter signature legitimately differs per
 # service. Each entry names the servers that differ and why.
 #
@@ -155,11 +174,26 @@ class ToolRecord:
     description: str | None
     signature: str
     server: str
+    annotations: dict[str, Any] | None = None
 
     @property
     def has_description(self) -> bool:
         """True when the tool carries a usable description."""
         return bool((self.description or "").strip())
+
+    @property
+    def missing_annotations(self) -> list[str]:
+        """The required hints this record does not carry as booleans.
+
+        Read from the served payload: a hint absent from ``annotations``,
+        or present as a non-boolean, is missing.
+        """
+        annotations = self.annotations if isinstance(self.annotations, dict) else {}
+        return [
+            field
+            for field in REQUIRED_ANNOTATIONS
+            if not isinstance(annotations.get(field), bool)
+        ]
 
 
 @dataclass
@@ -274,6 +308,7 @@ def probe_live(urls: dict[str, str]) -> Surface:
                     description=tool.get("description"),
                     signature=signature_of(tool.get("inputSchema") or {}),
                     server=server,
+                    annotations=_annotations_of(tool),
                 )
             )
     return surface
@@ -300,9 +335,16 @@ def load_fixture_from_payload(payload: dict[str, Any]) -> Surface:
                     description=tool.get("description"),
                     signature=tool.get("signature") or "",
                     server=server,
+                    annotations=_annotations_of(tool),
                 )
             )
     return surface
+
+
+def _annotations_of(tool: dict[str, Any]) -> dict[str, Any] | None:
+    """The ``annotations`` object a served tool carries, when it is a mapping."""
+    annotations = tool.get("annotations")
+    return annotations if isinstance(annotations, dict) else None
 
 
 def signature_of(schema: dict[str, Any]) -> str:
@@ -336,6 +378,32 @@ def check_descriptions(surface: Surface) -> list[str]:
                     "description from the function docstring, so the registered "
                     "function needs one."
                 )
+    return findings
+
+
+def check_annotations(surface: Surface) -> list[str]:
+    """Every served tool must carry the four behaviour annotations.
+
+    The annotations are read off the served ``tools/list`` payload (or its
+    checked-in snapshot), so an annotation that was set in Python but
+    never reached the wire still fails. An unannotated tool must be
+    assumed to mutate; a client that cannot see the hints has to probe
+    the tool instead of choosing it correctly.
+    """
+    findings = []
+    for server in sorted(surface.tools):
+        for record in surface.tools[server]:
+            missing = record.missing_annotations
+            if not missing:
+                continue
+            findings.append(
+                f"{server}: {record.name} is served without behaviour "
+                f"annotations (missing {', '.join(missing)}). Every tool must "
+                "carry readOnlyHint, destructiveHint, idempotentHint and "
+                "openWorldHint on tools/list; route the server's FastMCP "
+                "through mcp_common.fastmcp.FastMCP or call "
+                "mcp_common.tools.annotations.apply_tool_annotations."
+            )
     return findings
 
 
@@ -520,6 +588,7 @@ def check_name_prefix(surface: Surface) -> list[str]:
 
 CHECKS = (
     ("empty description", check_descriptions),
+    ("missing behaviour annotations", check_annotations),
     ("duplicate tool name", check_duplicates),
     ("version registry drift", check_registry),
     ("parameter signature drift", check_signatures),
@@ -564,6 +633,7 @@ def capture(urls: dict[str, str], path: Path) -> int:
                         "name": record.name,
                         "description": record.description,
                         "signature": record.signature,
+                        "annotations": record.annotations,
                     }
                     for record in sorted(records, key=lambda item: item.name)
                 ],
