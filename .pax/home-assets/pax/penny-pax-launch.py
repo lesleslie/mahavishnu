@@ -36,6 +36,7 @@ COMMAND_SYNTAX_MODULE = "pydantic_ai_pax.ui.rendering.command_syntax"
 EXPLORED_GROUP_MODULE = "pydantic_ai_pax.ui.rendering.explored_group"
 RENDERING_MODULE = "pydantic_ai_pax.ui.rendering.rendering"
 LIVE_PROMPT_MODULE = "pydantic_ai_pax.ui.prompt.live_prompt"
+CONTROL_HINTS_MODULE = "pydantic_ai_pax.ui.control_hints"
 PROMPT_SURFACE_MODULE = "pydantic_ai_pax.ui.prompt.prompt_surface"
 TASKS_MODULE = "pydantic_ai_pax.runtime.tasks"
 TASK_VIEW_MODULE = "pydantic_ai_pax.ui.menus.task_view"
@@ -2928,6 +2929,20 @@ def _patch_status(module: ModuleType) -> None:
     module.Status.toolbar = toolbar
 
 
+def _patch_control_hints(module: ModuleType) -> None:
+    """Label newline with its configured binding (Shift+Enter by default) instead of always naming Ctrl+J."""
+    hints = getattr(module, "ControlHints", None)
+    if not callable(getattr(hints, "_composer_key", None)):
+        return
+
+    def _composer_key(self: Any, action: Any) -> Any:
+        if action == "steer" and self.ctrl_enter_steers:
+            return "ctrl-enter"
+        return module.canonical_key(self.bindings.key(action))
+
+    hints._composer_key = _composer_key
+
+
 def _patch_live_prompt(module: ModuleType) -> None:
     """Colour the working spinner by what the session is doing, with white prompt rules and idle prompt pets."""
     theme = module.theme
@@ -2942,8 +2957,9 @@ def _patch_live_prompt(module: ModuleType) -> None:
             hint = original_input_hint(self, width=width)
             key_label = getattr(self, "key_label", None)
             queue = key_label("queue") if callable(key_label) else "F4"
+            newline = key_label("newline") if callable(key_label) else "Shift+Enter"
             hint = hint.replace(f"{queue} Delivery", f"{queue}: delivery")
-            hint = hint.replace("Ctrl+J newline", "Ctrl-J: newline")
+            hint = hint.replace(f"{newline} newline", f"{newline}: newline")
             suffix = " - /input"
             return hint.removesuffix(suffix)
 
@@ -4223,6 +4239,7 @@ def _patches() -> dict[str, Callable[[ModuleType], None]]:
         patches[SESSION_RUNTIME_MODULE] = _patch_session_runtime
         patches[TERMINAL_STATUS_MODULE] = _patch_terminal_status
         patches[LIVE_PROMPT_MODULE] = _patch_live_prompt
+        patches[CONTROL_HINTS_MODULE] = _patch_control_hints
         patches[PROMPT_SURFACE_MODULE] = _patch_prompt_surface
         patches[TASKS_MODULE] = _patch_tasks
         patches[TASK_VIEW_MODULE] = _patch_task_view

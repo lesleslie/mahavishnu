@@ -245,15 +245,46 @@ def test_launcher_prompt_hint_relabels_and_drops_input() -> None:
 
     class Prompt:
         def key_label(self, action: str) -> str:
-            return {"queue": "F4", "newline": "Ctrl+J"}[action]
+            return {"queue": "F4", "newline": "Shift+Enter"}[action]
 
         def input_hint(self, *, width: int | None = None) -> str:
-            return "Enter: send - F4 Delivery - Ctrl+J newline - /input"
+            return "Enter: send - F4 Delivery - Shift+Enter newline - /input"
 
     module = types.SimpleNamespace(theme=types.SimpleNamespace(), LivePrompt=Prompt)
     launcher._patch_live_prompt(module)
 
-    assert Prompt().input_hint() == "Enter: send - F4: delivery - Ctrl-J: newline"
+    assert Prompt().input_hint() == "Enter: send - F4: delivery - Shift+Enter: newline"
+
+
+def test_launcher_newline_hint_names_the_configured_binding() -> None:
+    launcher = _load_module(_LAUNCHER, "pax_penny_pax_control_hints_test")
+
+    class Bindings:
+        def __init__(self, newline: str) -> None:
+            self.newline = newline
+
+        def key(self, action: str) -> str:
+            return {"newline": self.newline, "steer": "alt-enter"}[action]
+
+    class ControlHints:
+        ctrl_enter_steers = False
+
+        def __init__(self, newline: str = "shift-enter") -> None:
+            self.bindings = Bindings(newline)
+
+        def _composer_key(self, action: str) -> str:
+            return "ctrl-j"
+
+    module = types.SimpleNamespace(
+        ControlHints=ControlHints, canonical_key=lambda key: key
+    )
+    launcher._patch_control_hints(module)
+
+    assert ControlHints()._composer_key("newline") == "shift-enter"
+    assert ControlHints("ctrl-s")._composer_key("newline") == "ctrl-s"
+    steer = ControlHints()
+    steer.ctrl_enter_steers = True
+    assert steer._composer_key("steer") == "ctrl-enter"
 
 
 def test_launcher_terminal_status_uses_indeterminate_progress() -> None:
