@@ -467,40 +467,40 @@ has an answer.
 **Tasks:**
 
 - [x] **D3.** In §6.3's D3 row (`:4484`) record the answer: (b), skip the pilot,
-   with (c) declined and its trigger, and say that the six-way routing
-   duplication Phase N would have measured is left to the routing plan. In
-   §6.1's table (`:3178`) change N's status from `ready` to `not run`, a value
-   the table's vocabulary does not yet have, and say what its `Waits on` cell
-   becomes. In §5 (`:3093`) drop N from the list of phases waiting on a
-   decision. In Phase N's body (`:3832-3866`) add a disposition line.
+  with (c) declined and its trigger, and say that the six-way routing
+  duplication Phase N would have measured is left to the routing plan. In
+  §6.1's table (`:3178`) change N's status from `ready` to `not run`, a value
+  the table's vocabulary does not yet have, and say what its `Waits on` cell
+  becomes. In §5 (`:3093`) drop N from the list of phases waiting on a
+  decision. In Phase N's body (`:3832-3866`) add a disposition line.
 - [x] **Versions.** Add a dated "current versions" note at the head of §4.1
-   stating that the lock resolves 2.80.0, that the installed harness 0.79.0
-   pins 2.79.0, and that the published harness 0.80.0 pins 2.80.0.
-   Correct only the sentences that state the present. **Do not rewrite the
-   historical measurements**, and do not touch `0.77.0` at `:3217`, which is a
-   Pax version.
+  stating that the lock resolves 2.80.0, that the installed harness 0.79.0
+  pins 2.79.0, and that the published harness 0.80.0 pins 2.80.0.
+  Correct only the sentences that state the present. **Do not rewrite the
+  historical measurements**, and do not touch `0.77.0` at `:3217`, which is a
+  Pax version.
 - [x] **The six `pyproject.toml:159` references.** Replace each with the verified
-   state: line 158 is `"watchfiles>=1.3.0"`, line 159 is the closing bracket,
-   no `pydantic-ai-harness` line exists, and the `ai` group declares the slim
-   floor at `:392`. The three that cite `:159` for the `acp` extra should say
-   the extra is not declared anywhere.
+  state: line 158 is `"watchfiles>=1.3.0"`, line 159 is the closing bracket,
+  no `pydantic-ai-harness` line exists, and the `ai` group declares the slim
+  floor at `:392`. The three that cite `:159` for the `acp` extra should say
+  the extra is not declared anywhere.
 - [x] **D14.** In §6.3's D14 row (`:4495`) and §6.2's row (`:4470`) record that
-   the rows are right about the three provider modules, name the three modules
-   they do not mention (`models.py`, live; `base.py`; `security.py`), and
-   point at Phase 4, where the operator confirmed on 6 December 2026 that
-   `base.py` and `security.py` go and `models.py` stays.
+  the rows are right about the three provider modules, name the three modules
+  they do not mention (`models.py`, live; `base.py`; `security.py`), and
+  point at Phase 4, where the operator confirmed on 6 December 2026 that
+  `base.py` and `security.py` go and `models.py` stays.
 - [x] **Phase N's status.** Align §6.1 with §5 and §6.3 (item 1 covers the
-   substantive half).
+  substantive half).
 - [x] **§6.2 rows.** Update the output-validation row (`:4450`) to name Phase 3
-   as the carrier for its Session-Buddy half, and the Prefect COMPOSE row to
-   add the verified fact that our Prefect engine runs no model, tool or MCP
-   call. Do not add a duplicate row for either.
+  as the carrier for its Session-Buddy half, and the Prefect COMPOSE row to
+  add the verified fact that our Prefect engine runs no model, tool or MCP
+  call. Do not add a duplicate row for either.
 - [x] **The routing decision record.** `:180` says the installed slim is 2.68.0;
-   the lock resolves 2.80.0. `:54` describes `text-embedding-3-large` at 768
-   dimensions; the 20 November decision sets 1024.
+  the lock resolves 2.80.0. `:54` describes `text-embedding-3-large` at 768
+  dimensions; the 20 November decision sets 1024.
 - [x] **The Pax decision's owed edits.** Record the state: no `pax` value in
-   `mahavishnu/bodai_hook_bridge.py`, and the scratch notebook still has no
-   carrier. Either land them or name an owner.
+  `mahavishnu/bodai_hook_bridge.py`, and the scratch notebook still has no
+  carrier. Either land them or name an owner.
 
 > **Progress — 2026-12-28.** Phase 1 is complete on branch
 > `docs/pydantic-ai-phase1-reconcile`; all eight tasks are ticked. Tasks 1
@@ -518,8 +518,7 @@ has an answer.
 >   measurements as written.
 > - **`pyproject.toml:159`.** All six references are gone (`rg` returns
 >   nothing). The verified 2026-12-28 anchors differ from §4.7's 6 December
->   ones: `:158` is `"llama-cpp-python>=0.3.36"`, `:159` is a comment `#
->   Serverless GPU`, the dependencies list closes at `:174`,
+>   ones: `:158` is `"llama-cpp-python>=0.3.36"`, `:159` is a comment `# Serverless GPU`, the dependencies list closes at `:174`,
 >   `watchfiles>=1.3.0` is at `:173`, and the `ai` group's slim floor is at
 >   `:406`. The three references that cited `:159` for the `acp` extra now
 >   say the extra is not declared anywhere in `pyproject.toml`.
@@ -539,8 +538,7 @@ has an answer.
 >   `session_buddy/memory/embedding_dim.py:42`), and `:180` says the
 >   installed slim is 2.83.0.
 > - **Pax decision's owed edits.** The `pax` harness value **landed** on
->   2026-12-13 in `a0dd4acc1` (`feat(hooks): teach the Bodai hook bridge
->   the pax harness`, REQ-PAXADOPT-002): `mahavishnu/bodai_hook_bridge.py`
+>   2026-12-13 in `a0dd4acc1` (`feat(hooks): teach the Bodai hook bridge the pax harness`, REQ-PAXADOPT-002): `mahavishnu/bodai_hook_bridge.py`
 >   lists `"pax"` among the harness values and maps Pax's four hook events
 >   (`before_tool`, `after_tool`, `turn_start`, `turn_end`). The per-agent
 >   scratch notebook still has **no carrier**; the owner named is the

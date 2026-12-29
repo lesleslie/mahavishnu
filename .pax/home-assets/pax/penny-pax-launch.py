@@ -19,7 +19,7 @@ import sys
 from textwrap import indent
 import threading
 import time
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, ClassVar
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -122,6 +122,10 @@ DIFF_DELETION = "#9B2640"
 
 PENNY_PALETTE = "penny"
 """Theme name of the Penny palette offered beside Termflow's bundled palettes."""
+PENNY_RRT_PALETTE = "penny-rrt"
+"""Second Penny palette name: same chrome, with Pygments `rrt`-hue code highlighting."""
+PENNY_THEMES = (PENNY_PALETTE, PENNY_RRT_PALETTE)
+"""Palette names that render Penny's chrome: the parity and `_readable` checks cover both."""
 PENNY_PALETTE_BG = "#000000"
 PENNY_PALETTE_FG = "#BBBBBB"
 """The palette's default background and foreground, matching the terminal's classic default profile."""
@@ -279,21 +283,22 @@ def _patch_plugin_report(module: ModuleType) -> None:
 
 
 def _register_penny_palette(module: ModuleType | None = None) -> None:
-    """Add the `penny` palette to Termflow's registry, before Pax validates `display.theme`.
+    """Add the `penny` palettes to Termflow's registry, before Pax validates `display.theme`.
 
     Patched onto `pydantic_ai_pax.config.theme_names`; its `names()` reads `termflow.themes.PALETTES`
-    when it runs, so `/theme penny` and a saved `display.theme = "penny"` both resolve.
+    when it runs, so `/theme penny`, `/theme penny-rrt` and a saved `display.theme` all resolve.
     """
     from termflow.themes import PALETTES, TerminalPalette
 
-    if PENNY_PALETTE in PALETTES:
-        return
-    PALETTES[PENNY_PALETTE] = TerminalPalette(
-        name=PENNY_PALETTE,
-        bg=PENNY_PALETTE_BG,
-        fg=PENNY_PALETTE_FG,
-        ansi=PENNY_PALETTE_ANSI,
-    )
+    for name in PENNY_THEMES:
+        if name in PALETTES:
+            continue
+        PALETTES[name] = TerminalPalette(
+            name=name,
+            bg=PENNY_PALETTE_BG,
+            fg=PENNY_PALETTE_FG,
+            ansi=PENNY_PALETTE_ANSI,
+        )
 
 
 def _penny_prompt_background(theme: ModuleType) -> str | None:
@@ -304,6 +309,71 @@ def _penny_prompt_background(theme: ModuleType) -> str | None:
     if theme._is_light_colour(background):
         return _blend(background, "#000000", 0.04)
     return _blend(background, "#FFFFFF", 0.12)
+
+
+_PENNY_RRT_SYNTAX_THEME: Any = None
+"""Built on first use by `_penny_rrt_syntax_theme`."""
+
+
+def _penny_rrt_syntax_theme() -> Any:
+    """Rich syntax theme for `penny-rrt`: Pygments `rrt` hues, with Penny fills for rrt's gaps.
+
+    `rrt` styles about a dozen tokens and leaves classes, builtins, decorators and
+    attributes at its plain grey; the fills give those Penny's role colours so Python stays
+    readable. `rrt`'s red keywords, yellow functions, green comments, sky-blue strings,
+    magenta numbers, violet types and aquamarine constants/tags are kept as they are;
+    default text is Penny's foreground rather than `rrt`'s lighter grey.
+    """
+    global _PENNY_RRT_SYNTAX_THEME
+    if _PENNY_RRT_SYNTAX_THEME is None:
+        from pygments.style import Style as PygmentsStyle
+        from pygments.token import (
+            Comment,
+            Error,
+            Generic,
+            Keyword,
+            Literal,
+            Name,
+            Operator,
+            Token,
+        )
+        from rich.syntax import PygmentsSyntaxTheme
+
+        class PennyRrtStyle(PygmentsStyle):
+            background_color = PENNY_PALETTE_BG
+            styles: ClassVar[dict[Any, str]] = {
+                Token: PENNY_PALETTE_FG,
+                Comment: "#00FF00",
+                Comment.Preproc: "#E5E5E5",
+                Keyword: "#FF0000",
+                Keyword.Type: "#EE82EE",
+                Operator.Word: "#FF0000",
+                Name.Builtin: "#22D3EE",
+                Name.Function: "#FFFF00",
+                Name.Class: "#2CF54A",
+                Name.Namespace: "#22D3EE",
+                Name.Exception: "#22D3EE",
+                Name.Decorator: "bold #A06BFF",
+                Name.Variable: "#EEDD82",
+                Name.Constant: "#7FFFD4",
+                Name.Attribute: "#22D3EE",
+                Name.Tag: "#7FFFD4",
+                Name.Entity: "#EEDD82",
+                Literal.String: "#87CEEB",
+                Literal.Number: "#FF00FF",
+                Generic.Deleted: "#FF5555",
+                Generic.Inserted: "#2CF54A",
+                Generic.Heading: "bold #FFFF00",
+                Generic.Subheading: "bold #FFFF00",
+                Generic.Strong: "bold #FFFFFF",
+                Generic.Emph: "italic #FFFFFF",
+                Generic.Error: "#FF5555",
+                Generic.Prompt: "bold #BBBBBB",
+                Error: "underline #FF2424",
+            }
+
+        _PENNY_RRT_SYNTAX_THEME = PygmentsSyntaxTheme(PennyRrtStyle)
+    return _PENNY_RRT_SYNTAX_THEME
 
 
 def _recolour_theme(module: ModuleType) -> None:
@@ -362,7 +432,7 @@ def _recolour_theme(module: ModuleType) -> None:
         original_readable = module._readable
 
         def _readable(colour: str, bg: str, fg: str) -> str:
-            if module.name() == PENNY_PALETTE:
+            if module.name() in PENNY_THEMES:
                 return colour
             return original_readable(colour, bg, fg)
 
@@ -371,11 +441,20 @@ def _recolour_theme(module: ModuleType) -> None:
         original_prompt_background = module.prompt_background
 
         def prompt_background() -> str | None:
-            if module.name() == PENNY_PALETTE:
+            if module.name() in PENNY_THEMES:
                 return _penny_prompt_background(module)
             return original_prompt_background()
 
         module.prompt_background = prompt_background
+    if callable(getattr(module, "syntax_theme", None)):
+        original_syntax_theme = module.syntax_theme
+
+        def syntax_theme() -> Any:
+            if module.name() == PENNY_RRT_PALETTE:
+                return _penny_rrt_syntax_theme()
+            return original_syntax_theme()
+
+        module.syntax_theme = syntax_theme
     if isinstance(namespace.get("DIFF_ADDITION"), str):
         namespace["DIFF_ADDITION"] = DIFF_ADDITION
     if isinstance(namespace.get("DIFF_DELETION"), str):
@@ -991,7 +1070,7 @@ def _patch_markdown_style(module: ModuleType) -> None:
         style = original()
         palette = theme.current()
         if palette is not None:
-            if palette.name == PENNY_PALETTE:
+            if palette.name in PENNY_THEMES:
                 # Parity with the default theme: palette mode computes these two from ANSI slots
                 # (head from slot 10, error from slot 9) instead of Penny's THINKING and ERROR.
                 return replace(
@@ -1159,7 +1238,7 @@ def _rule_style(theme: ModuleType) -> str:
     """Bold white for the prompt's rules, kept readable on light terminals and palettes."""
     palette = theme.current()
     if palette is not None:
-        if palette.name == PENNY_PALETTE:
+        if palette.name in PENNY_THEMES:
             return _style_sgr(theme, "bold #FFFFFF")
         return _style_sgr(theme, f"bold {palette.fg}")
     if theme.light_background() is not None:
@@ -1219,7 +1298,7 @@ def _task_name_colour(theme: ModuleType, name: str) -> str:
     if name in ("self", "general-purpose"):
         palette = theme.current()
         if palette is not None:
-            if palette.name == PENNY_PALETTE:
+            if palette.name in PENNY_THEMES:
                 return "bold #FFFFFF"
             return f"bold {palette.fg}"
         if theme.light_background() is not None:

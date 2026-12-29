@@ -89,8 +89,8 @@ those changes must live here.
 | Pax module | Patch | Effect |
 |---|---|---|
 | `ui.rendering.welcome` | `_patch_welcome` | Drops Pax's wordmark; colours the welcome hint's slash commands violet |
-| `ui.rendering.theme` | `_recolour_theme` | Penny's role colours (`PENNY_ROLES`), light-terminal shades, per-role 16-colour slots, diff colours; installs the plain diff renderer |
-| `config.theme_names` | `_register_penny_palette` | Adds the `penny` palette (`PENNY_PALETTE_ANSI`) to Termflow's registry so `/theme penny` validates and renders |
+| `ui.rendering.theme` | `_recolour_theme` | Penny's role colours (`PENNY_ROLES`), light-terminal shades, per-role 16-colour slots, diff colours; installs the plain diff renderer; overrides `syntax_theme()` for `penny-rrt` |
+| `config.theme_names` | `_register_penny_palette` | Adds the `penny` and `penny-rrt` palettes (`PENNY_PALETTE_ANSI`) to Termflow's registry so `/theme penny` and `/theme penny-rrt` validate and render |
 | `ui.rendering.tool_output` | `_patch_tool_output` | Tool-name accents (`TOOL_ACCENTS`); live markdown-block headers with a pulsing dot that settles green/red; violet shell headers; green `exit 0` result rows |
 | `ui.rendering.explored_group` | `_patch_explored_group` | Green `● Explored …` line with a pulsing dot that settles on the group's outcome |
 | `ui.rendering.rendering` | `_patch_markdown_style` | Orange markdown borders/bullets/numbers, cyan inline code, green prompt marker; prompt echoes pad their tinted rows to the full terminal width, like diff rows; wraps `StreamRenderer._render_result` to settle tool-call dots by outcome, and `StreamRenderer._render_with_plugins` so plugin-drawn tool headers (from `run_summary.py`) render as live dot blocks |
@@ -106,7 +106,7 @@ those changes must live here.
 | `pydantic_ai_pax.app` | `_patch_plugin_report` | Leaves a blank line after the startup plugin lines |
 | `pydantic_ai_pax` (every module) | `_rebrand_source`, `_PennyLoader` | Shows `Pax` as `Penny Pax` in Pax's own output, caching compiled bytecode under `~/.cache/pydantic-ai-pax/penny-pyc`; keeps the managed-settings paths intact |
 
-### The `penny` theme
+### The `penny` and `penny-rrt` themes
 
 Selecting `/theme penny` (or saving `display.theme = "penny"`) uses a Termflow
 `TerminalPalette` assembled from the Penny colours, so palette mode resolves
@@ -121,14 +121,28 @@ roles to the hexes they already have:
   foreground `#BBBBBB`.
 - `_recolour_theme` gives each role its own slot (INFO 4, THINKING 6,
   SHELL_VIOLET 5, EDIT_ORANGE 13) so the two blues, thinking/violet and
-  warning/orange stay distinct under any palette instead of collapsing.
-- Under the `penny` palette only, `_readable` returns colours unchanged, so the
-  slots are not contrast-nudged away from the hexes above.
-- Code blocks use Pax's `ANSI_LIGHT` map through those slots (keywords INFO
-  blue, types/builtins THINKING cyan, function and class names SUCCESS green,
-  strings WARNING yellow, numbers INFO blue, variables/constants ERROR red,
-  word operators and decorators SHELL_VIOLET, tags ACCENT). This is not the
-  `rrt` Pygments style; that would need a `theme.syntax_theme()` override.
+  warning/orange map to distinct slots instead of collapsing in `_SLOTS`.
+  Palettes whose own ANSI arrays alias those slots to one colour (for example
+  `tokyo_night` slots 4/12 and `green_screen`'s monochrome slots) still render
+  the pair alike; that is the palette's own definition.
+- `penny-rrt` is the opt-in second `PENNY_THEMES` name: the same background,
+  foreground and slots, so all chrome is identical to `penny`, while its
+  `syntax_theme()` returns a Penny-tuned Pygments `rrt` theme (see below).
+- Under the Penny palettes (`penny`, `penny-rrt`) only, `_readable` returns
+  colours unchanged, so the slots are not contrast-nudged away from the hexes
+  above.
+- Code blocks under `penny` use Pax's `ANSI_LIGHT` map through those slots
+  (keywords INFO blue, types/builtins THINKING cyan, function and class names
+  SUCCESS green, strings WARNING yellow, numbers INFO blue,
+  variables/constants ERROR red, word operators and decorators SHELL_VIOLET,
+  tags ACCENT). Under `penny-rrt`, `theme.syntax_theme()` returns the tuned
+  `rrt` style instead: `rrt`'s red keywords, yellow functions, green comments,
+  sky-blue strings, magenta numbers, violet types and aquamarine
+  constants/tags, with Penny hexes filling the tokens `rrt` leaves grey (classes
+  SUCCESS green, builtins/namespaces/exceptions/attributes THINKING cyan,
+  decorators bold SHELL_VIOLET, errors ERROR red, default text `#BBBBBB`).
+  Shell command headers in tool calls stay on `_patch_command_syntax`'s diff
+  highlighter either way.
 - Outside code blocks the `penny` palette renders identically to `default`:
   roles resolve to their exact hexes, and four parity patches cover the places
   palette mode would otherwise diverge — `markdown_style()` keeps THINKING cyan
@@ -136,15 +150,19 @@ roles to the hexes they already have:
   10 and 9), `_rule_style` keeps white prompt rules, `_task_name_colour` keeps
   general-purpose task names white, and `prompt_background()` uses the default
   tint (`#1F1F1F` on a `#000000` terminal) instead of a palette bg/fg blend.
-  The diff renderer is unchanged (PlainDiffRenderer ignores `diff_theme()`).
-- Choosing any palette (including `penny`) applies its background, foreground
-  and slots to the terminal session with OSC 4/10/11 (`app.py` passes the
-  console's file) and resets them on exit or on `/theme default`. The palette
-  matches the classic terminal defaults, but a terminal whose colours were set
-  outside its profile is replaced while Pax runs.
-- `PENNY_COLOURS=0` still registers the `penny` name (so a saved
-  `display.theme = "penny"` validates) but skips `_recolour_theme`, so roles
-  fall back to Pax's stock slot map (INFO/THINKING/EDIT_ORANGE slots differ).
+  Those parity checks apply to both `penny` and `penny-rrt`. The diff renderer
+  is unchanged (PlainDiffRenderer ignores `diff_theme()`).
+- Choosing any palette (including `penny` and `penny-rrt`) applies its
+  background, foreground and slots to the terminal session with OSC 4/10/11
+  (`app.py` passes the console's file) and resets them on exit or on
+  `/theme default`. The palette matches the classic terminal defaults, but a
+  terminal whose colours were set outside its profile is replaced while Pax
+  runs.
+- `PENNY_COLOURS=0` still registers both palette names (so a saved
+  `display.theme` validates) but skips `_recolour_theme`, so roles and
+  `syntax_theme()` fall back to Pax's stock behaviour (INFO/THINKING/EDIT_ORANGE
+  slots differ; `penny-rrt` renders like `penny`'s slots, without the rrt
+  override).
 
 ### Prompt pets
 

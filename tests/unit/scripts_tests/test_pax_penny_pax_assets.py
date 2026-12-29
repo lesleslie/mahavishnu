@@ -3937,13 +3937,16 @@ def test_launcher_registers_penny_palette_for_theme_names(
     launcher._register_penny_palette()
     launcher._register_penny_palette()
 
-    palette = themes.PALETTES["penny"]
-    assert palette.bg == "#000000"
-    assert palette.fg == "#BBBBBB"
-    assert len(palette.ansi) == 16
-    assert palette.ansi[1] == "#FF2424"
-    assert palette.ansi[4] == "#2A55FF"
-    assert palette.ansi[12] == "#6B93FF"
+    assert set(themes.PALETTES) == {"penny", "penny-rrt"}
+    for name in ("penny", "penny-rrt"):
+        palette = themes.PALETTES[name]
+        assert palette.name == name
+        assert palette.bg == "#000000"
+        assert palette.fg == "#BBBBBB"
+        assert len(palette.ansi) == 16
+        assert palette.ansi[1] == "#FF2424"
+        assert palette.ansi[4] == "#2A55FF"
+        assert palette.ansi[12] == "#6B93FF"
     assert (
         launcher.PATCHES[launcher.THEME_NAMES_MODULE]
         is launcher._register_penny_palette
@@ -4045,10 +4048,11 @@ def test_launcher_markdown_style_keeps_penny_heading_and_error_colours() -> None
         launcher._patch_markdown_style(module)
         return module
 
-    penny = patched("penny").markdown_style()
-    assert penny.head == "#22D3EE"
-    assert penny.error == "#FF2424"
-    assert penny.symbol == "palette-symbol"
+    for name in ("penny", "penny-rrt"):
+        penny = patched(name).markdown_style()
+        assert penny.head == "#22D3EE"
+        assert penny.error == "#FF2424"
+        assert penny.symbol == "palette-symbol"
 
     other = patched("tokyo_night").markdown_style()
     assert other.head == "palette-head"
@@ -4066,11 +4070,12 @@ def test_launcher_penny_rules_and_task_names_stay_white() -> None:
             light_background=lambda: None,
         )
 
-    penny = theme_for("penny", "#BBBBBB")
     other = theme_for("tokyo_night", "#AABBCC")
-    assert launcher._rule_style(penny) == "\x1b[1;38;2;255;255;255m"
+    for name in ("penny", "penny-rrt"):
+        penny = theme_for(name, "#BBBBBB")
+        assert launcher._rule_style(penny) == "\x1b[1;38;2;255;255;255m"
+        assert launcher._task_name_colour(penny, "general-purpose") == "bold #FFFFFF"
     assert launcher._rule_style(other) == "\x1b[1;38;2;170;187;204m"
-    assert launcher._task_name_colour(penny, "general-purpose") == "bold #FFFFFF"
     assert launcher._task_name_colour(other, "general-purpose") == "bold #AABBCC"
 
     light = types.SimpleNamespace(
@@ -4085,3 +4090,65 @@ def test_launcher_penny_rules_and_task_names_stay_white() -> None:
         )
         is None
     )
+
+
+def test_launcher_penny_rrt_syntax_theme_keeps_rrt_hues_and_fills_gaps() -> None:
+    from pygments.token import Comment, Error, Keyword, Literal, Name, Operator
+
+    launcher = _load_module(_LAUNCHER, "pax_penny_rrt_syntax_style_test")
+    syntax_theme = launcher._penny_rrt_syntax_theme()
+    assert syntax_theme is launcher._penny_rrt_syntax_theme()
+
+    def colour(token: object) -> tuple[int, ...]:
+        style = syntax_theme.get_style_for_token(token)
+        assert style.color is not None
+        return tuple(style.color.get_truecolor())
+
+    assert colour(Keyword) == (255, 0, 0)
+    assert colour(Operator.Word) == (255, 0, 0)
+    assert colour(Name.Function) == (255, 255, 0)
+    assert colour(Comment) == (0, 255, 0)
+    assert colour(Literal.String) == (135, 206, 235)
+    assert colour(Literal.Number) == (255, 0, 255)
+    assert colour(Name.Class) == (44, 245, 74)
+    assert colour(Name.Builtin) == (34, 211, 238)
+    assert colour(Name.Decorator) == (160, 107, 255)
+    assert syntax_theme.get_style_for_token(Name.Decorator).bold is True
+    assert colour(Error) == (255, 36, 36)
+    assert syntax_theme.get_style_for_token(Error).underline is True
+
+
+def test_launcher_penny_rrt_keeps_parity_and_rrt_syntax_theme(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    launcher = _load_module(_LAUNCHER, "pax_penny_rrt_dispatch_test")
+    monkeypatch.setattr(launcher, "_patch_plain_diff", lambda module: None)
+    monkeypatch.setattr(launcher, "_register_penny_palette", lambda module=None: None)
+    active = {"name": "penny"}
+    original_calls: list[bool] = []
+    theme = types.SimpleNamespace(
+        name=lambda: active["name"],
+        _readable=lambda colour, bg, fg: f"adjusted:{colour}",
+        prompt_background=lambda: "original",
+        syntax_theme=lambda: original_calls.append(True) or "ansi",
+        truecolor=lambda: True,
+        reported_background=lambda: "#000000",
+        _is_light_colour=lambda colour: False,
+        DIFF_ADDITION="#225C2B",
+        DIFF_DELETION="#7A2936",
+    )
+
+    launcher._recolour_theme(theme)
+
+    assert theme.syntax_theme() == "ansi"
+    assert theme._readable("#2A55FF", "#000000", "#BBBBBB") == "#2A55FF"
+    assert theme.prompt_background() == "#1F1F1F"
+    active["name"] = "penny-rrt"
+    assert theme.syntax_theme() is launcher._penny_rrt_syntax_theme()
+    assert theme._readable("#2A55FF", "#000000", "#BBBBBB") == "#2A55FF"
+    assert theme.prompt_background() == "#1F1F1F"
+    active["name"] = "tokyo_night"
+    assert theme.syntax_theme() == "ansi"
+    assert theme._readable("#2A55FF", "#000000", "#BBBBBB") == "adjusted:#2A55FF"
+    assert theme.prompt_background() == "original"
+    assert original_calls == [True, True]
