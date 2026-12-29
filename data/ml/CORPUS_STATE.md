@@ -381,6 +381,15 @@ labels are not independent evidence, and both intervals still include
 zero, so the sign remains open on this slice pending independent labels
 or a larger candidate pool.
 
+**Closed 2026-12-28 (operator decision).** After Phase 3, the
+human-ten correlation is **+0.816 (95% CI [0.383, 0.955])** — the
+interval excludes zero — so Phase 1 task 3's first branch is satisfied
+on the ten human-labelled corpus documents already present (annotator
+`human`). No further labels were taken: a model "Les guesstimate"
+would not be human ground truth. The machine readability slices above
+stay machine-annotator measurements only. Phase 1, Phase 2, Phase 3
+and Phase 4 are all landed; the readability/depth plan is `complete`.
+
 ## Adding a sample
 
 1. Read the rubric first — `docs/ml/CONTENT_QUALITY_EVAL_RUBRIC.md`.
@@ -503,9 +512,10 @@ correlation can be computed for a dimension with no score.
   3: 3, 4: 24, 5: 23} (was {3: 1, 4: 12, 5: 41}), and the harness
   aggregate agreement is 25/54 (re-registered floor; was 27/54).
 
-Readability Phase 3 and Phase 4 landed (2026-12-28); Phase 1's human
-slice remains open in
-`docs/plans/2026-12-05-readability-and-depth-metric-respecification.md`.
-Every metric now weighted into the overall score cites its measured
-reliability under the weights in
-`mahavishnu/ingesters/quality_scorer.py`.
+Readability Phases 1-4 are landed and closed (2026-12-28): Phase 1 on
+the human-ten measurement +0.816 [0.383, 0.955] (CI excludes zero),
+per the operator's decision. Every metric now weighted into the overall
+score cites its measured reliability under the weights in
+`mahavishnu/ingesters/quality_scorer.py`. The plan
+`docs/plans/2026-12-05-readability-and-depth-metric-respecification.md`
+is `complete`.

@@ -356,7 +356,7 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 
 | Path | Date | Status | Role | Kind | Authorization | Topic | Title |
 |---|---|---|---|---|---|---|---|
-| [`docs/plans/EXECUTION_INDEX.md`](EXECUTION_INDEX.md) | 2026-12-28 | `active` | `canonical` | `reference` |  | `execution-index` | Execution Index — Advisory ranking for open plans |
+| [`docs/plans/EXECUTION_INDEX.md`](EXECUTION_INDEX.md) | 2026-12-29 | `active` | `canonical` | `reference` |  | `execution-index` | Execution Index — Advisory ranking for open plans |
 | [`docs/plans/2026-12-27-ingestion-crow-ssrf-liteparse.md`](2026-12-27-ingestion-crow-ssrf-liteparse.md) | 2026-12-27 | `complete` | `implementation` |  |  | `content-ingestion` | Ingestion hardening: Crow SSRF policy + web_extract fetch, then optional LiteParse PDF backend |
 | [`docs/plans/2026-12-27-kata-inspired-task-leases.md`](2026-12-27-kata-inspired-task-leases.md) | 2026-12-27 | `active` | `implementation` |  | `authorized` | `task-leases` | Kata-inspired task claim leases, next-unowned, comments, and commit-linked completion |
 | [`docs/plans/2026-12-27-mcpsnoop-mcp-traffic-debugging.md`](2026-12-27-mcpsnoop-mcp-traffic-debugging.md) | 2026-12-27 | `active` | `implementation` |  | `authorized` | `mcp-traffic-debugging` | mcpsnoop integration for MCP traffic capture and surface checks |
@@ -381,7 +381,7 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 | [`docs/plans/2026-12-14-workflow-stage-on-demand-pilot.md`](2026-12-14-workflow-stage-on-demand-pilot.md) | 2026-12-14 | `complete` | `implementation` |  | `authorized` | `control-plane-consolidation` | Run one workflow stage on demand — pilot |
 | [`docs/plans/2026-12-11-pax-main-harness-and-review-economics.md`](2026-12-11-pax-main-harness-and-review-economics.md) | 2026-12-11 | `partial` | `implementation` |  | `authorized` | `pax-adoption` | Pax as the main harness, and the review economics that pay for it |
 | [`docs/plans/2026-12-06-pydantic-ai-component-adoption.md`](2026-12-06-pydantic-ai-component-adoption.md) | 2026-12-06 | `partial` | `implementation` |  | `authorized` | `pydantic-ai-adoption` | Pydantic AI in the components: typed extraction, the legacy provider deletion, and the Oneiric seams adoption needs |
-| [`docs/plans/2026-12-05-readability-and-depth-metric-respecification.md`](2026-12-05-readability-and-depth-metric-respecification.md) | 2026-12-05 | `partial` | `implementation` |  | `authorized` | `content-ingestion` | Readability and Technical Depth Metric Re-specification |
+| [`docs/plans/2026-12-05-readability-and-depth-metric-respecification.md`](2026-12-05-readability-and-depth-metric-respecification.md) | 2026-12-05 | `complete` | `implementation` |  | `authorized` | `content-ingestion` | Readability and Technical Depth Metric Re-specification |
 | [`docs/plans/2026-11-30-content-quality-relevance-metric.md`](2026-11-30-content-quality-relevance-metric.md) | 2026-11-30 | `complete` | `implementation` |  | `authorized` | `content-ingestion` | Content Quality RELEVANCE Metric |
 | [`docs/plans/2026-11-07-mcp-tool-disambiguation.md`](2026-11-07-mcp-tool-disambiguation.md) | 2026-11-29 | `complete` | `implementation` |  |  | `mcp-tool-disambiguation` | MCP Tool Disambiguation — unique, self-describing tool names across the Bodai core fleet |
 | [`docs/plans/2026-11-28-fleet-python-3.15-rollout.md`](2026-11-28-fleet-python-3.15-rollout.md) | 2026-11-29 | `active` | `implementation` |  | `authorized` | `dependency-management` | Fleet-wide Python 3.15 rollout |
@@ -519,7 +519,7 @@ Index pages or reference docs (README files). Permanent fixtures; never a work i
 
 | Path | Date | Title |
 |---|---|---|
-| [`docs/plans/EXECUTION_INDEX.md`](EXECUTION_INDEX.md) | 2026-12-28 | Execution Index — Advisory ranking for open plans |
+| [`docs/plans/EXECUTION_INDEX.md`](EXECUTION_INDEX.md) | 2026-12-29 | Execution Index — Advisory ranking for open plans |
 | [`docs/feature-tracking/2026-12-05-verified-identity-channel.md`](../../docs/feature-tracking/2026-12-05-verified-identity-channel.md) | 2026-12-05 | Feature: verified-identity-channel |
 | [`docs/plans/2026-11-07-archived-requirements-registry.md`](2026-11-07-archived-requirements-registry.md) | 2026-11-07 | Archived requirements registry — declarations carried forward from retired plans |
 | [`docs/decisions/workflows/README.md`](../../docs/decisions/workflows/README.md) | 2026-10-11 | Workflow decisions |
@@ -677,9 +677,9 @@ Counts of entries per (lifecycle, role) cell across all 10 stores. Useful as a s
 | Role \\ Lifecycle | draft | active | partial | shipped | complete | Total |
 |---|---|---|---|---|---|---|
 | `canonical` | 6 | 108 | 1 | 2 | 35 | **152** |
-| `implementation` | 2 | 10 | 6 | 3 | 36 | **57** |
+| `implementation` | 2 | 10 | 5 | 3 | 37 | **57** |
 | `umbrella` | · | · | · | · | · | **0** |
 | `historical` | · | · | · | · | 34 | **34** |
 | `superseded` | · | · | · | · | 34 | **34** |
 
-| **Total** | **8** | **118** | **7** | **5** | **139** | **277** |
+| **Total** | **8** | **118** | **6** | **5** | **140** | **277** |

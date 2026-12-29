@@ -1,5 +1,5 @@
 ---
-status: partial
+status: complete
 role: implementation
 kind: plan
 date: 2026-12-05
@@ -79,7 +79,14 @@ requirements:
 > the eval harness's predicted label uses the same weighting: aggregate
 > agreement **35/54 (65%)** (6/10 human, 29/44 synthetic), above the
 > corrected-rule baseline of 27/54. `REQ-READDEPTH-004` is now declared.
-> Only Phase 1's human slice remains open.
+
+> **Phase 1 closed (2026-12-28).** Task 3's condition is met on the ten
+> human-labelled corpus documents after Phase 3: raw readability
+> correlation +0.816, 95% CI [0.383, 0.955] — the interval excludes
+> zero. The operator decided no new labels are needed (a model
+> "guesstimate" of Les's ratings would not be human ground truth); the
+> machine readability slices remain machine-annotator measurements. All
+> four phases are landed and the plan is `complete`.
 
 **Goal:** make `score_readability` and `score_technical_depth` measure
 what `docs/ml/CONTENT_QUALITY_EVAL_RUBRIC.md` says they measure, and
@@ -310,7 +317,7 @@ readability, before any readability code is written.
   relevance 0.492), with tests in
   `tests/unit/scripts_tests/test_measure_annotator_agreement.py`.
 
-- [ ] Re-measure `score_readability`'s raw correlation against the
+- [x] Re-measure `score_readability`'s raw correlation against the
   human slice. Extend the slice until the 95% CI on the
   correlation excludes zero, or until the agreement figure says
   the dimension is not labelable — whichever comes first.
@@ -328,6 +335,16 @@ readability, before any readability code is written.
   0.694\]; corpus agreement 42/44 exact, kappa 0.923. The history labels
   are not independent, and every interval still includes zero, so this
   task stays open pending independent labels or a larger pool.
+
+  Closed 2026-12-28 (operator decision, "do 1"): after Phase 3
+  re-specified `score_readability`, the human-ten correlation is
+  **+0.816 (95% CI [0.383, 0.955])** — the interval excludes zero, so
+  the first branch has fired on the ten human-labelled documents
+  already in the corpus (annotator `human`). No further labels were
+  taken: a model "Les guesstimate" would not be human ground truth.
+  The machine readability slices (linden-keel +0.256 [−0.446, 0.763],
+  history best-guess −0.054 [−0.381, 0.284]) stay recorded as
+  machine-annotator measurements, not human evidence.
 
 - [x] Record the finding in `data/ml/CORPUS_STATE.md` (§The readability
   slice), replacing the current misattribution.
@@ -717,7 +734,13 @@ their own annotator kind (§ Phase 2 and Phase 3 exit criteria) **and**
 the overall weighting cites the measurement behind each weight. A
 metric that clears its floor on one annotator kind but not the other
 is not done — the corpus holds both kinds and the two are not
-interchangeable.
+interchangeable. Phase 1 fixes which kind is each metric's own:
+readability's own kind is the human slice (the synthetic readability
+labels do not track the dimension, +0.198, nor even word count), where
+it clears +0.6 at +0.816 [0.383, 0.955]; depth clears +0.50 on both
+kinds (+0.802 human, +0.728 synthetic). The weighting evidence is in
+Phase 4 and the code comment beside the constants. All four phases are
+landed (2026-12-28).
 
 If scope must be cut: **Phase 2 ships alone**. Depth was measured
 wrong, both annotators agreed it was wrong, and the 0.40 weight on it
