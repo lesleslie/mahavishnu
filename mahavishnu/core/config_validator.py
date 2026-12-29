@@ -80,6 +80,9 @@ class ConfigValidator:
     # Required fields in the repository manifest
     REQUIRED_REPO_FIELDS: ClassVar[list[str]] = ["name", "path"]
 
+    # Required fields in a hosted service/project entry
+    REQUIRED_SERVICE_FIELDS: ClassVar[list[str]] = ["name"]
+
     # Optional fields with expected types
     OPTIONAL_REPO_FIELDS: ClassVar[dict[str, type]] = {
         "package": str,
@@ -203,6 +206,19 @@ class ConfigValidator:
         for i, repo in enumerate(repos):
             self._validate_repo(repo, f"{path}:repos[{i}]")
 
+        services = config.get("services", [])
+        if not isinstance(services, list):
+            self.report.add_result(
+                ValidationResult(
+                    valid=False,
+                    message="'services' must be a list",
+                    path=f"{path}:services",
+                )
+            )
+        else:
+            for i, service in enumerate(services):
+                self._validate_service(service, f"{path}:services[{i}]")
+
         return self.report
 
     def _validate_repo(self, repo: Any, path: str) -> None:
@@ -312,6 +328,92 @@ class ConfigValidator:
 
         # Validate tags
         tags = repo.get("tags", [])
+        if tags is not None and not isinstance(tags, list):
+            self.report.add_result(
+                ValidationResult(
+                    valid=False,
+                    message="'tags' must be a list",
+                    path=f"{path}:tags",
+                )
+            )
+
+    def _validate_service(self, service: Any, path: str) -> None:
+        """Validate a hosted service/project entry.
+
+        Services are registered in the manifest for nickname lookup and
+        metadata, but are not local repositories and carry no local path.
+
+        Args:
+            service: Service configuration dict.
+            path: Path for error messages.
+        """
+        if not isinstance(service, dict):
+            self.report.add_result(
+                ValidationResult(
+                    valid=False,
+                    message="Service entry must be a dictionary",
+                    path=path,
+                )
+            )
+            return
+
+        for field_name in self.REQUIRED_SERVICE_FIELDS:
+            if field_name not in service or not service[field_name]:
+                self.report.add_result(
+                    ValidationResult(
+                        valid=False,
+                        message=f"Missing required field: {field_name}",
+                        path=path,
+                        suggestions=[
+                            f"Add '{field_name}: <value>' to this service entry"
+                        ],
+                    )
+                )
+
+        name = service.get("name", "")
+        if name and not self._is_valid_name(name):
+            self.report.add_result(
+                ValidationResult(
+                    valid=False,
+                    message=f"Invalid service/project name: {name}",
+                    path=f"{path}:name",
+                    suggestions=[
+                        "Use lowercase letters, numbers, and hyphens",
+                        "Start with a letter",
+                        "Example: bodai-logfire",
+                    ],
+                )
+            )
+
+        url = service.get("url")
+        if url is not None and (not isinstance(url, str) or not url.strip()):
+            self.report.add_result(
+                ValidationResult(
+                    valid=False,
+                    message="'url' must be a non-empty string",
+                    path=f"{path}:url",
+                )
+            )
+
+        nicknames = service.get("nicknames")
+        if nicknames is not None and (
+            not isinstance(nicknames, list)
+            or not all(
+                isinstance(nickname, str) and nickname.strip() for nickname in nicknames
+            )
+        ):
+            self.report.add_result(
+                ValidationResult(
+                    valid=False,
+                    message="'nicknames' must be a list of non-empty strings",
+                    path=f"{path}:nicknames",
+                    suggestions=[
+                        "Use YAML list syntax, e.g. nicknames: [primary, alias]"
+                    ],
+                )
+            )
+
+        tags = service.get("tags", [])
         if tags is not None and not isinstance(tags, list):
             self.report.add_result(
                 ValidationResult(

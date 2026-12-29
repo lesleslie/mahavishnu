@@ -259,6 +259,106 @@ repos:
         assert report.valid is False
         assert "dictionary" in report.results[0].message.lower()
 
+    def test_validate_valid_service_entry(
+        self, validator: ConfigValidator, temp_dir: Path
+    ) -> None:
+        """Test validating a hosted service/project with a nickname."""
+        yaml_path = temp_dir / "ecosystem.yaml"
+        yaml_path.write_text("""
+repos:
+  - name: test-repo
+    path: /tmp/test
+services:
+  - name: bodai-logfire
+    nickname: bl
+    nicknames: [bl]
+    url: https://logfire-us.pydantic.dev/lesleslie/bodai-logfire
+    tags: [observability, tracing]
+    description: Bodai Logfire project
+    status: active
+""")
+
+        report = validator.validate_manifest(yaml_path)
+        assert report.valid is True
+        assert not any(
+            "services" in str(result.path or "") for result in report.results
+        )
+
+    def test_validate_non_list_services(
+        self, validator: ConfigValidator, temp_dir: Path
+    ) -> None:
+        """Test validating non-list services section."""
+        yaml_path = temp_dir / "ecosystem.yaml"
+        yaml_path.write_text("""
+repos:
+  - name: test-repo
+    path: /tmp/test
+services:
+  not: a list
+""")
+
+        report = validator.validate_manifest(yaml_path)
+        assert report.valid is False
+        assert any("'services' must be a list" in r.message for r in report.results)
+
+    def test_validate_non_dict_service(
+        self, validator: ConfigValidator, temp_dir: Path
+    ) -> None:
+        """Test validating a non-dict service entry."""
+        yaml_path = temp_dir / "ecosystem.yaml"
+        yaml_path.write_text("""
+repos:
+  - name: test-repo
+    path: /tmp/test
+services:
+  - "not a dict"
+""")
+
+        report = validator.validate_manifest(yaml_path)
+        assert report.valid is False
+        assert "dictionary" in report.results[0].message.lower()
+
+    def test_validate_invalid_service_name(
+        self, validator: ConfigValidator, temp_dir: Path
+    ) -> None:
+        """Test validating an invalid service/project name."""
+        yaml_path = temp_dir / "ecosystem.yaml"
+        yaml_path.write_text("""
+repos:
+  - name: test-repo
+    path: /tmp/test
+services:
+  - name: Invalid_Service!
+    nickname: bad
+""")
+
+        report = validator.validate_manifest(yaml_path)
+        assert report.valid is False
+        assert any("service/project name" in r.message.lower() for r in report.results)
+
+    def test_validate_service_field_types(
+        self, validator: ConfigValidator, temp_dir: Path
+    ) -> None:
+        """Test validating url, nicknames, and tags types on a service."""
+        yaml_path = temp_dir / "ecosystem.yaml"
+        yaml_path.write_text("""
+repos:
+  - name: test-repo
+    path: /tmp/test
+services:
+  - name: bad-service
+    url: 123
+    nicknames: bl
+    tags: not-a-list
+""")
+
+        report = validator.validate_manifest(yaml_path)
+        assert report.valid is False
+        messages = [r.message for r in report.results]
+        assert "'url' must be a non-empty string" in messages
+        assert "'nicknames' must be a list of non-empty strings" in messages
+        assert "'tags' must be a list" in messages
+
     def test_validate_settings_yaml(
         self, validator: ConfigValidator, temp_dir: Path
     ) -> None:

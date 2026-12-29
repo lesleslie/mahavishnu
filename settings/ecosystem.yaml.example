@@ -141,6 +141,16 @@ roles:
   - name: orb
     description: Umbrella meta-project aggregating ecosystem configuration and docs
 
+# Hosted services / projects that are not local repositories.
+# services:
+#   - name: example-service
+#     nickname: ex
+#     nicknames: [ex]
+#     url: https://example.com
+#     tags: [service]
+#     description: Example hosted service
+#     status: active
+
 # Coordination state (issues/plans/todos) - typically empty in a fresh manifest.
 # Real coordination state lives in Session-Buddy (mcp__session-buddy__coord_* tools);
 # only mirror it into this file if you need it checked into version control for
@@ -181,6 +191,15 @@ roles:
 #     url:                  Package-index endpoint URL.
 #     token_env:            NAME of env var holding the bearer token;
 #                           never commit the literal token.
+#
+# Service/project fields:
+#   name (required):        Unique service/project name.
+#   nickname:               Single-character or short handle.
+#   nicknames:              List of additional handles (preferred for plural).
+#   url:                    Service project URL.
+#   tags:                   Category tags for filtering.
+#   description:            Brief purpose statement.
+#   status:                 active | archived | disabled
 #
 # Role taxonomy (use one of these values for `role:`):
 #   orchestrator | resolver | manager | inspector | builder | aggregator |
