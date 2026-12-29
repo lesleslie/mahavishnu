@@ -186,6 +186,10 @@ STATUS_FIELD_WIDTH = 20
 FIELD_SEPARATOR = " | "
 HUD_WIDTH_MARGIN = 2
 """Columns left unused so the HTML component's measured text fits without truncation."""
+HUD_TRIM_STEPS = 8
+"""One-column trims composed below the full width so a slightly narrower frame still fits."""
+HUD_FALLBACK_FRACTIONS = (0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.3, 0.2)
+"""Fractions of the HUD width composed as extra iTerm2 width-adaptive variants."""
 HUD_OK_COLOR = "#77FFD8"
 """Pax theme.SUCCESS (aqua green)."""
 HUD_WARN_COLOR = "#D0FF71"
@@ -807,6 +811,44 @@ def compose_hud(
             variants.append(candidate)
     return variants
 
+def hud_width_variants(
+    values: Mapping[str, Any],
+    *,
+    fields: Sequence[str] | None,
+    attention_count: int,
+    width: int | None,
+) -> list[str] | str:
+    """Compose the HUD at `width` plus progressively narrower variants.
+
+    iTerm2 shows the widest returned variant that fits the component's current
+    width, and until its next layout pass that width is the previously drawn
+    string's width. A single variant that measures a fraction of a point wider
+    than that window fails the fit test and leaves the status bar empty, so a
+    ladder of trimmed and reduced-width variants keeps one of them fitting.
+    """
+    if width is None or width <= 0:
+        return compose_hud(
+            values, fields=fields, attention_count=attention_count, width=None
+        )
+    targets: list[int] = [width]
+    for step in range(1, HUD_TRIM_STEPS + 1):
+        if width - step > 0:
+            targets.append(width - step)
+    for fraction in HUD_FALLBACK_FRACTIONS:
+        candidate = int(width * fraction)
+        if candidate > 0 and candidate not in targets:
+            targets.append(candidate)
+    variants: list[str] = []
+    for target in targets:
+        rendered = compose_hud(
+            values, fields=fields, attention_count=attention_count, width=target
+        )
+        html = rendered[0] if isinstance(rendered, list) and rendered else rendered
+        if isinstance(html, str) and html and html not in variants:
+            variants.append(html)
+    return variants
+
+
 def _popover_html(
     values: Mapping[str, Any],
     *,
@@ -1068,7 +1110,7 @@ async def _register_status_bar(
         if columns_width and rows_height:
             values["pax_size"] = f"{columns_width}×{rows_height}"
         width = max(1, columns_width - HUD_WIDTH_MARGIN) if columns_width else None
-        return compose_hud(
+        return hud_width_variants(
             values,
             fields=selected,
             attention_count=attention_count,

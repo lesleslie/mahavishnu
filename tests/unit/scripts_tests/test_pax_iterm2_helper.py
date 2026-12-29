@@ -7,6 +7,7 @@ import base64
 import importlib.util
 import json
 import os
+import re
 from pathlib import Path
 import sys
 import tempfile
@@ -62,6 +63,9 @@ def _load_helper(monkeypatch: pytest.MonkeyPatch) -> types.ModuleType:
     fake.Connection = type("Connection", (), {})  # ty: ignore[missing-attribute]
 
     class FakeComponent:
+        class Format:
+            HTML = "html"
+
         def __init__(self, **kwargs: object) -> None:
             self.kwargs = kwargs
             self.rpc: object | None = None
@@ -535,6 +539,32 @@ async def test_status_bar_rpc_excludes_current_session_from_attention(
     )
     assert own[0] == "     Penny Pax       |  2 pax need input"
     assert other[0] == "     Penny Pax       | 1 pax needs input"
+
+
+@pytest.mark.req(["REQ-ITERM2HUD-008"])
+async def test_status_bar_rpc_returns_width_adaptive_variants(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A narrower frame than the full HUD needs a fitting fallback variant."""
+    helper = _load_helper(monkeypatch)
+    monkeypatch.setenv("PENNY_ITERM2_DIR", str(tmp_path))
+    component = await helper._register_status_bar(object())
+    rpc = component.rpc
+    assert rpc is not None
+    variants = await rpc(
+        {"fields": ""},
+        state="idle",
+        hud_fields="20,40",
+        _session_id="self",
+        session_columns="160",
+        session_rows="51",
+    )
+    assert isinstance(variants, list)
+    assert len(variants) > 1
+    lengths = [len(re.sub(r"<[^>]+>", "", variant)) for variant in variants]
+    assert lengths[0] == 158
+    assert lengths == sorted(lengths, reverse=True)
+    assert len(set(lengths)) == len(lengths)
 
 
 @pytest.mark.req(["REQ-ITERM2HUD-002", "REQ-ITERM2HUD-008"])
