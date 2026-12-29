@@ -432,7 +432,7 @@ need `implementation_repo: session-buddy`, `implementation_repo: oneiric` or
 | 1 | mahavishnu (docs) | **complete** (2026-12-28) | — | — |
 | 2 | session-buddy | **in progress** (2026-12-28; tasks 1–3 landed, sample running) | nothing; it is a measurement | the false `llm_provider` label keeps being written |
 | 3 | session-buddy | gated | Phase 2's finding; the floor is `~=2.79` | a silent schema failure stays silent |
-| 4 | session-buddy | ready | nothing; the extension is confirmed | dead code keeps advertising a provider path |
+| 4 | session-buddy | **complete** (2026-12-28) | nothing; the extension is confirmed | dead code keeps advertising a provider path |
 | 5 | oneiric | partly gated | item 3 on its first consumer | the seams stay unspecified |
 | 6 | crackerjack | **complete** (2026-12-27, `e9466189`) | nothing; the fixer is deleted | — |
 
@@ -443,7 +443,8 @@ catalogue). Phase 1 is complete (2026-12-28) — the umbrella's six
 reads as answered, the routing decision record is corrected, and the Pax
 owed-edit state is recorded; see Phase 1's progress note. Phase 2 is in
 progress (2026-12-28): tasks 1–3 landed and the outcome sample is running.
-Phases 3–5 are not started. The fastmcp cap cost noted under Global
+Phase 4 is complete (2026-12-28): the legacy provider layer is deleted.
+Phases 3 and 5 are not started. The fastmcp cap cost noted under Global
 constraints is
 superseded by `docs/decisions/2026-12-26-fastmcp-4.2.9-override.md`.
 
@@ -796,6 +797,18 @@ to `base.py` and `security.py` that the operator confirmed on 6 December
 4. Edit the two stale comments.
 5. Run both sweeps (see Demonstrable by) and the suite. The four models-only
    test files must still pass.
+
+> **Progress 2026-12-28.** Phase 4 is complete in session-buddy on branch
+> `feat/rank5-phase4-delete-legacy-llm`. Deleted `session_buddy/llm/base.py`,
+> `security.py` and `providers/` (with its `__init__.py` and the three
+> provider modules), and the seven legacy test files;
+> `session_buddy/llm/__init__.py` now exports only the four models;
+> `LLMEntityExtractor` and its helper `_catalogue_openai_model` (plus its
+> tests) are gone; the two stale comments are reworded. Both Demonstrable-by
+> sweeps return nothing, `session_buddy/llm/` holds only `__init__.py` and
+> `models.py`, the feature-probe modules import cleanly, and the affected
+> test files pass (202 tests). `REQ-PYAICOMP-004` stays reserved (no code
+> marker was minted, as in Phase 1).
 
 **Exit criteria:** both sweeps return nothing; `session_buddy/llm/` contains
 only `models.py` and an `__init__` that exports it.
