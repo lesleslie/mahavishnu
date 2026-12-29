@@ -17,6 +17,7 @@ from datetime import UTC, datetime
 import fcntl
 from functools import partial
 import json
+import logging
 import os
 from pathlib import Path
 import re
@@ -29,6 +30,7 @@ import time
 from typing import (
     TYPE_CHECKING,
     Any,
+    Literal,
     NamedTuple,
     Protocol,
     TypedDict,
@@ -43,6 +45,8 @@ if TYPE_CHECKING:
     # runtime import back would be a cycle. The reply is therefore read
     # duck-typed (``text`` / ``cost``) rather than by isinstance.
     from .merge_review_dispatcher import DispatchReply
+
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from .gate_format_drift import format_drift_report, scan_gate_formatter_drift
 from .paths import get_worktree_base_path
@@ -1157,8 +1161,97 @@ def sanitize_note(note: str, *, limit: int = MAX_NOTE_LENGTH) -> str:
     return cleaned
 
 
-def parse_verdict(agent_text: str) -> dict[str, str]:
-    """Parse `<verdict>decision: ...</verdict>` block from agent output.
+#: The name of the structured-output tool call the dispatcher accepts
+#: opportunistically when a harness emits one. The prompt does not name it:
+#: the shipped review worker is a one-shot ``claude -p`` session whose
+#: command (``mahavishnu/workers/registry.py``) exposes no
+#: ``submit_verdict`` tool, and the pool route has no flag through which a
+#: JSON schema could be handed to the CLI. The ``<verdict>`` text block
+#: therefore remains the contract the prompt asks for.
+REVIEW_VERDICT_TOOL_NAME: str = "submit_verdict"
+
+
+class MergeReviewVerdict(BaseModel):
+    """The typed verdict validated when a harness emits a verdict tool call.
+
+    The ``<verdict>`` text block is STILL the contract: the shipped
+    review worker is a one-shot ``claude -p`` session with no
+    ``submit_verdict`` tool, so the prompt asks for the text block and
+    never names a tool its harness does not expose. This model is the
+    schema a structured verdict is validated through when a harness does
+    emit a ``submit_verdict`` tool call -- an intentional opportunistic
+    seam accepted by :func:`parse_verdict` and the dispatcher's
+    ``extract_structured_verdict``, not a replacement for the block.
+
+    The pydantic-ai ``ToolOutput`` spec that would hand this model to an
+    agent has no production caller (the review worker cannot take it),
+    so it was removed rather than left as a built-not-wired spec.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    decision: Literal["pass", "needs_adjustment", "block"] = Field(
+        description=(
+            "pass when the change is ready to merge; needs_adjustment when "
+            "it should be revised and re-reviewed; block when it must not "
+            "merge."
+        )
+    )
+    note: str = Field(
+        min_length=1,
+        description="The findings that justify the decision, in prose.",
+    )
+
+    @field_validator("note")
+    @classmethod
+    def _note_must_not_be_blank(cls, value: str) -> str:
+        """Reject a blank note: a verdict has to carry its findings."""
+        if not value.strip():
+            raise ValueError("note must carry the findings for the decision")
+        return value
+
+
+def _verdict_from_structured(structured: Any) -> dict[str, str]:
+    """Normalise a structured verdict object into the pipeline verdict dict.
+
+    The dispatcher can hold a different copy of this module than the
+    pipeline (``python -m mahavishnu.core.merge_to_main`` loads it as
+    ``__main__``), so its :class:`MergeReviewVerdict` class can differ from
+    this one. The payload is read by its fields and re-validated through
+    this module's model rather than by ``isinstance``. A payload that does
+    not validate is a fail-loud ``unreadable`` verdict.
+    """
+    payload = (
+        dict(structured)
+        if isinstance(structured, Mapping)
+        else {
+            "decision": getattr(structured, "decision", None),
+            "note": getattr(structured, "note", ""),
+        }
+    )
+    try:
+        verdict = MergeReviewVerdict.model_validate(payload)
+    except ValidationError as exc:
+        return {
+            "decision": DECISION_UNREADABLE,
+            "note": sanitize_note(f"malformed: structured verdict was invalid: {exc}"),
+        }
+    return {"decision": verdict.decision, "note": sanitize_note(verdict.note)}
+
+
+def parse_verdict(
+    agent_text: str | MergeReviewVerdict | Mapping[str, Any],
+) -> dict[str, str]:
+    """Read a reviewer's verdict: its ``<verdict>`` text block, or a typed
+    object when a dispatcher attaches one.
+
+    The worker is a one-shot ``claude -p`` session with no
+    ``submit_verdict`` tool, so the text block is the contract the prompt
+    asks for. A :class:`MergeReviewVerdict` (or mapping) extracted by the
+    dispatcher from a ``submit_verdict`` tool call -- present only when a
+    harness emits the output tool -- is validated here; whether it agrees
+    with any ``<verdict>`` block in the same reply is
+    :func:`_reply_verdict`'s check.
 
     Per spec §4.4 the review gates on the parser: a reply that cannot be
     read returns the error verdict (fail-loud), so the merge stops without
@@ -1236,6 +1329,8 @@ def parse_verdict(agent_text: str) -> dict[str, str]:
     failed *permanently* carries the sibling prefix and is not
     retried.
     """
+    if not isinstance(agent_text, str):
+        return _verdict_from_structured(agent_text)
     matches = list(VERDICT_RE.finditer(agent_text))
     # req: REQ-MERGEREV-006
     blocks: list[tuple[str, str, bool]] = []
@@ -1648,7 +1743,7 @@ def run_review(
                 }
                 cost = None
             else:
-                verdict = parse_verdict(_reply_text(response))
+                verdict = _reply_verdict(response)
                 # Duck-typed on purpose: ``merge_review_dispatcher``
                 # imports this module, so importing its reply type back
                 # would be a cycle. A reply that carries no measurement
@@ -2079,6 +2174,48 @@ def _reply_text(response: Any) -> str:
     """
     text = getattr(response, "text", None)
     return text if isinstance(text, str) else str(response)
+
+
+def _reply_verdict(response: Any) -> dict[str, str]:
+    """The reviewer's verdict from a dispatcher's reply.
+
+    The dispatcher attaches the typed verdict it extracted from the
+    reviewer's ``submit_verdict`` tool call (``.verdict``), and a
+    ``.verdict_error`` when that call was malformed. A reply that carries
+    neither -- a plain ``str`` from a custom dispatcher, or a capture with
+    no tool call -- falls back to parsing the reply text.
+
+    When a reply carries BOTH a structured verdict and a ``<verdict>``
+    block, the two must agree: a text ``block`` must not be discarded for
+    a tool call that says ``pass`` (or the reverse). A disagreement, or a
+    text block the parser cannot read, is refused as malformed -- the
+    same fail-loud rule the text parser applies to two disagreeing
+    blocks, because two passes open the ensemble gate.
+    """
+    structured = getattr(response, "verdict", None)
+    error = getattr(response, "verdict_error", None)
+    if structured is not None:
+        verdict = parse_verdict(structured)
+    elif isinstance(error, str) and error:
+        return {"decision": DECISION_UNREADABLE, "note": sanitize_note(error)}
+    else:
+        return parse_verdict(_reply_text(response))
+    if verdict["decision"] == DECISION_UNREADABLE:
+        return verdict
+    text = _reply_text(response)
+    if not VERDICT_RE.search(text):
+        return verdict
+    text_verdict = parse_verdict(text)
+    if text_verdict["decision"] != verdict["decision"]:
+        return {
+            "decision": DECISION_UNREADABLE,
+            "note": sanitize_note(
+                "malformed: the verdict tool call and the <verdict> block "
+                f"disagree (tool: {verdict['decision']!r}, "
+                f"text: {text_verdict['decision']!r})"
+            ),
+        }
+    return verdict
 
 
 def _reply_cost(response: Any) -> Any:
@@ -5623,6 +5760,11 @@ def _run_review_stage(
             last_generalist,
             stage_started,
         )
+        # The round is over, so no reviewer is polling any more. Clearing
+        # the steering requests here keeps a successful merge from
+        # leaving runtime files behind; the next round also clears the
+        # directory before dispatching.
+        _clear_steer_requests(context.steer_dir)
     print(_format_verdicts(verdicts), file=sys.stderr)
     # What the dispatches cost, beside what they said. Nothing is
     # printed when no reviewer measured anything.
@@ -6285,6 +6427,13 @@ def main() -> int:
     """
     parser = _build_arg_parser()
     args = parser.parse_args()
+    # The CLI is a process entry point, so this is where the log level is
+    # set: the dispatcher logs the verdict source and the worktree it ran
+    # in through the stdlib logger, and the root logger's WARNING default
+    # dropped every INFO line (the counter was recorded nowhere). An
+    # existing handler (a test harness, oneiric's basicConfig) is left
+    # alone -- basicConfig is a no-op when one is installed.
+    logging.basicConfig(level=logging.INFO, format="%(message)s")
     return run_pipeline(
         Path.cwd(),
         branch=args.branch,

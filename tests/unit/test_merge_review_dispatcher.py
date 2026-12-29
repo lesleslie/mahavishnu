@@ -22,6 +22,7 @@ from pathlib import Path
 import subprocess
 from typing import Any, Self
 
+from pydantic import ValidationError
 import pytest
 
 from mahavishnu.core import merge_to_main
@@ -38,23 +39,29 @@ from mahavishnu.core.merge_review_dispatcher import (
     _extract_reply_text,
     _parse_pool_result,
     _pool_failure_message,
+    _prompt_budget_sections,
+    _steer_delay_seconds,
     build_review_prompt,
     build_sweep_list,
     dispatch_review,
     dispatch_review_async,
     ensure_review_pool,
     ensure_review_pool_async,
+    extract_structured_verdict,
     parse_review_cost,
 )
 from mahavishnu.core.merge_to_main import (
     MAX_NOTE_LENGTH,
     REVIEW_MIN_DISPATCH_SECONDS,
     REVIEW_STATE_SWEEP_LIST_KEY,
+    REVIEW_VERDICT_TOOL_NAME,
     DispatchFailure,
+    MergeReviewVerdict,
     _clear_steer_requests,
     _default_dispatcher,
     _format_review_costs,
     _is_retryable,
+    _reply_verdict,
     parse_verdict,
     record_review_round,
     run_review,
@@ -234,6 +241,349 @@ class TestTheVerdictBecomesParseable:
         verdict = parse_verdict(_extract_agent_text(_parse_pool_result(reply)))
         assert verdict["decision"] == "block"
         assert verdict["note"] == "not good"
+
+
+VERDICT_TOOL_NAME = REVIEW_VERDICT_TOOL_NAME
+
+
+def _tool_use_event(name: str, payload: dict[str, Any]) -> str:
+    """An assistant stream-json event carrying one ``tool_use`` block."""
+    return json.dumps(
+        {
+            "type": "assistant",
+            "message": {
+                "role": "assistant",
+                "content": [
+                    {
+                        "type": "tool_use",
+                        "id": "toolu_verdict",
+                        "name": name,
+                        "input": payload,
+                    }
+                ],
+            },
+        }
+    )
+
+
+def _result_event(text: str) -> str:
+    return json.dumps({"type": "result", "result": text})
+
+
+class TestTheStructuredVerdict:
+    """A typed verdict is accepted when a deliverable tool call carries one.
+
+    The review worker is a one-shot ``claude -p`` session with no
+    ``submit_verdict`` tool, so the prompt asks for the ``<verdict>``
+    text block and never tells the reviewer to call a missing tool. A
+    ``submit_verdict`` tool call is still accepted opportunistically when
+    a harness does emit one, validated through :class:`MergeReviewVerdict`.
+    """
+
+    def test_the_prompt_asks_for_the_verdict_block_not_a_missing_tool(self) -> None:
+        prompt = build_review_prompt("feat/x", "main", Path("/tmp"))
+
+        assert "<verdict>decision: pass|needs_adjustment|block note:" in prompt
+        # The worker cannot see the tool, so the prompt must not ask for it.
+        assert VERDICT_TOOL_NAME not in prompt
+
+    def test_a_structured_verdict_needs_a_note(self) -> None:
+        with pytest.raises(ValidationError):
+            MergeReviewVerdict(decision="pass")
+        with pytest.raises(ValidationError):
+            MergeReviewVerdict(decision="pass", note="   ")
+        parsed = parse_verdict({"decision": "pass"})
+        assert parsed["decision"] == "unreadable"
+        assert parsed["note"].startswith("malformed:")
+
+    def test_parse_verdict_accepts_the_typed_object(self) -> None:
+        parsed = parse_verdict(
+            MergeReviewVerdict(decision="needs_adjustment", note="add a test")
+        )
+
+        assert parsed == {"decision": "needs_adjustment", "note": "add a test"}
+
+    def test_parse_verdict_refuses_a_malformed_structured_payload(self) -> None:
+        parsed = parse_verdict({"decision": "maybe", "note": "not a decision"})
+
+        assert parsed["decision"] == "unreadable"
+        assert parsed["note"].startswith("malformed:")
+
+    def test_extraction_without_the_tool_call_has_no_structured_verdict(self) -> None:
+        extraction = extract_structured_verdict(STREAM_FRAGMENT)
+
+        assert extraction.verdict is None
+        assert extraction.error is None
+        assert extraction.source == "text_fallback"
+
+    def test_a_hard_wrapped_tool_use_event_still_yields_the_verdict(self) -> None:
+        """A pane that wraps stream-json at its column width still parses."""
+        event = _tool_use_event(
+            VERDICT_TOOL_NAME, {"decision": "pass", "note": "looks good"}
+        )
+        wrapped = "\n".join(event[i : i + 40] for i in range(0, len(event), 40))
+
+        extraction = extract_structured_verdict(wrapped)
+
+        assert extraction.source == "tool_output"
+        assert extraction.verdict is not None
+        assert extraction.verdict.decision == "pass"
+        assert extraction.verdict.note == "looks good"
+
+    def test_a_hard_wrapped_result_event_still_yields_text_and_cost(self) -> None:
+        event = json.dumps(
+            {
+                "type": "result",
+                "result": "<verdict>decision: pass note: ok</verdict>",
+                "total_cost_usd": 1.5,
+            }
+        )
+        wrapped = "\n".join(event[i : i + 40] for i in range(0, len(event), 40))
+
+        assert _extract_agent_text(wrapped) == (
+            "<verdict>decision: pass note: ok</verdict>"
+        )
+        cost = parse_review_cost(wrapped)
+        assert cost.total_cost_usd == 1.5
+
+    @pytest.mark.asyncio
+    async def test_a_tool_call_verdict_becomes_a_typed_object(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        capture = "\n".join(
+            [
+                _tool_use_event(
+                    VERDICT_TOOL_NAME,
+                    {"decision": "block", "note": "a real finding"},
+                ),
+                _result_event("review complete"),
+            ]
+        )
+        monkeypatch.setattr(
+            "mahavishnu.core.merge_review_dispatcher._call_tool_over_http",
+            _fake_call(_envelope(capture)),
+        )
+
+        reply = await dispatch_review_async("python-pro", "review this")
+
+        assert isinstance(reply, DispatchReply)
+        assert isinstance(reply.verdict, MergeReviewVerdict)
+        assert reply.verdict.decision == "block"
+        assert reply.verdict.note == "a real finding"
+        assert reply.verdict_source == "tool_output"
+        assert _reply_verdict(reply) == {
+            "decision": "block",
+            "note": "a real finding",
+        }
+
+    @pytest.mark.asyncio
+    async def test_a_tool_pass_does_not_discard_a_text_block(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        capture = "\n".join(
+            [
+                _tool_use_event(
+                    VERDICT_TOOL_NAME,
+                    {"decision": "pass", "note": "tool says pass"},
+                ),
+                _result_event(
+                    "<verdict>decision: block note: the text says block</verdict>"
+                ),
+            ]
+        )
+        monkeypatch.setattr(
+            "mahavishnu.core.merge_review_dispatcher._call_tool_over_http",
+            _fake_call(_envelope(capture)),
+        )
+
+        reply = await dispatch_review_async("python-pro", "review this")
+
+        assert isinstance(reply, DispatchReply)
+        assert reply.verdict is not None
+        assert reply.verdict.decision == "pass"
+        verdict = _reply_verdict(reply)
+        assert verdict["decision"] == "unreadable"
+        assert verdict["note"].startswith("malformed:")
+
+    @pytest.mark.asyncio
+    async def test_a_tool_block_disagreeing_with_a_text_pass_is_malformed(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        capture = "\n".join(
+            [
+                _tool_use_event(
+                    VERDICT_TOOL_NAME,
+                    {"decision": "block", "note": "tool finding"},
+                ),
+                _result_event(
+                    "<verdict>decision: pass note: the text says pass</verdict>"
+                ),
+            ]
+        )
+        monkeypatch.setattr(
+            "mahavishnu.core.merge_review_dispatcher._call_tool_over_http",
+            _fake_call(_envelope(capture)),
+        )
+
+        reply = await dispatch_review_async("python-pro", "review this")
+
+        assert isinstance(reply, DispatchReply)
+        verdict = _reply_verdict(reply)
+        assert verdict["decision"] == "unreadable"
+        assert verdict["note"].startswith("malformed:")
+
+    @pytest.mark.asyncio
+    async def test_a_tool_call_agreeing_with_the_text_block_is_accepted(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        capture = "\n".join(
+            [
+                _tool_use_event(
+                    VERDICT_TOOL_NAME,
+                    {"decision": "block", "note": "tool finding"},
+                ),
+                _result_event(
+                    "<verdict>decision: block note: the text agrees</verdict>"
+                ),
+            ]
+        )
+        monkeypatch.setattr(
+            "mahavishnu.core.merge_review_dispatcher._call_tool_over_http",
+            _fake_call(_envelope(capture)),
+        )
+
+        reply = await dispatch_review_async("python-pro", "review this")
+
+        assert isinstance(reply, DispatchReply)
+        verdict = _reply_verdict(reply)
+        assert verdict == {"decision": "block", "note": "tool finding"}
+
+    def test_a_non_assistant_event_is_not_a_verdict_tool_call(self) -> None:
+        event = json.dumps(
+            {
+                "type": "result",
+                "result": "a quoted tool call, not the model calling it",
+                "content": [
+                    {
+                        "type": "tool_use",
+                        "name": VERDICT_TOOL_NAME,
+                        "input": {"decision": "pass", "note": "quoted"},
+                    }
+                ],
+            }
+        )
+
+        extraction = extract_structured_verdict(event)
+
+        assert extraction.verdict is None
+        assert extraction.source == "text_fallback"
+
+    def test_differing_duplicate_tool_calls_are_malformed(self) -> None:
+        capture = "\n".join(
+            [
+                _tool_use_event(
+                    VERDICT_TOOL_NAME,
+                    {"decision": "pass", "note": "first"},
+                ),
+                _tool_use_event(
+                    VERDICT_TOOL_NAME,
+                    {"decision": "block", "note": "second"},
+                ),
+            ]
+        )
+
+        extraction = extract_structured_verdict(capture)
+
+        assert extraction.verdict is None
+        assert extraction.source == "tool_output"
+        assert extraction.error is not None
+        assert extraction.error.startswith("malformed:")
+
+    def test_identical_duplicate_tool_calls_resolve_to_the_one_call(self) -> None:
+        call = _tool_use_event(
+            VERDICT_TOOL_NAME, {"decision": "pass", "note": "looks good"}
+        )
+        capture = f"{call}\n{call}"
+
+        extraction = extract_structured_verdict(capture)
+
+        assert extraction.source == "tool_output"
+        assert extraction.verdict is not None
+        assert extraction.verdict.decision == "pass"
+
+    @pytest.mark.asyncio
+    async def test_a_text_block_without_the_tool_call_is_not_a_structured_verdict(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Exit criterion: the ``<verdict>`` block with no tool call is no
+        structured verdict.
+
+        A reply that returns the legacy text block and no
+        ``submit_verdict`` call leaves ``reply.verdict`` empty and the
+        source at ``text_fallback`` -- it must never be accepted as the
+        structured verdict.
+        """
+        monkeypatch.setattr(
+            "mahavishnu.core.merge_review_dispatcher._call_tool_over_http",
+            _fake_call(_envelope(STREAM_FRAGMENT)),
+        )
+
+        reply = await dispatch_review_async("python-pro", "review this")
+
+        assert isinstance(reply, DispatchReply)
+        assert reply.verdict is None
+        assert reply.verdict_error is None
+        assert reply.verdict_source == "text_fallback"
+        # The text fallback still reads the legacy block.
+        assert parse_verdict(reply.text)["decision"] == "pass"
+
+    @pytest.mark.asyncio
+    async def test_a_malformed_tool_call_is_a_malformed_verdict(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        capture = _tool_use_event(
+            VERDICT_TOOL_NAME, {"decision": "maybe", "note": "not a decision"}
+        )
+        monkeypatch.setattr(
+            "mahavishnu.core.merge_review_dispatcher._call_tool_over_http",
+            _fake_call(_envelope(capture)),
+        )
+
+        reply = await dispatch_review_async("python-pro", "review this")
+
+        assert isinstance(reply, DispatchReply)
+        assert reply.verdict is None
+        assert reply.verdict_source == "tool_output"
+        assert reply.verdict_error is not None
+        assert reply.verdict_error.startswith("malformed:")
+        # Fail loud: a bad tool call is not rescued by reading the text.
+        assert _reply_verdict(reply)["decision"] == "unreadable"
+
+    @pytest.mark.asyncio
+    async def test_the_verdict_source_is_logged(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        capture = "\n".join(
+            [
+                _tool_use_event(
+                    VERDICT_TOOL_NAME, {"decision": "pass", "note": "looks good"}
+                ),
+                _result_event("review complete"),
+            ]
+        )
+        monkeypatch.setattr(
+            "mahavishnu.core.merge_review_dispatcher._call_tool_over_http",
+            _fake_call(_envelope(capture)),
+        )
+
+        with caplog.at_level(
+            logging.INFO, logger="mahavishnu.core.merge_review_dispatcher"
+        ):
+            await dispatch_review_async("python-pro", "review this")
+
+        assert "review verdict source=tool_output decision=pass" in caplog.text
 
 
 class TestTheFailureReasonSurvives:
@@ -3102,14 +3452,13 @@ class TestTheReviewerCanBeSteeredBeforeTheCeiling:
     def _short_margin(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """A margin small enough for a test to outlast.
 
-        The margin is the time before the ceiling, so the request is
-        written ``timeout - margin`` into the dispatch. The tests below
-        give the dispatch a 0.5 s ceiling and a 0.4 s margin, which puts
-        the request 0.1 s in.
+        The margin is the shorter of the constant and a share of the
+        budget, so the tests give the dispatch a 1.0 s ceiling and a
+        0.25 s margin, which puts the request 0.75 s in.
         """
         monkeypatch.setattr(
             "mahavishnu.core.merge_review_dispatcher.REVIEW_STEER_MARGIN_SECONDS",
-            0.4,
+            0.25,
         )
 
     @staticmethod
@@ -3142,13 +3491,13 @@ class TestTheReviewerCanBeSteeredBeforeTheCeiling:
         seen: dict[str, str] = {}
         monkeypatch.setattr(
             "mahavishnu.core.merge_review_dispatcher._call_tool_over_http",
-            self._slow_call(seen, delay=0.3),
+            self._slow_call(seen, delay=0.8),
         )
 
         reply = await dispatch_review_async(
             "python-pro",
             "review this",
-            timeout=0.5,
+            timeout=1.0,
             steer_dir=tmp_path,
         )
 
@@ -3169,13 +3518,13 @@ class TestTheReviewerCanBeSteeredBeforeTheCeiling:
         seen: dict[str, str] = {}
         monkeypatch.setattr(
             "mahavishnu.core.merge_review_dispatcher._call_tool_over_http",
-            self._slow_call(seen, delay=0.3),
+            self._slow_call(seen, delay=0.8),
         )
 
         await dispatch_review_async(
             "python-pro",
             "review this",
-            timeout=0.5,
+            timeout=1.0,
             steer_dir=tmp_path,
         )
 
@@ -3229,17 +3578,16 @@ class TestTheReviewerCanBeSteeredBeforeTheCeiling:
         assert isinstance(reply, DispatchReply)
         assert "check whether the file" not in seen["prompt"]
 
-    async def test_a_ceiling_inside_the_margin_is_not_steered(
+    async def test_the_margin_never_eats_the_whole_short_budget(
         self,
         monkeypatch: pytest.MonkeyPatch,
         tmp_path: Path,
     ) -> None:
-        """A dispatch that cannot outlast the margin gets no request.
+        """A tiny dispatch still steers inside its own budget, not after it.
 
-        The margin has to leave the reviewer time to read the request
-        and write a verdict. A dispatch whose whole budget is shorter
-        than the margin has no room for one, and a prompt naming a file
-        that will never appear only sends the reviewer looking.
+        The margin is capped at a share of the timeout, so any positive
+        timeout can still leave room for a request; the old fixed-margin
+        branch never ran a request for a budget below 18 minutes.
         """
         seen: dict[str, str] = {}
         monkeypatch.setattr(
@@ -3254,8 +3602,7 @@ class TestTheReviewerCanBeSteeredBeforeTheCeiling:
             steer_dir=tmp_path,
         )
 
-        assert sorted(tmp_path.glob("*.txt")) == []
-        assert "check whether the file" not in seen["prompt"]
+        assert "check whether the file" in seen["prompt"]
 
     async def test_the_request_asks_for_a_verdict_and_decides_nothing(
         self,
@@ -3270,13 +3617,13 @@ class TestTheReviewerCanBeSteeredBeforeTheCeiling:
         """
         monkeypatch.setattr(
             "mahavishnu.core.merge_review_dispatcher._call_tool_over_http",
-            self._slow_call({}, delay=0.3),
+            self._slow_call({}, delay=0.8),
         )
 
         await dispatch_review_async(
             "python-pro",
             "review this",
-            timeout=0.5,
+            timeout=1.0,
             steer_dir=tmp_path,
         )
 
@@ -3304,3 +3651,62 @@ class TestTheReviewerCanBeSteeredBeforeTheCeiling:
 
         assert not stale.exists()
         assert not tmp_path.exists() or not list(tmp_path.glob("*.txt"))
+
+
+class TestTheDispatchBudgetText:
+    """The prompt states the budget this dispatch actually has.
+
+    A dispatch capped by the stage or reviewer deadline can have much
+    less than the default ceiling. A fixed 18-minute steering margin
+    used to steer a 20-minute dispatch two minutes in while the prompt
+    claimed 40 minutes to stop -- an under-read verdict.
+    """
+
+    def test_the_margin_scales_with_the_dispatch_budget(self) -> None:
+        # 20-minute budget: margin capped at 40% (8 min), steered 12 min in.
+        assert _steer_delay_seconds(1200.0) == pytest.approx(720.0)
+        # Default 60-minute ceiling: the 18-minute margin is under the cap.
+        assert _steer_delay_seconds(REVIEW_DISPATCH_TIMEOUT) == pytest.approx(
+            REVIEW_DISPATCH_TIMEOUT - 18 * 60.0
+        )
+
+    def test_the_prompt_budget_text_uses_the_dispatch_timeout(self) -> None:
+        text = "\n".join(_prompt_budget_sections(1200.0))
+
+        assert "20 minutes" in text
+        assert "12 minutes" in text
+        assert "40 minutes" not in text
+
+    @pytest.mark.asyncio
+    async def test_a_dispatch_prompt_states_its_own_timeout(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        tmp_path: Path,
+    ) -> None:
+        seen: dict[str, str] = {}
+
+        async def _call(
+            url: str,
+            name: str,
+            arguments: dict[str, Any],
+            *,
+            read_timeout: float,
+        ) -> _CallResult:
+            seen["prompt"] = arguments["prompt"]
+            return _CallResult(_envelope(STREAM_FRAGMENT))
+
+        monkeypatch.setattr(
+            "mahavishnu.core.merge_review_dispatcher._call_tool_over_http", _call
+        )
+        prompt = build_review_prompt("feat/x", "main", Path("/tmp"))
+
+        await dispatch_review_async(
+            "python-pro",
+            prompt,
+            timeout=1200.0,
+            steer_dir=tmp_path,
+        )
+
+        assert "20 minutes" in seen["prompt"]
+        assert "12 minutes" in seen["prompt"]
+        assert f"{int(REVIEW_DISPATCH_TIMEOUT // 60)} minutes" not in seen["prompt"]

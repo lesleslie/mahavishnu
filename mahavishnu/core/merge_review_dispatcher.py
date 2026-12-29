@@ -33,7 +33,7 @@ Design notes
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterator, Mapping, Sequence
 from contextlib import AsyncExitStack, suppress
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -42,13 +42,14 @@ import logging
 import os
 import re
 import subprocess
-from typing import TYPE_CHECKING, Any, NamedTuple
+from typing import TYPE_CHECKING, Any, Literal, NamedTuple
 import uuid
 
 import aiofiles
 import httpx2 as httpx
 from mcp.shared.exceptions import MCPError
 from mcp_common.exceptions import MCPServerError
+from pydantic import ValidationError
 
 from ..pools.manager import CallerKind
 from . import merge_to_main
@@ -180,7 +181,10 @@ MAX_DIFF_FILES: int = 120
 REVIEW_REPLY_BUDGET_CHARS: int = 1_500
 
 #: How long before the dispatch's ceiling the steering request is
-#: written, in seconds.
+#: written, in seconds. This is the ceiling on the margin: a dispatch
+#: whose timeout is shorter than the default ceiling takes a smaller
+#: margin, at most :data:`REVIEW_STEER_MARGIN_RATIO` of its own budget
+#: (see :func:`_steer_delay_seconds`).
 #:
 #: The margin has to leave the reviewer time to read the request, stop
 #: reading, and write a verdict with what it has. A reply cut off by the
@@ -189,6 +193,14 @@ REVIEW_REPLY_BUDGET_CHARS: int = 1_500
 #: review into another.
 REVIEW_STEER_MARGIN_SECONDS: float = 18 * 60.0
 
+#: The largest share of a dispatch's timeout the steering margin may
+#: take. A stage-capped or retry dispatch can have a much smaller budget
+#: than the default ceiling (say 20 minutes); a fixed 18-minute margin
+#: would steer it 2 minutes in while the prompt claimed 40. Scaling the
+#: margin keeps the reviewer's reading time proportional to the budget
+#: it actually has.
+REVIEW_STEER_MARGIN_RATIO: float = 0.4
+
 #: The directory the steering requests are written into, under the
 #: worktree root the pipeline is merging in.
 #:
@@ -196,6 +208,41 @@ REVIEW_STEER_MARGIN_SECONDS: float = 18 * 60.0
 #: reason: a steering request is runtime state, and an untracked file
 #: in the worktree would make stage 4's rebase see a dirty tree.
 REVIEW_STEER_DIRNAME: str = ".review-steer"
+
+
+def _steer_margin_seconds(timeout: float) -> float:
+    """The steering margin for a dispatch with this ``timeout``.
+
+    The fixed default margin is a ceiling, not a constant: a dispatch
+    capped by a stage deadline or a retry budget takes at most
+    :data:`REVIEW_STEER_MARGIN_RATIO` of its own budget, so the request
+    still leaves it most of the time to read.
+    """
+    return min(REVIEW_STEER_MARGIN_SECONDS, timeout * REVIEW_STEER_MARGIN_RATIO)
+
+
+def _steer_delay_seconds(timeout: float) -> float:
+    """How many seconds into a dispatch the steering request is written."""
+    return timeout - _steer_margin_seconds(timeout)
+
+
+def _verdict_stop_seconds(timeout: float) -> float:
+    """How long the prompt tells a reviewer it has before writing.
+
+    Bounded by both the clock constant and the steering request's own
+    arrival, so the prompt's advice cannot outlast the request that
+    exists to enforce it.
+    """
+    return min(REVIEW_VERDICT_STOP_MINUTES * 60.0, _steer_delay_seconds(timeout))
+
+
+def _span_text(seconds: float) -> str:
+    """Render a budget span for the review prompt."""
+    if seconds >= 60:
+        return f"{int(seconds // 60)} minutes"
+    whole = max(1, round(seconds))
+    unit = "second" if whole == 1 else "seconds"
+    return f"{whole} {unit}"
 
 
 def resolve_mcp_url() -> str:
@@ -564,25 +611,35 @@ def _prompt_lead(branch: str, base: str, findings: list[dict[str, Any]] | None) 
     return f"Review the diff on branch {branch!r} relative to {base!r}."
 
 
-def _prompt_budget_sections() -> list[str]:
-    """Return the wall-clock budget and self-timing instructions."""
+def _prompt_budget_sections(timeout: float | None = None) -> list[str]:
+    """Return the wall-clock budget and self-timing instructions.
+
+    ``timeout`` is this dispatch's actual ceiling; omitted means the
+    default :data:`REVIEW_DISPATCH_TIMEOUT`. The clock the prompt gives
+    the reviewer is the dispatch's own, so a stage-capped or retry
+    dispatch does not tell the reviewer it has 40 minutes when its
+    steering request arrives two minutes in.
+    """
+    budget = REVIEW_DISPATCH_TIMEOUT if timeout is None else timeout
+    ceiling = _span_text(budget)
+    stop = _span_text(_verdict_stop_seconds(budget))
     return [
         (
             "You have a wall-clock budget and the dispatch's ceiling is "
-            f"{int(REVIEW_DISPATCH_TIMEOUT // 60)} minutes, but do not plan on "
-            "spending it, and make sure your reply arrives whole: a review whose "
-            "reply is cut off has no verdict in it, so it counts for nothing. "
-            "Work from the summary above and read only the files you need to "
-            "judge, not every changed file -- a review that reads everything is "
-            "a review that runs out of budget before it reaches a verdict."
+            f"{ceiling}, but do not plan on spending it, and make sure your "
+            "reply arrives whole: a review whose reply is cut off has no "
+            "verdict in it, so it counts for nothing. Work from the summary "
+            "above and read only the files you need to judge, not every "
+            "changed file -- a review that reads everything is a review that "
+            "runs out of budget before it reaches a verdict."
         ),
         (
             "Watch your own clock: run `date +%s` now and keep the result. "
             f"Every {REVIEW_CLOCK_CHECK_MINUTES} minutes, run `date +%s` again; "
-            f"if more than {REVIEW_VERDICT_STOP_MINUTES} minutes have passed "
-            "since the first reading, stop reading and write your verdict with "
-            "what you have. A verdict written with what you have is read; a "
-            "reply cut off by the ceiling has no verdict in it at all."
+            f"if more than {stop} have passed since the first reading, stop "
+            "reading and write your verdict with what you have. A verdict "
+            "written with what you have is read; a reply cut off by the "
+            "ceiling has no verdict in it at all."
         ),
     ]
 
@@ -616,7 +673,15 @@ def _prompt_scope_sections() -> list[str]:
 
 
 def _prompt_reply_format_section() -> str:
-    """Return the verdict-block format and reply-size instructions."""
+    """Return the verdict contract and reply-size instructions.
+
+    The review worker is a one-shot ``claude -p`` session (see
+    :data:`REVIEW_POOL_WORKER_TYPE`) with no ``submit_verdict`` tool, so
+    the prompt asks for the ``<verdict>`` text block and never tells the
+    reviewer to call a tool its harness does not expose. A typed verdict
+    is still accepted opportunistically when a harness does emit a
+    ``submit_verdict`` tool call: see :func:`extract_structured_verdict`.
+    """
     # The note length is the parser's cap, read from its one home so
     # the number the reviewer is given cannot drift from the number
     # that is enforced. The module is already imported at the top of
@@ -624,9 +689,9 @@ def _prompt_reply_format_section() -> str:
     max_note_length = merge_to_main.MAX_NOTE_LENGTH
     return (
         "Reply with the verdict block and nothing outside it: "
-        "<verdict>decision: pass|needs_adjustment|block note: ...</verdict>, "
-        f"with the note under {max_note_length} characters and the findings "
-        "that justify it inside the note.\n\n"
+        "<verdict>decision: pass|needs_adjustment|block note: "
+        f"...</verdict>, with the note under {max_note_length} characters "
+        "and the findings that justify the decision inside the note.\n\n"
         "Do not repeat that shape anywhere else in your reply -- not in "
         "your analysis, and not as a quotation of the source that builds "
         "it. A copy of it is read as your verdict: a copy of the source "
@@ -931,28 +996,106 @@ def ensure_review_pool(
 _SDK_RESULT_RE = re.compile(r'"result"\s*:\s*"((?:[^"\\]|\\.)*)"')
 
 
-def _result_events(worker_output: str) -> Iterator[dict[str, Any]]:
-    """Every line of the capture that parses as a ``"type": "result"`` event.
+def _json_object_at(text: str, start: int) -> tuple[str | None, int]:
+    """Scan the JSON object starting at ``start``, repairing pane wraps.
 
-    The captured pane is the worker's stream-json, newline-delimited:
-    one event per line. A line that does not parse is skipped, which is
-    what makes a capture that was cut short yield nothing for the line
-    it was cut in rather than a half-read field.
+    A terminal pane wraps a long stream-json line at its column width,
+    inserting a newline inside the JSON. A JSON string emitted by
+    stream-json never holds a literal newline (it is escaped as ``\\n``),
+    so a raw newline inside a quoted string is a wrap and is dropped.
+
+    Returns the object's text and the index just past its closing brace,
+    or ``(None, len(text))`` when the object never closes.
     """
-    for line in worker_output.splitlines():
-        stripped = line.strip()
+    chars: list[str] = []
+    depth = 0
+    in_string = False
+    escaped = False
+    for index in range(start, len(text)):
+        char = text[index]
+        if in_string and char == "\n":
+            continue
+        chars.append(char)
+        if in_string:
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif char == '"':
+                in_string = False
+            continue
+        if char == '"':
+            in_string = True
+        elif char == "{":
+            depth += 1
+        elif char == "}":
+            depth -= 1
+            if depth == 0:
+                return "".join(chars), index + 1
+    return None, len(text)
+
+
+def _parse_stream_events(worker_output: str) -> list[dict[str, Any]]:
+    """Every stream-json event in a pane capture, parsed once.
+
+    The capture is the worker's ``--output-format stream-json``,
+    newline-delimited, but a hard-wrapped pane splits a long event
+    across lines. Each event begins with ``{`` at the start of a line;
+    from there :func:`_json_object_at` scans it to its matching brace
+    and repairs any wrap newlines, so a wrapped event still parses.
+
+    One pass serves the three readers of the same capture -- the
+    verdict tool call, the reply text and the cost -- so the whole
+    capture is not json-parsed three times per dispatch.
+    """
+    events: list[dict[str, Any]] = []
+    pos = 0
+    length = len(worker_output)
+    while pos < length:
+        line_end = worker_output.find("\n", pos)
+        if line_end == -1:
+            line_end = length
+        line = worker_output[pos:line_end]
+        stripped = line.lstrip()
         if not stripped.startswith("{"):
+            pos = line_end + 1
+            continue
+        start = pos + (len(line) - len(stripped))
+        candidate, end = _json_object_at(worker_output, start)
+        if candidate is None:
+            pos = line_end + 1
             continue
         try:
-            event = json.loads(stripped)
+            event = json.loads(candidate)
         except ValueError:
+            pos = line_end + 1
             continue
-        if not isinstance(event, dict) or event.get("type") != "result":
-            continue
-        yield event
+        if isinstance(event, dict):
+            events.append(event)
+        pos = end
+    return events
 
 
-def _last_result_event_text(worker_output: str) -> str | None:
+def _result_events(
+    worker_output: str,
+    events: Sequence[Mapping[str, Any]] | None = None,
+) -> Iterator[Mapping[str, Any]]:
+    """Every event of the capture whose ``type`` is ``"result"``.
+
+    A capture that was cut short yields nothing for the line it was cut
+    in rather than a half-read field: a truncated object never closes,
+    so :func:`_json_object_at` returns nothing for it.
+    """
+    stream = _parse_stream_events(worker_output) if events is None else events
+    for event in stream:
+        if event.get("type") == "result":
+            yield event
+
+
+def _last_result_event_text(
+    worker_output: str,
+    events: Sequence[Mapping[str, Any]] | None = None,
+) -> str | None:
     """The ``result`` field of the last ``"type": "result"`` event.
 
     The captured pane is the worker's stream-json, newline-delimited:
@@ -967,7 +1110,7 @@ def _last_result_event_text(worker_output: str) -> str | None:
     an event, which is the case for a capture that was cut short.
     """
     found: str | None = None
-    for event in _result_events(worker_output):
+    for event in _result_events(worker_output, events):
         value = event.get("result")
         if isinstance(value, str) and value.strip():
             found = value
@@ -1055,7 +1198,10 @@ def _event_mapping(event: Mapping[str, Any], key: str) -> dict[str, Any] | None:
 
 
 # req: REQ-REVECON-001
-def parse_review_cost(worker_output: str) -> ReviewCost:
+def parse_review_cost(
+    worker_output: str,
+    events: Sequence[Mapping[str, Any]] | None = None,
+) -> ReviewCost:
     """What the capture's final ``"type": "result"`` event says it cost.
 
     Claude Code's stream-json result event carries ``usage``,
@@ -1078,8 +1224,8 @@ def parse_review_cost(worker_output: str) -> ReviewCost:
     at all rather than a partially-read one. So does a worker that is
     not Claude Code and emits no such event.
     """
-    last: dict[str, Any] | None = None
-    for event in _result_events(worker_output):
+    last: Mapping[str, Any] | None = None
+    for event in _result_events(worker_output, events):
         last = event
     if last is None:
         return _NO_COST
@@ -1104,22 +1250,36 @@ class DispatchReply:
 
     So the reply is read as ``reply.text`` and the measurement as
     ``reply.cost``, and there is no way to lose one while handling the
-    other. ``run_review`` reads ``.text`` and hands it to
-    ``parse_verdict`` unchanged, so the verdict path behaves exactly as
-    it did.
+    other. ``run_review`` reads the typed ``.verdict`` the dispatcher
+    extracted from the reviewer's ``submit_verdict`` tool call, and falls
+    back to ``parse_verdict(reply.text)`` only when no tool call came back.
 
     ``cost`` is ``None`` when the dispatch measured nothing -- a
     dispatcher that is not this module's returns a plain ``str``, and
     a plain ``str`` carries no measurement. See :class:`ReviewCost`
     for what a ``None`` here does not claim: a dispatch that was
     abandoned may have spent money this record does not attribute.
+
+    ``verdict`` is the typed verdict extracted from an opportunistic
+    ``submit_verdict`` tool call (present only when a harness emits one);
+    ``verdict_error`` says the call was malformed; ``verdict_source``
+    names which channel the verdict came from (see :data:`VerdictSource`).
+    The ``<verdict>`` text block stays the contract the prompt asks for,
+    and :func:`~mahavishnu.core.merge_to_main._reply_verdict` refuses a
+    reply whose structured verdict disagrees with its text block.
     """
 
     text: str
     cost: ReviewCost | None = None
+    verdict: merge_to_main.MergeReviewVerdict | None = None
+    verdict_error: str | None = None
+    verdict_source: VerdictSource = "text_fallback"
 
 
-def _extract_agent_text(worker_output: str) -> str:
+def _extract_agent_text(
+    worker_output: str,
+    events: Sequence[Mapping[str, Any]] | None = None,
+) -> str:
     """The agent's reply text from a worker's captured output.
 
     Without this step the verdict block reaches the parser
@@ -1135,7 +1295,7 @@ def _extract_agent_text(worker_output: str) -> str:
     parse as JSON, and a capture that ends mid-event still has the
     field to read.
     """
-    event_text = _last_result_event_text(worker_output)
+    event_text = _last_result_event_text(worker_output, events)
     if event_text is not None:
         return event_text
     matches = list(_SDK_RESULT_RE.finditer(worker_output))
@@ -1166,6 +1326,152 @@ def _parse_pool_result(text: str) -> str:
             if isinstance(value, str) and value.strip():
                 return value
     return text
+
+
+#: Where a reviewer's verdict came from. ``text_fallback`` is the
+#: ``<verdict>`` text block, the contract the prompt asks for;
+#: ``tool_output`` is the opportunistic structured channel (a
+#: ``submit_verdict`` tool call validated by
+#: :class:`~mahavishnu.core.merge_to_main.MergeReviewVerdict`), present
+#: only when a harness emits one. Logged per dispatch so the structured
+#: seam's adoption is countable from the merge CLI's logs.
+VerdictSource = Literal["tool_output", "text_fallback"]
+
+
+@dataclass(frozen=True)
+class ExtractedVerdict:
+    """What the capture's structured verdict tool call carried.
+
+    ``source`` names the channel: ``tool_output`` when a ``submit_verdict``
+    call was present (valid or not -- an invalid call is a malformed
+    verdict, never rescued by parsing the text), ``text_fallback`` when no
+    call was present and the reply text is all there is to parse.
+    """
+
+    verdict: merge_to_main.MergeReviewVerdict | None = None
+    error: str | None = None
+    source: VerdictSource = "text_fallback"
+
+
+def _event_tool_uses(event: Mapping[str, Any]) -> Iterator[Mapping[str, Any]]:
+    """The ``tool_use`` content blocks of one assistant stream-json event.
+
+    Claude Code's stream-json emits the model's tool calls as content
+    blocks on an ``assistant`` message: ``{"type": "assistant",
+    "message": {"role": "assistant", "content": [{"type": "tool_use",
+    "name": ..., "input": {...}}]}}``. Only an ``assistant`` event is
+    read: a ``user`` event carries tool results and a ``result`` event
+    carries the reply text (which could quote a tool call), and neither
+    is the model calling the verdict tool. A block carried at the event's
+    top level is read too, so a harness flattening the shape still
+    parses -- again only on an ``assistant`` event.
+    """
+    if event.get("type") != "assistant":
+        return
+    message = event.get("message")
+    role: Any = message.get("role") if isinstance(message, Mapping) else None
+    if role is not None and role != "assistant":
+        return
+    content: Any = message.get("content") if isinstance(message, Mapping) else None
+    if not isinstance(content, list):
+        content = event.get("content")
+    if not isinstance(content, list):
+        return
+    for block in content:
+        if isinstance(block, Mapping) and block.get("type") == "tool_use":
+            yield block
+
+
+def _tool_use_events(
+    worker_output: str,
+    events: Sequence[Mapping[str, Any]] | None = None,
+) -> Iterator[Mapping[str, Any]]:
+    """Every ``tool_use`` block in the capture's stream-json events."""
+    stream = _parse_stream_events(worker_output) if events is None else events
+    for event in stream:
+        yield from _event_tool_uses(event)
+
+
+def extract_structured_verdict(
+    worker_output: str,
+    events: Sequence[Mapping[str, Any]] | None = None,
+) -> ExtractedVerdict:
+    """Read an opportunistic ``submit_verdict`` tool call out of the capture.
+
+    The review worker is a one-shot ``claude -p`` session with no
+    ``submit_verdict`` tool, so the prompt asks for the ``<verdict>``
+    text block and the normal reply carries no tool call. A harness that
+    does expose the output tool is still accepted: its call arrives as a
+    ``tool_use`` content block on an ``assistant`` message (only an
+    assistant event is read), validated through the typed model. A
+    structured verdict and a ``<verdict>`` block in the same reply must
+    agree -- :func:`~mahavishnu.core.merge_to_main._reply_verdict`
+    refuses a disagreement.
+
+    More than one ``submit_verdict`` call is refused unless every call
+    carries identical arguments: two differing calls are as ambiguous as
+    two verdict blocks, and picking the last could open the gate on a
+    call nobody meant as the answer. A call whose arguments do not
+    validate is a malformed verdict -- reported as an error and never
+    rescued by falling back to the text. With no call present the
+    extraction is a ``text_fallback`` with no verdict.
+    """
+    calls = [
+        block
+        for block in _tool_use_events(worker_output, events)
+        if block.get("name") == merge_to_main.REVIEW_VERDICT_TOOL_NAME
+    ]
+    if not calls:
+        return ExtractedVerdict()
+    inputs = [call.get("input") for call in calls]
+    if any(other != inputs[0] for other in inputs[1:]):
+        return ExtractedVerdict(
+            error=(
+                "malformed: the reply carried more than one differing "
+                f"{merge_to_main.REVIEW_VERDICT_TOOL_NAME} tool call, so "
+                "the reviewer's verdict cannot be identified"
+            ),
+            source="tool_output",
+        )
+    raw = inputs[0]
+    payload = raw if isinstance(raw, Mapping) else {}
+    try:
+        verdict = merge_to_main.MergeReviewVerdict.model_validate(dict(payload))
+    except ValidationError as exc:
+        return ExtractedVerdict(
+            error=(
+                f"malformed: the {merge_to_main.REVIEW_VERDICT_TOOL_NAME} "
+                f"tool call did not match the verdict schema: {exc}"
+            ),
+            source="tool_output",
+        )
+    return ExtractedVerdict(verdict=verdict, source="tool_output")
+
+
+def _record_verdict_source(extraction: ExtractedVerdict, agent: str) -> None:
+    """Log the verdict source and decision for this dispatch.
+
+    The observability contract for the structured-verdict seam: a log
+    line carrying ``review.verdict.source`` (``tool_output`` or
+    ``text_fallback``) and the decision, so the rate at which each
+    channel is used is countable from the merge CLI's logs.
+
+    It used to be an OpenTelemetry span attribute, which recorded
+    nowhere: the merge CLI's import graph never reaches
+    ``trace.set_tracer_provider`` (``mahavishnu/core/observability.py``),
+    so the tracer resolved to the no-op provider. Logging the counter is
+    the smaller honest option -- installing a process-global provider in
+    this module for one attribute would be a side effect the CLI does
+    not ask for. The merge CLI's ``main()`` sets INFO so this line is
+    emitted on the hook path too.
+    """
+    decision = extraction.verdict.decision if extraction.verdict is not None else None
+    logger.info(
+        "review verdict source=%s decision=%s agent=%r",
+        extraction.source,
+        decision,
+        agent,
+    )
 
 
 #: The pool's default worker substrate is ``terminal-shepherd`` (the default since
@@ -1580,17 +1886,45 @@ async def _steer_after(delay: float, path: Path, agent: str) -> None:
     )
 
 
-def _routed_prompt(agent: str, prompt: str, steer_path: Path | None) -> str:
+def _apply_dispatch_budget(prompt: str, timeout: float) -> str:
+    """Put this dispatch's actual budget into the prompt's budget text.
+
+    The prompt is built once per round with the default ceiling; a
+    stage-capped or retry dispatch gets a shorter timeout from the
+    pipeline, and its prompt has to state the clock the reviewer really
+    has rather than the default. When the prompt carries the default
+    budget section, it is replaced; a caller-supplied prompt without
+    one gets the section appended.
+    """
+    shared = _prompt_budget_sections()
+    actual = _prompt_budget_sections(timeout)
+    if shared == actual:
+        return prompt
+    shared_text = "\n\n".join(shared)
+    actual_text = "\n\n".join(actual)
+    if shared_text in prompt:
+        return prompt.replace(shared_text, actual_text)
+    return f"{prompt}\n\n{actual_text}"
+
+
+def _routed_prompt(
+    agent: str,
+    prompt: str,
+    steer_path: Path | None,
+    timeout: float = REVIEW_DISPATCH_TIMEOUT,
+) -> str:
     """The prompt the reviewer is actually given.
 
     The steering instruction is added here rather than in
     :func:`build_review_prompt` because the request is written for **one**
     reviewer: the path names this dispatch's file, and a shared prompt
-    would offer every reviewer in the round the same file.
+    would offer every reviewer in the round the same file. The budget
+    text is narrowed to this dispatch's actual timeout for the same
+    reason.
     """
     routed = (
         f"You are acting as the {agent!r} specialist reviewer.\n\n"
-        f"{prompt}\n\n"
+        f"{_apply_dispatch_budget(prompt, timeout)}\n\n"
         "You are one of several independent reviewers; return only your "
         "verdict block."
     )
@@ -1671,10 +2005,10 @@ async def dispatch_review_async(
     # all -- it sends the reviewer looking for a message that is not
     # coming.
     steer_path: Path | None = None
-    steer_delay = timeout - REVIEW_STEER_MARGIN_SECONDS
+    steer_delay = _steer_delay_seconds(timeout)
     if steer_dir is not None and steer_delay > 0:
         steer_path = _steer_request_path(steer_dir, agent)
-    routed_prompt = _routed_prompt(agent, prompt, steer_path)
+    routed_prompt = _routed_prompt(agent, prompt, steer_path, timeout)
     steer_task: asyncio.Task[None] | None = None
     try:
         timeout_margin = min(
@@ -1751,7 +2085,22 @@ async def dispatch_review_async(
         # directory before it dispatches, so a request can never be read
         # by a later round.
         if steer_task is not None:
-            steer_task.cancel()
+            if not steer_task.done():
+                steer_task.cancel()
+            try:
+                await steer_task
+            except asyncio.CancelledError:
+                # Only the cancellation we just requested is absorbed;
+                # a cancellation delivered to THIS dispatch while it
+                # awaits the steering task must propagate, or a cancelled
+                # dispatch would fall through and return a reply.
+                current = asyncio.current_task()
+                if not steer_task.cancelled() or (
+                    current is not None and current.cancelling()
+                ):
+                    raise
+            except Exception:
+                logger.exception("the review steering task for %r failed", agent)
 
     reply = _extract_reply_text(call_result)
 
@@ -1845,9 +2194,15 @@ async def dispatch_review_async(
     # result event of any shape -- but they are the capture's own last
     # word about the run, read from one place.
     worker_output = _parse_pool_result(reply)
+    events = _parse_stream_events(worker_output)
+    extraction = extract_structured_verdict(worker_output, events=events)
+    _record_verdict_source(extraction, agent)
     return DispatchReply(
-        text=_extract_agent_text(worker_output),
-        cost=parse_review_cost(worker_output),
+        text=_extract_agent_text(worker_output, events=events),
+        cost=parse_review_cost(worker_output, events=events),
+        verdict=extraction.verdict,
+        verdict_error=extraction.error,
+        verdict_source=extraction.source,
     )
 
 
