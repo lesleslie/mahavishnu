@@ -384,30 +384,28 @@ vector = [
 # Lazy-imported at runtime; install only when the pydantic_ai adapter is used.
 #
 # The floor is `~=2.79`, not `>=2.79`: a minor floor, so any 2.x from
-# 2.79.0 up is allowed and 3.0 is not. The installed harness 0.79.0 pins
-# `pydantic-ai-slim==2.79.0` exactly and the published harness 0.80.0 pins
-# `==2.80.0`, so a floor that admitted 3.0 would let this repository
-# resolve a version neither harness can use. The operator set the floor on
-# 2026-12-06 -- see
-# `docs/decisions/2026-12-06-pydantic-ai-posture.md` rule 3.
+# 2.79.0 up is allowed and 3.0 is not. The operator set the floor on
+# 2026-12-06 -- see `docs/decisions/2026-12-06-pydantic-ai-posture.md` rule 3.
 #
-# The lock resolves 2.80.0, the version the published harness pins, and it
-# got there seven days before the repository's own seven-day dependency
-# cooldown would have admitted the release: both packages of the
-# resolution's closure are carved out of that cooldown (class 4 below).
-# The clause and the lock land together -- a clause at `~=2.79` with a
-# lock at 2.77.0 makes `uv lock` and `uv sync` fail -- and they landed
-# together on 2026-12-09.
+# The lock resolves `pydantic-ai-slim` 2.83.0 (with `pydantic-graph` 2.83.0)
+# and `pydantic-ai-harness` 0.83.0. The harness pins `pydantic-ai-slim`
+# exactly, so the two move together; `~=0.83` is the harness release whose
+# pin matches the locked slim version. The class-4 cooldown carve-outs for
+# `pydantic-ai-slim` and `pydantic-graph` expired on 2026-12-16 and were
+# deleted on 2026-12-18, so the plain seven-day cooldown governs both
+# packages again (see the `[tool.uv.exclude-newer-package]` table below).
 #
-# The cost the carve-out took is the `mcp` extra's cap: from
-# pydantic-ai-slim 2.78.0 on, the extra holds `fastmcp-slim[client]`
-# below 4.2.6, so the lock's one resolution of fastmcp was 4.2.5 rather
-# than 4.2.7. Session-Buddy 0.41.0 requires fastmcp>=4.2.9, so the
-# [tool.uv].override-dependencies entries below lift the cap to admit
+# The `mcp` extra's cap holds `fastmcp-slim[client]` below 4.2.6 from
+# pydantic-ai-slim 2.78.0 on. Session-Buddy 0.41.0 requires fastmcp>=4.2.9,
+# so the [tool.uv].override-dependencies entries below lift the cap to admit
 # that floor and accept the kept-alive stdio leak that cap guards
 # against — see docs/decisions/2026-12-26-fastmcp-4.2.9-override.md.
+# The harness carries the zero-LLM context-trimming tier the pydantic-ai
+# adapter runs (Phase T): `SlidingWindowCompaction`, `ClearToolResults` and
+# `ToolOutputLimits`.
 ai = [
     "pydantic-ai-slim[mcp,openai,anthropic,google,groq]~=2.79",
+    "pydantic-ai-harness~=0.83",
 ]
 
 # Optional: Serverless GPU execution via RunPod SDK 2.0

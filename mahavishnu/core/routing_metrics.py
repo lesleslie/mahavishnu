@@ -140,6 +140,9 @@ class RoutingMetrics:
         self._budget_alert_counter: Counter | None = None
         self._ab_test_counter: Counter | None = None
         self._rate_limit_rejected_counter: Counter | None = None
+        self._context_trim_events_counter: Counter | None = None
+        self._context_trim_messages_counter: Counter | None = None
+        self._context_trim_tokens_counter: Counter | None = None
 
         # Gauge metrics
         self._adapter_success_rate_gauge: dict[AdapterType, Gauge] = {}
@@ -242,6 +245,39 @@ class RoutingMetrics:
         except ValueError:
             logger.debug(
                 f"Reusing existing rate limit rejected counter: {self.server_name}"
+            )
+
+        # Context-trimming counters (Phase T): countable trim events, dropped
+        # messages and estimated tokens saved.
+        try:
+            self._context_trim_events_counter = Counter(
+                "mahavishnu_context_trim_events_total",
+                "Total zero-LLM context-trimming events",
+                ["server", "handler", "reason"],
+            )
+        except ValueError:
+            logger.debug(
+                f"Reusing existing context trim events counter: {self.server_name}"
+            )
+        try:
+            self._context_trim_messages_counter = Counter(
+                "mahavishnu_context_trim_messages_dropped_total",
+                "Total messages dropped by context trimming",
+                ["server", "handler"],
+            )
+        except ValueError:
+            logger.debug(
+                f"Reusing existing context trim messages counter: {self.server_name}"
+            )
+        try:
+            self._context_trim_tokens_counter = Counter(
+                "mahavishnu_context_trim_tokens_saved_total",
+                "Estimated tokens saved by context trimming",
+                ["server", "handler"],
+            )
+        except ValueError:
+            logger.debug(
+                f"Reusing existing context trim tokens counter: {self.server_name}"
             )
 
         # Create current cost gauge
@@ -616,6 +652,42 @@ class RoutingMetrics:
             ).inc()
             logger.debug("Rate limit rejected: model=%s", model)
 
+    def record_context_trim(
+        self,
+        handler: str,
+        reason: str,
+        messages_dropped: int,
+        tokens_saved: int,
+    ) -> None:
+        """Record one zero-LLM context-trimming event.
+
+        Args:
+            handler: Compaction strategy that trimmed the history
+            reason: Why compaction was requested
+            messages_dropped: Number of messages the trim removed
+            tokens_saved: Estimated tokens the trim removed
+        """
+        self._ensure_enabled()
+        if self._context_trim_events_counter is not None:
+            self._context_trim_events_counter.labels(
+                server=self.server_name, handler=handler, reason=reason
+            ).inc()
+        if self._context_trim_messages_counter is not None and messages_dropped:
+            self._context_trim_messages_counter.labels(
+                server=self.server_name, handler=handler
+            ).inc(messages_dropped)
+        if self._context_trim_tokens_counter is not None and tokens_saved:
+            self._context_trim_tokens_counter.labels(
+                server=self.server_name, handler=handler
+            ).inc(tokens_saved)
+        logger.debug(
+            "Context trim recorded: handler=%s reason=%s dropped=%s tokens_saved=%s",
+            handler,
+            reason,
+            messages_dropped,
+            tokens_saved,
+        )
+
     def get_metrics_summary(self) -> dict[str, Any]:
         """Get summary of current metrics.
 
@@ -632,6 +704,7 @@ class RoutingMetrics:
             "cost_tracking": self._cost_counter is not None,
             "alert_tracking": self._budget_alert_counter is not None,
             "ab_test_tracking": self._ab_test_counter is not None,
+            "context_trim_tracking": self._context_trim_events_counter is not None,
         }
 
 

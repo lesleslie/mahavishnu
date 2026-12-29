@@ -151,6 +151,18 @@ class TestRoutingMetrics:
         summary = metrics.get_metrics_summary()
         assert summary["routing_tracking"] or summary["enabled"]
 
+    def test_record_context_trim(self, reset_metrics):
+        """Should record zero-LLM context-trimming events and counters."""
+        metrics = get_routing_metrics()
+        metrics.record_context_trim(
+            handler="sliding_window",
+            reason="threshold",
+            messages_dropped=6,
+            tokens_saved=1200,
+        )
+        summary = metrics.get_metrics_summary()
+        assert summary["context_trim_tracking"]
+
     def test_fallback_chain_and_runtime_error_path(
         self, reset_metrics, monkeypatch: pytest.MonkeyPatch
     ):

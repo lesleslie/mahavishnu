@@ -21,11 +21,18 @@ from functools import lru_cache
 from inspect import isawaitable
 import logging
 import re
+import shutil
 import time
 from typing import TYPE_CHECKING, Any, TypeVar, cast
 
 import httpx2 as httpx
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    field_validator,
+    model_validator,
+)
 
 try:
     from oneiric.core.ids import generate_id as generate_config_id
@@ -53,11 +60,15 @@ from mahavishnu.core.errors import (
     ErrorCode,
     MahavishnuError,
 )
+from mahavishnu.core.paths import STATE_DIR
 
 # Type variables for structured output
 OutputT = TypeVar("OutputT", bound=BaseModel)
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
+    from pydantic_ai.capabilities import AbstractCapability
     from pydantic_ai.settings import ModelSettings
 
     from mahavishnu.core.dead_letter_queue import DeadLetterQueue
@@ -349,6 +360,24 @@ def _bounded_broadcast_value(value: Any) -> Any:
     return bounded
 
 
+def _resolve_context_window(model: Any) -> int | None:
+    """Resolve a model's context window for the fraction compaction threshold.
+
+    Accepts a built model (which reports its own profile window) or a
+    ``provider:model`` string (looked up in genai-prices). Returns ``None``
+    when the window is unknown.
+    """
+    if model is None:
+        return None
+    if not isinstance(model, str) and not hasattr(model, "context_window"):
+        return None
+    try:
+        from pydantic_ai_harness.compaction import resolve_context_window
+    except ImportError:
+        return None
+    return resolve_context_window(model)
+
+
 def _usage_limits(settings: PydanticAISettings) -> Any:
     """Build the per-run request and tool-call limits from adapter settings."""
     from pydantic_ai import UsageLimits
@@ -537,6 +566,88 @@ class AgentResult(BaseModel):
     )
 
 
+# Messages a sliding-window trim keeps besides its retained tail: the
+# compaction note, the preserved first user message and the pending request.
+_TRIM_OVERHEAD_MESSAGES = 3
+
+
+class ContextTrimmingSettings(BaseModel):
+    """Thresholds for the adapter's zero-LLM context-trimming tier (Phase T).
+
+    Every tier these settings enable is zero-LLM: old tool results are blanked
+    in place, a history past ``max_messages`` is trimmed down to
+    ``effective_keep_messages`` with tool-call / tool-return pairs preserved,
+    and oversized tool returns are spilled then truncated. No summariser is
+    called.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    enabled: bool = Field(
+        default=True, description="Enable the zero-LLM trimming capabilities"
+    )
+    max_messages: int = Field(
+        default=40,
+        ge=4,
+        description=(
+            "Message-count threshold; a triggered trim leaves the tail at "
+            "keep_messages so the trigger has hysteresis"
+        ),
+    )
+    keep_messages: int | None = Field(
+        default=None,
+        ge=1,
+        description=(
+            "Tail retained after a message-count trim; defaults to half of "
+            "max_messages, capped to leave room below the trigger"
+        ),
+    )
+    max_tokens: int | None = Field(
+        default=None,
+        ge=1,
+        description="Token threshold; takes precedence over max_fraction",
+    )
+    max_fraction: float = Field(
+        default=0.8,
+        gt=0.0,
+        le=1.0,
+        description="Share of the context window that triggers compaction",
+    )
+    context_window: int | None = Field(
+        default=None,
+        ge=1,
+        description="Context-window override for the max_fraction threshold",
+    )
+    keep_tool_result_pairs: int = Field(
+        default=3,
+        ge=0,
+        description="Most recent tool-call / tool-return pairs left uncleared",
+    )
+    tool_output_max_chars: int = Field(
+        default=10_000,
+        ge=1,
+        description="Tool-return size that triggers spill-then-truncate",
+    )
+
+    @model_validator(mode="after")
+    def _keep_below_trigger(self) -> ContextTrimmingSettings:
+        limit = self.max_messages - _TRIM_OVERHEAD_MESSAGES
+        if self.keep_messages is not None and self.keep_messages > limit:
+            raise ValueError(
+                f"keep_messages must be at most {limit} "
+                f"(max_messages - {_TRIM_OVERHEAD_MESSAGES})"
+            )
+        return self
+
+    @property
+    def effective_keep_messages(self) -> int:
+        """Tail kept after a trim, leaving room below ``max_messages``."""
+        if self.keep_messages is not None:
+            return self.keep_messages
+        ceiling = self.max_messages - _TRIM_OVERHEAD_MESSAGES
+        return max(1, min(self.max_messages // 2, ceiling))
+
+
 class PydanticAISettings(BaseModel):
     """Settings for Pydantic-AI adapter."""
 
@@ -580,6 +691,10 @@ class PydanticAISettings(BaseModel):
         default=1.0,
         ge=0.0,
         description="Seconds before the first retry of a transient model error",
+    )
+    context_trimming: ContextTrimmingSettings = Field(
+        default_factory=ContextTrimmingSettings,
+        description="Zero-LLM context-trimming thresholds",
     )
 
     @field_validator("fallback_strategy")
@@ -704,6 +819,8 @@ class PydanticAIAdapter[OutputT: BaseModel](OrchestratorAdapter):
         self._component_prefixes_cache: tuple[str, ...] | None = None
         self._model_cache: dict[tuple[str, str, str | None], Any] = {}
         self._broadcast_tasks: set[asyncio.Task[Any]] = set()
+        self._overflow_store: Any | None = None
+        self._overflow_store_dir: Path | None = None
 
         # Check if pydantic-ai is available
         try:
@@ -1046,6 +1163,58 @@ class PydanticAIAdapter[OutputT: BaseModel](OrchestratorAdapter):
             "details": health_details,
         }
 
+    def _get_overflow_store(self) -> Any:
+        """Return the adapter-owned spill store, creating it on first use.
+
+        One store serves every agent and fallback attempt the adapter builds,
+        so a handle spilled in one attempt stays readable from another. Its
+        spills live in a per-adapter directory pruned in ``shutdown()``.
+        """
+        if self._overflow_store is None:
+            from pydantic_ai_harness.tool_output_limits import LocalFileOverflowStore
+
+            spill_dir = STATE_DIR / "tool-output-spills" / generate_config_id()
+            self._overflow_store = LocalFileOverflowStore(base_dir=spill_dir)
+            self._overflow_store_dir = spill_dir
+        return self._overflow_store
+
+    async def _prune_overflow_store(self) -> None:
+        """Remove this adapter's spilled tool-output files on shutdown."""
+        spill_dir = self._overflow_store_dir
+        self._overflow_store = None
+        self._overflow_store_dir = None
+        if spill_dir is None:
+            return
+        await asyncio.to_thread(shutil.rmtree, spill_dir, True)
+        logger.debug("Pruned tool-output spill directory: %s", spill_dir)
+
+    def _context_trimming_capabilities(
+        self, model: Any = None
+    ) -> list[AbstractCapability[Any]]:
+        """Build the zero-LLM context-trimming capabilities for a new agent.
+
+        Returns an empty list when trimming is disabled, or when the harness
+        package is not installed, so the adapter still runs untrimmed. The
+        model's context window feeds the fraction threshold when settings
+        carry no explicit ``context_window`` override.
+        """
+        if not self.settings.context_trimming.enabled:
+            return []
+        try:
+            from mahavishnu.agents.pydantic_ai_context import (
+                build_context_trimming_capabilities,
+            )
+        except ImportError:
+            logger.warning(
+                "pydantic-ai-harness not installed; context trimming disabled"
+            )
+            return []
+        return build_context_trimming_capabilities(
+            self.settings.context_trimming,
+            overflow_store=self._get_overflow_store(),
+            context_window=_resolve_context_window(model),
+        )
+
     async def create_agent(
         self,
         name: str,
@@ -1106,7 +1275,10 @@ class PydanticAIAdapter[OutputT: BaseModel](OrchestratorAdapter):
                 system_prompt=instructions,
                 output_type=output_type or self.output_type or str,
                 toolsets=agent_tools if agent_tools else None,
-                capabilities=self._build_capabilities(),
+                capabilities=[
+                    *self._build_capabilities(),
+                    *self._context_trimming_capabilities(model_arg),
+                ],
             )
 
             self._agents[agent_id] = {
@@ -1349,6 +1521,7 @@ class PydanticAIAdapter[OutputT: BaseModel](OrchestratorAdapter):
 
             self._agents.clear()
             self._initialized = False
+            await self._prune_overflow_store()
 
             logger.info("PydanticAIAdapter shut down")
 
@@ -1805,12 +1978,16 @@ class PydanticAIAdapter[OutputT: BaseModel](OrchestratorAdapter):
 
         for i, model_config in enumerate(models):
             try:
+                model_obj = self._get_model(model_config)
                 agent = Agent(
-                    model=self._get_model(model_config),
+                    model=model_obj,
                     system_prompt=system_prompt_arg,
                     output_type=output_type,
                     toolsets=cast("Any", tools) if tools else None,
-                    capabilities=self._build_capabilities(),
+                    capabilities=[
+                        *self._build_capabilities(),
+                        *self._context_trimming_capabilities(model_obj),
+                    ],
                 )
 
                 # Build context with repos
@@ -1875,6 +2052,7 @@ class PydanticAIAdapter[OutputT: BaseModel](OrchestratorAdapter):
 __all__ = [
     "AgentResult",
     "AgentStatus",
+    "ContextTrimmingSettings",
     "FallbackStrategy",
     "MCPToolConfig",
     "ModelConfig",
