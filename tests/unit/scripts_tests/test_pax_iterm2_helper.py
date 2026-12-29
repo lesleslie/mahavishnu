@@ -157,6 +157,66 @@ def test_popover_html_escapes_values(monkeypatch: pytest.MonkeyPatch) -> None:
     assert "<b>State:</b> working" in html
 
 
+@pytest.mark.req(["REQ-ITERM2HUD-002"])
+async def test_dispatch_banner_reports_welcome_panel_presence(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    helper = _load_helper(monkeypatch)
+    monkeypatch.setenv("PENNY_ITERM2_DIR", str(tmp_path))
+
+    class Line:
+        def __init__(self, text: str) -> None:
+            self.text = text
+
+        def string(self) -> str:
+            return self.text
+
+    class Screen:
+        def __init__(self, lines: list[str]) -> None:
+            self.lines = [Line(text) for text in lines]
+            self.number_of_lines = len(self.lines)
+
+        def line(self, index: int) -> Line:
+            return self.lines[index]
+
+    class Session:
+        def __init__(self, screen: Screen) -> None:
+            self.screen = screen
+
+        async def async_get_screen_contents(self) -> Screen:
+            return self.screen
+
+    banner = Screen(
+        [
+            "Penny Pax",
+            "/fleet for ecosystem health · /tasks for local agents",
+        ]
+    )
+    session = Session(banner)
+
+    class App:
+        def get_session_by_id(self, guid: str) -> Session | None:
+            return session if guid == "abc" else None
+
+    async def fake_get_app(connection: object) -> App:
+        return App()
+
+    monkeypatch.setattr(helper.iterm2, "async_get_app", fake_get_app)
+    monkeypatch.setattr(helper, "_connection", object())
+    assert await helper._dispatch({"action": "banner", "session": "w0t0p0:abc"}) == {
+        "ok": True,
+        "present": True,
+    }
+    banner.number_of_lines = 1
+    assert await helper._dispatch({"action": "banner", "session": "w0t0p0:abc"}) == {
+        "ok": True,
+        "present": False,
+    }
+    assert await helper._dispatch(
+        {"action": "banner", "session": "w0t0p0:missing"}
+    ) == {"ok": True, "present": None}
+
+
 @pytest.mark.req(["REQ-ITERM2HUD-009"])
 def test_config_dir_honours_override(monkeypatch: pytest.MonkeyPatch) -> None:
     helper = _load_helper(monkeypatch)
@@ -303,7 +363,7 @@ def test_compose_hud_full_fields_and_width_variants(
             "pax_fleet": "fleet 6/6",
             "pax_pool": "pool 3 workers",
             "pax_mcp": "tools: 5/5",
-            "pax_host": "ssh: mac",
+            "pax_size": "182×53",
         },
         fields=fields,
         now=1000.0,
@@ -313,7 +373,7 @@ def test_compose_hud_full_fields_and_width_variants(
         '     Penny Pax       |   elapsed: 10s   |  2 pax need input  |  '
         '     shell: 5s        |  tasks: 2/3 (1 blocked)  |  1 task (Expl'
         'ore 5s)   |    main: *↑2↓1     |  fleet: 6/6 | pool: 3 workers  '
-        '|      tools: 5/5      |     ssh: mac'
+        '|      tools: 5/5      |      182×53'
     )
     assert len(variants) == 4
     assert "need input" not in variants[1]
@@ -702,7 +762,7 @@ def test_compose_hud_expands_to_width_and_keeps_git_paren(
             "pax_fleet": "fleet 6/6",
             "pax_pool": "pool healthy",
             "pax_mcp": "mcp 0/828 tools",
-            "pax_host": "les@les-pro",
+            "pax_size": "182×53",
         },
         fields=["14", "20", "40", "62", "63", "64", "70"],
         now=1000.0,
@@ -759,7 +819,7 @@ def test_compose_hud_keeps_fixed_field_fractions_as_values_change(
         "pax_started": "940",
         "pax_git": "main \u219129 (rebasing)",
         "pax_fleet": "fleet 6/6",
-        "pax_host": "les@les-pro",
+        "pax_size": "182×53",
     }
     with_tool = helper.compose_hud(
         {**values, "pax_tool": "run_code", "pax_tool_started": "949"},

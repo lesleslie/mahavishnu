@@ -94,11 +94,12 @@ those changes must live here.
 | `ui.rendering.tool_output` | `_patch_tool_output` | Tool-name accents (`TOOL_ACCENTS`); live markdown-block headers with a pulsing dot that settles green/red; violet shell headers; green `exit 0` result rows |
 | `ui.rendering.explored_group` | `_patch_explored_group` | Green `● Explored …` line with a pulsing dot that settles on the group's outcome |
 | `ui.rendering.rendering` | `_patch_markdown_style` | Orange markdown borders/bullets/numbers, cyan inline code, green prompt marker; prompt echoes pad their tinted rows to the full terminal width, like diff rows; wraps `StreamRenderer._render_result` to settle tool-call dots by outcome, and `StreamRenderer._render_with_plugins` so plugin-drawn tool headers (from `run_summary.py`) render as live dot blocks |
-| `ui.prompt.live_prompt` | `_patch_live_prompt` | Working spinner coloured by activity, white prompt rules with the `Enter:` input hint floated right; wraps `tick()` to invalidate running dot blocks each frame (the pulse driver); prompt pets: idle scenes with a cat (chasing dog or yarn ball), a mooing cow, a mushroom thief (wizard, bear, fairy or alien), a passing UFO, a butterfly or a flock of butterflies fluttering across, a hummingbird hovering on through, or a horse race galloping left; left-facing animals (cat, dog, cow, yarn cat, horse, llama, camel) only travel the way their glyph faces (right to left), while forward-facing actors may enter and leave either side; typing sends the forward-facing actors running off the right end ahead of typed text and ends the left-facing animals' scenes (`PENNY_CAT=0` disables, `PENNY_DOG=0` disables the dog) |
+| `ui.prompt.live_prompt` | `_patch_live_prompt` | Working spinner coloured by activity, white prompt rules with the `Enter:` input hint floated right (relabelled `F4: delivery` / `Ctrl-J: newline`, without `/input`); wraps `tick()` to invalidate running dot blocks each frame (the pulse driver); prompt pets: idle scenes with a cat (chasing dog or yarn ball), a mooing cow, a mushroom thief (wizard, bear, fairy or alien), a passing UFO, a butterfly or a flock of butterflies fluttering across, a hummingbird hovering on through, or a horse race galloping left; left-facing animals (cat, dog, cow, yarn cat, horse, llama, camel) only travel the way their glyph faces (right to left), while forward-facing actors may enter and leave either side; typing sends the forward-facing actors running off the right end ahead of typed text and ends the left-facing animals' scenes (`PENNY_CAT=0` disables, `PENNY_DOG=0` disables the dog) |
 | `ui.prompt.prompt_surface` | `_patch_prompt_surface` | "more below" hint in the rule colour |
 | `runtime.tasks` | `_patch_tasks` | Task rows, background-tool rows and the `/tasks` panel coloured by task type / activity, with a spacer row below the task panel and short task/question briefs |
 | `ui.menus.task_view` | `_patch_task_view` | `/tasks` inspector rows coloured by task type and tool |
 | `runtime.session_runtime` | `_patch_session_runtime` | Gives the editor the shown session's status so the spinner follows it |
+| `builtin_plugins.terminal_status` | `_patch_terminal_status` | Reports working as OSC 9;4 indeterminate progress so iTerm2 animates its tab progress ring instead of filling it solid from the plan percentage |
 | `ui.rendering.splash` | `_patch_splash` | Replays the pre-rendered splash instead of Pax's animation: the animated GIF inline on iTerm2 by default (`PENNY_SPLASH_GIF=0` keeps the ASCII frames), the PNG frames via Kitty's graphics animation on Kitty/Ghostty, else the ASCII frames |
 | `pydantic_ai_harness.file_system._events` / `_changes` / `_toolset` | `_patch_diff_*` | Raises diff limits (event chars, source chars, line pairs) |
 | `pydantic_ai_pax.cli.self_update` | `_pin_update_command` | Pins `/update` to Python 3.15 and runs `uv` against `~` |
@@ -286,9 +287,10 @@ the dog, and `PENNY_CAT_SEED` repeats the walks.
 - **iterm2.py** — when running inside iTerm2, uses the native animated tab
   outline from `terminal_status` (OSC 9;4), colours the tab-status dot by the
   active state/tool, updates the `user.pax_*` variables, and sets a faint
-  background badge with the live terminal size
-  (`\(session.columns)×\(session.rows)`, so it follows resizes). The badge tint
-  blends 12% away from the terminal background, so it is present but subtle.
+  background badge with the PAX wordmark once the welcome banner has scrolled
+  off the visible screen (the helper checks the banner's hint line on the
+  screen). The badge tint blends 12% away from the terminal background, so it
+  is present but subtle.
   Set `PENNY_ITERM2_BADGE=0` to hide it (or `=1` to force it on) as a quick debug
   switch, or toggle `badge` in the plugin settings menu. It bounces the Dock
   once when approval or input is needed. It adds `/peek [plan|diff [--stat] [path]| file <path>|image <path>|close]` (floating pane, falling back to a
@@ -297,7 +299,9 @@ the dog, and `PENNY_CAT_SEED` repeats the walks.
   `fleet_probe_seconds`; the settings menu exposes per-field toggles and the
   `standard`, `minimal`, `attention`, `fleet`, and `none` presets. The default
   visible fields are `10,11,12,13,14,20,31,40`; all selectable V1 codes are
-  `10,11,12,13,14,16,20,31,32,40,62,63,64,70`. Deferred: `35,53,54,61,66`
+  `10,11,12,13,14,16,20,31,32,40,62,63,64,70`. Field `70` shows the live terminal
+  dimensions (`columns×rows` from the helper; the user@host label is disabled
+  for now). Deferred: `35,53,54,61,66`
   and the removed badge code `83`.
 - **kit_inbox.py** — while the session is idle, asks Kit
   (`/federation/state?deliver_carry=1&self_session=<kit session>&scope=all`) for

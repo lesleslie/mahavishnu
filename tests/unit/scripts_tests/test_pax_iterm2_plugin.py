@@ -344,9 +344,9 @@ def test_badge_sequences_and_format(monkeypatch: pytest.MonkeyPatch) -> None:
     plugin, _ = _load_plugin(monkeypatch)
     assert plugin._set_badge("hi") == "\x1b]1337;SetBadgeFormat=aGk=\x1b\\"
     instance = plugin.Iterm2(_Host(), plugin.Iterm2Settings())
-    assert instance._badge_format() == "\\(session.columns)×\\(session.rows)"
+    assert instance._badge_format() == "PAX"
     instance._callsign = "Ochre Lantern"
-    assert instance._badge_format() == "\\(session.columns)×\\(session.rows)"
+    assert instance._badge_format() == "PAX"
 
 
 @pytest.mark.req(["REQ-ITERM2HUD-002"])
@@ -387,7 +387,7 @@ def test_report_sets_subtle_badge_with_size_once(
     marker = "1337;SetBadgeFormat="
     assert marker in data
     encoded = data.split(marker, 1)[1].split("\x1b\\", 1)[0]
-    assert base64.b64decode(encoded).decode() == "\\(session.columns)×\\(session.rows)"
+    assert base64.b64decode(encoded).decode() == "PAX"
     writes.clear()
     instance._report()
     again = "".join(writes)
@@ -424,6 +424,34 @@ def test_badge_env_switch_overrides_setting(
     enabled._report()
     data = "".join(writes)
     assert "SetBadgeFormat" in data
+
+
+@pytest.mark.req(["REQ-ITERM2HUD-002"])
+async def test_badge_waits_until_welcome_banner_scrolls_away(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    plugin, writes = _load_plugin(monkeypatch)
+    monkeypatch.setattr(plugin, "BADGE_POLL_SECONDS", 0.0)
+    monkeypatch.setattr(plugin, "BADGE_GRACE_SECONDS", 0.0)
+    instance = plugin.Iterm2(_Host(), plugin.Iterm2Settings())
+    instance._badge_visible = False
+    writes.clear()
+    instance._report()
+    assert "SetBadgeFormat" not in "".join(writes)
+
+    calls = 0
+
+    async def fake_banner() -> bool:
+        nonlocal calls
+        calls += 1
+        return calls < 2
+
+    monkeypatch.setattr(instance, "_helper_banner", fake_banner)
+    writes.clear()
+    await instance._reveal_badge_after_banner()
+    assert instance._badge_visible is True
+    assert calls == 2
+    assert "SetBadgeFormat" in "".join(writes)
 
 
 @pytest.mark.req(["REQ-ITERM2HUD-004"])
@@ -518,6 +546,7 @@ def test_blocked_detail_and_plan_shape_vars(
     assert values["pax_plan_blocked"] == "1"
     assert values["pax_plan_next"] == "doing two"
     assert values["pax_hud_fields"] == "10,11,12,13,14,20,31,40"
+    assert values["pax_host"] == ""
     assert values["pax_pid"]
 
 

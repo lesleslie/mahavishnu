@@ -97,6 +97,7 @@ _REF_STARTED = iterm2.Reference("user.pax_started")
 _REF_HUD_FIELDS = iterm2.Reference("user.pax_hud_fields")
 _REF_SESSION_ID = iterm2.Reference("id")
 _REF_COLUMNS = iterm2.Reference("columns")
+_REF_ROWS = iterm2.Reference("rows")
 
 FALLBACK_FIELDS = (
     {
@@ -166,7 +167,7 @@ FALLBACK_FIELDS = (
         "order": 64,
         "width": 20,
     },
-    {"code": "70", "label": "Host and SSH", "group": "host", "order": 70, "width": 16},
+    {"code": "70", "label": "Terminal size", "group": "host", "order": 70, "width": 16},
 )
 FALLBACK_WIDTHS = {entry["code"]: entry["width"] for entry in FALLBACK_FIELDS}
 FALLBACK_DEFAULT_FIELDS = ("10", "11", "12", "13", "14", "20", "31", "40")
@@ -182,6 +183,8 @@ HUD_FONT = "Menlo-Regular 13"
 HUD_FONT_SIZE = 13.0
 STATUS_FIELD_WIDTH = 20
 FIELD_SEPARATOR = " | "
+WELCOME_BANNER_MARKER = "for ecosystem health"
+"""Text on the welcome panel's hint line; present while the banner is still on screen."""
 try:
     _SOURCE_MTIME = Path(__file__).resolve().stat().st_mtime_ns
 except OSError:
@@ -195,6 +198,7 @@ _poller_task: asyncio.Task[None] | None = None
 _open_sessions: list[str] = []
 _attention_cache: list[dict[str, str]] = []
 _session_widths: dict[str, int] = {}
+_session_heights: dict[str, int] = {}
 
 
 def config_dir() -> Path:
@@ -640,7 +644,7 @@ def compose_hud(
             mcp = f"tools: {mcp[4:-6]}"
         add("64", mcp, 3)
     if "70" in selected:
-        add("70", _sanitize(values.get("pax_host"), 32), 3)
+        add("70", _sanitize(values.get("pax_size"), 32), 3)
 
     ordered = sorted(fragments, key=lambda item: item[1])
     steps: list[list[tuple[int, str, str]]] = [list(ordered)]
@@ -887,6 +891,7 @@ async def _register_status_bar(
         hud_fields: Any = _REF_HUD_FIELDS,
         _session_id: Any = _REF_SESSION_ID,
         session_columns: Any = _REF_COLUMNS,
+        session_rows: Any = _REF_ROWS,
     ) -> list[str] | str:
         values = {
             "pax_state": state,
@@ -925,6 +930,9 @@ async def _register_status_bar(
             1 for item in _attention_cache if item.get("session_id") != current_id
         )
         columns_width = _parse_int(session_columns) or _session_widths.get(current_id, 0)
+        rows_height = _parse_int(session_rows) or _session_heights.get(current_id, 0)
+        if columns_width and rows_height:
+            values["pax_size"] = f"{columns_width}×{rows_height}"
         return compose_hud(
             values,
             fields=selected,
@@ -973,7 +981,33 @@ async def _dispatch(request: dict[str, Any]) -> dict[str, Any]:
         return {"ok": True, "message": f"Closed {count} peek pane(s)."}
     if action == "open":
         return await _open_pane(request)
+    if action == "banner":
+        return {"ok": True, "present": await _banner_present(request.get("session"))}
     return {"ok": False, "error": f"Unknown action: {action}"}
+
+
+async def _banner_present(raw_session: Any) -> bool | None:
+    """Whether the welcome banner's hint line is still on the visible screen."""
+    if _connection is None:
+        return None
+    raw = str(raw_session or "").strip()
+    guid = raw.split(":", 1)[-1] if raw else ""
+    app = await iterm2.async_get_app(_connection)
+    session = app.get_session_by_id(guid) if guid else None
+    if session is None and not guid:
+        window = app.current_terminal_window
+        if window is not None and window.current_tab is not None:
+            session = window.current_tab.current_session
+    if session is None:
+        return None
+    try:
+        contents = await session.async_get_screen_contents()
+    except Exception:  # noqa: BLE001 - background_task: a screen read never breaks the helper
+        return None
+    return any(
+        WELCOME_BANNER_MARKER in contents.line(index).string()
+        for index in range(contents.number_of_lines)
+    )
 
 
 async def _close_panes() -> int:
@@ -1127,13 +1161,21 @@ async def _poll_once(connection: iterm2.Connection, now: float | None = None) ->
         sid = str(getattr(session, "session_id", "") or "")
         size = getattr(session, "grid_size", None)
         width = int(getattr(size, "width", 0) or 0) if size is not None else 0
+        height = int(getattr(size, "height", 0) or 0) if size is not None else 0
         if not width:
             try:
                 width = _parse_int(await session.async_get_variable("columns"))
             except Exception:  # noqa: BLE001 - terminal width is best effort
                 width = 0
+        if not height:
+            try:
+                height = _parse_int(await session.async_get_variable("rows"))
+            except Exception:  # noqa: BLE001 - tui_handler: terminal height is best effort
+                height = 0
         if sid and width > 0:
             _session_widths[sid] = width
+        if sid and height > 0:
+            _session_heights[sid] = height
         state = (await _get_var(session, "pax_state")).strip()
         if not state:
             continue

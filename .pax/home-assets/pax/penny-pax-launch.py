@@ -40,6 +40,7 @@ PROMPT_SURFACE_MODULE = "pydantic_ai_pax.ui.prompt.prompt_surface"
 TASKS_MODULE = "pydantic_ai_pax.runtime.tasks"
 TASK_VIEW_MODULE = "pydantic_ai_pax.ui.menus.task_view"
 SESSION_RUNTIME_MODULE = "pydantic_ai_pax.runtime.session_runtime"
+TERMINAL_STATUS_MODULE = "pydantic_ai_pax.builtin_plugins.terminal_status"
 SANDBOX_CALLS_MODULE = "pydantic_ai_pax.runtime.sandbox_calls"
 STATUS_MODULE = "pydantic_ai_pax.ui.rendering.status"
 SPLASH_MODULE = "pydantic_ai_pax.ui.rendering.splash"
@@ -2933,6 +2934,20 @@ def _patch_live_prompt(module: ModuleType) -> None:
     prompt = getattr(module, "LivePrompt", None)
     original_title = getattr(prompt, "_working_title", None)
     original_frame = getattr(prompt, "frame", None)
+    original_input_hint = getattr(prompt, "input_hint", None)
+
+    if callable(original_input_hint):
+
+        def input_hint(self: Any, *, width: int | None = None) -> str:
+            hint = original_input_hint(self, width=width)
+            key_label = getattr(self, "key_label", None)
+            queue = key_label("queue") if callable(key_label) else "F4"
+            hint = hint.replace(f"{queue} Delivery", f"{queue}: delivery")
+            hint = hint.replace("Ctrl+J newline", "Ctrl-J: newline")
+            suffix = " - /input"
+            return hint.removesuffix(suffix)
+
+        prompt.input_hint = input_hint
 
     if callable(original_title):
 
@@ -3043,6 +3058,12 @@ def _patch_live_prompt(module: ModuleType) -> None:
             return wait
 
         prompt.tick = tick
+
+
+def _patch_terminal_status(module: ModuleType) -> None:
+    """Report working as indeterminate so iTerm2 animates the tab ring instead of filling it solid."""
+    if callable(getattr(module, "_plan_progress_percent", None)):
+        module._plan_progress_percent = lambda _items: None
 
 
 def _patch_prompt_surface(module: ModuleType) -> None:
@@ -4200,6 +4221,7 @@ def _patches() -> dict[str, Callable[[ModuleType], None]]:
         patches[RENDERING_MODULE] = _patch_markdown_style
         patches[STATUS_MODULE] = _patch_status
         patches[SESSION_RUNTIME_MODULE] = _patch_session_runtime
+        patches[TERMINAL_STATUS_MODULE] = _patch_terminal_status
         patches[LIVE_PROMPT_MODULE] = _patch_live_prompt
         patches[PROMPT_SURFACE_MODULE] = _patch_prompt_surface
         patches[TASKS_MODULE] = _patch_tasks

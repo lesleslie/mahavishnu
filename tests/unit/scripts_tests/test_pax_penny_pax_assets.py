@@ -240,6 +240,29 @@ def test_launcher_takes_hint_row_out_of_frame() -> None:
     assert launcher._take_hint_rows(rows, "Enter: send - /input") is False
 
 
+def test_launcher_prompt_hint_relabels_and_drops_input() -> None:
+    launcher = _load_module(_LAUNCHER, "pax_penny_pax_hint_labels_test")
+
+    class Prompt:
+        def key_label(self, action: str) -> str:
+            return {"queue": "F4", "newline": "Ctrl+J"}[action]
+
+        def input_hint(self, *, width: int | None = None) -> str:
+            return "Enter: send - F4 Delivery - Ctrl+J newline - /input"
+
+    module = types.SimpleNamespace(theme=types.SimpleNamespace(), LivePrompt=Prompt)
+    launcher._patch_live_prompt(module)
+
+    assert Prompt().input_hint() == "Enter: send - F4: delivery - Ctrl-J: newline"
+
+
+def test_launcher_terminal_status_uses_indeterminate_progress() -> None:
+    launcher = _load_module(_LAUNCHER, "pax_penny_pax_terminal_status_test")
+    module = types.SimpleNamespace(_plan_progress_percent=lambda _items: 50)
+    launcher._patch_terminal_status(module)
+    assert module._plan_progress_percent(("item",)) is None
+
+
 def test_launcher_replaces_only_the_bottom_rule_with_hint() -> None:
     launcher = _load_module(_LAUNCHER, "pax_penny_pax_bottom_rule_test")
     rule = "\x1b[90m" + "\u2500" * 20 + "\x1b[0m"

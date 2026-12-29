@@ -1,8 +1,8 @@
 """iTerm2 integration: action-reactive tab dot, HUD variables, subtle badge, and /peek panes.
 
 Tab status dot, badge and user variables are written with iTerm2 escape
-sequences, so they need no helper process. The badge shows the live terminal
-size, in a faint tint just off the terminal background. The native animated tab outline
+sequences, so they need no helper process. The badge shows the PAX wordmark,
+in a faint tint just off the terminal background. The native animated tab outline
 comes from Pax's built-in ``terminal_status`` plugin (OSC 9;4). The helper
 (``iterm2/helper.py``) registers the optional Pax status-bar component and
 serves ``/peek`` pane requests over a Unix socket.
@@ -116,6 +116,12 @@ BADGE_LIGHTEN = 0.12
 """How far the badge tint moves from the terminal background (subtle, not loud)."""
 BADGE_ENV = "PENNY_ITERM2_BADGE"
 """Set to 0/false to hide the badge, or 1/true to force it on (debug switch)."""
+BADGE_POLL_SECONDS = 0.4
+"""Seconds between helper checks while the badge waits for the welcome banner to scroll away."""
+BADGE_GRACE_SECONDS = 4.0
+"""Seconds to keep waiting when the banner has not been seen yet, so a session without one gets its badge."""
+BADGE_WAIT_SECONDS = 30.0
+"""Longest wait for the banner check before showing the badge anyway."""
 _KIT_CALLSIGN_RE = re.compile(r"""['"]callsign['"]\s*:\s*['"]([^'"]+)['"]""")
 _WAKE_PAYLOAD_RE = re.compile(r"""['"]wake['"]\s*:\s*\{""")
 _HEX_COLOUR_RE = re.compile(r"^#[0-9A-Fa-f]{6}$")
@@ -179,7 +185,7 @@ FALLBACK_FIELDS = (
         "group": "fleet",
         "order": 64,
     },
-    {"code": "70", "label": "Host and SSH", "group": "host", "order": 70},
+    {"code": "70", "label": "Terminal size", "group": "host", "order": 70},
 )
 FALLBACK_DEFAULT_FIELDS = ("10", "11", "12", "13", "14", "20", "31", "40")
 FALLBACK_PRESETS = {
@@ -327,7 +333,7 @@ _BASE_SETTINGS_ROWS = (
     ),
     FieldRow(
         key="badge",
-        description="Show the subtle terminal-size badge",
+        description="Show the subtle PAX badge",
         default="true",
         choices=("false", "true"),
         allow_custom=False,
@@ -1163,6 +1169,8 @@ class Iterm2(Plugin[Iterm2Settings]):
         self._last_badge: str | None = None
         self._last_badge_colour: str | None = None
         self._badge = _badge_enabled(settings.badge)
+        self._badge_visible = True
+        self._badge_task: asyncio.Task[None] | None = None
         self._active_tools: list[tuple[str, str, float]] = []
         self._last_vars: dict[str, str] = {}
         self._helper_task: asyncio.Task[None] | None = None
@@ -1180,7 +1188,6 @@ class Iterm2(Plugin[Iterm2Settings]):
         self._task_started = 0.0
         self._last_task_refresh = 0.0
         self._git_state = ""
-        self._host = _host_label()
         self._fleet = ""
         self._pool = ""
         self._mcp = ""
@@ -1222,7 +1229,6 @@ class Iterm2(Plugin[Iterm2Settings]):
         self._branch = _git_branch(self.host.directory)
         self._dir = self.host.directory.name or "/"
         self._model = await self._model_name()
-        self._host = _host_label()
         live = handled_session()
         if live is not None:
             self._turns = int(live.running) + sum(
@@ -1254,7 +1260,11 @@ class Iterm2(Plugin[Iterm2Settings]):
         self._mcp = ""
         self._fleet_detail = ""
         if self._iterm:
-            self._send([_set_colors("tab", "default")])
+            sequences = [_set_colors("tab", "default")]
+            if self._badge:
+                sequences.append(_set_badge(""))
+            self._send(sequences)
+        self._badge_visible = not (self._badge and self._iterm)
         self._schedule_git()
         self._refresh_tasks()
         self._start_fleet_if_needed()
@@ -1263,8 +1273,17 @@ class Iterm2(Plugin[Iterm2Settings]):
         if self._iterm:
             self._helper_task = asyncio.create_task(self._ensure_helper())
             self._helper_watch_task = asyncio.create_task(self._watch_helper())
+            if self._badge:
+                self._badge_task = asyncio.create_task(
+                    self._reveal_badge_after_banner()
+                )
 
     async def on_session_end(self, event: SessionEnd) -> None:
+        badge_task, self._badge_task = self._badge_task, None
+        if badge_task is not None and not badge_task.done():
+            badge_task.cancel()
+            with suppress(asyncio.CancelledError):
+                await badge_task
         task, self._helper_task = self._helper_task, None
         if task is not None and not task.done():
             task.cancel()
@@ -1607,7 +1626,7 @@ class Iterm2(Plugin[Iterm2Settings]):
                 str(int(self._task_started)) if self._task_started else ""
             ),
             "pax_git": _sanitize(self._git_state, 48),
-            "pax_host": self._host,
+            "pax_host": "",
             "pax_fleet": self._fleet,
             "pax_pool": self._pool,
             "pax_mcp": self._mcp,
@@ -1621,8 +1640,8 @@ class Iterm2(Plugin[Iterm2Settings]):
         }
 
     def _badge_format(self) -> str:
-        """Badge text: live iTerm2 size variables only."""
-        return "\\(session.columns)×\\(session.rows)"
+        """Badge text: the PAX wordmark."""
+        return "PAX"
 
     def _refresh_callsign(self, *, force: bool = False) -> None:
         """Pick up the Bodai-Kit callsign from the latest wake result, throttled while missing."""
@@ -1674,7 +1693,7 @@ class Iterm2(Plugin[Iterm2Settings]):
             if changed or dot_color != self._last_dot_color:
                 sequences.append(_set_tab_indicator(dot_color))
                 self._last_dot_color = dot_color
-        if self._badge:
+        if self._badge and self._badge_visible:
             badge_colour = _badge_colour()
             if badge_colour != self._last_badge_colour:
                 value = badge_colour.removeprefix("#")
@@ -1834,6 +1853,52 @@ class Iterm2(Plugin[Iterm2Settings]):
                 )
         except OSError:
             pass
+
+    async def _helper_banner(self) -> bool | None:
+        """Whether the welcome banner is still on screen, or None when the helper cannot tell."""
+        payload = {
+            "action": "banner",
+            "session": os.environ.get("ITERM_SESSION_ID", ""),
+        }
+        try:
+            reader, writer = await asyncio.wait_for(
+                asyncio.open_unix_connection(str(_helper_socket())), 0.4
+            )
+            writer.write((json.dumps(payload) + "\n").encode())
+            await writer.drain()
+            line = await asyncio.wait_for(reader.readline(), 1.0)
+            writer.close()
+            with suppress(Exception):
+                await writer.wait_closed()
+            data = json.loads(line)
+        except Exception:  # noqa: BLE001 - background_task: badge gating is best effort
+            return None
+        if data.get("ok"):
+            present = data.get("present")
+            return present if isinstance(present, bool) else None
+        return None
+
+    async def _reveal_badge_after_banner(self) -> None:
+        """Show the PAX badge only once the welcome banner has scrolled off the screen."""
+        if not (self._iterm and self._badge):
+            self._badge_visible = True
+            return
+        started = asyncio.get_running_loop().time()
+        seen = False
+        while True:
+            elapsed = asyncio.get_running_loop().time() - started
+            if elapsed >= BADGE_WAIT_SECONDS:
+                break
+            present = await self._helper_banner()
+            if present is True:
+                seen = True
+            elif present is False and (seen or elapsed >= BADGE_GRACE_SECONDS):
+                break
+            await asyncio.sleep(BADGE_POLL_SECONDS)
+        self._badge_visible = True
+        self._last_badge = None
+        self._last_badge_colour = None
+        self._report()
 
     async def _ensure_helper(self, wait: float = 0.0) -> bool:
         if not self._iterm:

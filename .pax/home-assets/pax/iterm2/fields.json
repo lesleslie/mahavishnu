@@ -104,7 +104,7 @@
     {
       "code": "70",
       "group": "host",
-      "label": "Host and SSH",
+      "label": "Terminal size",
       "order": 70,
       "width": 16
     }
