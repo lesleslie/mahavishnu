@@ -185,6 +185,35 @@ class TestAnUnmeasuredDimensionIsNotANumber:
         assert not hasattr(HARNESS, "score_accuracy")
 
 
+class TestTheMeasuredThresholdsComeFromTheCorpus:
+    """The four measured dimensions use thresholds derived from the corpus."""
+
+    def test_the_measured_thresholds_are_the_corpus_derived_values(self):
+        """The thresholds are the midpoints of the four-dimension bands."""
+        assert HARNESS.MEASURED_LABEL_THRESHOLDS == {
+            "good": 3.75,
+            "acceptable": 2.625,
+            "poor": 0.0,
+        }
+
+    def test_a_four_dimension_mean_of_3_75_is_good(self):
+        """A mean of 3.75 is good on the measured-dimension scale."""
+        scores = {
+            "readability": 4,
+            "depth": 4,
+            "completeness": 4,
+            "relevance": 3,
+            "accuracy": None,
+        }
+
+        assert HARNESS.predicted_label(scores) == "good"
+
+    def test_the_five_dimension_human_rule_still_starts_at_four(self):
+        """The human five-dimension mean keeps its 4.0/3.0 thresholds."""
+        assert HARNESS.label_for_mean(4.0) == "good"
+        assert HARNESS.label_for_mean(3.9) == "acceptable"
+
+
 class TestTheHarnessRunsAgainstTheRealCorpus:
     """The harness still does the job it is named for."""
 

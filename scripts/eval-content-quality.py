@@ -53,7 +53,20 @@ REQUIRED_FIELDS = {
 VALID_LABELS = {"good", "acceptable", "poor"}
 VALID_SOURCE_TYPES = {"webpage", "blog", "pdf", "epub", "markdown", "text"}
 
+#: The rubric's thresholds for the mean of all five human dimension scores.
 LABEL_THRESHOLDS = {"good": 4.0, "acceptable": 3.0, "poor": 0.0}
+
+#: Thresholds for the mean of the dimensions the scorer can actually measure.
+#: ``accuracy`` has no producer, so the measured mean is over four dimensions
+#: and cannot be compared with thresholds calibrated on a five-dimension mean
+#: (corpus accuracy labels average 4.52, lifting the mean by about 0.9).
+#: Derived from the 54-sample corpus (``data/ml/content-quality-samples.jsonl``)
+#: on the four measured human dimension scores: good spans 3.75-5.00,
+#: acceptable 2.75-3.75, poor 1.00-2.50. Each boundary is the midpoint between
+#: the bands' nearest edges: (3.75 + 3.75) / 2 = 3.75 and
+#: (2.50 + 2.75) / 2 = 2.625. The four-dimension human mean reproduces 52/54
+#: corpus labels with these thresholds (49/54 at the five-dimension rule).
+MEASURED_LABEL_THRESHOLDS = {"good": 3.75, "acceptable": 2.625, "poor": 0.0}
 
 
 # ---------------------------------------------------------------------------
@@ -103,18 +116,21 @@ def automated_scores(
     return scores
 
 
-def label_for_mean(mean: float) -> str:
+def label_for_mean(mean: float, thresholds: dict[str, float] | None = None) -> str:
     """The aggregate label a mean of dimension scores implies.
 
     Args:
         mean: The mean of the 1-5 dimension scores.
+        thresholds: The thresholds to compare against; defaults to the
+            five-dimension ``LABEL_THRESHOLDS``.
 
     Returns:
         ``"good"``, ``"acceptable"`` or ``"poor"``.
     """
-    if mean >= LABEL_THRESHOLDS["good"]:
+    active = LABEL_THRESHOLDS if thresholds is None else thresholds
+    if mean >= active["good"]:
         return "good"
-    if mean >= LABEL_THRESHOLDS["acceptable"]:
+    if mean >= active["acceptable"]:
         return "acceptable"
     return "poor"
 
@@ -124,7 +140,9 @@ def predicted_label(scores: dict[str, int | None]) -> str:
 
     A dimension nothing measured is left out of the mean rather than
     counted as a constant: a constant moves every sample's mean by the
-    same amount, and moves every label with it.
+    same amount, and moves every label with it. The mean is compared
+    with the thresholds derived for the measured dimensions, because a
+    four-dimension mean is not on the five-dimension scale.
 
     Args:
         scores: The automated scores for one sample.
@@ -136,7 +154,7 @@ def predicted_label(scores: dict[str, int | None]) -> str:
     if not measured:
         return "unknown"
 
-    return label_for_mean(sum(measured) / len(measured))
+    return label_for_mean(sum(measured) / len(measured), MEASURED_LABEL_THRESHOLDS)
 
 
 def flag_label_mismatches(samples: list[dict]) -> list[str]:

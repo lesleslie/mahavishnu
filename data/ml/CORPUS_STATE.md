@@ -191,13 +191,22 @@ Fisher z by `scripts/measure-annotator-agreement.py`: human readability
 [0.124, 0.627], relevance 0.492 [0.228, 0.688]. The human readability
 interval includes zero, so its sign is not established.
 
-The harness's aggregate agreement with the label is **5/10 (50%)** on
-the human samples and **16/44 (36%)** on the machine-drafted ones, so
-**21/54 (39%)** over both, above the pre-Phase-2 aggregate baseline of
-4/10, 16/44, and 20/54. Before 2026-12-01 it read 5/10, and the
-difference was not a regression in the scorer: the harness used to
-score two of its five columns with constants, which pulled every
-sample's mean toward the middle and flattered the comparison.
+The harness's aggregate agreement with the label is **6/10 (60%)** on
+the human samples and **21/44 (48%)** on the machine-drafted ones, so
+**27/54 (50%)** over both. Until 2026-12-28 it read 5/10, 16/44 and
+21/54: it compared the four dimensions the scorer measures against
+thresholds calibrated on the five-dimension human mean, and accuracy
+has no producer while its corpus labels average 4.52, lifting that
+mean by about 0.9. The harness now compares the four-dimension mean
+against thresholds derived from this corpus's four-dimension label
+bands (good 3.75, acceptable 2.625 — the midpoints of the bands'
+nearest edges), which reproduce 52/54 human labels. The earlier
+pre-Phase-2 baseline of 20/54 was measured under the old thresholds;
+the floor is the corrected-rule baseline of 27/54. Before 2026-12-01
+it read 5/10, and the difference was not a regression in the scorer:
+the harness used to score two of its five columns with constants,
+which pulled every sample's mean toward the middle and flattered the
+comparison.
 
 ### What the larger sample changed
 

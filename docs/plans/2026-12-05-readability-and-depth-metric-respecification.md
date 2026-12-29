@@ -35,7 +35,9 @@ requirements:
 > correlations are +0.712 human and +0.716 synthetic. On the 1–5
 > conversion `round(score * 5)` the Fowler "Technical Debt" essay
 > scores 0.813 → **4**, `argparse` 0.536 → **3**, and `Coroutines and Tasks` 0.278 → **1**. `scripts/eval-content-quality.py` reports
-> **21/54 (39%)** aggregate agreement (baseline 20/54, 37%); the
+> **21/54 (39%)** aggregate agreement (baseline 20/54, 37%) under the
+> five-dimension thresholds (27/54 once the measured-dimension
+> thresholds landed 2026-12-28; see Phase 3); the
 > 66-word boilerplate/navigation fixture scores depth **0.105**, below
 > the untouched 0.40 skip threshold.
 >
@@ -461,9 +463,18 @@ overfitting; the corpus and its labels are not edited.
 > stays open pending a decision on the floor or on Phase 4's threshold
 > re-derivation.
 >
-> **Decision needed (2026-12-28):** either relax the 20/54
-> aggregate-agreement floor or land Phase 4's threshold re-derivation
-> before re-attempting Phase 3.
+> **Decision taken (2026-12-28, operator): fix the harness labels first.**
+> The 20/54 floor was the pre-Phase-2 baseline measured under the
+> five-dimension thresholds (4.0/3.0) and compared against the mean of
+> the four dimensions the scorer measures; accuracy has no producer and
+> its corpus labels average 4.52, so the comparison was about 0.9 too
+> high. `scripts/eval-content-quality.py` now compares the
+> four-dimension mean against thresholds derived from the corpus's own
+> four-dimension label bands (good 3.75, acceptable 2.625; 52/54 human
+> labels reproduced). Under the corrected rule the shipped scorer's
+> aggregate agreement is 27/54 (50%): 6/10 human, 21/44 synthetic. The
+> rollback floor for the Phase 3 re-attempt is pre-registered at that
+> measured baseline, 27/54.
 
 **Goal:** make the metric measure the rubric's readability.
 
@@ -502,8 +513,9 @@ human readability labels is at least +0.6 on the Phase 1 slice.
   reports the readability bucket distribution over the corpus with no
   bucket holding more than a third of the documents.
 - **Rollback signal**: the aggregate agreement figure falls below
-  20/54 (37%), or the readability correlation against the human slice
-  falls below the Phase 1 baseline.
+  the corrected-rule baseline of 27/54 (50%), or the readability
+  correlation against the human slice falls below the Phase 1
+  baseline.
 - **Observability added**: none new — the drift statistics already
   carry `readability`.
 - **Fulfils**: REQ-READDEPTH-001, REQ-READDEPTH-003
@@ -529,7 +541,7 @@ measures least like its name.
 
 **Exit criteria:** every weight and threshold cites the corpus
 measurement that produced it, and the aggregate agreement figure is
-higher than 20/54 (37%).
+higher than the corrected-rule baseline of 27/54 (50%).
 
 #### Integration Contract
 
@@ -541,7 +553,8 @@ higher than 20/54 (37%).
   `overall` field of the scorer's history record — consumed by
   `ContentQualityScorer.check_drift()`.
 - **Demonstrable by**: `python scripts/eval-content-quality.py`
-  reports an aggregate agreement figure above 20/54 (37%).
+  reports an aggregate agreement figure above the corrected-rule
+  baseline of 27/54 (50%).
 - **Rollback signal**: `check_drift()` reports a mean drop greater
   than 0.10 against the baseline established at the start of this
   phase — the re-derived weights moved the corpus mean too far.
@@ -597,7 +610,7 @@ IDs stay reserved in §4.5 until their phases add their markers.
 |---|---|---|
 | `uv run python scripts/measure-quality-signals.py` | raw 0.0–1.0 depth correlation ≥ +0.50 on human (n=10) and synthetic (n=44) separately, alongside the preserved bucketed report | stdout |
 | `uv run pytest tests/unit/test_quality_scorer.py tests/unit/scripts_tests/test_measure_quality_signals.py` | new sub-score, boundary-band, Fowler>argparse, and raw-correlation tests pass | pytest output |
-| `uv run python scripts/eval-content-quality.py` | aggregate agreement ≥ 20/54 (37%) Phase 2 rollback floor | stdout |
+| `uv run python scripts/eval-content-quality.py` | aggregate agreement ≥ 27/54 (50%) corrected-rule Phase 2 baseline | stdout |
 | `uv run python scripts/measure-annotator-agreement.py` | metric-vs-label correlation per annotator kind (Phase 1) | stdout |
 | `crackerjack run -v -f` | 19/19 fast hooks, 0 issues | gate output |
 | `uv run python scripts/audit_requirements.py --json` | zero new orphans and phantoms | JSON output |
