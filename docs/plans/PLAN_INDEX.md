@@ -388,7 +388,7 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 | [`docs/plans/2026-11-27-pydantic-ai-fleet-adoption.md`](2026-11-27-pydantic-ai-fleet-adoption.md) | 2026-11-27 | `complete` | `superseded` | `audit` |  | `pydantic-ai-adoption` | Pydantic AI adoption across the fleet |
 | [`docs/plans/2026-11-25-gpt-6-luna-model-id-update.md`](2026-11-25-gpt-6-luna-model-id-update.md) | 2026-11-25 | `complete` | `superseded` |  |  | `gpt-6-luna-model-id-update` | GPT-6 Luna and fallback alignment — Implementation Plan |
 | [`docs/plans/2026-11-23-oneiric-adapter-naming-convention.md`](2026-11-23-oneiric-adapter-naming-convention.md) | 2026-11-23 | `complete` | `canonical` |  | `authorized` | `oneiric-adapter-naming` | Oneiric Adapter Naming Convention |
-| [`docs/plans/2026-11-23-private-product-doc-relocation.md`](2026-11-23-private-product-doc-relocation.md) | 2026-11-23 | `partial` | `implementation` |  | `authorized` | `private-product-doc-relocation` | Private Product Doc Relocation |
+| [`docs/plans/2026-11-23-private-product-doc-relocation.md`](2026-11-23-private-product-doc-relocation.md) | 2026-11-23 | `complete` | `implementation` |  | `authorized` | `private-product-doc-relocation` | Private Product Doc Relocation |
 | [`docs/plans/2026-11-22-cross-repo-requirement-stamping.md`](2026-11-22-cross-repo-requirement-stamping.md) | 2026-11-22 | `complete` | `implementation` |  | `authorized` | `convergence-control-plane` | Cross-repo requirement stamping |
 | [`docs/plans/2026-11-22-fleet-green-baseline-repair.md`](2026-11-22-fleet-green-baseline-repair.md) | 2026-11-22 | `complete` | `implementation` |  | `authorized` | `fleet-green-baseline` | Fleet Green Baseline Repair |
 | [`docs/plans/2026-11-22-heal-loop-consolidation.md`](2026-11-22-heal-loop-consolidation.md) | 2026-11-22 | `complete` | `implementation` |  |  | `routing-composition` | Heal loop consolidation |
@@ -672,9 +672,9 @@ Counts of entries per (lifecycle, role) cell across all 10 stores. Useful as a s
 | Role \\ Lifecycle | draft | active | partial | shipped | complete | Total |
 |---|---|---|---|---|---|---|
 | `canonical` | 6 | 108 | 1 | 2 | 34 | **151** |
-| `implementation` | 2 | 10 | 5 | 3 | 37 | **57** |
+| `implementation` | 2 | 10 | 4 | 3 | 38 | **57** |
 | `umbrella` | · | · | · | · | · | **0** |
 | `historical` | · | · | · | · | 33 | **33** |
 | `superseded` | · | · | · | · | 34 | **34** |
 
-| **Total** | **8** | **118** | **6** | **5** | **138** | **275** |
+| **Total** | **8** | **118** | **5** | **5** | **139** | **275** |

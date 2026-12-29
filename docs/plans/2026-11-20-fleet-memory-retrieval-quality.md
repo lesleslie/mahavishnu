@@ -3,7 +3,7 @@ status: partial
 role: implementation
 kind: plan
 date: 2026-11-20
-last_reviewed: 2026-12-28
+last_reviewed: 2026-12-29
 topic: fleet-memory-retrieval
 plan_kind: implementation
 blocks_on: []
@@ -354,18 +354,24 @@ FTS on the same table is a prerequisite for the lexical channel.
 
 **Tasks — previewable writes:**
 
-- [ ] Add `dry_run: bool = False` to `akosha_store_memory` and
+- [x] Add `dry_run: bool = False` to `akosha_store_memory` and
   `akosha_batch_store_memories`. With `dry_run=true`, the tool performs
   the full validation and ranking work and returns the rows it *would*
-  write, without writing them.
-- [ ] Add the same flag to Session-Buddy's push path
+  write, without writing them. — 2026-12-28: landed in `akosha` `648c892`;
+  both tools accept `dry_run` and return a preview without writing, with
+  the `memory_projection_preview` metric
+  (`tests/unit/mcp/test_store_memory_dry_run.py`).
+- [x] Add the same flag to Session-Buddy's push path
   (`session_buddy/storage/akosha_sync.py`) so the producer can rehearse
-  a batch against the live receiver.
+  a batch against the live receiver. — 2026-12-28: landed in `session-buddy`
+  `964a5704`; `dry_run` previews the push without mutating
+  (`tests/unit/test_akosha_sync_dry_run.py`).
 - [ ] Make near-duplicate detection produce a **reversible draft** rather
   than a merge. A duplicate that is silently merged cannot be un-merged;
   a draft can be rejected. This mirrors Kit's cosine-0.92 hard-dedup /
   reversible-draft split and its `dry_run=true` on destructive
-  operations.
+  operations. — Open: the reversible-draft design is unsettled;
+  near-duplicate merges are unchanged.
 
 **Exit criteria:** `akosha_search_all_systems` with `mode="hybrid"` returns
 rows neither channel returns alone, verified by the Phase 1 harness; a
@@ -414,29 +420,42 @@ tweak silently destroy operator history.
 
 **Tasks:**
 
-- [ ] Define the category → half-life table in one place, per ADR 020 §1
+- [x] Define the category → half-life table in one place, per ADR 020 §1
   (Oneiric owns shared configuration; Akosha and Kit consume it). Name and
   land the shared configuration path in Oneiric in this phase and record
-  the path in the Phase 3 design commit:
+  the path in the Phase 3 design commit (2026-12-28: landed in `oneiric`
+  `67df839` at `oneiric/core/relevance_decay.py` (`HALF_LIFE_TABLE`,
+  `HALF_LIFE_TABLE_VERSION`); consumers import the shared table rather
+  than forking it):
   | Category | Half-life | Rationale |
   |---|---|---|
   | sessions | 5 days | a transcript's value decays within a week |
   | decisions | 90 days | a decision holds until it is superseded |
   | preferences | 365 days | a preference is durable until corrected |
-- [ ] Implement as a multiplicative score factor, `0.5 ** (age / half_life)`,
+- [x] Implement as a multiplicative score factor, `0.5 ** (age / half_life)`,
   applied **after** fusion and **before** any importance weighting.
-  Document the ordering explicitly — the order changes results.
+  Document the ordering explicitly — the order changes results. — 2026-12-28:
+  landed in `akosha` `5128f72` (`akosha/processing/relevance_decay.py`);
+  applied to the post-fusion candidate list and sorted before rerank's
+  top-k truncation, ahead of any importance weighting, with the ordering
+  pinned by `tests/test_relevance_decay.py`.
 - [ ] Apply it in Akosha for derived records, and in Kit for
   operator-continuity records. Kit's published values are the reference;
-  the table is shared, not forked per component.
-- [ ] Record the half-life **id** and the computed factor on every returned
+  the table is shared, not forked per component. — Partial 2026-12-28:
+  the Akosha derived-record consumer landed in `akosha` `5128f72`; Kit's
+  `recall` side is not yet updated (and its Kit-side dependency has not
+  been recorded in the Kit repository).
+- [x] Record the half-life **id** and the computed factor on every returned
   row, so a score is explainable after the fact. An unexplainable score
-  is indistinguishable from a bug.
+  is indistinguishable from a bug. — 2026-12-28: every row carries
+  `decay_policy_id` and `decay_factor` (`akosha` `5128f72`,
+  `akosha/mcp/tools/akosha_tools.py`).
 - [ ] Add a `decay_policy` field to the memory-projection payload profile
   (`mcp_common/contracts.py`, `memory-projection/1.0.0`) so the policy
   travels with the record rather than being re-derived per consumer. If that
   profile is still unbuilt at Phase 3 start (see `2026-11-01-control-plane-consolidation`),
   carry this field into its first creation rather than editing an absent contract.
+  — Open: the `memory-projection/1.0.0` profile still does not exist.
 
 **Exit criteria:** the Phase 1 harness shows no regression on queries whose
 answers are recent, and a measurable improvement on queries whose answers
@@ -477,27 +496,41 @@ tool in every component; six changes would drift.
 
 **Tasks:**
 
-- [ ] Define the annotation set in mcp-common — modelled on Basic Memory's
+- [x] Define the annotation set in mcp-common — modelled on Basic Memory's
   and the MCP specification's `ToolAnnotations`:
   `readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`.
-- [ ] Populate them **declaratively**, at registration, from the tool's
+  — 2026-12-28: landed in `mcp-common` `4b4124d`
+  (`mcp_common/tools/annotations.py`, plus `ToolAnnotationsTransform`).
+- [x] Populate them **declaratively**, at registration, from the tool's
   existing metadata — not from a hand-maintained per-tool table, which
   would rot exactly the way the fleet's dead `embedding_backend`
   selectors rotted (a selector that reads as live but selects nothing).
-- [ ] Set sensible defaults for every tool: `readOnlyHint` default `false`,
+  — 2026-12-28: derived from the tool's name and metadata by the transform
+  installed at construction (`mcp-common` `4b4124d`); server-side FastMCP
+  imports updated in `oneiric` `e914cdc`, `akosha` `fcf855a`, `session-buddy`
+  `cfc0f0c9`, and `crackerjack` `943fb889`.
+- [x] Set sensible defaults for every tool: `readOnlyHint` default `false`,
   `destructiveHint` default `true`, `idempotentHint` default `false`,
   `openWorldHint` default `true`. **Fail toward caution**: an
-  unannotated tool must be assumed to mutate.
-- [ ] Add a checker that fails when a tool is served without annotations,
+  unannotated tool must be assumed to mutate. — 2026-12-28: defaults and
+  their caution-first direction are implemented and tested
+  (`mcp-common` `4b4124d`, `tests/test_tool_annotations.py`).
+- [x] Add a checker that fails when a tool is served without annotations,
   so a new tool cannot ship unannotated. Wire it into
   `scripts/check_mcp_tool_surface.py` (extend `ToolRecord`, fixture capture
   and the fixture schema to carry `annotations`), which already audits the
-  served surface against a snapshot.
-- [ ] Cross-check against the fleet's own dead-config record
+  served surface against a snapshot. — 2026-12-29: landed on mahavishnu
+  `main` as `50cf29b5c` (branch `feat/mcp-surface-annotations-2026-12-28`,
+  commit `4c38df920` after rebase). An earlier merge subject `ed2252797`
+  carried the readability/quality-scorer tree instead of this diff, so the
+  branch was rebased and merged again.
+- [x] Cross-check against the fleet's own dead-config record
   (`mahavishnu/docs/plans/2026-11-05-config-that-nobody-reads.md`,
   REQ-DEAD-001/002/003): an annotation nobody reads is worse than none.
   The checker must assert the annotations reach the served schema, not
-  merely that they were set in Python.
+  merely that they were set in Python. — 2026-12-29: landed in the same
+  mahavishnu `50cf29b5c` merge; the checker reads `annotations` from the
+  served `tools/list` payload rather than from the Python object.
 
 **Exit criteria:** every tool on every fleet server's `tools/list` carries
 the four annotations; the checker fails on a deliberately unregistered
@@ -535,26 +568,41 @@ transcript/store reference and harness tagging for projection payloads.
 
 **Tasks:**
 
-- [ ] Reuse the existing `.pax/hooks/hooks.json` and `.pax/hooks/*.py` event
+- [x] Reuse the existing `.pax/hooks/hooks.json` and `.pax/hooks/*.py` event
   path and `mahavishnu.bodai_hook_bridge.handle(..., harness="pax")`; do not
-  add a second publisher.
-- [ ] Add Session-Buddy's Pax capture hook set under `session_buddy/hooks/pax/`
+  add a second publisher. — 2026-12-28: `session-buddy` `bdeb4e14` publishes
+  through the existing `BodaiEventsPublisher`; no second transport was added.
+- [x] Add Session-Buddy's Pax capture hook set under `session_buddy/hooks/pax/`
   for `session_start`, `session_end`, compaction/turn events, resolving Pax's
   transcript or session-store location from the hook payload or configured
-  store rather than a hardcoded path.
-- [ ] If Pax keeps the transcript in its session database rather than a
+  store rather than a hardcoded path. — 2026-12-28: `session-buddy`
+  `bdeb4e14` adds `session_buddy/hooks/pax/` and registers `session_start`,
+  `session_end`, `pre_compact`, `user_prompt_submit` and `turn_end` in
+  `.pax/hooks/hooks.json` (`tests/integration/test_capture_harness.py`).
+- [x] If Pax keeps the transcript in its session database rather than a
   JSONL file, capture the session id and the store reference needed to read
-  it; do not assume Claude Code JSONL.
-- [ ] Publish through the same `bodai.hooks.*` channels the spine's decoder
+  it; do not assume Claude Code JSONL. — 2026-12-28: `store.py` resolves the
+  reference from the payload first and then the configured
+  `pax_transcript_ingest_source_dir` / `pax_session_store_path`, never a
+  hardcoded path (`session-buddy` `bdeb4e14`).
+- [x] Publish through the same `bodai.hooks.*` channels the spine's decoder
   consumes, keeping the contract narrow: transcript/store reference,
   `session_id` and harness identity (`pax`); no parsing or content storage.
-- [ ] Record harness identity in the projection payload so recall can be
+  — 2026-12-28: `contract.py` publishes a narrow envelope on
+  `bodai.hooks.*` with no prompts or transcript rows (`session-buddy`
+  `bdeb4e14`).
+- [x] Record harness identity in the projection payload so recall can be
   filtered by origin. A Pax session and a Claude Code session are different
-  evidence.
+  evidence. — 2026-12-28: `session-buddy` `bdeb4e14` records `harness` in
+  `conversations_v2` metadata and the Akosha projection payload; `akosha`
+  `9ae0011` preserves the `harness` lineage field in stored memory
+  metadata.
 
 **Exit criteria:** a Pax session appears in the corpus with a non-null
 `source_type` and a `pax` harness tag; the Phase 1 harness can answer a
-query whose answer exists only in a Pax session.
+query whose answer exists only in a Pax session. **Open (2026-12-29):** the
+live verification (a real Pax session through the capture hooks into the
+corpus, and a Phase 1 query answerable only from it) has not been run.
 
 #### Integration Contract
 
@@ -790,3 +838,43 @@ ______________________________________________________________________
 - **Recall floor gate wiring.** `tests/benchmarks/test_recall_floor.py` is the repo-local recall gate (floor per surface, recomputed from the committed per-question records; missing, empty, or below-floor results fail it). Crackerjack's test phase runs pytest over `tests/` only under `-t`, so `crackerjack run -t --full-tests` collects it; the merge gate `crackerjack run -v -f` runs fast hooks only. In Crackerjack 0.97.3 the hook lists are compiled into the installed package and the plugin-discovery code is never instantiated, so there is no repository-local hook slot to add the gate to `-v -f` without an upstream Crackerjack change. The gate's invocations are documented in `settings/crackerjack.yaml`, `mahavishnu/benchmarks/recall/RESULTS.md`, and `mahavishnu/benchmarks/recall/__init__.py`; new tests cover the emptied, below-floor, and missing-results fail paths.
 - **Pre-spine control / post-spine delta.** The spine's embedding-chain, width and corpus work had already landed (embedding chain 2026-12-21; Oneiric 0.43.0 and the consumer pins 2026-12-27) before the first baseline was measured and published on 2026-12-27, so no pre-spine control exists. `RESULTS.md` records the control as unavailable and the delta as not computable, with the three-surface post-spine baseline as the reference point. The spine plan remains `partial` (live `warm.db` rebuild and server restart open).
 - Phase 1's items are now all ticked; Phases 2–5 remain unstarted.
+
+### 2026-12-29 — Phases 2–5 implementation landed; open items recorded
+
+- **Phase 2 previewable writes landed.** `akosha` `648c892` adds `dry_run`
+  to `akosha_store_memory` and `akosha_batch_store_memories` plus the
+  `memory_projection_preview` metric; `session-buddy` `964a5704` adds the
+  same flag to the `akosha_sync` push path. Fusion remains gated on Plan M
+  (`akosha/docs/plans/2026-11-17-unified-pgvector-warm-tier.md`, status
+  draft), and the near-duplicate reversible-draft design remains unsettled.
+- **Phase 3 relevance decay landed for Akosha.** `oneiric` `67df839` lands
+  the shared table at `oneiric/core/relevance_decay.py`; `akosha` `5128f72`
+  applies `0.5 ** (age / half_life)` to post-fusion candidates before rerank
+  and records `decay_policy_id` and `decay_factor` on every returned row.
+  The Kit-side consumer and the `decay_policy` field on the
+  `memory-projection/1.0.0` profile remain open (the profile does not
+  exist yet).
+- **Phase 4 annotations landed in mcp-common, not yet adopted.** `mcp-common`
+  `4b4124d` adds the annotation derivation, caution-first defaults and
+  `ToolAnnotationsTransform`; `86ded5d` adds the `tool_annotations`
+  health/observability helpers; the server-side FastMCP import updates
+  landed in `oneiric` `e914cdc`, `akosha` `fcf855a`, `session-buddy`
+  `cfc0f0c9` and `crackerjack` `943fb889`. The five core servers' `/health`
+  adoption is blocked on an mcp-common release carrying the transform
+  (mcp-common main is still version `0.40.0`). The mahavishnu surface-checker
+  wiring landed on `main` as `50cf29b5c` (re-merge after an earlier merge
+  commit with the same subject carried the wrong tree).
+- **Phase 5 Pax capture landed; live exit criterion open.** `session-buddy`
+  `bdeb4e14` adds `session_buddy/hooks/pax/` and `.pax/hooks/hooks.json`
+  for `session_start`, `session_end`, `pre_compact`, `user_prompt_submit`
+  and `turn_end`, publishes the narrow envelope through the existing
+  `BodaiEventsPublisher` on `bodai.hooks.*`, and records harness identity in
+  conversations and the projection payload; `akosha` `9ae0011` keeps the
+  `harness` lineage field in stored memory metadata. The exit criterion
+  still needs a live Pax session reaching the corpus (non-null
+  `source_type`, `pax` harness tag) and a Phase 1 query answerable only
+  from that session; not yet run.
+- **Still open:** Phase 2 fusion (gated on Plan M), Phase 2 reversible
+  draft, Phase 3 Kit consumer and `decay_policy` field, Phase 4 health-feed
+  adoption, Phase 5 live verification, and the operator-run live
+  verification items in §7.

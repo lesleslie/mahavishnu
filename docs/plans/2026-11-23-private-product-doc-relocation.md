@@ -1,9 +1,9 @@
 ---
-status: partial
+status: complete
 role: implementation
 kind: plan
 date: 2026-11-23
-last_reviewed: 2026-12-28
+last_reviewed: 2026-12-29
 superseded_by:
 topic: private-product-doc-relocation
 title: "Private Product Doc Relocation — move a product's design record out of the public repository"
@@ -34,24 +34,30 @@ authorization: authorized
 
 # Private Product Doc Relocation
 
-> **Status — 2026-12-28.** Phases A–C landed in `a52341cc2` (2026-12-26).
-> Phase D (product-repo relocation) landed in the product repository on
-> branch `docs/doc-relocation-2026-12-28` (commit `5461d74`). Phase E landed
-> in mahavishnu on branch `feat/doc-relocation-phase-e-2026-12-28` (commit
-> `80ccf3d62`): the four
-> tracked documents and the two local archive copies are removed, the
-> generated indexes are rebuilt, references are repointed at the product
-> repository, and the leak guard's dated-record allowlist is trimmed. The
-> guard tightening itself landed in `d53347346` (2026-12-28). The four live
+> **Status — 2026-12-29 (complete).** Phases A–C landed in `a52341cc2`
+> (2026-12-26). Phase D (product-repo relocation) merged in the product
+> repository as `16afb0b` (branch `docs/doc-relocation-2026-12-28`,
+> 2026-12-28): the four tracked documents live at
+> `docs/decisions/0008-scapy-mcp-integration.md`,
+> `docs/decisions/0009-multi-agent-review.md`, `docs/legal/GDPR_POSTURE.md`
+> and `docs/feature-tracking/scapy-mcp-enrichment.md`, and the implementation
+> plan and design specification are tracked under `docs/superpowers/`.
+> Phase E merged in mahavishnu as `cda16ea85` (branch
+> `feat/doc-relocation-phase-e-2026-12-28`, 2026-12-28): the four tracked
+> documents and the two local archive copies are removed, the generated
+> indexes are rebuilt, references are repointed at the product repository,
+> and the leak guard's dated-record allowlist is trimmed. The guard
+> tightening itself landed in `d53347346` (2026-12-28). The four live
 > leak-guard violations
 > (`.pax/home-assets/skills/find-capability/SKILL.md`,
 > `.pax/home-assets/skills/swiftui-ipc-client/SKILL.md`,
 > `scripts/audit_scapy_enrichment.py`,
-> `tests/unit/scripts_tests/test_audit_scapy_enrichment.py`) were scrubbed on
-> branch `fix/leak-guard-scrub-2026-12-28` (commit `c64f38a3b`);
-> `tests/unit/test_private_repo_leaks.py` passes. Phase F3 remains open: the
-> framework repository's guard is on branch
-> `feat/private-name-guard-2026-12-28` (commit `dfd1b98`), not yet landed.
+> `tests/unit/scripts_tests/test_audit_scapy_enrichment.py`) were scrubbed
+> in `6f0c1e236` (branch `fix/leak-guard-scrub-2026-12-28`, commit
+> `c64f38a3b`); `tests/unit/test_private_repo_leaks.py` passes. Phase F3
+> merged in the framework repository as `93b6a3d` (branch
+> `feat/private-name-guard-2026-12-28`, commit `dfd1b98`, 2026-12-28): the
+> private-name guard is live there.
 
 > **How the requirements are marked.** The three requirements this plan
 > implements in the product's own repository (`REQ-DOCRELOC-002`,
@@ -445,8 +451,8 @@ own, in that repository's test language, reading the same per-machine
 catalog. A shared library would be a published version of the rule
 lagging behind the code it guards.
 
-**Status (2026-12-28):** the framework repository's guard is on branch
-`feat/private-name-guard-2026-12-28` (commit `dfd1b98`), not yet landed.
+**Status (2026-12-29):** the framework repository's guard merged as `93b6a3d`
+(branch `feat/private-name-guard-2026-12-28`, commit `dfd1b98`).
 
 **REQ-PRIVSCRUB-007** (the framework repository), **REQ-PRIVSCRUB-008**
 (the IPC client library).
