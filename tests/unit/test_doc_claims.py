@@ -216,21 +216,84 @@ def test_every_documented_crackerjack_invocation_is_a_valid_form() -> None:
 def test_the_prefix_guard_exempts_exactly_the_shared_baseline_set() -> None:
     """The guard's exemption list must be the documented twelve names.
 
-    The component-prefix convention exempts one shared implementation
-    fanned out across servers -- those names must keep one name, or the
-    same function is registered under several. The guard encodes that set
-    in ``SHARED_BASELINE_TOOLS``; the check reuses the constant rather
-    than restating it.
+    The component-prefix convention exempts a mixed set: seven mcp-common
+    baseline names fanned out across servers, three shared-contract names
+    that are not from mcp-common, and two session-buddy-only channel-tracker
+    names held under a dated deferral (2026-12-29) because mahavishnu's
+    client still speaks them. The guard encodes that set in
+    ``SHARED_BASELINE_TOOLS``; the check reuses the constant rather than
+    restating it.
     """
     # req: REQ-DOCDRIFT-004
     sys.path.insert(0, str(REPO_ROOT / "scripts"))
     import check_mcp_tool_surface as surface
 
-    assert len(surface.SHARED_BASELINE_TOOLS) == 12, (
-        "the convention documents a twelve-name shared set; the guard's "
-        f"allowlist has {len(surface.SHARED_BASELINE_TOOLS)}"
+    # Exact membership, not just the count: swapping two names must fail.
+    assert (
+        frozenset(
+            {
+                "discover_tools",
+                "get_health",
+                "get_liveness",
+                "get_readiness",
+                "health_check_all",
+                "health_check_service",
+                "pycharm_health",
+                "query_local_traces",
+                "wait_for_all_dependencies",
+                "wait_for_dependency",
+            }
+        )
+        == surface.SHARED_BASELINE_TOOLS
+    ), (
+        "the shared baseline is the ten names served by more than one server; "
+        "the guard's allowlist is "
+        f"{sorted(surface.SHARED_BASELINE_TOOLS)}"
     )
-    assert surface.PREFIX_EXEMPT_TOOLS >= surface.SHARED_BASELINE_TOOLS
+    assert surface.PREFIX_EXEMPT_BY_SERVER == {
+        "get_channel_sessions": "session-buddy",
+        "track_channel_session": "session-buddy",
+    }, (
+        "the channel-tracker deferral is scoped to session-buddy, not "
+        "exempted fleet-wide"
+    )
+    assert (
+        frozenset(
+            {
+                "discover_tools",
+                "get_channel_sessions",
+                "get_health",
+                "get_liveness",
+                "get_readiness",
+                "health_check_all",
+                "health_check_service",
+                "pycharm_health",
+                "query_local_traces",
+                "track_channel_session",
+                "wait_for_all_dependencies",
+                "wait_for_dependency",
+            }
+        )
+        == surface.PREFIX_EXEMPT_TOOLS
+    ), (
+        "the convention documents a twelve-name prefix exemption set; the "
+        f"guard's set is {sorted(surface.PREFIX_EXEMPT_TOOLS)}"
+    )
+
+    decision = _read(
+        "docs/decisions/2026-11-08-mcp-tool-component-prefix-convention.md"
+    )
+    assert "Dated deferral (2026-12-29)" in decision, (
+        "the session-buddy-only channel-tracker pair is exempt under a dated "
+        "deferral, not a shared implementation; the decision must record it"
+    )
+    assert "session-buddy only" in decision or "session-buddy alone" in decision, (
+        "the decision must scope the deferral to its owning server"
+    )
+    assert "session-buddy-only" in decision, (
+        "the decision must say the shared baseline set is mixed, not one "
+        "implementation fanned out across servers"
+    )
 
     fixture = REPO_ROOT / "tests" / "fixtures" / "mcp_surface" / "tools_list.json"
     snapshot = surface.load_fixture(fixture)

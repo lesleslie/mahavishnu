@@ -3,7 +3,7 @@ status: active
 role: canonical
 kind: decision
 date: 2026-11-08
-last_reviewed: 2026-11-08
+last_reviewed: 2026-12-29
 superseded_by:
 topic: mcp-tool-naming
 title: "MCP tool names carry a component prefix across the Bodai fleet"
@@ -62,19 +62,28 @@ component name.**
    are the documented exception.
 
    Rule 3 extends the same treatment to the shared-contract names that
-   are NOT from mcp-common. The full shared set is twelve names:
+   are NOT from mcp-common. The full exempt set is twelve names and is
+   **mixed**, not one implementation: seven mcp-common baseline names,
+   three shared contracts, and two session-buddy-only names held under a
+   dated deferral.
 
-   | Name | Servers | Why it stays shared |
+   | Name | Servers | Why it stays exempt |
    |---|---|---|
    | `get_liveness`, `get_readiness`, `health_check_all`, `health_check_service`, `wait_for_dependency`, `wait_for_all_dependencies`, `discover_tools` | 4 | one mcp-common library, fanned out |
    | `query_local_traces` | 4 | the fleet-wide trace contract — one parameter envelope, one meaning |
-   | `get_health` | 3 | "how is this server?" — the same question on each server |
+   | `get_health` | 4 | "how is this server?" — the same question on each server |
    | `pycharm_health` | 3 | all three proxy the SAME PyCharm MCP server |
-   | `track_channel_session`, `get_channel_sessions` | 1 (session-buddy) | mahavishnu's client speaks these to session-buddy over the wire; mahavishnu's own MCP copies were renamed to `mahavishnu_track_channel_presence` / `mahavishnu_get_channel_presence` on 2026-12-29 (REQ-PYAI-020) |
+   | `track_channel_session`, `get_channel_sessions` | 1 (session-buddy) | **dated deferral (2026-12-29)** — session-buddy-only names, exempt because mahavishnu's client speaks them over the wire, a reason the prefix check never tests; mahavishnu's own MCP copies were renamed to `mahavishnu_track_channel_presence` / `mahavishnu_get_channel_presence` on 2026-12-29 (REQ-PYAI-020) |
 
-   A sweep that renames any of the twelve breaks a contract that exists
-   between servers, not just a name. The guard's allowlist is these
-   twelve; the sweep's rename maps exclude them.
+   A sweep that renames any of the shared names breaks a contract that
+   exists between servers, not just a name. The guard's prefix exemption
+   set is these twelve; the sweep's rename maps exclude them. The
+   channel-tracker pair is not shared between servers and is exempt only
+   under its dated deferral (2026-12-29), which is reviewed with the next
+   client-side rename. The deferral is scoped to session-buddy only: the
+   guard's duplicate allowlist is the ten shared-baseline names, not the
+   pair, so a bare copy re-exposed on another server fails both the prefix
+   check and the duplicate check.
 
 3. **Two tools that share a name MUST mean the same thing, or be renamed.**
    If the same name means different things on two servers, at least one is
@@ -101,7 +110,7 @@ tools. The fleet guard (Phase 4) enforces rules 2, 3 and 4 in CI.
 **Amendment (2026-11-08).** Rule 2's shared set was widened from seven names
 to twelve. The first sweep drafts renamed `query_local_traces`, `get_health`
 and `pycharm_health` along with everything else, which would have broken the
-trace contract on three servers and the health name on three more. The rule
+trace contract on four servers and the health name on four more. The rule
 was always "same name ⇒ same meaning ⇒ shared"; the seven-name list was
 just the mcp-common subset of it.
 
@@ -112,9 +121,22 @@ to the component-prefixed `mahavishnu_track_channel_presence` and
 `docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md`,
 REQ-PYAI-020) so "channel session" cannot be mistaken for an agent
 session. Session-buddy still serves the bare names and mahavishnu's client
-still calls them over the wire, so the two names stay in the shared set as
-session-buddy's prefix exemption; the guard's per-name signature
+still calls them over the wire, so the two names stay in the guard's
+prefix exemption set, scoped to session-buddy only; they are not in the
+shared baseline or the duplicate allowlist. The guard's per-name signature
 exceptions for them are removed because only one server serves them now.
+
+**Dated deferral (2026-12-29).** `track_channel_session` and
+`get_channel_sessions` are session-buddy-only and session-buddy-specific;
+they are not a shared implementation. They stay in the guard's prefix
+exemption set, scoped to their owning server, solely because mahavishnu's
+client speaks them to session-buddy over the wire — a reason the
+name-prefix check never tests, since the check only compares the served
+name against the allowlist. A bare copy on any other server fails the
+prefix check, and a cross-server duplicate fails the duplicate check. The
+deferral is reviewed when that client-side call is renamed; the only
+expiry signal the guard has is the unserved-exemption check, which fires
+once session-buddy itself stops serving the names.
 
 ## Related
 

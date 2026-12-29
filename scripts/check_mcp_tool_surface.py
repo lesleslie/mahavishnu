@@ -84,16 +84,16 @@ REGISTRY_OWNER = "mahavishnu"
 # than one server, so a duplicate for them is not a finding. Anything
 # outside this set that appears on two servers is.
 #
-# ``track_channel_session`` / ``get_channel_sessions`` stay here because
-# session-buddy still serves them bare and mahavishnu's client speaks
-# them over the wire. mahavishnu's own MCP surface exposes the tracker
-# as ``mahavishnu_track_channel_presence`` /
-# ``mahavishnu_get_channel_presence`` (renamed 2026-12-29, REQ-PYAI-020)
-# so the name cannot be mistaken for an agent session.
+# The set is mixed, not one implementation: seven are the mcp-common
+# library baseline and three (``query_local_traces``, ``get_health``,
+# ``pycharm_health``) are shared contracts between servers. The two
+# session-buddy-only channel-tracker names held under a dated deferral
+# (2026-12-29) are NOT here: they are exempt from the prefix rule on
+# session-buddy only (see ``PREFIX_EXEMPT_BY_SERVER``) and stay in the
+# duplicate check, so a second server serving one is reported.
 SHARED_BASELINE_TOOLS = frozenset(
     {
         "discover_tools",
-        "get_channel_sessions",
         "get_health",
         "get_liveness",
         "get_readiness",
@@ -101,11 +101,30 @@ SHARED_BASELINE_TOOLS = frozenset(
         "health_check_service",
         "pycharm_health",
         "query_local_traces",
-        "track_channel_session",
         "wait_for_all_dependencies",
         "wait_for_dependency",
     }
 )
+
+# Names exempt from the component-prefix rule ONLY on the server that owns
+# them. ``track_channel_session`` / ``get_channel_sessions`` are
+# session-buddy-only names held under a dated deferral (2026-12-29): they
+# stay unprefixed because mahavishnu's client still speaks them over the
+# wire, a reason the prefix check cannot test. mahavishnu's own MCP surface
+# exposes the tracker as ``mahavishnu_track_channel_presence`` /
+# ``mahavishnu_get_channel_presence`` (renamed 2026-12-29, REQ-PYAI-020)
+# so the name cannot be mistaken for an agent session.
+#
+# The deferral is scoped to the owning server and excluded from
+# ``SHARED_BASELINE_TOOLS``: a bare re-exposure on any other server fails
+# the prefix check, and a cross-server duplicate fails the duplicate check.
+# The only expiry signal is the unserved-exemption check in
+# ``check_name_prefix``, which fires once session-buddy itself drops the
+# name.
+PREFIX_EXEMPT_BY_SERVER: dict[str, str] = {
+    "get_channel_sessions": "session-buddy",
+    "track_channel_session": "session-buddy",
+}
 
 # Component name (the server's key in the snapshot) -> the prefix its served
 # tool names must carry. See
@@ -120,24 +139,33 @@ COMPONENT_PREFIXES: dict[str, str] = {
     "session-buddy": "session_buddy_",
 }
 
-# Names allowed to be served WITHOUT their component prefix.
+# The full set of names allowed to be served WITHOUT their component
+# prefix. Twelve names, and mixed rather than one implementation: seven
+# mcp-common library baseline names, three shared contracts
+# (``query_local_traces``, ``get_health``, ``pycharm_health``), and the
+# session-buddy-only channel-tracker pair held under a dated deferral
+# (2026-12-29). Prefixing the shared names per server would register the
+# same function under several names and break the allowlist; the
+# convention names these twelve as the documented exception (decision
+# Rule 2, amended 2026-12-29).
 #
-# One source, deliberate: the shared-baseline set above -- one mcp-common
-# implementation fanned out across servers. Prefixing them per server
-# would register the same function under several names and break the
-# allowlist. The convention names these twelve as the documented
-# exception (decision Rule 2).
+# The shared-baseline ten are exempt on every server; the channel-tracker
+# pair is exempt only on its owning server (``PREFIX_EXEMPT_BY_SERVER``),
+# so the pair is NOT part of the duplicate allowlist and a bare
+# re-exposure elsewhere is still reported. The deferral stays because
+# mahavishnu's client still calls the names over the wire, and it is
+# reviewed with the next client-side rename.
 #
 # Oneiric's seven bare names were a second source while their cross-repo
 # rename was pending. The rename landed on 2026-12-18 and the exemption
 # went with it: oneiric's substrate and scheduler tools are now
 # ``oneiric_``-prefixed like its other eleven.
 #
-# Measured 2026-11-29 against tests/fixtures/mcp_surface/tools_list.json:
-# 43 served-name occurrences fall in the shared set (akosha 10, crackerjack
-# 10, mahavishnu 12, oneiric 0, session-buddy 11). A check written
-# without these exemptions rejects 43 live tools.
-PREFIX_EXEMPT_TOOLS = SHARED_BASELINE_TOOLS
+# Measured 2026-12-29 against tests/fixtures/mcp_surface/tools_list.json:
+# 41 served-name occurrences fall in the prefix exemption set (akosha 10,
+# crackerjack 10, mahavishnu 10, oneiric 0, session-buddy 11). A check
+# written without these exemptions rejects 41 live tools.
+PREFIX_EXEMPT_TOOLS = SHARED_BASELINE_TOOLS | frozenset(PREFIX_EXEMPT_BY_SERVER)
 
 # The four MCP ``ToolAnnotations`` hints every served tool must carry on
 # ``tools/list`` (Phase 4 of the fleet memory retrieval quality plan,
@@ -414,7 +442,12 @@ def check_annotations(surface: Surface) -> list[str]:
 
 
 def check_duplicates(surface: Surface) -> list[str]:
-    """No name may be served by two servers outside the shared allowlist."""
+    """No name may be served by two servers outside the shared allowlist.
+
+    Only ``SHARED_BASELINE_TOOLS`` is exempt here; the server-scoped
+    channel-tracker deferral is not, so a duplicate of one of those names
+    on another server is still reported.
+    """
     owners: dict[str, list[str]] = defaultdict(list)
     for server in sorted(surface.tools):
         for record in surface.tools[server]:
@@ -545,9 +578,12 @@ def check_known_tools_served(surface: Surface) -> list[str]:
 def check_name_prefix(surface: Surface) -> list[str]:
     """Every served tool name carries its component prefix, or is exempt.
 
-    The exemptions are the documented ones: the twelve shared-baseline
-    names the convention exempts (one implementation fanned out across
-    servers, which must keep one name). Oneiric's seven bare names were
+    The exemptions are the documented twelve: the ten shared-baseline
+    names (seven mcp-common names and three shared contracts) are exempt
+    on every server, and the session-buddy-only channel-tracker pair is
+    exempt on session-buddy alone under a dated deferral (2026-12-29),
+    scoped through ``PREFIX_EXEMPT_BY_SERVER`` so a bare re-exposure on
+    another server is still reported. Oneiric's seven bare names were
     exempt while their cross-repo rename was pending; the rename landed
     and the exemption is gone.
     """
@@ -571,7 +607,9 @@ def check_name_prefix(surface: Surface) -> list[str]:
         for record in surface.tools[server]:
             if record.name.startswith(prefix):
                 continue
-            if record.name in PREFIX_EXEMPT_TOOLS:
+            if record.name in SHARED_BASELINE_TOOLS:
+                continue
+            if PREFIX_EXEMPT_BY_SERVER.get(record.name) == server:
                 continue
             findings.append(
                 f"{server}: {record.name} does not start with the {prefix!r} "
@@ -588,6 +626,20 @@ def check_name_prefix(surface: Surface) -> list[str]:
             findings.append(
                 f"{name} is a shared-baseline exemption but no server "
                 "serves it any more. The tool is gone; remove the exemption."
+            )
+    # The server-scoped deferrals expire when their owning server drops the
+    # name; another server picking it up is reported by the prefix and
+    # duplicate checks, not here.
+    served_by_server = {
+        server: {record.name for record in records}
+        for server, records in surface.tools.items()
+    }
+    for name, owner in sorted(PREFIX_EXEMPT_BY_SERVER.items()):
+        if name not in served_by_server.get(owner, set()):
+            findings.append(
+                f"{name} is a {owner} prefix exemption but {owner} does "
+                "not serve it any more. The tool is gone; remove the "
+                "exemption."
             )
     return findings
 

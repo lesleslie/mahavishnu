@@ -360,3 +360,36 @@ def test_the_shared_baseline_set_is_not_reported_as_a_duplicate(
         assert item.split()[0] not in guard.SHARED_BASELINE_TOOLS, (
             f"{item} names a shared baseline tool, which is allowed"
         )
+
+
+def test_the_channel_tracker_deferral_is_scoped_to_session_buddy(
+    guard: ModuleType,
+) -> None:
+    """The session-buddy deferral does not exempt the name fleet-wide.
+
+    ``track_channel_session`` and ``get_channel_sessions`` are exempt from
+    the prefix rule on session-buddy alone and are not in the duplicate
+    allowlist. A bare copy re-exposed on another server must fail both
+    checks.
+    """
+    payload = json.loads(FIXTURE_PATH.read_text(encoding="utf-8"))
+    broken = copy.deepcopy(payload)
+    broken["servers"]["mahavishnu"]["tools"].append(
+        {
+            "name": "track_channel_session",
+            "description": "A bare session-buddy tool re-exposed on mahavishnu.",
+            "signature": "",
+            "annotations": dict(_VALID_ANNOTATIONS),
+        }
+    )
+    probe = guard.load_fixture_from_payload(broken)
+
+    prefix_findings = guard.check_name_prefix(probe)
+    assert any(
+        "mahavishnu" in item and "track_channel_session" in item
+        for item in prefix_findings
+    ), "a bare channel-tracker name outside session-buddy must fail the prefix check"
+    duplicate_findings = guard.check_duplicates(probe)
+    assert any("track_channel_session" in item for item in duplicate_findings), (
+        "the channel-tracker pair is not in the duplicate allowlist"
+    )
