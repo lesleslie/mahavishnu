@@ -765,6 +765,26 @@ dismissing it.
 streaming-tar change, Phase 4 is not declared complete until 7 days have
 passed. `bundle_integrity_failure_total` is the metric to watch.
 
+## Progress notes
+
+> **2026-12-29 — Phase 1, task 1 (mahavishnu's `msgspec` cap).**
+> The `msgspec>=0.21.1,<0.22` cap at `pyproject.toml:96` is lifted and
+> `uv lock --upgrade-package msgspec` resolves **0.23.0**, whose lock carries
+> cp315 wheels. `uv pip compile --python-version 3.15 --only-binary :all:`
+> resolves `msgspec==0.23.0`, `pyyaml==6.0.5` and `tree-sitter==0.27.0`.
+> The other five core repos already lock those versions, so Phase 1 is
+> satisfied for the six core repos.
+>
+> **Re-verified 2026-12-29 (plan-review drift):** the manifest has 35
+> `status: active` repos (38 entries, 3 excluded), not 37; the `msgspec` cap
+> is at `pyproject.toml:96`, not `:81`; `zstandard` 0.26.0 already locks with
+> cp315 wheels (its Phase 3 source-build premise is obsolete); `PyYAML`
+> 6.0.5 and `tree-sitter` 0.27.0 ship cp315 wheels; outside the core six,
+> 20 repos still lock `msgspec` 0.21.1 / `pyyaml` 6.0.3 / `tree-sitter`
+> 0.26.0, 2 lock `msgspec` 0.22.0 and 1 locks `msgspec` 0.20.0, and 2 lock
+> `pyyaml` 6.0.4 — those lock bumps are still to do; the `llama-cpp-python`
+> sdist-only compile remains the real 3.15 gate.
+
 ## References
 
 - `docs/plans/2026-11-22-python-315-migration.md` — the six-core-repo
