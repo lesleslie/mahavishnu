@@ -129,6 +129,14 @@ roles to the hexes they already have:
   strings WARNING yellow, numbers INFO blue, variables/constants ERROR red,
   word operators and decorators SHELL_VIOLET, tags ACCENT). This is not the
   `rrt` Pygments style; that would need a `theme.syntax_theme()` override.
+- Outside code blocks the `penny` palette renders identically to `default`:
+  roles resolve to their exact hexes, and four parity patches cover the places
+  palette mode would otherwise diverge — `markdown_style()` keeps THINKING cyan
+  for H3 headings and ERROR red for markdown errors (instead of palette slots
+  10 and 9), `_rule_style` keeps white prompt rules, `_task_name_colour` keeps
+  general-purpose task names white, and `prompt_background()` uses the default
+  tint (`#1F1F1F` on a `#000000` terminal) instead of a palette bg/fg blend.
+  The diff renderer is unchanged (PlainDiffRenderer ignores `diff_theme()`).
 - Choosing any palette (including `penny`) applies its background, foreground
   and slots to the terminal session with OSC 4/10/11 (`app.py` passes the
   console's file) and resets them on exit or on `/theme default`. The palette

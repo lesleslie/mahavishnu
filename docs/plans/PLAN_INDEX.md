@@ -144,6 +144,7 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 | Path | Date | Status | Role | Kind | Authorization | Topic | Title |
 |---|---|---|---|---|---|---|---|
 | [`docs/decisions/2026-12-28-claude-code-host-retirement.md`](../../docs/decisions/2026-12-28-claude-code-host-retirement.md) | 2026-12-28 | `active` | `canonical` | `decision` | `authorized` | `host-integration-consolidation` | Retire Claude Code as a coding-agent host for the six repositories |
+| [`docs/decisions/2026-12-28-penny-theme-palette.md`](../../docs/decisions/2026-12-28-penny-theme-palette.md) | 2026-12-28 | `active` | `canonical` | `decision` | `authorized` | `penny-pax-theme` | Penny's `penny` Termflow palette is the selected Pax theme |
 | [`docs/decisions/2026-12-28-qwen-harness-retirement.md`](../../docs/decisions/2026-12-28-qwen-harness-retirement.md) | 2026-12-28 | `active` | `canonical` | `decision` | `authorized` | `host-integration-consolidation` | Retire the Qwen harness for the fleet repositories |
 | [`docs/decisions/2026-12-27-native-gateway-launchd-proposal.md`](../../docs/decisions/2026-12-27-native-gateway-launchd-proposal.md) | 2026-12-27 | `draft` | `canonical` | `decision` |  | `llm-routing` | Native gateway launchd, token, and harness configuration proposal |
 | [`docs/decisions/2026-12-26-fastmcp-4.2.9-override.md`](../../docs/decisions/2026-12-26-fastmcp-4.2.9-override.md) | 2026-12-26 | `active` | `canonical` | `decision` |  | `fastmcp-override` | Override the pydantic-ai fastmcp cap to admit fastmcp 4.2.9 for Session-Buddy 0.41.0 |
@@ -540,13 +541,14 @@ Reports on past work (e.g., plan-audit documents). The audit itself is not a wor
 | [`docs/audit-inventory/2026-11-28-doc-contradiction-audit.md`](../../docs/audit-inventory/2026-11-28-doc-contradiction-audit.md) | 2026-11-28 | Documentation contradiction and drift audit — 2026-11-28 |
 | [`docs/plans/2026-11-27-pydantic-ai-fleet-adoption.md`](2026-11-27-pydantic-ai-fleet-adoption.md) | 2026-11-27 | Pydantic AI adoption across the fleet |
 
-### `decision` (115 entries)
+### `decision` (116 entries)
 
 Durable decision records — covers both ADRs in `docs/adr/` and repo-local policies in `docs/decisions/`.
 
 | Path | Date | Title |
 |---|---|---|
 | [`docs/decisions/2026-12-28-claude-code-host-retirement.md`](../../docs/decisions/2026-12-28-claude-code-host-retirement.md) | 2026-12-28 | Retire Claude Code as a coding-agent host for the six repositories |
+| [`docs/decisions/2026-12-28-penny-theme-palette.md`](../../docs/decisions/2026-12-28-penny-theme-palette.md) | 2026-12-28 | Penny's `penny` Termflow palette is the selected Pax theme |
 | [`docs/decisions/2026-12-28-qwen-harness-retirement.md`](../../docs/decisions/2026-12-28-qwen-harness-retirement.md) | 2026-12-28 | Retire the Qwen harness for the fleet repositories |
 | [`docs/decisions/2026-12-27-native-gateway-launchd-proposal.md`](../../docs/decisions/2026-12-27-native-gateway-launchd-proposal.md) | 2026-12-27 | Native gateway launchd, token, and harness configuration proposal |
 | [`docs/decisions/2026-12-26-fastmcp-4.2.9-override.md`](../../docs/decisions/2026-12-26-fastmcp-4.2.9-override.md) | 2026-12-26 | Override the pydantic-ai fastmcp cap to admit fastmcp 4.2.9 for Session-Buddy 0.41.0 |
@@ -674,10 +676,10 @@ Counts of entries per (lifecycle, role) cell across all 10 stores. Useful as a s
 
 | Role \\ Lifecycle | draft | active | partial | shipped | complete | Total |
 |---|---|---|---|---|---|---|
-| `canonical` | 6 | 107 | 1 | 2 | 35 | **151** |
+| `canonical` | 6 | 108 | 1 | 2 | 35 | **152** |
 | `implementation` | 2 | 10 | 6 | 3 | 36 | **57** |
 | `umbrella` | · | · | · | · | · | **0** |
 | `historical` | · | · | · | · | 34 | **34** |
 | `superseded` | · | · | · | · | 34 | **34** |
 
-| **Total** | **8** | **117** | **7** | **5** | **139** | **276** |
+| **Total** | **8** | **118** | **7** | **5** | **139** | **277** |

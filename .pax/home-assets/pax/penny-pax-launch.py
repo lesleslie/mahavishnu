@@ -296,6 +296,16 @@ def _register_penny_palette(module: ModuleType | None = None) -> None:
     )
 
 
+def _penny_prompt_background(theme: ModuleType) -> str | None:
+    """The default theme's prompt tint, so `penny` echoes user messages in the same shade."""
+    if not theme.truecolor():
+        return None
+    background = theme.reported_background() or PENNY_PALETTE_BG
+    if theme._is_light_colour(background):
+        return _blend(background, "#000000", 0.04)
+    return _blend(background, "#FFFFFF", 0.12)
+
+
 def _recolour_theme(module: ModuleType) -> None:
     """Give Pax's roles Penny's colours, keeping the slots and light shades consistent."""
     namespace = vars(module)
@@ -357,6 +367,15 @@ def _recolour_theme(module: ModuleType) -> None:
             return original_readable(colour, bg, fg)
 
         module._readable = _readable
+    if callable(getattr(module, "prompt_background", None)):
+        original_prompt_background = module.prompt_background
+
+        def prompt_background() -> str | None:
+            if module.name() == PENNY_PALETTE:
+                return _penny_prompt_background(module)
+            return original_prompt_background()
+
+        module.prompt_background = prompt_background
     if isinstance(namespace.get("DIFF_ADDITION"), str):
         namespace["DIFF_ADDITION"] = DIFF_ADDITION
     if isinstance(namespace.get("DIFF_DELETION"), str):
@@ -970,7 +989,16 @@ def _patch_markdown_style(module: ModuleType) -> None:
 
     def markdown_style() -> Any:
         style = original()
-        if theme.current() is not None:
+        palette = theme.current()
+        if palette is not None:
+            if palette.name == PENNY_PALETTE:
+                # Parity with the default theme: palette mode computes these two from ANSI slots
+                # (head from slot 10, error from slot 9) instead of Penny's THINKING and ERROR.
+                return replace(
+                    style,
+                    head=theme.color(theme.THINKING),
+                    error=theme.color(theme.ERROR),
+                )
             return style
         return replace(style, symbol=theme.color(EDIT_ORANGE))
 
@@ -1131,6 +1159,8 @@ def _rule_style(theme: ModuleType) -> str:
     """Bold white for the prompt's rules, kept readable on light terminals and palettes."""
     palette = theme.current()
     if palette is not None:
+        if palette.name == PENNY_PALETTE:
+            return _style_sgr(theme, "bold #FFFFFF")
         return _style_sgr(theme, f"bold {palette.fg}")
     if theme.light_background() is not None:
         return _style_sgr(theme, "bold #3A3A3A")
@@ -1189,6 +1219,8 @@ def _task_name_colour(theme: ModuleType, name: str) -> str:
     if name in ("self", "general-purpose"):
         palette = theme.current()
         if palette is not None:
+            if palette.name == PENNY_PALETTE:
+                return "bold #FFFFFF"
             return f"bold {palette.fg}"
         if theme.light_background() is not None:
             return "bold #3A3A3A"

@@ -3985,6 +3985,10 @@ def test_launcher_penny_slots_keep_each_colour_separate(
         },
         _readable=lambda colour, bg, fg: f"adjusted:{colour}",
         name=lambda: "penny",
+        prompt_background=lambda: "original",
+        truecolor=lambda: True,
+        reported_background=lambda: "#000000",
+        _is_light_colour=lambda colour: False,
         DIFF_ADDITION="#225C2B",
         DIFF_DELETION="#7A2936",
     )
@@ -4003,5 +4007,81 @@ def test_launcher_penny_slots_keep_each_colour_separate(
     assert slots["#FF9E2E"] == 13
     assert slots["#49353F"] == 10
     assert theme._readable("#2A55FF", "#000000", "#BBBBBB") == "#2A55FF"
+    assert theme.prompt_background() == "#1F1F1F"
     theme.name = lambda: "tokyo_night"
+    assert theme.prompt_background() == "original"
     assert theme._readable("#2A55FF", "#000000", "#BBBBBB") == "adjusted:#2A55FF"
+
+
+def test_launcher_markdown_style_keeps_penny_heading_and_error_colours() -> None:
+    from dataclasses import dataclass
+
+    launcher = _load_module(_LAUNCHER, "pax_penny_markdown_parity_test")
+
+    @dataclass
+    class MarkdownStyle:
+        head: str
+        error: str
+        symbol: str
+
+    def patched(name: str) -> types.SimpleNamespace:
+        module = types.SimpleNamespace(
+            markdown_style=lambda: MarkdownStyle(
+                head="palette-head", error="palette-error", symbol="palette-symbol"
+            ),
+            theme=types.SimpleNamespace(
+                SUCCESS="green",
+                THINKING="#22D3EE",
+                ERROR="#FF2424",
+                color=lambda style: style,
+                prompt_background=lambda: None,
+                current=lambda: types.SimpleNamespace(name=name),
+                light_background=lambda: None,
+            ),
+            PROMPT_MARKER="> ",
+            terminal_text=lambda text: text,
+            _print_prompt_rows=lambda *args: None,
+        )
+        launcher._patch_markdown_style(module)
+        return module
+
+    penny = patched("penny").markdown_style()
+    assert penny.head == "#22D3EE"
+    assert penny.error == "#FF2424"
+    assert penny.symbol == "palette-symbol"
+
+    other = patched("tokyo_night").markdown_style()
+    assert other.head == "palette-head"
+    assert other.error == "palette-error"
+
+
+def test_launcher_penny_rules_and_task_names_stay_white() -> None:
+    launcher = _load_module(_LAUNCHER, "pax_penny_rule_white_test")
+
+    def theme_for(name: str, fg: str) -> types.SimpleNamespace:
+        return types.SimpleNamespace(
+            current=lambda: types.SimpleNamespace(name=name, fg=fg),
+            color=lambda colour: colour,
+            truecolor=lambda: True,
+            light_background=lambda: None,
+        )
+
+    penny = theme_for("penny", "#BBBBBB")
+    other = theme_for("tokyo_night", "#AABBCC")
+    assert launcher._rule_style(penny) == "\x1b[1;38;2;255;255;255m"
+    assert launcher._rule_style(other) == "\x1b[1;38;2;170;187;204m"
+    assert launcher._task_name_colour(penny, "general-purpose") == "bold #FFFFFF"
+    assert launcher._task_name_colour(other, "general-purpose") == "bold #AABBCC"
+
+    light = types.SimpleNamespace(
+        truecolor=lambda: True,
+        reported_background=lambda: "#FFFFFF",
+        _is_light_colour=lambda colour: True,
+    )
+    assert launcher._penny_prompt_background(light) == "#F5F5F5"
+    assert (
+        launcher._penny_prompt_background(
+            types.SimpleNamespace(truecolor=lambda: False)
+        )
+        is None
+    )
