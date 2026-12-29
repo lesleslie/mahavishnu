@@ -35,11 +35,14 @@ pattern this module implements.
 from __future__ import annotations
 
 import asyncio
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
 import json
 import logging
 import os
 from pathlib import Path
 import socket
+import time
 from typing import TYPE_CHECKING, Any
 
 from mahavishnu.core.atomic import atomic_write_text
@@ -47,17 +50,19 @@ from mahavishnu.core.errors import EventEnvelopeConversionError
 from mahavishnu.core.events.canonical import (
     create_oneiric_envelope,
     decode_oneiric_envelope,
+    parse_event_timestamp,
 )
 from mahavishnu.core.events.envelope import (
     EventEnvelope as MahavishnuEventEnvelope,
 )
 from mahavishnu.core.events.observability import (
+    aggregate_conversion_logging,
     record_legacy_decoded,
     record_wire_decode_failed,
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Awaitable, Callable
+    from collections.abc import Awaitable, Callable, Sequence
 
     from oneiric.runtime.events import EventEnvelope
 
@@ -69,6 +74,16 @@ DEFAULT_XREADGROUP_BLOCK_MS = 5000
 DEFAULT_XREADGROUP_COUNT = 10
 STREAM_NAME = "bodai:events"
 SOURCE_UNKNOWN = "unknown"
+#: Bounds for the paged reverse scan (the activity read). The EventBridge
+#: stream is never trimmed and hook/heartbeat traffic dominates its tail, so
+#: one XREVRANGE page is not enough to reach a non-hook event, and an
+#: unbounded scan would hold the event loop.
+DEFAULT_REVERSE_PAGE_SIZE = 500
+DEFAULT_REVERSE_MAX_PAGES = 40
+DEFAULT_REVERSE_MAX_ENVELOPES = 20_000
+DEFAULT_REVERSE_DEADLINE_SECONDS = 4.0
+#: Payload keys a flat-field producer may author as the event time.
+_FLAT_TIMESTAMP_KEYS: tuple[str, ...] = ("timestamp", "started_at", "completed_at")
 
 _logger = logging.getLogger(__name__)
 
@@ -325,8 +340,46 @@ def _decode_direct_triplet(
     )
 
 
+def _stream_id_time(message_id: str | None) -> datetime | None:
+    """The broker append time encoded in a Redis stream message id, or None.
+
+    A stream id is ``<milliseconds>-<sequence>``: the prefix is the time the
+    broker appended the entry. It is an estimate of when the event happened,
+    never earlier than the producer's own clock.
+    """
+    if not message_id:
+        return None
+    prefix = str(message_id).split("-", 1)[0]
+    try:
+        millis = int(prefix)
+    except ValueError:
+        return None
+    if millis <= 0:
+        return None
+    try:
+        return datetime.fromtimestamp(millis / 1000, UTC)
+    except OverflowError, OSError, ValueError:
+        return None
+
+
+def _authored_flat_timestamp(
+    headers: dict[str, Any], payload: dict[str, Any]
+) -> datetime | None:
+    """The producer-supplied event time of a flat-field record, if usable."""
+    for candidate in (
+        headers.get("timestamp"),
+        *(payload.get(key) for key in _FLAT_TIMESTAMP_KEYS),
+    ):
+        parsed = parse_event_timestamp(candidate)
+        if parsed is not None:
+            return parsed
+    return None
+
+
 def _decode_flat_fields(
     message_payload: dict[str, Any],
+    *,
+    message_id: str | None = None,
 ) -> EventEnvelope | None:
     """Decode the v1.1 flat-fields XADD shape into a canonical envelope.
 
@@ -334,6 +387,11 @@ def _decode_flat_fields(
     where ``channel`` is the event type and the rest of the payload sits
     at the top level (no ``envelope`` JSON wrapper, no direct
     ``topic/payload/headers`` triplet). Consumers filter on ``channel``.
+
+    Event time is never fabricated as "now": the producer's authored
+    timestamp wins, otherwise the stream id's millisecond prefix estimates
+    it, and the header ``timestamp_source`` records which was used. A record
+    with no authored time and no stream id is rejected rather than stamped.
 
     Returns ``None`` when the payload does NOT match the flat shape, so
     the caller can fall through to the canonical/legacy decode paths.
@@ -347,13 +405,28 @@ def _decode_flat_fields(
     channel = message_payload.get("channel", "unknown")
     headers_raw = message_payload.get("headers", "{}")
     headers = json.loads(headers_raw) if headers_raw else {}
+    if not isinstance(headers, dict):
+        headers = {}
     payload = {
         k: v for k, v in message_payload.items() if k not in {"channel", "headers"}
     }
+    timestamp = _authored_flat_timestamp(headers, payload)
+    timestamp_source = "producer"
+    if timestamp is None:
+        timestamp = _stream_id_time(message_id)
+        timestamp_source = "stream_id"
+    if timestamp is None:
+        raise EventEnvelopeConversionError(
+            direction="decode_oneiric",
+            reason="missing_event_time",
+            details={"channel": str(channel)},
+        )
     return create_oneiric_envelope(
         topic=channel,
         payload=payload,
         source=headers.get("source", "session-buddy"),
+        timestamp=timestamp,
+        extra_headers={"timestamp_source": timestamp_source},
     )
 
 
@@ -397,6 +470,8 @@ def _decode_with_legacy_fallback(
 
 def _decode_envelope(
     message_payload: dict[str, Any],
+    *,
+    message_id: str | None = None,
 ) -> EventEnvelope | MahavishnuEventEnvelope:
     """Decode a Redis-stream message payload into an envelope.
 
@@ -404,7 +479,8 @@ def _decode_envelope(
 
     0. If the v1.1 flat-fields shape is present (``channel`` at top level
        and no ``envelope``/``topic`` fields), synthesize a canonical
-       envelope via :func:`_decode_flat_fields`.
+       envelope via :func:`_decode_flat_fields`, using the authored
+       timestamp or ``message_id``'s stream time (never decode-time now).
     1. If ``envelope=<JSON>`` field is present, call
        :func:`decode_oneiric_envelope`.
     2. Else, if a direct ``topic/payload/headers`` triplet is present, call
@@ -419,7 +495,7 @@ def _decode_envelope(
         EventEnvelopeConversionError: when canonical decoding fails and
             legacy reads are disabled, or when both paths fail.
     """
-    flat_envelope = _decode_flat_fields(message_payload)
+    flat_envelope = _decode_flat_fields(message_payload, message_id=message_id)
     if flat_envelope is not None:
         return flat_envelope
 
@@ -676,7 +752,7 @@ async def _process_stream_entry(
     message_id, payload = normalized
 
     try:
-        envelope = _decode_envelope(payload)
+        envelope = _decode_envelope(payload, message_id=message_id)
     except Exception as exc:  # background task — broad catch is the documented contract
         _logger.warning(
             "bodai.subscriber: failed to decode envelope (message not acked for retry): %s",
@@ -903,9 +979,15 @@ async def subscribe_to_bodai_events(
 __all__ = [
     "DEFAULT_PER_EVENT_TIMEOUT_SECONDS",
     "DEFAULT_QUEUE_CAP",
+    "DEFAULT_REVERSE_DEADLINE_SECONDS",
+    "DEFAULT_REVERSE_MAX_ENVELOPES",
+    "DEFAULT_REVERSE_MAX_PAGES",
+    "DEFAULT_REVERSE_PAGE_SIZE",
     "STREAM_NAME",
+    "ReverseReadResult",
     "append_to_queue",
     "format_bodai_summary",
+    "read_bodai_events_reverse",
     "read_bodai_events_since",
     "subscribe_to_bodai_events",
 ]
@@ -1040,7 +1122,7 @@ async def read_bodai_events_since(
             continue
         message_id, payload = normalized
         try:
-            envelope = _decode_envelope(payload)
+            envelope = _decode_envelope(payload, message_id=message_id)
         except (
             Exception
         ) as exc:  # background task — broad catch is the documented contract
@@ -1061,3 +1143,182 @@ async def read_bodai_events_since(
         envelope_dict = _envelope_to_dict(envelope)
         result.append((message_id, envelope_dict))
     return result
+
+
+# ---------------------------------------------------------------------------
+# Bounded paged reverse reader (the activity read)
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class ReverseReadResult:
+    """The outcome of one bounded reverse scan of the EventBridge stream.
+
+    ``entries`` are the matching envelopes (topic exclusions applied) in
+    oldest-first arrival order. ``scanned`` counts the raw envelopes
+    inspected, excluded or not. ``truncated`` is true only when a scan
+    bound (pages, envelopes, deadline) stopped the read before the stream
+    was exhausted and before ``count`` matches were found.
+    """
+
+    entries: list[tuple[str, dict[str, Any]]] = field(default_factory=list)
+    scanned: int = 0
+    truncated: bool = False
+    pages: int = 0
+
+
+def _peek_topic(payload: dict[str, Any]) -> str | None:
+    """The event topic from the raw fields, before a full decode.
+
+    Topic-prefix exclusion runs on this so excluded envelopes are never
+    decoded or counted as wire conversions. Mirrors the decode precedence:
+    flat ``channel``, then the canonical ``envelope`` JSON's topic, then the
+    direct-triplet ``topic``.
+    """
+    if "envelope" not in payload and "topic" not in payload and "channel" in payload:
+        channel = payload.get("channel")
+        return str(channel) if channel else None
+    envelope_blob = payload.get("envelope")
+    if isinstance(envelope_blob, (str, bytes, bytearray)) and envelope_blob:
+        text = _coerce_str(envelope_blob)
+        if text:
+            try:
+                parsed = json.loads(text)
+            except ValueError:
+                return None
+            topic = parsed.get("topic") if isinstance(parsed, dict) else None
+            return str(topic) if isinstance(topic, str) and topic else None
+    topic = payload.get("topic")
+    return str(topic) if topic else None
+
+
+async def read_bodai_events_reverse(
+    *,
+    count: int = 100,
+    before_id: str | None = None,
+    exclude_topic_prefixes: Sequence[str] = (),
+    redis_url: str | None = None,
+    stream_name: str | None = None,
+    client_factory: Callable[..., Any] | None = None,
+    page_size: int = DEFAULT_REVERSE_PAGE_SIZE,
+    max_pages: int = DEFAULT_REVERSE_MAX_PAGES,
+    max_envelopes: int = DEFAULT_REVERSE_MAX_ENVELOPES,
+    deadline_seconds: float = DEFAULT_REVERSE_DEADLINE_SECONDS,
+    clock: Callable[[], float] | None = None,
+) -> ReverseReadResult:
+    """Scan the stream backwards in pages until ``count`` matching events are found.
+
+    One ``XREVRANGE`` page is rarely enough: hook and heartbeat traffic
+    dominates the tail of the unfiltered stream. This reader walks the
+    stream newest-first with an exclusive ``before_id`` cursor (XREVRANGE's
+    ``max`` is inclusive, so the cursor is passed as ``(<id>``), skipping
+    envelopes whose raw topic matches ``exclude_topic_prefixes`` before any
+    decoding. Page size, page count, raw-envelope count and a monotonic
+    deadline bound the work; one Redis client is reused for the whole scan,
+    and per-envelope conversion logging is aggregated into one summary line.
+
+    ``count`` is the number of matching (non-excluded) envelopes requested.
+    Returns the matches in oldest-first arrival order.
+    """
+    if count < 1:
+        raise ValueError(f"count must be at least 1, got {count}")
+    if page_size < 1:
+        raise ValueError(f"page_size must be at least 1, got {page_size}")
+
+    effective_url = redis_url or os.environ.get(
+        "MAHAVISHNU_BODAI_REDIS_URL", "redis://localhost:6379/0"
+    )
+    effective_stream = stream_name or STREAM_NAME
+    monotonic = clock or time.monotonic
+    deadline = monotonic() + deadline_seconds
+    prefixes = tuple(prefix for prefix in exclude_topic_prefixes if prefix)
+
+    client = _create_redis_client(effective_url, client_factory)
+    if client is None:
+        raise RuntimeError(
+            "read_bodai_events_reverse: redis.asyncio is unavailable; "
+            "install 'redis' or pass client_factory"
+        )
+
+    matched: list[tuple[str, dict[str, Any]]] = []
+    scanned = 0
+    pages = 0
+    truncated = False
+    exhausted = False
+    decode_failures = 0
+    cursor = f"({before_id}" if before_id else "+"
+
+    try:
+        with aggregate_conversion_logging() as conversion_summary:
+            while len(matched) < count and not exhausted:
+                if (
+                    pages >= max_pages
+                    or scanned >= max_envelopes
+                    or monotonic() >= deadline
+                ):
+                    truncated = True
+                    break
+                pages += 1
+                raw_page = await client.xrevrange(
+                    name=effective_stream,
+                    max=cursor,
+                    min="-",
+                    count=page_size,
+                )
+                raw_entries = list(raw_page or [])
+                if not raw_entries:
+                    exhausted = True
+                    break
+                stop = False
+                for entry in raw_entries:
+                    if scanned >= max_envelopes or monotonic() >= deadline:
+                        truncated = True
+                        stop = True
+                        break
+                    scanned += 1
+                    normalized = _normalize_stream_entry(entry)
+                    if normalized is None:
+                        continue
+                    message_id, payload = normalized
+                    cursor = f"({message_id}"
+                    topic = _peek_topic(payload)
+                    if topic is not None and prefixes and topic.startswith(prefixes):
+                        continue
+                    try:
+                        envelope = _decode_envelope(payload, message_id=message_id)
+                    # One malformed envelope must not end the scan.
+                    except Exception:  # noqa: BLE001 - mcp_tool_handler: one malformed envelope must not end the scan
+                        decode_failures += 1
+                        continue
+                    matched.append((message_id, _envelope_to_dict(envelope)))
+                    if len(matched) >= count:
+                        stop = True
+                        break
+                if stop:
+                    break
+                if len(raw_entries) < page_size:
+                    exhausted = True
+                    break
+    finally:
+        await _close_redis_client(client)
+
+    if decode_failures:
+        _logger.warning(
+            "bodai.read.reverse: %d envelopes failed to decode (scanned=%d)",
+            decode_failures,
+            scanned,
+        )
+    _logger.info(
+        "bodai.read.reverse: scanned=%d matched=%d pages=%d truncated=%s conversions=%d",
+        scanned,
+        len(matched),
+        pages,
+        truncated,
+        conversion_summary.total,
+    )
+    return ReverseReadResult(
+        entries=list(reversed(matched)),
+        scanned=scanned,
+        truncated=truncated,
+        pages=pages,
+    )

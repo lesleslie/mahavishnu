@@ -10,10 +10,11 @@ import json
 from pathlib import Path
 import sys
 import types
-from typing import Any
+from typing import Any, ClassVar
 
 import pytest
 from rich.console import Console
+from rich.text import Text
 
 pytestmark = pytest.mark.unit
 
@@ -75,6 +76,9 @@ class _FakeFileWrittenEvent:
 
 
 class _FakeRenderer:
+    def __init__(self, width: int | None = None) -> None:
+        self.width = width
+
     def render(self, diff: str) -> str:
         return f"\x1b[32m{diff}\x1b[0m"
 
@@ -84,15 +88,37 @@ class _FakeTheme:
     ACCENT = "magenta"
     MUTED = "grey50"
     SUCCESS = "green"
+    truecolour: bool = True
+    light_background_value: str | None = None
+    accent_calls: ClassVar[list[str]] = []
+    diff_widths: ClassVar[list[int | None]] = []
 
     @staticmethod
     def color(value: str) -> str:
-        return value
+        return "#9A9086" if value == _FakeTheme.MUTED else value
+
+    @staticmethod
+    def truecolor() -> bool:
+        return _FakeTheme.truecolour
+
+    @staticmethod
+    def light_background() -> str | None:
+        return _FakeTheme.light_background_value
+
+    @staticmethod
+    def current() -> None:
+        return None
+
+    @staticmethod
+    def task_accent(task_id: str) -> str:
+        tag = str(task_id)[:8]
+        _FakeTheme.accent_calls.append(tag)
+        return f"#{tag[:6]}"
 
     @staticmethod
     def diff_renderer(*, width: int | None = None) -> _FakeRenderer:
-        del width
-        return _FakeRenderer()
+        _FakeTheme.diff_widths.append(width)
+        return _FakeRenderer(width)
 
 
 def _stub_module(name: str) -> types.ModuleType:
@@ -177,12 +203,12 @@ def _plugin_instance(module: types.ModuleType) -> Any:
     plugin._changes = {}
     plugin._shell_calls = set()
     plugin._shown_run_codes = set()
-    plugin.host = types.SimpleNamespace(setting=lambda key: None)
+    plugin.host = types.SimpleNamespace(setting=lambda key: None, tasks=None)
     return plugin
 
 
-def _task(event: object) -> types.SimpleNamespace:
-    return types.SimpleNamespace(event=event)
+def _task(event: object, task: object = None) -> types.SimpleNamespace:
+    return types.SimpleNamespace(event=event, task=task)
 
 
 def _render(renderable: object) -> str:
@@ -457,6 +483,331 @@ def test_task_diff_notes_truncation(monkeypatch: pytest.MonkeyPatch) -> None:
         )
     )
     assert "Diff truncated." in _render(diff)
+
+
+# -- task-row attribution: [id] tags, accent bullets, diff gutter --
+
+
+_TASK_ID = "939ce1780000000000000000000000ab"
+_TASK = types.SimpleNamespace(id=_TASK_ID, parent_id=None)
+
+
+@pytest.fixture(autouse=True)
+def _reset_fake_theme(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(_FakeTheme, "truecolour", True)
+    monkeypatch.setattr(_FakeTheme, "light_background_value", None)
+    monkeypatch.setattr(_FakeTheme, "accent_calls", [])
+    monkeypatch.setattr(_FakeTheme, "diff_widths", [])
+
+
+def _render_styled(renderable: object, *, width: int = 80) -> str:
+    console = Console(
+        file=StringIO(),
+        width=width,
+        force_terminal=True,
+        color_system="truecolor",
+        legacy_windows=False,
+    )
+    console.print(renderable)  # ty: ignore[invalid-argument-type]
+    return console.file.getvalue()
+
+
+def _task_event() -> _FakeFunctionToolCallEvent:
+    return _FakeFunctionToolCallEvent(
+        _FakeToolCallPart("run_code", {"code": "# Purpose: test\nprint('x')"})
+    )
+
+
+@pytest.mark.req(["REQ-PAXATTR-002", "REQ-PAXATTR-004", "REQ-PAXATTR-005"])
+def test_task_attribution_header_shows_tag_and_accent(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    module = _load_plugin(monkeypatch)
+    plugin = _plugin_instance(module)
+
+    header = plugin.render_task(_task(_task_event(), task=_TASK))
+
+    assert header.task_tag == "939ce178"
+    assert header.task_style == "#939ce1"
+    assert _render(header) == "● run_code [939ce178] · test\n"
+    console = Console(file=StringIO(), width=80)
+    rows = list(header.__rich_console__(console, console.options))
+    assert len(rows) == 1
+    row = rows[0]
+    assert row.plain == "● run_code [939ce178] · test"
+    assert row.style == "#939ce1"
+    tag_span = next(s for s in row.spans if row.plain[s.start : s.end] == " [939ce178]")
+    assert tag_span.style == "#939ce1"
+
+
+@pytest.mark.req(["REQ-PAXATTR-002", "REQ-PAXATTR-004", "REQ-PAXATTR-005"])
+def test_task_attribution_wraps_at_60_and_40_columns(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    module = _load_plugin(monkeypatch)
+    plugin = _plugin_instance(module)
+    summary = (
+        "alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu "
+        "nu xi omicron pi rho sigma tau"
+    )
+    event = _FakeFunctionToolCallEvent(
+        _FakeToolCallPart("run_code", {"code": f"# Purpose: {summary}\nprint('x')"})
+    )
+    header = plugin.render_task(_task(event, task=_TASK))
+    prefix_len = len("● run_code [939ce178] · ")
+
+    for width in (60, 40):
+        lines = [
+            Text.from_ansi(line).plain
+            for line in _render_styled(header, width=width).splitlines()
+        ]
+        assert len(lines) > 1
+        assert all(len(line) <= width for line in lines)
+        assert lines[0].startswith("● run_code [939ce178] · ")
+        assert all(line.startswith(" " * prefix_len) for line in lines[1:])
+
+
+@pytest.mark.req(["REQ-PAXATTR-002", "REQ-PAXATTR-004", "REQ-PAXATTR-005"])
+def test_task_attribution_empty_summary_still_shows_tag(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    module = _load_plugin(monkeypatch)
+
+    header = module._header("shell", "", task_tag="939ce178", task_style="#939ce1")
+
+    assert _render(header) == "● shell [939ce178]\n"
+
+
+@pytest.mark.req(["REQ-PAXATTR-002", "REQ-PAXATTR-004", "REQ-PAXATTR-005"])
+def test_task_attribution_main_render_has_no_tag(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    module = _load_plugin(monkeypatch)
+    plugin = _plugin_instance(module)
+
+    header = plugin.render(_task_event())
+
+    assert header.task_tag is None
+    assert _render(header) == "● run_code · test\n"
+
+
+@pytest.mark.req(["REQ-PAXATTR-002", "REQ-PAXATTR-004", "REQ-PAXATTR-005"])
+def test_task_attribution_diff_gutter(monkeypatch: pytest.MonkeyPatch) -> None:
+    module = _load_plugin(monkeypatch)
+    plugin = _plugin_instance(module)
+    widths: list[int | None] = []
+
+    class _PerLineRenderer:
+        def render(self, diff: str) -> str:
+            del diff
+            return "\x1b[32m+new\x1b[0m\n\x1b[31m-old\x1b[0m\n"
+
+    def fake_diff_renderer(*, width: int | None = None) -> _PerLineRenderer:
+        widths.append(width)
+        return _PerLineRenderer()
+
+    monkeypatch.setattr(_FakeTheme, "diff_renderer", fake_diff_renderer)
+    diff = plugin.render_task(
+        _task(
+            _FakeFileEditedEvent(
+                tool_call_id="call-9",
+                path="a.py",
+                root_dir="/repo",
+                diff="+new\n-old\n",
+            ),
+            task=_TASK,
+        )
+    )
+    assert isinstance(diff, module._ToolDiff)
+    assert diff.task_style == "#939ce1"
+    console = Console(file=StringIO(), width=80)
+    rows = list(diff.__rich_console__(console, console.options))
+    assert widths == [79]
+    assert [row.plain for row in rows] == ["▎+new", "▎-old"]
+    assert all(row.no_wrap is False and row.overflow == "fold" for row in rows)
+    assert all(row.style == "#939ce1" for row in rows)
+    assert any(rows[0].plain[s.start : s.end] == "+new" for s in rows[0].spans)
+    assert any(rows[1].plain[s.start : s.end] == "-old" for s in rows[1].spans)
+
+
+@pytest.mark.req(["REQ-PAXATTR-002", "REQ-PAXATTR-004", "REQ-PAXATTR-005"])
+def test_task_attribution_diff_empty_lines_and_truncated_gutter(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    module = _load_plugin(monkeypatch)
+    plugin = _plugin_instance(module)
+
+    class _Renderer:
+        def render(self, diff: str) -> str:
+            del diff
+            return "\x1b[32m+new\x1b[0m\n\n\x1b[31m-old\x1b[0m"
+
+    monkeypatch.setattr(
+        _FakeTheme, "diff_renderer", staticmethod(lambda *, width=None: _Renderer())
+    )
+    diff = plugin.render_task(
+        _task(
+            _FakeFileEditedEvent(
+                tool_call_id="call-10",
+                path="a.py",
+                root_dir="/repo",
+                diff="+new\n\n-old\n",
+                truncated=True,
+            ),
+            task=_TASK,
+        )
+    )
+    console = Console(file=StringIO(), width=80)
+    rows = [row.plain for row in diff.__rich_console__(console, console.options)]
+
+    assert rows == ["▎+new", "▎", "▎-old", "▎Diff truncated."]
+
+
+@pytest.mark.req(["REQ-PAXATTR-002", "REQ-PAXATTR-004", "REQ-PAXATTR-005"])
+def test_task_attribution_env_disables(monkeypatch: pytest.MonkeyPatch) -> None:
+    module = _load_plugin(monkeypatch)
+    plugin = _plugin_instance(module)
+    monkeypatch.setenv("PENNY_TASK_ATTRIBUTION", "0")
+
+    header = plugin.render_task(_task(_task_event(), task=_TASK))
+
+    assert header.task_tag is None
+    assert header.task_style is None
+    assert _render(header) == "● run_code · test\n"
+    diff = plugin.render_task(
+        _task(
+            _FakeFileEditedEvent(
+                tool_call_id="call-11",
+                path="a.py",
+                root_dir="/repo",
+                diff="+x\n",
+            ),
+            task=_TASK,
+        )
+    )
+    assert diff.task_style is None
+
+
+@pytest.mark.req(["REQ-PAXATTR-002", "REQ-PAXATTR-004", "REQ-PAXATTR-005"])
+def test_task_attribution_event_without_task_attr(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    module = _load_plugin(monkeypatch)
+    plugin = _plugin_instance(module)
+
+    header = plugin.render_task(types.SimpleNamespace(event=_task_event()))
+
+    assert header.task_tag is None
+    assert _render(header) == "● run_code · test\n"
+
+
+@pytest.mark.req(["REQ-PAXATTR-002", "REQ-PAXATTR-004", "REQ-PAXATTR-005"])
+def test_task_attribution_two_ids_two_accents(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    module = _load_plugin(monkeypatch)
+    plugin = _plugin_instance(module)
+    first = plugin.render_task(
+        _task(_task_event(), task=types.SimpleNamespace(id="939ce178" + "0" * 24))
+    )
+    second = plugin.render_task(
+        _task(_task_event(), task=types.SimpleNamespace(id="256b450f" + "0" * 24))
+    )
+
+    assert first.task_style == "#939ce1"
+    assert second.task_style == "#256b45"
+    assert first.task_style != second.task_style
+
+
+@pytest.mark.req(["REQ-PAXATTR-002", "REQ-PAXATTR-004", "REQ-PAXATTR-005"])
+def test_task_attribution_short_id_is_safe(monkeypatch: pytest.MonkeyPatch) -> None:
+    module = _load_plugin(monkeypatch)
+    plugin = _plugin_instance(module)
+
+    header = plugin.render_task(
+        _task(_task_event(), task=types.SimpleNamespace(id="abc"))
+    )
+
+    assert header.task_tag == "abc"
+    assert _render(header) == "● run_code [abc] · test\n"
+
+
+@pytest.mark.req(["REQ-PAXATTR-002", "REQ-PAXATTR-004", "REQ-PAXATTR-005"])
+def test_task_attribution_falls_back_without_task_accent(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    module = _load_plugin(monkeypatch)
+    plugin = _plugin_instance(module)
+    monkeypatch.delattr(_FakeTheme, "task_accent")
+
+    header = plugin.render_task(_task(_task_event(), task=_TASK))
+
+    assert header.task_tag == "939ce178"
+    assert header.task_style == "#9A9086"
+    assert _render(header) == "● run_code [939ce178] · test\n"
+
+
+@pytest.mark.req(["REQ-PAXATTR-002", "REQ-PAXATTR-004", "REQ-PAXATTR-005"])
+def test_task_attribution_diff_folds_overlong_lines(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    module = _load_plugin(monkeypatch)
+    plugin = _plugin_instance(module)
+    line = "- " + " + ".join(f"w{index}" for index in range(20))
+
+    class _Renderer:
+        def render(self, diff: str) -> str:
+            del diff
+            return f"\x1b[31m{line}\x1b[0m"
+
+    monkeypatch.setattr(
+        _FakeTheme, "diff_renderer", staticmethod(lambda *, width=None: _Renderer())
+    )
+    diff = plugin.render_task(
+        _task(
+            _FakeFileEditedEvent(
+                tool_call_id="call-12",
+                path="a.py",
+                root_dir="/repo",
+                diff=f"{line}\n",
+            ),
+            task=_TASK,
+        )
+    )
+    for width in (60, 40):
+        console = Console(
+            file=StringIO(),
+            width=width,
+            force_terminal=True,
+            color_system="truecolor",
+            legacy_windows=False,
+        )
+        console.print(diff)
+        lines = [
+            Text.from_ansi(part).plain for part in console.file.getvalue().splitlines()
+        ]
+        assert len(lines) > 1
+        assert all(len(part) <= width for part in lines)
+        joined = "".join(lines).replace(" ", "")
+        assert "w0" in joined
+        assert "w19" in joined
+
+
+@pytest.mark.req(["REQ-PAXATTR-002", "REQ-PAXATTR-004", "REQ-PAXATTR-005"])
+def test_task_attribution_dot_style_wins_over_accent(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    module = _load_plugin(monkeypatch)
+    header = module._header(
+        "shell", "running", task_tag="939ce178", task_style="#939ce1"
+    )
+    header.dot_style = "red"
+    console = Console(file=StringIO(), width=80)
+    row = next(iter(header.__rich_console__(console, console.options)))
+
+    assert row.style == "red"
+    tag_span = next(s for s in row.spans if row.plain[s.start : s.end] == " [939ce178]")
+    assert tag_span.style == "#939ce1"
 
 
 # -- render_layout_fix must compose with Penny's live tool-call dots --

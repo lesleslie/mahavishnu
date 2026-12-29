@@ -34,7 +34,7 @@ from oneiric.core.logging import get_logger
 from pydantic import Field
 
 from mahavishnu.core.events.bodai_subscriber import (
-    read_bodai_events_since as _read_bodai_events_since,
+    read_bodai_events_reverse as _read_bodai_events_reverse,
 )
 from mahavishnu.core.permissions import Permission
 from mahavishnu.mcp.auth import require_mcp_auth
@@ -106,6 +106,8 @@ class BodaiActivityDict(TypedDict):
     status: NotRequired[str]
     error: NotRequired[str]
     error_code: NotRequired[str]
+    scanned: NotRequired[int]
+    truncated: NotRequired[bool]
 
 
 # ---------------------------------------------------------------------------
@@ -157,13 +159,20 @@ async def collect_bodai_activity(
     count: int = DEFAULT_ENVELOPE_COUNT,
     source: str | None = None,
     redis_url: str | None = None,
+    exclude_topic_prefixes: list[str] | None = None,
 ) -> BodaiActivityDict:
     """Read the bus and group the envelopes by publishing source.
 
-    Reads the **newest** ``count`` envelopes. The stream is never
-    trimmed, so the forward read (``last_id=None``) returns the oldest
-    entries in the stream — weeks of history — and a caller asking for
-    recent activity would get the wrong end of it.
+    Scans the **newest** envelopes backwards until ``count`` matching events
+    are found. The stream is never trimmed, so the forward read returns the
+    oldest entries (weeks of history) — recent activity is at the tail.
+
+    ``exclude_topic_prefixes`` drops matching topics while scanning, before
+    decoding, grouping and the per-source cap, so hook and heartbeat noise
+    cannot occupy the ``count`` requested. ``count`` is the number of
+    matching events asked for; ``scanned`` is how many raw envelopes were
+    inspected and ``truncated`` is true only when a scan bound stopped the
+    read before the stream was exhausted.
 
     Never raises because the bus is unreachable: a bus that cannot be
     read yields an empty result with ``bus_reachable`` set to
@@ -174,19 +183,24 @@ async def collect_bodai_activity(
         raise ValueError(f"count must be at least 1, got {count}")
 
     try:
-        raw = await _read_bodai_events_since(
-            last_id=None,
+        read = await _read_bodai_events_reverse(
             count=count,
+            exclude_topic_prefixes=tuple(exclude_topic_prefixes or ()),
             redis_url=redis_url,
-            newest=True,
         )
     except _bus_read_errors() as exc:  # bus read failure → no activity
         logger.warning("bodai_status: bus read failed", error=str(exc))
-        return {"sources": [], "envelope_count": 0, "bus_reachable": False}
+        return {
+            "sources": [],
+            "envelope_count": 0,
+            "bus_reachable": False,
+            "scanned": 0,
+            "truncated": False,
+        }
 
     grouped: dict[str, list[BodaiEventDict]] = {}
     envelope_count = 0
-    for message_id, envelope in raw:
+    for message_id, envelope in read.entries:
         if not isinstance(envelope, dict):
             continue
         projected = _project_envelope(str(message_id), envelope)
@@ -208,11 +222,15 @@ async def collect_bodai_activity(
         envelope_count=envelope_count,
         bus_reachable=True,
         source_count=len(sources),
+        scanned=read.scanned,
+        truncated=read.truncated,
     )
     return {
         "sources": sources,
         "envelope_count": envelope_count,
         "bus_reachable": True,
+        "scanned": read.scanned,
+        "truncated": read.truncated,
     }
 
 
@@ -247,26 +265,34 @@ def register_bodai_activity_tools(
         count: Annotated[int, Field(ge=1)] = DEFAULT_ENVELOPE_COUNT,
         source: str | None = None,
         user_id: str | None = None,
+        exclude_topic_prefixes: list[str] | None = None,
     ) -> BodaiActivityDict:
         """Show recent cross-component Bodai activity.
 
-        Reads the **newest** envelopes on the Oneiric EventBridge stream
-        and groups them by the component that published them
-        (Mahavishnu, Akosha, Crackerjack), so a caller can see what the
-        ecosystem has been doing recently in one view.
+        Scans the **newest** envelopes on the Oneiric EventBridge stream
+        backwards and groups the matching ones by the component that
+        published them (Mahavishnu, Akosha, Crackerjack), so a caller can
+        see what the ecosystem has been doing recently in one view.
 
         Args:
-            count: How many of the most recent envelopes to read. Must be
-                at least 1. Default 100.
+            count: How many matching events to read. Must be at least 1.
+                Default 100.
             source: When given, keep only the envelopes published by this
                 source.
+            exclude_topic_prefixes: Topic prefixes to skip while scanning
+                (before decoding, grouping and the per-source cap), such as
+                ``["bodai.hooks.", "session_buddy.publisher.heartbeat"]``.
+                ``count`` counts matching events, so excluded noise cannot
+                fill the window.
 
         Returns:
             The activity grouped by source, in arrival order within each
             source (oldest first). The window itself is the *newest*
-            ``count`` envelopes on the bus; within that window each
-            source's events read in the order they were published, and
-            the per-source cap keeps the newest of them.
+            ``count`` matching envelopes on the bus; within that window
+            each source's events read in the order they were published, and
+            the per-source cap keeps the newest of them. ``scanned`` is how
+            many raw envelopes were inspected; ``truncated`` is true when a
+            scan bound stopped the read before the stream was exhausted.
             ``bus_reachable`` is ``False`` when the bus could not be
             read — an empty result with that flag is not an error, it
             means "no activity to show right now".
@@ -274,7 +300,11 @@ def register_bodai_activity_tools(
         Auth: requires ``user_id`` with ``READ_EVENT_BUS`` permission.
         """
         # req: REQ-SLASHCMD-003
-        return await collect_bodai_activity(count=count, source=source)
+        return await collect_bodai_activity(
+            count=count,
+            source=source,
+            exclude_topic_prefixes=exclude_topic_prefixes,
+        )
 
 
 __all__ = [

@@ -141,7 +141,7 @@ TOOL_VERSIONS: dict[str, str] = {
     # Documentation indexing
     "mahavishnu_index_documentation": "1.0.0",
     # Ecosystem status tools (ecosystem_tools.py) -- Control Plane Phase 3
-    "mahavishnu_ecosystem_status": "1.1.0",
+    "mahavishnu_ecosystem_status": "1.2.0",
     "mahavishnu_ecosystem_capabilities": "1.0.0",
     "mahavishnu_ecosystem_routing_readiness": "1.0.0",
     # Workflow outcome tools (workflow_tools.py)
@@ -177,7 +177,7 @@ TOOL_VERSIONS: dict[str, str] = {
     # Webhook replay tool (webhook_tools.py)
     "mahavishnu_webhook_replay_tool": "1.0.0",
     # Event-bus activity tool (bodai_activity_tools.py)
-    "mahavishnu_get_bodai_status": "1.0.0",
+    "mahavishnu_get_bodai_status": "1.1.0",
     # Merge-pipeline tool (merge_tools.py)
     "mahavishnu_merge_to_main": "1.0.0",
     # Capability resolver/planner/executor tools (capability_tools.py)

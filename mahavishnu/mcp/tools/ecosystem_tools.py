@@ -52,15 +52,20 @@ def register_ecosystem_tools(mcp: FastMCP) -> None:
         Returns a unified status report with schema_version, overall status,
         per-section data (services, adapters, workflows, recovery, alerts,
         capabilities), and optional operational recommendations.
+        ``services`` is ordered as configured and is accompanied by
+        ``configured_services`` (the resolved configured order).
 
         Args:
             sections: Optional list of sections to include
                       (services, adapters, workflows, recovery, alerts,
                       capabilities, recommendations, errors). None = all.
-                      An unrecognized name is never dropped silently: it is
-                      reported under ``invalid_sections`` alongside the
-                      canonical ``available_sections`` list, so the caller
-                      can correct itself.
+                      Asking only for ``services`` and/or ``errors`` takes a
+                      focused path that probes the fleet without collecting
+                      the unrelated sections. An unrecognized name is never
+                      dropped silently: it is reported under
+                      ``invalid_sections`` alongside the canonical
+                      ``available_sections`` list, so the caller can correct
+                      itself.
             timeout_per_section_ms: Per-section collection timeout in
                                     milliseconds. A section that overruns
                                     becomes an error entry rather than a
@@ -92,7 +97,11 @@ def register_ecosystem_tools(mcp: FastMCP) -> None:
             if app and hasattr(app, "get_recovery_summary")
             else None,
         )
-        report = await service.generate_report()
+        if sections and set(sections) <= {"services", "errors"}:
+            # Focused fleet read: a slow unrelated section must not starve it.
+            report = await service.generate_services_report()
+        else:
+            report = await service.generate_report()
         data = report.model_dump(mode="json")
 
         if sections:
@@ -102,6 +111,8 @@ def register_ecosystem_tools(mcp: FastMCP) -> None:
                 "generated_at": data["generated_at"],
                 "duration_ms": data["duration_ms"],
             }
+            if "services" in sections:
+                filtered["configured_services"] = data.get("configured_services", [])
             invalid: list[str] = []
             for s in sections:
                 if s in _SECTION_NAMES and s in data:

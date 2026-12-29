@@ -77,6 +77,7 @@ def _make_report(
             "generated_at": "2026-01-01T00:00:00Z",
             "duration_ms": 12.0,
             "services": {"session_buddy": {"status": "ok"}},
+            "configured_services": ["session_buddy"],
             "adapters": {
                 n: {"status": a.status.value} for n, a in (adapters or {}).items()
             },
@@ -122,6 +123,7 @@ def _patch_service(
     """Patch the lazy imports used inside the tool functions."""
     service_instance = MagicMock()
     service_instance.generate_report = AsyncMock(return_value=report)
+    service_instance.generate_services_report = AsyncMock(return_value=report)
     service_cls = MagicMock(return_value=service_instance)
     monkeypatch.setattr("mahavishnu.core.context.get_app_from_context", lambda: app)
     monkeypatch.setattr(
@@ -271,9 +273,71 @@ async def test_ecosystem_status_omits_diagnostics_when_all_sections_valid(
 
 def test_section_names_track_the_report_model() -> None:
     """The advertised section list must not drift from the report model."""
-    envelope = {"schema_version", "status", "generated_at", "duration_ms", "request_id"}
+    envelope = {
+        "schema_version",
+        "status",
+        "generated_at",
+        "duration_ms",
+        "request_id",
+        "configured_services",
+    }
     model_sections = set(EcosystemStatusReport.model_fields) - envelope
     assert set(et_module._SECTION_NAMES) == model_sections
+
+
+async def test_services_and_errors_request_uses_the_focused_path(
+    stub_mcp: _StubMCP,
+    monkeypatch: pytest.MonkeyPatch,
+    fake_report: MagicMock,
+) -> None:
+    """``sections=["services", "errors"]`` avoids collecting unrelated sections."""
+    service_cls = _patch_service(monkeypatch, fake_report)
+    register_ecosystem_tools(stub_mcp)
+    fn = stub_mcp.tools["mahavishnu_ecosystem_status"]
+
+    result = await fn(sections=["services", "errors"])
+
+    service = service_cls.return_value
+    service.generate_services_report.assert_awaited_once()
+    service.generate_report.assert_not_awaited()
+    assert result["services"] == {"session_buddy": {"status": "ok"}}
+    assert result["configured_services"] == ["session_buddy"]
+    assert result["errors"] == []
+    assert "adapters" not in result
+
+
+async def test_services_alone_uses_the_focused_path(
+    stub_mcp: _StubMCP,
+    monkeypatch: pytest.MonkeyPatch,
+    fake_report: MagicMock,
+) -> None:
+    service_cls = _patch_service(monkeypatch, fake_report)
+    register_ecosystem_tools(stub_mcp)
+    fn = stub_mcp.tools["mahavishnu_ecosystem_status"]
+
+    result = await fn(sections=["services"])
+
+    service = service_cls.return_value
+    service.generate_services_report.assert_awaited_once()
+    assert result["configured_services"] == ["session_buddy"]
+
+
+async def test_other_sections_keep_the_full_report(
+    stub_mcp: _StubMCP,
+    monkeypatch: pytest.MonkeyPatch,
+    fake_report: MagicMock,
+) -> None:
+    """A request naming any other section still collects the full report."""
+    service_cls = _patch_service(monkeypatch, fake_report)
+    register_ecosystem_tools(stub_mcp)
+    fn = stub_mcp.tools["mahavishnu_ecosystem_status"]
+
+    result = await fn(sections=["services", "adapters"])
+
+    service = service_cls.return_value
+    service.generate_report.assert_awaited_once()
+    service.generate_services_report.assert_not_awaited()
+    assert "configured_services" in result
 
 
 async def test_ecosystem_status_passes_timeout_to_service(

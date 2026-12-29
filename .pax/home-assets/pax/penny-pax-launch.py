@@ -1,5 +1,7 @@
 """Run installed Pax as Penny Pax, with its wordmark, colours, and ASCII startup splash."""
 
+# Implements: REQ-PAXATTR-001, REQ-PAXATTR-003, REQ-PAXATTR-004
+
 from __future__ import annotations
 
 import base64
@@ -40,6 +42,7 @@ CONTROL_HINTS_MODULE = "pydantic_ai_pax.ui.control_hints"
 PROMPT_SURFACE_MODULE = "pydantic_ai_pax.ui.prompt.prompt_surface"
 TASKS_MODULE = "pydantic_ai_pax.runtime.tasks"
 TASK_VIEW_MODULE = "pydantic_ai_pax.ui.menus.task_view"
+TASK_REPORTS_MODULE = "pydantic_ai_pax.ui.rendering.task_reports"
 SESSION_RUNTIME_MODULE = "pydantic_ai_pax.runtime.session_runtime"
 TERMINAL_STATUS_MODULE = "pydantic_ai_pax.builtin_plugins.terminal_status"
 SANDBOX_CALLS_MODULE = "pydantic_ai_pax.runtime.sandbox_calls"
@@ -177,6 +180,41 @@ TOOL_ACCENTS: dict[str, str] = {
     "load_capability": "THINKING",
 }
 """Tool-name accents: a theme role name or a hex colour; other tools keep `ACCENT`."""
+
+# Per-task accents (docs/plans/2026-12-29-pax-task-row-attribution.md).
+# Three free hue bands (lime 78-111deg, teal-green 141-174deg, pink 287-329deg) x four hues with
+# alternating lightness: >= 12deg from the nearest role hue, 5.0/7.6:1 on black and >= 4.9:1 on
+# white, and dimmer than SUCCESS/THINKING/WARNING. Indexed by the task's 8-char id (blake2b).
+TASK_ACCENTS: tuple[str, ...] = (
+    "#678621",
+    "#6EAC2B",
+    "#468B23",
+    "#40B22C",
+    "#238D49",
+    "#2CB173",
+    "#238B6E",
+    "#2BADA0",
+    "#BB46DC",
+    "#E36EE2",
+    "#D832AF",
+    "#E578B0",
+)
+"""Twelve task accents for dark backgrounds (truecolour only)."""
+TASK_ACCENTS_LIGHT: tuple[str, ...] = (
+    "#5D791C",
+    "#4E7C1D",
+    "#3D7D1D",
+    "#2D801E",
+    "#1E8040",
+    "#1E7F51",
+    "#1D7D62",
+    "#1D7D73",
+    "#AE34CF",
+    "#BC2CBA",
+    "#C32E9D",
+    "#CA2F7F",
+)
+"""The same twelve task accents, darkened for light backgrounds."""
 
 
 def _skip_wordmark(_console: object) -> None:
@@ -420,6 +458,8 @@ def _recolour_theme(module: ModuleType) -> None:
         }
         namespace["_BASIC"][SHELL_VIOLET] = 95
         namespace["_BASIC"][EDIT_ORANGE] = 93
+        for accent in (*TASK_ACCENTS, *TASK_ACCENTS_LIGHT):
+            namespace["_BASIC"][accent] = 90
 
     for constant, spec in PENNY_ROLES.items():
         if constant in present:
@@ -427,6 +467,12 @@ def _recolour_theme(module: ModuleType) -> None:
         role = spec[0]
         if role:
             namespace[role] = f"bold {spec[1]}" if spec[5] else spec[1]
+
+    def task_accent(task_id: object) -> str:
+        """The task's accent colour, resolved against this theme when called."""
+        return _task_accent_hex(module, task_id)
+
+    module.task_accent = task_accent
     _register_penny_palette()
     # The `penny` palette carries the role hexes verbatim; skip Pax's contrast nudge under it so the
     # palette resolves to the same colours the default theme uses (Penny's light shades cover light terminals).
@@ -1217,6 +1263,7 @@ _BASIC_HEX = {
     RUN_CODE_BLUE: 94,
     "#FFFFFF": 97,
     "#3A3A3A": 90,
+    **dict.fromkeys((*TASK_ACCENTS, *TASK_ACCENTS_LIGHT), 90),
 }
 
 
@@ -1307,6 +1354,58 @@ def _task_name_colour(theme: ModuleType, name: str) -> str:
             return "bold #3A3A3A"
         return "bold #FFFFFF"
     return theme.color(theme.ACCENT)
+
+
+def _task_attribution_enabled() -> bool:
+    """Whether task [id] tags and accents are drawn (`PENNY_TASK_ATTRIBUTION=0` disables)."""
+    return os.environ.get("PENNY_TASK_ATTRIBUTION") != "0"
+
+
+def _task_accent_index(task_id: object) -> int:
+    """Stable index into the task-accent palette, hashed from the canonical 8-char tag."""
+    tag = str(task_id)[:8]
+    return hashlib.blake2b(tag.encode(), digest_size=1).digest()[0] % len(TASK_ACCENTS)
+
+
+def _hex_luminance(colour: str) -> float:
+    """A `#RRGGBB` colour's perceived brightness (the rule the plain-diff pair uses)."""
+    value = colour.removeprefix("#")
+    if len(value) != 6:
+        return 0.0
+    try:
+        red, green, blue = (int(value[index : index + 2], 16) for index in (0, 2, 4))
+    except ValueError:
+        return 0.0
+    return 0.299 * red + 0.587 * green + 0.114 * blue
+
+
+def _task_accent_hex(theme_module: ModuleType, task_id: object) -> str:
+    """A task's accent colour on the active theme: light/dark palette, muted without truecolour."""
+    truecolor = getattr(theme_module, "truecolor", None)
+    if callable(truecolor) and not truecolor():
+        return theme_module.color(theme_module.MUTED)
+    current = getattr(theme_module, "current", None)
+    palette = current() if callable(current) else None
+    if palette is not None:
+        light = _hex_luminance(str(getattr(palette, "bg", "") or "")) > 128
+    else:
+        light_background = getattr(theme_module, "light_background", None)
+        light = (light_background() if callable(light_background) else None) is not None
+    palette_choice = TASK_ACCENTS_LIGHT if light else TASK_ACCENTS
+    return palette_choice[_task_accent_index(task_id)]
+
+
+def _task_accent_sgr(theme_module: ModuleType, task_id: object) -> str:
+    """SGR for a task id on raw-ANSI surfaces: accent only in truecolour, else today's muted."""
+    accent = getattr(theme_module, "task_accent", None)
+    truecolor = getattr(theme_module, "truecolor", None)
+    if (
+        not callable(accent)
+        or not _task_attribution_enabled()
+        or not (callable(truecolor) and truecolor())
+    ):
+        return theme_module.sgr(theme_module.MUTED)
+    return _style_sgr(theme_module, accent(task_id))
 
 
 def _activity_colour(theme: ModuleType, activity: str) -> str:
@@ -3141,6 +3240,103 @@ def _task_display_name(module: ModuleType, agent_name: str) -> str:
     return module.terminal_text(agent_name, keep="")
 
 
+TOKEN_CACHE_TTL_SECONDS = 2.0
+"""How long a running task's cached token total is reused between live-panel paints."""
+
+
+def _format_tokens(total: object) -> str:
+    """Compact token count, or ``''`` for zero/unknown.
+
+    ``< 1000`` -> ``{N} tok``, ``< 1_000_000`` -> ``{X.Y}k tok`` (one decimal
+    place), otherwise ``{X.Y}m tok``. One helper for both /tasks rows.
+    """
+    if isinstance(total, bool) or not isinstance(total, (int, float)):
+        return ""
+    if total <= 0:
+        return ""
+    if total < 1000:
+        return f"{int(total)} tok"
+    if total < 1_000_000:
+        return f"{total / 1000:.1f}k tok"
+    return f"{total / 1_000_000:.1f}m tok"
+
+
+def _usage_total(usage: object) -> int | None:
+    """``RunUsage.total_tokens`` as an int, or ``None`` when unavailable."""
+    total = getattr(usage, "total_tokens", None)
+    if isinstance(total, bool) or not isinstance(total, (int, float)):
+        return None
+    return int(total)
+
+
+def _read_task_tokens(module: ModuleType, tasks: Any, record: Any) -> int | None:
+    """One guarded read of a task's token total from the task catalog."""
+    usage: object = None
+    usage_reader = getattr(tasks, "_usage", None)
+    if callable(usage_reader):
+        try:
+            usage = usage_reader(record)
+        except AttributeError, KeyError, TypeError, ValueError:
+            usage = None
+    if usage is None:
+        info_reader = getattr(tasks, "info", None)
+        if callable(info_reader):
+            try:
+                info = info_reader(record)
+            except AttributeError, KeyError, TypeError, ValueError:
+                info = None
+            usage = getattr(info, "usage", None) if info is not None else None
+    if usage is None:
+        usage = getattr(record, "usage", None)
+    return _usage_total(usage)
+
+
+def _task_usage_total(module: ModuleType, tasks: Any, record: Any) -> int | None:
+    """Cached token total for a task, keyed by id and generation.
+
+    ``_panel_row`` runs on every live-panel paint; for a running task the
+    catalog's usage read walks the record's message history. The total is
+    cached per ``(id, generation)``; a settled task's value is kept, a
+    running task's is refreshed at most every ``TOKEN_CACHE_TTL_SECONDS``.
+    A generation change clears the stale entry. Missing attributes yield
+    ``None`` so the token suffix is simply omitted.
+    """
+    ident = getattr(record, "id", None)
+    if not isinstance(ident, str):
+        return None
+    generation = getattr(record, "generation", 0)
+    cache = getattr(tasks, "_penny_token_cache", None)
+    if not isinstance(cache, dict):
+        cache = {}
+        try:
+            tasks._penny_token_cache = cache
+        except AttributeError:
+            return _read_task_tokens(module, tasks, record)
+    key = (ident, generation)
+    for existing in [k for k in cache if k[0] == ident and k != key]:
+        cache.pop(existing, None)
+    running = getattr(record, "status", None) == "running"
+    cached = cache.get(key)
+    if cached is not None and (
+        not running or time.monotonic() - cached[0] < TOKEN_CACHE_TTL_SECONDS
+    ):
+        return cached[1]
+    total = _read_task_tokens(module, tasks, record)
+    if total is not None:
+        cache[key] = (time.monotonic(), total)
+    return total
+
+
+def _cell_len(module: ModuleType, text: str) -> int:
+    """Terminal cell width of ``text`` (Pax's helper if exposed, else rich.cells)."""
+    measure = getattr(module, "cell_len", None)
+    if callable(measure):
+        return int(measure(text))
+    from rich.cells import cell_len
+
+    return cell_len(text)
+
+
 def _patch_tasks(module: ModuleType) -> None:
     """Colour task rows, summarise task briefs, add a spacer below the panel, and colour background tools."""
     theme = module.theme
@@ -3184,10 +3380,18 @@ def _patch_tasks(module: ModuleType) -> None:
                 state_style = _style_sgr(theme, role)
             marker = glyph if record.status == "running" else "!"
             muted = theme.sgr(theme.MUTED)
+            id_style = _task_accent_sgr(theme, record.id)
+            if id_style == muted:
+                id_part = f"{muted}[{record.id[:8]}] "
+            else:
+                # The name may be bold; reset intensity so the id keeps the plain accent.
+                id_part = f"\x1b[22m{id_style}[{record.id[:8]}]{muted} "
             name_style = _style_sgr(theme, _task_name_colour(theme, name))
+            tokens = _format_tokens(_task_usage_total(module, self, record))
+            token_segment = f" · {tokens}" if tokens else ""
             return (
                 f"{'  ' * depth}{state_style}{marker} {name_style}{name} "
-                f"{muted}[{record.id[:8]}] {elapsed} · {mode} · "
+                f"{id_part}{elapsed} · {mode}{token_segment} · "
                 f"{state_style}{module.terminal_text(state or '')}{muted}{suffix}\x1b[0m"
             )
 
@@ -3257,6 +3461,17 @@ def _patch_tasks(module: ModuleType) -> None:
                 name = _task_display_name(module, event.agent_name)
                 if name == "general-purpose":
                     row.stylize(_task_name_colour(theme, name), 2, 2 + len(name))
+                task_id = getattr(event, "task_id", None) or ""
+                accent = getattr(theme, "task_accent", None)
+                start = len(name) + 4
+                id_len = min(len(task_id), 8) if isinstance(task_id, str) else 0
+                if (
+                    _task_attribution_enabled()
+                    and callable(accent)
+                    and id_len
+                    and start + id_len <= len(row.plain)
+                ):
+                    row.stylize(accent(task_id), start, start + id_len)
             return row
 
         module.task_row = task_row
@@ -3265,19 +3480,45 @@ def _patch_tasks(module: ModuleType) -> None:
     asked = getattr(module, "TaskQuestionAskedEvent", None)
     if callable(original_question_row) and asked is not None:
 
+        def _style_question_row(row: Any, event: Any) -> Any:
+            if row is None:
+                return row
+            task_id = getattr(event, "task_id", None) or ""
+            accent = getattr(theme, "task_accent", None)
+            if (
+                not _task_attribution_enabled()
+                or not callable(accent)
+                or not isinstance(task_id, str)
+                or not task_id
+            ):
+                return row
+            name = _task_display_name(module, event.agent_name)
+            start = len(name) + 4
+            id_len = min(len(task_id), 8)
+            if start + id_len <= len(row.plain):
+                row.stylize(accent(task_id), start, start + id_len)
+            return row
+
         def question_row(event: Any) -> Any:
             if not isinstance(event, asked):
                 return original_question_row(event)
             summary = _task_summary(event.question)
             if not summary:
-                return original_question_row(event)
-            return original_question_row(replace(event, question=summary))
+                return _style_question_row(original_question_row(event), event)
+            return _style_question_row(
+                original_question_row(replace(event, question=summary)), event
+            )
 
         module.question_row = question_row
 
 
 def _patch_task_view(module: ModuleType) -> None:
-    """Colour `/tasks` rows by task type, with general-purpose and shell handled."""
+    """Colour `/tasks` rows by task type, with general-purpose and shell handled.
+
+    Note: this patch replaces its targets unconditionally (it is not guarded
+    like `_patch_tasks`); the new usage reads use guarded `getattr` access so
+    a Pax change that drops a field omits the token suffix instead of failing.
+    """
     theme = module.theme
 
     def _row_lines(
@@ -3311,15 +3552,37 @@ def _patch_task_view(module: ModuleType) -> None:
         name = module.terminal_text(f"{info.agent} {info.id[:8]}", keep="")
         gap = " " * max(1, width - len(indent) - len(name) - len(age) - 4)
         name_style = _style_sgr(theme, _task_name_colour(theme, info.agent))
+        muted_gap = theme.sgr(theme.MUTED)
+        id_style = _task_accent_sgr(theme, info.id)
+        if id_style == muted_gap:
+            head_name = f"{name_style}{name}"
+        else:
+            agent_text = module.terminal_text(info.agent, keep="")
+            id_text = module.terminal_text(info.id[:8], keep="")
+            # The name may be bold; reset intensity so the id keeps the plain accent.
+            head_name = f"{name_style}{agent_text} \x1b[22m{id_style}{id_text}"
         head = (
-            f"{marker}{indent} {glyph_style}{glyph} {name_style}{name}"
-            f"{theme.sgr(theme.MUTED)}{gap}{age}{module._RESET}"
+            f"{marker}{indent} {glyph_style}{glyph} {head_name}"
+            f"{muted_gap}{gap}{age}{module._RESET}"
         )
         state = info.activity if running else info.outcome or info.status
         mode = " · bg" if running and info.background else ""
+        safe_state = module.terminal_text(state, keep="")
+        tokens = _format_tokens(_usage_total(getattr(info, "usage", None)))
+        token_suffix = f" · {tokens}" if tokens else ""
+        too_long = (
+            _cell_len(module, f"{indent}    {safe_state}{mode}{token_suffix}") > width
+        )
+        if token_suffix and too_long:
+            # The 34-column sidebar wins: omit the suffix before overflowing it.
+            token_suffix = ""
+        muted = theme.sgr(theme.MUTED) if token_suffix else ""
         return (
             head,
-            f"{indent}    {state_style}{module.terminal_text(state, keep='')}{mode}{module._RESET}",
+            (
+                f"{indent}    {state_style}{safe_state}{mode}"
+                f"{muted}{token_suffix}{module._RESET}"
+            ),
         )
 
     def _tool_row_lines(
@@ -3356,6 +3619,35 @@ def _patch_task_view(module: ModuleType) -> None:
 
     module._row_lines = _row_lines
     module._tool_row_lines = _tool_row_lines
+
+
+def _patch_task_reports(module: ModuleType) -> None:
+    """Colour the task [id] in a single delivered report's header line with the task accent."""
+    theme = module.theme
+    original = getattr(module, "_header_line", None)
+    if not callable(original):
+        return
+
+    def _header_line(
+        reports: Any, *, width: int, interactive: bool, expanded: bool
+    ) -> Any:
+        row = original(reports, width=width, interactive=interactive, expanded=expanded)
+        if row is None or len(reports) != 1 or not _task_attribution_enabled():
+            return row
+        state = reports[0]
+        task_id = getattr(state, "task_id", None) or ""
+        accent = getattr(theme, "task_accent", None)
+        if not isinstance(task_id, str) or not task_id or not callable(accent):
+            return row
+        agent = getattr(state, "agent", None) or ""
+        start = 2 + len(agent) + 2
+        end = start + len(task_id)
+        if row.plain[start:end] != task_id:
+            return row
+        row.stylize(accent(task_id), start, end)
+        return row
+
+    module._header_line = _header_line
 
 
 def _patch_plain_diff(module: ModuleType) -> None:
@@ -4243,6 +4535,7 @@ def _patches() -> dict[str, Callable[[ModuleType], None]]:
         patches[PROMPT_SURFACE_MODULE] = _patch_prompt_surface
         patches[TASKS_MODULE] = _patch_tasks
         patches[TASK_VIEW_MODULE] = _patch_task_view
+        patches[TASK_REPORTS_MODULE] = _patch_task_reports
     return patches
 
 

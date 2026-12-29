@@ -1253,13 +1253,21 @@ async def test_penny_conversation_change_records_event_id(
     assert plugin._kit_session_id is None
 
 
-def test_penny_registers_no_custom_status_segments(
+def test_penny_status_segments_are_gated_on_an_interactive_session(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Footer segments exist, but only for the launcher's interactive session."""
     _install_pax_stubs(monkeypatch)
+    monkeypatch.delenv("PENNY_LAUNCH", raising=False)
     penny = _load_module(_PENNY, "pax_penny_plugin_test")
+    host = types.SimpleNamespace(
+        console=types.SimpleNamespace(is_terminal=True),
+        directory=Path("/tmp"),
+    )
+    plugin = penny.Penny(host, None)
 
-    assert "get_status_segments" not in vars(penny.Penny)
+    assert "get_status_segments" in vars(penny.Penny)
+    assert plugin.get_status_segments() == []
 
 
 async def test_penny_commands_discover_kit_session_id_on_demand(
@@ -4206,3 +4214,533 @@ def test_launcher_penny_rrt_keeps_parity_and_rrt_syntax_theme(
     assert theme._readable("#2A55FF", "#000000", "#BBBBBB") == "adjusted:#2A55FF"
     assert theme.prompt_background() == "original"
     assert original_calls == [True, True]
+
+
+# -- task-row attribution: accent palette and [id] styling --
+
+
+_TASK_ID = "939ce1780000000000000000000000ab"
+_TASK_DARK = "#2CB173"
+_TASK_LIGHT = "#1E7F51"
+
+
+def _accent_theme(
+    launcher: types.ModuleType, **overrides: object
+) -> types.SimpleNamespace:
+    namespace: dict[str, object] = {
+        "ACCENT": "#6B93FF",
+        "ERROR": "#FF2424",
+        "MUTED": "#9A9086",
+        "SUCCESS": "#2CF54A",
+        "WARNING": "#FFF566",
+        "THINKING": "#22D3EE",
+        "INFO": "#2A55FF",
+        "color": lambda colour: colour,
+        "sgr": lambda colour: f"<{colour}>",
+        "truecolor": lambda: True,
+        "current": lambda: None,
+        "light_background": lambda: None,
+    }
+    namespace.update(overrides)
+    theme = types.SimpleNamespace(**namespace)
+    if "task_accent" not in overrides:
+        theme.task_accent = lambda task_id: launcher._task_accent_hex(theme, task_id)
+    return theme
+
+
+def _contrast(hexcolour: str, background: str) -> float:
+    def channel(value: int) -> float:
+        scaled = value / 255
+        return (
+            scaled / 12.92 if scaled <= 0.03928 else ((scaled + 0.055) / 1.055) ** 2.4
+        )
+
+    def luminance(colour: str) -> float:
+        red, green, blue = (int(colour[index : index + 2], 16) for index in (1, 3, 5))
+        return 0.2126 * channel(red) + 0.7152 * channel(green) + 0.0722 * channel(blue)
+
+    lighter, darker = sorted(
+        (luminance(hexcolour), luminance(background)), reverse=True
+    )
+    return (lighter + 0.05) / (darker + 0.05)
+
+
+@pytest.mark.req(["REQ-PAXATTR-001", "REQ-PAXATTR-004"])
+def test_task_accent_index_pinned_vectors() -> None:
+    launcher = _load_module(_LAUNCHER, "pax_penny_task_accent_index_test")
+    pinned = {
+        "939ce178": 5,
+        "256b450f": 6,
+        "c14c4e48": 3,
+        "a3a42464": 2,
+        "00000001": 1,
+        "ffffffff": 2,
+    }
+    for tag, expected in pinned.items():
+        assert launcher._task_accent_index(tag) == expected
+    sample = {
+        "00000000": 1,
+        "00000002": 0,
+        "00000004": 4,
+        "00000009": 5,
+        "0000000e": 3,
+        "00000012": 2,
+    }
+    assert [launcher._task_accent_index(tag) for tag in sample] == list(sample.values())
+    assert len({launcher._task_accent_index(tag) for tag in sample}) == 6
+    assert launcher._task_accent_index(_TASK_ID) == launcher._task_accent_index(
+        "939ce178"
+    )
+
+
+@pytest.mark.req(["REQ-PAXATTR-001", "REQ-PAXATTR-004"])
+def test_task_accent_palette_contrast_and_basic_map() -> None:
+    launcher = _load_module(_LAUNCHER, "pax_penny_task_accent_palette_test")
+    assert len(launcher.TASK_ACCENTS) == len(launcher.TASK_ACCENTS_LIGHT) == 12
+    for hexcolour in launcher.TASK_ACCENTS:
+        assert launcher._BASIC_HEX[hexcolour] == 90
+        assert _contrast(hexcolour, "#000000") >= 4.5
+    for hexcolour in launcher.TASK_ACCENTS_LIGHT:
+        assert launcher._BASIC_HEX[hexcolour] == 90
+        assert _contrast(hexcolour, "#FFFFFF") >= 4.5
+
+
+@pytest.mark.req(["REQ-PAXATTR-001", "REQ-PAXATTR-004"])
+def test_task_accent_recolour_theme_keeps_slots_and_basic(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    launcher = _load_module(_LAUNCHER, "pax_penny_task_accent_recolour_test")
+    monkeypatch.setattr(launcher, "_patch_plain_diff", lambda module: None)
+    monkeypatch.setattr(launcher, "_register_penny_palette", lambda module=None: None)
+    theme = types.SimpleNamespace(
+        LITHIUM="#E520E9",
+        CALCIUM="#FF6550",
+        PURPLE="#9B77FF",
+        AQUA="#77FFD8",
+        SUGAR="#FBFFEA",
+        LIGHT_PURPLE="#F0E0FD",
+        DARK_PURPLE="#36182D",
+        ELEMENT_PURPLE="#49353F",
+        GREY="#8F888E",
+        AI_CYAN="#00FFEB",
+        AI_YELLOW="#D0FF71",
+        AMBER="#FFB347",
+        _SLOTS={"#E520E9": 12, "#8F888E": 8},
+        _ON_LIGHT={},
+        _BASIC={"#8F888E": 90},
+        _readable=lambda colour, bg, fg: colour,
+        name=lambda: "penny",
+        prompt_background=lambda: "original",
+        truecolor=lambda: True,
+        reported_background=lambda: "#000000",
+        _is_light_colour=lambda colour: False,
+        DIFF_ADDITION="#225C2B",
+        DIFF_DELETION="#7A2936",
+        color=lambda colour: colour,
+        sgr=lambda colour: colour,
+        current=lambda: None,
+        light_background=lambda: None,
+    )
+
+    launcher._recolour_theme(theme)
+    slots_before = dict(theme._SLOTS)
+    launcher._recolour_theme(theme)
+
+    assert slots_before == theme._SLOTS
+    for hexcolour in (*launcher.TASK_ACCENTS, *launcher.TASK_ACCENTS_LIGHT):
+        assert hexcolour not in theme._SLOTS
+        assert hexcolour not in theme._ON_LIGHT
+        assert theme._BASIC[hexcolour] == 90
+    assert theme.task_accent(_TASK_ID) == _TASK_DARK
+    assert theme.task_accent("256b450f") == "#238B6E"
+
+
+@pytest.mark.req(["REQ-PAXATTR-001", "REQ-PAXATTR-004"])
+def test_task_accent_selection_precedence() -> None:
+    launcher = _load_module(_LAUNCHER, "pax_penny_task_accent_selection_test")
+    dark_palette = types.SimpleNamespace(name="penny", bg="#000000", fg="#BBBBBB")
+    light_palette = types.SimpleNamespace(name="paper", bg="#FFFFFF", fg="#111111")
+
+    assert launcher._task_accent_hex(_accent_theme(launcher), _TASK_ID) == _TASK_DARK
+    light_bg = _accent_theme(launcher, light_background=lambda: "#FFFFFF")
+    assert launcher._task_accent_hex(light_bg, _TASK_ID) == _TASK_LIGHT
+    light_pal = _accent_theme(
+        launcher, current=lambda: light_palette, light_background=lambda: None
+    )
+    assert launcher._task_accent_hex(light_pal, _TASK_ID) == _TASK_LIGHT
+    dark_pal = _accent_theme(
+        launcher, current=lambda: dark_palette, light_background=lambda: "#FFFFFF"
+    )
+    assert launcher._task_accent_hex(dark_pal, _TASK_ID) == _TASK_DARK
+
+
+@pytest.mark.req(["REQ-PAXATTR-001", "REQ-PAXATTR-004"])
+def test_task_accent_non_truecolour_is_muted_and_never_white() -> None:
+    launcher = _load_module(_LAUNCHER, "pax_penny_task_accent_muted_test")
+    for light_background in (lambda: None, lambda: "#FFFFFF"):
+        theme = _accent_theme(
+            launcher, truecolor=lambda: False, light_background=light_background
+        )
+        assert launcher._task_accent_hex(theme, _TASK_ID) == "#9A9086"
+        sgr = launcher._task_accent_sgr(theme, _TASK_ID)
+        assert sgr == "<#9A9086>"
+        assert "97" not in sgr
+        for hexcolour in (*launcher.TASK_ACCENTS, *launcher.TASK_ACCENTS_LIGHT):
+            assert launcher._style_sgr(theme, hexcolour) == "\x1b[90m"
+
+
+@pytest.mark.req(["REQ-PAXATTR-001", "REQ-PAXATTR-004"])
+def test_task_accent_sgr_truecolour_and_env_off(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    launcher = _load_module(_LAUNCHER, "pax_penny_task_accent_sgr_test")
+    monkeypatch.delenv("PENNY_TASK_ATTRIBUTION", raising=False)
+    theme = _accent_theme(launcher)
+    accent_hex = launcher._task_accent_hex(theme, _TASK_ID)
+
+    assert launcher._task_accent_sgr(theme, _TASK_ID) == launcher._style_sgr(
+        theme, accent_hex
+    )
+    assert launcher._task_accent_sgr(theme, _TASK_ID) == "\x1b[38;2;44;177;115m"
+    monkeypatch.setenv("PENNY_TASK_ATTRIBUTION", "0")
+    assert launcher._task_accent_sgr(theme, _TASK_ID) == theme.sgr(theme.MUTED)
+    monkeypatch.delenv("PENNY_TASK_ATTRIBUTION")
+    without = _accent_theme(launcher, task_accent=None)
+    assert launcher._task_accent_sgr(without, _TASK_ID) == without.sgr(without.MUTED)
+
+
+def _tasks_module(
+    launcher: types.ModuleType, theme: types.SimpleNamespace
+) -> types.SimpleNamespace:
+    return types.SimpleNamespace(
+        Status=lambda activity: types.SimpleNamespace(activity=activity),
+        Tasks=type("Tasks", (), {"_panel_row": lambda *args, **kwargs: ""}),
+        format_duration=lambda seconds, started_at=None: "0s",
+        task_report_agent=lambda name: "general-purpose" if name == "self" else name,
+        terminal_text=lambda text, keep="": text,
+        theme=theme,
+    )
+
+
+def _panel_row(
+    launcher: types.ModuleType,
+    theme: types.SimpleNamespace,
+    ident: str = _TASK_ID,
+) -> str:
+    module = _tasks_module(launcher, theme)
+    launcher._patch_tasks(module)
+    tasks = module.Tasks()
+    tasks.progress = {}
+    tasks._descends = lambda child, ident: False
+    record = types.SimpleNamespace(
+        agent_name="self",
+        background=False,
+        finished_at=None,
+        generation=0,
+        id=ident,
+        outcome=None,
+        started_at=0.0,
+        status="running",
+    )
+    return tasks._panel_row(record, [record], depth=0, now=1.0, glyph="⠋")
+
+
+@pytest.mark.req(["REQ-PAXATTR-003", "REQ-PAXATTR-005"])
+def test_task_accent_panel_row_marks_id_and_restores_muted(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    launcher = _load_module(_LAUNCHER, "pax_penny_task_accent_panel_test")
+    monkeypatch.delenv("PENNY_TASK_ATTRIBUTION", raising=False)
+    muted = "\x1b[38;5;250m"
+    baseline = _panel_row(
+        launcher, _accent_theme(launcher, task_accent=None, sgr=lambda colour: muted)
+    )
+    row = _panel_row(launcher, _accent_theme(launcher, sgr=lambda colour: muted))
+
+    assert f"\x1b[22m\x1b[38;2;44;177;115m[939ce178]{muted} " in row
+    assert launcher._ANSI_ESCAPE.sub("", row) == launcher._ANSI_ESCAPE.sub("", baseline)
+    other = _panel_row(
+        launcher,
+        _accent_theme(launcher, sgr=lambda colour: muted),
+        ident="256b450f0000000000000000000000ab",
+    )
+    assert "\x1b[38;2;35;139;110m[256b450f]" in other
+    monkeypatch.setenv("PENNY_TASK_ATTRIBUTION", "0")
+    assert _panel_row(launcher, _accent_theme(launcher, sgr=lambda colour: muted)) == (
+        baseline
+    )
+
+
+def _task_view_module(
+    launcher: types.ModuleType, theme: types.SimpleNamespace
+) -> types.SimpleNamespace:
+    from datetime import UTC, datetime
+
+    return types.SimpleNamespace(
+        theme=theme,
+        ToolRow=type("ToolRow", (), {}),
+        _SETTLED={"ok": ("✓", "#2CF54A"), "error": ("✗", "#FF2424")},
+        format_duration=lambda seconds, started_at=None: "41s",
+        terminal_text=lambda text, keep="": text,
+        datetime=datetime,
+        UTC=UTC,
+        time=types.SimpleNamespace(time=lambda: 1.0),
+        _RESET="\x1b[0m",
+        cell_len=len,
+    )
+
+
+def _task_view_row(
+    launcher: types.ModuleType, theme: types.SimpleNamespace
+) -> tuple[types.SimpleNamespace, tuple[str, str]]:
+    from datetime import UTC, datetime
+
+    module = _task_view_module(launcher, theme)
+    launcher._patch_task_view(module)
+    info = types.SimpleNamespace(
+        agent="general-purpose",
+        id="939ce178e5f6",
+        status="running",
+        activity="running: shell",
+        outcome=None,
+        background=False,
+        resumable=False,
+        started_at=datetime(2026, 1, 1, tzinfo=UTC),
+        finished_at=None,
+        usage=None,
+        backgroundable=False,
+    )
+    row = types.SimpleNamespace(info=info, tool=None, depth=0)
+    return module, module._row_lines(row, selected=False, frame="⠋", width=34)
+
+
+@pytest.mark.req(["REQ-PAXATTR-003", "REQ-PAXATTR-005"])
+def test_task_accent_task_view_row_marks_id_and_restores_muted(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    launcher = _load_module(_LAUNCHER, "pax_penny_task_accent_view_test")
+    monkeypatch.delenv("PENNY_TASK_ATTRIBUTION", raising=False)
+    _baseline_module, (baseline_head, _baseline_second) = _task_view_row(
+        launcher, _accent_theme(launcher, task_accent=None)
+    )
+    _module, (head, _second) = _task_view_row(launcher, _accent_theme(launcher))
+    plain_head = launcher._ANSI_ESCAPE.sub("", head)
+
+    assert "general-purpose 939ce178" in plain_head
+    assert "\x1b[22m\x1b[38;2;44;177;115m939ce178" in head
+    assert plain_head == launcher._ANSI_ESCAPE.sub("", baseline_head)
+    monkeypatch.setenv("PENNY_TASK_ATTRIBUTION", "0")
+    _off_module, (off_head, _off_second) = _task_view_row(
+        launcher, _accent_theme(launcher)
+    )
+    assert off_head == baseline_head
+
+
+def _events_module(
+    launcher: types.ModuleType, theme: types.SimpleNamespace
+) -> types.SimpleNamespace:
+    from dataclasses import dataclass
+
+    from rich.text import Text
+
+    @dataclass(frozen=True)
+    class DelegationStartedEvent:
+        task_id: str
+        agent_name: str
+        task: str
+
+    @dataclass(frozen=True)
+    class TaskQuestionAskedEvent:
+        task_id: str
+        agent_name: str
+        question: str
+
+    def task_row(event, *, model_name=None, show_model=True, started_at=None):
+        del model_name, show_model, started_at
+        if not isinstance(event, DelegationStartedEvent):
+            return Text("  └ error · 1s", style="yellow")
+        name = "general-purpose" if event.agent_name == "self" else event.agent_name
+        row = Text("● ", style="#9A9086", no_wrap=True, overflow="ellipsis")
+        row.append(name, style="#6B93FF")
+        row.append(f" [{event.task_id[:8]}] {event.task}", style="#9A9086")
+        return row
+
+    def question_row(event):
+        if not isinstance(event, TaskQuestionAskedEvent):
+            return None
+        name = "general-purpose" if event.agent_name == "self" else event.agent_name
+        row = Text("? ", style="#FFF566", no_wrap=True, overflow="ellipsis")
+        row.append(name, style="#6B93FF")
+        row.append(f" [{event.task_id[:8]}] asks: {event.question}", style="#9A9086")
+        return row
+
+    return types.SimpleNamespace(
+        theme=theme,
+        Tasks=type("Tasks", (), {"_panel_row": lambda *args, **kwargs: ""}),
+        DelegationStartedEvent=DelegationStartedEvent,
+        TaskQuestionAskedEvent=TaskQuestionAskedEvent,
+        task_row=task_row,
+        question_row=question_row,
+        task_report_agent=lambda name: "general-purpose" if name == "self" else name,
+        terminal_text=lambda text, keep="": text,
+    )
+
+
+@pytest.mark.req(["REQ-PAXATTR-003", "REQ-PAXATTR-005"])
+def test_task_accent_lifecycle_and_question_rows_style_id(monkeypatch) -> None:
+    launcher = _load_module(_LAUNCHER, "pax_penny_task_accent_lifecycle_test")
+    monkeypatch.delenv("PENNY_TASK_ATTRIBUTION", raising=False)
+    theme = _accent_theme(launcher)
+    module = _events_module(launcher, theme)
+    launcher._patch_tasks(module)
+    accent = launcher._task_accent_hex(theme, _TASK_ID)
+    id_start = len("general-purpose") + 4
+
+    assert launcher._task_display_name(module, "self") == module.task_report_agent(
+        "self"
+    )
+    started = module.DelegationStartedEvent(
+        task_id=_TASK_ID, agent_name="self", task="Purpose: do things"
+    )
+    row = module.task_row(started)
+    assert row.plain == "● general-purpose [939ce178] · do things"
+    assert any(
+        span.style == accent and span.start == id_start and span.end == id_start + 8
+        for span in row.spans
+    )
+    finish = module.task_row(object())
+    assert finish.plain == "  └ error · 1s"
+    assert finish.spans == []
+    blank = module.task_row(
+        module.DelegationStartedEvent(task_id="", agent_name="self", task="x")
+    )
+    assert not any(span.style == accent for span in blank.spans)
+
+    asked = module.TaskQuestionAskedEvent(
+        task_id=_TASK_ID, agent_name="self", question="Question: why?"
+    )
+    qrow = module.question_row(asked)
+    assert qrow.plain.startswith("? general-purpose [939ce178] asks: why?")
+    assert any(
+        span.style == accent and span.start == id_start and span.end == id_start + 8
+        for span in qrow.spans
+    )
+    blank_q = module.TaskQuestionAskedEvent(
+        task_id=_TASK_ID, agent_name="self", question=""
+    )
+    assert any(span.style == accent for span in module.question_row(blank_q).spans)
+    short = module.task_row(
+        module.DelegationStartedEvent(task_id="abc", agent_name="self", task="x")
+    )
+    assert short.plain.startswith("● general-purpose [abc]")
+    short_accent = launcher._task_accent_hex(theme, "abc")
+    assert any(
+        span.style == short_accent
+        and span.start == id_start
+        and span.end == id_start + 3
+        for span in short.spans
+    )
+    empty_q = module.TaskQuestionAskedEvent(
+        task_id="", agent_name="self", question="Question: x"
+    )
+    assert not any(span.style == accent for span in module.question_row(empty_q).spans)
+
+    monkeypatch.setenv("PENNY_TASK_ATTRIBUTION", "0")
+    off_row = module.task_row(started)
+    assert off_row.plain == row.plain
+    assert not any(span.style == accent for span in off_row.spans)
+    off_q = module.question_row(asked)
+    assert off_q.plain == qrow.plain
+    assert not any(span.style == accent for span in off_q.spans)
+
+
+def _reports_module(
+    launcher: types.ModuleType, theme: types.SimpleNamespace
+) -> types.SimpleNamespace:
+    from rich.text import Text
+
+    def _header_line(reports, *, width, interactive, expanded):
+        del width, interactive, expanded
+        state = reports[0]
+        row = Text("● ", style="green", no_wrap=True, overflow="ellipsis")
+        if len(reports) > 1:
+            row.append(f"{len(reports)} sub-agents", style="magenta")
+            row.append(f" · {state.outcome}: reason", style="grey50")
+        else:
+            row.append(state.agent, style="magenta")
+            row.append(f" [{state.task_id}] · {state.outcome}", style="grey50")
+        return row
+
+    return types.SimpleNamespace(theme=theme, _header_line=_header_line)
+
+
+@pytest.mark.req(["REQ-PAXATTR-003", "REQ-PAXATTR-005"])
+def test_task_accent_task_reports_header_styles_single_id(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    launcher = _load_module(_LAUNCHER, "pax_penny_task_accent_reports_test")
+    monkeypatch.delenv("PENNY_TASK_ATTRIBUTION", raising=False)
+    theme = _accent_theme(launcher)
+    module = _reports_module(launcher, theme)
+    launcher._patch_task_reports(module)
+    accent = launcher._task_accent_hex(theme, "939ce178")
+    single = types.SimpleNamespace(
+        agent="general-purpose", task_id="939ce178", outcome="done"
+    )
+
+    row = module._header_line([single], width=80, interactive=False, expanded=False)
+    assert row.plain == "● general-purpose [939ce178] · done"
+    assert any(
+        span.style == accent and row.plain[span.start : span.end] == "939ce178"
+        for span in row.spans
+    )
+    multi = module._header_line(
+        [single, single], width=80, interactive=False, expanded=False
+    )
+    assert multi.plain.startswith("● 2 sub-agents")
+    assert not any(span.style == accent for span in multi.spans)
+    empty = types.SimpleNamespace(agent="general-purpose", task_id="", outcome="done")
+    blank = module._header_line([empty], width=80, interactive=False, expanded=False)
+    assert not any(span.style == accent for span in blank.spans)
+
+    monkeypatch.setenv("PENNY_TASK_ATTRIBUTION", "0")
+    off = module._header_line([single], width=80, interactive=False, expanded=False)
+    assert not any(span.style == accent for span in off.spans)
+    bare = types.SimpleNamespace(theme=theme)
+    launcher._patch_task_reports(bare)
+    assert not hasattr(bare, "_header_line")
+
+
+@pytest.mark.req(["REQ-PAXATTR-003", "REQ-PAXATTR-005"])
+def test_task_accent_surfaces_agree_on_one_id(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    launcher = _load_module(_LAUNCHER, "pax_penny_task_accent_surfaces_test")
+    monkeypatch.delenv("PENNY_TASK_ATTRIBUTION", raising=False)
+    theme = _accent_theme(launcher)
+    accent_hex = launcher._task_accent_hex(theme, _TASK_ID)
+
+    assert accent_hex == _TASK_DARK
+    assert accent_hex == launcher._task_accent_hex(theme, "939ce178")
+    assert launcher._task_accent_sgr(theme, _TASK_ID) == launcher._style_sgr(
+        theme, accent_hex
+    )
+    panel = _panel_row(launcher, theme)
+    assert f"\x1b[22m{launcher._task_accent_sgr(theme, _TASK_ID)}[939ce178]" in panel
+    events = _events_module(launcher, theme)
+    launcher._patch_tasks(events)
+    row = events.task_row(
+        events.DelegationStartedEvent(task_id=_TASK_ID, agent_name="self", task="x")
+    )
+    assert any(span.style == accent_hex for span in row.spans)
+    _module, (head, _second) = _task_view_row(launcher, theme)
+    assert f"\x1b[22m{launcher._task_accent_sgr(theme, _TASK_ID)}939ce178" in head
+    reports = _reports_module(launcher, theme)
+    launcher._patch_task_reports(reports)
+    single = types.SimpleNamespace(
+        agent="general-purpose", task_id="939ce178", outcome="done"
+    )
+    header_row = reports._header_line(
+        [single], width=80, interactive=False, expanded=False
+    )
+    assert any(span.style == accent_hex for span in header_row.spans)

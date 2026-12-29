@@ -3,7 +3,11 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Mapping
 from contextlib import contextmanager
+import dataclasses
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
 import json
 import logging
 import math
@@ -16,6 +20,9 @@ from textwrap import indent
 import time
 from typing import TYPE_CHECKING
 
+from fastmcp.exceptions import FastMCPError, ToolError
+import httpx2
+from mcp import MCPError
 import httpx
 from pydantic_ai.messages import ToolReturnPart
 from pydantic_ai_pax.commands import Command
@@ -25,6 +32,7 @@ from pydantic_ai_pax.plugins import (
     SessionStart,
 )
 from rich import box
+from rich.cells import cell_len
 from rich.console import Console, Group
 from rich.live import Live
 from rich.panel import Panel
@@ -109,6 +117,40 @@ STATUS_LABELS = {
 }
 WORST_STATUS_WIDTH = max(len(label) for label in ("ok", *STATUS_LABELS.values()))
 CELL_GAP = 2
+# Constellation layout (docs/specs/2026-12-20-pax-constellation-layout-design.md).
+# The footer repaints about ten times a second: every fragment reads only the
+# in-process snapshot below, never the network.
+SNAPSHOT_STALE_SECONDS = 90.0
+REFRESH_INTERVAL_SECONDS = 30.0
+FLEET_FRAGMENT_MAX = 22
+LAST_FRAGMENT_MAX = 24
+FLEET_READ_BUDGET = 10.0
+FLEET_SECTION_TIMEOUT_MS = 6000
+ACTIVITY_READ_BUDGET = 7.0
+ACTIVITY_COUNT = 100
+ACTIVITY_EXCLUDED_TOPICS = ("bodai.hooks.", "session_buddy.publisher.heartbeat")
+ACTIVITY_ROW_LIMIT = 8
+ACTIVITY_VALUE_MAX = 32
+ACTIVITY_PAYLOAD_KEYS = (
+    "status",
+    "workflow_id",
+    "stage",
+    "passed",
+    "failed",
+    "suite",
+    "tool_name",
+)
+_SECRET_KEY_RE = re.compile(
+    r"(credential|secret|token|password|api[_-]?key)", re.IGNORECASE
+)
+_FLEET_COLOURS = {
+    "ok": "ok",
+    "warn": "degraded",
+    "fail": "unhealthy",
+    "off": "disabled",
+    "unk": "unknown",
+    "down": "unavailable",
+}
 CORE_COMPONENTS = (
     ("Mahavishnu", "mahavishnu", "http://127.0.0.1:8680", "MAHAVISHNU_HEALTH_URL"),
     (
@@ -128,6 +170,7 @@ CORE_COMPONENTS = (
     ),
 )
 HEALTH_ONLY_COMPONENTS = frozenset({"bodai-kit"})
+FLEET_LABELS = {key: label for label, key, _url, _env in CORE_COMPONENTS}
 # Repo directory names for the core components above. The startup snapshot is
 # only relevant when Penny runs inside one of their checkouts (or worktrees).
 CORE_WORKSPACES = frozenset(
@@ -148,12 +191,6 @@ MCP_INITIALIZE = {
 
 def _status(value: object) -> str:
     return STATUSES.get(value, "unknown") if isinstance(value, str) else "unknown"
-
-
-def _row(label: str, status: str) -> Text:
-    row = Text(f"{label}  ")
-    row.append(status, style=STYLES.get(status, "dim"))
-    return row
 
 
 def _status_label(status: str) -> str:
@@ -1441,22 +1478,672 @@ async def _show_welcome(
         console.print(welcome())
 
 
-async def _fleet_status() -> dict[str, str]:
+# ---------------------------------------------------------------------------
+# Constellation layout: session-local fleet/activity snapshot, bounded MCP
+# readers, and the pure formatting helpers the footer and command panels share.
+# See docs/specs/2026-12-20-pax-constellation-layout-design.md.
+# ---------------------------------------------------------------------------
+
+
+class _ReadError(Exception):
+    """A bounded MCP read failed; the message is redacted (type + reason only)."""
+
+
+@dataclass
+class _FleetRead:
+    """One parsed ``mahavishnu_ecosystem_status`` services/errors read."""
+
+    services: dict[str, tuple[str, bool]]
+    configured_services: tuple[str, ...]
+    errors: list[object]
+    complete: bool
+
+
+@dataclass
+class _ActivityRead:
+    """One parsed ``mahavishnu_get_bodai_status`` read."""
+
+    sources: list[dict[str, object]]
+    events: list[dict[str, object]]
+    bus_reachable: bool
+    scanned: int
+    truncated: bool
+
+
+@dataclass
+class _Snapshot:
+    """Penny's session-local fleet/activity cache — no disk, no daemon.
+
+    ``fleet_at`` / ``event_at`` are monotonic timestamps of the last
+    successful read for each slice (freshness, not event time). Each slice
+    has a generation: a read applies only if no newer read started after it,
+    so an older in-flight read cannot overwrite a newer live read.
+    """
+
+    services: dict[str, tuple[str, bool]] = field(default_factory=dict)
+    configured_services: tuple[str, ...] = ()
+    service_errors: list[object] = field(default_factory=list)
+    services_complete: bool = False
+    fleet_at: float | None = None
+    fleet_error: str | None = None
+    fleet_started: float | None = None
+    fleet_generation: int = 0
+    last_event: dict[str, object] | None = None
+    event_at: float | None = None
+    bus_reachable: bool | None = None
+    activity_truncated: bool | None = None
+    activity_scanned: int | None = None
+    activity_error: str | None = None
+    activity_started: float | None = None
+    activity_generation: int = 0
+    last_error: str | None = None
+
+    def begin_fleet(self, now: float) -> int:
+        """Start a fleet read; returns the generation its result must match."""
+        self.fleet_generation += 1
+        self.fleet_started = now
+        return self.fleet_generation
+
+    def begin_activity(self, now: float) -> int:
+        """Start an activity read; returns the generation its result must match."""
+        self.activity_generation += 1
+        self.activity_started = now
+        return self.activity_generation
+
+    def apply_fleet(self, generation: int, read: _FleetRead, now: float) -> bool:
+        """Store a fleet read if it is still the newest one for the slice."""
+        if generation != self.fleet_generation:
+            return False
+        self.services = dict(read.services)
+        self.configured_services = read.configured_services
+        self.service_errors = list(read.errors)
+        self.services_complete = read.complete
+        self.fleet_at = now
+        self.fleet_error = None
+        self.fleet_started = None
+        return True
+
+    def fail_fleet(self, generation: int, message: str, now: float) -> bool:
+        if generation != self.fleet_generation:
+            return False
+        self.services_complete = False
+        self.fleet_error = message
+        self.fleet_started = None
+        self.last_error = message
+        return True
+
+    def apply_activity(
+        self,
+        generation: int,
+        read: _ActivityRead,
+        event: dict[str, object] | None,
+        now: float,
+    ) -> bool:
+        """Store an activity read if it is still the newest one for the slice."""
+        if generation != self.activity_generation:
+            return False
+        self.bus_reachable = read.bus_reachable
+        self.activity_truncated = read.truncated
+        self.activity_scanned = read.scanned
+        self.activity_error = None
+        self.activity_started = None
+        if read.bus_reachable and event is not None:
+            self.last_event = event
+            self.event_at = now
+        else:
+            self.last_event = None
+            self.event_at = None
+        return True
+
+    def fail_activity(self, generation: int, message: str, now: float) -> bool:
+        if generation != self.activity_generation:
+            return False
+        self.activity_error = message
+        self.activity_started = None
+        self.last_error = message
+        return True
+
+
+def _to_plain(value: object) -> object:
+    """Plain mapping/list copy of a FastMCP result (``Root``/``Root_2`` dataclasses)."""
+    if dataclasses.is_dataclass(value) and not isinstance(value, type):
+        return dataclasses.asdict(value)
+    if isinstance(value, Mapping):
+        return {key: _to_plain(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_to_plain(item) for item in value]
+    return value
+
+
+def _normalize_client_result(
+    result: object, *, check_status: bool = True
+) -> dict[str, object]:
+    """The tool's mapping result, or a ``_ReadError`` for any failure shape.
+
+    ``is_error``, ``data is None``, a non-mapping payload and a truthy
+    ``error_code`` are always errors. ``status`` is a denial field on the
+    activity tool, while the ecosystem report's ``status`` is its overall
+    health verdict — so only the activity read treats a truthy ``status`` as
+    denial (``check_status=True``); the fleet read only rejects ``"error"``.
+    """
+    if getattr(result, "is_error", False):
+        raise _ReadError("tool returned an error")
+    data = getattr(result, "data", None)
+    if data is None:
+        data = getattr(result, "structured_content", None)
+    if data is None:
+        raise _ReadError("empty result")
+    plain = _to_plain(data)
+    if not isinstance(plain, Mapping):
+        raise _ReadError("unexpected result shape")
+    normalized = dict(plain)
+    if normalized.get("error_code"):
+        raise _ReadError(
+            f"denied (error_code={_sanitize(normalized['error_code'])[:40]})"
+        )
+    status = normalized.get("status")
+    if check_status and status:
+        raise _ReadError(f"denied (status={_sanitize(status)[:40]})")
+    if not check_status and status == "error":
+        raise _ReadError("denied (status=error)")
+    return normalized
+
+
+def _parse_service_entry(entry: object) -> tuple[str, bool] | None:
+    """``(normalized status, reachable)`` for a valid entry, else ``None``."""
+    if not isinstance(entry, Mapping):
+        return None
+    raw_status = entry.get("status")
+    reachable = entry.get("reachable")
+    if not isinstance(raw_status, str) or raw_status.lower() not in STATUSES:
+        return None
+    if not isinstance(reachable, bool):
+        return None
+    return _status(raw_status), reachable
+
+
+def parse_fleet_read(data: Mapping[str, object]) -> _FleetRead:
+    """Parse a services/errors mapping into a typed :class:`_FleetRead`.
+
+    ``complete`` requires no errors, a present non-empty ``configured_services``
+    list, every expected service in the map, and every entry parseable with a
+    valid status and boolean reachability — key presence alone is not enough.
+    """
+    services_raw = data.get("services")
+    if not isinstance(services_raw, Mapping):
+        raise _ReadError("missing services map")
+    errors_raw = data.get("errors", [])
+    if errors_raw is None:
+        errors_raw = []
+    if not isinstance(errors_raw, list):
+        raise _ReadError("errors is not a list")
+    services: dict[str, tuple[str, bool]] = {}
+    invalid = False
+    for name, entry in services_raw.items():
+        if not isinstance(name, str) or not name:
+            invalid = True
+            continue
+        parsed = _parse_service_entry(entry)
+        if parsed is None:
+            invalid = True
+            services[name] = ("unknown", False)
+        else:
+            services[name] = parsed
+    configured_raw = data.get("configured_services")
+    configured_present = (
+        isinstance(configured_raw, list)
+        and bool(configured_raw)
+        and all(isinstance(item, str) and bool(item) for item in configured_raw)
+    )
+    if configured_present:
+        configured = tuple(str(item) for item in configured_raw)
+        complete = (
+            not errors_raw
+            and not invalid
+            and bool(services)
+            and all(name in services for name in configured)
+        )
+    else:
+        # An older server: fall back to returned map order, mark incomplete.
+        configured = tuple(services)
+        complete = False
+    return _FleetRead(
+        services=services,
+        configured_services=configured,
+        errors=list(errors_raw),
+        complete=complete,
+    )
+
+
+def parse_activity_read(data: Mapping[str, object]) -> _ActivityRead:
+    """Parse a ``mahavishnu_get_bodai_status`` mapping into a typed read."""
+    sources_raw = data.get("sources")
+    if not isinstance(sources_raw, list):
+        raise _ReadError("missing sources list")
+    bus_reachable = data.get("bus_reachable")
+    if not isinstance(bus_reachable, bool):
+        raise _ReadError("missing bus_reachable")
+    scanned_raw = data.get("scanned", 0)
+    truncated_raw = data.get("truncated", False)
+    if not isinstance(scanned_raw, int) or isinstance(scanned_raw, bool):
+        raise _ReadError("invalid scanned")
+    if not isinstance(truncated_raw, bool):
+        raise _ReadError("invalid truncated")
+    sources: list[dict[str, object]] = []
+    events: list[dict[str, object]] = []
+    for item in sources_raw:
+        if not isinstance(item, Mapping):
+            raise _ReadError("invalid source entry")
+        source_name = item.get("source")
+        raw_events = item.get("events")
+        if not isinstance(source_name, str) or not isinstance(raw_events, list):
+            raise _ReadError("invalid source entry")
+        kept: list[dict[str, object]] = []
+        for event in raw_events:
+            if not isinstance(event, Mapping):
+                raise _ReadError("invalid event entry")
+            topic = event.get("topic")
+            event_source = event.get("source", source_name)
+            message_id = event.get("message_id", "")
+            timestamp = event.get("timestamp", "unknown")
+            payload = event.get("payload", {})
+            if not isinstance(topic, str) or not isinstance(event_source, str):
+                raise _ReadError("invalid event entry")
+            if not isinstance(message_id, str) or not isinstance(timestamp, str):
+                raise _ReadError("invalid event entry")
+            if not isinstance(payload, Mapping):
+                raise _ReadError("invalid event entry")
+            kept.append(
+                {
+                    "message_id": message_id,
+                    "topic": topic,
+                    "timestamp": timestamp,
+                    "source": event_source,
+                    "payload": dict(payload),
+                }
+            )
+        sources.append({"source": source_name, "events": kept})
+        events.extend(kept)
+    return _ActivityRead(
+        sources=sources,
+        events=events,
+        bus_reachable=bus_reachable,
+        scanned=scanned_raw,
+        truncated=truncated_raw,
+    )
+
+
+def _mcp_url() -> str:
+    return os.environ.get("MAHAVISHNU_MCP_URL", "http://127.0.0.1:8680/mcp")
+
+
+def _client_auth() -> str | None:
+    """The operator credential for the MCP client, or ``None``.
+
+    Read at call time and never stored, logged, or included in error text.
+    """
+    token = os.environ.get("MAHAVISHNU_OPERATOR_CREDENTIAL", "").strip()
+    return token or None
+
+
+def _redact(text: str) -> str:
+    token = os.environ.get("MAHAVISHNU_OPERATOR_CREDENTIAL", "").strip()
+    if token:
+        text = text.replace(token, "<redacted>")
+    return text
+
+
+_CLIENT_ERROR_TYPES: tuple[type[Exception], ...] = (
+    FastMCPError,
+    ToolError,
+    MCPError,
+    httpx2.HTTPError,
+    httpx2.HTTPStatusError,
+    _ReadError,
+    OSError,
+    RuntimeError,
+    TimeoutError,
+    ValueError,
+    AttributeError,
+    TypeError,
+)
+
+
+async def _read_fleet(*, timeout: float = FLEET_READ_BUDGET) -> _FleetRead:
+    """Bounded fleet read: the configured-order services map plus errors."""
     from fastmcp import Client
 
-    url = os.environ.get("MAHAVISHNU_MCP_URL", "http://127.0.0.1:8680/mcp")
-    async with asyncio.timeout(REPORT_BUDGET), Client(url) as client:
-        result = await client.call_tool(
-            "mahavishnu_ecosystem_status", {"sections": ["services"]}
-        )
-    services = result.data.get("services") if isinstance(result.data, dict) else None
-    if not isinstance(services, dict):
-        return {}
-    return {
-        name: _status(service.get("status"))
-        for name, service in services.items()
-        if isinstance(name, str) and isinstance(service, dict)
+    args = {
+        "sections": ["services", "errors"],
+        "timeout_per_section_ms": FLEET_SECTION_TIMEOUT_MS,
     }
+    async with asyncio.timeout(timeout):
+        async with Client(_mcp_url(), auth=_client_auth()) as client:
+            result = await client.call_tool("mahavishnu_ecosystem_status", args)
+    return parse_fleet_read(_normalize_client_result(result, check_status=False))
+
+
+async def _read_activity(*, timeout: float = ACTIVITY_READ_BUDGET) -> _ActivityRead:
+    """Bounded activity read: recent non-hook, non-heartbeat events."""
+    from fastmcp import Client
+
+    args = {
+        "count": ACTIVITY_COUNT,
+        "exclude_topic_prefixes": list(ACTIVITY_EXCLUDED_TOPICS),
+    }
+    async with asyncio.timeout(timeout):
+        async with Client(_mcp_url(), auth=_client_auth()) as client:
+            result = await client.call_tool("mahavishnu_get_bodai_status", args)
+    return parse_activity_read(_normalize_client_result(result))
+
+
+def _sanitize(value: object) -> str:
+    """Terminal-safe, single-line text for a server- or bus-derived string."""
+    text = str(value).replace("\r", " ").replace("\n", " ").replace("\t", " ")
+    try:
+        from pydantic_ai_pax.ui.rendering.tool_output import terminal_text
+    except ImportError:  # stub/test environments without the Pax module
+        cleaned = "".join(
+            char if char.isprintable() else f"\\x{ord(char):02x}" for char in text
+        )
+    else:
+        cleaned = terminal_text(text, keep="")
+    return " ".join(cleaned.split())
+
+
+def _redacted_error(slice_name: str, exc: BaseException) -> str:
+    """A short redacted error: slice name, exception type, bounded reason."""
+    detail = _sanitize(_redact(str(exc)))[:80]
+    reason = type(exc).__name__
+    return f"{slice_name}: {reason}: {detail}" if detail else f"{slice_name}: {reason}"
+
+
+def _display_status(status: str, reachable: bool) -> str:
+    """The display label for one service entry.
+
+    ``disabled`` -> ``off`` regardless of reachability; a non-disabled entry
+    with ``reachable is False`` -> ``down``; otherwise the normalized alias
+    maps: ok -> ok, degraded/warming_up -> warn, unhealthy/failed -> fail,
+    unknown/unrecognized -> unk.
+    """
+    canonical = _status(status)
+    if canonical == "disabled":
+        return "off"
+    if not reachable:
+        return "down"
+    if canonical == "ok":
+        return "ok"
+    return STATUS_LABELS.get(canonical, "unk")
+
+
+def _truncate_cells(text: str, limit: int) -> str:
+    """Cap ``text`` at ``limit`` terminal cells, marking a cut with an ellipsis."""
+    if limit <= 0:
+        return ""
+    if cell_len(text) <= limit:
+        return text
+    if limit == 1:
+        return "…"
+    out: list[str] = []
+    used = 0
+    for char in text:
+        width = cell_len(char)
+        if used + width > limit - 1:
+            break
+        out.append(char)
+        used += width
+    return "".join(out).rstrip() + "…"
+
+
+def _fit_fleet_fragment(text: str, limit: int = FLEET_FRAGMENT_MAX) -> str:
+    """Fit the fleet fragment at ``limit`` cells, preserving a ``+N`` suffix."""
+    if cell_len(text) <= limit:
+        return text
+    head, sep, tail = text.partition("!")
+    if not sep:
+        return _truncate_cells(text, limit)
+    suffix = ""
+    name_part = tail
+    match = re.search(r"(\+\d+)$", name_part)
+    if match:
+        suffix = match.group(1)
+        name_part = name_part[: match.start()]
+    room = limit - cell_len(head) - cell_len(sep) - cell_len(suffix)
+    if room < 1:
+        return _truncate_cells(text, limit)
+    return f"{head}{sep}{_truncate_cells(name_part, room)}{suffix}"
+
+
+def _fleet_label(name: str) -> str:
+    return FLEET_LABELS.get(name, _sanitize(name))
+
+
+def fleet_fragment(snapshot: _Snapshot, now: float | None = None) -> str:
+    """The footer fleet aggregate; ``fleet ?`` when stale, partial, or unread."""
+    current = time.monotonic() if now is None else now
+    if (
+        snapshot.fleet_at is None
+        or snapshot.fleet_error is not None
+        or not snapshot.services_complete
+        or current - snapshot.fleet_at > SNAPSHOT_STALE_SECONDS
+    ):
+        return "fleet ?"
+    configured = snapshot.configured_services
+    if not configured:
+        return "fleet ?"
+    healthy = 0
+    disabled = 0
+    failures: list[str] = []
+    for name in configured:
+        entry = snapshot.services.get(name)
+        if entry is None:
+            return "fleet ?"
+        status, reachable = entry
+        display = _display_status(status, reachable)
+        if display == "ok":
+            healthy += 1
+        elif display == "off":
+            disabled += 1
+        else:
+            failures.append(_fleet_label(name))
+    base = f"fleet {healthy}/{len(configured)}"
+    if failures:
+        suffix = f"+{len(failures) - 1}" if len(failures) > 1 else ""
+        text = f"{base} !{failures[0]}{suffix}"
+    elif disabled:
+        text = f"{base} off"
+    else:
+        text = base
+    return _fit_fleet_fragment(text)
+
+
+def _parse_event_time(value: object) -> datetime | None:
+    """A UTC-aware producer timestamp, or ``None`` for unusable/naive values."""
+    if isinstance(value, datetime):
+        parsed = value
+    elif isinstance(value, str) and value.strip():
+        text = value.strip()
+        if text.endswith("Z"):
+            text = f"{text[:-1]}+00:00"
+        try:
+            parsed = datetime.fromisoformat(text)
+        except ValueError:
+            return None
+    else:
+        return None
+    if parsed.tzinfo is None or parsed.utcoffset() is None:
+        return None
+    return parsed.astimezone(UTC)
+
+
+def _stream_id_time(message_id: object) -> datetime | None:
+    """The broker append time in a Redis stream id's millisecond prefix."""
+    if not isinstance(message_id, str) or "-" not in message_id:
+        return None
+    prefix = message_id.split("-", 1)[0]
+    try:
+        millis = int(prefix)
+    except ValueError:
+        return None
+    if millis <= 0:
+        return None
+    try:
+        return datetime.fromtimestamp(millis / 1000, UTC)
+    except OverflowError, OSError, ValueError:
+        return None
+
+
+def event_time(event: Mapping[str, object]) -> datetime | None:
+    """Normalized UTC event time: producer timestamp, else stream-id estimate."""
+    parsed = _parse_event_time(event.get("timestamp"))
+    if parsed is not None:
+        return parsed
+    return _stream_id_time(event.get("message_id"))
+
+
+def _is_excluded_topic(topic: str) -> bool:
+    return topic.startswith(ACTIVITY_EXCLUDED_TOPICS)
+
+
+def newest_usable_event(
+    events: Sequence[Mapping[str, object]],
+) -> dict[str, object] | None:
+    """The newest event by normalized event time, skipping hook/heartbeat/bad."""
+    best: tuple[datetime, str, str] | None = None
+    chosen: dict[str, object] | None = None
+    for event in events:
+        topic = event.get("topic")
+        source = event.get("source")
+        message_id = event.get("message_id", "")
+        if not isinstance(topic, str) or not topic or _is_excluded_topic(topic):
+            continue
+        if not isinstance(source, str) or not source:
+            continue
+        when = event_time(event)
+        if when is None:
+            continue
+        key = (when, source, str(message_id))
+        if best is None or key > best:
+            best = key
+            chosen = dict(event)
+    return chosen
+
+
+def last_fragment(snapshot: _Snapshot, now: float | None = None) -> str:
+    """The footer activity fragment: ``last HH:MM source topic``, or ``''``."""
+    current = time.monotonic() if now is None else now
+    if (
+        snapshot.last_event is None
+        or snapshot.event_at is None
+        or snapshot.activity_error is not None
+        or current - snapshot.event_at > SNAPSHOT_STALE_SECONDS
+    ):
+        return ""
+    event = snapshot.last_event
+    when = event_time(event)
+    topic = event.get("topic")
+    source = event.get("source")
+    if when is None or not isinstance(topic, str) or not isinstance(source, str):
+        return ""
+    if not topic or not source or _is_excluded_topic(topic):
+        return ""
+    stamp = when.astimezone().strftime("%H:%M")
+    text = f"last {stamp} {_sanitize(source)} {_sanitize(topic)}"
+    return _truncate_cells(text, LAST_FRAGMENT_MAX)
+
+
+def fleet_rows(read: _FleetRead) -> list[tuple[str, str]]:
+    """``(label, display status)`` rows in canonical order, Bodai-Kit last.
+
+    Configured order is the authority; a configured-but-missing service is
+    ``unk`` (never ``ok``), extra server entries sit before Bodai-Kit, and
+    Bodai-Kit is forced last when present.
+    """
+    ordered: list[str] = []
+    for name in read.configured_services:
+        if name not in ordered and name != "bodai-kit":
+            ordered.append(name)
+    extras = sorted(
+        name for name in read.services if name not in ordered and name != "bodai-kit"
+    )
+    ordered.extend(extras)
+    if "bodai-kit" in read.services or "bodai-kit" in read.configured_services:
+        ordered.append("bodai-kit")
+    rows: list[tuple[str, str]] = []
+    for name in ordered:
+        label = _fleet_label(name)
+        entry = read.services.get(name)
+        if entry is None:
+            rows.append((label, "unk"))
+        else:
+            status, reachable = entry
+            rows.append((label, _display_status(status, reachable)))
+    return rows
+
+
+def _activity_summary(payload: Mapping[str, object]) -> str:
+    """Compact allowlisted payload summary; secret-like keys are redacted."""
+    parts: list[str] = []
+    for key in ACTIVITY_PAYLOAD_KEYS:
+        if key not in payload or _SECRET_KEY_RE.search(key):
+            continue
+        value = payload.get(key)
+        if value is None or not isinstance(value, (str, int, float, bool)):
+            continue
+        text = _sanitize(value)
+        if not text:
+            continue
+        parts.append(f"{key}={_truncate_cells(text, ACTIVITY_VALUE_MAX)}")
+    return " ".join(parts)
+
+
+def activity_rows(read: _ActivityRead) -> list[tuple[str, str, str, str]]:
+    """Newest-first ``(time, source, topic, summary)`` rows, at most eight."""
+    usable: list[tuple[datetime, str, str, dict[str, object]]] = []
+    for event in read.events:
+        topic = event.get("topic")
+        source = event.get("source")
+        message_id = event.get("message_id", "")
+        if not isinstance(topic, str) or not topic or _is_excluded_topic(topic):
+            continue
+        if not isinstance(source, str) or not source:
+            continue
+        when = event_time(event)
+        if when is None:
+            continue
+        usable.append((when, source, str(message_id), event))
+    usable.sort(key=lambda item: (item[0], item[1], item[2]), reverse=True)
+    rows: list[tuple[str, str, str, str]] = []
+    for when, source, _message_id, event in usable[:ACTIVITY_ROW_LIMIT]:
+        payload = event.get("payload")
+        summary = _activity_summary(payload) if isinstance(payload, Mapping) else ""
+        rows.append(
+            (
+                when.astimezone().strftime("%H:%M"),
+                _sanitize(source),
+                _sanitize(event.get("topic", "")),
+                summary,
+            )
+        )
+    return rows
+
+
+def activity_text_lines(rows: Sequence[tuple[str, str, str, str]]) -> list[str]:
+    """Plain aligned rows for the non-terminal (web) rendering."""
+    if not rows:
+        return []
+    source_width = max(cell_len(row[1]) for row in rows)
+    topic_width = max(cell_len(row[2]) for row in rows)
+    lines: list[str] = []
+    for when, source, topic, summary in rows:
+        line = (
+            f"{when}  {source}{' ' * (source_width - cell_len(source))}  "
+            f"{topic}{' ' * (topic_width - cell_len(topic))}"
+        )
+        if summary:
+            line = f"{line}  {summary}"
+        lines.append(line.rstrip())
+    return lines
 
 
 # Kit session-id discovery for the read-only continuity commands: small,
@@ -1538,10 +2225,147 @@ def _wake_session_id(messages: object) -> str | None:
 class Penny(Plugin):
     """One quiet welcome panel, with the canonical fleet snapshot on demand."""
 
+    scope = "session"
+
     def __init__(self, host, settings) -> None:
         super().__init__(host, settings)
         self._kit_session_id: str | None = None
         self._conversation_id: str | None = None
+        self._snapshot = _Snapshot()
+        self._refresh_task: asyncio.Task[None] | None = None
+        self._refresh_in_flight = False
+        self._warned_errors: set[str] = set()
+
+    def _interactive(self) -> bool:
+        """The one interactive predicate: launcher, TTY stdin, terminal console."""
+        console = getattr(self.host, "console", None)
+        return (
+            os.environ.get("PENNY_LAUNCH") == "1"
+            and sys.stdin.isatty()
+            and bool(getattr(console, "is_terminal", False))
+        )
+
+    def get_status_segments(self) -> list[Callable[[], str]]:
+        """Two cheap footer fragments reading only the in-process snapshot.
+
+        Pax calls this once at plugin load and repaints by calling the
+        returned callables; each catches its own errors and returns its safe
+        fallback. Registered only for an interactive launcher session.
+        """
+        if not self._interactive():
+            return []
+        snapshot = self._snapshot
+
+        def fleet_segment() -> str:
+            try:
+                return fleet_fragment(snapshot)
+            except Exception:  # noqa: BLE001 - tui_handler: a segment never raises into Pax
+                logger.debug("penny: fleet segment failed", exc_info=True)
+                return "fleet ?"
+
+        def last_segment() -> str:
+            try:
+                return last_fragment(snapshot)
+            except Exception:  # noqa: BLE001 - tui_handler: a segment never raises into Pax
+                logger.debug("penny: last segment failed", exc_info=True)
+                return ""
+
+        return [fleet_segment, last_segment]
+
+    def _start_refresh(self) -> asyncio.Task[None] | None:
+        """Start the session's one refresh task; idempotent on reload."""
+        if not self._interactive():
+            return None
+        task = self._refresh_task
+        if task is not None and not task.done():
+            return task
+        task = asyncio.create_task(self._refresh_loop(), name="penny-fleet-activity")
+        self._refresh_task = task
+        return task
+
+    async def on_session_end(self, event: object = None) -> None:
+        """Cancel and await the refresh task; never leak it or its errors."""
+        task = self._refresh_task
+        self._refresh_task = None
+        if task is None:
+            return
+        if not task.done():
+            task.cancel()
+        try:
+            await task
+        except asyncio.CancelledError:
+            pass
+        except Exception as exc:  # noqa: BLE001 - background_task: recorded, never raised at session end
+            self._warn_once(_redacted_error("refresh", exc))
+
+    async def _refresh_loop(self) -> None:
+        while True:
+            try:
+                await self.refresh_once()
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:  # noqa: BLE001 - background_task: recorded, never escapes the task
+                self._warn_once(_redacted_error("refresh", exc))
+            try:
+                await asyncio.sleep(REFRESH_INTERVAL_SECONDS)
+            except asyncio.CancelledError:
+                raise
+
+    async def refresh_once(self) -> None:
+        """One bounded refresh of both slices; never stacks while in flight."""
+        if self._refresh_in_flight:
+            return
+        self._refresh_in_flight = True
+        try:
+            await asyncio.gather(self._refresh_fleet(), self._refresh_activity())
+        finally:
+            self._refresh_in_flight = False
+
+    async def _refresh_fleet(self) -> None:
+        snapshot = self._snapshot
+        generation = snapshot.begin_fleet(time.monotonic())
+        try:
+            read = await _read_fleet()
+        except _CLIENT_ERROR_TYPES as exc:
+            self._record_slice_error("fleet", generation, exc)
+            return
+        snapshot.apply_fleet(generation, read, time.monotonic())
+
+    async def _refresh_activity(self) -> None:
+        snapshot = self._snapshot
+        generation = snapshot.begin_activity(time.monotonic())
+        try:
+            read = await _read_activity()
+        except _CLIENT_ERROR_TYPES as exc:
+            self._record_slice_error("activity", generation, exc)
+            return
+        event = newest_usable_event(read.events) if read.bus_reachable else None
+        snapshot.apply_activity(generation, read, event, time.monotonic())
+
+    def _record_slice_error(
+        self, slice_name: str, generation: int, exc: BaseException
+    ) -> None:
+        message = _redacted_error(slice_name, exc)
+        now = time.monotonic()
+        snapshot = self._snapshot
+        applied = (
+            snapshot.fail_fleet(generation, message, now)
+            if slice_name == "fleet"
+            else snapshot.fail_activity(generation, message, now)
+        )
+        if applied:
+            self._warn_once(message)
+
+    def _warn_once(self, message: str) -> None:
+        if message in self._warned_errors:
+            return
+        self._warned_errors.add(message)
+        warn = getattr(self.host, "warn", None)
+        if callable(warn):
+            try:
+                warn(message)
+            except Exception:  # noqa: BLE001 - tui_handler: a warning sink must not break the session
+                logger.debug("penny: host.warn failed", exc_info=True)
 
     async def on_conversation_changed(self, event: ConversationChanged) -> None:
         if event.conversation_id != self._conversation_id:
@@ -1568,6 +2392,12 @@ class Penny(Plugin):
                 name="fleet",
                 description="Show the latest Bodai ecosystem health snapshot",
                 handler=self._show_fleet,
+                live=True,
+            ),
+            Command(
+                name="activity",
+                description="Show recent non-hook Bodai activity",
+                handler=self._show_activity,
                 live=True,
             ),
             Command(
@@ -1656,12 +2486,11 @@ class Penny(Plugin):
 
     async def on_session_start(self, event: SessionStart) -> None:
         console = self.host.console
-        if os.environ.get("PENNY_LAUNCH") != "1" or not (
-            sys.stdin.isatty() and console.is_terminal
-        ):
+        if not self._interactive():
             return
         directory = self.host.directory
         show_snapshot = _is_core_workspace(directory)
+        self._start_refresh()
         health = asyncio.create_task(_startup_health()) if show_snapshot else None
         brief = asyncio.create_task(_continuity_brief())
         try:
@@ -1689,32 +2518,93 @@ class Penny(Plugin):
     async def _show_fleet(self, args: list[str]) -> str:
         if args:
             return "Usage: /fleet"
-        from fastmcp.exceptions import FastMCPError
-        from mcp import MCPError
-
         try:
-            services = await _fleet_status()
-        except (
-            FastMCPError,
-            MCPError,
-            OSError,
-            RuntimeError,
-            TimeoutError,
-            ValueError,
-        ) as exc:
+            read = await _read_fleet()
+        except _CLIENT_ERROR_TYPES as exc:
+            generation = self._snapshot.begin_fleet(time.monotonic())
+            self._record_slice_error("fleet", generation, exc)
             return f"Fleet: snapshot unavailable ({type(exc).__name__})."
-        if not services:
+        generation = self._snapshot.begin_fleet(time.monotonic())
+        self._snapshot.apply_fleet(generation, read, time.monotonic())
+        if not read.services and not read.configured_services:
             return "Fleet: Mahavishnu returned no service health data."
-        labels = {key: label for label, key, _url, _env in CORE_COMPONENTS}
-        ordered = [
-            key for _label, key, _url, _env in CORE_COMPONENTS if key in services
-        ]
-        ordered += sorted(key for key in services if key not in labels)
-        console = self.host.console
+        rows = fleet_rows(read)
+        label_width = max((cell_len(label) for label, _display in rows), default=0)
+        note = ""
+        if read.errors or not read.complete:
+            if read.errors:
+                note = f"Incomplete snapshot: {len(read.errors)} section error(s)."
+            else:
+                note = "Incomplete snapshot: the fleet report was incomplete."
+        console = getattr(self.host, "console", None)
+        if not getattr(console, "is_terminal", False):
+            lines = ["Bodai ecosystem · fleet health"]
+            lines.extend(
+                f"{label}{' ' * (label_width - cell_len(label))}  {display}"
+                for label, display in rows
+            )
+            if note:
+                lines.append(note)
+            return "\n".join(lines)
+        body: list[Text] = []
+        for label, display in rows:
+            line = Text(no_wrap=True)
+            line.append(f"{label}{' ' * (label_width - cell_len(label))}  ")
+            colour = _FLEET_COLOURS.get(display, "unknown")
+            line.append(display, style=STYLES.get(colour, "dim"))
+            body.append(line)
+        if note:
+            body.append(Text(note, style="dim"))
         console.print(
             Panel(
-                Group(*(_row(labels.get(key, key), services[key]) for key in ordered)),
+                Group(*body),
                 title=Text("Bodai ecosystem · fleet health", style="bold"),
+                title_align="left",
+                box=box.ROUNDED,
+                border_style=ACCENT,
+            )
+        )
+        return ""
+
+    async def _show_activity(self, args: list[str]) -> str:
+        if args:
+            return "Usage: /activity"
+        try:
+            read = await _read_activity()
+        except _CLIENT_ERROR_TYPES as exc:
+            generation = self._snapshot.begin_activity(time.monotonic())
+            self._record_slice_error("activity", generation, exc)
+            if _client_auth() is None:
+                return (
+                    "Activity unavailable: configuration error — set "
+                    "MAHAVISHNU_OPERATOR_CREDENTIAL and run the server in "
+                    f"verified identity mode ({type(exc).__name__})."
+                )
+            return (
+                "Activity unavailable: configuration or client error "
+                f"({type(exc).__name__})."
+            )
+        generation = self._snapshot.begin_activity(time.monotonic())
+        event = newest_usable_event(read.events) if read.bus_reachable else None
+        self._snapshot.apply_activity(generation, read, event, time.monotonic())
+        if not read.bus_reachable:
+            return "Activity: event bus unavailable."
+        rows = activity_rows(read)
+        if not rows:
+            if read.scanned == 0:
+                return "Activity: no recent events."
+            if read.truncated:
+                return "Activity: no recent non-hook events (scanned window truncated)."
+            return "Activity: no recent non-hook events."
+        lines = activity_text_lines(rows)
+        console = getattr(self.host, "console", None)
+        if not getattr(console, "is_terminal", False):
+            return "\n".join(["Bodai ecosystem · recent activity", *lines])
+        body = [Text(line, no_wrap=True) for line in lines]
+        console.print(
+            Panel(
+                Group(*body),
+                title=Text("Bodai ecosystem · recent activity", style="bold"),
                 title_align="left",
                 box=box.ROUNDED,
                 border_style=ACCENT,

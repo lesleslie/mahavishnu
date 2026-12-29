@@ -13,6 +13,7 @@ construction in the formatting tests.
 from __future__ import annotations
 
 import asyncio
+from datetime import UTC, datetime
 import json
 from pathlib import Path
 from typing import Any
@@ -367,12 +368,14 @@ def test_decode_envelope_handles_flat_shape() -> None:
         "actor": "a",
         "headers": '{"source": "session-buddy"}',
     }
-    envelope = _decode_envelope(record)
+    envelope = _decode_envelope(record, message_id="1700000000000-0")
     assert envelope is not None
     assert envelope.topic == "task.created"
     assert envelope.payload["task_id"] == "t-x"
     assert envelope.payload["actor"] == "a"
     assert envelope.headers["source"] == "session-buddy"
+    assert envelope.headers["timestamp"] == "2023-11-14T22:13:20+00:00"
+    assert envelope.headers["timestamp_source"] == "stream_id"
 
 
 # ---------------------------------------------------------------------------
@@ -1319,3 +1322,466 @@ def test_read_bodai_events_since_skips_malformed_entries() -> None:
     for _msg_id, envelope_dict in result:
         assert envelope_dict["topic"] == "workflow_completed"
         assert envelope_dict["payload"] == {"workflow_id": "wid_good"}
+
+
+# ---------------------------------------------------------------------------
+# Event-time contract (no decode-time "now")
+# ---------------------------------------------------------------------------
+
+
+def test_flat_event_uses_authored_header_timestamp() -> None:
+    """The producer's own timestamp wins over the stream id."""
+    record = {
+        "channel": "task.created",
+        "task_id": "t-x",
+        "headers": '{"source": "session-buddy", "timestamp": "2026-11-01T08:00:00Z"}',
+    }
+    envelope = _decode_envelope(record, message_id="1700000000000-0")
+    assert envelope.headers["timestamp"] == "2026-11-01T08:00:00+00:00"
+    assert envelope.headers["timestamp_source"] == "producer"
+
+
+def test_flat_event_uses_payload_timestamp_and_normalizes_the_offset() -> None:
+    record = {
+        "channel": "task.created",
+        "timestamp": "2026-11-01T09:00:00+02:00",
+        "headers": "{}",
+    }
+    envelope = _decode_envelope(record, message_id="1700000000000-0")
+    assert envelope.headers["timestamp"] == "2026-11-01T07:00:00+00:00"
+    assert envelope.headers["timestamp_source"] == "producer"
+
+
+def test_flat_event_uses_started_at_when_that_is_the_authored_time() -> None:
+    record = {
+        "channel": "task.created",
+        "started_at": "2026-11-01T06:30:00Z",
+        "headers": "{}",
+    }
+    envelope = _decode_envelope(record, message_id="1700000000000-0")
+    assert envelope.headers["timestamp"] == "2026-11-01T06:30:00+00:00"
+
+
+def test_old_flat_event_keeps_its_stream_time_not_decode_now() -> None:
+    """An old flat-field event is stamped at its append time, never "now"."""
+    record = {"channel": "task.created", "headers": '{"source": "session-buddy"}'}
+    envelope = _decode_envelope(record, message_id="1700000000000-0")
+    assert envelope.headers["timestamp"] == "2023-11-14T22:13:20+00:00"
+    assert envelope.headers["timestamp_source"] == "stream_id"
+
+
+def test_flat_event_with_naive_authored_time_falls_back_to_stream_time() -> None:
+    """A naive timestamp is unusable: reject it and estimate from the stream id."""
+    record = {
+        "channel": "task.created",
+        "timestamp": "2026-11-01T08:00:00",
+        "headers": "{}",
+    }
+    envelope = _decode_envelope(record, message_id="1700000000000-0")
+    assert envelope.headers["timestamp"] == "2023-11-14T22:13:20+00:00"
+    assert envelope.headers["timestamp_source"] == "stream_id"
+
+
+def test_flat_event_with_unusable_authored_time_falls_back_to_stream_time() -> None:
+    record = {
+        "channel": "task.created",
+        "timestamp": "yesterday-ish",
+        "headers": "{}",
+    }
+    envelope = _decode_envelope(record, message_id="1700000000000-0")
+    assert envelope.headers["timestamp_source"] == "stream_id"
+
+
+def test_flat_event_with_unknown_time_and_no_stream_id_is_rejected() -> None:
+    """Never fabricate "now": a record with no time source is undecodable."""
+    record = {"channel": "task.created", "headers": "{}"}
+    with pytest.raises(EventEnvelopeConversionError):
+        _decode_envelope(record)
+
+
+def test_flat_event_with_malformed_stream_id_is_rejected() -> None:
+    record = {"channel": "task.created", "headers": "{}"}
+    with pytest.raises(EventEnvelopeConversionError):
+        _decode_envelope(record, message_id="not-a-stream-id")
+
+
+def test_parse_event_timestamp_normalizes_offsets_and_rejects_naive() -> None:
+    from mahavishnu.core.events.canonical import parse_event_timestamp
+
+    plus_two = parse_event_timestamp("2026-11-01T09:00:00+02:00")
+    zulu = parse_event_timestamp("2026-11-01T07:00:00Z")
+    assert plus_two == zulu == datetime(2026, 11, 1, 7, 0, tzinfo=UTC)
+    assert parse_event_timestamp("2026-11-01T07:00:00") is None
+    assert parse_event_timestamp("garbage") is None
+    assert parse_event_timestamp(None) is None
+    assert parse_event_timestamp(12345) is None
+
+
+def test_mixed_offset_timestamps_sort_without_crashing() -> None:
+    """Normalizing to UTC-aware is what lets mixed-offset times be ordered."""
+    from mahavishnu.core.events.canonical import parse_event_timestamp
+
+    earlier = parse_event_timestamp("2026-11-01T09:00:00+02:00")
+    later = parse_event_timestamp("2026-11-01T06:30:00Z")
+    assert earlier is not None and later is not None
+    assert sorted([earlier, later]) == [later, earlier]
+
+
+# ---------------------------------------------------------------------------
+# Bounded paged reverse reader
+# ---------------------------------------------------------------------------
+
+
+def _stream_id_key(value: str) -> tuple[int, int]:
+    prefix, _, sequence = value.partition("-")
+    return int(prefix), int(sequence or 0)
+
+
+class _PagedReverseClient:
+    """A fake Redis client serving descending XREVRANGE pages with a cursor."""
+
+    def __init__(self, entries: list[tuple[bytes, dict[bytes, bytes]]]) -> None:
+        self._entries = sorted(
+            entries,
+            key=lambda item: _stream_id_key(item[0].decode()),
+            reverse=True,
+        )
+        self.calls: list[dict[str, Any]] = []
+        self.aclose = AsyncMock(return_value=None)
+        self.close = AsyncMock(return_value=None)
+        self.closed = False
+
+    async def xrevrange(
+        self, *, name: str, max: str, min: str, count: int
+    ) -> list[tuple[bytes, dict[bytes, bytes]]]:
+        self.calls.append({"name": name, "max": max, "min": min, "count": count})
+        pool = self._entries
+        if max != "+":
+            assert max.startswith("("), "the reverse cursor must be exclusive"
+            boundary = _stream_id_key(max[1:])
+            pool = [
+                entry for entry in pool if _stream_id_key(entry[0].decode()) < boundary
+            ]
+        return pool[:count]
+
+
+def _flat_entry(
+    millis: int,
+    *,
+    channel: str = "task.created",
+    source: str = "session-buddy",
+    timestamp: str | None = None,
+    seq: int = 0,
+    headers_raw: str | None = None,
+) -> tuple[bytes, dict[bytes, bytes]]:
+    headers = {"source": source}
+    if timestamp is not None:
+        headers["timestamp"] = timestamp
+    fields: dict[bytes, bytes] = {
+        b"channel": channel.encode(),
+        b"headers": (
+            headers_raw.encode()
+            if headers_raw is not None
+            else json.dumps(headers).encode()
+        ),
+    }
+    return (f"{millis}-{seq}".encode(), fields)
+
+
+def _run_reverse(**kwargs: Any) -> Any:
+    from mahavishnu.core.events.bodai_subscriber import read_bodai_events_reverse
+
+    return asyncio.run(
+        read_bodai_events_reverse(redis_url="redis://localhost:6379/0", **kwargs)
+    )
+
+
+def test_reverse_reader_pages_until_count_with_exclusive_cursor() -> None:
+    entries = [_flat_entry(millis) for millis in range(1000, 1005)]
+    client = _PagedReverseClient(entries)
+    factory_calls: list[str] = []
+
+    def factory(url: str) -> _PagedReverseClient:
+        factory_calls.append(url)
+        return client
+
+    result = _run_reverse(count=5, page_size=2, client_factory=factory)
+
+    assert [message_id for message_id, _ in result.entries] == [
+        "1000-0",
+        "1001-0",
+        "1002-0",
+        "1003-0",
+        "1004-0",
+    ]
+    assert result.scanned == 5
+    assert result.pages == 3
+    assert result.truncated is False
+    assert [call["max"] for call in client.calls] == ["+", "(1003-0", "(1001-0"]
+    assert len(factory_calls) == 1, "one Redis client must serve the whole scan"
+    client.aclose.assert_awaited_once()
+
+
+def test_reverse_reader_before_id_cursor_is_exclusive() -> None:
+    entries = [_flat_entry(millis) for millis in range(1000, 1006)]
+    client = _PagedReverseClient(entries)
+
+    result = _run_reverse(
+        count=10, before_id="1005-0", client_factory=lambda _u: client
+    )
+
+    assert [message_id for message_id, _ in result.entries] == [
+        "1000-0",
+        "1001-0",
+        "1002-0",
+        "1003-0",
+        "1004-0",
+    ]
+    assert client.calls[0]["max"] == "(1005-0"
+    assert result.truncated is False
+
+
+def test_reverse_reader_stops_when_count_is_met_without_truncating() -> None:
+    entries = [_flat_entry(millis) for millis in range(1000, 1010)]
+    client = _PagedReverseClient(entries)
+
+    result = _run_reverse(count=2, page_size=5, client_factory=lambda _u: client)
+
+    assert [message_id for message_id, _ in result.entries] == ["1008-0", "1009-0"]
+    assert result.scanned == 2
+    assert result.truncated is False
+
+
+def test_reverse_reader_returns_empty_when_stream_is_empty() -> None:
+    client = _PagedReverseClient([])
+
+    result = _run_reverse(count=10, client_factory=lambda _u: client)
+
+    assert result.entries == []
+    assert result.scanned == 0
+    assert result.pages == 1
+    assert result.truncated is False
+
+
+def test_reverse_reader_rejects_count_below_one() -> None:
+    with pytest.raises(ValueError, match="count"):
+        _run_reverse(count=0, client_factory=lambda _u: _PagedReverseClient([]))
+
+
+def test_reverse_reader_skips_excluded_topics_before_decoding() -> None:
+    """Hook entries are excluded on the raw channel, never decoded."""
+    entries = [
+        # Malformed headers: decoding this record would raise. Excluded
+        # pre-decode, it must not be touched.
+        _flat_entry(1000, channel="bodai.hooks.post_tool_use", headers_raw="{"),
+        _flat_entry(1001, channel="bodai.hooks.post_tool_use", headers_raw="{"),
+        _flat_entry(1002, channel="akosha.pattern.detected"),
+    ]
+    client = _PagedReverseClient(entries)
+
+    result = _run_reverse(
+        count=5,
+        exclude_topic_prefixes=("bodai.hooks.", "session_buddy.publisher.heartbeat"),
+        client_factory=lambda _u: client,
+    )
+
+    assert [message_id for message_id, _ in result.entries] == ["1002-0"]
+    assert result.scanned == 3
+    assert result.truncated is False
+
+
+def test_reverse_reader_hook_heavy_window_still_returns_real_events() -> None:
+    entries = [
+        _flat_entry(2000 + index, channel="bodai.hooks.post_tool_use")
+        for index in range(500)
+    ]
+    entries += [
+        _flat_entry(
+            1000, channel="crackerjack.workflow.completed", source="crackerjack"
+        ),
+        _flat_entry(1001, channel="akosha.aggregation_finished", source="akosha"),
+    ]
+    client = _PagedReverseClient(entries)
+
+    result = _run_reverse(
+        count=2,
+        page_size=200,
+        exclude_topic_prefixes=("bodai.hooks.",),
+        client_factory=lambda _u: client,
+    )
+
+    assert [message_id for message_id, _ in result.entries] == ["1000-0", "1001-0"]
+    assert result.scanned == 502
+    assert result.pages == 3
+    assert result.truncated is False
+
+
+def test_reverse_reader_heartbeat_heavy_window_still_returns_real_events() -> None:
+    entries = [
+        _flat_entry(
+            3000 + index,
+            channel="session_buddy.publisher.heartbeat",
+            source="session-buddy",
+        )
+        for index in range(600)
+    ]
+    entries.append(_flat_entry(1500, channel="workflow.completed"))
+    client = _PagedReverseClient(entries)
+
+    result = _run_reverse(
+        count=1,
+        page_size=500,
+        exclude_topic_prefixes=("session_buddy.publisher.heartbeat",),
+        client_factory=lambda _u: client,
+    )
+
+    assert [message_id for message_id, _ in result.entries] == ["1500-0"]
+    assert result.scanned == 601
+    assert result.truncated is False
+
+
+def test_reverse_reader_all_hook_stream_returns_empty_and_exhausted() -> None:
+    entries = [
+        _flat_entry(4000 + index, channel="bodai.hooks.post_tool_use")
+        for index in range(600)
+    ]
+    client = _PagedReverseClient(entries)
+
+    result = _run_reverse(
+        count=5,
+        page_size=500,
+        exclude_topic_prefixes=("bodai.hooks.",),
+        client_factory=lambda _u: client,
+    )
+
+    assert result.entries == []
+    assert result.scanned == 600
+    assert result.pages == 2
+    assert result.truncated is False
+
+
+def test_reverse_reader_truncates_when_page_bound_stops_it() -> None:
+    entries = [_flat_entry(millis) for millis in range(1000, 1010)]
+    client = _PagedReverseClient(entries)
+
+    result = _run_reverse(
+        count=10, page_size=2, max_pages=2, client_factory=lambda _u: client
+    )
+
+    assert result.scanned == 4
+    assert len(result.entries) == 4
+    assert result.truncated is True
+
+
+def test_reverse_reader_truncates_when_envelope_bound_stops_it() -> None:
+    entries = [_flat_entry(millis) for millis in range(1000, 1010)]
+    client = _PagedReverseClient(entries)
+
+    result = _run_reverse(
+        count=10, page_size=5, max_envelopes=3, client_factory=lambda _u: client
+    )
+
+    assert result.scanned == 3
+    assert len(result.entries) == 3
+    assert result.truncated is True
+
+
+def test_reverse_reader_truncates_when_the_deadline_expires() -> None:
+    entries = [_flat_entry(millis) for millis in range(1000, 1010)]
+    client = _PagedReverseClient(entries)
+    ticks = iter([0.0, 0.0, 0.0, 10.0, 10.0, 10.0])
+
+    result = _run_reverse(
+        count=10,
+        page_size=5,
+        deadline_seconds=4.0,
+        clock=lambda: next(ticks, 10.0),
+        client_factory=lambda _u: client,
+    )
+
+    assert result.scanned == 1
+    assert len(result.entries) == 1
+    assert result.truncated is True
+
+
+def test_reverse_reader_excludes_canonical_envelope_topics() -> None:
+    """A canonical ``envelope=<JSON>`` record is peeked on its topic too."""
+    hook_blob = json.dumps(
+        {
+            "topic": "bodai.hooks.post_tool_use",
+            "payload": {"tool": "x"},
+            "headers": {
+                "event_id": "e-1",
+                "source": "hook",
+                "version": "1.0.0",
+                "timestamp": "2026-11-01T08:00:00Z",
+            },
+        }
+    )
+    entries = [
+        (b"2000-0", {b"envelope": hook_blob.encode()}),
+        (
+            b"1999-0",
+            {
+                b"envelope": json.dumps(
+                    {
+                        "topic": "workflow.completed",
+                        "payload": {"workflow_id": "w-1"},
+                        "headers": {
+                            "event_id": "e-2",
+                            "source": "mahavishnu",
+                            "version": "1.0.0",
+                            "timestamp": "2026-11-01T07:59:00Z",
+                        },
+                    }
+                ).encode()
+            },
+        ),
+    ]
+    client = _PagedReverseClient(entries)
+
+    result = _run_reverse(
+        count=5,
+        exclude_topic_prefixes=("bodai.hooks.",),
+        client_factory=lambda _u: client,
+    )
+
+    assert [message_id for message_id, _ in result.entries] == ["1999-0"]
+    assert result.scanned == 2
+
+
+def test_reverse_reader_survives_undecodable_entries() -> None:
+    entries = [
+        (b"2001-0", {b"envelope": b"not json"}),
+        _flat_entry(2000),
+    ]
+    client = _PagedReverseClient(entries)
+
+    result = _run_reverse(count=5, client_factory=lambda _u: client)
+
+    assert [message_id for message_id, _ in result.entries] == ["2000-0"]
+    assert result.scanned == 2
+
+
+def test_reverse_reader_raises_when_redis_is_unavailable() -> None:
+    from mahavishnu.core.events.bodai_subscriber import read_bodai_events_reverse
+
+    with patch(
+        "mahavishnu.core.events.bodai_subscriber._create_redis_client",
+        return_value=None,
+    ):
+        with pytest.raises(RuntimeError, match="redis.asyncio is unavailable"):
+            asyncio.run(read_bodai_events_reverse(redis_url="redis://localhost:6379/0"))
+
+
+def test_aggregate_conversion_logging_counts_instead_of_logging() -> None:
+    from mahavishnu.core.events.observability import (
+        aggregate_conversion_logging,
+        record_wire_converted,
+    )
+
+    with aggregate_conversion_logging() as summary:
+        record_wire_converted(direction="mahavishnu_to_oneiric", source="session-buddy")
+        record_wire_converted(direction="mahavishnu_to_oneiric", source="session-buddy")
+    assert summary.converted == 2
+    assert summary.total == 2

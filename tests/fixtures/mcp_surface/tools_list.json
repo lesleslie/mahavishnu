@@ -1295,7 +1295,7 @@
             "openWorldHint": true,
             "readOnlyHint": true
           },
-          "description": "Get canonical ecosystem health status across all services and adapters.\n\nReturns a unified status report with schema_version, overall status,\nper-section data (services, adapters, workflows, recovery, alerts,\ncapabilities), and optional operational recommendations.",
+          "description": "Get canonical ecosystem health status across all services and adapters.\n\nReturns a unified status report with schema_version, overall status,\nper-section data (services, adapters, workflows, recovery, alerts,\ncapabilities), and optional operational recommendations.\n``services`` is ordered as configured and is accompanied by\n``configured_services`` (the resolved configured order).",
           "name": "mahavishnu_ecosystem_status",
           "signature": "sections:null|timeout_per_section_ms:\"integer\""
         },
@@ -1361,9 +1361,9 @@
             "openWorldHint": true,
             "readOnlyHint": true
           },
-          "description": "Show recent cross-component Bodai activity.\n\nReads the **newest** envelopes on the Oneiric EventBridge stream\nand groups them by the component that published them\n(Mahavishnu, Akosha, Crackerjack), so a caller can see what the\necosystem has been doing recently in one view.",
+          "description": "Show recent cross-component Bodai activity.\n\nScans the **newest** envelopes on the Oneiric EventBridge stream\nbackwards and groups the matching ones by the component that\npublished them (Mahavishnu, Akosha, Crackerjack), so a caller can\nsee what the ecosystem has been doing recently in one view.",
           "name": "mahavishnu_get_bodai_status",
-          "signature": "count:\"integer\"|source:null|user_id:null"
+          "signature": "count:\"integer\"|exclude_topic_prefixes:null|source:null|user_id:null"
         },
         {
           "annotations": {

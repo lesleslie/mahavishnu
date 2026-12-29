@@ -17,11 +17,11 @@ title: "Execution Index — Advisory ranking for open plans"
 ## Summary
 
 - Scope: docs/plans/ and docs/specs/ and docs/feature-tracking/; kind plan or spec; role canonical, implementation, umbrella; status active, draft, partial
-- Corpus documents: 120
+- Corpus documents: 121
 - Status vocabulary: the feature-tracking store carries its own statuses, mapped onto the plan lifecycle before the class is read (`built` as `partial`, `deferred` as `draft`); the Status column shows the document's own status
 - Excluded from the ranking: 97 (closed status: 88, kind out of scope: 7, role out of scope: 2)
 - Needs evidence: 0
-- Ranked plans: 23
+- Ranked plans: 24
 - Bundles: 1
 
 ## How to read this index
@@ -66,9 +66,10 @@ A document from the feature-tracking store carries that store's own status, whic
 | 18 | [Tier 2 Parking Lot — Deferred ultracode Integration Ideas](../feature-tracking/2026-07-11-ultracode-tier2-parking-lot.md) | deferred | feature completion | reconsider the deferral, then implement | — | low | 0 | not declared | [dependency-respecting] no pending blockers; Priority: low | priority:low |
 | 19 | [Feature: tier2-math-deferred](../feature-tracking/2026-09-10-tier2-math-deferred.md) | deferred | feature completion | reconsider the deferral, then implement | — | low | 0 | not declared | [dependency-respecting] no pending blockers; Priority: low | priority:low |
 | 20 | [Plan: Zsh Stack Modernization (oh-my-zsh → Sheldon/Starship)](2026-08-31-zsh-modernization.md) | draft | analysis | analysis or decomposition before implementation | — | low | 0 | not declared | [dependency-respecting] no pending blockers; Priority: low | priority:low |
-| 21 | [Spec: Zsh Stack Modernization (oh-my-zsh → Sheldon/Starship)](../specs/2026-08-31-zsh-modernization-design.md) | draft | analysis | analysis or decomposition before implementation | — | low | 0 | not declared | [dependency-respecting] no pending blockers; Priority: low | priority:low |
-| 22 | [Bodai Event-Sourced OTel Architecture](../specs/2026-10-19-bodai-event-sourced-otel-architecture.md) | draft | analysis | analysis or decomposition before implementation | — | low | 0 | not declared | [dependency-respecting] no pending blockers; Priority: low | priority:low |
-| 23 | [Oneiric runtime registry, store writers, and truthful substrate feeds](../specs/2026-12-20-oneiric-runtime-registry-and-feeds-design.md) | draft | analysis | analysis or decomposition before implementation | — | low | 0 | not declared | [dependency-respecting] no pending blockers; Priority: low | priority:low |
+| 21 | [Pax task-row attribution: per-task colour and [id] tags on sub-agent transcript rows](2026-12-29-pax-task-row-attribution.md) | draft | single-repo implementation | local worker + repo checkout | — | low | 0 | operator_required | [dependency-respecting] no pending blockers; Priority: low | priority:low |
+| 22 | [Spec: Zsh Stack Modernization (oh-my-zsh → Sheldon/Starship)](../specs/2026-08-31-zsh-modernization-design.md) | draft | analysis | analysis or decomposition before implementation | — | low | 0 | not declared | [dependency-respecting] no pending blockers; Priority: low | priority:low |
+| 23 | [Bodai Event-Sourced OTel Architecture](../specs/2026-10-19-bodai-event-sourced-otel-architecture.md) | draft | analysis | analysis or decomposition before implementation | — | low | 0 | not declared | [dependency-respecting] no pending blockers; Priority: low | priority:low |
+| 24 | [Oneiric runtime registry, store writers, and truthful substrate feeds](../specs/2026-12-20-oneiric-runtime-registry-and-feeds-design.md) | draft | analysis | analysis or decomposition before implementation | — | low | 0 | not declared | [dependency-respecting] no pending blockers; Priority: low | priority:low |
 
 ## Bundles
 

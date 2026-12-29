@@ -354,6 +354,7 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 
 | Path | Date | Status | Role | Kind | Authorization | Topic | Title |
 |---|---|---|---|---|---|---|---|
+| [`docs/plans/2026-12-29-pax-task-row-attribution.md`](2026-12-29-pax-task-row-attribution.md) | 2026-12-29 | `draft` | `implementation` |  | `operator_required` | `pax-adoption` | Pax task-row attribution: per-task colour and `[id]` tags on sub-agent transcript rows |
 | [`docs/plans/EXECUTION_INDEX.md`](EXECUTION_INDEX.md) | 2026-12-29 | `active` | `canonical` | `reference` |  | `execution-index` | Execution Index — Advisory ranking for open plans |
 | [`docs/plans/2026-12-27-ingestion-crow-ssrf-liteparse.md`](2026-12-27-ingestion-crow-ssrf-liteparse.md) | 2026-12-27 | `complete` | `implementation` |  |  | `content-ingestion` | Ingestion hardening: Crow SSRF policy + web_extract fetch, then optional LiteParse PDF backend |
 | [`docs/plans/2026-12-27-kata-inspired-task-leases.md`](2026-12-27-kata-inspired-task-leases.md) | 2026-12-27 | `active` | `implementation` |  | `authorized` | `task-leases` | Kata-inspired task claim leases, next-unowned, comments, and commit-linked completion |
@@ -661,7 +662,7 @@ Durable decision records — covers both ADRs in `docs/adr/` and repo-local poli
 | [`docs/decisions/technical-debt-roadmap.md`](../../docs/decisions/technical-debt-roadmap.md) | 2026-07-16 | Technical Debt Roadmap |
 | [`docs/decisions/wire-up-contract.md`](../../docs/decisions/wire-up-contract.md) | 2026-07-16 | Wire-up contract |
 
-### `plan` (143 entries)
+### `plan` (144 entries)
 
 Work items. The bulk of the registry — see the per-store tables above for full detail with status/role/topic.
 
@@ -674,9 +675,9 @@ Counts of entries per (lifecycle, role) cell across all 10 stores. Useful as a s
 | Role \\ Lifecycle | draft | active | partial | shipped | complete | Total |
 |---|---|---|---|---|---|---|
 | `canonical` | 6 | 109 | 1 | 2 | 34 | **152** |
-| `implementation` | 2 | 10 | 4 | 3 | 38 | **57** |
+| `implementation` | 3 | 10 | 4 | 3 | 38 | **58** |
 | `umbrella` | · | · | · | · | · | **0** |
 | `historical` | · | · | · | · | 33 | **33** |
 | `superseded` | · | · | · | · | 34 | **34** |
 
-| **Total** | **8** | **119** | **5** | **5** | **139** | **276** |
+| **Total** | **9** | **119** | **5** | **5** | **139** | **277** |

@@ -927,3 +927,128 @@ class TestTheProbeFetchesOnlyTheConfiguredUrl:
         # component did not report healthy, because it never got to.
         assert entry.status is not CanonicalStatus.OK
         assert entry.error, "the redirect was reported without a reason"
+
+
+class TestConfiguredOrder:
+    """The services map and its configured order are deterministic."""
+
+    async def test_services_are_returned_in_configured_order(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The map reads in configured order, not probe-completion order.
+
+        The first configured service answers last; without the ordering
+        pass it would land at the end of the returned map.
+        """
+        _install_fake_client(
+            monkeypatch,
+            slow_for="mahavishnu",
+            slow_delay=0.3,
+        )
+        report = await EcosystemStatusService(
+            service_configs={
+                "mahavishnu": {
+                    "url": "http://slow-mahavishnu:1",
+                    "timeout_s": 5,
+                },
+                "session-buddy": {"url": "http://fast-buddy:2", "timeout_s": 5},
+            }
+        ).generate_report()
+
+        assert list(report.services) == ["mahavishnu", "session-buddy"]
+        assert report.configured_services == ["mahavishnu", "session-buddy"]
+
+    async def test_default_fleet_keeps_its_declared_order(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The default fleet's report order is DEFAULT_FLEET_SERVICES, Bodai-Kit last."""
+        _fake_health_client(monkeypatch, {"status": "healthy"})
+        configs = build_service_configs(MahavishnuSettings())
+        report = await EcosystemStatusService(service_configs=configs).generate_report()
+
+        assert list(report.services) == list(DEFAULT_FLEET_SERVICES)
+        assert report.configured_services == list(DEFAULT_FLEET_SERVICES)
+        assert report.configured_services[-1] == "bodai-kit"
+
+    async def test_a_non_default_fleet_uses_its_own_order(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A custom fleet keeps the order it was configured in."""
+        _fake_health_client(monkeypatch, {"status": "healthy"})
+        settings = MahavishnuSettings(
+            services={
+                "endpoints": {
+                    "zeta": {"url": "http://zeta:1"},
+                    "alpha": {"url": "http://alpha:2"},
+                    "mid": {"url": "http://mid:3"},
+                }
+            }
+        )
+        configs = build_service_configs(settings)
+        report = await EcosystemStatusService(service_configs=configs).generate_report()
+
+        assert list(report.services) == ["zeta", "alpha", "mid"]
+        assert report.configured_services == ["zeta", "alpha", "mid"]
+
+
+class TestFocusedServicesReport:
+    """The focused services/errors read probes the fleet and nothing else."""
+
+    async def test_successful_focused_report(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        _fake_health_client(monkeypatch, {"status": "healthy"})
+        report = await EcosystemStatusService(
+            service_configs={
+                "a": {"url": "http://a:1"},
+                "b": {"url": "http://b:2"},
+            }
+        ).generate_services_report()
+
+        assert list(report.services) == ["a", "b"]
+        assert report.configured_services == ["a", "b"]
+        assert report.status is CanonicalStatus.OK
+        assert report.errors == []
+        # An uncollected adapters section is not reported as "no adapters".
+        assert not any(rec.component == "adapters" for rec in report.recommendations)
+
+    async def test_a_cut_off_keeps_the_partial_map_in_configured_order(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        _install_fake_client(monkeypatch, slow_for="slow", slow_delay=30.0)
+        report = await EcosystemStatusService(
+            section_timeout_ms=300,
+            service_configs={
+                "slow": {"url": "http://slow:2"},
+                "fast": {"url": "http://fast:1"},
+            },
+        ).generate_services_report()
+
+        assert list(report.services) == ["slow", "fast"]
+        assert report.configured_services == ["slow", "fast"]
+        assert report.services["fast"].status is CanonicalStatus.OK
+        assert report.services["slow"].reachable is False
+        assert [error.section for error in report.errors] == ["services"]
+        assert report.status is not CanonicalStatus.OK
+
+    async def test_a_slow_unrelated_section_cannot_starve_the_services_read(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A hanging workflow provider is never awaited by the focused path."""
+        _fake_health_client(monkeypatch, {"status": "healthy"})
+
+        class HangingWorkflowProvider:
+            async def list_workflows(self, limit: int = 100) -> list[dict[str, Any]]:
+                await asyncio.sleep(30)
+                return []
+
+        service = EcosystemStatusService(
+            service_configs={"a": {"url": "http://a:1"}},
+            workflow_provider=HangingWorkflowProvider(),
+        )
+        started = time.monotonic()
+        report = await asyncio.wait_for(service.generate_services_report(), timeout=2.0)
+        elapsed = time.monotonic() - started
+
+        assert list(report.services) == ["a"]
+        assert elapsed < 1.0

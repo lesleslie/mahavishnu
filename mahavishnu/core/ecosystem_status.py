@@ -481,6 +481,7 @@ class EcosystemStatusReport(BaseModel):
     duration_ms: float
     request_id: str | None = None
     services: dict[str, ServiceStatus] = Field(default_factory=dict)
+    configured_services: list[str] = Field(default_factory=list)
     adapters: dict[str, AdapterStatus] = Field(default_factory=dict)
     capabilities: dict[str, CapabilityStatus] = Field(default_factory=dict)
     workflows: WorkflowSummary = Field(default_factory=WorkflowSummary)
@@ -640,11 +641,73 @@ class EcosystemStatusService:
             duration_ms=round(duration_ms, 2),
             request_id=request_id,
             services=services,
+            configured_services=list(self._service_configs),
             adapters=adapters,
             capabilities=capabilities,
             workflows=workflows,
             recovery=recovery,
             alerts=alerts,
+            recommendations=recommendations,
+            errors=errors,
+        )
+
+    async def generate_services_report(
+        self, request_id: str | None = None
+    ) -> EcosystemStatusReport:
+        """Focused report for a services/errors request: probes the fleet and nothing else.
+
+        :meth:`generate_report` collects every section, so a caller that
+        asks only for ``services`` and ``errors`` (Penny's fleet read) would
+        wait on unrelated sections. The envelope keeps its meaning here:
+        ``status`` is the overall verdict of the probed services, the
+        recommendations are the service-derived ones, and a section cut off
+        by its deadline still reports its partial map with deterministic
+        configured order plus an ``errors`` entry.
+        """
+        start = time.monotonic()
+        generated_at = datetime.now(UTC)
+        services: dict[str, ServiceStatus] = {}
+        errors: list[SectionError] = []
+        try:
+            services = await self._collect_services()
+        except SectionCutOffError as exc:
+            errors.append(
+                SectionError(
+                    section="services",
+                    message=str(exc),
+                    original_exception=type(exc).__name__,
+                )
+            )
+            if isinstance(exc.partial, dict):
+                services = cast("dict[str, ServiceStatus]", exc.partial)
+        # Mirror generate_report's return_exceptions: an unexpected section
+        # failure becomes an error entry, not a raise.
+        except Exception as exc:  # noqa: BLE001 - mcp_tool_handler: an unexpected section failure becomes an error entry
+            errors.append(
+                SectionError(
+                    section="services",
+                    message=str(exc),
+                    original_exception=type(exc).__name__,
+                )
+            )
+
+        overall = self._overall_service_status(services)
+        services = cast("dict[str, ServiceStatus]", self._detect_staleness(services))
+        recommendations = self._generate_recommendations(
+            services,
+            {},
+            AlertSummary(),
+            include_adapters=False,
+            include_alerts=False,
+        )
+        duration_ms = (time.monotonic() - start) * 1000
+        return EcosystemStatusReport(
+            status=overall,
+            generated_at=generated_at,
+            duration_ms=round(duration_ms, 2),
+            request_id=request_id,
+            services=services,
+            configured_services=list(self._service_configs),
             recommendations=recommendations,
             errors=errors,
         )
@@ -720,9 +783,20 @@ class EcosystemStatusService:
                     results[name] = self._cut_off(name)
             raise SectionCutOffError(
                 f"section exceeded its {self.section_timeout_ms}ms budget",
-                results,
+                self._in_configured_order(names, results),
             ) from None
-        return results
+        return self._in_configured_order(names, results)
+
+    @staticmethod
+    def _in_configured_order(
+        names: list[str], results: dict[str, ServiceStatus]
+    ) -> dict[str, ServiceStatus]:
+        """The entries that reported, in the configured ``names`` order.
+
+        Probes publish as they finish, so the raw map is completion order;
+        the report's order must be the configured order, full or partial.
+        """
+        return {name: results[name] for name in names if name in results}
 
     def _cut_off(self, name: str) -> ServiceStatus:
         """A component that did not report before the section's deadline."""
@@ -1106,11 +1180,16 @@ class EcosystemStatusService:
         services: dict[str, ServiceStatus],
         adapters: dict[str, AdapterStatus],
         alerts: AlertSummary,
+        *,
+        include_adapters: bool = True,
+        include_alerts: bool = True,
     ) -> list[OperationalRecommendation]:
         """Generate deterministic operator recommendations (Phase 7).
 
         Rules are evaluated in order. Each unhealthy required component
-        produces at least one recommendation.
+        produces at least one recommendation. A focused report that did not
+        collect adapters or alerts skips those rules rather than reporting
+        an uncollected section as empty.
         """
         recs: list[OperationalRecommendation] = []
 
@@ -1149,7 +1228,7 @@ class EcosystemStatusService:
                     )
                 )
 
-        if not adapters:
+        if include_adapters and not adapters:
             recs.append(
                 OperationalRecommendation(
                     severity=CanonicalStatus.DEGRADED,
@@ -1158,7 +1237,7 @@ class EcosystemStatusService:
                     suggested_command="mahavishnu adapter list",
                 )
             )
-        else:
+        elif include_adapters:
             for name, adp in adapters.items():
                 if adp.status == CanonicalStatus.UNHEALTHY:
                     recs.append(
@@ -1170,7 +1249,7 @@ class EcosystemStatusService:
                         )
                     )
 
-        if alerts.total_active > 10:
+        if include_alerts and alerts.total_active > 10:
             recs.append(
                 OperationalRecommendation(
                     severity=CanonicalStatus.DEGRADED,

@@ -22,6 +22,7 @@ from unittest.mock import AsyncMock, MagicMock
 from fastmcp import FastMCP
 import pytest
 
+from mahavishnu.core.events.bodai_subscriber import ReverseReadResult
 from mahavishnu.core.permissions import Permission
 from mahavishnu.mcp.tools import bodai_activity_tools
 from mahavishnu.mcp.tools.bodai_activity_tools import register_bodai_activity_tools
@@ -53,24 +54,33 @@ def _envelope(
     }
 
 
-def _patch_reader(monkeypatch: pytest.MonkeyPatch, result: Any) -> None:
-    """Point the module's bus reader at ``result``.
+def _patch_reader(
+    monkeypatch: pytest.MonkeyPatch,
+    result: Any,
+    *,
+    scanned: int | None = None,
+    truncated: bool = False,
+) -> AsyncMock:
+    """Point the module's reverse reader at ``result``.
 
-    ``result`` is either the list the reader returns or an exception to
-    raise.
+    ``result`` is either the list of entries the reader returns or an
+    exception to raise. ``scanned`` defaults to the entry count.
     """
     if isinstance(result, Exception):
-        monkeypatch.setattr(
-            bodai_activity_tools,
-            "_read_bodai_events_since",
-            AsyncMock(side_effect=result),
-        )
+        reader = AsyncMock(side_effect=result)
     else:
-        monkeypatch.setattr(
-            bodai_activity_tools,
-            "_read_bodai_events_since",
-            AsyncMock(return_value=result),
+        reverse_result = ReverseReadResult(
+            entries=list(result),
+            scanned=len(result) if scanned is None else scanned,
+            truncated=truncated,
         )
+        reader = AsyncMock(return_value=reverse_result)
+    monkeypatch.setattr(
+        bodai_activity_tools,
+        "_read_bodai_events_reverse",
+        reader,
+    )
+    return reader
 
 
 # ---------------------------------------------------------------------------
@@ -104,24 +114,23 @@ async def test_groups_envelopes_by_source(
 
 
 @pytest.mark.asyncio
-async def test_the_reader_is_asked_for_the_newest_envelopes(
+async def test_the_bus_reader_scans_backwards_for_the_count(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """The tool reads the newest window, not the oldest one in the stream.
+    """The tool asks the reverse reader for ``count`` matching events.
 
     The bus is never trimmed, so a forward read from the start of the
     stream returns the OLDEST envelopes — weeks of history — while the
-    tool advertises recent activity. The reader's ``newest`` flag is
-    what makes the window the right end of the stream.
+    tool advertises recent activity. The bounded reverse reader is what
+    makes the window the right end of the stream.
     """
-    reader = AsyncMock(return_value=[])
-    monkeypatch.setattr(bodai_activity_tools, "_read_bodai_events_since", reader)
+    reader = _patch_reader(monkeypatch, [])
 
     await bodai_activity_tools.collect_bodai_activity(count=25)
 
     _args, kwargs = reader.call_args
-    assert kwargs["newest"] is True
     assert kwargs["count"] == 25
+    assert kwargs["exclude_topic_prefixes"] == ()
 
 
 @pytest.mark.asyncio
@@ -134,8 +143,7 @@ async def test_a_count_below_one_is_a_caller_error(
     and report the bus as down, which is exactly the distinction
     ``bus_reachable`` exists to make.
     """
-    reader = AsyncMock(return_value=[])
-    monkeypatch.setattr(bodai_activity_tools, "_read_bodai_events_since", reader)
+    reader = _patch_reader(monkeypatch, [])
 
     with pytest.raises(ValueError, match="count"):
         await bodai_activity_tools.collect_bodai_activity(count=0)
@@ -407,3 +415,85 @@ async def test_permission_check_asks_for_the_event_bus_permission() -> None:
 
     _args, _kwargs = rbac.check_permission.call_args
     assert Permission.READ_EVENT_BUS in _args
+
+
+@pytest.mark.asyncio
+async def test_excluded_topics_are_passed_to_the_reader(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Exclusions are applied while reading, before grouping and the cap."""
+    reader = _patch_reader(monkeypatch, [("1-0", _envelope(source="akosha"))])
+    prefixes = ["bodai.hooks.", "session_buddy.publisher.heartbeat"]
+
+    result = await bodai_activity_tools.collect_bodai_activity(
+        count=10, exclude_topic_prefixes=prefixes
+    )
+
+    _args, kwargs = reader.call_args
+    assert kwargs["exclude_topic_prefixes"] == tuple(prefixes)
+    assert kwargs["count"] == 10
+    assert result["envelope_count"] == 1
+
+
+@pytest.mark.asyncio
+async def test_scanned_and_truncated_are_reported(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The window says how much was scanned and whether a bound cut it off."""
+    _patch_reader(
+        monkeypatch,
+        [("2-0", _envelope(source="akosha"))],
+        scanned=701,
+        truncated=True,
+    )
+
+    result = await bodai_activity_tools.collect_bodai_activity()
+
+    assert result["scanned"] == 701
+    assert result["truncated"] is True
+
+
+@pytest.mark.asyncio
+async def test_an_exhausted_read_is_not_truncated(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _patch_reader(monkeypatch, [("2-0", _envelope(source="akosha"))], scanned=3)
+
+    result = await bodai_activity_tools.collect_bodai_activity()
+
+    assert result["scanned"] == 3
+    assert result["truncated"] is False
+
+
+@pytest.mark.asyncio
+async def test_unreachable_bus_reports_zero_scanned_not_truncated(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _patch_reader(monkeypatch, RuntimeError("redis.asyncio is unavailable"))
+
+    result = await bodai_activity_tools.collect_bodai_activity()
+
+    assert result["scanned"] == 0
+    assert result["truncated"] is False
+
+
+@pytest.mark.asyncio
+async def test_registered_tool_forwards_exclude_topic_prefixes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The MCP tool accepts and forwards the topic-prefix exclusion list."""
+    reader = _patch_reader(monkeypatch, [("1-0", _envelope(source="mahavishnu"))])
+    mcp = FastMCP(name="test-bodai-activity-tools-exclude")
+    register_bodai_activity_tools(mcp, rbac_manager=_fake_rbac_manager())
+    tool = next(
+        t for t in await mcp.list_tools() if t.name == "mahavishnu_get_bodai_status"
+    )
+
+    result = await tool.fn(
+        user_id="alice",
+        exclude_topic_prefixes=["bodai.hooks."],
+    )
+
+    _args, kwargs = reader.call_args
+    assert kwargs["exclude_topic_prefixes"] == ("bodai.hooks.",)
+    assert result["bus_reachable"] is True

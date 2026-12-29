@@ -39,11 +39,18 @@ show their arguments. `edit_file` and `write_file` show their path and then
 their diff, rendered like Pax's own diff rows (`write_file`'s diff comes from
 its change request). `delegate_task`, `ask_parent` and the other task and
 question tools keep the lifecycle rows Pax already shows for them.
+
+In a delegated task's transcript, each tool header and diff gutter also
+carries the task's 8-character `[id]` and hashed accent when the theme
+provides `task_accent`; `PENNY_TASK_ATTRIBUTION=0` restores the plain rows.
 """
+
+# Implements: REQ-PAXATTR-002, REQ-PAXATTR-004
 
 from __future__ import annotations
 
 import ast
+import os
 import re
 import shlex
 from typing import TYPE_CHECKING
@@ -845,16 +852,31 @@ def _call_indent(tool_call_id: str | None, *, shown_parents: Collection[str]) ->
     return NESTED_INDENT if parent and parent in shown_parents else ""
 
 
+def _task_attribution_enabled() -> bool:
+    """Whether delegated-task rows show the task [id] and accent (`PENNY_TASK_ATTRIBUTION=0` disables)."""
+    return os.environ.get("PENNY_TASK_ATTRIBUTION") != "0"
+
+
 class _ToolHeader:
     """A tool call row: muted marker, coloured name, muted summary, wrapped under the summary."""
 
     _penny_header = True
     """Tells the Penny launcher this header's dot can pulse and settle with its call."""
 
-    def __init__(self, name: str, summary: str, indent: str = "") -> None:
+    def __init__(
+        self,
+        name: str,
+        summary: str,
+        indent: str = "",
+        *,
+        task_tag: str | None = None,
+        task_style: str | None = None,
+    ) -> None:
         self.name = name
         self.summary = summary
         self.indent = indent
+        self.task_tag = task_tag
+        self.task_style = task_style
         self.dot_style: str | None = None
         """A Rich style for the marker, set by the launcher while the call runs; `None` keeps it muted."""
 
@@ -862,17 +884,22 @@ class _ToolHeader:
         self, console: Console, options: ConsoleOptions
     ) -> RenderResult:
         muted = theme.color(theme.MUTED)
-        prefix = Text(f"{self.indent}● ", style=self.dot_style or muted)
+        prefix = Text(
+            f"{self.indent}● ", style=self.dot_style or self.task_style or muted
+        )
         prefix.append(
             self.name,
             style=theme.color(TOOL_COLORS.get(self.name, DEFAULT_TOOL_COLOR)),
         )
+        if self.task_tag:
+            prefix.append(f" [{self.task_tag}]", style=self.task_style or muted)
         if not self.summary:
             yield prefix
             return
         prefix.append(" · ", style=muted)
         indent = Text(" " * prefix.cell_len)
-        width = max(options.max_width - prefix.cell_len, 20)
+        floor = 1 if self.task_tag else 20
+        width = max(options.max_width - prefix.cell_len, floor)
         lines = Text(self.summary, style=muted).wrap(
             console, width, overflow="fold", no_wrap=False
         )
@@ -882,9 +909,16 @@ class _ToolHeader:
             yield row
 
 
-def _header(name: str, summary: str, indent: str = "") -> RenderableType:
+def _header(
+    name: str,
+    summary: str,
+    indent: str = "",
+    *,
+    task_tag: str | None = None,
+    task_style: str | None = None,
+) -> RenderableType:
     """A tool call row that wraps long summaries instead of clipping them."""
-    return _ToolHeader(name, summary, indent)
+    return _ToolHeader(name, summary, indent, task_tag=task_tag, task_style=task_style)
 
 
 def _args_summary(event: FunctionToolCallEvent) -> str | None:
@@ -929,7 +963,11 @@ def _summary_for(
 
 
 def _run_code_summary(
-    event: FunctionToolCallEvent, *, shown_parents: Collection[str]
+    event: FunctionToolCallEvent,
+    *,
+    shown_parents: Collection[str],
+    task_tag: str | None = None,
+    task_style: str | None = None,
 ) -> RenderableType | None:
     code = event.part.args_as_dict().get("code")
     if not isinstance(code, str):
@@ -940,6 +978,8 @@ def _run_code_summary(
             "run_code",
             summary,
             _call_indent(event.part.tool_call_id, shown_parents=shown_parents),
+            task_tag=task_tag,
+            task_style=task_style,
         )
         if summary is not None
         else None
@@ -976,22 +1016,29 @@ def _inspection_summary(event: FunctionToolCallEvent) -> str | None:
 
 
 def _task_call_summary(
-    event: FunctionToolCallEvent, *, shown_parents: Collection[str]
+    event: FunctionToolCallEvent,
+    *,
+    shown_parents: Collection[str],
+    task_tag: str | None = None,
+    task_style: str | None = None,
 ) -> RenderableType | None:
     """A delegated task's direct tool call, drawn as the summary line Pax shows in the main transcript."""
     name = event.part.tool_name
     indent = _call_indent(event.part.tool_call_id, shown_parents=shown_parents)
+    style = {"task_tag": task_tag, "task_style": task_style}
     if name == "run_code":
-        return _run_code_summary(event, shown_parents=shown_parents)
+        return _run_code_summary(
+            event, shown_parents=shown_parents, task_tag=task_tag, task_style=task_style
+        )
     if name in _DOC_TOOL_NAMES:
         summary = _args_summary(event)
-        return _header(name, summary, indent) if summary is not None else None
+        return _header(name, summary, indent, **style) if summary is not None else None
     if name in _TASK_LIFECYCLE_TOOLS:
         return None
     if name in _DIFF_TOOL_NAMES:
         path = event.part.args_as_dict().get("path")
         return (
-            _header(name, _clean(path), indent)
+            _header(name, _clean(path), indent, **style)
             if isinstance(path, str) and path
             else None
         )
@@ -1000,12 +1047,12 @@ def _task_call_summary(
         if not isinstance(command, str) or not command.strip():
             return None
         summary = _shell_summary(command) or _clip(command.splitlines()[0], 80)
-        return _header("shell", summary, indent)
+        return _header("shell", summary, indent, **style)
     if name in ("read_file", "list_files"):
         summary = _inspection_summary(event)
-        return _header(name, summary, indent) if summary else None
+        return _header(name, summary, indent, **style) if summary else None
     summary = _args_summary(event)
-    return _header(name, summary, indent) if summary is not None else None
+    return _header(name, summary, indent, **style) if summary is not None else None
 
 
 def _terminal_safe(text: str) -> str:
@@ -1018,20 +1065,40 @@ def _terminal_safe(text: str) -> str:
 class _ToolDiff:
     """A file tool's diff drawn like Pax's own diff rows, with a note when the event was clipped."""
 
-    def __init__(self, diff: str, *, truncated: bool = False) -> None:
+    def __init__(
+        self, diff: str, *, truncated: bool = False, task_style: str | None = None
+    ) -> None:
         self.diff = diff
         self.truncated = truncated
+        self.task_style = task_style
+
+    def _gutter(self, body: Text) -> Text:
+        """Prefix one row with the task's 1-cell accent gutter; an over-long row folds, never crops."""
+        row = Text("▎", style=self.task_style) + body
+        row.no_wrap = False
+        row.overflow = "fold"
+        return row
 
     def __rich_console__(
         self, console: Console, options: ConsoleOptions
     ) -> RenderResult:
         safe_diff = _terminal_safe(self.diff).rstrip("\n")
         if safe_diff:
-            rendered = theme.diff_renderer(width=options.max_width).render(safe_diff)
-            if rendered:
+            width = (
+                max(options.max_width - 1, 1) if self.task_style else options.max_width
+            )
+            rendered = theme.diff_renderer(width=width).render(safe_diff)
+            if rendered and self.task_style:
+                lines = rendered.split("\n")
+                if lines and lines[-1] == "":
+                    lines.pop()
+                for line in lines:
+                    yield self._gutter(Text.from_ansi(line))
+            elif rendered:
                 yield Text.from_ansi(rendered)
         if self.truncated:
-            yield Text("Diff truncated.", style=theme.color(theme.MUTED))
+            note = Text("Diff truncated.", style=theme.color(theme.MUTED))
+            yield self._gutter(note) if self.task_style else note
 
 
 class RunSummary(Plugin):
@@ -1131,24 +1198,50 @@ class RunSummary(Plugin):
             return None
         return change
 
-    def _task_diff(self, diff: str, *, truncated: bool) -> RenderableType | None:
+    def _task_diff(
+        self, diff: str, *, truncated: bool, task_style: str | None = None
+    ) -> RenderableType | None:
         return (
-            _ToolDiff(diff, truncated=truncated) if diff.strip() or truncated else None
+            _ToolDiff(diff, truncated=truncated, task_style=task_style)
+            if diff.strip() or truncated
+            else None
         )
+
+    def _task_style_for(self, event: TaskProgress) -> tuple[str | None, str | None]:
+        """The task's `[id]` tag and accent style, or `(None, None)` when unattributed."""
+        if not _task_attribution_enabled():
+            return None, None
+        task = getattr(event, "task", None)
+        task_id = getattr(task, "id", None)
+        if not task_id:
+            return None, None
+        accent = getattr(theme, "task_accent", None)
+        style = accent(task_id) if callable(accent) else theme.color(theme.MUTED)
+        return str(task_id)[:8], style
 
     def render_task(self, event: TaskProgress) -> RenderableType | None:
         inner = event.event
+        task_tag, task_style = self._task_style_for(event)
         if isinstance(inner, FileChangeRequestedEvent):
             self._remember_change(inner)
             return None
         if isinstance(inner, FileEditedEvent):
-            return self._task_diff(inner.diff, truncated=inner.truncated)
+            return self._task_diff(
+                inner.diff, truncated=inner.truncated, task_style=task_style
+            )
         if isinstance(inner, FileWrittenEvent):
             change = self._take_write(inner)
             if change is None:
                 return None
-            return self._task_diff(change.diff, truncated=change.truncated)
+            return self._task_diff(
+                change.diff, truncated=change.truncated, task_style=task_style
+            )
         if isinstance(inner, FunctionToolCallEvent):
             self._remember_run_code(inner)
-            return _task_call_summary(inner, shown_parents=self._shown_run_codes)
+            return _task_call_summary(
+                inner,
+                shown_parents=self._shown_run_codes,
+                task_tag=task_tag,
+                task_style=task_style,
+            )
         return None

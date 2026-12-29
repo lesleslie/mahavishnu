@@ -11,7 +11,7 @@ published to `$HOME` by `scripts/publish_home_assets.py` (see the
 | Tracked source | Home destination | What it is |
 |---|---|---|
 | `penny-pax-launch.py` | `~/.local/bin/penny-pax-launch.py` | Launcher shim: monkeypatches installed Pax modules as they are imported |
-| `plugins/penny.py` | `~/.config/pydantic-ai-pax/plugins/penny.py` | Welcome panel (wordmark, sweep, stars, read-only continuity brief), `/fleet` ecosystem health, and read-only continuity commands |
+| `plugins/penny.py` | `~/.config/pydantic-ai-pax/plugins/penny.py` | Welcome panel (wordmark, sweep, stars, read-only continuity brief), footer `fleet`/`last` fragments, `/fleet` ecosystem health, `/activity` recent non-hook events, and read-only continuity commands |
 | `plugins/continuity_lifecycle.py` | `~/.config/pydantic-ai-pax/plugins/continuity_lifecycle.py` | Phase 2 lifecycle: Kit presence registration/close, Session-Buddy start/pre-compact/end calls, and a redacted session-end Kit WIP candidate with idempotency ledger |
 | `plugins/continuity_knowledge.py` | `~/.config/pydantic-ai-pax/plugins/continuity_knowledge.py` | Phase 3 guarded commands: `/candidate` reviewable Kit drafts, `/candidates` draft listing, `/fixes` similar-error lookup, `/fix` explicit deduped Session-Buddy writeback |
 | `plugins/kit_inbox.py` | `~/.config/pydantic-ai-pax/plugins/kit_inbox.py` | Idle-time Bodai-Kit direct-message watcher: wakes the session with queued messages |
@@ -97,8 +97,9 @@ those changes must live here.
 | `ui.prompt.live_prompt` | `_patch_live_prompt` | Working spinner coloured by activity, white prompt rules with the `Enter:` input hint floated right (relabelled `F4: delivery` / `<newline key>: newline`, without `/input`); wraps `tick()` to invalidate running dot blocks each frame (the pulse driver); prompt pets: idle scenes with a cat (chasing dog or yarn ball), a mooing cow, a mushroom thief (wizard, bear, fairy or alien), a passing UFO, a butterfly or a flock of butterflies fluttering across, a hummingbird hovering on through, or a horse race galloping left; left-facing animals (cat, dog, cow, yarn cat, horse, llama, camel) only travel the way their glyph faces (right to left), while forward-facing actors may enter and leave either side; typing sends the forward-facing actors running off the right end ahead of typed text and ends the left-facing animals' scenes (`PENNY_CAT=0` disables, `PENNY_DOG=0` disables the dog) |
 | `ui.control_hints` | `_patch_control_hints` | Labels newline with its configured binding (`Shift+Enter` by default) instead of always naming the Ctrl+J fallback |
 | `ui.prompt.prompt_surface` | `_patch_prompt_surface` | "more below" hint in the rule colour |
-| `runtime.tasks` | `_patch_tasks` | Task rows, background-tool rows and the `/tasks` panel coloured by task type / activity, with a spacer row below the task panel and short task/question briefs |
-| `ui.menus.task_view` | `_patch_task_view` | `/tasks` inspector rows coloured by task type and tool |
+| `runtime.tasks` | `_patch_tasks` | Task rows, background-tool rows and the `/tasks` panel coloured by task type / activity, with a spacer row below the task panel, short task/question briefs, a cached compact token count (`· 12.4k tok`) after the mode, and the task `[id]` / span coloured with the task's accent (`PENNY_TASK_ATTRIBUTION=0` disables) |
+| `ui.menus.task_view` | `_patch_task_view` | `/tasks` inspector rows coloured by task type and tool, with the token suffix on the second line when it fits the 34-column sidebar, and the task id coloured with the task's accent |
+| `ui.rendering.task_reports` | `_patch_task_reports` | Colours the task `[id]` in a single delivered report's header line with the task's accent |
 | `runtime.session_runtime` | `_patch_session_runtime` | Gives the editor the shown session's status so the spinner follows it |
 | `builtin_plugins.terminal_status` | `_patch_terminal_status` | Reports working as OSC 9;4 indeterminate progress so iTerm2 animates its tab progress ring instead of filling it solid from the plan percentage |
 | `ui.rendering.splash` | `_patch_splash` | Replays the pre-rendered splash instead of Pax's animation: the animated GIF inline on iTerm2 by default (`PENNY_SPLASH_GIF=0` keeps the ASCII frames), the PNG frames via Kitty's graphics animation on Kitty/Ghostty, else the ASCII frames |
@@ -245,6 +246,32 @@ the dog, and `PENNY_CAT_SEED` repeats the walks.
   the frame it was last painted in; only rows still owned by the live prompt can
   be repainted.
 
+### Task-row attribution
+
+Sub-agent transcript rows are tagged with the task's 8-character `[id]` and
+coloured with a hashed accent, so each delegated task's tool calls are easy to
+tell apart:
+
+- Tool headers read `● <tool> [<id>] · <summary>`; the bullet and `[<id>]` take
+  the accent and the summary stays muted. Diff blocks gain a 1-cell accent
+  gutter `▎` on every line (including the truncation note).
+- The bottom panel, `/tasks`, lifecycle and question rows, and a single
+  delivered report header colour the task id with the same accent.
+- Twelve accents (`TASK_ACCENTS` for dark, `TASK_ACCENTS_LIGHT` for light
+  backgrounds; three free hue bands, ≥ 12° from the nearest role hue) are
+  indexed by the first byte of `blake2b(task_id[:8])` mod 12. They are
+  truecolour-only and never enter `_SLOTS` / `_ON_LIGHT` / `PENNY_PALETTE_ANSI`,
+  so the `penny` palette's 16-slot contract is unchanged.
+- Degraded paths: without 24-bit colour (`COLORTERM` unset) the id renders
+  muted and the `[id]` tag remains the signal; on a light terminal (OSC 11 /
+  `COLORFGBG`, or a light palette background) the light accent variants are
+  used. `▎` (U+258E) is width-ambiguous in some CJK terminals and may fold;
+  cropping cannot prevent the terminal itself folding the glyph. Rich
+  `NO_COLOR` handling covers plugin rows only; launcher rows still paint
+  (pre-existing).
+- `PENNY_TASK_ATTRIBUTION=0` (set before launch) disables attribution on all
+  surfaces and restores the previous rendering.
+
 ## Plugins
 
 - **penny.py** — on session start draws the welcome panel: Penny wordmark, a
@@ -312,6 +339,54 @@ the dog, and `PENNY_CAT_SEED` repeats the walks.
   conversation (including a `bodai_kit_wake` call inside `run_code`).
 - **spinners.json** — `typing-pulse`; selected by `display.spinner`.
 
+### Pax Constellation footer and commands
+
+`Penny` declares `scope = "session"` and owns one in-process snapshot (no disk
+state, no daemon). A single refresh task runs every 30s, started in
+`on_session_start` before the welcome animation and cancelled and awaited in
+`on_session_end`; each slice has a generation guard so an older in-flight read
+cannot overwrite a newer live read, and refreshes never stack. Both reads run
+concurrently through `fastmcp.Client` (10s budget for
+`mahavishnu_ecosystem_status(sections=["services", "errors"],  timeout_per_section_ms=6000)` and 7s for
+`mahavishnu_get_bodai_status(count=100,  exclude_topic_prefixes=["bodai.hooks.",  "session_buddy.publisher.heartbeat"])`), passing
+`MAHAVISHNU_OPERATOR_CREDENTIAL` as the bearer token when set. The activity read
+needs the server in verified identity mode with a principal holding
+`READ_EVENT_BUS`; without it `/activity` reports a configuration error rather
+than an empty success.
+
+Footer fragments (`get_status_segments()`): Pax calls it once at plugin load and
+repaints through the returned zero-argument callables. Both read only the
+snapshot and catch their own errors. They are registered only for the
+launcher's interactive session — `PENNY_LAUNCH=1`, `sys.stdin.isatty()` and
+`host.console.is_terminal` — so plain `pax`, headless and web sessions get no
+permanent `fleet ?`.
+
+- `fleet N/M` — counts healthy+reachable services from the configured order;
+  names the first non-healthy non-disabled service (`fleet 5/6 !Oneiric`, or
+  `!Name+N` for more than one), `fleet 5/6 off` when only disabled services are
+  non-ok, and `fleet ?` when the cache is absent/older than 90s or the report
+  is incomplete (errors, missing configured service, unparseable entry, older
+  server without `configured_services`). Capped at 22 terminal cells with a
+  `+N` count preserved when a name is shortened.
+- `last HH:MM source topic` — the newest non-hook/non-heartbeat event by
+  normalized event time (producer timestamp, else the Redis stream-id
+  estimate; UTC-aware only), local time, capped at 24 cells, or empty.
+
+`/fleet` (launcher-gated, `live=True`) prints the aligned component panel in
+the server's `configured_services` order with Bodai-Kit last, fills
+configured-but-missing rows as `unk`, keeps extra server entries before
+Bodai-Kit, notes an incomplete snapshot when errors are present, and never
+prints `ok` for an unread service. `/activity` shows up to eight newest rows
+with allowlisted payload summaries (`status`, `workflow_id`, `stage`,
+`passed`, `failed`, `suite`, `tool_name`), sanitized and cell-width capped,
+and distinguishes events, `no recent events` (`scanned == 0`), `no recent non-hook events` (with a truncated-window note when applicable), the event bus
+being unavailable, and configuration/schema/client failures.
+
+Both commands print a Rich panel on a terminal console; when
+`host.console.is_terminal` is false (for example `penny --web`) they return
+the same rows as plain text, because the web channel only publishes the
+command's return value.
+
 ### iTerm2 HUD and peek helper
 
 `iterm2/helper.py` holds one iTerm2 Python API connection. It registers the
@@ -369,6 +444,7 @@ tracked background tasks cancelled on session end.
 | Variable | Effect |
 |---|---|
 | `PENNY_COLOURS=0` | Skip the colour/UX patches (keep splash, diff and branding patches) |
+| `PENNY_TASK_ATTRIBUTION=0` | Disable task `[id]` tags, task accents, and the diff gutter on transcript and launcher surfaces |
 | `PENNY_CAT=0` | Disable the idle prompt pets |
 | `PENNY_DOG=0` | Keep the prompt cat but never spawn the dog |
 | `PENNY_CAT_SEED` | Repeatable pet walks; unset means fresh each start |
@@ -390,16 +466,16 @@ The splash option is chosen with `~/.local/bin/penny-splash-select <name|number>
 (see Runtime state), not an environment variable.
 
 Also relevant: `display.tool_calls` (`detailed` / `grouped`), `display.spinner`,
-`display.theme` (`/theme penny` selects the Penny palette), `MAHAVISHNU_MCP_URL` for `/fleet`; `KIT_API_URL` /
+`display.theme` (`/theme penny` selects the Penny palette), `MAHAVISHNU_MCP_URL` for `/fleet` and `/activity`; `MAHAVISHNU_OPERATOR_CREDENTIAL` (bearer credential for the activity read; needs verified identity mode and `READ_EVENT_BUS`); `KIT_API_URL` /
 `KIT_API_KEY` (or `pax.env`) for the read-only Kit commands and welcome brief;
 `SESSION_BUDDY_MCP_URL` for the Session-Buddy read-only commands.
 
 ## Follow-ups
 
-- Add `/activity` (or `/bodai`) alongside `/fleet` for
-  `mahavishnu_get_bodai_status`: the Oneiric EventBridge activity stream showing
-  what Mahavishnu, Akosha and Crackerjack have been doing recently, distinct
-  from `/fleet`'s `/health` snapshot from `mahavishnu_ecosystem_status`.
+- External Bodai workflow/worker event notifications remain deferred; Pax's
+  built-in `notifications` and `terminal_status` cover Pax-local turn,
+  permission and state moments only. Ecosystem activity stays on the footer
+  fragment and `/activity`.
 
 ## Editing and testing
 
@@ -408,14 +484,17 @@ Also relevant: `display.tool_calls` (`detailed` / `grouped`), `display.spinner`,
    the tracked change).
 3. Restart `penny-pax` — the launcher's patches and plugins load at process start.
 
-Checks that work without the live TUI:
+Checks that work without the live TUI (run with `PENNY_LAUNCH=1` so the
+commands and segments exist; the segment check fakes a TTY):
 
 ```sh
 # Every patched module still imports through the launcher's finder, and the
-# plugin and launcher compile, in the interpreter Pax itself runs.
+# plugin and launcher compile, in the interpreter Pax itself runs. Also pins
+# the canonical six-component order (Bodai-Kit last) and the two footer
+# segment callables.
 python=$(head -1 ~/.local/bin/pydantic-ai-pax | sed 's/^#!//')
-"$python" - <<'PY'
-import importlib.util, pathlib, py_compile, sys
+PENNY_LAUNCH=1 "$python" - <<'PY'
+import importlib.util, pathlib, py_compile, sys, types
 
 launcher = pathlib.Path.home() / ".local/bin/penny-pax-launch.py"
 plugin = pathlib.Path.home() / ".config/pydantic-ai-pax/plugins/penny.py"
@@ -428,7 +507,20 @@ spec.loader.exec_module(pl)
 sys.meta_path.insert(0, pl._PennyFinder())
 for name in pl.PATCHES:
     __import__(name)
-print("ok:", len(pl.PATCHES), "patched modules")
+
+spec = importlib.util.spec_from_file_location("penny_plugin", plugin)
+penny = importlib.util.module_from_spec(spec)
+sys.modules["penny_plugin"] = penny
+spec.loader.exec_module(penny)
+keys = [key for _label, key, _url, _env in penny.CORE_COMPONENTS]
+assert keys == ["mahavishnu", "session-buddy", "akosha", "crackerjack", "oneiric", "bodai-kit"], keys
+sys.stdin = types.SimpleNamespace(isatty=lambda: True)
+console = types.SimpleNamespace(is_terminal=True, print=lambda *a, **k: None)
+host = types.SimpleNamespace(console=console, directory=penny.Path("/tmp"), warn=lambda m: None)
+segments = penny.Penny(host, None).get_status_segments()
+assert len(segments) == 2
+assert [segment() for segment in segments] == ["fleet ?", ""]
+print("ok:", len(pl.PATCHES), "patched modules; segments:", len(segments))
 PY
 ```
 

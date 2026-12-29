@@ -62,6 +62,31 @@ def _utc_timestamp(value: datetime | None) -> str:
     return timestamp.astimezone(UTC).isoformat()
 
 
+def parse_event_timestamp(value: object) -> datetime | None:
+    """Parse an authored producer timestamp into a UTC-aware datetime.
+
+    Returns ``None`` for anything unusable: a non-string/non-datetime, an
+    unparsable ISO-8601 string, or a naive datetime. A timestamp without a
+    zone cannot be placed on the UTC timeline, and keeping it beside
+    aware ones is the mixed-naive comparison that crashes sorting.
+    """
+    if isinstance(value, datetime):
+        parsed = value
+    elif isinstance(value, str) and value.strip():
+        text = value.strip()
+        if text.endswith("Z"):
+            text = f"{text[:-1]}+00:00"
+        try:
+            parsed = datetime.fromisoformat(text)
+        except ValueError:
+            return None
+    else:
+        return None
+    if parsed.tzinfo is None or parsed.utcoffset() is None:
+        return None
+    return parsed.astimezone(UTC)
+
+
 def create_oneiric_envelope(
     topic: str,
     payload: dict[str, Any],
