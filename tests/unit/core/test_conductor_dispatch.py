@@ -738,3 +738,32 @@ async def test_dispatch_dag_waves_fails_stage_without_output(
     assert excinfo.value.stage_index == 0
     assert excinfo.value.stage_count == 2
     assert adapters["worker"].execute.await_count == 0
+
+
+async def test_emit_pydantic_ai_node_fails_closed_when_disabled(
+    fake_mcp: _FakeMCPClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The adapters.pydantic_ai_enabled gate keeps the emit-node path unreachable."""
+    import types
+
+    emit_node_dispatch._REGISTRY.pop("pydantic_ai", None)
+    monkeypatch.setattr(
+        "mahavishnu.core.config.get_settings",
+        lambda *a, **k: types.SimpleNamespace(
+            adapters=types.SimpleNamespace(pydantic_ai_enabled=False)
+        ),
+    )
+    spec = NodeSpec(
+        node_id="n-pai-disabled",
+        engine_id="pydantic_ai",
+        capability_id="engine:durable-flow",
+        trace_id=TraceId("0" * 32),
+        prompt="hi",
+    )
+
+    handle = await emit_node_dispatch.emit_pydanticai_node(spec, fake_mcp)
+
+    assert handle.status == "failed"
+    assert "disabled" in (handle.error or "")
+    assert "pydantic_ai" not in emit_node_dispatch._REGISTRY

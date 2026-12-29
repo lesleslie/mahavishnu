@@ -5,6 +5,10 @@ providing type-safe agent execution with structured outputs, native MCP
 tool integration, and fallback model support.
 
 Pydantic-AI: https://ai.pydantic.dev/
+
+Every ``Agent`` carries pydantic-ai's ``Instrumentation`` capability, which
+emits ``gen_ai.*`` OpenTelemetry attributes (``gen_ai.request.model``,
+``gen_ai.provider.name``, ``gen_ai.usage.input_tokens``) for each run.
 """
 
 from __future__ import annotations
@@ -14,7 +18,7 @@ from datetime import UTC, datetime
 from enum import StrEnum
 import logging
 import re
-from typing import Any, TypeVar, cast
+from typing import TYPE_CHECKING, Any, TypeVar, cast
 
 import httpx2 as httpx
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -48,6 +52,9 @@ from mahavishnu.core.errors import (
 
 # Type variables for structured output
 OutputT = TypeVar("OutputT", bound=BaseModel)
+
+if TYPE_CHECKING:
+    from pydantic_ai.settings import ModelSettings
 
 logger = logging.getLogger(__name__)
 
@@ -96,6 +103,98 @@ _MCP_INIT_ERRORS: tuple[type[Exception], ...] = (
     ValueError,
     TypeError,
 )
+
+
+def _total_tokens(result: Any) -> int | None:
+    """Return the total token count a pydantic-ai run result reports.
+
+    ``result.usage`` is a pydantic-ai ``RunUsage`` (attribute access), not a
+    dict, so a dict-only ``.get`` raises ``AttributeError``.
+    """
+    usage = getattr(result, "usage", None)
+    if usage is None:
+        return None
+    if isinstance(usage, dict):
+        value = usage.get("total_tokens")
+    else:
+        value = getattr(usage, "total_tokens", None)
+    return int(value) if value is not None else None
+
+
+def _model_settings(config: ModelConfig) -> ModelSettings:
+    """Map a ``ModelConfig``'s sampling and timeout knobs to model settings."""
+    from pydantic_ai.settings import ModelSettings
+
+    return ModelSettings(
+        temperature=config.temperature,
+        max_tokens=config.max_tokens,
+        timeout=config.timeout,
+    )
+
+
+_MINIMAX_BASE_URL = "https://api.minimax.io/v1"
+
+
+def _build_model(config: ModelConfig) -> Any:
+    """Build the pydantic-ai model for a ``ModelConfig``.
+
+    MiniMax has no first-class pydantic-ai provider: it is an
+    ``OpenAICompatibleProvider`` named ``minimax`` (so telemetry reports
+    ``gen_ai.provider.name=minimax``) with a pinned profile. Providers that
+    declare a ``base_url`` are built through their own provider; the rest use
+    the ``provider:model`` string form.
+    """
+    import os
+
+    if config.provider == "minimax":
+        from pydantic_ai.models import ModelProfile
+        from pydantic_ai.models.openai import OpenAIChatModel
+        from pydantic_ai.providers.openai_compatible import (
+            OpenAICompatibleProvider,
+        )
+
+        base_url = config.base_url
+        if not base_url:
+            from mahavishnu.core.routing_defaults import provider_base_url
+
+            base_url = provider_base_url("minimax-openai") or _MINIMAX_BASE_URL
+        # Pinned structured-output profile: it is served through an
+        # OpenAI-compatible provider, and an explicit profile keeps a renamed
+        # model id from silently changing the structured-output mode.
+        profile = ModelProfile(
+            supports_json_schema_output=True,
+            default_structured_output_mode="tool",
+        )
+        provider = OpenAICompatibleProvider(
+            "minimax",
+            base_url=base_url,
+            api_key=config.api_key or os.getenv("MINIMAX_API_KEY"),
+            profile=profile,
+        )
+        return OpenAIChatModel(config.model_name, provider=provider)
+    if config.base_url and config.provider in {"openai", "llama_server"}:
+        from pydantic_ai.models.openai import OpenAIChatModel
+        from pydantic_ai.providers.openai import OpenAIProvider
+
+        env_key = os.getenv(f"{config.provider.upper()}_API_KEY") or os.getenv(
+            "OPENAI_API_KEY"
+        )
+        provider = OpenAIProvider(
+            base_url=config.base_url,
+            api_key=config.api_key or env_key or "not-needed",
+        )
+        return OpenAIChatModel(config.model_name, provider=provider)
+    return config.to_model_string()
+
+
+def _usage_limits(settings: PydanticAISettings) -> Any:
+    """Build the per-run request and tool-call limits from adapter settings."""
+    from pydantic_ai import UsageLimits
+
+    return UsageLimits(
+        request_limit=settings.usage_request_limit,
+        tool_calls_limit=settings.usage_tool_calls_limit,
+    )
 
 
 class AgentStatus(StrEnum):
@@ -246,8 +345,11 @@ class PydanticAISettings(BaseModel):
     enable_structured_output: bool = Field(
         default=True, description="Enable structured Pydantic output"
     )
-    enable_streaming: bool = Field(
-        default=False, description="Enable streaming responses (not yet implemented)"
+    usage_request_limit: int = Field(
+        default=50, ge=1, description="Maximum model requests per agent run"
+    )
+    usage_tool_calls_limit: int = Field(
+        default=20, ge=1, description="Maximum tool calls per agent run"
     )
 
     @field_validator("fallback_strategy")
@@ -400,7 +502,7 @@ class PydanticAIAdapter[OutputT: BaseModel](OrchestratorAdapter):
             can_deploy_flows=True,  # Can create agents
             can_monitor_execution=True,  # Execution tracking
             can_cancel_workflows=False,  # Not yet implemented
-            can_sync_state=True,  # State management via RunContext
+            can_sync_state=False,  # No RunContext/deps_type: runs cannot sync state
             supports_batch_execution=True,  # Multiple agent executions
             supports_multi_agent=True,  # Agent chaining/hand-offs
             has_cloud_ui=False,  # No cloud UI
@@ -441,6 +543,12 @@ class PydanticAIAdapter[OutputT: BaseModel](OrchestratorAdapter):
         Raises:
             PydanticAIAdapterError: If adapter not initialized
         """
+        if not self.settings.enabled:
+            raise PydanticAIAdapterError(
+                "PydanticAIAdapter is disabled (adapters.pydantic_ai_enabled=false)",
+                code=ErrorCode.CONFIGURATION_ERROR,
+            )
+
         async with self._init_lock:
             if not self._initialized:
                 raise PydanticAIAdapterError(
@@ -702,13 +810,18 @@ class PydanticAIAdapter[OutputT: BaseModel](OrchestratorAdapter):
             )
 
         from pydantic_ai import Agent
+        from pydantic_ai.capabilities import Instrumentation
 
         agent_id = generate_config_id()
-        model_str = model or (
-            self.settings.primary_model.to_model_string()
-            if self.settings.primary_model
-            else "openai:gpt-4"
-        )
+        if model is not None:
+            model_arg: Any = model
+            model_label = model
+        elif self.settings.primary_model is not None:
+            model_arg = _build_model(self.settings.primary_model)
+            model_label = self.settings.primary_model.to_model_string()
+        else:
+            model_arg = "openai:gpt-4"
+            model_label = model_arg
 
         # Build tool list
         agent_tools = []
@@ -719,10 +832,11 @@ class PydanticAIAdapter[OutputT: BaseModel](OrchestratorAdapter):
 
         try:
             agent = Agent(  # ty: ignore[no-matching-overload]
-                model=model_str,
+                model=model_arg,
                 system_prompt=instructions,
                 output_type=output_type or self.output_type,
                 toolsets=agent_tools if agent_tools else None,
+                capabilities=[Instrumentation()],
             )
 
             self._agents[agent_id] = {
@@ -730,7 +844,8 @@ class PydanticAIAdapter[OutputT: BaseModel](OrchestratorAdapter):
                 "agent": agent,
                 "instructions": instructions,
                 "output_type": output_type,
-                "model": model_str,
+                "model": model_label,
+                "model_config": self.settings.primary_model if model is None else None,
                 "created_at": datetime.now(UTC).isoformat(),
             }
 
@@ -762,6 +877,24 @@ class PydanticAIAdapter[OutputT: BaseModel](OrchestratorAdapter):
         Raises:
             PydanticAIAdapterError: If agent not found or execution fails
         """
+        result, _ = await self._run_agent(
+            agent_id=agent_id, prompt=prompt, context=context
+        )
+        return result
+
+    async def _run_agent(
+        self,
+        agent_id: str,
+        prompt: str,
+        *,
+        context: dict[str, Any] | None = None,
+        message_history: list[Any] | None = None,
+    ) -> tuple[AgentResult, list[Any]]:
+        """Run one agent and return its result plus the pydantic-ai messages.
+
+        ``message_history`` is passed through to ``Agent.run`` so a chained
+        agent sees the prior conversation instead of a concatenated prompt.
+        """
         await self._ensure_initialized()
 
         if agent_id not in self._agents:
@@ -785,11 +918,21 @@ class PydanticAIAdapter[OutputT: BaseModel](OrchestratorAdapter):
         start_time = datetime.now(UTC)
         agent_info = self._agents[agent_id]
         agent = agent_info["agent"]
+        model_config = agent_info.get("model_config")
 
         async with self._semaphore:
             try:
                 # Execute agent
-                result = await agent.run(prompt)
+                result = await agent.run(
+                    prompt,
+                    message_history=message_history,
+                    model_settings=(
+                        _model_settings(model_config)
+                        if isinstance(model_config, ModelConfig)
+                        else None
+                    ),
+                    usage_limits=_usage_limits(self.settings),
+                )
 
                 latency_ms = int(
                     (datetime.now(UTC) - start_time).total_seconds() * 1000
@@ -805,25 +948,31 @@ class PydanticAIAdapter[OutputT: BaseModel](OrchestratorAdapter):
                 else:
                     output_str = str(output)
 
-                return AgentResult(
-                    execution_id=execution_id,
-                    status=AgentStatus.COMPLETED,
-                    output=output_str,
-                    structured_output=structured_output,
-                    model_used=agent_info["model"],
-                    latency_ms=latency_ms,
-                    tokens_used=getattr(result, "usage", {}).get("total_tokens"),
+                return (
+                    AgentResult(
+                        execution_id=execution_id,
+                        status=AgentStatus.COMPLETED,
+                        output=output_str,
+                        structured_output=structured_output,
+                        model_used=agent_info["model"],
+                        latency_ms=latency_ms,
+                        tokens_used=_total_tokens(result),
+                    ),
+                    list(result.all_messages()),
                 )
 
             except _ADAPTER_ERRORS as e:  # return a FAILED result
                 logger.error(
                     "Agent execution failed: %s", self._sanitize_error_message(e)
                 )
-                return AgentResult(
-                    execution_id=execution_id,
-                    status=AgentStatus.FAILED,
-                    model_used=agent_info["model"],
-                    error=self._sanitize_error_message(e),
+                return (
+                    AgentResult(
+                        execution_id=execution_id,
+                        status=AgentStatus.FAILED,
+                        model_used=agent_info["model"],
+                        error=self._sanitize_error_message(e),
+                    ),
+                    [],
                 )
 
     async def chain_agents(
@@ -863,12 +1012,14 @@ class PydanticAIAdapter[OutputT: BaseModel](OrchestratorAdapter):
 
         results = []
         current_prompt = initial_prompt
+        message_history: list[Any] | None = None
 
         for agent_id in agent_ids:
-            result = await self.execute_agent(
+            result, message_history = await self._run_agent(
                 agent_id=agent_id,
                 prompt=current_prompt,
                 context=context,
+                message_history=message_history,
             )
             results.append(result)
 
@@ -880,7 +1031,7 @@ class PydanticAIAdapter[OutputT: BaseModel](OrchestratorAdapter):
                 )
                 break
 
-            # Pass output to next agent
+            # Carry the run's messages into the next agent's history
             current_prompt = result.output or ""
 
         return results
@@ -993,7 +1144,7 @@ class PydanticAIAdapter[OutputT: BaseModel](OrchestratorAdapter):
             AdapterInitializationError: If configuration is invalid
         """
         # Check for required API keys based on provider
-        if config.provider in ("openai", "anthropic", "google"):
+        if config.provider in ("openai", "anthropic", "google", "minimax"):
             import os
 
             key_env = f"{config.provider.upper()}_API_KEY"
@@ -1051,15 +1202,18 @@ class PydanticAIAdapter[OutputT: BaseModel](OrchestratorAdapter):
             if tool_name in self._mcp_servers:
                 tools.append(self._mcp_servers[tool_name])
 
+        from pydantic_ai.capabilities import Instrumentation
+
         last_error: Exception | None = None
 
         for i, model_config in enumerate(models):
             try:
                 agent = Agent(
-                    model=model_config.to_model_string(),
+                    model=_build_model(model_config),
                     system_prompt=cast("Any", system_prompt),
                     output_type=output_type,
                     toolsets=cast("Any", tools) if tools else None,
+                    capabilities=[Instrumentation()],
                 )
 
                 # Build context with repos
@@ -1068,7 +1222,11 @@ class PydanticAIAdapter[OutputT: BaseModel](OrchestratorAdapter):
                     repo_context = f"\n\nWorking directories: {', '.join(repos)}"
                     full_prompt = f"{prompt}{repo_context}"
 
-                result = await agent.run(full_prompt)
+                result = await agent.run(
+                    full_prompt,
+                    model_settings=_model_settings(model_config),
+                    usage_limits=_usage_limits(self.settings),
+                )
 
                 # Extract output
                 output = result.output
@@ -1087,18 +1245,7 @@ class PydanticAIAdapter[OutputT: BaseModel](OrchestratorAdapter):
                     structured_output=structured_output,
                     model_used=model_config.safe_string(),
                     fallback_triggered=i > 0,
-                    # pydantic-ai 2.x's ``RunUsage`` is a Pydantic model
-                    # (attribute access), not a dict. The previous
-                    # ``.get("total_tokens")`` shape only worked when
-                    # the SDK returned a plain dict and silently broke
-                    # once the SDK upgraded. Use nested ``getattr`` so
-                    # the call survives both missing ``usage`` and
-                    # missing ``total_tokens`` cleanly.
-                    tokens_used=getattr(
-                        getattr(result, "usage", None),
-                        "total_tokens",
-                        None,
-                    ),
+                    tokens_used=_total_tokens(result),
                 )
 
             except _ADAPTER_ERRORS as e:  # try the next fallback model

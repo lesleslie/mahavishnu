@@ -613,7 +613,7 @@ class TestNarrowedExceptionBoundaries:
             def __init__(self, **kwargs: object) -> None:
                 self.kwargs = kwargs
 
-            async def run(self, prompt: str) -> object:
+            async def run(self, prompt: str, **kwargs: object) -> object:
                 raise RuntimeError("model down")
 
         with patch("pydantic_ai.Agent", _FailingAgent):
@@ -631,7 +631,7 @@ class TestNarrowedExceptionBoundaries:
             def __init__(self, **kwargs: object) -> None:
                 self.kwargs = kwargs
 
-            async def run(self, prompt: str) -> object:
+            async def run(self, prompt: str, **kwargs: object) -> object:
                 raise ZeroDivisionError("bug")
 
         with patch("pydantic_ai.Agent", _BuggyAgent):
@@ -639,3 +639,82 @@ class TestNarrowedExceptionBoundaries:
                 await initialized_adapter._execute_with_fallback(
                     execution_id="exec-1", task={"prompt": "hello"}, repos=[]
                 )
+
+
+# ============================================================================
+# Real pydantic-ai runtime (Phase J)
+# ============================================================================
+
+
+class TestPydanticAIRuntime:
+    """A real ``Agent.run()`` against pydantic-ai's ``TestModel``."""
+
+    async def test_execute_agent_reports_usage_and_completes(self) -> None:
+        pydantic_ai = pytest.importorskip("pydantic_ai")
+        from pydantic_ai.models.test import TestModel
+
+        adapter = PydanticAIAdapter(
+            PydanticAISettings(
+                primary_model=ModelConfig(provider="openai", model_name="gpt-6-luna")
+            )
+        )
+        adapter._pydantic_ai_available = True
+        adapter._initialized = True
+        agent_id = "agent-real"
+        adapter._agents[agent_id] = {
+            "name": "real",
+            "agent": pydantic_ai.Agent(TestModel(), system_prompt="test"),
+            "instructions": "test",
+            "output_type": None,
+            "model": "openai:gpt-6-luna",
+            "model_config": adapter.settings.primary_model,
+            "created_at": "2026-12-29T00:00:00+00:00",
+        }
+
+        result = await adapter.execute_agent(agent_id, "hello")
+
+        assert result.status == AgentStatus.COMPLETED
+        assert result.tokens_used is not None
+
+    async def test_chain_agents_carries_message_history(self) -> None:
+        pydantic_ai = pytest.importorskip("pydantic_ai")
+        from pydantic_ai.models.test import TestModel
+
+        adapter = PydanticAIAdapter(PydanticAISettings())
+        adapter._pydantic_ai_available = True
+        adapter._initialized = True
+        for name in ("first", "second"):
+            adapter._agents[name] = {
+                "name": name,
+                "agent": pydantic_ai.Agent(TestModel()),
+                "instructions": "",
+                "output_type": None,
+                "model": "test",
+                "model_config": None,
+                "created_at": "2026-12-29T00:00:00+00:00",
+            }
+
+        results = await adapter.chain_agents(["first", "second"], "hi")
+
+        assert [r.status for r in results] == [
+            AgentStatus.COMPLETED,
+            AgentStatus.COMPLETED,
+        ]
+
+
+class TestMinimaxModelMapping:
+    def test_minimax_model_uses_compatible_provider_and_pinned_profile(self) -> None:
+        pytest.importorskip("pydantic_ai")
+        from mahavishnu.agents.pydantic_ai import _build_model
+
+        model = _build_model(
+            ModelConfig(
+                provider="minimax",
+                model_name="MiniMax-M4",
+                base_url="https://api.minimax.io/v1",
+                api_key="test-key",
+            )
+        )
+
+        assert model.system == "minimax"
+        assert model.profile.get("default_structured_output_mode") == "tool"

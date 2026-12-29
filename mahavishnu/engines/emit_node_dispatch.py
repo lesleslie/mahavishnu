@@ -414,7 +414,50 @@ async def emit_pydanticai_node(spec: NodeSpec, mcp: MCPClient) -> NodeHandle:
     # the ai group lazy but lets unit tests skip ``register()`` for the
     # pydantic_ai engine.
     if spec.engine_id not in _REGISTRY:
-        instance: OrchestratorAdapter = PydanticAIAdapter()
+        from mahavishnu.agents.pydantic_ai import ModelConfig, PydanticAISettings
+        from mahavishnu.core.config import get_settings
+        from mahavishnu.core.routing_defaults import (
+            provider_base_url,
+            provider_model,
+        )
+
+        try:
+            enabled = get_settings().adapters.pydantic_ai_enabled
+        except Exception:  # noqa: BLE001 - unreadable config fails closed
+            enabled = False
+        if not enabled:
+            envelope = _build_envelope(
+                spec,
+                io_out={"error": "pydantic_ai adapter disabled"},
+                parent_envelope_ids=spec.parent_envelope_ids,
+            )
+            await write_envelope(envelope, mcp=mcp)
+            return NodeHandle(
+                envelope_id=envelope.envelope_id,
+                engine_id=spec.engine_id,
+                status="failed",
+                error=(
+                    "pydantic_ai adapter disabled; "
+                    "set adapters.pydantic_ai_enabled=true"
+                ),
+                output=None,
+                stage_index=spec.stage_index,
+                stage_count=spec.stage_count,
+                derived_input=spec.derived_input,
+                permission_mode=spec.permission_mode,
+                permission_mode_opt_in=spec.permission_mode_opt_in,
+                workflow_id=spec.workflow_id,
+            )
+
+        primary_model = ModelConfig(
+            provider="minimax",
+            model_name=provider_model("minimax-openai", "deep") or "MiniMax-M4",
+            base_url=provider_base_url("minimax-openai") or None,
+        )
+        instance: OrchestratorAdapter = PydanticAIAdapter(
+            PydanticAISettings(primary_model=primary_model)
+        )
+        await instance.initialize()
         _REGISTRY[spec.engine_id] = instance
     adapter = _lookup(spec.engine_id)
     if adapter is None:

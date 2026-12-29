@@ -3213,7 +3213,7 @@ ordering to the reader. Three rules govern the sequence:
 | G | conditional | Phase D of the prior audit, and only if deferred tool loading proves insufficient |
 | H | ready | -- |
 | I | ready | -- |
-| **J** | **first** | -- (prerequisite for L and T) |
+| **J** | **complete** (2026-12-29) | -- (prerequisite for L and T) |
 | K | sequenced | J task 3 (a runnable model) |
 | L | sequenced | J task 5 (the `Instrumentation` capability) |
 | M | ready | -- |
@@ -3587,7 +3587,43 @@ identity.**
   is the producer half for columns Akosha already parses
   (`akosha/observability/otlp_receiver.py:1943-1955`) and currently never
   receives.
-- **Fulfils**: n/a — this phase's id is minted with the marker that implements it (§5), and the phase waits on D1 and D5
+- **Fulfils**: n/a — this phase's id is minted with the marker that implements it (§5). It waits on no decision: D1 and D5 block neither J nor its tasks (§6.3).
+
+> **Progress — 2026-12-29.** Phase J is complete on `feat/fleet-py-ai-adapter-phase-j`.
+>
+> - **01 usage:** `execute_agent` reads `result.usage.total_tokens` through a
+>   shared `_total_tokens` helper (dict or attribute), so a successful run
+>   reports `COMPLETED` instead of an `AttributeError`; the fallback path
+>   uses the same helper.
+> - **02 capability claim:** `can_sync_state` is `False` (no `RunContext` /
+>   `deps_type`).
+> - **03/04 model:** `_build_model` builds MiniMax through
+>   `OpenAICompatibleProvider("minimax", …)` with a pinned `ModelProfile`
+>   (`supports_json_schema_output=True`,
+>   `default_structured_output_mode="tool"`), and passes `temperature`,
+>   `max_tokens` and `timeout` via `model_settings=`; `base_url` goes through
+>   the provider. `emit_pydanticai_node` now builds settings with a real
+>   MiniMax `primary_model` (from the routing catalogue) and calls
+>   `initialize()` before dispatch.
+> - **05/06:** every `Agent` carries the `Instrumentation` capability; runs
+>   pass `UsageLimits(request_limit=…, tool_calls_limit=…)` from two new
+>   `PydanticAISettings` fields.
+> - **07:** `chain_agents` passes `message_history=` through `_run_agent`
+>   instead of only concatenating text.
+> - **08:** the MiniMax provider mapping is explicit (see 03).
+> - **09:** the dead `enable_streaming` field is deleted.
+> - **10:** the adapter refuses to run when `PydanticAISettings.enabled` is
+>   false, and `emit_pydanticai_node` returns a failed `NodeHandle` without
+>   registering an adapter when `adapters.pydantic_ai_enabled` is false.
+> - **11:** `TestPydanticAIRuntime` runs a real `Agent.run()` against
+>   pydantic-ai's `TestModel` (usage completes, history chaining works);
+>   `TestMinimaxModelMapping` pins the provider system and profile.
+> - **12 decision:** the adapter stays a demo and a library reference — no
+>   `DEFAULT_FALLBACK_CHAINS` entry is added and `AdapterType.PYDANTIC_AI` is
+>   still not auto-selected; the emitter path works but is reachable only by
+>   naming the `pydantic_ai` engine explicitly. Revisit under D1.
+> - `REQ-PYAI-008` (the id reserved for Phase J in document order) stays
+>   reserved; minting is the operator's call (§5).
 
 ### Phase K: The adapter's own runtime — typed retry, hooks, and the client-side toolset
 
