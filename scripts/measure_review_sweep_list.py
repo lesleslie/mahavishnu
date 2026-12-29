@@ -29,7 +29,7 @@ SWEEP_SIGNATURE_KEYS = (
     "findings",
 )
 COST_FIELDS = ("duration_ms", "num_turns", "total_cost_usd")
-DEFAULT_WITHOUT_COMMIT = "94c5cbc9d"
+DEFAULT_WITHOUT_COMMIT = "388cce18a"
 B5_COMMIT = "69c5b16f1"
 COST_HEADER = "[merge_to_main] stage 2 review cost:"
 SWEEP_LINE = re.compile(r"review sweep list .*?: anchor=(\S+) age=(-?\d+)s")
@@ -248,6 +248,19 @@ def _merge_reviewers(
     return rows
 
 
+def _sweep_signature_value(sweep: dict[str, Any], key: str) -> Any:
+    """A sweep-list signature field, with an absent ``findings`` as ``[]``.
+
+    ``build_sweep_list`` only writes ``findings`` when the round had prior
+    findings to answer, so a round-1 list carries no such key. Comparing
+    a missing key against another round's key treats both as the empty
+    list.
+    """
+    if key == "findings":
+        return sweep.get("findings", [])
+    return sweep.get(key)
+
+
 def _validate_sweep(
     arm: str,
     sweep: Any,
@@ -266,7 +279,7 @@ def _validate_sweep(
         )
     missing = [
         key
-        for key in ("created_at", "covered_files", "total_files", "findings")
+        for key in ("created_at", "covered_files", "total_files")
         if key not in sweep
     ]
     if missing:
@@ -275,7 +288,8 @@ def _validate_sweep(
         changed = [
             key
             for key in SWEEP_SIGNATURE_KEYS
-            if sweep.get(key) != previous_sweep.get(key)
+            if _sweep_signature_value(sweep, key)
+            != _sweep_signature_value(previous_sweep, key)
         ]
         if changed:
             raise MeasurementError(

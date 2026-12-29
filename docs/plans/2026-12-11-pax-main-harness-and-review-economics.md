@@ -1487,3 +1487,24 @@ stops and says so; it does not implement around a stale finding.
   six rounds), preserve only the with-arm `sweep_list` when resetting reuse
   fields, correct the default without-list commit, and make the missing
   optional `findings` key and `build_sweep_list`/collector contract agree.
+
+### 2026-12-28 — B5 measurement tooling fixes; live measurement still open
+
+- **Default without-list commit fixed.** `scripts/measure_review_sweep_list.py`
+  `DEFAULT_WITHOUT_COMMIT` and the runbook now use `388cce18a`, the first
+  parent of the B5 merge `0d50ef630`, which is the pre-B5 main commit that
+  predates the sweep list. The old default `94c5cbc9d` already contained
+  `build_sweep_list`.
+- **Findings contract fixed.** `_validate_sweep` and the signature
+  comparison in the measurement script treat a missing `sweep_list.findings`
+  key as `[]`, matching `build_sweep_list`, which only writes `findings`
+  when the round had prior findings. A round-1 with-list capture without
+  that key now collects; a regression test covers it.
+- **Generalist pinning documented.** The runbook now records how to pin the
+  generalist in both arms: reset the review state between rounds (keeping
+  only the pinned `generalist` and, in the with arm, the unchanged
+  `sweep_list`) and set `generalist` to the `AGENT_POOL` entry before the
+  target, because `select_generalist` picks the next entry after the
+  recorded one. The rotation logic and the roster invariant are unchanged.
+- **Still open.** B5's live acceptance measurement has not been re-run; the
+  plan remains `partial` and no performance claim is recorded.

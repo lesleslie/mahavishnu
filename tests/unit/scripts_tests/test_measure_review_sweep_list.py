@@ -197,6 +197,41 @@ def test_collect_round_rejects_anchor_mismatch_and_non_reuse(tmp_path) -> None:
         b5.collect_round(record_path, "with", 3, log3, state3)
 
 
+def test_collect_round_treats_missing_findings_as_empty_list(tmp_path) -> None:
+    record_path = _record(tmp_path)
+    log = tmp_path / "with-1.log"
+    log.write_text(_log(), encoding="utf-8")
+    state = _state("with", 1)
+    del state["sweep_list"]["findings"]
+    state_path = tmp_path / "with-1.state.json"
+    state_path.write_text(json.dumps(state), encoding="utf-8")
+
+    round_one = b5.collect_round(record_path, "with", 1, log, state_path)
+
+    assert "findings" not in round_one["sweep_list"]
+
+    for round_number in (2, 3):
+        log_n, state_n = _write_round(tmp_path, arm="with", round_number=round_number)
+        state_json = json.loads(state_n.read_text(encoding="utf-8"))
+        del state_json["sweep_list"]["findings"]
+        state_n.write_text(json.dumps(state_json), encoding="utf-8")
+        b5.collect_round(record_path, "with", round_number, log_n, state_n)
+
+    for round_number, cost in enumerate((0.3, 0.4, 0.5), 1):
+        _collect_round(
+            tmp_path,
+            record_path,
+            arm="without",
+            round_number=round_number,
+            cost=cost,
+        )
+
+    report = b5.build_report(json.loads(record_path.read_text(encoding="utf-8")))
+
+    assert report["checks"]["sweep_anchor_checks"] is True
+    assert report["complete"] is True
+
+
 def test_collect_round_rejects_sweep_in_without_arm(tmp_path) -> None:
     record_path = _record(tmp_path)
     log = tmp_path / "log"
@@ -265,7 +300,7 @@ def test_prepare_measurement_creates_record_and_worktrees(
 ) -> None:
     refs = {
         "feat/x": "branchsha",
-        "94c5cbc9d": "withoutsha",
+        "388cce18a": "withoutsha",
         "main": "withsha",
         "69c5b16f1": "b5sha",
     }
@@ -290,7 +325,7 @@ def test_prepare_measurement_creates_record_and_worktrees(
         repo,
         "feat/x",
         record_path,
-        without_ref="94c5cbc9d",
+        without_ref="388cce18a",
         with_ref="main",
         worktrees_dir=worktrees,
         b5_ref="69c5b16f1",
@@ -311,7 +346,7 @@ def test_prepare_measurement_rejects_worktree_inside_repo(
 ) -> None:
     refs = {
         "feat/x": "branchsha",
-        "94c5cbc9d": "withoutsha",
+        "388cce18a": "withoutsha",
         "main": "withsha",
         "69c5b16f1": "b5sha",
     }
