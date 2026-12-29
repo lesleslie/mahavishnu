@@ -192,23 +192,46 @@ Fisher z by `scripts/measure-annotator-agreement.py`: human readability
 the human readability interval excludes zero; the synthetic interval
 still includes zero, so the sign is established on the human slice only.
 
-The harness's aggregate agreement with the label is **5/10 (50%)** on
-the human samples and **20/44 (45%)** on the machine-drafted ones, so
-**25/54 (46%)** over both after Phase 3 (2026-12-28). The corrected-rule
-thresholds below lifted the pre-Phase-3 agreement from 5/10, 16/44 and
-21/54 to 6/10, 21/44 and 27/54; Phase 3's spread of the readability
-buckets lowered it to 25/54, and the floor is re-registered at that
-measured result. Before the threshold correction the harness compared the
-four dimensions the scorer measures against thresholds calibrated on the
-five-dimension human mean, and accuracy has no producer while its corpus
-labels average 4.52, lifting that mean by about 0.9. The harness now
-compares the four-dimension mean against thresholds derived from this
-corpus's four-dimension label bands (good 3.75, acceptable 2.625 — the
-midpoints of the bands' nearest edges), which reproduce 52/54 human
-labels. Before 2026-12-01 it read 5/10, and the difference was not a
-regression in the scorer: the harness used to score two of its five
-columns with constants, which pulled every sample's mean toward the
-middle and flattered the comparison.
+After Phase 3 (2026-12-28) the harness's aggregate agreement with the
+label under the equal four-dimension mean was **5/10 (50%)** on the
+human samples and **20/44 (45%)** on the machine-drafted ones, so
+**25/54 (46%)** over both. The corrected-rule thresholds below lifted
+the pre-Phase-3 agreement from 5/10, 16/44 and 21/54 to 6/10, 21/44 and
+27/54; Phase 3's spread of the readability buckets lowered it to 25/54,
+and the floor was re-registered at that measured result. Before the
+threshold correction the harness compared the four dimensions the
+scorer measures against thresholds calibrated on the five-dimension
+human mean, and accuracy has no producer while its corpus labels
+average 4.52, lifting that mean by about 0.9. The harness compares the
+measured dimensions against thresholds derived from this corpus's
+four-dimension label bands (good 3.75, acceptable 2.625 — the midpoints
+of the bands' nearest edges), which reproduce 52/54 human labels.
+Before 2026-12-01 it read 5/10, and the difference was not a regression
+in the scorer: the harness used to score two of its five columns with
+constants, which pulled every sample's mean toward the middle and
+flattered the comparison.
+
+**Phase 4 re-weighted the overall and re-derived the flag thresholds
+(2026-12-28).** `overall` is now `0.42 * readability + 0.39 * depth +
+0.19 * completeness`, each weight its measured reliability divided by
+the sum (readability +0.816 on the human slice, because the synthetic
+readability labels do not track the metric; depth +0.802 human and
++0.728 synthetic, mean 0.765; completeness +0.332 human and +0.406
+synthetic, mean 0.369; sum 1.950 → 0.418, 0.392, 0.189, rounded to 0.42,
+0.39, 0.19). The `QualityThresholds` defaults are now `overall_flag 0.67`,
+`readability_rewrite 0.26`, `technical_depth_skip 0.27` and
+`completeness_augment 0.28` — each the corpus-measured cut that best
+reproduces the corpus labels; the class docstring records the measured
+interval and agreement count behind each. On the corpus they flag 25/54
+samples under `should_flag`, and the score's suggestion triggers now read
+these thresholds instead of carrying their own copies of
+0.50/0.40/0.50. The harness's predicted label now uses the same
+weighting as `overall` instead of the equal four-dimension mean, so the
+figure is the agreement of the score the ingestion path reports:
+**35/54 (65%)** — 6/10 human and 29/44 synthetic (was 25/54, 5/10 and
+20/44 under the equal mean). The corpus overall mean moves from 0.644
+(variance 0.0341) to 0.666 (variance 0.0330), inside the 0.10 drift
+bound.
 
 ### What the larger sample changed
 
@@ -480,9 +503,9 @@ correlation can be computed for a dimension with no score.
   3: 3, 4: 24, 5: 23} (was {3: 1, 4: 12, 5: 41}), and the harness
   aggregate agreement is 25/54 (re-registered floor; was 27/54).
 
-Readability Phase 3 landed (2026-12-28). Phase 1's human slice and
-Phase 4's re-weighting remain open in
+Readability Phase 3 and Phase 4 landed (2026-12-28); Phase 1's human
+slice remains open in
 `docs/plans/2026-12-05-readability-and-depth-metric-respecification.md`.
-Until the reweighting in
-Phase 4 lands, no metric in `mahavishnu/ingesters/quality_scorer.py`
-should be weighted into the overall score without that evidence.
+Every metric now weighted into the overall score cites its measured
+reliability under the weights in
+`mahavishnu/ingesters/quality_scorer.py`.

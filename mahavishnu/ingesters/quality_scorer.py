@@ -7,11 +7,12 @@ Scoring dimensions:
 - **Technical depth**: Reasoning, trade-offs, implications, prose/code quality
 - **Completeness**: Topic coverage, prerequisites, next steps, examples
 
-Thresholds (from docs/specs/content-quality-dataset.md):
-  overall < 0.70 → flag for review
-  readability < 0.50 → flag for rewriting
-  technical_depth < 0.40 → skip (low-value)
-  completeness < 0.50 → flag for augmentation
+Thresholds (``QualityThresholds``; derived from the 54-sample corpus, see
+the class docstring):
+  overall < 0.67 → flag for review
+  readability < 0.26 → flag for rewriting
+  technical_depth < 0.27 → skip (low-value)
+  completeness < 0.28 → flag for augmentation
 """
 
 from __future__ import annotations
@@ -71,12 +72,38 @@ class EvaluationReport:
 
 @dataclass
 class QualityThresholds:
-    """Configurable thresholds for quality decisions."""
+    """Configurable thresholds for quality decisions.
 
-    overall_flag: float = 0.70
-    readability_rewrite: float = 0.50
-    technical_depth_skip: float = 0.40
-    completeness_augment: float = 0.50
+    Each default is the cut measured on the 54-sample corpus
+    (``data/ml/content-quality-samples.jsonl``) that best reproduces the
+    corpus's labels. "Low" means the dimension's own human score of 1-2 for
+    the three metric thresholds and the corpus aggregate label for
+    ``overall_flag``; agreement was measured with
+    ``scripts/measure-quality-signals.py``'s scoring functions.
+
+    - ``overall_flag = 0.67``: the re-weighted overall (readability 0.42,
+      depth 0.39, completeness 0.19) best separates the 22 not-good samples
+      from the 32 good ones for any cut in 0.6535-0.6912, reproducing 47/54
+      labels (the old 0.70 reproduces 45/54); 0.67 is that interval's
+      midpoint.
+    - ``readability_rewrite = 0.26``: the two samples labelled readability
+      1-2 both score 0.200, and the lowest readability >= 3 sample scores
+      0.325, so any cut in (0.200, 0.325) reproduces all 54 dimension
+      labels; 0.26 is the midpoint.
+    - ``technical_depth_skip = 0.27``: depth 1-2 (n=15) overlaps depth >= 3
+      (n=39); the best-fitting cuts reproduce 49/54 labels (the old 0.40
+      reproduces 46/54), and 0.27 lies in the top interval (0.257-0.278).
+    - ``completeness_augment = 0.28``: completeness 1-2 (n=12) overlaps
+      the >= 3 band through the whole range; the best-fitting cuts
+      reproduce 44/54 labels (0.23-0.335, midpoint 0.28) and catch only
+      the two lowest samples -- the metric is weak, as its 0.19 overall
+      weight reflects.
+    """
+
+    overall_flag: float = 0.67
+    readability_rewrite: float = 0.26
+    technical_depth_skip: float = 0.27
+    completeness_augment: float = 0.28
 
     def should_flag(self, report: EvaluationReport) -> tuple[bool, str]:
         """Check if content should be flagged.
@@ -755,6 +782,30 @@ def score_relevance(text: str) -> float:
     return round(definitional * (1.0 - negativity), 3)
 
 
+# Implements: REQ-READDEPTH-004
+#: Weights of the ``overall`` score, derived from each component's measured
+#: reliability: its raw 0.0-1.0 Pearson correlation with the corpus label,
+#: per annotator kind (``scripts/measure-quality-signals.py``, Phase 4
+#: re-measurement 2026-12-28):
+#:
+#: - readability: +0.816 on the human slice; the synthetic readability
+#:   labels do not track the metric (+0.198), so the human slice is its
+#:   measured reliability.
+#: - depth: +0.802 human, +0.728 synthetic -- both kinds count, mean 0.765.
+#: - completeness: +0.332 human, +0.406 synthetic -- mean 0.369.
+#:
+#: Each weight is its reliability divided by their sum (0.816 + 0.765 +
+#: 0.369 = 1.950): 0.418, 0.392, 0.189, rounded to 0.42, 0.39, 0.19 (sum
+#: 1.00). Relevance is reported but not weighted: weighting it is a
+#: non-goal of the relevance plan. On the corpus the old 0.40 depth /
+#: 0.30 completeness weights scored a mean of 0.644 (variance 0.0341); the
+#: derived weights score 0.666 (variance 0.033) -- a rise, inside the
+#: 0.10 drift bound.
+_OVERALL_READABILITY_WEIGHT = 0.42
+_OVERALL_DEPTH_WEIGHT = 0.39
+_OVERALL_COMPLETENESS_WEIGHT = 0.19
+
+
 class ContentQualityScorer:
     """Heuristic-based content quality scorer.
 
@@ -803,14 +854,16 @@ class ContentQualityScorer:
         relevance = score_relevance(content)
         precision = score_technical_precision(content)
 
-        # RELEVANCE is reported but is NOT weighted into ``overall``. The
-        # weights and the 0.70 flag threshold are calibrated against the
-        # content-quality dataset, and re-weighting without re-running
-        # that evaluation would move every score on no evidence. The
-        # metric surfaces in the report and in the suggestions below, so
-        # an operator sees it; weighting it is a separate, evidence-backed
-        # change.
-        overall = 0.30 * readability + 0.40 * depth + 0.30 * completeness
+        # RELEVANCE is reported but is NOT weighted into ``overall``:
+        # weighting it is a non-goal of the relevance plan. The three
+        # weights come from each component's measured reliability (see
+        # the constants above), replacing the legacy 0.30/0.40/0.30 split
+        # that put the largest weight on the weakest measurement.
+        overall = (
+            _OVERALL_READABILITY_WEIGHT * readability
+            + _OVERALL_DEPTH_WEIGHT * depth
+            + _OVERALL_COMPLETENESS_WEIGHT * completeness
+        )
 
         metrics = [
             MetricScore(
@@ -866,16 +919,16 @@ class ContentQualityScorer:
         if flagged:
             issues.append(reason)
 
-        if readability < 0.50:
+        if readability < self.thresholds.readability_rewrite:
             suggestions.append(
                 "Consider shorter sentences, more headers, and code formatting"
             )
-        if depth < 0.40:
+        if depth < self.thresholds.technical_depth_skip:
             suggestions.append(
                 "Explain why, compare alternatives, and discuss trade-offs, "
                 "consequences, and edge cases to increase technical depth"
             )
-        if completeness < 0.50:
+        if completeness < self.thresholds.completeness_augment:
             suggestions.append(
                 "Add prerequisites section, examples, and next-step references"
             )

@@ -56,16 +56,27 @@ VALID_SOURCE_TYPES = {"webpage", "blog", "pdf", "epub", "markdown", "text"}
 #: The rubric's thresholds for the mean of all five human dimension scores.
 LABEL_THRESHOLDS = {"good": 4.0, "acceptable": 3.0, "poor": 0.0}
 
-#: Thresholds for the mean of the dimensions the scorer can actually measure.
-#: ``accuracy`` has no producer, so the measured mean is over four dimensions
-#: and cannot be compared with thresholds calibrated on a five-dimension mean
-#: (corpus accuracy labels average 4.52, lifting the mean by about 0.9).
-#: Derived from the 54-sample corpus (``data/ml/content-quality-samples.jsonl``)
-#: on the four measured human dimension scores: good spans 3.75-5.00,
-#: acceptable 2.75-3.75, poor 1.00-2.50. Each boundary is the midpoint between
-#: the bands' nearest edges: (3.75 + 3.75) / 2 = 3.75 and
-#: (2.50 + 2.75) / 2 = 2.625. The four-dimension human mean reproduces 52/54
-#: corpus labels with these thresholds (49/54 at the five-dimension rule).
+#: Weights of the scorer's ``overall`` score, mirrored here so the harness's
+#: predicted label is the label the score the ingestion path reports implies.
+#: Derived in ``mahavishnu/ingesters/quality_scorer.py`` from each
+#: component's measured reliability: readability 0.42, depth 0.39,
+#: completeness 0.19. Relevance is measured and reported, but not weighted
+#: into ``overall`` (a non-goal of the relevance plan), so it is not
+#: weighted here either. ``accuracy`` has no producer and is never scored.
+OVERALL_WEIGHTS = {"readability": 0.42, "depth": 0.39, "completeness": 0.19}
+
+#: Thresholds for the aggregate the scorer actually reports: the scored
+#: dimensions weighted the way ``overall`` weights them (``OVERALL_WEIGHTS``;
+#: ``accuracy`` has no producer, and relevance is not weighted). The band
+#: edges are the corpus's own four-dimension label bands, derived from the
+#: 54-sample corpus (``data/ml/content-quality-samples.jsonl``) on the four
+#: measured human dimension scores: good spans 3.75-5.00, acceptable
+#: 2.75-3.75, poor 1.00-2.50. Each boundary is the midpoint between the
+#: bands' nearest edges: (3.75 + 3.75) / 2 = 3.75 and (2.50 + 2.75) / 2 =
+#: 2.625. The four-dimension human mean reproduces 52/54 corpus labels with
+#: these thresholds (49/54 at the five-dimension rule); applied to the
+#: weighted automated aggregate from 2026-12-28 they reproduce 35/54
+#: corpus labels (25/54 under the former equal four-dimension mean).
 MEASURED_LABEL_THRESHOLDS = {"good": 3.75, "acceptable": 2.625, "poor": 0.0}
 
 
@@ -136,13 +147,17 @@ def label_for_mean(mean: float, thresholds: dict[str, float] | None = None) -> s
 
 
 def predicted_label(scores: dict[str, int | None]) -> str:
-    """The aggregate label implied by the measured dimensions.
+    """The aggregate label implied by the scorer's ``overall`` weighting.
 
-    A dimension nothing measured is left out of the mean rather than
-    counted as a constant: a constant moves every sample's mean by the
-    same amount, and moves every label with it. The mean is compared
-    with the thresholds derived for the measured dimensions, because a
-    four-dimension mean is not on the five-dimension scale.
+    The scored dimensions are combined with the same reliability weights
+    the scorer's ``overall`` uses (``OVERALL_WEIGHTS``), rescaled over
+    whichever weighted dimensions are measured. A dimension nothing
+    measured is left out rather than counted as a constant: a constant
+    moves every sample's mean by the same amount, and moves every label
+    with it. Dimensions not in ``OVERALL_WEIGHTS`` (relevance) are
+    reported but not weighted into ``overall``, so they are not weighted
+    here either. The weighted mean is compared with the thresholds
+    derived for the measured dimensions.
 
     Args:
         scores: The automated scores for one sample.
@@ -150,11 +165,20 @@ def predicted_label(scores: dict[str, int | None]) -> str:
     Returns:
         ``"good"``, ``"acceptable"`` or ``"poor"``.
     """
-    measured = [value for value in scores.values() if value is not None]
+    measured = {
+        dimension: value
+        for dimension, value in scores.items()
+        if value is not None and dimension in OVERALL_WEIGHTS
+    }
     if not measured:
         return "unknown"
 
-    return label_for_mean(sum(measured) / len(measured), MEASURED_LABEL_THRESHOLDS)
+    total_weight = sum(OVERALL_WEIGHTS[dimension] for dimension in measured)
+    mean = (
+        sum(OVERALL_WEIGHTS[dimension] * value for dimension, value in measured.items())
+        / total_weight
+    )
+    return label_for_mean(mean, MEASURED_LABEL_THRESHOLDS)
 
 
 def flag_label_mismatches(samples: list[dict]) -> list[str]:
@@ -531,8 +555,9 @@ def run_automated_scoring(samples: list[dict]) -> None:
     print(f"  Measured: {', '.join(measured)}")
     if unmeasured:
         print(
-            "  Accuracy is not measured: no scorer produces it, so the "
-            "aggregate label is computed from the measured dimensions only."
+            "  Accuracy is not measured: no scorer produces it. The aggregate "
+            "label uses the scorer's overall weights (readability, depth, "
+            "completeness); relevance is reported but not weighted."
         )
     print("  " + "-" * 78)
     header = (

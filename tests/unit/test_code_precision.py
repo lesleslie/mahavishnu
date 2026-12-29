@@ -179,17 +179,17 @@ class TestTechnicalPrecisionInTheReport:
     def test_the_metric_is_not_weighted_into_the_overall_score(self) -> None:
         """The overall score is the weighted mix of the other three.
 
-        The weights are calibrated against the content-quality dataset,
-        and the corpus has no code-labelled samples to calibrate this
-        metric against, so it is reported and left out of the score.
+        The weights are the three components' measured reliability, and
+        the corpus has no code-labelled samples to calibrate this metric
+        against, so it is reported and left out of the score.
         """
         report = ContentQualityScorer().score(VALID, content_id="doc-1")
         metrics = {metric.name: metric.score for metric in report.metrics}
 
         expected = (
-            0.30 * metrics["readability"]
-            + 0.40 * metrics["technical_depth"]
-            + 0.30 * metrics["completeness"]
+            0.42 * metrics["readability"]
+            + 0.39 * metrics["technical_depth"]
+            + 0.19 * metrics["completeness"]
         )
 
         assert report.score == round(expected, 3)

@@ -181,12 +181,13 @@ class TestContentQualityScorer:
     def test_overall_is_weighted(self) -> None:
         scorer = ContentQualityScorer()
         report = scorer.score("# Good doc\n\nWith ```code```.", content_id="t")
-        # overall = 0.30 * readability + 0.40 * depth + 0.30 * completeness
+        # overall = 0.42 * readability + 0.39 * depth + 0.19 * completeness
+        # (weights derived from each component's measured reliability)
         metrics = {m.name: m.score for m in report.metrics}
         expected = (
-            0.30 * metrics["readability"]
-            + 0.40 * metrics["technical_depth"]
-            + 0.30 * metrics["completeness"]
+            0.42 * metrics["readability"]
+            + 0.39 * metrics["technical_depth"]
+            + 0.19 * metrics["completeness"]
         )
         assert abs(report.score - round(expected, 3)) < 0.01
 
@@ -811,7 +812,7 @@ class TestShouldFlagBranches:
             content_id="r",
             score=0.95,  # passes overall
             metrics=[
-                MetricScore(QualityMetric.READABILITY.value, 0.30),
+                MetricScore(QualityMetric.READABILITY.value, 0.20),
                 MetricScore("technical_depth", 0.90),
                 MetricScore(QualityMetric.COMPLETENESS.value, 0.95),
             ],
@@ -819,7 +820,7 @@ class TestShouldFlagBranches:
         flagged, reason = thresholds.should_flag(report)
         assert flagged is True
         assert "Readability" in reason
-        assert "0.30" in reason
+        assert "0.20" in reason
 
     def test_technical_depth_branch(self) -> None:
         """Technical depth below threshold → flag with that reason."""
@@ -895,37 +896,38 @@ class TestShouldFlagBranches:
 class TestScorerIssuesAndSuggestions:
     """Verify ContentQualityScorer.score builds issues and suggestions correctly."""
 
-    def test_readability_suggestion_added_when_below_050(self) -> None:
-        """Readability < 0.50 → 'Consider shorter sentences' suggestion appears."""
+    def test_readability_suggestion_added_when_below_threshold(self) -> None:
+        """Readability < readability_rewrite → 'Consider shorter sentences'."""
         # Force low readability: long sentences + no formatting
         long_text = " ".join(f"word{i}" for i in range(60)) + "."
         scorer = ContentQualityScorer()
         report = scorer.score(long_text, content_id="r")
         # Even at degraded length, formatting baseline (0.3) + a few other
-        # components may keep readability just above 0.50. The test is
-        # structural: if readability < 0.50, suggestion must be present.
+        # components may keep readability just above the threshold. The
+        # test is structural: if readability < threshold, suggestion must
+        # be present.
         readability = next(
             m.score for m in report.metrics if m.name == QualityMetric.READABILITY.value
         )
-        if readability < 0.50:
+        if readability < scorer.thresholds.readability_rewrite:
             assert any("shorter sentences" in s for s in report.suggestions)
         else:
             # Sanity: this branch is hard to force low without crashing.
             # Just ensure suggestions list exists.
             assert isinstance(report.suggestions, list)
 
-    def test_depth_suggestion_added_when_below_040(self) -> None:
-        """Depth < 0.40 → depth guidance names the rubric's cues."""
+    def test_depth_suggestion_added_when_below_threshold(self) -> None:
+        """Depth < technical_depth_skip → depth guidance names the cues."""
         # Plain prose, no depth cues → depth should be very low
         text = "A simple text with no technical depth markers at all here."
         scorer = ContentQualityScorer()
         report = scorer.score(text, content_id="d")
         depth = next(m.score for m in report.metrics if m.name == "technical_depth")
-        if depth < 0.40:
+        if depth < scorer.thresholds.technical_depth_skip:
             assert any("trade-offs" in s for s in report.suggestions)
 
-    def test_completeness_suggestion_added_when_below_050(self) -> None:
-        """Completeness < 0.50 → 'Add prerequisites' suggestion appears."""
+    def test_completeness_suggestion_added_when_below_threshold(self) -> None:
+        """Completeness < completeness_augment → 'Add prerequisites' appears."""
         text = "Short and lacking any completeness markers."
         scorer = ContentQualityScorer()
         report = scorer.score(text, content_id="c")
@@ -934,8 +936,21 @@ class TestScorerIssuesAndSuggestions:
             for m in report.metrics
             if m.name == QualityMetric.COMPLETENESS.value
         )
-        if completeness < 0.50:
+        if completeness < scorer.thresholds.completeness_augment:
             assert any("prerequisites" in s for s in report.suggestions)
+
+    def test_suggestions_follow_the_configured_thresholds(self) -> None:
+        """Suggestion triggers are the QualityThresholds values, not copies."""
+        thresholds = QualityThresholds(
+            readability_rewrite=0.99,
+            technical_depth_skip=0.99,
+            completeness_augment=0.99,
+        )
+        scorer = ContentQualityScorer(thresholds=thresholds)
+        report = scorer.score("A short plain sentence about something.", content_id="s")
+        assert any("shorter sentences" in s for s in report.suggestions)
+        assert any("trade-offs" in s for s in report.suggestions)
+        assert any("prerequisites" in s for s in report.suggestions)
 
     def test_threshold_flag_appears_in_issues(self) -> None:
         """When should_flag returns flagged=True, the reason goes into issues."""

@@ -9,7 +9,8 @@ blocks_on: []
 authorization: authorized
 topic: content-ingestion
 # Incremental declarations: only REQ IDs whose markers have landed are
-# declared here. REQ-READDEPTH-004 is reserved in §4.5 until Phase 4 lands.
+# declared here. All four are declared now that Phases 1-4 have landed
+# (Phase 4 landed 2026-12-28).
 requirements:
   - id: REQ-READDEPTH-001
     title: "Readability is measured against labels that track readability"
@@ -17,6 +18,8 @@ requirements:
     title: "Technical depth measures the rubric's depth, not a document's tutorial shape"
   - id: REQ-READDEPTH-003
     title: "The two metrics are re-calibrated against the labelled corpus"
+  - id: REQ-READDEPTH-004
+    title: "The overall weighting reflects each metric's measured reliability"
 ---
 
 # Readability and Technical Depth Metric Re-specification
@@ -67,6 +70,16 @@ requirements:
 > human readability correlation +0.816, aggregate label agreement
 > 25/54 (46%; 5/10 human, 20/44 synthetic), the re-registered floor.
 > `REQ-READDEPTH-001` and `REQ-READDEPTH-003` are now declared.
+
+> **Phase 4 landed (2026-12-28).** `overall` is now weighted by each
+> component's measured reliability — readability 0.42, depth 0.39,
+> completeness 0.19 — replacing the 0.30/0.40/0.30 split. The four
+> `QualityThresholds` defaults are re-derived from the corpus
+> (overall 0.67, readability 0.26, depth 0.27, completeness 0.28), and
+> the eval harness's predicted label uses the same weighting: aggregate
+> agreement **35/54 (65%)** (6/10 human, 29/44 synthetic), above the
+> corrected-rule baseline of 27/54. `REQ-READDEPTH-004` is now declared.
+> Only Phase 1's human slice remains open.
 
 **Goal:** make `score_readability` and `score_technical_depth` measure
 what `docs/ml/CONTENT_QUALITY_EVAL_RUBRIC.md` says they measure, and
@@ -260,11 +273,12 @@ stays visible here for the phases still open.
 | `REQ-READDEPTH-001` | Readability is measured against labels that track readability | 1 (and 3) | **Declared** |
 | `REQ-READDEPTH-002` | Technical depth measures the rubric's depth, not a document's tutorial shape | 2 | **Declared** |
 | `REQ-READDEPTH-003` | The two metrics are re-calibrated against the labelled corpus | 3/4 | **Declared** |
-| `REQ-READDEPTH-004` | The overall weighting reflects each metric's measured reliability | 4 | Reserved |
+| `REQ-READDEPTH-004` | The overall weighting reflects each metric's measured reliability | 4 | **Declared** |
 
 Phase 2 declares and stamps `REQ-READDEPTH-002`. Phase 3 (landed
 2026-12-28) declares and stamps `REQ-READDEPTH-001` and
-`REQ-READDEPTH-003`. `REQ-READDEPTH-004` stays reserved for Phase 4.
+`REQ-READDEPTH-003`. Phase 4 (landed 2026-12-28) declares and stamps
+`REQ-READDEPTH-004`.
 
 ## 5. Implementation Phases
 
@@ -569,17 +583,32 @@ measures least like its name.
 
 **Tasks:**
 
-- [ ] Re-measure all four produced dimensions against their own
+- [x] Re-measure all four produced dimensions against their own
   annotator kind after Phases 2 and 3.
-- [ ] Derive the `overall` weights from those measurements, and state
+- [x] Derive the `overall` weights from those measurements, and state
   the derivation in the code comment beside them — as the
   relevance metric's `ASSERTIONS_PER_FULL_SCORE` anchor states
   its own.
-- [ ] Re-derive `QualityThresholds`' four values against the corpus,
+- [x] Re-derive `QualityThresholds`' four values against the corpus,
   and record which corpus measurements justify each.
-- [ ] Re-run `scripts/eval-content-quality.py` and update
+- [x] Re-run `scripts/eval-content-quality.py` and update
   `data/ml/CORPUS_STATE.md` §What the metrics currently score
   against it with the new figures.
+
+**Landed 2026-12-28.** The four reliability measurements are
+readability +0.816 on the human slice (the synthetic readability labels
+do not track the metric: +0.198), depth +0.802 human / +0.728 synthetic
+(mean 0.765), completeness +0.332 human / +0.406 synthetic (mean
+0.369). Each `overall` weight is its reliability divided by their sum
+(1.950): readability 0.42, depth 0.39, completeness 0.19.
+`QualityThresholds` defaults are the best-agreement corpus cuts
+(overall 0.67, readability 0.26, depth 0.27, completeness 0.28; the
+class docstring records each interval and agreement count), and the
+score's suggestion triggers read those thresholds rather than their own
+copies. The eval harness weights its predicted aggregate like `overall`,
+so agreement is 35/54 (65%: 6/10 human, 29/44 synthetic), above the
+27/54 corrected-rule baseline. Corpus overall mean 0.644 → 0.666
+(variance 0.0341 → 0.0330), inside the 0.10 drift bound.
 
 **Exit criteria:** every weight and threshold cites the corpus
 measurement that produced it, and the aggregate agreement figure is
@@ -621,8 +650,17 @@ IDs stay reserved in §4.5 until their phases add their markers.
 - [x] `mahavishnu/ingesters/quality_scorer.py` — Phase 3 (landed
   2026-12-28): added the extraction-cleanliness sub-score to
   `score_readability` and the corpus-anchored band edges. Phase 4
-  (open): re-derive the `overall` weights and the four
-  `QualityThresholds` values.
+  (landed 2026-12-28): derived the `overall` weights from measured
+  reliability (0.42/0.39/0.19), re-derived the four `QualityThresholds`
+  defaults from the corpus (0.67/0.26/0.27/0.28), and pointed the
+  suggestion triggers at those thresholds.
+- [x] `scripts/eval-content-quality.py` — Phase 4: weight the predicted
+  aggregate as `overall` does (`OVERALL_WEIGHTS`; relevance reported but
+  not weighted) and update the threshold comment; agreement moves from
+  25/54 to 35/54.
+- [x] `tests/unit/scripts_tests/test_eval_content_quality.py` — Phase 4:
+  coverage for the weighted aggregate, unweighted relevance, and the
+  harness weights mirroring the scorer's.
 - [x] `tests/unit/test_quality_scorer.py` — replace the removed
   `TestCodeExamples`, `TestApiCoverage`, `TestEdgeCases` and
   `TestArchitecture` branches with one test per new depth sub-score;
@@ -643,7 +681,8 @@ IDs stay reserved in §4.5 until their phases add their markers.
   metric-vs-label correlation per annotator kind (Phase 1).
 - [x] `data/ml/CORPUS_STATE.md` — Phase 2: update the depth metric
   figures and repair the stale depth diagnosis; the Phase 1
-  readability replacement remains open.
+  readability replacement remains open. Phase 4 (2026-12-28): updated
+  the agreement, weights, threshold and drift figures.
 - [x] `docs/ml/CONTENT_QUALITY_EVAL_RUBRIC.md` — the readability
   band descriptions already name extraction artifacts; no text
   change was needed.

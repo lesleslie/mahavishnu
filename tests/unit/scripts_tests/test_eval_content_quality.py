@@ -196,17 +196,41 @@ class TestTheMeasuredThresholdsComeFromTheCorpus:
             "poor": 0.0,
         }
 
-    def test_a_four_dimension_mean_of_3_75_is_good(self):
-        """A mean of 3.75 is good on the measured-dimension scale."""
+    def test_a_weighted_mean_of_3_75_or_more_is_good(self):
+        """The weighted aggregate at or above 3.75 is good."""
         scores = {
             "readability": 4,
             "depth": 4,
-            "completeness": 4,
-            "relevance": 3,
+            "completeness": 3,
+            "relevance": 1,
             "accuracy": None,
         }
 
+        # 0.42*4 + 0.39*4 + 0.19*3 = 3.81; relevance is not weighted.
         assert HARNESS.predicted_label(scores) == "good"
+
+    def test_relevance_is_reported_but_not_weighted_in_the_aggregate(self):
+        """Relevance does not move the predicted label, as in the scorer."""
+        base = {
+            "readability": 4,
+            "depth": 3,
+            "completeness": 3,
+            "accuracy": None,
+        }
+
+        assert HARNESS.predicted_label(
+            {**base, "relevance": 5}
+        ) == HARNESS.predicted_label({**base, "relevance": 1})
+
+    def test_the_harness_mirrors_the_scorers_overall_weights(self):
+        """The harness weights equal the scorer's derived overall weights."""
+        from mahavishnu.ingesters import quality_scorer
+
+        assert HARNESS.OVERALL_WEIGHTS == {
+            "readability": quality_scorer._OVERALL_READABILITY_WEIGHT,
+            "depth": quality_scorer._OVERALL_DEPTH_WEIGHT,
+            "completeness": quality_scorer._OVERALL_COMPLETENESS_WEIGHT,
+        }
 
     def test_the_five_dimension_human_rule_still_starts_at_four(self):
         """The human five-dimension mean keeps its 4.0/3.0 thresholds."""
