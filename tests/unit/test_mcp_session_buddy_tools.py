@@ -191,16 +191,16 @@ class TestCodeIntelTools:
 
 
 # =============================================================================
-# track_channel_session
+# mahavishnu_track_channel_presence
 # =============================================================================
 
 
-class TestTrackChannelSession:
-    """Tests for the track_channel_session tool (delegated to Session-Buddy)."""
+class TestTrackChannelPresence:
+    """Tests for the mahavishnu_track_channel_presence tool (delegated to Session-Buddy)."""
 
     def test_sends_event_to_session_buddy(self, registered, fake_mcp_client):
         """Successful delegation returns success with the event_id echoed back."""
-        tool = registered.tools["track_channel_session"]
+        tool = registered.tools["mahavishnu_track_channel_presence"]
         result = _run(
             tool(
                 user_id="test-user",
@@ -227,7 +227,7 @@ class TestTrackChannelSession:
 
     def test_invalid_event_type_returns_error(self, registered, fake_mcp_client):
         """Unknown event_type returns an error and does NOT call the upstream."""
-        tool = registered.tools["track_channel_session"]
+        tool = registered.tools["mahavishnu_track_channel_presence"]
         result = _run(
             tool(
                 user_id="test-user",
@@ -243,7 +243,7 @@ class TestTrackChannelSession:
 
     def test_invalid_session_scope_returns_error(self, registered, fake_mcp_client):
         """Unknown session_scope returns an error and does NOT call the upstream."""
-        tool = registered.tools["track_channel_session"]
+        tool = registered.tools["mahavishnu_track_channel_presence"]
         result = _run(
             tool(
                 user_id="test-user",
@@ -260,7 +260,7 @@ class TestTrackChannelSession:
 
     def test_optional_fields_appear_only_when_set(self, registered, fake_mcp_client):
         """thread_id, workspace, platform, message_preview are only added when set."""
-        tool = registered.tools["track_channel_session"]
+        tool = registered.tools["mahavishnu_track_channel_presence"]
         _run(
             tool(
                 user_id="test-user",
@@ -282,7 +282,7 @@ class TestTrackChannelSession:
 
     def test_message_preview_truncated_to_200(self, registered, fake_mcp_client):
         """A long message_preview is truncated before being sent."""
-        tool = registered.tools["track_channel_session"]
+        tool = registered.tools["mahavishnu_track_channel_presence"]
         long_msg = "x" * 500
         _run(
             tool(
@@ -302,7 +302,7 @@ class TestTrackChannelSession:
     ):
         """If the upstream Session-Buddy call raises, the tool returns an error and still echoes event_id."""
         fake_mcp_client.call_tool = AsyncMock(side_effect=RuntimeError("upstream down"))
-        tool = registered.tools["track_channel_session"]
+        tool = registered.tools["mahavishnu_track_channel_presence"]
         result = _run(
             tool(
                 user_id="test-user",
@@ -318,16 +318,16 @@ class TestTrackChannelSession:
 
 
 # =============================================================================
-# get_channel_sessions
+# mahavishnu_get_channel_presence
 # =============================================================================
 
 
-class TestGetChannelSessions:
-    """Tests for the get_channel_sessions tool (delegated query)."""
+class TestGetChannelPresence:
+    """Tests for the mahavishnu_get_channel_presence tool (delegated query)."""
 
     def test_default_limit_20(self, registered, fake_mcp_client):
         """No filter arguments means just the limit=20 query is sent."""
-        tool = registered.tools["get_channel_sessions"]
+        tool = registered.tools["mahavishnu_get_channel_presence"]
         result = _run(tool(user_id="test-user"))
         assert result["status"] == "success"
         fake_mcp_client.call_tool.assert_awaited_once()
@@ -337,7 +337,7 @@ class TestGetChannelSessions:
 
     def test_all_filters_forwarded(self, registered, fake_mcp_client):
         """All filter kwargs appear in the query dict when set."""
-        tool = registered.tools["get_channel_sessions"]
+        tool = registered.tools["mahavishnu_get_channel_presence"]
         _run(
             tool(
                 user_id="test-user",
@@ -359,7 +359,7 @@ class TestGetChannelSessions:
 
     def test_limit_too_low(self, registered, fake_mcp_client):
         """limit=0 returns an error and does NOT call the upstream."""
-        tool = registered.tools["get_channel_sessions"]
+        tool = registered.tools["mahavishnu_get_channel_presence"]
         result = _run(tool(user_id="test-user", limit=0))
         assert result["status"] == "error"
         assert "limit must be between 1 and 200" in result["error"]
@@ -367,13 +367,13 @@ class TestGetChannelSessions:
 
     def test_limit_too_high(self, registered, fake_mcp_client):
         """limit=201 returns an error."""
-        tool = registered.tools["get_channel_sessions"]
+        tool = registered.tools["mahavishnu_get_channel_presence"]
         result = _run(tool(user_id="test-user", limit=201))
         assert result["status"] == "error"
 
     def test_invalid_session_scope(self, registered, fake_mcp_client):
         """session_scope outside the whitelist returns an error and does NOT call upstream."""
-        tool = registered.tools["get_channel_sessions"]
+        tool = registered.tools["mahavishnu_get_channel_presence"]
         result = _run(tool(user_id="test-user", session_scope="month"))
         assert result["status"] == "error"
         assert "Invalid session_scope" in result["error"]
@@ -382,7 +382,7 @@ class TestGetChannelSessions:
     def test_upstream_exception(self, registered, fake_mcp_client):
         """Upstream errors are caught and returned in the standard shape."""
         fake_mcp_client.call_tool = AsyncMock(side_effect=RuntimeError("network"))
-        tool = registered.tools["get_channel_sessions"]
+        tool = registered.tools["mahavishnu_get_channel_presence"]
         result = _run(tool(user_id="test-user"))
         assert result["status"] == "error"
         assert "Session-Buddy query failed" in result["error"]

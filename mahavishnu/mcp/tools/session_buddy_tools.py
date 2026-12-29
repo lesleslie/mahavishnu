@@ -252,12 +252,15 @@ def register_session_buddy_tools(
         except Exception as e:  # MCP tool error handler — broad catch is the documented contract  # noqa: BLE001, RUF100
             return {"status": "error", "error": f"Failed to list project messages: {e}"}
 
+    # req: REQ-PYAI-020 — renamed off the agent-session vocabulary: this
+    # tracks messaging-channel presence (start / end / heartbeat), not an
+    # agent session.
     @server.tool()
     @require_mcp_auth(
         rbac_manager=rbac_manager,
         required_permission=MCPPermission.WRITE,
     )
-    async def track_channel_session(
+    async def mahavishnu_track_channel_presence(
         event_type: str,
         channel_type: str,
         channel_id: str,
@@ -272,10 +275,13 @@ def register_session_buddy_tools(
         metadata: dict[str, Any] | None = None,
         user_id: str | None = None,
     ) -> dict[str, Any]:
-        """Track a channel session event (start / end / heartbeat) in Session-Buddy.
+        """Track a messaging-channel presence event (start / end / heartbeat) in
+        Session-Buddy.
 
-        Delegates to Session-Buddy's track_channel_session MCP tool.
-        See docs/plans/session-buddy-multi-channel-spec.md for the full event schema.
+        This is the IRC/Slack/Discord-style who-is-talking-in-which-channel
+        tracker — not an agent session. Delegates to Session-Buddy's
+        track_channel_session MCP tool. See
+        docs/plans/session-buddy-multi-channel-spec.md for the full event schema.
         `user_id` is the principal the RBAC gate authorizes against (it is
         caller-supplied; the auth middleware may override it from session
         context). `sender_id` identifies the end user within the channel.
@@ -328,12 +334,14 @@ def register_session_buddy_tools(
                 "event_id": payload["event_id"],
             }
 
+    # req: REQ-PYAI-020 — renamed off the agent-session vocabulary; see the
+    # track tool above.
     @server.tool()
     @require_mcp_auth(
         rbac_manager=rbac_manager,
         required_permission=MCPPermission.READ,
     )
-    async def get_channel_sessions(
+    async def mahavishnu_get_channel_presence(
         channel_type: str | None = None,
         channel_id: str | None = None,
         sender_id: str | None = None,
@@ -341,11 +349,13 @@ def register_session_buddy_tools(
         limit: int = 20,
         user_id: str | None = None,
     ) -> dict[str, Any]:
-        """Query active or recent channel sessions tracked in Session-Buddy.
+        """Query recent messaging-channel presence tracked in Session-Buddy.
 
-        All filter parameters are optional — omit to retrieve all sessions.
-        `user_id` is the principal the RBAC gate authorizes against (it is
-        caller-supplied; the auth middleware may override it from session
+        Returns the multi-channel messaging tracker's records (start / end /
+        heartbeat events, scoped to conversation, thread or day) — not agent
+        sessions. All filter parameters are optional — omit to retrieve all
+        records. `user_id` is the principal the RBAC gate authorizes against
+        (it is caller-supplied; the auth middleware may override it from session
         context). `sender_id` identifies the end user within the channel.
         """
         # Implements: REQ-MCPTD-002

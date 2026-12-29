@@ -155,9 +155,10 @@ TOOL_VERSIONS: dict[str, str] = {
     "mahavishnu_clone_refactor_group": "1.0.0",
     "mahavishnu_clone_refactor_status": "1.0.0",
     "mahavishnu_get_verification_result": "1.0.0",
-    # Session-Buddy channel tools (session_buddy_tools.py)
-    "track_channel_session": "1.0.0",
-    "get_channel_sessions": "1.0.0",
+    # Session-Buddy channel-presence tools (session_buddy_tools.py)
+    # req: REQ-PYAI-020 — renamed off the agent-session vocabulary.
+    "mahavishnu_track_channel_presence": "1.0.0",
+    "mahavishnu_get_channel_presence": "1.0.0",
     # Self-improvement tools (self_improvement_tools.py)
     "mahavishnu_self_improvement_analyze_failures": "1.0.0",
     "mahavishnu_self_improvement_generate": "1.0.0",

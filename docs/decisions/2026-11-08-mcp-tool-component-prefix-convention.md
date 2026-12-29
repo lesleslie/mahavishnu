@@ -70,7 +70,7 @@ component name.**
    | `query_local_traces` | 4 | the fleet-wide trace contract — one parameter envelope, one meaning |
    | `get_health` | 3 | "how is this server?" — the same question on each server |
    | `pycharm_health` | 3 | all three proxy the SAME PyCharm MCP server |
-   | `track_channel_session`, `get_channel_sessions` | 2 | mahavishnu's client speaks these to session-buddy over the wire |
+   | `track_channel_session`, `get_channel_sessions` | 1 (session-buddy) | mahavishnu's client speaks these to session-buddy over the wire; mahavishnu's own MCP copies were renamed to `mahavishnu_track_channel_presence` / `mahavishnu_get_channel_presence` on 2026-12-29 (REQ-PYAI-020) |
 
    A sweep that renames any of the twelve breaks a contract that exists
    between servers, not just a name. The guard's allowlist is these
@@ -104,6 +104,17 @@ and `pycharm_health` along with everything else, which would have broken the
 trace contract on three servers and the health name on three more. The rule
 was always "same name ⇒ same meaning ⇒ shared"; the seven-name list was
 just the mcp-common subset of it.
+
+**Amendment (2026-12-29).** Mahavishnu's own MCP copies of the channel
+tracker, `track_channel_session` and `get_channel_sessions`, were renamed
+to the component-prefixed `mahavishnu_track_channel_presence` and
+`mahavishnu_get_channel_presence` (Phase V task 2 of
+`docs/plans/2026-11-28-pydantic-ai-adoption-surface-completion.md`,
+REQ-PYAI-020) so "channel session" cannot be mistaken for an agent
+session. Session-buddy still serves the bare names and mahavishnu's client
+still calls them over the wire, so the two names stay in the shared set as
+session-buddy's prefix exemption; the guard's per-name signature
+exceptions for them are removed because only one server serves them now.
 
 ## Related
 

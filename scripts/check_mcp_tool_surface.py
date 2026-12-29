@@ -83,6 +83,13 @@ REGISTRY_OWNER = "mahavishnu"
 # The shared baseline set. These names are deliberately served by more
 # than one server, so a duplicate for them is not a finding. Anything
 # outside this set that appears on two servers is.
+#
+# ``track_channel_session`` / ``get_channel_sessions`` stay here because
+# session-buddy still serves them bare and mahavishnu's client speaks
+# them over the wire. mahavishnu's own MCP surface exposes the tracker
+# as ``mahavishnu_track_channel_presence`` /
+# ``mahavishnu_get_channel_presence`` (renamed 2026-12-29, REQ-PYAI-020)
+# so the name cannot be mistaken for an agent session.
 SHARED_BASELINE_TOOLS = frozenset(
     {
         "discover_tools",
@@ -147,21 +154,20 @@ REQUIRED_ANNOTATIONS: tuple[str, ...] = (
 # service. Each entry names the servers that differ and why.
 #
 # - ``discover_tools``: mahavishnu adds a ``capability`` gate.
-# - ``get_channel_sessions``: mahavishnu filters by ``user_id``;
-#   session-buddy by ``token``.
 # - ``health_check_service``: mahavishnu names the argument
 #   ``service_name``; the shared library names it ``service_name_arg``
 #   and adds ``health_path``.
-# - ``track_channel_session``: session-buddy adds ``event_id`` and
-#   ``event_version``.
 # - ``wait_for_dependency``: mahavishnu names the argument
 #   ``service_name``; the shared library names it ``dep_service_name``
 #   and adds ``health_path``.
+#
+# ``get_channel_sessions`` and ``track_channel_session`` are no longer
+# here: after mahavishnu's rename to the ``mahavishnu_*_channel_presence``
+# names (REQ-PYAI-020) session-buddy is the only server serving them, so
+# there is no cross-server signature to reconcile.
 SIGNATURE_EXCEPTIONS: dict[str, str] = {
     "discover_tools": "mahavishnu adds a capability gate",
-    "get_channel_sessions": "mahavishnu filters by user_id, session-buddy by token",
     "health_check_service": "mahavishnu uses service_name, the shared library uses service_name_arg",
-    "track_channel_session": "session-buddy adds event_id and event_version",
     "wait_for_dependency": "mahavishnu uses service_name, the shared library uses dep_service_name",
 }
 

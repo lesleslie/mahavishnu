@@ -1042,17 +1042,6 @@
             "openWorldHint": true,
             "readOnlyHint": true
           },
-          "description": "Query active or recent channel sessions tracked in Session-Buddy.\n\nAll filter parameters are optional — omit to retrieve all sessions.\n`user_id` is the principal the RBAC gate authorizes against (it is\ncaller-supplied; the auth middleware may override it from session\ncontext). `sender_id` identifies the end user within the channel.",
-          "name": "get_channel_sessions",
-          "signature": "channel_id:null|channel_type:null|limit:\"integer\"|sender_id:null|session_scope:null|user_id:null"
-        },
-        {
-          "annotations": {
-            "destructiveHint": false,
-            "idempotentHint": true,
-            "openWorldHint": true,
-            "readOnlyHint": true
-          },
           "description": "Get overall health status of the system.\n\nThe body comes from\n:func:`mahavishnu.core.health_aggregator.build_mahavishnu_health_body`\n-- the same builder the HTTP ``GET /health`` route uses -- so\nthe MCP ``get_health()`` tool and the HTTP route cannot\ndisagree. Per ``mcp-backend-wiring-discipline.md``,\ndisagreement between the two surfaces is a bug; before this\nthe route hand-rolled its own check set and never called the\ncanonical aggregator, so one process answered HTTP 200\n``\"ok\"`` and MCP 503 ``\"degraded\"`` at the same instant.",
           "name": "get_health",
           "signature": ""
@@ -1386,6 +1375,17 @@
           "description": "List envelopes for a trace.",
           "name": "mahavishnu_get_capability_result",
           "signature": "trace_id:\"string\"*"
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": true,
+            "readOnlyHint": true
+          },
+          "description": "Query recent messaging-channel presence tracked in Session-Buddy.\n\nReturns the multi-channel messaging tracker's records (start / end /\nheartbeat events, scoped to conversation, thread or day) — not agent\nsessions. All filter parameters are optional — omit to retrieve all\nrecords. `user_id` is the principal the RBAC gate authorizes against\n(it is caller-supplied; the auth middleware may override it from session\ncontext). `sender_id` identifies the end user within the channel.",
+          "name": "mahavishnu_get_channel_presence",
+          "signature": "channel_id:null|channel_type:null|limit:\"integer\"|sender_id:null|session_scope:null|user_id:null"
         },
         {
           "annotations": {
@@ -2720,6 +2720,17 @@
         },
         {
           "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": false,
+            "openWorldHint": true,
+            "readOnlyHint": false
+          },
+          "description": "Track a messaging-channel presence event (start / end / heartbeat) in\nSession-Buddy.\n\nThis is the IRC/Slack/Discord-style who-is-talking-in-which-channel\ntracker — not an agent session. Delegates to Session-Buddy's\ntrack_channel_session MCP tool. See\ndocs/plans/session-buddy-multi-channel-spec.md for the full event schema.\n`user_id` is the principal the RBAC gate authorizes against (it is\ncaller-supplied; the auth middleware may override it from session\ncontext). `sender_id` identifies the end user within the channel.",
+          "name": "mahavishnu_track_channel_presence",
+          "signature": "channel_id:\"string\"*|channel_type:\"string\"*|component_name:\"string\"|event_type:\"string\"*|message_count:\"integer\"|message_preview:null|metadata:null|platform:null|sender_id:\"string\"*|session_scope:\"string\"|thread_id:null|user_id:null|workspace:null"
+        },
+        {
+          "annotations": {
             "destructiveHint": false,
             "idempotentHint": true,
             "openWorldHint": true,
@@ -2937,17 +2948,6 @@
           "description": "Query OTel traces for a task class from this component's trace store.\n\nFilter by an absolute ISO8601 window: pass `start_time` and `end_time`\nfor a specific range, and omit both to search all history. Do NOT use\nto fetch one trace by id — use `mahavishnu_get_otel_trace` for that. Returns a list\nof records normalized for the fitness analyzer: `outcome`,\n`duration_ms`, `selector`, `component_name`, `task_class`, `timestamp`.\nReturns an empty list when no trace matches, when the trace store is\nunreachable, or when a parameter fails validation, so an empty result\ndoes not distinguish \"no matches\" from \"query failed\" — read the\nserver log for the validation message. Set `dry_run` to get the raw\nstored metadata instead of the normalized projection; that mode\nclamps `limit` to 20 and keeps your `system_id` and `task_class`\nfilters in force. Side effect: none; reads the trace store only.",
           "name": "query_local_traces",
           "signature": "dry_run:\"boolean\"|end_time:null|limit:\"integer\"|start_time:null|system_id:null|task_class:\"string\"*"
-        },
-        {
-          "annotations": {
-            "destructiveHint": true,
-            "idempotentHint": false,
-            "openWorldHint": true,
-            "readOnlyHint": false
-          },
-          "description": "Track a channel session event (start / end / heartbeat) in Session-Buddy.\n\nDelegates to Session-Buddy's track_channel_session MCP tool.\nSee docs/plans/session-buddy-multi-channel-spec.md for the full event schema.\n`user_id` is the principal the RBAC gate authorizes against (it is\ncaller-supplied; the auth middleware may override it from session\ncontext). `sender_id` identifies the end user within the channel.",
-          "name": "track_channel_session",
-          "signature": "channel_id:\"string\"*|channel_type:\"string\"*|component_name:\"string\"|event_type:\"string\"*|message_count:\"integer\"|message_preview:null|metadata:null|platform:null|sender_id:\"string\"*|session_scope:\"string\"|thread_id:null|user_id:null|workspace:null"
         },
         {
           "annotations": {

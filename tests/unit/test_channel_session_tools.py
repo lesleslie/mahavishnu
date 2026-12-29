@@ -1,4 +1,4 @@
-"""Unit tests for track_channel_session and get_channel_sessions MCP tools.
+"""Unit tests for mahavishnu_track_channel_presence and mahavishnu_get_channel_presence.
 
 Tests cover create / query / close lifecycle, input validation, mcp_client delegation,
 and error handling — all without a live Session-Buddy connection.
@@ -71,11 +71,11 @@ def tools_and_client():
     return _make_server_and_client()
 
 
-class TestTrackChannelSession:
+class TestTrackChannelPresence:
     @pytest.mark.asyncio
     async def test_session_start_delegates_to_session_buddy(self, tools_and_client):
         tools, client = tools_and_client
-        fn = tools["track_channel_session"]
+        fn = tools["mahavishnu_track_channel_presence"]
 
         result = await fn(
             event_type="channel_session_start",
@@ -97,7 +97,7 @@ class TestTrackChannelSession:
     @pytest.mark.asyncio
     async def test_session_end_passes_channel_fields(self, tools_and_client):
         tools, client = tools_and_client
-        fn = tools["track_channel_session"]
+        fn = tools["mahavishnu_track_channel_presence"]
 
         result = await fn(
             event_type="channel_session_end",
@@ -115,7 +115,7 @@ class TestTrackChannelSession:
     @pytest.mark.asyncio
     async def test_heartbeat_includes_message_preview(self, tools_and_client):
         tools, client = tools_and_client
-        fn = tools["track_channel_session"]
+        fn = tools["mahavishnu_track_channel_presence"]
 
         long_message = "x" * 300
         await fn(
@@ -132,7 +132,7 @@ class TestTrackChannelSession:
     @pytest.mark.asyncio
     async def test_invalid_event_type_rejected(self, tools_and_client):
         tools, _ = tools_and_client
-        fn = tools["track_channel_session"]
+        fn = tools["mahavishnu_track_channel_presence"]
 
         result = await fn(
             event_type="bad_event",
@@ -147,7 +147,7 @@ class TestTrackChannelSession:
     @pytest.mark.asyncio
     async def test_invalid_scope_rejected(self, tools_and_client):
         tools, _ = tools_and_client
-        fn = tools["track_channel_session"]
+        fn = tools["mahavishnu_track_channel_presence"]
 
         result = await fn(
             event_type="channel_session_start",
@@ -166,7 +166,7 @@ class TestTrackChannelSession:
         client.call_tool = AsyncMock(
             side_effect=RuntimeError("Session-Buddy unreachable")
         )
-        fn = tools["track_channel_session"]
+        fn = tools["mahavishnu_track_channel_presence"]
 
         result = await fn(
             event_type="channel_session_start",
@@ -182,7 +182,7 @@ class TestTrackChannelSession:
     @pytest.mark.asyncio
     async def test_thread_id_included_when_provided(self, tools_and_client):
         tools, client = tools_and_client
-        fn = tools["track_channel_session"]
+        fn = tools["mahavishnu_track_channel_presence"]
 
         await fn(
             event_type="channel_session_start",
@@ -199,7 +199,7 @@ class TestTrackChannelSession:
     @pytest.mark.asyncio
     async def test_optional_fields_omitted_when_none(self, tools_and_client):
         tools, client = tools_and_client
-        fn = tools["track_channel_session"]
+        fn = tools["mahavishnu_track_channel_presence"]
 
         await fn(
             event_type="channel_session_start",
@@ -215,11 +215,11 @@ class TestTrackChannelSession:
         assert "message_preview" not in payload
 
 
-class TestGetChannelSessions:
+class TestGetChannelPresence:
     @pytest.mark.asyncio
     async def test_query_delegates_to_session_buddy(self, tools_and_client):
         tools, client = tools_and_client
-        fn = tools["get_channel_sessions"]
+        fn = tools["mahavishnu_get_channel_presence"]
 
         result = await fn(channel_type="slack", limit=10)
 
@@ -233,7 +233,7 @@ class TestGetChannelSessions:
     @pytest.mark.asyncio
     async def test_query_with_no_filters(self, tools_and_client):
         tools, client = tools_and_client
-        fn = tools["get_channel_sessions"]
+        fn = tools["mahavishnu_get_channel_presence"]
 
         result = await fn()
 
@@ -244,7 +244,7 @@ class TestGetChannelSessions:
     @pytest.mark.asyncio
     async def test_invalid_limit_rejected(self, tools_and_client):
         tools, _ = tools_and_client
-        fn = tools["get_channel_sessions"]
+        fn = tools["mahavishnu_get_channel_presence"]
 
         result = await fn(limit=0)
         assert result["status"] == "error"
@@ -256,7 +256,7 @@ class TestGetChannelSessions:
     @pytest.mark.asyncio
     async def test_invalid_scope_in_query_rejected(self, tools_and_client):
         tools, _ = tools_and_client
-        fn = tools["get_channel_sessions"]
+        fn = tools["mahavishnu_get_channel_presence"]
 
         result = await fn(session_scope="bad_scope")
         assert result["status"] == "error"
@@ -266,7 +266,7 @@ class TestGetChannelSessions:
     async def test_mcp_client_error_returns_error(self, tools_and_client):
         tools, client = tools_and_client
         client.call_tool = AsyncMock(side_effect=RuntimeError("timeout"))
-        fn = tools["get_channel_sessions"]
+        fn = tools["mahavishnu_get_channel_presence"]
 
         result = await fn()
         assert result["status"] == "error"

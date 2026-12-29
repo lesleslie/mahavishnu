@@ -1,6 +1,5 @@
 [
   "discover_tools",
-  "get_channel_sessions",
   "get_health",
   "get_liveness",
   "get_readiness",
@@ -32,6 +31,7 @@
   "mahavishnu_get_agent",
   "mahavishnu_get_bodai_status",
   "mahavishnu_get_capability_result",
+  "mahavishnu_get_channel_presence",
   "mahavishnu_get_cross_project_patterns",
   "mahavishnu_get_function_context",
   "mahavishnu_get_git_velocity_dashboard",
@@ -153,6 +153,7 @@
   "mahavishnu_terminal_list_backends",
   "mahavishnu_terminal_send",
   "mahavishnu_terminal_switch_backend",
+  "mahavishnu_track_channel_presence",
   "mahavishnu_treesitter_batch_analyze",
   "mahavishnu_treesitter_cache_stats",
   "mahavishnu_treesitter_clear_cache",
@@ -173,7 +174,6 @@
   "mahavishnu_workflow_run_stage",
   "pycharm_health",
   "query_local_traces",
-  "track_channel_session",
   "wait_for_all_dependencies",
   "wait_for_dependency"
 ]

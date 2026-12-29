@@ -7,11 +7,6 @@
     },
     {
       "category": "missing_e2e_test",
-      "detail": "no tests/integration/test_get_channel_sessions_e2e.py (accepted stems: get_channel_sessions)",
-      "tool": "get_channel_sessions"
-    },
-    {
-      "category": "missing_e2e_test",
       "detail": "no tests/integration/test_get_health_e2e.py (accepted stems: get_health)",
       "tool": "get_health"
     },
@@ -834,11 +829,6 @@
       "category": "missing_e2e_test",
       "detail": "no tests/integration/test_query_local_traces_e2e.py (accepted stems: query_local_traces)",
       "tool": "query_local_traces"
-    },
-    {
-      "category": "missing_e2e_test",
-      "detail": "no tests/integration/test_track_channel_session_e2e.py (accepted stems: track_channel_session)",
-      "tool": "track_channel_session"
     },
     {
       "category": "missing_e2e_test",

@@ -685,21 +685,21 @@ _9 tool(s)_
 
 **Description:** List messages for a project in Session Buddy.
 
-#### `track_channel_session`
+#### `mahavishnu_track_channel_presence`
 
-**Signature:** `async def track_channel_session(event_type: str, channel_type: str, channel_id: str, sender_id: str, session_scope: str, thread_id: str | None, component_name: str, workspace: str | None, platform: str | None, message_preview: str | None, message_count: int, metadata: dict[str, Any] | None, user_id: str | None)`
+**Signature:** `async def mahavishnu_track_channel_presence(event_type: str, channel_type: str, channel_id: str, sender_id: str, session_scope: str, thread_id: str | None, component_name: str, workspace: str | None, platform: str | None, message_preview: str | None, message_count: int, metadata: dict[str, Any] | None, user_id: str | None)`
 
-**Source:** `mahavishnu/mcp/tools/session_buddy_tools.py:229`
+**Source:** `mahavishnu/mcp/tools/session_buddy_tools.py:263`
 
-**Description:** Track a channel session event (start / end / heartbeat) in Session-Buddy.
+**Description:** Track a messaging-channel presence event (start / end / heartbeat) in Session-Buddy. Renamed from `track_channel_session` (REQ-PYAI-020) so it cannot be mistaken for an agent-session tool.
 
-#### `get_channel_sessions`
+#### `mahavishnu_get_channel_presence`
 
-**Signature:** `async def get_channel_sessions(channel_type: str | None, channel_id: str | None, sender_id: str | None, session_scope: str | None, limit: int, user_id: str | None)`
+**Signature:** `async def mahavishnu_get_channel_presence(channel_type: str | None, channel_id: str | None, sender_id: str | None, session_scope: str | None, limit: int, user_id: str | None)`
 
-**Source:** `mahavishnu/mcp/tools/session_buddy_tools.py:294`
+**Source:** `mahavishnu/mcp/tools/session_buddy_tools.py:344`
 
-**Description:** Query active or recent channel sessions tracked in Session-Buddy.
+**Description:** Query recent messaging-channel presence tracked in Session-Buddy. Renamed from `get_channel_sessions` (REQ-PYAI-020) so it cannot be mistaken for an agent-session tool.
 
 ### 10. OpenTelemetry Trace
 

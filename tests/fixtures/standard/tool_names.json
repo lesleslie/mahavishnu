@@ -1,6 +1,5 @@
 [
   "discover_tools",
-  "get_channel_sessions",
   "get_health",
   "get_liveness",
   "get_readiness",
@@ -26,6 +25,7 @@
   "mahavishnu_get_active_alerts",
   "mahavishnu_get_agent",
   "mahavishnu_get_capability_result",
+  "mahavishnu_get_channel_presence",
   "mahavishnu_get_cross_project_patterns",
   "mahavishnu_get_function_context",
   "mahavishnu_get_git_velocity_dashboard",
@@ -100,6 +100,7 @@
   "mahavishnu_terminal_list_backends",
   "mahavishnu_terminal_send",
   "mahavishnu_terminal_switch_backend",
+  "mahavishnu_track_channel_presence",
   "mahavishnu_trigger_test_alert",
   "mahavishnu_trigger_workflow",
   "mahavishnu_upsert_service",
@@ -111,7 +112,6 @@
   "mahavishnu_worker_status",
   "mahavishnu_workflow_get_outcome_tool",
   "mahavishnu_workflow_run_stage",
-  "track_channel_session",
   "wait_for_all_dependencies",
   "wait_for_dependency"
 ]
