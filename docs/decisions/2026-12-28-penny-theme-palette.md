@@ -3,7 +3,7 @@ status: active
 role: canonical
 kind: decision
 date: 2026-12-28
-last_reviewed: 2026-12-28
+last_reviewed: 2026-12-30
 superseded_by:
 blocks_on: []
 authorization: authorized
@@ -35,20 +35,23 @@ hexes, so a real `/theme` choice exists without losing Penny's colours.
   operator's selected theme. `penny-rrt` is an opt-in second name with the same
   palette slots and a different code-block syntax theme.
 - `PENNY_PALETTE_ANSI` and the `_SLOTS` assignments in `_recolour_theme` are a
-  paired contract: slot 1 ERROR, 2/14 SUCCESS, 3 WARNING, 4 INFO, 5
-  SHELL_VIOLET, 6 THINKING, 7 SUGAR, 8 MUTED, 9 bright red, 10 ELEMENT_PURPLE,
-  11 AMBER, 12 ACCENT, 13 EDIT_ORANGE, 0 DARK_PURPLE, 15 LIGHT_PURPLE. Edit both
-  together; never collapse a role pair back onto one slot.
+  paired contract: slot 1 ERROR, 2 SUCCESS, 3 WARNING, 4 INFO, 5 SHELL_VIOLET,
+  6 THINKING, 7 SUGAR, 8 MUTED, 9 bright red, 10 ELEMENT_PURPLE, 11 AMBER,
+  12 ACCENT, 13 EDIT_ORANGE, 14 RUN_CODE_BLUE, 0 DARK_PURPLE, 15 LIGHT_PURPLE.
+  Edit both together; never collapse a role pair back onto one slot. The
+  INFO/AI_CYAN cyan `#22D3EE` and THINKING/PURPLE `#9B77FF` swap (2026-12-30)
+  aligned the two constants with their names; RUN_CODE_BLUE keeps `#3B66FF`
+  on its own slot 14.
 - Under the Penny palettes (`penny`, `penny-rrt`) only, `_readable` returns
   colours unchanged (exact hexes), and parity patches keep everything outside
   code blocks identical to `default`:
-  `markdown_style()` keeps THINKING cyan for H3 headings and ERROR red for
+  `markdown_style()` keeps THINKING purple for H3 headings and ERROR red for
   markdown errors (instead of palette slots 10 and 9), `_rule_style` keeps bold
   `#FFFFFF` prompt rules, `_task_name_colour` keeps general-purpose task names
   `bold #FFFFFF`, and `prompt_background()` uses the default tint
   (`#1F1F1F` on a `#000000` terminal).
 - Code blocks under `penny` use Pax's `ANSI_LIGHT` map through the palette
-  slots (Penny hues: keywords INFO blue, types/builtins THINKING cyan,
+  slots (Penny hues: keywords INFO cyan, types/builtins THINKING purple,
   function/class names SUCCESS green, strings WARNING yellow,
   variables/constants ERROR red, operators/decorators SHELL_VIOLET, tags
   ACCENT). Under `penny-rrt` only, the launcher overrides `theme.syntax_theme()`
@@ -56,7 +59,7 @@ hexes, so a real `/theme` choice exists without losing Penny's colours.
   green comments, sky-blue strings, magenta numbers, violet types and
   aquamarine constants/tags, with Penny role hexes filling rrt's unstyled tokens
   (classes SUCCESS green, builtins/namespaces/exceptions/attributes THINKING
-  cyan, decorators bold SHELL_VIOLET, errors ERROR red, default text
+  purple, decorators bold SHELL_VIOLET, errors ERROR red, default text
   `#BBBBBB`). `penny` remains the default and keeps its existing code-block
   palette.
 
@@ -77,6 +80,7 @@ hexes, so a real `/theme` choice exists without losing Penny's colours.
 
 ## Status
 
-Active — 2026-12-28; implemented in `.pax/home-assets/pax/penny-pax-launch.py`
+Active — 2026-12-28; slot 4/6 colours aligned with the AI_CYAN/PURPLE constant
+names on 2026-12-30. Implemented in `.pax/home-assets/pax/penny-pax-launch.py`
 and documented in `.pax/home-assets/pax/README.md` ("The `penny` and
 `penny-rrt` themes").

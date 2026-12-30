@@ -250,7 +250,10 @@ def test_launcher_live_prompt_keeps_stock_hint_text() -> None:
     module = types.SimpleNamespace(theme=types.SimpleNamespace(), LivePrompt=Prompt)
     launcher._patch_live_prompt(module)
 
-    assert Prompt().input_hint() == "Enter: send - F4 Delivery - Shift+Enter newline - /input"
+    assert (
+        Prompt().input_hint()
+        == "Enter: send - F4 Delivery - Shift+Enter newline - /input"
+    )
 
 
 def test_launcher_newline_hint_names_the_configured_binding() -> None:
@@ -4004,8 +4007,10 @@ def test_launcher_registers_penny_palette_for_theme_names(
         assert palette.fg == "#BBBBBB"
         assert len(palette.ansi) == 16
         assert palette.ansi[1] == "#FF2424"
-        assert palette.ansi[4] == "#3B66FF"
+        assert palette.ansi[4] == "#22D3EE"
+        assert palette.ansi[6] == "#9B77FF"
         assert palette.ansi[12] == "#6B93FF"
+        assert palette.ansi[14] == "#3B66FF"
     assert (
         launcher.PATCHES[launcher.THEME_NAMES_MODULE]
         is launcher._register_penny_palette
@@ -4059,9 +4064,10 @@ def test_launcher_penny_slots_keep_each_colour_separate(
 
     slots = theme._SLOTS
     assert slots["#6B93FF"] == 12
-    assert slots["#3B66FF"] == 4
-    assert slots["#22D3EE"] == 6
-    assert slots["#2CF54A"] == 14
+    assert slots["#22D3EE"] == 4
+    assert slots["#9B77FF"] == 6
+    assert slots["#3B66FF"] == 14
+    assert slots["#2CF54A"] == 2
     assert slots["#D9C152"] == 3
     assert slots["#FF2424"] == 1
     assert slots["#9A9086"] == 8
@@ -4093,7 +4099,7 @@ def test_launcher_markdown_style_keeps_penny_heading_and_error_colours() -> None
             ),
             theme=types.SimpleNamespace(
                 SUCCESS="green",
-                THINKING="#22D3EE",
+                THINKING="#9B77FF",
                 ERROR="#FF2424",
                 color=lambda style: style,
                 prompt_background=lambda: None,
@@ -4109,7 +4115,7 @@ def test_launcher_markdown_style_keeps_penny_heading_and_error_colours() -> None
 
     for name in ("penny", "penny-rrt"):
         penny = patched(name).markdown_style()
-        assert penny.head == "#22D3EE"
+        assert penny.head == "#9B77FF"
         assert penny.error == "#FF2424"
         assert penny.symbol == "palette-symbol"
 
@@ -4170,7 +4176,7 @@ def test_launcher_penny_rrt_syntax_theme_keeps_rrt_hues_and_fills_gaps() -> None
     assert colour(Literal.String) == (135, 206, 235)
     assert colour(Literal.Number) == (255, 0, 255)
     assert colour(Name.Class) == (44, 245, 74)
-    assert colour(Name.Builtin) == (34, 211, 238)
+    assert colour(Name.Builtin) == (155, 119, 255)
     assert colour(Name.Decorator) == (160, 107, 255)
     assert syntax_theme.get_style_for_token(Name.Decorator).bold is True
     assert colour(Error) == (255, 36, 36)

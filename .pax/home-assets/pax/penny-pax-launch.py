@@ -98,9 +98,9 @@ _preload_lock = threading.Lock()
 DEFAULT_DIFF_EVENT_CHARS = 65_536
 DEFAULT_DIFF_LINE_PAIRS = 2_000_000
 
-# Penny's colours: a bright vivid blue accent, bold deep blue for information, electric cyan
-# while the model thinks, vivid green for success, bold yellow for warnings, vivid red for
-# errors, and a warm grey for the quiet chrome around them.
+# Penny's colours: a bright vivid blue accent, bold cyan for information, purple while the
+# model thinks, vivid green for success, bold yellow for warnings, vivid red for errors,
+# and a warm grey for the quiet chrome around them.
 #
 # Every role keeps an ANSI slot and a 16-colour code, so a terminal without 24-bit colour still
 # tells the roles apart; the light-terminal shades are darkened to stay at or above WCAG AA's
@@ -108,8 +108,8 @@ DEFAULT_DIFF_LINE_PAIRS = 2_000_000
 PENNY_ROLES: dict[str, tuple[str, str, int, str, int, bool]] = {
     # base constant: (role constant, hex, 16-colour code, light hex, light 256 index, bold)
     "LITHIUM": ("ACCENT", "#6B93FF", 94, "#2C5BD6", 26, True),
-    "AI_CYAN": ("INFO", "#3B66FF", 94, "#1A3ED0", 26, True),
-    "PURPLE": ("THINKING", "#22D3EE", 96, "#147F8F", 30, False),
+    "AI_CYAN": ("INFO", "#22D3EE", 96, "#147F8F", 30, True),
+    "PURPLE": ("THINKING", "#9B77FF", 35, "#5F5FAF", 61, False),
     "AQUA": ("SUCCESS", "#2CF54A", 92, "#0D7A2B", 22, False),
     "AI_YELLOW": ("WARNING", "#D9C152", 93, "#786A12", 95, True),
     "CALCIUM": ("ERROR", "#FF2424", 91, "#C41B1B", 160, False),
@@ -139,9 +139,9 @@ PENNY_PALETTE_ANSI = (
     "#FF2424",  # 1  ERROR (CALCIUM)      — syntax: variables, constants, errors
     "#2CF54A",  # 2  SUCCESS (AQUA)       — syntax: function and class names, insertions
     "#D9C152",  # 3  WARNING (AI_YELLOW)  — syntax: strings
-    "#3B66FF",  # 4  INFO (AI_CYAN)       — syntax: keywords, numbers
+    "#22D3EE",  # 4  INFO (AI_CYAN)       — syntax: keywords, numbers
     "#A06BFF",  # 5  SHELL_VIOLET         — syntax: word operators, decorators, subheadings
-    "#22D3EE",  # 6  THINKING (PURPLE)    — syntax: types, builtins, attributes, namespaces
+    "#9B77FF",  # 6  THINKING (PURPLE)    — syntax: types, builtins, attributes, namespaces
     "#C9D6E2",  # 7  SUGAR
     "#9A9086",  # 8  MUTED (GREY)
     "#FF5555",  # 9  bright red           — syntax: deletions, generic errors
@@ -149,7 +149,7 @@ PENNY_PALETTE_ANSI = (
     "#FFB347",  # 11 AMBER (SHELL)
     "#6B93FF",  # 12 ACCENT (LITHIUM)     — syntax: tags
     "#FF9E2E",  # 13 EDIT_ORANGE
-    "#2CF54A",  # 14 SUCCESS (AQUA, bright green)
+    "#3B66FF",  # 14 RUN_CODE_BLUE        — the code tool's bold blue accent
     "#F0E0FD",  # 15 light purple
 )
 """Penny's 16 ANSI slots, so `/theme penny` resolves every role to the colour it already has.
@@ -388,15 +388,15 @@ def _penny_rrt_syntax_theme() -> Any:
                 Keyword: "#FF0000",
                 Keyword.Type: "#EE82EE",
                 Operator.Word: "#FF0000",
-                Name.Builtin: "#22D3EE",
+                Name.Builtin: "#9B77FF",
                 Name.Function: "#FFFF00",
                 Name.Class: "#2CF54A",
-                Name.Namespace: "#22D3EE",
-                Name.Exception: "#22D3EE",
+                Name.Namespace: "#9B77FF",
+                Name.Exception: "#9B77FF",
                 Name.Decorator: "bold #A06BFF",
                 Name.Variable: "#EEDD82",
                 Name.Constant: "#7FFFD4",
-                Name.Attribute: "#22D3EE",
+                Name.Attribute: "#9B77FF",
                 Name.Tag: "#7FFFD4",
                 Name.Entity: "#EEDD82",
                 Literal.String: "#87CEEB",
@@ -434,7 +434,8 @@ def _recolour_theme(module: ModuleType) -> None:
         # Each Penny colour gets its own slot (matching PENNY_PALETTE_ANSI) so a palette such as
         # `penny` resolves every role to its own colour instead of collapsing pairs onto one slot.
         namespace["_SLOTS"][PENNY_ROLES["AI_CYAN"][1]] = 4
-        namespace["_SLOTS"][RUN_CODE_BLUE] = 4
+        namespace["_SLOTS"][PENNY_ROLES["AQUA"][1]] = 2
+        namespace["_SLOTS"][RUN_CODE_BLUE] = 14
         namespace["_SLOTS"][PENNY_ROLES["PURPLE"][1]] = 6
         namespace["_SLOTS"][SHELL_VIOLET] = 5
         namespace["_SLOTS"][EDIT_ORANGE] = 13
@@ -1105,7 +1106,7 @@ def _patch_explored_group(module: ModuleType) -> None:
 
 
 def _patch_markdown_style(module: ModuleType) -> None:
-    """Paint Markdown borders, bullets and numbers orange, inline code cyan; prompt marker green."""
+    """Paint Markdown borders, bullets and numbers orange, inline code purple; prompt marker green."""
     from dataclasses import replace
 
     from rich.style import Style

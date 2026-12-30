@@ -64,19 +64,23 @@ requirements:
 - Modify `tests/unit/scripts_tests/test_pax_run_summary_plugin.py` — tool_output/prompt_surface stubs in `_install_stubs`, new log-row tests with `@pytest.mark.req(["REQ-LOGV-001"])`.
 - Create `tests/unit/scripts_tests/test_pax_log_viewer.py` — stubbed pax/termflow harness, pure-helper, pager, follow, click-routing, menu, plugin tests with `@pytest.mark.req([...])`.
 
----
+______________________________________________________________________
 
 ## Phase 1: Row log link and registry
 
 ### Task 1: Shorten the log token, link it, and record its metadata
 
 **Files:**
+
 - Modify: `.pax/home-assets/pax/plugins/run_summary.py` (near `_body_indent`/`install_tool_output`'s `draw_row`)
 - Test: `tests/unit/scripts_tests/test_pax_run_summary_plugin.py`
 
 **Interfaces:**
+
 - Consumes: existing `install_tool_output()` `draw_row(console, *, text, role, label, log, hint, indent)` and `ToolOutput`.
+
 - Produces:
+
   - `LOG_TARGETS_ATTR = "_penny_log_targets"` (module constant in both plugins; value `"_penny_log_targets"`)
   - `def _result_role(role: str, text: str) -> str` — returns `theme.SUCCESS` when `role == theme.MUTED and text.startswith("exit 0")`, else `role`.
   - `def _log_token(path: str, *, available: int) -> str` — candidates in order: `f"…/{basename(dirname(path))[:8]}…/output.log"`, `"…/output.log"`, `"output.log"`; returns the first whose `len` ≤ `available`, else `"output.log"`.
@@ -192,18 +196,21 @@ git add .pax/home-assets/pax/plugins/run_summary.py tests/unit/scripts_tests/tes
 git commit -m "feat(pax): shorten shell log link, register target, keep exit-0 colour"
 ```
 
----
+______________________________________________________________________
 
 ## Phase 2: Log viewer core, pager, and follow mode
 
 ### Task 2: `log_viewer.py` settings, target lookup, and line formatting
 
 **Files:**
+
 - Create: `.pax/home-assets/pax/plugins/log_viewer.py`
 - Test: `tests/unit/scripts_tests/test_pax_log_viewer.py`
 
 **Interfaces:**
+
 - Produces:
+
   - `LOG_TARGETS_ATTR = "_penny_log_targets"`, `LOG_ACTIONS = ("pager", "follow", "menu", "system")`, `ENV_OVERRIDE = "PENNY_LOG_ACTION"`, `DISPLAY_LINE_CAP = 20_000`, `DISPLAY_BYTE_CAP = 2_000_000`.
   - `class LogViewerSettings(BaseModel)`: `log_action: Literal["pager","follow","menu","system"] = "pager"`, `follow_running: bool = True`.
   - `def current_log_action(settings: LogViewerSettings, environ: Mapping[str, str] | None = None) -> str`
@@ -297,11 +304,14 @@ git commit -m "feat(pax): add log_viewer settings, target lookup, log formatting
 ### Task 3: Pager overlay and viewer flow
 
 **Files:**
+
 - Modify: `.pax/home-assets/pax/plugins/log_viewer.py`
 - Test: `tests/unit/scripts_tests/test_pax_log_viewer.py`
 
 **Interfaces:**
+
 - Produces:
+
   - `@dataclass class PagerState: formatted: bool = True; search: str | None = None`
   - `def viewer_title(path: str, entry: dict | None) -> str` — `shell log · <row_text> · …/<id8>…/output.log` (omits row_text when entry is `None`).
   - `def open_editor(path: str, *, platform: str = sys.platform, env: Mapping[str, str] = os.environ, run=subprocess.run) -> bool` — `$VISUAL`/`$EDITOR` split with `shlex.split`, fallback `open_system`.
@@ -363,11 +373,14 @@ git commit -m "feat(pax): add Termflow log pager overlay and viewer flow"
 ### Task 4: Follow mode for growing logs
 
 **Files:**
+
 - Modify: `.pax/home-assets/pax/plugins/log_viewer.py`
 - Test: `tests/unit/scripts_tests/test_pax_log_viewer.py`
 
 **Interfaces:**
+
 - Produces:
+
   - `def file_is_growing(path: str, *, interval: float = 0.1, stat=os.stat, sleep=time.sleep) -> bool` — returns True when `(st_size, st_mtime_ns)` changes between samples; False on OSError.
   - `def wants_follow(entry: dict | None, path: str, *, settings: LogViewerSettings, growing=None) -> bool` — `bool(entry and entry.get("running"))` or `(settings.follow_running and growing(path))`.
   - `def build_follow_pager(path: str, entry: dict | None, state: PagerState, *, poll_interval: float = 0.25, key_source=None, size=None) -> FollowPager`
@@ -432,18 +445,21 @@ git add .pax/home-assets/pax/plugins/log_viewer.py tests/unit/scripts_tests/test
 git commit -m "feat(pax): follow growing shell logs in the log pager"
 ```
 
----
+______________________________________________________________________
 
 ## Phase 3: Click routing, action menu, plugin wiring
 
 ### Task 5: Route `log` clicks through `PromptSurface` to the configured action
 
 **Files:**
+
 - Modify: `.pax/home-assets/pax/plugins/log_viewer.py`
 - Test: `tests/unit/scripts_tests/test_pax_log_viewer.py`
 
 **Interfaces:**
+
 - Produces:
+
   - `def open_system(path: str, *, platform: str = sys.platform, run=subprocess.run) -> bool` — `open <path>` on darwin, `xdg-open <path>` elsewhere; True when returncode 0; catches OSError → False.
   - `def log_target_from_url(url: str) -> str | None` — parses `pax-log://<quoted path>` via `urllib.parse`.
   - `def install_prompt_patches(dispatch) -> None` — idempotent (saved originals on class attributes `_pax_log_viewer_original_url_at` / `_pax_log_viewer_original_init`); wraps `PromptSurface._url_at` to check the original first, then `log_target_at(self._frame.row_text(cell[0]), cell[1], log_targets())` and return `pax-log://` quoted path when resolved; wraps `PromptSurface.__init__` to wrap `self.open_url` so `pax-log://` calls `dispatch(path)` and other URLs call the original.
@@ -538,11 +554,14 @@ git commit -m "feat(pax): route log-link clicks to the configured viewer action"
 ### Task 6: Action menu, `/log` command, settings menu
 
 **Files:**
+
 - Modify: `.pax/home-assets/pax/plugins/log_viewer.py`
 - Test: `tests/unit/scripts_tests/test_pax_log_viewer.py`
 
 **Interfaces:**
+
 - Produces:
+
   - `LOG_MENU_ITEMS` order with values: `"view"`, `"follow"`, `"edit"`, `"copy_path"`, `"reveal"`, `"system"`; labels `View in Pax`, `Follow`, `Open in editor`, `Copy path`, `Reveal in Finder`, `Open with system app`.
   - `def build_log_menu(path: str, entry: dict | None, *, platform: str = sys.platform, exists=None) -> Menu` — includes `follow` when `entry` is running or log growing; includes `reveal` only on darwin; when the file does not exist, marks items `disabled=True` with a description naming the path; preview/label shows the path.
   - `def menu_actions(path, entry, *, platform=..., exists=...) -> list[tuple[str, str, bool]]` — pure helper returning `(value, label, disabled)` so tests don't need Termflow.
@@ -624,26 +643,30 @@ git add .pax/home-assets/pax/plugins/log_viewer.py tests/unit/scripts_tests/test
 git commit -m "feat(pax): log action menu, /log command, and plugin settings"
 ```
 
----
+______________________________________________________________________
 
 ## Phase 4: Sync, verification, indexes
 
 ### Task 7: Sync the two plugin files live and verify end to end
 
 **Files:**
+
 - Modify: `~/.config/pydantic-ai-pax/plugins/run_summary.py`, `~/.config/pydantic-ai-pax/plugins/log_viewer.py` (copies of the canonical files)
 - Update: `docs/plans/PLAN_INDEX.md`, `docs/plans/EXECUTION_INDEX.md` (regenerate with `scripts/regenerate_plan_index.py` if present; check its usage first)
 
 **Interfaces:**
+
 - Consumes: both plugin files from Phase 1–3.
 
 - [ ] **Step 1: Verify canonical copies carry the indent patch and new plugin compiles**
 
 Run:
+
 ```bash
 grep -c install_tool_output .pax/home-assets/pax/plugins/run_summary.py   # >= 1
 /Users/les/.local/share/uv/tools/pydantic-ai-pax/bin/python -m py_compile .pax/home-assets/pax/plugins/run_summary.py .pax/home-assets/pax/plugins/log_viewer.py
 ```
+
 Expected: count ≥ 1, compile exits 0.
 
 - [ ] **Step 2: Run the unit suites**
@@ -654,6 +677,7 @@ Expected: all pass.
 - [ ] **Step 3: Sync the two files to the live plugin folder**
 
 Run:
+
 ```bash
 for f in run_summary.py log_viewer.py; do
   cp ".pax/home-assets/pax/plugins/$f" "$HOME/.config/pydantic-ai-pax/plugins/$f.tmp" &&
@@ -662,14 +686,19 @@ done
 diff -q .pax/home-assets/pax/plugins/run_summary.py "$HOME/.config/pydantic-ai-pax/plugins/run_summary.py"
 diff -q .pax/home-assets/pax/plugins/log_viewer.py "$HOME/.config/pydantic-ai-pax/plugins/log_viewer.py"
 ```
+
 Expected: both diffs silent. (Do not bulk-publish other drifted assets such as `penny-pax-launch.py`.)
 
 - [ ] **Step 4: Operator live check (manual, in a restarted/reloaded Pax session)**
 
 - Run a shell command whose output truncates (e.g. `seq 1 60`); confirm the result row is one line ending `· log …/<8hex>…/output.log`.
+
 - Click the log token → pager opens; check line numbers, error colour on a failing command (e.g. `python -c 'raise SystemExit("boom")'`), `n`/`N`, `/`, `r`, `e`, `y`, `q`.
+
 - Run a background/long command (`for i in $(seq 1 30); do echo $i; sleep 1; done`), click `log` → follow mode autoscrolls, scrolling up pauses, `G` resumes.
+
 - `/plugins configure log_viewer` → change `log_action` to `menu`; click `log` → menu appears; set to `system`; click `log` → system app opens; set `PENNY_LOG_ACTION=pager` → pager.
+
 - `/log last` opens the last log without a mouse.
 
 - [ ] **Step 5: Regenerate plan/execution indexes and commit**
@@ -681,7 +710,7 @@ git add docs/plans/2026-12-30-pax-log-viewer.md docs/plans/PLAN_INDEX.md docs/pl
 git commit -m "docs(plans): pax log viewer plan, design, and index entries"
 ```
 
----
+______________________________________________________________________
 
 ## Integration Contracts
 

@@ -93,7 +93,7 @@ those changes must live here.
 | `config.theme_names` | `_register_penny_palette` | Adds the `penny` and `penny-rrt` palettes (`PENNY_PALETTE_ANSI`) to Termflow's registry so `/theme penny` and `/theme penny-rrt` validate and render |
 | `ui.rendering.tool_output` | `_patch_tool_output` | Tool-name accents (`TOOL_ACCENTS`); live markdown-block headers with a pulsing dot that settles green/red; violet shell headers; green `exit 0` result rows |
 | `ui.rendering.explored_group` | `_patch_explored_group` | Green `● Explored …` line with a pulsing dot that settles on the group's outcome |
-| `ui.rendering.rendering` | `_patch_markdown_style` | Orange markdown borders/bullets/numbers, cyan inline code, green prompt marker; prompt echoes pad their tinted rows to the full terminal width, like diff rows; wraps `StreamRenderer._render_result` to settle tool-call dots by outcome, and `StreamRenderer._render_with_plugins` so plugin-drawn tool headers (from `run_summary.py`) render as live dot blocks |
+| `ui.rendering.rendering` | `_patch_markdown_style` | Orange markdown borders/bullets/numbers, purple inline code, green prompt marker; prompt echoes pad their tinted rows to the full terminal width, like diff rows; wraps `StreamRenderer._render_result` to settle tool-call dots by outcome, and `StreamRenderer._render_with_plugins` so plugin-drawn tool headers (from `run_summary.py`) render as live dot blocks |
 | `ui.prompt.live_prompt` | `_patch_live_prompt` | Working title coloured by activity, white prompt rules, green prompt marker and violet shell marker, `tick()` invalidation for running dot blocks; idle prompt pets (cat/dog/yarn, cow, mushroom thief, UFO, butterflies, hummingbird, horse race; `PENNY_CAT=0` disables, `PENNY_DOG=0` disables the dog). The input hint stays stock Pax: its own muted row below the bottom rule, stock wording, `/input` kept (no floated hint or `F4: delivery` relabel) |
 | `ui.control_hints` | `_patch_control_hints` | Labels newline with its configured binding (`Shift+Enter` by default) instead of always naming the Ctrl+J fallback |
 | `ui.prompt.prompt_surface` | `_patch_prompt_surface` | "more below" hint in the rule colour |
@@ -117,18 +117,18 @@ Selecting `/theme penny` (or saving `display.theme = "penny"`) uses a Termflow
 roles to the hexes they already have:
 
 - `PENNY_PALETTE_ANSI` holds the 16 slots: ERROR `#FF2424` (1), SUCCESS
-  `#2CF54A` (2, also 14), WARNING `#D9C152` (3), INFO `#3B66FF` (4),
-  SHELL_VIOLET `#A06BFF` (5), THINKING `#22D3EE` (6), SUGAR `#C9D6E2` (7), MUTED
-  `#9A9086` (8), ELEMENT_PURPLE `#49353F` (10), AMBER `#FFB347` (11), ACCENT
-  `#6B93FF` (12), EDIT_ORANGE `#FF9E2E` (13), LIGHT_PURPLE `#F0E0FD` (15),
-  DARK_PURPLE `#36182D` (0), bright red `#FF5555` (9); background `#000000`,
-  foreground `#BBBBBB`.
+  `#2CF54A` (2), WARNING `#D9C152` (3), INFO `#22D3EE` (4), SHELL_VIOLET
+  `#A06BFF` (5), THINKING `#9B77FF` (6), SUGAR `#C9D6E2` (7), MUTED `#9A9086`
+  (8), ELEMENT_PURPLE `#49353F` (10), AMBER `#FFB347` (11), ACCENT `#6B93FF`
+  (12), EDIT_ORANGE `#FF9E2E` (13), RUN_CODE_BLUE `#3B66FF` (14),
+  LIGHT_PURPLE `#F0E0FD` (15), DARK_PURPLE `#36182D` (0), bright red `#FF5555`
+  (9); background `#000000`, foreground `#BBBBBB`.
 - `_recolour_theme` gives each role its own slot (INFO 4, THINKING 6,
-  SHELL_VIOLET 5, EDIT_ORANGE 13) so the two blues, thinking/violet and
-  warning/orange map to distinct slots instead of collapsing in `_SLOTS`.
-  Palettes whose own ANSI arrays alias those slots to one colour (for example
-  `tokyo_night` slots 4/12 and `green_screen`'s monochrome slots) still render
-  the pair alike; that is the palette's own definition.
+  SUCCESS 2, RUN_CODE_BLUE 14, SHELL_VIOLET 5, EDIT_ORANGE 13) so the role
+  pairs and the code-tool blue map to distinct slots instead of collapsing in
+  `_SLOTS`. Palettes whose own ANSI arrays alias those slots to one colour (for
+  example `tokyo_night` slots 4/12 and `green_screen`'s monochrome slots) still
+  render the pair alike; that is the palette's own definition.
 - `penny-rrt` is the opt-in second `PENNY_THEMES` name: the same background,
   foreground and slots, so all chrome is identical to `penny`, while its
   `syntax_theme()` returns a Penny-tuned Pygments `rrt` theme (see below).
@@ -136,20 +136,20 @@ roles to the hexes they already have:
   colours unchanged, so the slots are not contrast-nudged away from the hexes
   above.
 - Code blocks under `penny` use Pax's `ANSI_LIGHT` map through those slots
-  (keywords INFO blue, types/builtins THINKING cyan, function and class names
-  SUCCESS green, strings WARNING yellow, numbers INFO blue,
+  (keywords INFO cyan, types/builtins THINKING purple, function and class names
+  SUCCESS green, strings WARNING yellow, numbers INFO cyan,
   variables/constants ERROR red, word operators and decorators SHELL_VIOLET,
   tags ACCENT). Under `penny-rrt`, `theme.syntax_theme()` returns the tuned
   `rrt` style instead: `rrt`'s red keywords, yellow functions, green comments,
   sky-blue strings, magenta numbers, violet types and aquamarine
   constants/tags, with Penny hexes filling the tokens `rrt` leaves grey (classes
-  SUCCESS green, builtins/namespaces/exceptions/attributes THINKING cyan,
+  SUCCESS green, builtins/namespaces/exceptions/attributes THINKING purple,
   decorators bold SHELL_VIOLET, errors ERROR red, default text `#BBBBBB`).
   Shell command headers in tool calls stay on `_patch_command_syntax`'s diff
   highlighter either way.
 - Outside code blocks the `penny` palette renders identically to `default`:
   roles resolve to their exact hexes, and four parity patches cover the places
-  palette mode would otherwise diverge — `markdown_style()` keeps THINKING cyan
+  palette mode would otherwise diverge — `markdown_style()` keeps THINKING purple
   for H3 headings and ERROR red for markdown errors (instead of palette slots
   10 and 9), `_rule_style` keeps white prompt rules, `_task_name_colour` keeps
   general-purpose task names white, and `prompt_background()` uses the default
@@ -315,8 +315,7 @@ tell apart:
   (session/turn lifecycle, `before_tool`/`after_tool` hooks). The home manifest's
   `auto-commit-turn.py` records a dirty-path baseline on `user_prompt_submit` /
   `session_start` and, on `turn_end` / `pre_compact` / `session_end`, commits
-  only the paths whose status or content changed since it (`git commit
-  --no-verify --no-gpg-sign`, local WIP only; skips clean trees and in-progress
+  only the paths whose status or content changed since it (`git commit --no-verify --no-gpg-sign`, local WIP only; skips clean trees and in-progress
   merge/rebase/cherry-pick/revert/bisect). `sb-session-checkpoint.py` calls
   Session-Buddy's `session_buddy_checkpoint` detached at `session_end`, passing
   the changed paths as `explicit_files` so the main checkout can commit them.

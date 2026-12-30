@@ -99,8 +99,7 @@ preview lines is the global Ctrl+O toggle. The operator wants:
   already hold (proposed: `ToolOutput._penny_log_targets`) or is reconstructed from the
   clicked row text.
 - Plugin settings pattern: `class Settings(BaseModel)` + `Plugin[Settings, DepsT]` +
-  `current_settings()` + `settings_menu()` with `ModelFieldSource(self.host, Settings,
-  title=..., rows=(FieldRow(...),))` (see `tool_execution_mode.py`).
+  `current_settings()` + `settings_menu()` with `ModelFieldSource(self.host, Settings, title=..., rows=(FieldRow(...),))` (see `tool_execution_mode.py`).
 - Termflow `Pager`: `PagerBuilder` supports `lines`, `text`, `reflow(width)`, `markdown`,
   `style`, `footer_hint`, `on_key(key, handler)` (handler returns `PagerResult | None`),
   `key_source`, `size`, `alt_screen`; built-ins j/k/space/b/d/u/g/G/q/Esc/Enter. Follow needs
@@ -149,8 +148,7 @@ In the patched `draw_row`/`_row`, where the log suffix is appended today:
   so inline-scrollback terminals handle clicks natively.
 - Record the mapping in `ToolOutput._penny_log_targets` (dict keyed by display token →
   entry `{path, row_text, running}`; `row_text` is the result-row label the viewer uses for
-  its title, e.g. `exit 0 · 51 lines`; `running` is true when the label says `running in
-  background`. Capped like `_HEADER_INDENTS`, oldest dropped past 256).
+  its title, e.g. `exit 0 · 51 lines`; `running` is true when the label says `running in background`. Capped like `_HEADER_INDENTS`, oldest dropped past 256).
 - Preserve the launcher's `_patch_tool_output` behaviour in `draw_row`: a muted `exit 0`
   role becomes `theme.SUCCESS` (see `penny-pax-launch.py`'s `draw_result_row`).
 - Keep `ctrl+o to expand` when applicable.
@@ -268,8 +266,7 @@ At plugin load (idempotent, saved-original pattern like `render_layout_fix`):
 
 ## Integration contract
 
-- **Triggered from:** a click on the `log` link in a shell result row, or `/log
-  [last|<path>]`.
+- **Triggered from:** a click on the `log` link in a shell result row, or `/log [last|<path>]`.
 - **Returns to / updates:** `PromptSurface` click dispatch -> plugin action -> Termflow
   overlay via `run_worker`; returns to the prompt when the widget closes.
 - **Demonstrable by:** a shell command that truncates (`shell_lines` cut) shows a one-line
