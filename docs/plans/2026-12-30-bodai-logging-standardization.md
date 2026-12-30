@@ -330,7 +330,8 @@ Duplication statement: no existing plan is superseded or contradicted. This plan
 1. Write the rule into `.pax/home-assets/pax/README.md`: a plugin and the launcher configure no logging; stdlib `getLogger(__name__)` at DEBUG; no `basicConfig`/`dictConfig`/`structlog.configure`/`addHandler`/`setLevel`/`propagate = False`/`import structlog`; no bare `print`/`sys.stderr`; the operator-facing route is the Pax console/host surface.
 2. Write the guard test: AST-parse every `.pax/home-assets/pax/plugins/*.py` and `.pax/home-assets/pax/penny-pax-launch.py`; fail when a `Call` resolves to `basicConfig`, `dictConfig`, `addHandler`, `setLevel`, `configure` (when the receiver is `structlog`), when an `Assign` sets `.propagate`, when `structlog` is imported, when a bare `print(...)` or `sys.stderr` is referenced in a plugin module. Follow `tests/unit/scripts_tests/test_pax_penny_pax_assets.py` for file discovery (`_PAX_DIR = Path(__file__).resolve().parents[3] / ".pax" / "home-assets" / "pax"`).
 3. Add a positive assertion that each plugin module's logger is `logging.getLogger(__name__)` (the five files in §4.4) — or simply that the AST guard returns an empty violation list for the current tree.
-4. No Pax package change; if the operator later wants a Pax-side guarantee (e.g. rejecting plugins that configure logging), record it as a feature request (open question 4).
+4. Interactive stderr suppression: this guard test is that check for this repo. Pax's own suppression (`ui/telemetry_log.py:131-175, 311-325`; `app.py:246-256`) is upstream code with its own tests, and Pax is not installed in this repo's venv (tests stub it, as `tests/unit/scripts_tests/test_pax_run_summary_plugin.py` does), so a runtime test here would only exercise a stub. The guard prevents the one plugin-side way to defeat Pax's suppression (a configured stderr root handler); a runtime test that a plugin's WARNING lands in `pax.log` and not the terminal belongs to Pax's suite, not this plan.
+5. No Pax package change; if the operator later wants a Pax-side guarantee (e.g. rejecting plugins that configure logging), record it as a feature request (open question 4).
 **Exit criteria:** the guard test passes on the current tree; it fails when a temp copy of a plugin gains `logging.basicConfig()` (prove with a `tmp_path`-written test case, not by editing a real plugin).
 
 #### Integration Contract
@@ -376,6 +377,12 @@ Duplication statement: no existing plan is superseded or contradicted. This plan
 | `git diff --check` on each touched repo | each repo | no trailing whitespace / missing final newline |
 
 No GitHub Actions are added or relied on; every gate is local.
+
+Invariant coverage:
+
+- **Config invariants** — `oneiric/tests/core/test_logging.py`: `test_configure_logging_preserves_a_foreign_root_handler`, `test_configure_logging_replaces_its_own_handlers`, `test_replace_root_handlers_replaces_everything`, `test_shipped_config_yaml_logging_blocks_validate`, `test_stdlib_record_and_structlog_event_carry_the_same_fields_json`, `test_console_mode_keeps_level_and_logger_name_for_stdlib_records` (Phase 1).
+- **Import-time behaviour** — `crackerjack/tests/test_import_logging.py` (fresh subprocess) and the new fresh-subprocess test in `mahavishnu/tests/unit/test_logging_configuration.py` (Phase 2); `crackerjack/tests/test_structured_logging.py::test_setup_structured_logging_sets_configured`.
+- **Interactive stderr suppression** — `mahavishnu/tests/unit/scripts_tests/test_pax_plugin_logging_guard.py` (Phase 4; the AST guard over Penny plugins and the launcher, the only plugin-side way to defeat Pax's `runtime_log`).
 
 ## 11. Rollback and per-repo landmarks
 
