@@ -1326,9 +1326,9 @@ def _register_merge_tools_block(server: FastMCPServer) -> None:
 def _register_bodai_activity_tools_block(server: FastMCPServer) -> None:
     """Dispatch the event-bus activity group into the legacy path.
 
-    FULL-tier (see ``_register_bodai_activity_tools``), so the
-    ``methods_set`` gate keeps it off MINIMAL and STANDARD, matching the
-    W0 path.
+    STANDARD-tier (see ``_register_bodai_activity_tools``), so the
+    ``methods_set`` gate keeps it off MINIMAL and admits it at STANDARD
+    and FULL, matching the W0 path.
     """
     _register_bodai_activity_tools(server)
 
@@ -1378,9 +1378,9 @@ _OPTIONAL_TOOL_BLOCKS: tuple[tuple[str, Callable[[FastMCPServer], None]], ...] =
     ("_register_hybrid_search_tool", _register_hybrid_search_block),
     ("_register_search_tools", _register_search_block),
     # Event-bus activity tool — reads the Oneiric EventBridge stream and
-    # groups envelopes by publishing source. FULL-tier, so the
-    # ``methods_set`` gate keeps it off MINIMAL and STANDARD, matching the
-    # W0 path.
+    # groups envelopes by publishing source. STANDARD-tier, so the
+    # ``methods_set`` gate keeps it off MINIMAL and admits it at STANDARD
+    # and FULL, matching the W0 path.
     ("_register_bodai_activity_tools", _register_bodai_activity_tools_block),
     # Merge-pipeline tool — runs the trunk-based merge cycle for one
     # worktree. FULL-tier, so the ``methods_set`` gate keeps it off
@@ -1568,7 +1568,7 @@ def _register_merge_tools(server: FastMCPServer) -> None:
 
 
 def _register_bodai_activity_tools(server: FastMCPServer) -> None:
-    """Register the event-bus activity tool (FULL profile).
+    """Register the event-bus activity tool (STANDARD profile).
 
     Reads the Oneiric EventBridge stream and groups the envelopes by
     publishing source. The capability used to live as a Python program

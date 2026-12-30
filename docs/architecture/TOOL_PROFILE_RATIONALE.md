@@ -29,8 +29,8 @@ Defined in `mahavishnu/mcp/tools/profiles.py`:
 | Tier | Groups included | Operator profile |
 |------|-----------------|------------------|
 | **MINIMAL** | 4 groups: `health`, `skills_signer`, `audit_health`, `kv` | K8s liveness probe, read-only monitoring |
-| **STANDARD** | MINIMAL + 12 groups: `terminal`, `pool`, `worker`, `worker_contract`, `repository_messaging`, `git_analytics`, `session_buddy`, `primitive`, `budget`, `ecosystem_publish_url_tool`, `eval`, `capability` | Day-to-day orchestration |
-| **FULL** | STANDARD + 24 entries: `otel`, `self_improvement`, `clone`, `goal_team`, `treesitter`, `pycharm`, `search`, `plan`, the 14 `mahavishnu_jot_*` keys, `bodai_activity`, `merge` | Full power-user / dev mode |
+| **STANDARD** | MINIMAL + 14 groups: `terminal`, `pool`, `worker`, `worker_contract`, `repository_messaging`, `git_analytics`, `session_buddy`, `primitive`, `budget`, `ecosystem_publish_url_tool`, `eval`, `capability`, `hybrid_search`, `bodai_activity` | Day-to-day orchestration |
+| **FULL** | STANDARD + 23 entries: `otel`, `self_improvement`, `clone`, `goal_team`, `treesitter`, `pycharm`, `search`, `plan`, the 14 `mahavishnu_jot_*` keys, `merge` | Full power-user / dev mode |
 
 Inline core tools in `_register_tools()` (e.g. `list_repos`, `trigger_workflow`)
 remain at every profile — they are the workflow primitives the orchestrator

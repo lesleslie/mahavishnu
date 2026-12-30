@@ -76,6 +76,7 @@ def test_standard_includes_core_tool_groups() -> None:
         "_register_session_buddy_tools",
         "_register_primitive_tools",
         "_register_hybrid_search_tool",
+        "_register_bodai_activity_tools",
     }
     assert expected_groups.issubset(set(STANDARD_REGISTRATIONS))
 
@@ -142,7 +143,7 @@ def test_profile_registration_counts_are_canonical() -> None:
 
     These are the numbers quoted across the MCP docs and the tool-count
     summaries; a drift here means a profile silently changed its exposed
-    surface. MINIMAL 4 / STANDARD 17 / FULL 41.
+    surface. MINIMAL 4 / STANDARD 18 / FULL 41.
 
     The counts drifted once before this test was accurate: the
     self-hosted KV group joined MINIMAL and the capability group was
@@ -159,10 +160,12 @@ def test_profile_registration_counts_are_canonical() -> None:
     STANDARD went 17 → 16 and FULL 41 → 40 on 2026-12-15 when the
     OpenHands group was removed with the OpenHands worker. STANDARD went
     16 → 17 and FULL 40 → 41 when ``mahavishnu_hybrid_search`` was exposed
-    at the standard tier.
+    at the standard tier. STANDARD went 17 → 18 on 2026-12-29 when the
+    event-bus activity group (``mahavishnu_get_bodai_status``) moved from
+    FULL to STANDARD for Penny's constellation layout; FULL stayed at 41.
     """
     assert len(MINIMAL_REGISTRATIONS) == 4
-    assert len(STANDARD_REGISTRATIONS) == 17
+    assert len(STANDARD_REGISTRATIONS) == 18
     assert len(FULL_REGISTRATIONS) == 41
 
 

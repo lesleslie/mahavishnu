@@ -126,6 +126,14 @@ STANDARD_REGISTRATIONS: list[str] = MINIMAL_REGISTRATIONS + [
     # part of the MINIMAL profile. The registrar itself checks
     # EvalSettings.enabled and registers nothing when eval is off.
     "_register_eval_tools",
+    # Event-bus activity tool (2026-11-28 plan; promoted from FULL
+    # 2026-12-29). One tool — ``mahavishnu_get_bodai_status`` — reads the
+    # Oneiric EventBridge stream and groups the envelopes by publishing
+    # source. It replaced a Python program embedded in a slash-command
+    # markdown file. Penny's constellation layout calls it on the standard
+    # profile (the profile the running server uses), so it must not sit
+    # behind FULL — same precedent as ``mahavishnu_hybrid_search``.
+    "_register_bodai_activity_tools",
 ]
 STANDARD_REGISTRATIONS.append("_register_capability_tools")
 STANDARD_REGISTRATIONS.append("_register_hybrid_search_tool")
@@ -162,12 +170,6 @@ FULL_REGISTRATIONS: list[str] = STANDARD_REGISTRATIONS + [
     "mahavishnu_jot_delete",
     "mahavishnu_jot_retry",
     "mahavishnu_jot_resurface",
-    # Event-bus activity tool (2026-11-28 plan). One tool —
-    # ``mahavishnu_get_bodai_status`` — reads the Oneiric EventBridge
-    # stream and groups the envelopes by publishing source. It replaced a
-    # Python program that was embedded in a slash-command markdown file,
-    # which no MCP client could call.
-    "_register_bodai_activity_tools",
     # Merge-pipeline tool (2026-11-28 plan). One tool —
     # ``mahavishnu_merge_to_main`` — runs the trunk-based merge cycle. It
     # has no push parameter and no way to skip a check, because the RBAC

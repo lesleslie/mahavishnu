@@ -401,7 +401,6 @@ def render_doc(
         "2. Move the repo entry from Tier-C to `Bodai-maintained \\`-mcp\\`` in `REPO_LIST`."
     )
     out.append("3. Re-run `python scripts/generate_tool_profiles_doc.py`.")
-    out.append("")
     return "\n".join(out) + "\n"
 
 

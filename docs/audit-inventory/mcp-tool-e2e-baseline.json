@@ -142,11 +142,6 @@
     },
     {
       "category": "missing_e2e_test",
-      "detail": "no tests/integration/test_mahavishnu_get_bodai_status_e2e.py or tests/integration/test_get_bodai_status_e2e.py (accepted stems: mahavishnu_get_bodai_status, get_bodai_status)",
-      "tool": "mahavishnu_get_bodai_status"
-    },
-    {
-      "category": "missing_e2e_test",
       "detail": "no tests/integration/test_mahavishnu_get_capability_result_e2e.py or tests/integration/test_get_capability_result_e2e.py (accepted stems: mahavishnu_get_capability_result, get_capability_result)",
       "tool": "mahavishnu_get_capability_result"
     },
@@ -842,5 +837,5 @@
     }
   ],
   "schema": "mcp-tool-e2e-baseline/v1",
-  "tools_registered": 176
+  "tools_registered": 177
 }

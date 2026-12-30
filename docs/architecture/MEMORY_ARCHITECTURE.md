@@ -381,6 +381,7 @@ for the canonical per-tool version registry.
 | `_register_ecosystem_publish_url_tool` | STANDARD | `ecosystem_publish_url_tool.py` | 1 | `mahavishnu_get_publish_url`; read-only, no auth gate |
 | `_register_eval_tools` | STANDARD | `eval_tools.py` | 3 | `eval_register_dataset` / `eval_run_suite` / `eval_get_run`; registers nothing when eval is off |
 | `_register_capability_tools` | STANDARD | `capability_tools.py` | 4 | `mahavishnu_list_capabilities` / `resolve_capabilities` / `plan_capability` / `execute_capability` |
+| `_register_bodai_activity_tools` | STANDARD | `bodai_activity_tools.py` | 1 | `mahavishnu_get_bodai_status`; reads the Oneiric EventBridge stream and groups envelopes by publishing source. Replaced a Python program embedded in a slash-command markdown file. Promoted from FULL 2026-12-29 so Penny's constellation layout can read it on the standard profile |
 | `_register_otel_tools` | FULL | `otel_tools.py` | 5 | Writes OTel `conversations` rows via `otel_ingester.ingest_trace` |
 | `_register_self_improvement_tools` | FULL | `self_improvement_tools.py` | 7 | `review_and_fix` runs the Crackerjack self-improvement loop; approval queue in `approval_manager` |
 | `_register_clone_tools` | FULL | `clone_tools.py` | 4 | `clone_detect_ecosystem` snapshots repo fingerprints to Mahavishnu `ecosystem_events` |
@@ -390,7 +391,6 @@ for the canonical per-tool version registry.
 | `_register_search_tools` | FULL | `search_tools.py` | 5 | Code / semantic / documentation search across the ecosystem |
 | `_register_plan_tools` | FULL | `plan_tools.py` | 5 | Plan-index store built from `MahavishnuApp`; binds the five `plan_*` tools in one call |
 | jot inbox (14 inline keys) | FULL | `profiles.py` (`REGISTRATION_MAP`) | 14 | `jot_*` capture/defer/delete/retire surface; every key delegates to the same idempotent `register` callable, which re-decorates all 14 |
-| `_register_bodai_activity_tools` | FULL | `bodai_activity_tools.py` | 1 | `mahavishnu_get_bodai_status`; reads the Oneiric EventBridge stream and groups envelopes by publishing source. Replaced a Python program embedded in a slash-command markdown file |
 | `_register_merge_tools` | FULL | `merge_tools.py` | 1 | `mahavishnu_merge_to_main`; runs the trunk-based merge cycle. No push parameter — the RBAC gate resolves the caller's identity from a caller-controlled argument, so it documents the capability rather than authorising it; the push stage is unreachable from a tool call |
 | `register_worktree_tools` (runtime-gated, not profile) | n/a | `worktree_tools.py` | 1 | `worktree_manage`; only if `app.worktree_coordinator` is initialized |
 
@@ -420,10 +420,10 @@ Five side-effect paths write operational state outside the MCP surface:
 `mahavishnu/mcp/tools/profiles.py` defines three registration lists:
 
 - `MINIMAL_REGISTRATIONS = ["_register_health_tools", "_register_skills_signer_tools", "_register_audit_health_tools", "_register_kv_tools"]` (4)
-- `STANDARD_REGISTRATIONS = MINIMAL + [_register_terminal_tools, _register_pool_tools, _register_worker_tools, _register_worker_contract_tools, _register_repository_messaging_tools, _register_git_analytics_tools, _register_session_buddy_tools, _register_primitive_tools, _register_budget_tools, _register_ecosystem_publish_url_tool, _register_eval_tools] + [_register_capability_tools]` (16)
-- `FULL_REGISTRATIONS = STANDARD + [_register_otel_tools, _register_self_improvement_tools, _register_clone_tools, _register_goal_team_tools, _register_treesitter_tools, _register_pycharm_tools, _register_search_tools, _register_plan_tools, _register_bodai_activity_tools, _register_merge_tools, plus the 14 inline jot_* keys]` (40)
+- `STANDARD_REGISTRATIONS = MINIMAL + [_register_terminal_tools, _register_pool_tools, _register_worker_tools, _register_worker_contract_tools, _register_repository_messaging_tools, _register_git_analytics_tools, _register_session_buddy_tools, _register_primitive_tools, _register_budget_tools, _register_ecosystem_publish_url_tool, _register_eval_tools] + [_register_capability_tools, _register_hybrid_search_tool, _register_bodai_activity_tools]` (18)
+- `FULL_REGISTRATIONS = STANDARD + [_register_otel_tools, _register_self_improvement_tools, _register_clone_tools, _register_goal_team_tools, _register_treesitter_tools, _register_pycharm_tools, _register_search_tools, _register_plan_tools, _register_merge_tools, plus the 14 inline jot_* keys]` (41)
 
-The three counts (4 / 16 / 40) are pinned by
+The three counts (4 / 18 / 41) are pinned by
 `tests/unit/mcp/test_profiles.py::test_profile_registration_counts_are_canonical`,
 so a change to any tier fails there rather than silently drifting from this
 document.
@@ -744,7 +744,7 @@ what's wired today.
 | **Oneiric `parent_hash` chain for adapter versions** | `oneiric/mcp/adapter_registry.py` has `AdapterRecord.version_history` (append-only); no parent-hash linking | Caller-supplied semver, no integrity check | Track Workstream D parent-hash migration |
 | **`PoolSelector.PEER_AFFINITY` ACL provider wiring in production** | `PoolManager.__init__` accepts an `acl_provider`; production wiring defaults to `DEFAULT_ACL_PROVIDER` (deny) | `PEER_AFFINITY` always falls back to `LEAST_LOADED` in production until an ACL provider is wired | Wire `mahavishnu/auth.py::get_peer_models_acl_provider` into `PoolManager`; add `tests/integration/test_pool_routing_peer_affinity.py::test_production_acl_provider_wired` |
 | **`worktree_tools` always-registered** | `register_worktree_tools` is gated by `app.worktree_coordinator is not None`; not by profile | Some deployments see `worktree_manage`; others don't | Track feature flag in `app.worktree_coordinator` initialization; document in `mahavishnu/mcp/tool_versions.py` |
-| **`FULL_GROUPS` documentation drift** | `tool_versions.py` lists 177 tools; `profiles.py` lists 24 registration entries beyond STANDARD (10 `_register_*` methods + 14 inline `mahavishnu_jot_*` keys). The `MINIMAL+STANDARD+FULL` lists in `profiles.py` enumerate registration entries, not individual tools. A tool count of 177 is not directly recoverable from the profile lists | Operators reading `profiles.py` may underestimate the FULL surface | Add a docstring note + an explicit count assertion in `tests/unit/mcp/test_profiles.py` |
+| **`FULL_GROUPS` documentation drift** | `tool_versions.py` lists 177 tools; `profiles.py` lists 23 registration entries beyond STANDARD (9 `_register_*` methods + 14 inline `mahavishnu_jot_*` keys). The `MINIMAL+STANDARD+FULL` lists in `profiles.py` enumerate registration entries, not individual tools. A tool count of 177 is not directly recoverable from the profile lists | Operators reading `profiles.py` may underestimate the FULL surface | Add a docstring note + an explicit count assertion in `tests/unit/mcp/test_profiles.py` |
 
 ### Tool-profile documentation drift (specific finding)
 
@@ -776,7 +776,6 @@ FULL_REGISTRATIONS: list[str] = STANDARD_REGISTRATIONS + [
     "mahavishnu_jot_delete",
     "mahavishnu_jot_retry",
     "mahavishnu_jot_resurface",
-    "_register_bodai_activity_tools",  # 1 tool
     "_register_merge_tools",  # 1 tool
 ]
 ```
@@ -784,8 +783,8 @@ FULL_REGISTRATIONS: list[str] = STANDARD_REGISTRATIONS + [
 `docs/CLI_REFERENCE.md` does not describe `MAHAVISHNU_TOOL_PROFILE` at all
 (verified 2026-11-28: `rg 'MAHAVISHNU_TOOL_PROFILE' docs/CLI_REFERENCE.md`
 returns 0 hits, and the file carries no tool-count claim either). The
-authoritative numbers live in the code: `profiles.py` enumerates **24**
-*registration entries* beyond STANDARD — 10 `_register_*` *group* methods
+authoritative numbers live in the code: `profiles.py` enumerates **23**
+*registration entries* beyond STANDARD — 9 `_register_*` *group* methods
 (each registering multiple tools via a `@mcp.tool()` decorator) plus 14
 inline `mahavishnu_jot_*` keys that resolve to a single shared
 registration callable — and `mahavishnu/mcp/tool_versions.py` enumerates the
@@ -1013,7 +1012,7 @@ Three diagrams are embedded above and persisted with this document:
    invariants.
 3. **Tool profile gate** (this section) — `flowchart` of how
    `MAHAVISHNU_TOOL_PROFILE` filters the registration entries of the active
-   tier (40 under FULL, 16 under STANDARD, 4 under MINIMAL).
+   tier (41 under FULL, 18 under STANDARD, 4 under MINIMAL).
 
 ### Pool routing flow (ADR-014 + caller-kind + peer resolver)
 
@@ -1156,8 +1155,8 @@ invariants apply:
 | Profile | Total tools registered | Use case | Migration risk |
 |---------|------------------------|----------|----------------|
 | `MINIMAL` | 27 core + 9 health + 3 ecosystem = **39** | Boot probes only; no orchestration | Calling `pool_route_execute` returns "tool not found" — callers must check `discover_tools` first |
-| `STANDARD` | MINIMAL + 12 groups (terminal/pool/worker/worker-contract/repository-messaging/git-analytics/session-buddy/primitive/budget/ecosystem-publish-url/eval/capability) = **MINIMAL + ~51 tools** (~90 total) | Daily development; most operational workflows | `otel_*` not available; metric dashboards return empty. Adapter tools are not a Mahavishnu profile concern at all — use `mcp__oneiric__*` |
-| `FULL` (default) | STANDARD + 24 registration entries (10 `_register_*` groups: otel/self-improvement/clone/goal-team/treesitter/pycharm/search/plan/bodai-activity/merge, plus 14 inline `mahavishnu_jot_*` keys) = **177 tools** | Production; observability + code indexing | High context overhead per Claude Code session; consider `STANDARD` for CI/headless agents |
+| `STANDARD` | MINIMAL + 14 groups (terminal/pool/worker/worker-contract/repository-messaging/git-analytics/session-buddy/primitive/budget/ecosystem-publish-url/eval/capability/bodai-activity/hybrid-search) = **MINIMAL + ~53 tools** (~90 total) | Daily development; most operational workflows | `otel_*` not available; metric dashboards return empty. Adapter tools are not a Mahavishnu profile concern at all — use `mcp__oneiric__*` |
+| `FULL` (default) | STANDARD + 23 registration entries (9 `_register_*` groups: otel/self-improvement/clone/goal-team/treesitter/pycharm/search/plan/merge, plus 14 inline `mahavishnu_jot_*` keys) = **177 tools** | Production; observability + code indexing | High context overhead per Claude Code session; consider `STANDARD` for CI/headless agents |
 
 **Profile migration gotcha**: tool names in `tool_versions.py::DEPRECATED_TOOLS`
 (`health_check_service`, `get_liveness`, `get_readiness`,
@@ -1272,7 +1271,7 @@ CLI under `mahavishnu/cli/backup_cli.py` is the canonical entrypoint.
 ### Tool profile drift between `profiles.py` and registered tools
 
 `mahavishnu/mcp/tools/profiles.py` enumerates `_register_*` **method
-names** (26 under FULL, plus 14 inline `mahavishnu_jot_*` keys — 40
+names** (27 under FULL, plus 14 inline `mahavishnu_jot_*` keys — 41
 registration entries in all). `mahavishnu/mcp/tool_versions.py` enumerates
 **individual tool names** (176 entries). The relationship is
 many-to-many: each `_register_*` method calls a `register_*_tools(mcp)`
@@ -1282,7 +1281,7 @@ Operators reading only `profiles.py` cannot derive the per-tool count
 without reading every tool file. The registration-entry counts are now
 pinned by
 `tests/unit/mcp/test_profiles.py::test_profile_registration_counts_are_canonical`
-(4 / 16 / 40), but the per-tool total is still unpinned. Add a count
+(4 / 18 / 41), but the per-tool total is still unpinned. Add a count
 assertion to `tests/unit/test_mcp_profiles.py::test_full_profile_tool_count`
 that pins the FULL count (currently 176) and the per-group breakdown,
 so a refactor that drops or adds tools is flagged immediately.
