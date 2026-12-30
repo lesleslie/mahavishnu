@@ -500,3 +500,11 @@ ______________________________________________________________________
 | The launchd plists | `~/Library/LaunchAgents/com.mcp.<service>.plist` |
 | The logs | `~/.local/state/mcp/logs/<service>.err` |
 | The boot-budget wrapper | `~/.local/state/mcp/scripts/launch_with_healthcheck.sh` |
+
+______________________________________________________________________
+
+## Related runbooks
+
+- [Splitrail agent token/cost telemetry](SPLITRAIL_AGENT_COST_TELEMETRY.md) —
+  exporting coding-agent `gen_ai.*` spans and `splitrail.cost.usd` over
+  OTLP/HTTP JSON to Akosha's `:4318` receiver.
