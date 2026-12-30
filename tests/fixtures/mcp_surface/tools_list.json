@@ -3434,6 +3434,17 @@
         },
         {
           "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": false,
+            "openWorldHint": true,
+            "readOnlyHint": false
+          },
+          "description": "Backfill structured transcript events in-process (single writer).",
+          "name": "session_buddy_backfill_transcripts",
+          "signature": "harness:null|project:null"
+        },
+        {
+          "annotations": {
             "destructiveHint": false,
             "idempotentHint": false,
             "openWorldHint": true,
@@ -3442,6 +3453,17 @@
           "description": "Bulk create multiple entities in one operation.",
           "name": "session_buddy_batch_create_entities",
           "signature": "entities:\"array\"*"
+        },
+        {
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": false,
+            "openWorldHint": true,
+            "readOnlyHint": false
+          },
+          "description": "Attribute a file, line or commit to prior transcript sessions.",
+          "name": "session_buddy_blame",
+          "signature": "commit:null|limit:\"integer\"|line:null|path:\"string\"*|project:null"
         },
         {
           "annotations": {
@@ -3980,7 +4002,7 @@
           },
           "description": "End Claude session with cleanup, learning capture, and handoff file creation.",
           "name": "session_buddy_end",
-          "signature": "working_directory:null"
+          "signature": "session_id:null|working_directory:null"
         },
         {
           "annotations": {
@@ -4135,6 +4157,17 @@
           "description": "Search for similar content using fingerprint similarity.\n\nUnlike semantic search which finds conceptually related content,\nfingerprint search finds content that shares similar text patterns.\nThis is useful for detecting content reuse, variations, and derivatives.",
           "name": "session_buddy_fingerprint_search",
           "signature": "collection_name:\"string\"|content_type:null|db_path:null|limit:\"integer\"|query:\"string\"*|threshold:\"number\""
+        },
+        {
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": false,
+            "openWorldHint": true,
+            "readOnlyHint": false
+          },
+          "description": "Find prior successful, allow-listed commands after the same error.",
+          "name": "session_buddy_fix",
+          "signature": "error_text:\"string\"*|limit:\"integer\"|project:null"
         },
         {
           "annotations": {
@@ -4322,6 +4355,17 @@
           "description": "Get recent Crackerjack command execution history.",
           "name": "session_buddy_get_crackerjack_results_history",
           "signature": "command_filter:\"string\"|days:\"integer\"|working_directory:\"string\""
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": true,
+            "readOnlyHint": true
+          },
+          "description": "Get the embedding index space and ranker configuration.\n\nReturns the same report as ``get_embedding_system_info()``:\n``index_space`` and ``ranker`` (each with ``provider``, ``model``,\n``dimensions``, ``space_id`` and ``space_version``), the active\nprovider and dimension, eligible/skipped providers, and the\nembedding cache size.",
+          "name": "session_buddy_get_embedding_system_info",
+          "signature": ""
         },
         {
           "annotations": {
@@ -4550,7 +4594,7 @@
             "openWorldHint": true,
             "readOnlyHint": true
           },
-          "description": "Return the signed metadata + body for one skill.\n\nValidates ``name`` against the B-4 allowlist BEFORE constructing\nthe metadata. Signs the metadata via the lifespan-owned\n:class:`SkillsSigner`. The body is the raw markdown text from\n``skills_catalog/<name>.md`` — the client (Phase 2 installer)\nwrites this verbatim to\n``~/.claude/skills/session-buddy-<name>/SKILL.md``.",
+          "description": "Return one published skill's signed metadata and body.\n\n``name`` must appear in this server's skill allowlist. On\nsuccess the result is ``{\"success\": True, \"metadata\": <signed>,\n\"body\": <body>}``; on failure it is\n``{\"success\": False, \"error\": \"...\"}``.",
           "name": "session_buddy_get_skill",
           "signature": "name:\"string\"*"
         },
@@ -4633,6 +4677,17 @@
         },
         {
           "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": false,
+            "openWorldHint": true,
+            "readOnlyHint": false
+          },
+          "description": "Build a bounded cross-agent handoff packet and Markdown digest.",
+          "name": "session_buddy_handoff_packet",
+          "signature": "project:null|session_id:null|task_id:null|to_harness:null"
+        },
+        {
+          "annotations": {
             "destructiveHint": false,
             "idempotentHint": true,
             "openWorldHint": true,
@@ -4641,6 +4696,17 @@
           "description": "Simple health check that doesn't require database or session context.",
           "name": "session_buddy_health_check",
           "signature": ""
+        },
+        {
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": false,
+            "openWorldHint": true,
+            "readOnlyHint": false
+          },
+          "description": "Show observed command invocations for a tool or command.",
+          "name": "session_buddy_how",
+          "signature": "limit:\"integer\"|project:null|tool_or_command:\"string\"*"
         },
         {
           "annotations": {
@@ -4803,7 +4869,7 @@
             "openWorldHint": true,
             "readOnlyHint": true
           },
-          "description": "Return metadata for skills this server publishes.\n\nReturns at least 3 entries (one per static skill in\n``_STATIC_SKILLS``). The ``signature`` and ``server_pubkey_id``\nfields are ``None`` here — those are populated by\n``session_buddy_get_skill`` since the signature is over the\ncanonical payload WITHOUT the signing fields themselves.\n\nH-6 (plan §11): the previously-existing\n``mcp__session_buddy__list_skills`` (returning LEARNED workflow\npatterns) was renamed to\n``mcp__session_buddy__session_buddy_list_workflow_patterns``;\nthis reclaims the bare ``list_skills`` name for the new\npackaging-metadata shape.",
+          "description": "List the skills this server publishes, with unsigned metadata.\n\nThe metadata's ``content_hash`` is computed from the stripped\nbody bytes; the body itself is not inlined — use ``get_skill``\nfor that. The ``signature`` and ``server_pubkey_id`` fields are\n``None`` here — ``get_skill`` fills them in, since the\nsignature covers the canonical payload without the signing\nfields themselves.",
           "name": "session_buddy_list_skills",
           "signature": ""
         },
@@ -4847,7 +4913,7 @@
             "openWorldHint": true,
             "readOnlyHint": false
           },
-          "description": "Return the provenance chain for a memory, oldest-first.\n\nPhase 1 Feature #4. Each record lists the source_type\n(claude_code | crackerjack | mahavishnu_workflow | manual |\nmigration), the source_ref (typically a session id), the\nmodel, and the extracted_at timestamp. Returns a formatted\nMarkdown summary.",
+          "description": "Return the provenance chain for a memory, oldest-first.\n\nPhase 1 Feature #4. Each record lists the source_type\n(claude_code | crackerjack | mahavishnu_workflow | manual |\nmigration | pax_session), the source_ref (typically a session id),\nthe model, and the extracted_at timestamp. Returns a formatted\nMarkdown summary.",
           "name": "session_buddy_memory_lineage",
           "signature": "memory_id:\"string\"*"
         },
@@ -4861,6 +4927,17 @@
           "description": "Run a no-op cleanup pass and report current cache health.\n\nPre-substrate this tool ran a lazy-eviction sweep over the L1/L2\ntiers of ``QueryCacheManager``. The substrate's\n``MemoryCacheAdapter`` uses TTL-on-write, so there is nothing to\nlazily evict. The tool is preserved as a \"is the cache healthy\"\nprobe — it surfaces the current stats (max_entries,\ncurrent_entries, hits, misses, hit_rate) without trying to\nrecreate the L1/L2 lazy-eviction semantic. Returns the same\nenvelope as :func:`query_cache_stats` for tool symmetry, plus\n``entries_cleaned`` (always 0) for legacy clients that expect it.",
           "name": "session_buddy_optimize_cache",
           "signature": ""
+        },
+        {
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": false,
+            "openWorldHint": true,
+            "readOnlyHint": false
+          },
+          "description": "Digest recent commands, touched files, errors and active sessions.",
+          "name": "session_buddy_orient",
+          "signature": "project:null|since:\"string\""
         },
         {
           "annotations": {
@@ -5056,6 +5133,17 @@
             "openWorldHint": true,
             "readOnlyHint": false
           },
+          "description": "Review changed files against prior session edits and notes.",
+          "name": "session_buddy_review",
+          "signature": "limit:\"integer\"|paths:null|project:null|rev_range:null"
+        },
+        {
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": false,
+            "openWorldHint": true,
+            "readOnlyHint": false
+          },
           "description": "Return a staged enablement plan for features (read-only guidance).",
           "name": "session_buddy_rollout_plan",
           "signature": ""
@@ -5100,7 +5188,7 @@
             "openWorldHint": true,
             "readOnlyHint": true
           },
-          "description": "Cross-tool memory search: filter v2 by source_type and project.\n\nsource_type must be one of: claude_code, crackerjack,\nmahavishnu_workflow, manual, migration. Leave None to search\nall sources.",
+          "description": "Cross-tool memory search: filter v2 by source_type and project.\n\nsource_type must be one of: claude_code, crackerjack,\nmahavishnu_workflow, manual, migration, pax_session. Leave None\nto search all sources.",
           "name": "session_buddy_search_by_source",
           "signature": "limit:\"integer\"|project:null|query:\"string\"*|source_type:null"
         },
@@ -5133,7 +5221,7 @@
             "openWorldHint": true,
             "readOnlyHint": true
           },
-          "description": "Search conversations by semantic similarity.",
+          "description": "Search conversations by semantic similarity.\n\nReturns a structured payload: ``conversations`` carries each match's\n``id``, ``score``, ``project``, ``timestamp``, ``content`` and\n``preview``; ``markdown`` preserves the human-readable rendering.",
           "name": "session_buddy_search_conversations",
           "signature": "limit:\"integer\"|min_score:\"number\"|project:null|query:\"string\"*"
         },
@@ -5256,7 +5344,7 @@
           },
           "description": "Initialize Claude session with comprehensive setup including UV dependencies and automation tools.",
           "name": "session_buddy_start",
-          "signature": "working_directory:null"
+          "signature": "session_id:null|working_directory:null"
         },
         {
           "annotations": {
@@ -5353,9 +5441,9 @@
             "openWorldHint": true,
             "readOnlyHint": false
           },
-          "description": "Manually store a conversation with embedding support.",
+          "description": "Manually store a conversation with embedding support.\n\n``conversation_id`` may be supplied by corpus feeders that must index\ndocuments under their canonical ids; otherwise the database derives it.",
           "name": "session_buddy_store_conversation",
-          "signature": "content:\"string\"*|metadata:null|project:null"
+          "signature": "content:\"string\"*|conversation_id:null|metadata:null|project:null"
         },
         {
           "annotations": {
@@ -5364,9 +5452,9 @@
             "openWorldHint": true,
             "readOnlyHint": false
           },
-          "description": "Store a conversation checkpoint from current session context.",
+          "description": "Store a conversation checkpoint from current session context.\n\n``workflow_id`` and ``workflow_state`` attribute the checkpoint to a\nMahavishnu workflow; both are optional and stored with the checkpoint.",
           "name": "session_buddy_store_conversation_checkpoint",
-          "signature": "checkpoint_type:\"string\"|quality_score:null"
+          "signature": "checkpoint_type:\"string\"|quality_score:null|workflow_id:null|workflow_state:null"
         },
         {
           "annotations": {
@@ -5430,9 +5518,9 @@
             "openWorldHint": true,
             "readOnlyHint": false
           },
-          "description": "Sync memories to Akosha with automatic fallback.\n\nThis tool uploads Session-Buddy memories to Akosha using the specified\nsync method. The default \"auto\" mode tries cloud sync first, then falls\nback to HTTP sync if cloud is unavailable.",
+          "description": "Sync memories to Akosha using the configured method.\n\nThis tool uploads Session-Buddy memories to Akosha using the specified\nsync method. The default \"auto\" mode uses cloud sync when cloud is\nconfigured; HTTP is for dev environments without cloud and is never a\nfallback for a failed cloud upload.",
           "name": "session_buddy_sync_to_akosha",
-          "signature": "enable_fallback:\"boolean\"|method:\"string\""
+          "signature": "dry_run:\"boolean\"|enable_fallback:\"boolean\"|method:\"string\""
         },
         {
           "annotations": {
@@ -5584,6 +5672,17 @@
             "openWorldHint": true,
             "readOnlyHint": false
           },
+          "description": "Return structured transcript event ingestion counts.",
+          "name": "session_buddy_transcript_ingest_stats",
+          "signature": "project:null"
+        },
+        {
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": false,
+            "openWorldHint": true,
+            "readOnlyHint": false
+          },
           "description": "Manually trigger learning from a checkpoint.",
           "name": "session_buddy_trigger_learning",
           "signature": "checkpoint_data:\"object\"*"
@@ -5631,6 +5730,17 @@
           "description": "Preload cache with common queries for faster access.",
           "name": "session_buddy_warm_cache",
           "signature": "queries:\"array\"*"
+        },
+        {
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": false,
+            "openWorldHint": true,
+            "readOnlyHint": false
+          },
+          "description": "Describe what recent session(s) in a project were doing.",
+          "name": "session_buddy_wip",
+          "signature": "project:null"
         },
         {
           "annotations": {
