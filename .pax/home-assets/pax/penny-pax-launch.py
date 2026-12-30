@@ -17,6 +17,7 @@ import os
 from pathlib import Path
 import random
 import re
+import shlex
 import sys
 from textwrap import indent
 import threading
@@ -34,6 +35,7 @@ APP_MODULE = "pydantic_ai_pax.app"
 THEME_MODULE = "pydantic_ai_pax.ui.rendering.theme"
 THEME_NAMES_MODULE = "pydantic_ai_pax.config.theme_names"
 TOOL_OUTPUT_MODULE = "pydantic_ai_pax.ui.rendering.tool_output"
+COMPACT_TRANSCRIPT_MODULE = "pydantic_ai_pax.ui.rendering.compact_transcript"
 COMMAND_SYNTAX_MODULE = "pydantic_ai_pax.ui.rendering.command_syntax"
 EXPLORED_GROUP_MODULE = "pydantic_ai_pax.ui.rendering.explored_group"
 RENDERING_MODULE = "pydantic_ai_pax.ui.rendering.rendering"
@@ -722,6 +724,326 @@ def _patch_sandbox_calls(module: ModuleType) -> None:
     module.SandboxCallOrder.tool_events = tool_events
 
 
+_SHELL_SGR = re.compile(r"\x1b\[[0-9;]*m")
+_SHELL_READERS = ("cat", "head", "tail", "less", "more", "bat", "sed", "awk")
+_SHELL_PASSTHROUGH = frozenset(
+    (
+        *_SHELL_READERS,
+        "sort",
+        "uniq",
+        "nl",
+        "cut",
+        "paste",
+        "tr",
+        "grep",
+        "rg",
+        "column",
+        "fold",
+        "fmt",
+        "tee",
+    )
+)
+_SHELL_READER_VALUE_OPTIONS = {
+    "head": frozenset(("-n", "-c", "--lines", "--bytes")),
+    "tail": frozenset(("-n", "-c", "--lines", "--bytes")),
+    "sed": frozenset(("-e", "-f", "-l", "--expression", "--file", "--line-length")),
+    "awk": frozenset(("-F", "-v", "-f", "--field-separator", "--assign", "--file")),
+    "bat": frozenset(
+        (
+            "-l",
+            "-r",
+            "--language",
+            "--line-range",
+            "--theme",
+            "--style",
+            "--color",
+            "--paging",
+            "--decorations",
+            "--tabs",
+            "--wrap",
+            "--terminal-width",
+            "--highlight-line",
+        )
+    ),
+}
+_SHELL_GIT_VALUE_OPTIONS = frozenset(
+    ("-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env")
+)
+
+
+def _shell_output_syntax_enabled() -> bool:
+    """Whether expanded shell output is syntax-highlighted (`PENNY_SHELL_OUTPUT_SYNTAX=0` disables)."""
+    return os.environ.get("PENNY_SHELL_OUTPUT_SYNTAX") != "0"
+
+
+def _expanded_output_lines(output: str) -> list[str]:
+    """The displayed lines of `output`, matching Pax's `print_expanded_shell` split."""
+    return [line.removesuffix("\r") for line in output.removesuffix("\n").split("\n")]
+
+
+def _logical_shell_lines(text: str) -> list[str]:
+    """Split shell text on newlines outside quotes."""
+    lines: list[str] = []
+    buffer: list[str] = []
+    quote: str | None = None
+    escape = False
+    for char in text:
+        buffer.append(char)
+        if escape:
+            escape = False
+        elif char == "\\" and quote != "'":
+            escape = True
+        elif quote is not None:
+            if char == quote:
+                quote = None
+        elif char in ("'", '"'):
+            quote = char
+        elif char == "\n":
+            lines.append("".join(buffer))
+            buffer = []
+    if buffer:
+        lines.append("".join(buffer))
+    return lines
+
+
+def _shell_tokens(line: str) -> list[str]:
+    """Tokenize one shell command line, keeping operators as separate tokens."""
+    try:
+        lexer = shlex.shlex(line, posix=True, punctuation_chars="|;&<>()")
+        lexer.whitespace_split = True
+        return list(lexer)
+    except ValueError:
+        return line.split()
+
+
+def _shell_stages(line: str) -> list[list[str]]:
+    """Split a command line into pipeline stages."""
+    stages: list[list[str]] = []
+    stage: list[str] = []
+    for token in _shell_tokens(line):
+        if token in ("|", "||", "&&", ";", "&"):
+            if stage:
+                stages.append(stage)
+                stage = []
+        else:
+            stage.append(token)
+    if stage:
+        stages.append(stage)
+    return stages
+
+
+def _shell_stage_words(stage: list[str]) -> list[str]:
+    """A shell stage's words with redirections and leading wrappers removed."""
+    words: list[str] = []
+    skip = False
+    for word in stage:
+        if skip:
+            skip = False
+            continue
+        if re.fullmatch(r"\d*[<>]+|&[<>]+|<<?-?", word) or word in (
+            "<",
+            ">",
+            ">>",
+            "2>",
+            "2>>",
+            "&>",
+            "&>>",
+        ):
+            skip = True
+            continue
+        if word.startswith(("<", ">")) or (word[:1].isdigit() and ">" in word):
+            continue
+        words.append(word)
+    while words and re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", words[0]):
+        words.pop(0)
+    while words and words[0] in ("env", "sudo", "command", "time", "nice"):
+        words.pop(0)
+        while words and (
+            words[0].startswith("-") or re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", words[0])
+        ):
+            words.pop(0)
+    return words
+
+
+def _reader_output_language(
+    name: str, args: list[str], *, syntax: ModuleType
+) -> str | None:
+    """The language of the file a reader prints, when its path has a known extension."""
+    value_options = _SHELL_READER_VALUE_OPTIONS.get(name, frozenset())
+    explicit_program = name not in ("sed", "awk") or any(
+        arg in ("-e", "-f", "--expression", "--file") for arg in args
+    )
+    files: list[str] = []
+    index = 0
+    while index < len(args):
+        arg = args[index]
+        if arg == "--":
+            files.extend(args[index + 1 :])
+            break
+        if arg.startswith("-"):
+            index += 2 if arg in value_options else 1
+            continue
+        files.append(arg)
+        index += 1
+    if name in ("sed", "awk") and not explicit_program and files:
+        files.pop(0)
+    language = None
+    for path in files:
+        candidate = syntax._extension_language(path)
+        if candidate is not None:
+            language = candidate
+    return language
+
+
+def _command_output_language(
+    command: str, *, syntax: ModuleType | None = None
+) -> str | None:
+    """The language a shell command's stdout is likely to be written in."""
+    if syntax is None:
+        try:
+            syntax = importlib.import_module(
+                "pydantic_ai_pax.ui.rendering.command_syntax"
+            )
+        except Exception:  # noqa: BLE001 -- fall back to content sniffing
+            return None
+    try:
+        segments = syntax.command_segments(command)
+    except Exception:  # noqa: BLE001 -- malformed command text gets no hint
+        return None
+    current: str | None = None
+    for segment in segments:
+        if getattr(segment, "language", None) != "bash":
+            continue
+        for line in _logical_shell_lines(segment.text):
+            for stage in _shell_stages(line):
+                words = _shell_stage_words(stage)
+                if not words:
+                    continue
+                name = syntax._command_name(words[0])
+                args = words[1:]
+                if name == "jq":
+                    current = "json"
+                    continue
+                if name in syntax._INTERPRETERS:
+                    current = None
+                    if name in ("python", "pypy", "ipython"):
+                        for index, arg in enumerate(args[:-1]):
+                            if (
+                                arg in ("-m", "--module")
+                                and args[index + 1] == "json.tool"
+                            ):
+                                current = "json"
+                                break
+                    continue
+                if name == "diff":
+                    current = "diff"
+                    continue
+                if name == "git":
+                    rest = list(args)
+                    while rest and rest[0].startswith("-"):
+                        option = rest.pop(0)
+                        if option in _SHELL_GIT_VALUE_OPTIONS and rest:
+                            rest.pop(0)
+                    subcommand = rest.pop(0) if rest else ""
+                    if subcommand == "diff" or (
+                        subcommand == "show"
+                        and any(
+                            arg in ("-p", "--patch")
+                            or (
+                                arg.startswith("-")
+                                and not arg.startswith("--")
+                                and "p" in arg[1:]
+                            )
+                            for arg in rest
+                        )
+                    ):
+                        current = "diff"
+                    else:
+                        current = None
+                    continue
+                if name in _SHELL_READERS:
+                    language = _reader_output_language(name, args, syntax=syntax)
+                    if language is not None:
+                        current = language
+                    continue
+                if name in _SHELL_PASSTHROUGH:
+                    continue
+                current = None
+    return current
+
+
+def _sniff_output_language(output: str) -> str | None:
+    """Recognize JSON or a unified diff in output with no command hint."""
+    text = output.strip()
+    if not text:
+        return None
+    if text[0] in "[{" and len(text) <= 1_000_000:
+        try:
+            json.loads(text)
+        except ValueError:
+            pass
+        else:
+            return "json"
+    lines = text.splitlines()
+    if any(line.startswith("diff --git ") for line in lines):
+        return "diff"
+    if (
+        any(line.startswith("@@ ") for line in lines)
+        and any(line.startswith("--- ") for line in lines)
+        and any(line.startswith("+++ ") for line in lines)
+    ):
+        return "diff"
+    return None
+
+
+def _output_language(
+    command: str | None, output: str, *, syntax: ModuleType | None = None
+) -> str | None:
+    """Pick the lexer for shell output: command hint first, then JSON/diff sniff."""
+    if command:
+        language = _command_output_language(command, syntax=syntax)
+        if language is not None:
+            return language
+    return _sniff_output_language(output)
+
+
+def _highlight_output_lines(
+    lines: list[str],
+    language: str,
+    *,
+    theme: ModuleType,
+    terminal_text: Callable[[str], str],
+) -> list[Any] | None:
+    """Highlight whole `lines` as `language`, split back into per-line `Text`.
+
+    Returns `None` when the output already has SGR colour or the highlighter fails.
+    """
+    if not lines:
+        return []
+    source = "\n".join(lines)
+    if _SHELL_SGR.search(source):
+        return None
+    safe = terminal_text(source)
+    try:
+        highlighter = theme.diff_renderer().highlighter
+        ansi = highlighter.highlight_block(safe, language)
+        from rich.text import Text
+
+        highlighted = Text.from_ansi(ansi)
+    except Exception:  # noqa: BLE001 -- a failing lexer falls back to plain output
+        return None
+    if not safe.endswith("\n") and highlighted.plain.endswith("\n"):
+        highlighted.right_crop(1)
+    parts = highlighted.split("\n")
+    if not parts:
+        parts = [Text()]
+    while len(parts) < len(lines):
+        parts.append(Text())
+    if len(parts) != len(lines):
+        return None
+    return parts
+
+
 def _patch_command_syntax(module: ModuleType) -> None:
     """Highlight shell commands with the diff palette at full brightness.
 
@@ -749,11 +1071,81 @@ def _patch_tool_output(module: ModuleType) -> None:
     """Colour tool headers by name, with fading dots that settle on outcome, and green exit-0 rows."""
     from functools import partial
 
+    from rich.ansi import AnsiDecoder
     from rich.console import Group
     from rich.text import Text
 
     theme = module.theme
     terminal_text = module.terminal_text
+    shell_commands: dict[str, str] = {}
+
+    def remember_shell_command(tool_call_id: str | None, command: str | None) -> None:
+        if tool_call_id is None or not command:
+            return
+        shell_commands[tool_call_id] = command
+        while len(shell_commands) > 256:
+            shell_commands.pop(next(iter(shell_commands)))
+
+    def penny_print_expanded(
+        console: Any,
+        output: str,
+        *,
+        limit: int | None = None,
+        language: str | None = None,
+        command: str | None = None,
+        indent: str = "    ",
+    ) -> None:
+        """`tool_output.print_expanded_shell` with syntax highlighting when a lexer is known."""
+        lines = _expanded_output_lines(output)
+        shown = lines if limit is None else lines[:limit]
+        muted = theme.color(theme.MUTED)
+        resolved = language if _shell_output_syntax_enabled() else None
+        if resolved is None and _shell_output_syntax_enabled():
+            resolved = _output_language(command, output)
+        highlighted: list[Any] | None = None
+        if resolved is not None and shown and not _SHELL_SGR.search("\n".join(shown)):
+            highlighted = _highlight_output_lines(
+                shown, resolved, theme=theme, terminal_text=terminal_text
+            )
+        decoder = AnsiDecoder()
+        if highlighted is None:
+            for line in shown:
+                console.print(
+                    Text(indent) + module.shell_text(line, decoder),
+                    style=muted,
+                    no_wrap=True,
+                    overflow="ignore",
+                    crop=False,
+                )
+        else:
+            for line in highlighted:
+                console.print(
+                    Text(indent) + line,
+                    style=muted,
+                    no_wrap=True,
+                    overflow="ignore",
+                    crop=False,
+                )
+        if limit is not None and len(lines) > limit:
+            console.print(
+                Text(f"{indent}… +{len(lines) - limit} more lines", style=muted),
+                no_wrap=True,
+            )
+
+    def print_expanded_shell(
+        console: Any,
+        output: str,
+        *,
+        limit: int | None = None,
+        language: str | None = None,
+        command: str | None = None,
+    ) -> None:
+        penny_print_expanded(
+            console, output, limit=limit, language=language, command=command
+        )
+
+    module.print_expanded_shell = print_expanded_shell
+    module._penny_print_expanded_shell = penny_print_expanded
 
     def header_group(
         *, name: str, argument: str | Text = "", dot_style: str, indent: str = ""
@@ -863,6 +1255,13 @@ def _patch_tool_output(module: ModuleType) -> None:
     def header(
         self: Any, tool_call_id: str | None, *, name: str, argument: str | Text = ""
     ) -> None:
+        if (
+            name == "shell"
+            and isinstance(argument, str)
+            and tool_call_id is not None
+            and not str(tool_call_id).startswith("bg:")
+        ):
+            remember_shell_command(tool_call_id, argument)
         state = _DOT_STATES.get(tool_call_id) if tool_call_id is not None else None
         if state is None:
             state = _DotState(colour=_tool_colour(theme, name))
@@ -931,6 +1330,7 @@ def _patch_tool_output(module: ModuleType) -> None:
     def discard_call(self: Any, tool_call_id: str) -> None:
         _DOT_STATES.pop(tool_call_id, None)
         original_discard(self, tool_call_id)
+        shell_commands.pop(tool_call_id, None)
 
     module.ToolOutput.discard_call = discard_call
 
@@ -962,6 +1362,7 @@ def _patch_tool_output(module: ModuleType) -> None:
             if state.status == "running":
                 _settle_dot(state, "cancelled")
         _DOT_STATES.clear()
+        shell_commands.clear()
         original_abort(self)
 
     module.ToolOutput.abort = abort
@@ -1050,8 +1451,15 @@ def _patch_tool_output(module: ModuleType) -> None:
             collapsed = partial(
                 module._row_ansi, draw=draw, colors=colors, expanded=False
             )
+            command = (
+                shell_commands.get(tool_call_id) if tool_call_id is not None else None
+            )
             expanded = partial(
-                module._row_ansi, draw=draw, colors=colors, expanded=True
+                module._row_ansi,
+                draw=draw,
+                colors=colors,
+                expanded=True,
+                command=command,
             )
             block = surface.markdown(
                 render=collapsed, width=self.console.width, expanded=expanded
@@ -1060,6 +1468,65 @@ def _patch_tool_output(module: ModuleType) -> None:
             return block
 
         module.ToolOutput._row = _row
+
+    original_shell_started = getattr(module.ToolOutput, "_shell_started", None)
+    if callable(original_shell_started):
+
+        def _shell_started(self: Any, event: Any) -> None:
+            remember_shell_command(
+                getattr(event, "tool_call_id", None),
+                getattr(event, "command", None),
+            )
+            original_shell_started(self, event)
+
+        module.ToolOutput._shell_started = _shell_started
+
+    if callable(getattr(module, "_row_ansi", None)):
+
+        def row_ansi(
+            *,
+            source: str,
+            width: int,
+            draw: Any,
+            colors: Any,
+            expanded: bool,
+            command: str | None = None,
+        ) -> str:
+            def draw_row(console: Any) -> None:
+                draw(console, hint=not expanded and bool(source))
+                if expanded and source:
+                    print_expanded_shell(console, source, command=command)
+
+            return module.render_to_ansi(draw_row, width=width, colors=colors)
+
+        module._row_ansi = row_ansi
+
+
+def _patch_compact_transcript(module: ModuleType) -> None:
+    """Pass each expanded shell command's language to the highlighted output renderer."""
+    tool_output = importlib.import_module("pydantic_ai_pax.ui.rendering.tool_output")
+    original = getattr(module, "_render_expanded_shell", None)
+    if not callable(original):
+        return
+    current: dict[str, str | None] = {"command": None}
+
+    def print_expanded_shell(
+        console: Any, output: str, *, limit: int | None = None
+    ) -> None:
+        tool_output.print_expanded_shell(
+            console, output, limit=limit, command=current["command"]
+        )
+
+    def _render_expanded_shell(console: Any, entry: Any, *, shell_lines: int) -> None:
+        previous = current["command"]
+        current["command"] = getattr(entry, "argument", None)
+        try:
+            original(console, entry, shell_lines=shell_lines)
+        finally:
+            current["command"] = previous
+
+    module.print_expanded_shell = print_expanded_shell
+    module._render_expanded_shell = _render_expanded_shell
 
 
 def _patch_explored_group(module: ModuleType) -> None:
@@ -4524,6 +4991,7 @@ def _patches() -> dict[str, Callable[[ModuleType], None]]:
     if os.environ.get("PENNY_COLOURS") != "0":
         patches[THEME_MODULE] = _recolour_theme
         patches[TOOL_OUTPUT_MODULE] = _patch_tool_output
+        patches[COMPACT_TRANSCRIPT_MODULE] = _patch_compact_transcript
         patches[COMMAND_SYNTAX_MODULE] = _patch_command_syntax
         patches[EXPLORED_GROUP_MODULE] = _patch_explored_group
         patches[SANDBOX_CALLS_MODULE] = _patch_sandbox_calls

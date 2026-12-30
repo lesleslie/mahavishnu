@@ -15,7 +15,7 @@ published to `$HOME` by `scripts/publish_home_assets.py` (see the
 | `plugins/continuity_lifecycle.py` | `~/.config/pydantic-ai-pax/plugins/continuity_lifecycle.py` | Phase 2 lifecycle: Kit presence registration/close, Session-Buddy start/pre-compact/end calls, and a redacted session-end Kit WIP candidate with idempotency ledger |
 | `plugins/continuity_knowledge.py` | `~/.config/pydantic-ai-pax/plugins/continuity_knowledge.py` | Phase 3 guarded commands: `/candidate` reviewable Kit drafts, `/candidates` draft listing, `/fixes` similar-error lookup, `/fix` explicit deduped Session-Buddy writeback |
 | `plugins/kit_inbox.py` | `~/.config/pydantic-ai-pax/plugins/kit_inbox.py` | Idle-time Bodai-Kit direct-message watcher: wakes the session with queued messages |
-| `plugins/run_summary.py` | `~/.config/pydantic-ai-pax/plugins/run_summary.py` | Turning `# Purpose:` comments and shell steps into tool-call summaries |
+| `plugins/run_summary.py` | `~/.config/pydantic-ai-pax/plugins/run_summary.py` | Turning `# Purpose:` comments and shell steps into tool-call summaries, and passing shell commands to expanded-output highlighting |
 | `plugins/agent_tools.py` | `~/.config/pydantic-ai-pax/plugins/agent_tools.py` | Maps disk sub-agent `tools:` frontmatter to capability-wrapped `FileSystem`/`Shell` tools (`SubAgents.tool_resolver` workaround) |
 | `plugins/render_layout_fix.py` | `~/.config/pydantic-ai-pax/plugins/render_layout_fix.py` | Registers plugin-drawn tool headers with `ToolOutput` state, suppresses blank lines for empty plugin renderables, and preserves Penny's live tool-call dots (`StreamRenderer` workaround) |
 | `plugins/frontmatter_fix.py` | `~/.config/pydantic-ai-pax/plugins/frontmatter_fix.py` | Adds YAML folded/literal block-scalar parsing to Harness markdown sub-agent frontmatter (`_parse_frontmatter` workaround) |
@@ -91,7 +91,8 @@ those changes must live here.
 | `ui.rendering.welcome` | `_patch_welcome` | Drops Pax's wordmark; colours the welcome hint's slash commands violet |
 | `ui.rendering.theme` | `_recolour_theme` | Penny's role colours (`PENNY_ROLES`), light-terminal shades, per-role 16-colour slots, diff colours; installs the plain diff renderer; overrides `syntax_theme()` for `penny-rrt` |
 | `config.theme_names` | `_register_penny_palette` | Adds the `penny` and `penny-rrt` palettes (`PENNY_PALETTE_ANSI`) to Termflow's registry so `/theme penny` and `/theme penny-rrt` validate and render |
-| `ui.rendering.tool_output` | `_patch_tool_output` | Tool-name accents (`TOOL_ACCENTS`); live markdown-block headers with a pulsing dot that settles green/red; violet shell headers; green `exit 0` result rows |
+| `ui.rendering.tool_output` | `_patch_tool_output` | Tool-name accents (`TOOL_ACCENTS`); live markdown-block headers with a pulsing dot that settles green/red; violet shell headers; green `exit 0` result rows; syntax-highlighted expanded shell output from a command-derived language hint or JSON/diff sniff, keeping existing ANSI colour intact |
+| `ui.rendering.compact_transcript` | `_patch_compact_transcript` | Passes each expanded shell entry's command to the highlighted shell output renderer |
 | `ui.rendering.explored_group` | `_patch_explored_group` | Green `● Explored …` line with a pulsing dot that settles on the group's outcome |
 | `ui.rendering.rendering` | `_patch_markdown_style` | Orange markdown borders/bullets/numbers, purple inline code, green prompt marker; prompt echoes pad their tinted rows to the full terminal width, like diff rows; wraps `StreamRenderer._render_result` to settle tool-call dots by outcome, and `StreamRenderer._render_with_plugins` so plugin-drawn tool headers (from `run_summary.py`) render as live dot blocks |
 | `ui.prompt.live_prompt` | `_patch_live_prompt` | Working title coloured by activity, white prompt rules, green prompt marker and violet shell marker, `tick()` invalidation for running dot blocks; idle prompt pets (cat/dog/yarn, cow, mushroom thief, UFO, butterflies, hummingbird, horse race; `PENNY_CAT=0` disables, `PENNY_DOG=0` disables the dog). The input hint stays stock Pax: its own muted row below the bottom rule, stock wording, `/input` kept (no floated hint or `F4: delivery` relabel) |
@@ -467,6 +468,7 @@ tracked background tasks cancelled on session end.
 | Variable | Effect |
 |---|---|
 | `PENNY_COLOURS=0` | Skip the colour/UX patches (keep splash, diff and branding patches) |
+| `PENNY_SHELL_OUTPUT_SYNTAX=0` | Disable syntax highlighting of expanded shell output (plain/ANSI-preserving output remains) |
 | `PENNY_TASK_ATTRIBUTION=0` | Disable task `[id]` tags, task accents, and the diff gutter on transcript and launcher surfaces |
 | `PENNY_CAT=0` | Disable the idle prompt pets |
 | `PENNY_DOG=0` | Keep the prompt cat but never spawn the dog |

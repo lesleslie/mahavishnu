@@ -1194,3 +1194,98 @@ def _load_layout_fix_module(name: str) -> types.ModuleType:
     sys.modules[name] = module
     spec.loader.exec_module(module)
     return module
+
+
+def test_run_summary_remembers_shell_command_for_expanded_output(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    module = _load_plugin(monkeypatch)
+    plugin = _plugin_instance(module)
+    event = _FakeFunctionToolCallEvent(
+        _FakeToolCallPart("shell", {"command": "cat src/a.py"}, tool_call_id="call-sh")
+    )
+
+    plugin.render(event)
+
+    assert module._shell_command("call-sh") == "cat src/a.py"
+    assert module._shell_command(None) is None
+    module._remember_shell_command(
+        _FakeFunctionToolCallEvent(
+            _FakeToolCallPart("read_file", {"path": "src/a.py"}, tool_call_id="call-r")
+        )
+    )
+    assert module._shell_command("call-r") is None
+
+
+def test_run_summary_delegates_expanded_output_to_launcher_helper(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    module = _load_plugin(monkeypatch)
+    calls: list[tuple[str, int | None, str | None, str]] = []
+
+    class PromptSurface:
+        def markdown(self, *, render, width, expanded):
+            self.expanded = expanded
+            return types.SimpleNamespace(write=lambda *args, **kwargs: None)
+
+    console = types.SimpleNamespace(
+        is_terminal=True,
+        file=None,
+        width=80,
+        color_system="truecolor",
+        print=lambda *args, **kwargs: None,
+    )
+    surface = PromptSurface()
+    console.file = surface
+
+    class ToolOutput:
+        pass
+
+    tool_output = _stub_module("pydantic_ai_pax.ui.rendering.tool_output")
+    tool_output.EXPAND_HINT = "ctrl+o to expand"  # ty: ignore[missing-attribute]
+    tool_output.ToolOutput = ToolOutput  # ty: ignore[missing-attribute]
+    tool_output.color_system = lambda current: "truecolor"  # ty: ignore[missing-attribute]
+    tool_output.render_to_ansi = (  # ty: ignore[missing-attribute]
+        lambda draw, *, width, colors: (draw(console), "")[1]
+    )
+    tool_output.shell_text = (  # ty: ignore[missing-attribute]
+        lambda line, decoder: Text(line)
+    )
+    tool_output.terminal_text = (  # ty: ignore[missing-attribute]
+        lambda text, keep="\n\t": text
+    )
+    tool_output._penny_print_expanded_shell = (  # ty: ignore[missing-attribute]
+        lambda console, output, *, limit=None, command=None, indent="": calls.append(
+            (output, limit, command, indent)
+        )
+    )
+    prompt = _stub_module("pydantic_ai_pax.ui.prompt")
+    prompt_surface = _stub_module("pydantic_ai_pax.ui.prompt.prompt_surface")
+    prompt_surface.PromptSurface = PromptSurface  # ty: ignore[missing-attribute]
+    prompt.prompt_surface = prompt_surface  # ty: ignore[missing-attribute]
+    ui = sys.modules["pydantic_ai_pax.ui"]
+    rendering = sys.modules["pydantic_ai_pax.ui.rendering"]
+    rendering.tool_output = tool_output  # ty: ignore[missing-attribute]
+    ui.prompt = prompt  # ty: ignore[missing-attribute]
+    for name, stub in {
+        "pydantic_ai_pax.ui.rendering.tool_output": tool_output,
+        "pydantic_ai_pax.ui.prompt": prompt,
+        "pydantic_ai_pax.ui.prompt.prompt_surface": prompt_surface,
+    }.items():
+        monkeypatch.setitem(sys.modules, name, stub)
+
+    module._store_shell_command("call-1", "cat src/a.py")
+    module.install_tool_output()
+    fake = types.SimpleNamespace(
+        _blank_owed=False,
+        _owed=None,
+        _labels={},
+        console=console,
+        separate=lambda: None,
+    )
+
+    block = ToolOutput._row(fake, "call-1", "exit 0", role="muted", expandable=True)
+
+    assert block is not None
+    surface.expanded(source="def f():\n    return 1", width=80)
+    assert calls == [("def f():\n    return 1", None, "cat src/a.py", "  ")]
