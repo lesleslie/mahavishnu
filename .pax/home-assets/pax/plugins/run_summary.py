@@ -11,9 +11,11 @@ no leading prose keeps Pax's default header.
 For `shell` tools, a `# Purpose:` comment (or else a reading of the command's
 simple steps, as in `reading lines 3470-3550 of …/_docs/reference.md;
 searching for "list_tasks" in …/pydantic_ai_pax/ui +2`) replaces Pax's
-multi-line shell header. Commands with a heredoc (`<<`) keep Pax's default
-header so the snippet stays visible. This also covers `shell` calls nested
-inside `run_code`, which code mode renders as their own lines.
+multi-line shell header. A heredoc command (`<<`) is summarized too, from its
+`# Purpose:` comment or its command line (`running a Python heredoc`), never
+its body; with `display.tool_output` on, the command's output shows under the
+summary. This also covers `shell` calls nested inside `run_code`, which code
+mode renders as their own lines.
 
 Task briefs passed to `delegate_task` are asked to open with a `Purpose:` line,
 which the Penny launcher shows in the task row in place of the full brief.
@@ -530,6 +532,90 @@ def _strip_shell_comments(command: str) -> str:
     )
 
 
+_HEREDOC_RE = re.compile(
+    r"<<(?P<dash>-?)\s*(?P<quote>['\"]?)(?P<marker>[A-Za-z_][A-Za-z0-9_]*)(?P=quote)"
+)
+"""A heredoc redirection: `<<`, optional `-`, and its quoted or bare `marker`."""
+_REDIRECT_RE = re.compile(r"^\d*(?:<<<|>>?|<<?|<>|>&|<&|&>>?)")
+"""A shell redirection operator, alone or attached to its target (`>file`, `2>&1`, `&>out`)."""
+
+
+def _heredoc_matches(line: str) -> list[re.Match[str]]:
+    """The heredoc redirections in `line`, ignoring any `<<` inside quotes."""
+    matches: list[re.Match[str]] = []
+    quote: str | None = None
+    escaped = False
+    index = 0
+    while index < len(line):
+        char = line[index]
+        if escaped:
+            escaped = False
+            index += 1
+            continue
+        if char == "\\" and quote != "'":
+            escaped = True
+            index += 1
+            continue
+        if quote is not None:
+            if char == quote:
+                quote = None
+            index += 1
+            continue
+        if char in ('"', "'"):
+            quote = char
+            index += 1
+            continue
+        if line.startswith("<<", index) and not line.startswith("<<<", index):
+            match = _HEREDOC_RE.match(line, index)
+            if match is not None:
+                matches.append(match)
+                index = match.end()
+                continue
+        index += 1
+    return matches
+
+
+def _strip_heredocs(command: str) -> str:
+    """`command` without heredoc bodies or `<<MARKER` redirections, so only its commands remain."""
+    kept: list[str] = []
+    pending: list[tuple[str, bool]] = []
+    for line in command.splitlines():
+        if pending:
+            marker, strip_tabs = pending[0]
+            candidate = line.lstrip("\t") if strip_tabs else line
+            if candidate.rstrip("\r") == marker:
+                pending.pop(0)
+            continue
+        matches = _heredoc_matches(line)
+        if not matches:
+            kept.append(line)
+            continue
+        for match in reversed(matches):
+            line = line[: match.start()] + line[match.end() :]
+        kept.append(line)
+        pending.extend(
+            (match.group("marker"), bool(match.group("dash"))) for match in matches
+        )
+    return "\n".join(kept)
+
+
+def _strip_redirects(tokens: list[str]) -> list[str]:
+    """Drop redirection operators and their targets, so a command's own words form its action."""
+    kept: list[str] = []
+    skip_target = False
+    for token in tokens:
+        if skip_target:
+            skip_target = False
+            continue
+        if token in (">", ">>", "<", "<<", "<<<", "<>", "&>", "&>>"):
+            skip_target = True
+            continue
+        if _REDIRECT_RE.match(token):
+            continue
+        kept.append(token)
+    return kept
+
+
 def _split_unquoted(text: str, operators: tuple[str, ...]) -> list[str]:
     """Split `text` on any of `operators` outside quotes; a backslash escapes the next character."""
     ordered = sorted(operators, key=len, reverse=True)
@@ -712,6 +798,7 @@ def _git_action(args: list[str]) -> str:
 
 def _simple_command_action(tokens: list[str]) -> str | None:
     """A short phrase for one simple command, or `None` for noise such as `echo`."""
+    tokens = _strip_redirects(tokens)
     while tokens and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=.*", tokens[0]):
         tokens = tokens[1:]
     while tokens:
@@ -778,7 +865,9 @@ def _simple_command_action(tokens: list[str]) -> str | None:
         if "-c" in args:
             return "running a Python one-liner"
         script = next((arg for arg in args if not arg.startswith("-")), None)
-        return f"running {_short_path(script, 40)}" if script else "running Python"
+        if script:
+            return f"running {_short_path(script, 40)}"
+        return "running a Python heredoc" if "-" in args else "running Python"
     if name in ("node", "bun", "deno"):
         script = next((arg for arg in args if not arg.startswith("-")), None)
         return f"running {_short_path(script, 40)}" if script else f"running {name}"
@@ -814,15 +903,14 @@ def _shell_actions(command: str) -> list[str]:
 def _shell_summary(command: str) -> str | None:
     """A shell command's purpose comment or its steps; `None` to keep Pax's default header.
 
-    A heredoc command keeps the default header so the snippet it carries stays visible.
+    A heredoc command's body is never read as shell steps; its `# Purpose:` comment (which may
+    sit inside the body) or its command line is summarized instead.
     """
-    if "<<" in command:
-        return None
     if purpose := _purpose_comment(command):
         return purpose
     if purpose := _leading_comment(command):
         return purpose
-    actions = _shell_actions(command)
+    actions = _shell_actions(_strip_heredocs(command))
     if not actions:
         return None
     summary = "; ".join(actions[:3])

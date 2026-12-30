@@ -369,6 +369,49 @@ def test_task_file_reads_and_shell_get_summary_lines(
     assert "pytest" in shell.summary
 
 
+def test_python_heredoc_shell_gets_a_summary(monkeypatch: pytest.MonkeyPatch) -> None:
+    module = _load_plugin(monkeypatch)
+    plugin = _plugin_instance(module)
+
+    command = "python3 - <<'PY'\nE = \"\\x1b[34m\"\nprint(E)\nPY"
+    header = plugin.render(
+        _FakeFunctionToolCallEvent(
+            _FakeToolCallPart("shell", {"command": command}, tool_call_id="call-h")
+        )
+    )
+    assert header is not None
+    assert header.name == "shell"
+    assert header.summary == "running a Python heredoc"
+
+    chained = "python3 - <<'PY'\nprint('x')\nPY\nls /tmp"
+    assert module._shell_summary(chained) == "running a Python heredoc; listing /tmp"
+
+
+def test_heredoc_body_is_not_read_as_shell_steps(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    module = _load_plugin(monkeypatch)
+
+    command = "python3 - <<'PY'\nsubprocess.run(['git', 'status'])\nprint('x')\nPY"
+    assert module._shell_summary(command) == "running a Python heredoc"
+    assert module._shell_summary("cat > notes.txt <<'EOF'\nbody line\nEOF") == (
+        "reading files"
+    )
+    # A shift operator inside quotes is not a heredoc redirection.
+    assert module._shell_summary("python3 -c 'x = a << b'\nls /tmp") == (
+        "running a Python one-liner; listing /tmp"
+    )
+
+
+def test_heredoc_purpose_comment_names_the_summary(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    module = _load_plugin(monkeypatch)
+
+    command = "python3 - <<'PY'\n# Purpose: checking ANSI colours\nprint('x')\nPY"
+    assert module._shell_summary(command) == "checking ANSI colours"
+
+
 def test_child_tool_header_indents_under_shown_run_code(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

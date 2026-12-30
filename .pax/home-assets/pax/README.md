@@ -306,8 +306,10 @@ tell apart:
   work scope, bounded by `CONTINUITY_BUDGET`, and reports an
   unavailable source honestly instead of blocking the panel.
 - **run_summary.py** — turns a `run_code` snippet's leading `# Purpose:` comment
-  (or a reading of the shell steps) into the tool-call header summary. Its
-  `_ToolHeader` is a Penny-aware header whose dot the launcher drives.
+  (or a reading of the shell steps) into the tool-call header summary; a
+  heredoc shell command is summarized from its `# Purpose:` comment or command
+  line (`running a Python heredoc`), never its body. Its `_ToolHeader` is a
+  Penny-aware header whose dot the launcher drives.
 - **harness_hooks.py** — runs `hooks.json` manifests as a session-scoped plugin
   (session/turn lifecycle, `before_tool`/`after_tool` hooks).
 - **minimax.py** — registers `minimax:` models via `MINIMAX_API_KEY` (or the
