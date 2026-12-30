@@ -82,7 +82,7 @@ STATE_DOT_COLORS = {
 }
 """Dot colours matching iTerm2's built-in program-status palette."""
 TOOL_COLORS = {
-    "run_code": "2A55FF",
+    "run_code": "3B66FF",
     "shell": "A06BFF",
     "read_file": "6B93FF",
     "list_files": "6B93FF",

@@ -278,7 +278,7 @@ def test_tool_color_matches_palette_and_families(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     plugin, _ = _load_plugin(monkeypatch)
-    assert plugin._tool_color("run_code") == "2A55FF"
+    assert plugin._tool_color("run_code") == "3B66FF"
     assert plugin._tool_color("shell") == "A06BFF"
     assert plugin._tool_color("write_file") == "38D39F"
     assert plugin._tool_color("mcp__read_something") == "6B93FF"

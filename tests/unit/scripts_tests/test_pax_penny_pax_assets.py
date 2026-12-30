@@ -4004,7 +4004,7 @@ def test_launcher_registers_penny_palette_for_theme_names(
         assert palette.fg == "#BBBBBB"
         assert len(palette.ansi) == 16
         assert palette.ansi[1] == "#FF2424"
-        assert palette.ansi[4] == "#2A55FF"
+        assert palette.ansi[4] == "#3B66FF"
         assert palette.ansi[12] == "#6B93FF"
     assert (
         launcher.PATCHES[launcher.THEME_NAMES_MODULE]
@@ -4059,10 +4059,10 @@ def test_launcher_penny_slots_keep_each_colour_separate(
 
     slots = theme._SLOTS
     assert slots["#6B93FF"] == 12
-    assert slots["#2A55FF"] == 4
+    assert slots["#3B66FF"] == 4
     assert slots["#22D3EE"] == 6
     assert slots["#2CF54A"] == 14
-    assert slots["#FFF566"] == 3
+    assert slots["#D9C152"] == 3
     assert slots["#FF2424"] == 1
     assert slots["#9A9086"] == 8
     assert slots["#A06BFF"] == 5
@@ -4454,14 +4454,14 @@ def test_task_accent_panel_row_marks_id_and_restores_muted(
     )
     row = _panel_row(launcher, _accent_theme(launcher, sgr=lambda colour: muted))
 
-    assert f"\x1b[22m\x1b[38;2;44;177;115m[939ce178]{muted} " in row
+    assert f"\x1b[22m{muted}[\x1b[38;2;44;177;115m939ce178{muted}] " in row
     assert launcher._ANSI_ESCAPE.sub("", row) == launcher._ANSI_ESCAPE.sub("", baseline)
     other = _panel_row(
         launcher,
         _accent_theme(launcher, sgr=lambda colour: muted),
         ident="256b450f0000000000000000000000ab",
     )
-    assert "\x1b[38;2;35;139;110m[256b450f]" in other
+    assert f"{muted}[\x1b[38;2;35;139;110m256b450f{muted}]" in other
     monkeypatch.setenv("PENNY_TASK_ATTRIBUTION", "0")
     assert _panel_row(launcher, _accent_theme(launcher, sgr=lambda colour: muted)) == (
         baseline
@@ -4723,7 +4723,9 @@ def test_task_accent_surfaces_agree_on_one_id(
         theme, accent_hex
     )
     panel = _panel_row(launcher, theme)
-    assert f"\x1b[22m{launcher._task_accent_sgr(theme, _TASK_ID)}[939ce178]" in panel
+    muted = theme.sgr(theme.MUTED)
+    accent_sgr = launcher._task_accent_sgr(theme, _TASK_ID)
+    assert f"\x1b[22m{muted}[{accent_sgr}939ce178{muted}]" in panel
     events = _events_module(launcher, theme)
     launcher._patch_tasks(events)
     row = events.task_row(

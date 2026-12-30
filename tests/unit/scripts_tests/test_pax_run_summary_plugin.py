@@ -579,8 +579,13 @@ def test_task_attribution_header_shows_tag_and_accent(
     row = rows[0]
     assert row.plain == "● run_code [939ce178] · test"
     assert row.style == "#939ce1"
-    tag_span = next(s for s in row.spans if row.plain[s.start : s.end] == " [939ce178]")
+    tag_span = next(s for s in row.spans if row.plain[s.start : s.end] == "939ce178")
     assert tag_span.style == "#939ce1"
+    for bracket in (" [", "]"):
+        span = next(
+            s for s in row.spans if row.plain[s.start : s.end] == bracket
+        )
+        assert span.style == "#9A9086"
 
 
 @pytest.mark.req(["REQ-PAXATTR-002", "REQ-PAXATTR-004", "REQ-PAXATTR-005"])
@@ -849,8 +854,13 @@ def test_task_attribution_dot_style_wins_over_accent(
     row = next(iter(header.__rich_console__(console, console.options)))
 
     assert row.style == "red"
-    tag_span = next(s for s in row.spans if row.plain[s.start : s.end] == " [939ce178]")
+    tag_span = next(s for s in row.spans if row.plain[s.start : s.end] == "939ce178")
     assert tag_span.style == "#939ce1"
+    bracket_spans = [
+        s for s in row.spans if row.plain[s.start : s.end] in (" [", "]")
+    ]
+    assert len(bracket_spans) == 2
+    assert all(s.style == "#9A9086" for s in bracket_spans)
 
 
 # -- render_layout_fix must compose with Penny's live tool-call dots --

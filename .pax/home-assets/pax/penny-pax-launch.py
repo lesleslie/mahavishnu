@@ -108,10 +108,10 @@ DEFAULT_DIFF_LINE_PAIRS = 2_000_000
 PENNY_ROLES: dict[str, tuple[str, str, int, str, int, bool]] = {
     # base constant: (role constant, hex, 16-colour code, light hex, light 256 index, bold)
     "LITHIUM": ("ACCENT", "#6B93FF", 94, "#2C5BD6", 26, True),
-    "AI_CYAN": ("INFO", "#2A55FF", 94, "#1A3ED0", 26, True),
+    "AI_CYAN": ("INFO", "#3B66FF", 94, "#1A3ED0", 26, True),
     "PURPLE": ("THINKING", "#22D3EE", 96, "#147F8F", 30, False),
     "AQUA": ("SUCCESS", "#2CF54A", 92, "#0D7A2B", 22, False),
-    "AI_YELLOW": ("WARNING", "#FFF566", 93, "#786A12", 95, True),
+    "AI_YELLOW": ("WARNING", "#D9C152", 93, "#786A12", 95, True),
     "CALCIUM": ("ERROR", "#FF2424", 91, "#C41B1B", 160, False),
     "GREY": ("MUTED", "#9A9086", 90, "#6B635A", 242, False),
     "SUGAR": ("", "#C9D6E2", 97, "#6F767C", 243, False),
@@ -121,7 +121,7 @@ SHELL_VIOLET = "#A06BFF"
 LIGHT_VIOLET = "#6D3FD1"
 EDIT_ORANGE = "#FF9E2E"
 LIGHT_EDIT_ORANGE = "#9A5310"
-RUN_CODE_BLUE = "#2A55FF"
+RUN_CODE_BLUE = "#3B66FF"
 DIFF_ADDITION = "#1D7A3A"
 DIFF_DELETION = "#9B2640"
 
@@ -138,8 +138,8 @@ PENNY_PALETTE_ANSI = (
     "#36182D",  # 0  dark purple
     "#FF2424",  # 1  ERROR (CALCIUM)      — syntax: variables, constants, errors
     "#2CF54A",  # 2  SUCCESS (AQUA)       — syntax: function and class names, insertions
-    "#FFF566",  # 3  WARNING (AI_YELLOW)  — syntax: strings
-    "#2A55FF",  # 4  INFO (AI_CYAN)       — syntax: keywords, numbers
+    "#D9C152",  # 3  WARNING (AI_YELLOW)  — syntax: strings
+    "#3B66FF",  # 4  INFO (AI_CYAN)       — syntax: keywords, numbers
     "#A06BFF",  # 5  SHELL_VIOLET         — syntax: word operators, decorators, subheadings
     "#22D3EE",  # 6  THINKING (PURPLE)    — syntax: types, builtins, attributes, namespaces
     "#C9D6E2",  # 7  SUGAR
@@ -3059,13 +3059,7 @@ def _patch_live_prompt(module: ModuleType) -> None:
             head = "─ Working "
             if not title.startswith(head):
                 return title
-            status = getattr(self, "_penny_status", None)
-            activity = ""
-            if status is not None:
-                shown = status.sub_agent() or status
-                activity = getattr(shown, "activity", "") or ""
-            colour = _activity_colour(theme, activity)
-            glyph_style = _style_sgr(theme, colour)
+            glyph_style = _style_sgr(theme, theme.MUTED)
             rule = _rule_style(theme)
             tail = title[len(head) :]
             accent = theme.sgr(theme.ACCENT)
@@ -3338,19 +3332,20 @@ def _patch_tasks(module: ModuleType) -> None:
                     else theme.ERROR
                 )
                 state_style = _style_sgr(theme, role)
-            marker = glyph if record.status == "running" else "!"
             muted = theme.sgr(theme.MUTED)
+            marker = glyph if record.status == "running" else "!"
+            marker_style = muted if record.status == "running" else state_style
             id_style = _task_accent_sgr(theme, record.id)
             if id_style == muted:
                 id_part = f"{muted}[{record.id[:8]}] "
             else:
-                # The name may be bold; reset intensity so the id keeps the plain accent.
-                id_part = f"\x1b[22m{id_style}[{record.id[:8]}]{muted} "
+                # Brackets stay chrome; only the id takes the task accent.
+                id_part = f"\x1b[22m{muted}[{id_style}{record.id[:8]}{muted}] "
             name_style = _style_sgr(theme, _task_name_colour(theme, name))
             tokens = _format_tokens(_task_usage_total(module, self, record))
             token_segment = f" · {tokens}" if tokens else ""
             return (
-                f"{'  ' * depth}{state_style}{marker} {name_style}{name} "
+                f"{'  ' * depth}{marker_style}{marker} {name_style}{name} "
                 f"{id_part}{elapsed} · {mode}{token_segment} · "
                 f"{state_style}{module.terminal_text(state or '')}{muted}{suffix}\x1b[0m"
             )
@@ -3365,7 +3360,7 @@ def _patch_tasks(module: ModuleType) -> None:
             clean_name = module.terminal_text(call.tool_name, keep="")
             clean_id = module.terminal_text(call.call_id[:8], keep="")
             return (
-                f"{style}{glyph} {style}{clean_name} "
+                f"{muted}{glyph} {style}{clean_name} "
                 f"{muted}[{clean_id}] · background\x1b[0m"
             )
 
@@ -3493,7 +3488,7 @@ def _patch_task_view(module: ModuleType) -> None:
         if running:
             glyph = frame
             colour_style = _style_sgr(theme, _activity_colour(theme, info.activity))
-            glyph_style = colour_style
+            glyph_style = theme.sgr(theme.MUTED)
             state_style = colour_style
         else:
             glyph, role = module._SETTLED.get(info.outcome or "", ("✗", theme.ERROR))
@@ -3552,7 +3547,7 @@ def _patch_task_view(module: ModuleType) -> None:
         family_style = _style_sgr(theme, _tool_colour(theme, tool.tool_name))
         if running:
             glyph = frame
-            glyph_style = family_style
+            glyph_style = theme.sgr(theme.MUTED)
             state_style = family_style
         else:
             glyph, role = module._SETTLED.get(tool.outcome or "", ("✗", theme.ERROR))

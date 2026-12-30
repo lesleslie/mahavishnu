@@ -117,7 +117,7 @@ Selecting `/theme penny` (or saving `display.theme = "penny"`) uses a Termflow
 roles to the hexes they already have:
 
 - `PENNY_PALETTE_ANSI` holds the 16 slots: ERROR `#FF2424` (1), SUCCESS
-  `#2CF54A` (2, also 14), WARNING `#FFF566` (3), INFO `#2A55FF` (4),
+  `#2CF54A` (2, also 14), WARNING `#D9C152` (3), INFO `#3B66FF` (4),
   SHELL_VIOLET `#A06BFF` (5), THINKING `#22D3EE` (6), SUGAR `#C9D6E2` (7), MUTED
   `#9A9086` (8), ELEMENT_PURPLE `#49353F` (10), AMBER `#FFB347` (11), ACCENT
   `#6B93FF` (12), EDIT_ORANGE `#FF9E2E` (13), LIGHT_PURPLE `#F0E0FD` (15),

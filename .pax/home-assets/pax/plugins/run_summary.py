@@ -79,7 +79,7 @@ if TYPE_CHECKING:
     from collections.abc import Collection, Sequence
 
 TOOL_COLORS: dict[str, str] = {
-    "run_code": "bold #2A55FF",
+    "run_code": "bold #3B66FF",
     "shell": "bold #A06BFF",
     "read_file": f"bold {theme.SUCCESS}",
     "file_info": f"bold {theme.SUCCESS}",
@@ -985,7 +985,9 @@ class _ToolHeader:
             style=theme.color(TOOL_COLORS.get(self.name, DEFAULT_TOOL_COLOR)),
         )
         if self.task_tag:
-            prefix.append(f" [{self.task_tag}]", style=self.task_style or muted)
+            prefix.append(" [", style=muted)
+            prefix.append(self.task_tag, style=self.task_style or muted)
+            prefix.append("]", style=muted)
         if not self.summary:
             yield prefix
             return

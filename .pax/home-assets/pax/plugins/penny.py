@@ -92,7 +92,7 @@ SPLASH_CHROME_ROWS = 10
 REPORT_BUDGET = 7.0
 STYLES = {
     "ok": "#2CF54A",
-    "degraded": "#FFF566",
+    "degraded": "#D9C152",
     "unhealthy": "#FF2424",
     "disabled": "#9A9086",
     "unknown": "#9A9086",
