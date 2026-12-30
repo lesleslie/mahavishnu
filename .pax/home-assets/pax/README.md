@@ -404,8 +404,11 @@ non-terminal sessions get the aligned plain-text table. For `penny` and
 palettes show slot and hex only. `/colors <slot|constant|role> <#rrggbb>` (or
 `/colors set ...`) updates the active Termflow palette in place and re-applies
 it with OSC, so a colour trial takes effect live for the session;
-`/colors reset [selector]` restores the session baseline. Live edits are
-session-local and are not written back to the launcher.
+`/colors reset [selector]` restores the session baseline. `/colors save` writes
+the changed slots to `~/.config/pydantic-ai-pax/penny-colors.json`, which the
+launcher applies to registered palettes at startup (`penny` and `penny-rrt`
+share the `penny` key); `/colors unsave [selector]` removes saved overrides
+(effective next launch).
 
 ### iTerm2 HUD and peek helper
 

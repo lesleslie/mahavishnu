@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 import importlib.util
 import io
+import json
 from pathlib import Path
 import re
 import sys
@@ -2278,3 +2279,39 @@ async def test_colors_rejects_bad_input_and_default_theme(
     theme = sys.modules["pydantic_ai_pax.ui.rendering.theme"]
     theme.current = lambda: None  # ty: ignore[missing-attribute]
     assert "current theme is default" in await plugin._cmd_colors([])
+
+
+async def test_colors_save_and_unsave_persist_overrides(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    penny = _load_penny(monkeypatch)
+    _interactive_env(monkeypatch, penny)
+    _install_colors_theme(monkeypatch)
+    path = tmp_path / "penny-colors.json"
+    monkeypatch.setattr(penny, "_COLOR_OVERRIDES_PATH", path)
+    host = _host(terminal=True)
+    host.console.file = io.StringIO()
+    plugin = penny.Penny(host, None)
+
+    assert await plugin._cmd_colors(["save"]) == "Colors: no live colour changes to save."
+
+    await plugin._cmd_colors(["4", "#FF00AA"])
+    message = await plugin._cmd_colors(["save"])
+    assert "saved 1 slot override(s) for penny" in message
+    assert json.loads(path.read_text(encoding="utf-8")) == {"penny": {"4": "#FF00AA"}}
+
+    await plugin._cmd_colors(["thinking", "#123456"])
+    message = await plugin._cmd_colors(["save"])
+    assert "saved 2 slot override(s) for penny" in message
+    assert json.loads(path.read_text(encoding="utf-8")) == {
+        "penny": {"4": "#FF00AA", "6": "#123456"}
+    }
+
+    message = await plugin._cmd_colors(["unsave", "4"])
+    assert "removed saved override for slot 4" in message
+    assert json.loads(path.read_text(encoding="utf-8")) == {"penny": {"6": "#123456"}}
+
+    message = await plugin._cmd_colors(["unsave"])
+    assert "removed all saved overrides" in message
+    assert json.loads(path.read_text(encoding="utf-8")) == {}
+    assert "no saved overrides" in await plugin._cmd_colors(["unsave"])

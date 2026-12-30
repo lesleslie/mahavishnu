@@ -4017,6 +4017,47 @@ def test_launcher_registers_penny_palette_for_theme_names(
     )
 
 
+def test_launcher_applies_saved_palette_overrides(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    launcher = _load_module(_LAUNCHER, "pax_penny_palette_overrides_test")
+
+    class TerminalPalette:
+        def __init__(
+            self, *, name: str, bg: str, fg: str, ansi: tuple[str, ...]
+        ) -> None:
+            self.name, self.bg, self.fg, self.ansi = name, bg, fg, ansi
+
+    themes = types.ModuleType("termflow.themes")
+    themes.PALETTES = {  # ty: ignore[missing-attribute]
+        "tokyo_night": TerminalPalette(
+            name="tokyo_night",
+            bg="#000000",
+            fg="#FFFFFF",
+            ansi=("#000000",) * 16,
+        )
+    }
+    themes.TerminalPalette = TerminalPalette  # ty: ignore[missing-attribute]
+    termflow = types.ModuleType("termflow")
+    termflow.themes = themes  # ty: ignore[missing-attribute]
+    monkeypatch.setitem(sys.modules, "termflow", termflow)
+    monkeypatch.setitem(sys.modules, "termflow.themes", themes)
+    path = tmp_path / "penny-colors.json"
+    path.write_text(
+        json.dumps({"penny": {"4": "#ff00aa"}, "tokyo_night": {"1": "#010203"}}),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(launcher, "COLOR_OVERRIDES_PATH", path)
+
+    launcher._register_penny_palette()
+
+    for name in ("penny", "penny-rrt"):
+        assert themes.PALETTES[name].ansi[4] == "#FF00AA"
+    assert themes.PALETTES["tokyo_night"].ansi[1] == "#010203"
+    path.write_text("{bad", encoding="utf-8")
+    assert launcher._load_palette_overrides() == {}
+
+
 def test_launcher_penny_slots_keep_each_colour_separate(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

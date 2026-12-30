@@ -60,6 +60,9 @@ SPLASH_GIF = Path.home() / ".config" / "pydantic-ai-pax" / "penny-splash" / "spl
 SPLASH_KITTY = (
     Path.home() / ".config" / "pydantic-ai-pax" / "penny-splash" / "splash-kitty.json"
 )
+COLOR_OVERRIDES_PATH = Path.home() / ".config" / "pydantic-ai-pax" / "penny-colors.json"
+"""Persisted `/colors save` slot overrides; `penny-rrt` shares the `penny` key."""
+_OVERRIDE_HEX_RE = re.compile(r"\A#[0-9A-Fa-f]{6}\Z")
 ITERM_IMAGE_CHUNK = 512 * 1024
 ITERM_GIF_DECODE_PER_FRAME = 0.05
 """Seconds budgeted per frame for iTerm2's sandboxed animated-GIF decoder.
@@ -322,6 +325,47 @@ def _patch_plugin_report(module: ModuleType) -> None:
     module._report_own_plugins = report_own
 
 
+def _load_palette_overrides() -> dict[str, dict[int, str]]:
+    """Read persisted `/colors save` overrides, ignoring missing or invalid files."""
+    try:
+        data = json.loads(COLOR_OVERRIDES_PATH.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    overrides: dict[str, dict[int, str]] = {}
+    for name, slots in data.items():
+        if not isinstance(name, str) or not isinstance(slots, dict):
+            continue
+        clean: dict[int, str] = {}
+        for slot_key, value in slots.items():
+            if not isinstance(value, str) or not _OVERRIDE_HEX_RE.match(value.strip()):
+                continue
+            try:
+                slot = int(str(slot_key))
+            except ValueError:
+                continue
+            if 0 <= slot < 16:
+                clean[slot] = value.strip().upper()
+        if clean:
+            overrides[name] = clean
+    return overrides
+
+
+def _apply_palette_overrides(palettes: dict[str, Any]) -> None:
+    """Apply persisted `/colors save` overrides to registered Termflow palettes."""
+    for name, slots in _load_palette_overrides().items():
+        targets = PENNY_THEMES if name == "penny" else (name,)
+        for target in targets:
+            palette = palettes.get(target)
+            if palette is None:
+                continue
+            ansi = list(palette.ansi)
+            for slot, value in slots.items():
+                ansi[slot] = value
+            palette.ansi = tuple(ansi)
+
+
 def _register_penny_palette(module: ModuleType | None = None) -> None:
     """Add the `penny` palettes to Termflow's registry, before Pax validates `display.theme`.
 
@@ -339,6 +383,7 @@ def _register_penny_palette(module: ModuleType | None = None) -> None:
             fg=PENNY_PALETTE_FG,
             ansi=PENNY_PALETTE_ANSI,
         )
+    _apply_palette_overrides(PALETTES)
 
 
 def _penny_prompt_background(theme: ModuleType) -> str | None:

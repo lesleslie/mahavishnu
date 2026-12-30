@@ -95,9 +95,13 @@ _COLOR_SLOT_META: dict[int, tuple[str, str, str]] = {
 }
 _COLOR_USAGE = (
     "Usage: /colors | /colors <slot|constant|role> <#rrggbb> | "
-    "/colors reset [slot|constant|role]"
+    "/colors reset [slot|constant|role] | /colors save | "
+    "/colors unsave [slot|constant|role]"
 )
 _COLOR_HEX_RE = re.compile(r"\A#?([0-9a-fA-F]{6})\Z")
+_COLOR_OVERRIDES_PATH = (
+    Path.home() / ".config" / "pydantic-ai-pax" / "penny-colors.json"
+)
 
 
 def _color_slot_label(
@@ -209,6 +213,45 @@ def _apply_live_palette(theme_module: Any, name: str, host: Any) -> None:
         theme_module.apply(name, output=output)
     except Exception:  # OSC repaint failure must not break the command
         logger.debug("penny: live palette apply failed", exc_info=True)
+
+
+def _color_override_key(name: str) -> str:
+    return "penny" if name in _PENNY_PALETTE_NAMES else name
+
+
+def _read_color_overrides() -> dict[str, dict[str, str]]:
+    try:
+        data = json.loads(_COLOR_OVERRIDES_PATH.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    overrides: dict[str, dict[str, str]] = {}
+    for name, slots in data.items():
+        if not isinstance(name, str) or not isinstance(slots, dict):
+            continue
+        clean: dict[str, str] = {}
+        for slot_key, value in slots.items():
+            if not isinstance(value, str):
+                continue
+            match = _COLOR_HEX_RE.match(value.strip())
+            slot_text = str(slot_key)
+            if match is None or not slot_text.isdigit():
+                continue
+            slot = int(slot_text)
+            if 0 <= slot < 16:
+                clean[str(slot)] = f"#{match.group(1).upper()}"
+        if clean:
+            overrides[name] = clean
+    return overrides
+
+
+def _write_color_overrides(overrides: dict[str, dict[str, str]]) -> None:
+    _COLOR_OVERRIDES_PATH.parent.mkdir(parents=True, exist_ok=True)
+    payload = json.dumps(overrides, indent=2, sort_keys=True) + "\n"
+    tmp = _COLOR_OVERRIDES_PATH.with_name(_COLOR_OVERRIDES_PATH.name + ".tmp")
+    tmp.write_text(payload, encoding="utf-8")
+    tmp.replace(_COLOR_OVERRIDES_PATH)
 SWEEP_WIDTH = 7
 SWEEP_FRAMES = 18
 SWEEP_INTERVAL = 0.05
@@ -2682,8 +2725,8 @@ class Penny(Plugin):
             if name
         )
         if not args:
-            return ("list", "set", "reset", *selectors)
-        if len(args) == 1 and args[0].lower() in ("set", "reset"):
+            return ("list", "set", "reset", "save", "unsave", *selectors)
+        if len(args) == 1 and args[0].lower() in ("set", "reset", "unsave"):
             return selectors
         return ()
 
@@ -2708,6 +2751,12 @@ class Penny(Plugin):
         verb = tokens[0].lower()
         if verb == "reset":
             return self._reset_colors(theme, name, palette, tokens[1:], meta)
+        if verb == "save":
+            if len(tokens) > 1:
+                return _COLOR_USAGE
+            return self._save_colors(name, palette)
+        if verb == "unsave":
+            return self._unsave_colors(name, palette, tokens[1:], meta)
         if verb == "set":
             tokens = tokens[1:]
         if len(tokens) != 2:
@@ -2781,6 +2830,72 @@ class Penny(Plugin):
             message = "Colors: restored all 16 slots to the session baseline."
         palette.ansi = tuple(ansi)
         _apply_live_palette(theme, name, self.host)
+        return message
+
+    def _save_colors(self, name: str, palette: Any) -> str:
+        baseline = self._color_baselines.get(name)
+        if baseline is None:
+            return "Colors: no live colour changes to save."
+        changed = {
+            str(slot): ansi
+            for slot, (ansi, base) in enumerate(
+                zip(palette.ansi, baseline, strict=True)
+            )
+            if ansi != base
+        }
+        if not changed:
+            return "Colors: no live colour changes to save."
+        key = _color_override_key(name)
+        try:
+            overrides = _read_color_overrides()
+            overrides.setdefault(key, {}).update(changed)
+            _write_color_overrides(overrides)
+        except OSError as exc:
+            return f"Colors: could not save overrides ({type(exc).__name__})."
+        return (
+            f"Colors: saved {len(changed)} slot override(s) for {key} "
+            f"to {_COLOR_OVERRIDES_PATH}."
+        )
+
+    def _unsave_colors(
+        self,
+        name: str,
+        palette: Any,
+        args: list[str],
+        meta: Mapping[int, tuple[str, str, str]] | None,
+    ) -> str:
+        if len(args) > 1:
+            return _COLOR_USAGE
+        key = _color_override_key(name)
+        overrides = _read_color_overrides()
+        saved = overrides.get(key, {})
+        if not saved:
+            return f"Colors: no saved overrides for {key}."
+        if args:
+            slot = _resolve_color_slot(args[0], tuple(palette.ansi), meta)
+            if slot is None:
+                return f"Colors: unknown slot, constant or role {args[0]!r}."
+            if str(slot) not in saved:
+                return f"Colors: no saved override for {_color_slot_label(slot, meta)}."
+            del saved[str(slot)]
+            message = (
+                f"Colors: removed saved override for {_color_slot_label(slot, meta)} "
+                f"({key}); takes effect next launch."
+            )
+        else:
+            saved = {}
+            message = (
+                f"Colors: removed all saved overrides for {key}; "
+                "takes effect next launch."
+            )
+        if saved:
+            overrides[key] = saved
+        else:
+            overrides.pop(key, None)
+        try:
+            _write_color_overrides(overrides)
+        except OSError as exc:
+            return f"Colors: could not save overrides ({type(exc).__name__})."
         return message
 
     async def _show_fleet(self, args: list[str]) -> str:
