@@ -16,6 +16,7 @@ import asyncio
 from dataclasses import dataclass
 from datetime import UTC, datetime
 import importlib.util
+import io
 from pathlib import Path
 import re
 import sys
@@ -24,6 +25,7 @@ from typing import Any, Self
 
 import pytest
 from rich.cells import cell_len as rich_cell_len
+from rich.table import Table
 
 pytestmark = pytest.mark.unit
 
@@ -129,6 +131,60 @@ def _interactive_env(
 ) -> None:
     monkeypatch.setenv("PENNY_LAUNCH", "1")
     monkeypatch.setattr(penny.sys, "stdin", _Stdin(tty=tty))
+
+
+_PENNY_ANSI = (
+    "#36182D",
+    "#FF2424",
+    "#2CF54A",
+    "#D9C152",
+    "#22D3EE",
+    "#A06BFF",
+    "#9B77FF",
+    "#C9D6E2",
+    "#9A9086",
+    "#FF5555",
+    "#49353F",
+    "#FFB347",
+    "#6B93FF",
+    "#FF9E2E",
+    "#3B66FF",
+    "#F0E0FD",
+)
+
+
+def _install_colors_theme(
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    name: str = "penny",
+    ansi: tuple[str, ...] = _PENNY_ANSI,
+) -> tuple[types.SimpleNamespace, list[tuple[str, object]]]:
+    palette = types.SimpleNamespace(
+        name=name, bg="#000000", fg="#BBBBBB", ansi=tuple(ansi)
+    )
+    applied: list[tuple[str, object]] = []
+
+    def apply(theme_name: str, *, output: object) -> None:
+        applied.append((theme_name, output))
+
+    theme = types.ModuleType("pydantic_ai_pax.ui.rendering.theme")
+    theme.name = lambda: name  # ty: ignore[missing-attribute]
+    theme.current = lambda: palette  # ty: ignore[missing-attribute]
+    theme.apply = apply  # ty: ignore[missing-attribute]
+    rendering = types.ModuleType("pydantic_ai_pax.ui.rendering")
+    rendering.theme = theme  # ty: ignore[missing-attribute]
+    ui = types.ModuleType("pydantic_ai_pax.ui")
+    ui.rendering = rendering  # ty: ignore[missing-attribute]
+    pax = sys.modules.get("pydantic_ai_pax") or types.ModuleType("pydantic_ai_pax")
+    pax.ui = ui  # ty: ignore[missing-attribute]
+    for module_name, module in {
+        "pydantic_ai_pax": pax,
+        "pydantic_ai_pax.ui": ui,
+        "pydantic_ai_pax.ui.rendering": rendering,
+        "pydantic_ai_pax.ui.rendering.theme": theme,
+    }.items():
+        monkeypatch.setitem(sys.modules, module_name, module)
+    return palette, applied
 
 
 def _services_all_ok() -> dict[str, tuple[str, bool]]:
@@ -2115,3 +2171,110 @@ def test_launcher_task_view_settled_row_and_background_mode_unchanged(
     assert "· 12.4k tok" in second
     plain = _ANSI_RE.sub("", second)
     assert module.cell_len(plain) <= 34
+
+
+def test_colors_commands_registered(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    penny = _load_penny(monkeypatch)
+    _interactive_env(monkeypatch, penny)
+    plugin = penny.Penny(_host(), None)
+
+    commands = {command.name: command for command in plugin.get_commands()}
+
+    assert "colors" in commands
+    assert "palette" in commands
+    assert commands["colors"].handler == plugin._cmd_colors
+    assert commands["palette"].handler == plugin._cmd_colors
+
+
+async def test_colors_plain_table_lists_all_slots(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    penny = _load_penny(monkeypatch)
+    _interactive_env(monkeypatch, penny)
+    _install_colors_theme(monkeypatch)
+    plugin = penny.Penny(_host(terminal=False), None)
+
+    text = await plugin._cmd_colors([])
+
+    lines = text.splitlines()
+    assert lines[0] == "theme penny · 16 ANSI slots"
+    assert lines[1] == "bg #000000 · fg #BBBBBB"
+    assert lines[2].split() == ["Slot", "Hex", "Constant", "Role", "Use"]
+    assert len(lines) == 19
+    assert "AI_CYAN" in lines[7]
+    assert "#22D3EE" in lines[7]
+    assert "INFO" in lines[7]
+    assert "PURPLE" in lines[9]
+    assert "#9B77FF" in lines[9]
+    assert "THINKING" in lines[9]
+
+
+async def test_colors_terminal_renders_constant_in_its_colour(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    penny = _load_penny(monkeypatch)
+    _interactive_env(monkeypatch, penny)
+    _install_colors_theme(monkeypatch)
+    plugin = penny.Penny(_host(terminal=True), None)
+
+    assert await plugin._cmd_colors([]) == ""
+
+    table = plugin.host.console.printed[0]
+    assert isinstance(table, Table)
+    columns = {column.header: list(column.cells) for column in table.columns}
+    assert columns["Constant"][4].plain == "AI_CYAN"
+    assert columns["Constant"][4].style == "#22D3EE"
+    assert columns["Constant"][6].plain == "PURPLE"
+    assert columns["Constant"][6].style == "#9B77FF"
+    assert columns["Hex"][4].style == "#22D3EE"
+    assert columns["Role"][4].plain == "INFO"
+
+
+async def test_colors_set_and_reset_live(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    penny = _load_penny(monkeypatch)
+    _interactive_env(monkeypatch, penny)
+    palette, applied = _install_colors_theme(monkeypatch)
+    host = _host(terminal=True)
+    host.console.file = io.StringIO()
+    plugin = penny.Penny(host, None)
+
+    message = await plugin._cmd_colors(["AI_CYAN", "ff00aa"])
+    assert "slot 4 (AI_CYAN/INFO)" in message
+    assert palette.ansi[4] == "#FF00AA"
+    assert applied[-1][0] == "penny"
+
+    message = await plugin._cmd_colors(["set", "thinking", "#123456"])
+    assert "slot 6" in message
+    assert palette.ansi[6] == "#123456"
+
+    message = await plugin._cmd_colors(["reset", "4"])
+    assert "restored slot 4" in message
+    assert palette.ansi[4] == "#22D3EE"
+    assert palette.ansi[6] == "#123456"
+
+    message = await plugin._cmd_colors(["reset"])
+    assert "all 16" in message
+    assert tuple(palette.ansi) == _PENNY_ANSI
+    assert len(applied) == 4
+
+
+async def test_colors_rejects_bad_input_and_default_theme(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    penny = _load_penny(monkeypatch)
+    _interactive_env(monkeypatch, penny)
+    _install_colors_theme(monkeypatch)
+    plugin = penny.Penny(_host(terminal=False), None)
+
+    assert await plugin._cmd_colors(["nope"]) == penny._COLOR_USAGE
+    assert "not a hex colour" in await plugin._cmd_colors(["4", "nope"])
+    assert "unknown slot" in await plugin._cmd_colors(["nope", "#123456"])
+    assert "no live colour changes" in await plugin._cmd_colors(["reset"])
+
+    theme = sys.modules["pydantic_ai_pax.ui.rendering.theme"]
+    theme.current = lambda: None  # ty: ignore[missing-attribute]
+    assert "current theme is default" in await plugin._cmd_colors([])

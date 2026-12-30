@@ -11,7 +11,7 @@ published to `$HOME` by `scripts/publish_home_assets.py` (see the
 | Tracked source | Home destination | What it is |
 |---|---|---|
 | `penny-pax-launch.py` | `~/.local/bin/penny-pax-launch.py` | Launcher shim: monkeypatches installed Pax modules as they are imported |
-| `plugins/penny.py` | `~/.config/pydantic-ai-pax/plugins/penny.py` | Welcome panel (wordmark, sweep, stars, read-only continuity brief), footer `fleet`/`last` fragments, `/fleet` ecosystem health, `/activity` recent non-hook events, and read-only continuity commands |
+| `plugins/penny.py` | `~/.config/pydantic-ai-pax/plugins/penny.py` | Welcome panel (wordmark, sweep, stars, read-only continuity brief), footer `fleet`/`last` fragments, `/fleet` ecosystem health, `/activity` recent non-hook events, `/colors` palette slot table and live slot editor, and read-only continuity commands |
 | `plugins/continuity_lifecycle.py` | `~/.config/pydantic-ai-pax/plugins/continuity_lifecycle.py` | Phase 2 lifecycle: Kit presence registration/close, Session-Buddy start/pre-compact/end calls, and a redacted session-end Kit WIP candidate with idempotency ledger |
 | `plugins/continuity_knowledge.py` | `~/.config/pydantic-ai-pax/plugins/continuity_knowledge.py` | Phase 3 guarded commands: `/candidate` reviewable Kit drafts, `/candidates` draft listing, `/fixes` similar-error lookup, `/fix` explicit deduped Session-Buddy writeback |
 | `plugins/kit_inbox.py` | `~/.config/pydantic-ai-pax/plugins/kit_inbox.py` | Idle-time Bodai-Kit direct-message watcher: wakes the session with queued messages |
@@ -395,6 +395,17 @@ Both commands print a Rich panel on a terminal console; when
 `host.console.is_terminal` is false (for example `penny --web`) they return
 the same rows as plain text, because the web channel only publishes the
 command's return value.
+
+`/colors` (alias `/palette`; launcher-gated, `live=True`) prints the current
+theme's 16 ANSI slots as a table: slot, hex, constant, role and use. The hex,
+constant and role cells render in the slot's own colour on a terminal console;
+non-terminal sessions get the aligned plain-text table. For `penny` and
+`penny-rrt` the table carries the constant, role and use metadata; other
+palettes show slot and hex only. `/colors <slot|constant|role> <#rrggbb>` (or
+`/colors set ...`) updates the active Termflow palette in place and re-applies
+it with OSC, so a colour trial takes effect live for the session;
+`/colors reset [selector]` restores the session baseline. Live edits are
+session-local and are not written back to the launcher.
 
 ### iTerm2 HUD and peek helper
 
