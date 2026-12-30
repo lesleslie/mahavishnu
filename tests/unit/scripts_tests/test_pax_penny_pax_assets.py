@@ -431,8 +431,8 @@ def test_nested_indent_requires_shown_run_code_header() -> None:
 
     launcher._SHOWN_RUN_CODES.add("call-1")
     assert launcher._call_indent("call-1") == ""
-    assert launcher._call_indent("call-1__0") == "    "
-    assert launcher._call_indent("call-1__spec_2") == "    "
+    assert launcher._call_indent("call-1__0") == "  "
+    assert launcher._call_indent("call-1__spec_2") == "  "
     assert launcher._call_indent("call-2__0") == ""
 
 

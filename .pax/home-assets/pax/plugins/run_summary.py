@@ -31,11 +31,11 @@ The summary is drawn in the `detailed` and `grouped` tool-call styles, and by
 delegated tasks' renderers. In `compact` mode Pax hides the enclosing `run_code`
 header when the snippet calls tools, so only snippets without nested calls get
 this line there; shell summaries are left to compact mode's own folding.
-A sandbox child call is indented one tab under its enclosing `run_code` header
+A sandbox child call is indented two spaces under its enclosing `run_code` header
 when Pax keeps that header, and stays at the left margin when Pax drops it.
 
 A call's shell output and result row sit under its header at the same indent:
-the output body one tab past the header, aligned with the result row's text,
+the output body two spaces past the header, aligned with the result row's text,
 and the result row at the header's indent. Both hold at the parent level and
 for a sandbox child indented under a shown `run_code` header.
 
@@ -924,8 +924,8 @@ def _shell_summary(command: str) -> str | None:
     return _clean(summary)
 
 
-NESTED_INDENT = "    "
-"""One tab of indent for a tool called from inside `run_code`."""
+NESTED_INDENT = "  "
+"""Two spaces of indent for a tool called from inside `run_code`."""
 
 NESTED_CALL = re.compile(r"\A(?P<parent>.+)__(?:spec_)?\d+\Z")
 """A sandbox child call's id: its parent `run_code` call's id, then `__<n>` or `__spec_<n>`."""
@@ -940,7 +940,7 @@ def _parent_call_id(tool_call_id: str | None) -> str | None:
 
 
 def _call_indent(tool_call_id: str | None, *, shown_parents: Collection[str]) -> str:
-    """One tab of indent when the sandbox child's enclosing `run_code` header is shown."""
+    """Two spaces of indent when the sandbox child's enclosing `run_code` header is shown."""
     parent = _parent_call_id(tool_call_id)
     return NESTED_INDENT if parent and parent in shown_parents else ""
 
@@ -1234,7 +1234,7 @@ def install_tool_output() -> None:
     Pax prints a shell command's output at the left margin and its result row two
     cells in, so neither sits at the indent a sandbox child's header uses. The
     patches read the indent `_remember_header_indent` recorded for the call: the
-    output body goes one tab past the header (aligned with the result row's text,
+    output body goes two spaces past the header (aligned with the result row's text,
     and with Ctrl+O's expanded output) and the result row goes at the header's
     indent, at the parent level and under a shown `run_code` child alike.
     """

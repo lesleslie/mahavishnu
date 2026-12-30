@@ -421,15 +421,15 @@ def test_child_tool_header_indents_under_shown_run_code(
     assert module._parent_call_id("call-1__spec_2") == "call-1"
     assert module._call_indent("call-1", shown_parents={"call-1"}) == ""
     assert module._call_indent("call-1__0", shown_parents=set()) == ""
-    assert module._call_indent("call-1__0", shown_parents={"call-1"}) == "    "
-    assert module._call_indent("call-1__spec_2", shown_parents={"call-1"}) == "    "
+    assert module._call_indent("call-1__0", shown_parents={"call-1"}) == "  "
+    assert module._call_indent("call-1__spec_2", shown_parents={"call-1"}) == "  "
     header = module._header(
         "shell",
         "running pytest",
         module._call_indent("call-1__0", shown_parents={"call-1"}),
     )
     rendered = _render(header)
-    assert rendered.startswith(("    ● ", "    \x1b["))
+    assert rendered.startswith(("  ● ", "  \x1b["))
     assert "shell" in rendered
 
 
@@ -469,7 +469,7 @@ def test_child_rows_indent_only_after_run_code_header_renders(
             )
         )
     )
-    assert shown_parent.indent == "    "
+    assert shown_parent.indent == "  "
 
 
 def test_task_other_tools_show_arguments_and_task_tools_stay_quiet(
@@ -970,7 +970,7 @@ class _LiveHeader:
     def __init__(self) -> None:
         self.name = "shell"
         self.summary = "running diff"
-        self.indent = "    "
+        self.indent = "  "
         self.dot_style: str | None = None
 
 
@@ -1144,7 +1144,7 @@ def test_render_layout_fix_uses_live_header_hook_and_keeps_tool_output_state(
     assert asyncio.run(renderer._render_with_plugins(event)) is True
     assert printed_rows == []
     assert renderer.printed_renderables == []
-    assert header.indent == "    "
+    assert header.indent == "  "
     assert header.dot_style is not None
     assert header.dot_style.startswith("#")
     assert "call-1__0" in launcher._DOT_STATES

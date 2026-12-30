@@ -523,8 +523,8 @@ def _tool_colour(theme: ModuleType, name: str) -> str:
     return theme.color(f"bold {getattr(theme, accent)}")
 
 
-NESTED_INDENT = "    "
-"""One tab of indent for a tool called from inside `run_code`."""
+NESTED_INDENT = "  "
+"""Two spaces of indent for a tool called from inside `run_code`."""
 
 NESTED_CALL = re.compile(r"\A(?P<parent>.+)__(?:spec_)?\d+\Z")
 """A sandbox child call's id: its parent `run_code` call's id, then `__<n>` or `__spec_<n>`."""
@@ -539,7 +539,7 @@ def _parent_call_id(tool_call_id: str | None) -> str | None:
 
 
 def _call_indent(tool_call_id: str | None) -> str:
-    """One tab of indent for a tool called from inside a shown `run_code`, otherwise empty."""
+    """Two spaces of indent for a tool called from inside a shown `run_code`, otherwise empty."""
     parent = _parent_call_id(tool_call_id)
     return NESTED_INDENT if parent and parent in _SHOWN_RUN_CODES else ""
 

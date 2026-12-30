@@ -41,6 +41,7 @@ from rich.text import Text
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Iterator, Sequence
+    from typing import Any
 
 logger = logging.getLogger(__name__)
 
@@ -72,6 +73,142 @@ ACCENT = "#6B93FF"
 HIGHLIGHT = "#FFFFFF"
 SHELL_VIOLET = "#A06BFF"
 EDIT_ORANGE = "#FF9E2E"
+
+_PENNY_PALETTE_NAMES = ("penny", "penny-rrt")
+_COLOR_SLOT_META: dict[int, tuple[str, str, str]] = {
+    0: ("DARK_PURPLE", "", "dark purple / ANSI dark"),
+    1: ("CALCIUM", "ERROR", "variables, constants, errors"),
+    2: ("AQUA", "SUCCESS", "functions/classes, insertions"),
+    3: ("AI_YELLOW", "WARNING", "strings"),
+    4: ("AI_CYAN", "INFO", "keywords, numbers"),
+    5: ("SHELL_VIOLET", "", "shell/command accents; operators, decorators"),
+    6: ("PURPLE", "THINKING", "types, builtins; inline code, headings"),
+    7: ("SUGAR", "", "plain body chrome"),
+    8: ("GREY", "MUTED", "quiet chrome"),
+    9: ("", "", "bright red: deletions, generic errors"),
+    10: ("ELEMENT_PURPLE", "", "element/menu accent"),
+    11: ("AMBER", "SHELL", "shell role"),
+    12: ("LITHIUM", "ACCENT", "tags / bright accent"),
+    13: ("EDIT_ORANGE", "", "edit/write accent"),
+    14: ("RUN_CODE_BLUE", "", "run_code accent"),
+    15: ("LIGHT_PURPLE", "", "light purple"),
+}
+_COLOR_USAGE = (
+    "Usage: /colors | /colors <slot|constant|role> <#rrggbb> | "
+    "/colors reset [slot|constant|role]"
+)
+_COLOR_HEX_RE = re.compile(r"\A#?([0-9a-fA-F]{6})\Z")
+
+
+def _color_slot_label(
+    slot: int, meta: Mapping[int, tuple[str, str, str]] | None
+) -> str:
+    constant, role, _use = (meta or {}).get(slot, ("", "", ""))
+    names = [name for name in (constant, role) if name]
+    return f"slot {slot} ({'/'.join(names)})" if names else f"slot {slot}"
+
+
+def _color_row(
+    slot: int, hexv: str, meta: Mapping[int, tuple[str, str, str]] | None
+) -> tuple[str, str, str, str, str]:
+    constant, role, use = (meta or {}).get(slot, ("", "", ""))
+    return str(slot), hexv, constant or "—", role or "—", use
+
+
+def _colors_plain(
+    name: str, palette: Any, meta: Mapping[int, tuple[str, str, str]] | None
+) -> str:
+    header = ("Slot", "Hex", "Constant", "Role", "Use")
+    rows = [
+        _color_row(slot, hexv, meta) for slot, hexv in enumerate(palette.ansi)
+    ]
+    table = [header, *rows]
+    widths = [max(cell_len(row[index]) for row in table) for index in range(5)]
+    lines = [
+        "  ".join(cell.ljust(widths[i]) for i, cell in enumerate(row)).rstrip()
+        for row in table
+    ]
+    return "\n".join(
+        [
+            f"theme {name} · 16 ANSI slots",
+            f"bg {palette.bg} · fg {palette.fg}",
+            *lines,
+        ]
+    )
+
+
+def _print_colors(
+    console: Any,
+    name: str,
+    palette: Any,
+    meta: Mapping[int, tuple[str, str, str]] | None,
+) -> None:
+    table = Table(
+        title=f"theme {name} · 16 ANSI slots",
+        title_justify="left",
+        box=box.ROUNDED,
+    )
+    for heading, justify in (
+        ("Slot", "right"),
+        ("Hex", "left"),
+        ("Constant", "left"),
+        ("Role", "left"),
+        ("Use", "left"),
+    ):
+        table.add_column(heading, justify=justify, no_wrap=True)
+    for slot, hexv in enumerate(palette.ansi):
+        label, hex_cell, constant, role, use = _color_row(slot, hexv, meta)
+        table.add_row(
+            label,
+            Text(hex_cell, style=hexv),
+            Text(constant, style=hexv if constant != "—" else "dim"),
+            Text(role, style=hexv if role != "—" else "dim"),
+            Text(use, style="dim"),
+        )
+    console.print(table)
+    console.print(
+        Text(
+            f"bg {palette.bg} · fg {palette.fg} · "
+            "/colors <slot|constant|role> <#rrggbb> sets live; "
+            "/colors reset restores",
+            style="dim",
+        )
+    )
+
+
+def _resolve_color_slot(
+    selector: str,
+    ansi: tuple[str, ...],
+    meta: Mapping[int, tuple[str, str, str]] | None,
+) -> int | None:
+    token = selector.strip()
+    if token.isdigit():
+        slot = int(token)
+        return slot if 0 <= slot < len(ansi) else None
+    if hexv := _COLOR_HEX_RE.match(token):
+        wanted = f"#{hexv.group(1).upper()}"
+        return next(
+            (i for i, colour in enumerate(ansi) if colour.upper() == wanted), None
+        )
+    if meta:
+        wanted = token.replace("-", "_").upper()
+        for slot, (constant, role, _use) in meta.items():
+            if constant == wanted or role == wanted:
+                return slot
+    return None
+
+
+def _apply_live_palette(theme_module: Any, name: str, host: Any) -> None:
+    console = getattr(host, "console", None)
+    if not getattr(console, "is_terminal", False):
+        return
+    output = getattr(console, "file", None)
+    if output is None:
+        return
+    try:
+        theme_module.apply(name, output=output)
+    except Exception:  # OSC repaint failure must not break the command
+        logger.debug("penny: live palette apply failed", exc_info=True)
 SWEEP_WIDTH = 7
 SWEEP_FRAMES = 18
 SWEEP_INTERVAL = 0.05
@@ -2235,6 +2372,7 @@ class Penny(Plugin):
         self._refresh_task: asyncio.Task[None] | None = None
         self._refresh_in_flight = False
         self._warned_errors: set[str] = set()
+        self._color_baselines: dict[str, tuple[str, ...]] = {}
 
     def _interactive(self) -> bool:
         """The one interactive predicate: launcher, TTY stdin, terminal console."""
@@ -2482,6 +2620,27 @@ class Penny(Plugin):
                 during_turn=True,
                 args_during_turn=True,
             ),
+            Command(
+                name="colors",
+                description=(
+                    "Show the current theme's 16 colour slots, or set one live "
+                    "(/colors <slot|constant|role> <#rrggbb>)"
+                ),
+                handler=self._cmd_colors,
+                complete=self._complete_colors,
+                live=True,
+                during_turn=True,
+                args_during_turn=True,
+            ),
+            Command(
+                name="palette",
+                description="Alias for /colors: show the current theme's 16 colour slots",
+                handler=self._cmd_colors,
+                complete=self._complete_colors,
+                live=True,
+                during_turn=True,
+                args_during_turn=True,
+            ),
         ]
 
     async def on_session_start(self, event: SessionStart) -> None:
@@ -2514,6 +2673,115 @@ class Penny(Plugin):
                         await task
                     except asyncio.CancelledError:
                         pass
+
+    def _complete_colors(self, args: list[str]) -> tuple[str, ...]:
+        selectors = tuple(str(slot) for slot in range(16)) + tuple(
+            name
+            for constant, role, _use in _COLOR_SLOT_META.values()
+            for name in (constant, role)
+            if name
+        )
+        if not args:
+            return ("list", "set", "reset", *selectors)
+        if len(args) == 1 and args[0].lower() in ("set", "reset"):
+            return selectors
+        return ()
+
+    async def _cmd_colors(self, args: list[str]) -> str:
+        try:
+            from pydantic_ai_pax.ui.rendering import theme
+        except ImportError:
+            return "Colors: the Pax theme module is unavailable."
+        name = str(theme.name())
+        palette = theme.current()
+        if palette is None:
+            return (
+                "Colors: current theme is default; choose a palette with /theme "
+                "(for example /theme penny)."
+            )
+        meta = _COLOR_SLOT_META if name in _PENNY_PALETTE_NAMES else None
+        tokens = [arg for arg in args if arg.strip()]
+        if tokens and tokens[0].lower() == "list":
+            tokens = tokens[1:]
+        if not tokens:
+            return self._render_colors(name, palette, meta)
+        verb = tokens[0].lower()
+        if verb == "reset":
+            return self._reset_colors(theme, name, palette, tokens[1:], meta)
+        if verb == "set":
+            tokens = tokens[1:]
+        if len(tokens) != 2:
+            return _COLOR_USAGE
+        return self._set_colors(theme, name, palette, tokens[0], tokens[1], meta)
+
+    def _render_colors(
+        self, name: str, palette: Any, meta: Mapping[int, tuple[str, str, str]] | None
+    ) -> str:
+        console = getattr(self.host, "console", None)
+        if not getattr(console, "is_terminal", False):
+            return _colors_plain(name, palette, meta)
+        _print_colors(console, name, palette, meta)
+        return ""
+
+    def _set_colors(
+        self,
+        theme: Any,
+        name: str,
+        palette: Any,
+        selector: str,
+        value: str,
+        meta: Mapping[int, tuple[str, str, str]] | None,
+    ) -> str:
+        match = _COLOR_HEX_RE.match(value.strip())
+        if match is None:
+            return f"Colors: {value!r} is not a hex colour (#RRGGBB)."
+        hexv = f"#{match.group(1).upper()}"
+        slot = _resolve_color_slot(selector, tuple(palette.ansi), meta)
+        if slot is None:
+            return f"Colors: unknown slot, constant or role {selector!r}.\n{_COLOR_USAGE}"
+        ansi = list(palette.ansi)
+        old = ansi[slot]
+        if old.upper() == hexv:
+            return f"Colors: {_color_slot_label(slot, meta)} is already {hexv}."
+        self._color_baselines.setdefault(name, tuple(palette.ansi))
+        ansi[slot] = hexv
+        palette.ansi = tuple(ansi)
+        _apply_live_palette(theme, name, self.host)
+        label = _color_slot_label(slot, meta)
+        return (
+            f"Colors: {label} {old} → {hexv} "
+            "(live this session; /colors reset restores)."
+        )
+
+    def _reset_colors(
+        self,
+        theme: Any,
+        name: str,
+        palette: Any,
+        args: list[str],
+        meta: Mapping[int, tuple[str, str, str]] | None,
+    ) -> str:
+        if len(args) > 1:
+            return _COLOR_USAGE
+        baseline = self._color_baselines.get(name)
+        if baseline is None:
+            return "Colors: no live colour changes to reset."
+        ansi = list(palette.ansi)
+        if args:
+            slot = _resolve_color_slot(args[0], tuple(palette.ansi), meta)
+            if slot is None:
+                return f"Colors: unknown slot, constant or role {args[0]!r}."
+            ansi[slot] = baseline[slot]
+            message = (
+                f"Colors: restored {_color_slot_label(slot, meta)} "
+                f"to {baseline[slot]}."
+            )
+        else:
+            ansi = list(baseline)
+            message = "Colors: restored all 16 slots to the session baseline."
+        palette.ansi = tuple(ansi)
+        _apply_live_palette(theme, name, self.host)
+        return message
 
     async def _show_fleet(self, args: list[str]) -> str:
         if args:
