@@ -27,6 +27,7 @@ the module attribute is what steers the branch.
 from __future__ import annotations
 
 import importlib.util
+import logging
 import pathlib
 import shutil
 import time
@@ -722,6 +723,8 @@ class TestOptionalToolBlockGating:
                 "primitive_tools",
                 "register_primitive_tools",
             ),
+            ("_register_eval_tools_block", "eval_tools", "register_eval_tools"),
+            ("_register_eval_tools", "eval_tools", "register_eval_tools"),
         ],
     )
     def test_optional_group_swallows_import_error(
@@ -764,6 +767,67 @@ class TestOptionalToolBlockGating:
         getattr(bootstrap, register_fn_name)(
             _stub_server(config=SimpleNamespace(adapter_registry=None))
         )
+
+    @pytest.mark.parametrize(
+        "register_fn_name", ["_register_eval_tools_block", "_register_eval_tools"]
+    )
+    def test_eval_tools_block_skips_when_optional_deps_unavailable(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        register_fn_name: str,
+    ) -> None:
+        """Missing pydantic-ai/pydantic-evals must not crash server startup.
+
+        ``EvalSettings.enabled`` is on, but the optional ``ai`` group is
+        not installed. The eval-tools import raises ImportError; the block
+        swallows it and the server boots without the eval group.
+        """
+        from mahavishnu.core.eval import settings as eval_settings
+        from mahavishnu.mcp.tools import eval_tools
+
+        monkeypatch.setattr(
+            eval_settings,
+            "get_eval_settings",
+            lambda: SimpleNamespace(enabled=True),
+        )
+
+        def _missing_engine(_name: str) -> None:
+            raise ImportError("No module named 'pydantic_ai'")
+
+        monkeypatch.setattr(
+            eval_tools,
+            "importlib",
+            SimpleNamespace(import_module=_missing_engine),
+        )
+        server = _stub_server()
+
+        getattr(bootstrap, register_fn_name)(server)
+
+        assert not server.server.tool.called
+
+    def test_eval_tools_block_does_not_log_registration_when_disabled(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        """The block logs registration only when the registrar registered."""
+        from mahavishnu.core.eval import settings as eval_settings
+        from mahavishnu.mcp.tools import eval_tools
+
+        monkeypatch.setattr(
+            eval_settings,
+            "get_eval_settings",
+            lambda: SimpleNamespace(enabled=False),
+        )
+        registered = MagicMock(return_value=False)
+        monkeypatch.setattr(eval_tools, "register_eval_tools", registered)
+        server = _stub_server()
+
+        with caplog.at_level(logging.INFO, logger="mahavishnu.mcp.bootstrap"):
+            bootstrap._register_eval_tools_block(server)
+
+        registered.assert_called_once_with(server.server)
+        assert "Registered eval tools" not in caplog.text
 
     @pytest.mark.parametrize(
         "register_fn_name",
@@ -862,6 +926,13 @@ class TestOptionalToolBlockGating:
                 "register_primitive_tools",
                 False,
             ),
+            (
+                "_register_eval_tools_block",
+                "eval_tools",
+                "register_eval_tools",
+                False,
+            ),
+            ("_register_eval_tools", "eval_tools", "register_eval_tools", False),
         ],
     )
     def test_optional_group_registers_when_importable(

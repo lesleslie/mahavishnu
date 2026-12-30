@@ -23,21 +23,18 @@ import time
 
 import pytest
 
-from mahavishnu.core.eval._registry import (
-    discover_dataset_loaders,
-    discover_model_backends,
-    discover_scorers,
-    discover_storage,
-)
 from mahavishnu.core.eval.engine import (
-    DEFAULT_MAX_CONCURRENCY,
     CostBudget,
     EvalEngine,
     EvalSuite,
     ModelConfig,
 )
+from mahavishnu.core.eval.evaluators import build_evaluator
+from mahavishnu.core.eval.loaders.jsonl import JsonlDatasetLoader
+from mahavishnu.core.eval.model_backends import build_model_backend
 from mahavishnu.core.eval.report import write_run_markdown
 from mahavishnu.core.eval.settings import EvalSettings
+from mahavishnu.core.eval.storage_backends import build_storage
 
 # req: REQ-EVAL-007
 
@@ -80,29 +77,23 @@ async def test_dogfood_set_runs_end_to_end(tmp_path: Path) -> None:
         default_scorers=[GOLDEN_SCORER],
     )
 
-    loader_cls = discover_dataset_loaders()[settings.default_dataset_loader]
-    dataset = await loader_cls().load(dataset_path)
+    dataset = await JsonlDatasetLoader().load(dataset_path)
     assert len(dataset.cases) >= 20, "the golden set must carry at least 20 cases"
 
-    scorer_cls = discover_scorers()[GOLDEN_SCORER]
-    backend_cls = discover_model_backends()[settings.default_model_backend]
-    storage_cls = discover_storage()[settings.default_storage]
-    storage = storage_cls(db_path=settings.db_path)
+    model_config = ModelConfig(name=settings.default_model_backend)
+    storage = build_storage(settings.default_storage, settings.db_path)
 
     suite = EvalSuite(
         name=dataset.name,
         version=dataset.version,
         dataset=dataset,
-        scorers=[scorer_cls()],
-        model=ModelConfig(name=settings.default_model_backend),
-        cost_budget=CostBudget(
-            max_usd=settings.cost_budget_per_run,
-            max_concurrency=DEFAULT_MAX_CONCURRENCY,
-        ),
+        evaluators=[build_evaluator(GOLDEN_SCORER)],
+        model=model_config,
+        cost_budget=CostBudget(max_usd=settings.cost_budget_per_run),
     )
     engine = EvalEngine(
         storage=storage,
-        model_backend=backend_cls(),
+        model_backend=build_model_backend(settings.default_model_backend, model_config),
         settings=settings,
     )
 
@@ -127,12 +118,15 @@ async def test_dogfood_set_runs_end_to_end(tmp_path: Path) -> None:
         details.case_results,
         details.scores,
         report_path,
+        evaluation_report=engine.last_report,
     )
     report = report_path.read_text(encoding="utf-8")
     assert report_path.stat().st_size > 0
     assert result.run_id in report
     assert "## Summary" in report
     assert "## Cases" in report
+    # Report-level evaluators are opt-in; the default suite renders no analysis.
+    assert "## Analyses" not in report
 
     reset_eval_feed_state()
 

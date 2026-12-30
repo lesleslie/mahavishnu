@@ -710,8 +710,11 @@ class MahavishnuError(Exception):
             "The loader reports the offending line number in the error message",
         ],
         ErrorCode.EVAL_SCORING_ERROR: [
-            "Check that the scorer is registered under the mahavishnu.eval.scorers group",
-            "Verify the scorer returns a value between 0 and 1",
+            (
+                "Check that the evaluator name is published by "
+                "mahavishnu.core.eval.evaluators"
+            ),
+            "Verify the evaluator returns a value between 0 and 1",
         ],
         ErrorCode.EVAL_STORAGE_ERROR: [
             "Check that the eval db_path is writable and its parent directory exists",
@@ -719,7 +722,10 @@ class MahavishnuError(Exception):
         ],
         ErrorCode.EVAL_ENGINE_ERROR: [
             "Check the run's cost budget and the configured model backend",
-            "Re-run with a larger budget, or point the run at a different model backend",
+            (
+                "Re-run with a larger budget, or name a backend from "
+                "mahavishnu.core.eval.model_backends"
+            ),
         ],
     }
 

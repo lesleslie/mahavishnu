@@ -1067,12 +1067,15 @@ def _register_eval_tools_block(server: FastMCPServer) -> None:
     Args:
         server: The FastMCPServer wrapper.
     """
-    from ..mcp.tools.eval_tools import register_eval_tools
+    try:
+        from ..mcp.tools.eval_tools import register_eval_tools
 
-    register_eval_tools(server.server)
-    logger.info(
-        "Registered eval tools (eval_register_dataset + eval_run_suite + eval_get_run)"
-    )
+        if register_eval_tools(server.server):
+            logger.info(
+                "Registered eval tools (eval_register_dataset + eval_run_suite + eval_get_run)"
+            )
+    except ImportError as exc:
+        logger.warning("Eval tools not available: %s", exc)
 
 
 def _register_capability_block(server: FastMCPServer) -> None:

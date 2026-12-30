@@ -32,8 +32,11 @@ def test_defaults_match_the_phase1_dogfood_profile() -> None:
     assert settings.default_storage == "mahavishnu.sqlite"
     assert settings.default_dataset_loader == "mahavishnu.jsonl"
     assert settings.default_scorers == ["mahavishnu.contains"]
+    assert settings.report_evaluators == []
     assert settings.default_model_backend == "mahavishnu.mock"
     assert settings.cost_budget_per_run == 5.0
+    assert settings.model_input_cost_per_1k_tokens == 0.0
+    assert settings.model_output_cost_per_1k_tokens == 0.0
     assert settings.db_path.endswith("eval/runs.sqlite")
 
 

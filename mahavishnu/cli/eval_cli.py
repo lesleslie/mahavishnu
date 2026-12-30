@@ -10,17 +10,18 @@ Commands:
     mahavishnu eval list-runs --limit 10
     mahavishnu eval show-run <run-id>
 
-**``--model`` names a backend, not a model.** The registry publishes
-backend names (``mahavishnu.mock``, and whatever a distribution
-registers under ``mahavishnu.eval.model_backends``). ``DeepSeek-Flash`` is
-a model *name*; it is what a backend is asked to call, not a backend.
-The default is ``mahavishnu.mock``, which needs no credential and
-echoes the prompt back -- useful for checking that a dataset loads and
-runs, useless for judging a model.
+**``--model`` names a backend, not a model.** The fleet publishes backend
+names (``mahavishnu.mock``, ``mahavishnu.openai_compatible``) through
+:mod:`mahavishnu.core.eval.model_backends`. ``DeepSeek-Flash`` is a model
+*name*; it is what a backend is asked to call, not a backend. Omitting the
+option uses ``EvalSettings.default_model_backend`` (the same setting the
+MCP tools and the eval pool honour); its default is ``mahavishnu.mock``,
+which needs no credential and echoes the prompt back -- useful for
+checking that a dataset loads and runs, useless for judging a model.
 
-**``EvalSettings.enabled`` does not gate this CLI.** That flag exists
-to decide whether the MCP tools are *registered*; an operator who
-types the command has already decided.
+**``EvalSettings.enabled`` gates this CLI.** A deployment that turns
+evaluation off expects no suites to run on any surface, so a disabled
+setting refuses the command before it loads the dataset or spends budget.
 """
 
 from __future__ import annotations
@@ -35,11 +36,18 @@ from typing import TYPE_CHECKING
 import typer
 
 from mahavishnu.core.async_patterns import run_sync
-from mahavishnu.core.errors import EvalStorageError
+from mahavishnu.core.errors import (
+    EvalEngineError,
+    EvalScoringError,
+    EvalStorageError,
+)
 
 if TYPE_CHECKING:
-    from mahavishnu.core.eval.engine import EvalRunResult, ModelBackend
-    from mahavishnu.core.eval.scorer import Scorer
+    from pydantic_ai.models import Model
+    from pydantic_evals.evaluators import Evaluator, ReportEvaluator
+    from pydantic_evals.reporting import EvaluationReport
+
+    from mahavishnu.core.eval.engine import EvalRunResult, ModelConfig
     from mahavishnu.core.eval.settings import EvalSettings
     from mahavishnu.core.eval.storage import (
         EvalStorage,
@@ -79,74 +87,101 @@ def _scorer_names(requested: str) -> list[str]:
     return [name.strip() for name in requested.split(",") if name.strip()]
 
 
-def _build_scorers(names: list[str]) -> list[Scorer]:
-    """Instantiate the named scorers.
+def _build_scorers(names: list[str]) -> list[Evaluator]:
+    """Instantiate the named evaluators.
 
     Args:
-        names: The scorer names.
+        names: The evaluator names.
 
     Returns:
-        The scorer instances.
+        The evaluator instances.
 
     Raises:
-        typer.BadParameter: If a name is not registered.
+        typer.BadParameter: If a name is not published.
     """
-    from mahavishnu.core.eval._registry import discover_scorers
+    from mahavishnu.core.eval.evaluators import build_evaluators
 
-    registry = discover_scorers()
-    scorers: list[Scorer] = []
-    for name in names:
-        scorer_cls = registry.get(name)
-        if scorer_cls is None:
-            raise typer.BadParameter(
-                f"unknown scorer {name!r}; available: {', '.join(sorted(registry))}"
-            )
-        scorers.append(scorer_cls())
-    return scorers
+    try:
+        return build_evaluators(names)
+    except EvalScoringError as exc:
+        raise typer.BadParameter(str(exc)) from exc
+
+
+def _report_evaluator_names(requested: str) -> list[str]:
+    """Parse the ``--report-evaluators`` option.
+
+    Args:
+        requested: A comma-separated list of report-evaluator names. Empty
+            means the configured defaults.
+
+    Returns:
+        The report-evaluator names to use.
+    """
+    if not requested.strip():
+        return list(_settings().report_evaluators)
+    return [name.strip() for name in requested.split(",") if name.strip()]
+
+
+def _build_report_evaluators(names: list[str]) -> list[ReportEvaluator]:
+    """Instantiate the named report-level evaluators.
+
+    Args:
+        names: The report-evaluator names.
+
+    Returns:
+        The report-evaluator instances.
+
+    Raises:
+        typer.BadParameter: If a name is not published.
+    """
+    from mahavishnu.core.eval.report_evaluators import build_report_evaluators
+
+    try:
+        return build_report_evaluators(names)
+    except EvalEngineError as exc:
+        raise typer.BadParameter(str(exc)) from exc
 
 
 def _build_storage() -> EvalStorage:
     """Build the configured run store.
 
+    ``SqliteEvalStorage`` is obtained by direct construction; the
+    ``mahavishnu.eval.storage`` entry-point group was removed in Phase F.
+
     Returns:
         The storage instance.
 
     Raises:
-        typer.BadParameter: If the configured storage is not registered.
+        typer.BadParameter: If the configured storage is not published.
     """
-    from mahavishnu.core.eval._registry import discover_storage
+    from mahavishnu.core.eval.storage_backends import build_storage
 
     settings = _settings()
-    storage_cls = discover_storage().get(settings.default_storage)
-    if storage_cls is None:
-        raise typer.BadParameter(
-            f"unknown storage {settings.default_storage!r}; available: "
-            f"{', '.join(sorted(discover_storage()))}"
-        )
-    return storage_cls(db_path=settings.db_path)
+    try:
+        return build_storage(settings.default_storage, settings.db_path)
+    except EvalStorageError as exc:
+        raise typer.BadParameter(str(exc)) from exc
 
 
-def _build_backend(name: str) -> ModelBackend:
+def _build_backend(name: str, model_config: ModelConfig) -> Model:
     """Build the named model backend.
 
     Args:
         name: The backend name.
+        model_config: The configured model metadata.
 
     Returns:
-        The backend instance.
+        The pydantic-ai model.
 
     Raises:
-        typer.BadParameter: If the name is not registered.
+        typer.BadParameter: If the name is not published.
     """
-    from mahavishnu.core.eval._registry import discover_model_backends
+    from mahavishnu.core.eval.model_backends import build_model_backend
 
-    registry = discover_model_backends()
-    backend_cls = registry.get(name)
-    if backend_cls is None:
-        raise typer.BadParameter(
-            f"unknown model backend {name!r}; available: {', '.join(sorted(registry))}"
-        )
-    return backend_cls()
+    try:
+        return build_model_backend(name, model_config)
+    except EvalEngineError as exc:
+        raise typer.BadParameter(str(exc)) from exc
 
 
 async def _run_suite_async(
@@ -154,66 +189,86 @@ async def _run_suite_async(
     backend_name: str,
     budget: float | None,
     scorer_names: list[str],
-) -> tuple[EvalRunResult, RunDetails]:
+    report_evaluator_names: list[str],
+) -> tuple[EvalRunResult, RunDetails, EvaluationReport | None]:
     """Run a suite and persist it.
 
     Args:
         suite_path: The JSONL dataset to run.
-        backend_name: The model backend to run it against.
+        backend_name: The model backend to run it against, or empty for
+            the configured ``default_model_backend``.
         budget: The per-run cost cap, or ``None`` for the configured one.
-        scorer_names: The scorers to apply.
+        scorer_names: The evaluators to apply.
+        report_evaluator_names: The report-level evaluators to apply.
 
     Returns:
-        The run's result and its persisted details. Both come from one
-        event loop and one storage instance: the store keeps a live
-        SQLite connection, and opening a second one in a second loop
-        to re-read the run the first one just wrote would be two
-        connections to the same file for no reason.
+        The run's result, its persisted details, and the engine's
+        pydantic-evals report. All come from one event loop and one storage
+        instance: the store keeps a live SQLite connection, and opening a
+        second one in a second loop to re-read the run the first one just
+        wrote would be two connections to the same file for no reason.
     """
-    from mahavishnu.core.eval._registry import discover_dataset_loaders
     from mahavishnu.core.eval.engine import (
-        DEFAULT_MAX_CONCURRENCY,
+        DEFAULT_MAX_TOKENS,
         CostBudget,
         EvalEngine,
         EvalSuite,
         ModelConfig,
     )
+    from mahavishnu.core.eval.loaders.jsonl import (
+        JSONL_LOADER_NAME,
+        JsonlDatasetLoader,
+    )
 
     settings = _settings()
-    loaders = discover_dataset_loaders()
-    loader_cls = loaders.get(settings.default_dataset_loader)
-    if loader_cls is None:
+    if not settings.enabled:
+        raise typer.BadParameter(
+            "evaluation is disabled; set EvalSettings.enabled to true to run "
+            "eval suites"
+        )
+    if settings.default_dataset_loader != JSONL_LOADER_NAME:
         raise typer.BadParameter(
             f"unknown dataset loader {settings.default_dataset_loader!r}; "
-            f"available: {', '.join(sorted(loaders)) or '(none registered)'}"
+            f"available: {JSONL_LOADER_NAME}"
         )
-    dataset = await loader_cls().load(suite_path)
+    backend_name = backend_name or settings.default_model_backend
+    dataset = await JsonlDatasetLoader().load(suite_path)
 
+    model_config = ModelConfig(
+        name=backend_name,
+        max_tokens=max(1, min(DEFAULT_MAX_TOKENS, settings.max_tokens_per_call)),
+        input_cost_per_1k_tokens=settings.model_input_cost_per_1k_tokens,
+        output_cost_per_1k_tokens=settings.model_output_cost_per_1k_tokens,
+    )
     eval_suite = EvalSuite(
         name=dataset.name,
         version=dataset.version,
         dataset=dataset,
-        scorers=_build_scorers(scorer_names),
-        model=ModelConfig(name=backend_name),
+        evaluators=_build_scorers(scorer_names),
+        report_evaluators=_build_report_evaluators(report_evaluator_names),
+        model=model_config,
         cost_budget=CostBudget(
             max_usd=settings.cost_budget_per_run if budget is None else budget,
-            max_concurrency=DEFAULT_MAX_CONCURRENCY,
         ),
     )
     storage = _build_storage()
-    engine = EvalEngine(
-        storage=storage,
-        model_backend=_build_backend(backend_name),
-        settings=settings,
-    )
-    result = await engine.run_suite(eval_suite)
-    details = await storage.get_run(result.run_id)
-    if details is None:
-        raise EvalStorageError(
-            f"the run {result.run_id!r} vanished from the run store",
-            details={"run_id": result.run_id},
+    try:
+        engine = EvalEngine(
+            storage=storage,
+            model_backend=_build_backend(backend_name, model_config),
+            settings=settings,
         )
-    return result, details
+        result = await engine.run_suite(eval_suite)
+        details = await storage.get_run(result.run_id)
+        if details is None:
+            raise EvalStorageError(
+                f"the run {result.run_id!r} vanished from the run store",
+                details={"run_id": result.run_id},
+            )
+        report = engine.last_report
+    finally:
+        await storage.close()
+    return result, details, report
 
 
 @eval_app.command("run-suite")
@@ -226,11 +281,12 @@ def run_suite(
         help="Path to the JSONL dataset to run.",
     ),
     model: str = typer.Option(
-        "mahavishnu.mock",
+        "",
         "--model",
         help=(
             "Model *backend* name from the eval registry "
-            "(mahavishnu.mock, ...). Not a model name."
+            "(mahavishnu.mock, ...). Not a model name. Defaults to "
+            "eval.default_model_backend."
         ),
     ),
     budget: float | None = typer.Option(
@@ -246,6 +302,14 @@ def run_suite(
             "scorers (mahavishnu.contains)."
         ),
     ),
+    report_evaluators: str = typer.Option(
+        "",
+        "--report-evaluators",
+        help=(
+            "Comma-separated report-level evaluator names (for example "
+            "mahavishnu.confusion_matrix). Defaults to eval.report_evaluators."
+        ),
+    ),
     report_dir: Path | None = typer.Option(
         None,
         "--report-dir",
@@ -255,8 +319,19 @@ def run_suite(
     """Run a dataset against a model backend and write the report."""
     from mahavishnu.core.eval.report import default_report_path, write_run_markdown
 
+    if budget is not None and budget < 0.0:
+        raise typer.BadParameter("--budget must be >= 0")
     scorer_names = _scorer_names(scorers)
-    result, details = run_sync(_run_suite_async(suite, model, budget, scorer_names))
+    report_evaluator_names = _report_evaluator_names(report_evaluators)
+    result, details, evaluation_report = run_sync(
+        _run_suite_async(
+            suite,
+            model,
+            budget,
+            scorer_names,
+            report_evaluator_names,
+        )
+    )
     summary = result.summary
 
     if report_dir is not None:
@@ -268,6 +343,7 @@ def run_suite(
         details.case_results,
         details.scores,
         report_path,
+        evaluation_report=evaluation_report,
     )
 
     typer.echo(f"run_id:   {result.run_id}")
@@ -275,7 +351,9 @@ def run_suite(
     typer.echo(f"cases:    {summary['total_cases']}")
     typer.echo(f"scored:   {summary['scored_cases']}")
     typer.echo(f"errors:   {summary['errors']}")
-    typer.echo(f"mean:     {summary['mean_score']:.3f}")
+    mean_score = summary["mean_score"]
+    mean_text = "-" if mean_score is None else f"{mean_score:.3f}"
+    typer.echo(f"mean:     {mean_text}")
     typer.echo(f"cost_usd: {summary['cost_usd']:.4f}")
     typer.echo(f"report:   {report_path}")
 
@@ -290,7 +368,10 @@ async def _fetch_details(run_id: str) -> RunDetails | None:
         The run details, or ``None`` if the run cannot be read.
     """
     storage = _build_storage()
-    return await storage.get_run(run_id)
+    try:
+        return await storage.get_run(run_id)
+    finally:
+        await storage.close()
 
 
 @eval_app.command("list-runs")
@@ -319,7 +400,10 @@ async def _list_runs_async(limit: int) -> list[RunRecord]:
         The runs, newest first.
     """
     storage = _build_storage()
-    return await storage.list_runs(limit=limit)
+    try:
+        return await storage.list_runs(limit=limit)
+    finally:
+        await storage.close()
 
 
 @eval_app.command("show-run")

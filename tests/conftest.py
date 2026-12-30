@@ -325,11 +325,12 @@ def clock(monkeypatch):
 
 @pytest.fixture
 def mock_model_backend():
-    """A mock model backend for the eval engine (REQ-EVAL-002).
+    """A mock pydantic-ai model for the eval engine (REQ-EVAL-002).
 
-    The mock echoes the prompt back, so an ``ExactMatchScorer`` scores
-    1.0 whenever a dataset's ``expected`` equals its ``input``.
+    The mock echoes the prompt back, so an ``EqualsExpected`` evaluator
+    scores 1.0 whenever a dataset's ``expected_output`` equals its
+    ``inputs``.
     """
-    from mahavishnu.core.eval.model_backends.mock import MockModelBackend
+    from mahavishnu.core.eval.model_backends import build_mock_model
 
-    return MockModelBackend()
+    return build_mock_model()

@@ -90,6 +90,9 @@ eval:
   # expectations: an exact-match scorer scores every phrase zero, so
   # the set would be inert data that always reports 0.000.
   default_scorers: ["mahavishnu.contains"]
+  # Report-level evaluators every run opts into (e.g. mahavishnu.confusion_matrix).
+  # Empty by default: a confusion matrix over open-ended answers is vacuous.
+  report_evaluators: []
   default_model_backend: "mahavishnu.mock"
   cost_budget_per_run: 5.0
   db_path: "~/.local/state/mahavishnu/eval/runs.sqlite"
@@ -99,6 +102,11 @@ eval:
   dataset_root: "~/.local/state/mahavishnu/eval/datasets"
   # The ceiling a caller-supplied max_tokens is clamped to.
   max_tokens_per_call: 4096
+  # Per-1000-token prices for a paid model backend (for example
+  # mahavishnu.openai_compatible). The mock backend is free; a non-mock
+  # backend with both prices at zero is refused so spend stays capped.
+  model_input_cost_per_1k_tokens: 0.0
+  model_output_cost_per_1k_tokens: 0.0
 
 # Pool management for multi-pool orchestration
 pools:

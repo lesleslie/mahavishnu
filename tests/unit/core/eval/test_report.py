@@ -146,9 +146,71 @@ def test_an_unwritable_path_raises_an_eval_storage_error(
 
 
 @pytest.mark.req(["REQ-EVAL-009"])
+async def test_the_report_renders_the_confusion_matrix_analysis() -> None:
+    """Report-level analyses from pydantic-evals render as Markdown."""
+    from pydantic_evals import Case, Dataset
+    from pydantic_evals.evaluators import ConfusionMatrixEvaluator
+
+    dataset = Dataset(
+        name="golden",
+        cases=[
+            Case(name="c1", inputs="q1", expected_output="a"),
+            Case(name="c2", inputs="q2", expected_output="b"),
+        ],
+        report_evaluators=[ConfusionMatrixEvaluator()],
+    )
+    report = await dataset.evaluate(
+        lambda inputs: "a" if inputs == "q1" else "wrong", progress=False
+    )
+    document = render_run_markdown(
+        _run(), [_case()], [_score()], evaluation_report=report
+    )
+    assert "## Analyses" in document
+    assert "### Confusion Matrix" in document
+    assert "| Expected \\ Predicted |" in document
+    assert "| a | 1 |" in document
+
+
+@pytest.mark.req(["REQ-EVAL-009"])
 def test_the_default_report_path_sits_beside_the_run_store() -> None:
     """The default report path is derived from the store's location."""
     path = default_report_path("~/.local/state/mahavishnu/eval/runs.sqlite", "run-1")
     assert path.name == "run-1.md"
     assert path.parent.name == "reports"
     assert path.parent.parent == Path("~/.local/state/mahavishnu/eval").expanduser()
+
+
+@pytest.mark.req(["REQ-EVAL-009"])
+@pytest.mark.parametrize(
+    "run_id",
+    ["", "   ", "../escape", "nested/run", "..", ".", "run\x00id"],
+)
+def test_the_default_report_path_rejects_an_unsafe_run_id(run_id: str) -> None:
+    """A run id that would escape the reports directory is refused."""
+    with pytest.raises(EvalStorageError):
+        default_report_path("/tmp/eval/runs.sqlite", run_id)
+
+
+@pytest.mark.req(["REQ-EVAL-009"])
+def test_an_unscored_run_renders_dashes_for_score_statistics() -> None:
+    """A run with no scores renders '-' instead of a misleading 0.000."""
+    run = _run().model_copy(
+        update={
+            "summary": {
+                "total_cases": 1,
+                "scored_cases": 0,
+                "errors": 0,
+                "duration_seconds": 1.0,
+                "cost_usd": 0.0,
+                "mean_score": None,
+                "min_score": None,
+                "max_score": None,
+            }
+        }
+    )
+    document = render_run_markdown(
+        run, [_case().model_copy(update={"scored": False})], []
+    )
+    assert "**Mean score**: -" in document
+    assert "**Min score**: -" in document
+    assert "**Max score**: -" in document

@@ -15,11 +15,28 @@ docstring.
 
 from __future__ import annotations
 
+import asyncio
+
 from oneiric.actions.compression import HashAction
+
+
+def _hash_sync(content: str) -> str:
+    """Run the oneiric ``HashAction`` to completion on the calling thread.
+
+    ``HashAction.execute`` is declared ``async`` but does its hashing inline
+    without awaiting anything, so a fresh event loop on a worker thread runs
+    it off the caller's loop.
+    """
+    result = asyncio.run(HashAction().execute({"algorithm": "sha256", "data": content}))
+    return str(result["digest"])
 
 
 async def hash_content(content: str) -> str:
     """Return the lowercase hex sha256 digest of ``content``.
+
+    The digest is CPU-bound over the whole dataset body, and the loader is
+    reachable from the MCP server's event loop, so it is computed in a
+    worker thread rather than inline.
 
     Args:
         content: The text to hash.
@@ -27,5 +44,4 @@ async def hash_content(content: str) -> str:
     Returns:
         The hex digest produced by ``oneiric.actions.compression.HashAction``.
     """
-    result = await HashAction().execute({"algorithm": "sha256", "data": content})
-    return str(result["digest"])
+    return await asyncio.to_thread(_hash_sync, content)

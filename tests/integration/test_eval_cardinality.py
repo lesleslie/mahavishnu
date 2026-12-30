@@ -26,7 +26,7 @@ import pytest
 
 from mahavishnu.core.eval import engine as engine_module
 from mahavishnu.core.eval.engine import SPAN_ATTRIBUTE_KEYS
-from mahavishnu.core.eval.model_backends.mock import MockModelBackend
+from mahavishnu.core.eval.model_backends import build_mock_model
 from mahavishnu.core.eval.storage_backends.sqlite import SqliteEvalStorage
 
 if TYPE_CHECKING:
@@ -40,13 +40,15 @@ if TYPE_CHECKING:
 
 def _dataset() -> Dataset:
     """A two-case dataset."""
-    from mahavishnu.core.eval.dataset import Dataset, DatasetCase
+    from pydantic_evals import Case
+
+    from mahavishnu.core.eval.dataset import Dataset
 
     return Dataset(
         name="golden",
         cases=[
-            DatasetCase(id="c1", input="ping", expected="ping", metadata={}),
-            DatasetCase(id="c2", input="pong", expected="pong", metadata={}),
+            Case(name="c1", inputs="ping", expected_output="ping", metadata={}),
+            Case(name="c2", inputs="pong", expected_output="pong", metadata={}),
         ],
         content_hash="hash-1",
         version="v0",
@@ -62,7 +64,7 @@ async def test_run_suite_span_carries_exactly_the_closed_keyspace(
 ) -> None:
     """The eval.run_suite span's eval.* keys are exactly the allowed set."""
     from mahavishnu.core.eval.engine import EvalEngine, EvalSuite, ModelConfig
-    from mahavishnu.core.eval.scorers.exact_match import ExactMatchScorer
+    from mahavishnu.core.eval.evaluators import build_evaluator
 
     exporter = in_memory_span_provider.exporter
     monkeypatch.setattr(
@@ -72,12 +74,12 @@ async def test_run_suite_span_carries_exactly_the_closed_keyspace(
     )
 
     storage = SqliteEvalStorage(tmp_path / "runs.sqlite")
-    engine = EvalEngine(storage=storage, model_backend=MockModelBackend())
+    engine = EvalEngine(storage=storage, model_backend=build_mock_model())
     suite = EvalSuite(
         name="golden",
         version="v0",
         dataset=_dataset(),
-        scorers=[ExactMatchScorer()],
+        evaluators=[build_evaluator("mahavishnu.exact_match")],
         model=ModelConfig(name="mahavishnu.mock"),
     )
 
@@ -115,7 +117,7 @@ async def test_a_failed_run_marks_its_span_as_failed(
     """
     from mahavishnu.core.errors import EvalStorageError
     from mahavishnu.core.eval.engine import EvalEngine, EvalSuite, ModelConfig
-    from mahavishnu.core.eval.scorers.exact_match import ExactMatchScorer
+    from mahavishnu.core.eval.evaluators import build_evaluator
 
     exporter = in_memory_span_provider.exporter
     monkeypatch.setattr(
@@ -131,12 +133,12 @@ async def test_a_failed_run_marks_its_span_as_failed(
             raise EvalStorageError("simulated disk failure")
 
     storage = _FailingStorage(tmp_path / "runs.sqlite")
-    engine = EvalEngine(storage=storage, model_backend=MockModelBackend())
+    engine = EvalEngine(storage=storage, model_backend=build_mock_model())
     suite = EvalSuite(
         name="golden",
         version="v0",
         dataset=_dataset(),
-        scorers=[ExactMatchScorer()],
+        evaluators=[build_evaluator("mahavishnu.exact_match")],
         model=ModelConfig(name="mahavishnu.mock"),
     )
 
@@ -162,7 +164,7 @@ async def test_run_suite_span_carries_no_per_case_keys(
 ) -> None:
     """No per-case attribute key is ever emitted on the span."""
     from mahavishnu.core.eval.engine import EvalEngine, EvalSuite, ModelConfig
-    from mahavishnu.core.eval.scorers.exact_match import ExactMatchScorer
+    from mahavishnu.core.eval.evaluators import build_evaluator
 
     exporter = in_memory_span_provider.exporter
     monkeypatch.setattr(
@@ -172,12 +174,12 @@ async def test_run_suite_span_carries_no_per_case_keys(
     )
 
     storage = SqliteEvalStorage(tmp_path / "runs.sqlite")
-    engine = EvalEngine(storage=storage, model_backend=MockModelBackend())
+    engine = EvalEngine(storage=storage, model_backend=build_mock_model())
     suite = EvalSuite(
         name="golden",
         version="v0",
         dataset=_dataset(),
-        scorers=[ExactMatchScorer()],
+        evaluators=[build_evaluator("mahavishnu.exact_match")],
         model=ModelConfig(name="mahavishnu.mock"),
     )
 

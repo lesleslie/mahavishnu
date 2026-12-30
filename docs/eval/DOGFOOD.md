@@ -9,8 +9,8 @@ does.
 
 Phase 1 ships the framework, the golden set, and the plumbing:
 
-- the four extension points (dataset loader, scorer, storage, model
-  backend), discovered through entry points;
+- the four extension points (dataset loader, evaluator, storage, model
+  backend), built directly from published names;
 - `EvalEngine`, which composes them into a scored, persisted run;
 - an `EvalPool`, three MCP tools (`eval_register_dataset`,
   `eval_run_suite`, `eval_get_run`), and an `/health` feed;
@@ -38,25 +38,31 @@ deliberate: the gate is a forcing function for a *human* re-read, and
 a cliff is louder than a slope. Expect to re-review the whole set in
 one sitting.
 
-**Phase 2 adds a real backend.** A model backend is one entry point
-away:
+**A real backend is already published.** `mahavishnu.openai_compatible`
+wraps a pydantic-ai `OpenAICompatibleProvider` pointed at the MiniMax
+endpoint (`https://api.minimax.io/v1`) and serves `MiniMax-M4`. It needs
+`MINIMAX_API_KEY` in the environment and a token price, because the
+engine refuses a non-mock backend whose prices are both zero — without
+a price its spend would always read as 0.0 and the budget cap could
+never fire. Set the prices through `eval.model_input_cost_per_1k_tokens`
+and `eval.model_output_cost_per_1k_tokens` in `settings/mahavishnu.yaml`
+(or `MAHAVISHNU_EVAL__MODEL_INPUT_COST_PER_1K_TOKENS` /
+`MAHAVISHNU_EVAL__MODEL_OUTPUT_COST_PER_1K_TOKENS`).
 
-```toml
-[project.entry-points."mahavishnu.eval.model_backends"]
-"mahavishnu.minimax" = "your.package.model_backends.minimax:MiniMaxBackend"
-```
-
-Once it is registered, the same golden set runs against a real model
-with no change to the data:
+Once the key and prices are set, the same golden set runs against the
+real model with no change to the data:
 
 ```bash
 mahavishnu eval run-suite --suite docs/eval/dogfood-v0.jsonl \
-    --model mahavishnu.minimax --scorers mahavishnu.contains
+    --model mahavishnu.openai_compatible --scorers mahavishnu.contains
 ```
 
-The Phase 1 CLI already takes `--model` as a *backend name* for exactly
-this reason. `MiniMax-M3` is a model name — it is what a backend is
-asked to call, not a backend.
+`--model` takes a *backend name*, not a model name: `MiniMax-M4` is the
+model id the backend is asked to call (`ModelConfig.model_id`), not a
+backend. Model backends are built directly in
+`mahavishnu/core/eval/model_backends/` and named in
+`build_model_backend`; the four `mahavishnu.eval.*` entry-point groups
+were removed in Phase F, so there is no entry point to register.
 
 ## The operating procedure
 
@@ -77,6 +83,11 @@ The report is at `<run store>/reports/{run_id}.md` — by default
 summary, and one section per case with the model's output and every
 scorer's verdict and reasoning. A failing case's reasoning says what
 was missing.
+
+Report-level analyses are opt-in: pass
+`--report-evaluators mahavishnu.confusion_matrix` (or set
+`eval.report_evaluators`) when the answers form a closed label set, and
+the report gains an `## Analyses` section with the confusion matrix.
 
 **3. Compare against the last run.**
 
@@ -132,7 +143,7 @@ charges, so the budget cap is the thing that keeps a loop of
 |-------|----------|
 | Golden set | [`docs/eval/dogfood-v0.jsonl`](dogfood-v0.jsonl) |
 | Format and how to add cases | [`docs/eval/dogfood-v0.README.md`](dogfood-v0.README.md) |
-| Scorers | `mahavishnu/core/eval/scorers/` |
+| Evaluators | `mahavishnu/core/eval/evaluators.py`, `mahavishnu/core/eval/report_evaluators.py` |
 | Model backends | `mahavishnu/core/eval/model_backends/` |
 | Engine | `mahavishnu/core/eval/engine.py` |
 | Report writer | `mahavishnu/core/eval/report.py` |

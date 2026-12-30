@@ -2,9 +2,8 @@
 
 The eval pool is a **single virtual worker**. It has no substrate to
 start, no subprocess to supervise, and nothing to scale: it composes the
-four eval extension points (dataset loader, scorer, storage, model
-backend) into a scored, persisted run through
-:class:`~mahavishnu.core.eval.engine.EvalEngine`.
+eval surface (dataset loader, evaluators, storage, model) into a scored,
+persisted run through :class:`~mahavishnu.core.eval.engine.EvalEngine`.
 
 It exists so that eval is discoverable through the pool machinery —
 ``mahavishnu pool list`` shows it, ``PoolManager.spawn_pool("eval", ...)``
@@ -16,6 +15,11 @@ plan's Task 7 note.
 one of them cannot be instantiated, so this module implements all eight:
 ``start``, ``execute_task``, ``execute_batch``, ``scale``,
 ``health_check``, ``get_metrics``, ``collect_memory``, ``stop``.
+
+**Lazy imports.** ``mahavishnu.pools`` imports this module at package init
+to register the pool type, while pydantic-ai and pydantic-evals live only in
+the optional ``ai`` group. Every eval-engine import therefore lives inside a
+function body, not at module scope.
 """
 
 from __future__ import annotations
@@ -23,22 +27,13 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Any
 
-from mahavishnu.core.errors import EvalEngineError
-from mahavishnu.core.eval._registry import discover_model_backends, discover_storage
-from mahavishnu.core.eval.engine import (
-    DEFAULT_MAX_CONCURRENCY,
-    CostBudget,
-    EvalEngine,
-    EvalSuite,
-    ModelConfig,
-)
-from mahavishnu.core.eval.settings import get_eval_settings
-
 from ._registry import register_pool_type
 from .base import BasePool, PoolConfig, PoolMetrics, PoolStatus
 
 if TYPE_CHECKING:
-    from mahavishnu.core.eval.engine import ModelBackend
+    from pydantic_ai.models import Model
+
+    from mahavishnu.core.eval.engine import EvalSuite, ModelConfig
     from mahavishnu.core.eval.settings import EvalSettings
     from mahavishnu.core.eval.storage import EvalStorage
 
@@ -47,23 +42,45 @@ logger = logging.getLogger(__name__)
 # req: REQ-EVAL-004
 
 
+def _priced_model_config(settings: EvalSettings, name: str) -> ModelConfig:
+    """Build the ``ModelConfig`` for a pool run from the eval settings.
+
+    The engine refuses a non-mock backend whose input and output prices are
+    both zero (its spend would be uncapped), so both the factory's default
+    backend and a task-built suite carry the operator's token prices.
+
+    A caller cannot raise the operator's per-call ceiling: ``max_tokens`` is
+    clamped to ``max_tokens_per_call``, the same rule the MCP tools apply.
+    """
+    from mahavishnu.core.eval.engine import DEFAULT_MAX_TOKENS, ModelConfig
+
+    return ModelConfig(
+        name=name,
+        max_tokens=max(1, min(DEFAULT_MAX_TOKENS, settings.max_tokens_per_call)),
+        input_cost_per_1k_tokens=settings.model_input_cost_per_1k_tokens,
+        output_cost_per_1k_tokens=settings.model_output_cost_per_1k_tokens,
+    )
+
+
 class EvalPool(BasePool):
     """A pool that runs evaluation suites.
 
     Args:
         config: The pool configuration.
         storage: Where runs, case results, and scores are written.
-        model_backend: The model the suites run against.
-        settings: The eval settings (budget, concurrency, defaults).
+        model_backend: The default model the suites run against.
+        settings: The eval settings (budget, defaults).
     """
 
     def __init__(
         self,
         config: PoolConfig,
         storage: EvalStorage,
-        model_backend: ModelBackend,
+        model_backend: Model,
         settings: EvalSettings,
     ) -> None:
+        from mahavishnu.core.eval.engine import EvalEngine
+
         super().__init__(config)
         self._storage = storage
         self._model_backend = model_backend
@@ -112,12 +129,33 @@ class EvalPool(BasePool):
         Raises:
             ValueError: If the task carries neither a suite nor a
                 dataset path.
-            EvalEngineError: If evaluation has been disabled.
+            EvalEngineError: If evaluation has been disabled, or the
+                task names an unknown model backend.
         """
         self._require_enabled()
         suite = await self._resolve_suite(task)
-        result = await self._engine.run_suite(suite)
+        engine = self._engine_for(suite)
+        result = await engine.run_suite(suite)
         return result.model_dump(mode="json")
+
+    def _engine_for(self, suite: EvalSuite) -> Any:
+        """Return an engine whose backend matches the suite's model label.
+
+        The constructor-injected backend is used when the suite names the
+        configured default backend. A suite naming any other backend gets a
+        backend built for that name, so ``RunRecord.model_configs`` and the
+        ``eval.model`` span describe the model that actually ran.
+        """
+        from mahavishnu.core.eval.engine import EvalEngine
+        from mahavishnu.core.eval.model_backends import build_model_backend
+
+        if suite.model.name == self._settings.default_model_backend:
+            return self._engine
+        return EvalEngine(
+            storage=self._storage,
+            model_backend=build_model_backend(suite.model.name, suite.model),
+            settings=self._settings,
+        )
 
     async def execute_batch(
         self, tasks: list[dict[str, Any]]
@@ -199,8 +237,9 @@ class EvalPool(BasePool):
         return []
 
     async def stop(self) -> None:
-        """Mark the pool stopped."""
+        """Mark the pool stopped and close its run store."""
         self._status = PoolStatus.STOPPED
+        await self._storage.close()
         logger.info("eval pool stopped pool_id=%s", self.pool_id)
 
     def _require_enabled(self) -> None:
@@ -214,6 +253,8 @@ class EvalPool(BasePool):
         Raises:
             EvalEngineError: If evaluation has been disabled.
         """
+        from mahavishnu.core.errors import EvalEngineError
+
         if not self._settings.enabled:
             raise EvalEngineError(
                 "evaluation is disabled; set EvalSettings.enabled to true "
@@ -233,6 +274,13 @@ class EvalPool(BasePool):
             ValueError: If the task carries neither a suite nor a
                 dataset path.
         """
+        from mahavishnu.core.errors import EvalEngineError, EvalScoringError
+        from mahavishnu.core.eval.engine import CostBudget, EvalSuite
+        from mahavishnu.core.eval.evaluators import build_evaluators
+        from mahavishnu.core.eval.loaders.jsonl import JsonlDatasetLoader
+        from mahavishnu.core.eval.paths import resolve_dataset_path
+        from mahavishnu.core.eval.report_evaluators import build_report_evaluators
+
         suite = task.get("suite")
         if isinstance(suite, EvalSuite):
             return suite
@@ -244,39 +292,24 @@ class EvalPool(BasePool):
                 "'dataset_path' naming a JSONL dataset"
             )
 
-        from mahavishnu.core.eval._registry import (
-            discover_dataset_loaders,
-            discover_scorers,
-        )
-        from mahavishnu.core.eval.paths import resolve_dataset_path
-
-        loader_cls = discover_dataset_loaders()[self._settings.default_dataset_loader]
-        dataset = await loader_cls().load(
+        dataset = await JsonlDatasetLoader().load(
             resolve_dataset_path(str(dataset_path), self._settings.dataset_root)
         )
-        scorer_registry = discover_scorers()
-        scorers = []
-        for name in self._settings.default_scorers:
-            scorer_cls = scorer_registry.get(name)
-            if scorer_cls is None:
-                raise EvalEngineError(
-                    f"unknown scorer {name!r}; available: "
-                    f"{', '.join(sorted(scorer_registry)) or '(none registered)'}",
-                    details={"name": name},
-                )
-            scorers.append(scorer_cls())
+        try:
+            evaluators = build_evaluators(list(self._settings.default_scorers))
+        except EvalScoringError as exc:
+            raise EvalEngineError(str(exc), details=exc.details) from exc
+        model_name = str(task.get("model") or self._settings.default_model_backend)
         return EvalSuite(
             name=str(task.get("name") or dataset.name),
             version=dataset.version,
             dataset=dataset,
-            scorers=scorers,
-            model=ModelConfig(
-                name=str(task.get("model") or self._settings.default_model_backend)
+            evaluators=evaluators,
+            report_evaluators=build_report_evaluators(
+                list(self._settings.report_evaluators)
             ),
-            cost_budget=CostBudget(
-                max_usd=self._settings.cost_budget_per_run,
-                max_concurrency=DEFAULT_MAX_CONCURRENCY,
-            ),
+            model=_priced_model_config(self._settings, model_name),
+            cost_budget=CostBudget(max_usd=self._settings.cost_budget_per_run),
         )
 
 
@@ -301,18 +334,22 @@ def _build_eval_pool(
     Returns:
         The constructed pool.
     """
+    from mahavishnu.core.errors import EvalEngineError
+    from mahavishnu.core.eval.model_backends import build_model_backend
+    from mahavishnu.core.eval.settings import get_eval_settings
+    from mahavishnu.core.eval.storage_backends import build_storage
+
     settings = get_eval_settings()
     if not settings.enabled:
         raise EvalEngineError(
             "evaluation is disabled; set EvalSettings.enabled to true "
             "before spawning an eval pool"
         )
-    storage_cls = discover_storage()[settings.default_storage]
-    backend_cls = discover_model_backends()[settings.default_model_backend]
+    model_config = _priced_model_config(settings, settings.default_model_backend)
     return EvalPool(
         config=config,
-        storage=storage_cls(db_path=settings.db_path),
-        model_backend=backend_cls(),
+        storage=build_storage(settings.default_storage, settings.db_path),
+        model_backend=build_model_backend(settings.default_model_backend, model_config),
         settings=settings,
     )
 

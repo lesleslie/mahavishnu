@@ -3208,6 +3208,7 @@ a2a = [
 ai = [
     { name = "pydantic-ai-harness" },
     { name = "pydantic-ai-slim", extra = ["anthropic", "google", "groq", "mcp", "openai"] },
+    { name = "pydantic-evals" },
 ]
 cache = [
     { name = "coredis" },
@@ -3244,6 +3245,7 @@ dev = [
     { name = "packaging" },
     { name = "pydantic-ai-harness" },
     { name = "pydantic-ai-slim", extra = ["anthropic", "google", "groq", "mcp", "openai"] },
+    { name = "pydantic-evals" },
     { name = "pylint" },
     { name = "pypdf" },
     { name = "pyright" },
@@ -3336,6 +3338,7 @@ a2a = [{ name = "a2a-sdk", extras = ["http-server"], specifier = ">=1.4.1" }]
 ai = [
     { name = "pydantic-ai-harness", specifier = "~=0.83" },
     { name = "pydantic-ai-slim", extras = ["mcp", "openai", "anthropic", "google", "groq"], specifier = "~=2.79" },
+    { name = "pydantic-evals", specifier = "~=2.79" },
 ]
 cache = [{ name = "coredis", specifier = ">=6.9.0" }]
 compression = [{ name = "turboquant-pro", specifier = ">=1.9.1" }]
@@ -3366,6 +3369,7 @@ dev = [
     { name = "packaging", specifier = ">=24.0" },
     { name = "pydantic-ai-harness", specifier = "~=0.83" },
     { name = "pydantic-ai-slim", extras = ["mcp", "openai", "anthropic", "google", "groq"], specifier = "~=2.79" },
+    { name = "pydantic-evals", specifier = "~=2.79" },
     { name = "pylint", specifier = ">=4.1.2" },
     { name = "pypdf", specifier = ">=6.20.0" },
     { name = "pyright", specifier = ">=1.1.414" },
@@ -4956,6 +4960,24 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/82/99/70305ab96334631da7cf3b20de4ea433589a5a022b28b9a3a0cc1c08b435/pydantic_core-2.50.5-cp315-cp315t-win32.whl", hash = "sha256:7c3faea08d44b4a7b57b30f1113e6404e6aa62a4f3489a22359fb27d6003d8b1", size = 2114429, upload-time = "2026-11-19T12:56:08.521Z" },
     { url = "https://files.pythonhosted.org/packages/fc/f2/98c0c74b43877bad2aa16332498626b375ff63d4e5f85c4d09b08d14f861/pydantic_core-2.50.5-cp315-cp315t-win_amd64.whl", hash = "sha256:b2b64d3204f9c33f03ed3111eb754902ea76ca5aa61ab4b2bdf9f767a4a1f279", size = 2251995, upload-time = "2026-11-19T12:56:09.711Z" },
     { url = "https://files.pythonhosted.org/packages/70/17/8ead84e326315b8c99165f3388ccc2b2355a4a2c8bdcba4b9241823dc064/pydantic_core-2.50.5-cp315-cp315t-win_arm64.whl", hash = "sha256:8ba2dcbeea0ab8836e804c54e905075125c702cf78e592d998eecf2764b64144", size = 2185080, upload-time = "2026-11-19T12:56:10.948Z" },
+]
+
+[[package]]
+name = "pydantic-evals"
+version = "2.83.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "anyio" },
+    { name = "logfire-api" },
+    { name = "opentelemetry-api" },
+    { name = "pydantic" },
+    { name = "pydantic-ai-slim" },
+    { name = "pyyaml" },
+    { name = "rich" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/63/66/fcf1aa8ce419a9bcfde4ed8fe301115a5c061585b1c861943850dee481bd/pydantic_evals-2.83.0.tar.gz", hash = "sha256:d68716f0afa376ca2377580b2402ad1624d8e8bfb85f5e77063c9a1d931f6432", size = 118142, upload-time = "2026-12-19T14:22:39.786Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/1c/d5/683f31ff2a4cf508b9b94b2fdc7238d523832bfd85a37b37d0b64e4785fd/pydantic_evals-2.83.0-py3-none-any.whl", hash = "sha256:8684130b1949af053cd2b5ce82ca3e3268acf7364fc77f296dd49e26fd449f86", size = 134699, upload-time = "2026-12-19T14:22:29.969Z" },
 ]
 
 [[package]]

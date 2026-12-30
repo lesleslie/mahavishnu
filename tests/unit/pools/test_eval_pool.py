@@ -15,12 +15,22 @@ from __future__ import annotations
 import inspect
 from typing import TYPE_CHECKING
 
+from pydantic_ai.messages import (
+    ModelMessage,
+    ModelRequest,
+    ModelResponse,
+    TextPart,
+    UserPromptPart,
+)
+from pydantic_ai.models.function import AgentInfo, FunctionModel
+from pydantic_ai.usage import RequestUsage
+from pydantic_evals import Case
 import pytest
 
 from mahavishnu.core.errors import EvalEngineError
-from mahavishnu.core.eval.dataset import Dataset, DatasetCase
+from mahavishnu.core.eval.dataset import Dataset
 from mahavishnu.core.eval.engine import EvalSuite, ModelConfig
-from mahavishnu.core.eval.model_backends.mock import MockModelBackend
+from mahavishnu.core.eval.model_backends import build_mock_model
 from mahavishnu.core.eval.settings import EvalSettings
 from mahavishnu.core.eval.storage_backends.sqlite import SqliteEvalStorage
 from mahavishnu.core.status import PoolStatus
@@ -30,6 +40,8 @@ from mahavishnu.pools.eval_pool import EvalPool, _build_eval_pool
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+    from pydantic_ai.models import Model
 
 # req: REQ-EVAL-004
 
@@ -41,7 +53,7 @@ def _config() -> PoolConfig:
 
 def _suite() -> EvalSuite:
     """A one-case suite scored with the exact-match scorer."""
-    from mahavishnu.core.eval.scorers.exact_match import ExactMatchScorer
+    from mahavishnu.core.eval.evaluators import build_evaluator
 
     return EvalSuite(
         name="golden",
@@ -49,12 +61,17 @@ def _suite() -> EvalSuite:
         dataset=Dataset(
             name="golden",
             cases=[
-                DatasetCase(id="case-0", input="hello", expected="hello", metadata={})
+                Case(
+                    name="case-0",
+                    inputs="hello",
+                    expected_output="hello",
+                    metadata={},
+                )
             ],
             content_hash="hash-1",
             version="v0",
         ),
-        scorers=[ExactMatchScorer()],
+        evaluators=[build_evaluator("mahavishnu.exact_match")],
         model=ModelConfig(name="mahavishnu.mock"),
     )
 
@@ -70,9 +87,43 @@ def _pool(tmp_path: Path) -> EvalPool:
     return EvalPool(
         config=_config(),
         storage=SqliteEvalStorage(tmp_path / "runs.sqlite"),
-        model_backend=MockModelBackend(),
+        model_backend=build_mock_model(),
         settings=settings,
     )
+
+
+def _paid_stub_model() -> FunctionModel:
+    """A non-mock backend that echoes the prompt, with a paid model name."""
+
+    def _echo(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+        del info
+        text = ""
+        for message in reversed(messages):
+            if isinstance(message, ModelRequest):
+                for part in message.parts:
+                    if isinstance(part, UserPromptPart):
+                        content = part.content
+                        text = content if isinstance(content, str) else ""
+        tokens = len(text) // 4
+        return ModelResponse(
+            parts=[TextPart(content=text)],
+            usage=RequestUsage(input_tokens=tokens, output_tokens=tokens),
+            model_name="MiniMax-M4",
+        )
+
+    return FunctionModel(_echo, model_name="MiniMax-M4")
+
+
+class _RecordingStorage(SqliteEvalStorage):
+    """A run store that records whether ``close`` was awaited."""
+
+    def __init__(self, db_path: Path) -> None:
+        super().__init__(db_path)
+        self.closed = False
+
+    async def close(self) -> None:
+        self.closed = True
+        await super().close()
 
 
 @pytest.mark.req(["REQ-EVAL-004"])
@@ -147,7 +198,7 @@ async def test_the_pool_scores_with_the_configured_default_scorers(
     pool = EvalPool(
         config=_config(),
         storage=SqliteEvalStorage(tmp_path / "runs.sqlite"),
-        model_backend=MockModelBackend(),
+        model_backend=build_mock_model(),
         settings=settings,
     )
     await pool.start()
@@ -238,6 +289,148 @@ async def test_stop_marks_the_pool_stopped(tmp_path: Path) -> None:
 
 
 @pytest.mark.req(["REQ-EVAL-004"])
+async def test_stop_closes_the_run_store(tmp_path: Path) -> None:
+    """Stopping the pool closes the storage connection the pool owns."""
+    storage = _RecordingStorage(tmp_path / "runs.sqlite")
+    settings = EvalSettings(
+        enabled=True,
+        db_path=str(tmp_path / "runs.sqlite"),
+        dataset_root=str(tmp_path),
+        default_model_backend="mahavishnu.mock",
+    )
+    pool = EvalPool(
+        config=_config(),
+        storage=storage,
+        model_backend=build_mock_model(),
+        settings=settings,
+    )
+    await pool.start()
+    await pool.stop()
+
+    assert storage.closed
+    assert await pool.status() == PoolStatus.STOPPED
+
+
+@pytest.mark.req(["REQ-EVAL-004"])
+async def test_the_factory_prices_the_default_model_from_settings(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """The factory copies the settings' token prices and clamps max_tokens."""
+    settings = EvalSettings(
+        enabled=True,
+        db_path=str(tmp_path / "runs.sqlite"),
+        dataset_root=str(tmp_path),
+        default_model_backend="mahavishnu.openai_compatible",
+        max_tokens_per_call=512,
+        model_input_cost_per_1k_tokens=1.5,
+        model_output_cost_per_1k_tokens=3.0,
+    )
+    monkeypatch.setattr(
+        "mahavishnu.core.eval.settings.get_eval_settings",
+        lambda: settings,
+    )
+    captured: dict[str, ModelConfig] = {}
+
+    def _fake_backend(name: str, config: ModelConfig) -> Model:
+        del name
+        captured["config"] = config
+        return build_mock_model()
+
+    monkeypatch.setattr(
+        "mahavishnu.core.eval.model_backends.build_model_backend",
+        _fake_backend,
+    )
+
+    pool = _build_eval_pool(_config(), terminal_manager=None, session_buddy_client=None)
+    try:
+        config = captured["config"]
+        assert config.name == "mahavishnu.openai_compatible"
+        assert config.input_cost_per_1k_tokens == 1.5
+        assert config.output_cost_per_1k_tokens == 3.0
+        assert config.max_tokens == 512
+    finally:
+        await pool.stop()
+
+
+@pytest.mark.req(["REQ-EVAL-004"])
+async def test_the_pool_prices_a_non_mock_backend_from_settings(
+    tmp_path: Path,
+) -> None:
+    """A priced non-mock backend runs through the pool and records its spend.
+
+    The pool builds its suite's ``ModelConfig`` from ``EvalSettings``;
+    with both prices left at zero the engine refuses every non-mock
+    backend on the pool path.
+    """
+    dataset_path = tmp_path / "cases.jsonl"
+    dataset_path.write_text(
+        '{"id": "c1", "input": "ping", "expected": "ping"}\n',
+        encoding="utf-8",
+    )
+    settings = EvalSettings(
+        enabled=True,
+        db_path=str(tmp_path / "runs.sqlite"),
+        dataset_root=str(tmp_path),
+        default_model_backend="mahavishnu.openai_compatible",
+        max_tokens_per_call=512,
+        model_input_cost_per_1k_tokens=1000.0,
+        model_output_cost_per_1k_tokens=1000.0,
+    )
+    storage = SqliteEvalStorage(tmp_path / "runs.sqlite")
+    pool = EvalPool(
+        config=_config(),
+        storage=storage,
+        model_backend=_paid_stub_model(),
+        settings=settings,
+    )
+    await pool.start()
+    try:
+        suite = await pool._resolve_suite({"dataset_path": str(dataset_path)})
+        assert suite.model.name == "mahavishnu.openai_compatible"
+        assert suite.model.input_cost_per_1k_tokens == 1000.0
+        assert suite.model.output_cost_per_1k_tokens == 1000.0
+        assert suite.model.max_tokens == 512
+
+        result = await pool.execute_task({"dataset_path": str(dataset_path)})
+        assert result["status"] == "completed"
+        assert result["summary"]["cost_usd"] == pytest.approx(2.0)
+    finally:
+        await pool.stop()
+
+
+@pytest.mark.req(["REQ-EVAL-004", "REQ-EVAL-009"])
+async def test_the_pool_applies_configured_report_evaluators(tmp_path: Path) -> None:
+    """The pool opts into report-level evaluators from EvalSettings."""
+    from pydantic_evals.evaluators import ConfusionMatrixEvaluator
+
+    dataset_path = tmp_path / "cases.jsonl"
+    dataset_path.write_text(
+        '{"id": "c1", "input": "ping", "expected": "ping"}\n', encoding="utf-8"
+    )
+    settings = EvalSettings(
+        enabled=True,
+        db_path=str(tmp_path / "runs.sqlite"),
+        dataset_root=str(tmp_path),
+        default_model_backend="mahavishnu.mock",
+        report_evaluators=["mahavishnu.confusion_matrix"],
+    )
+    pool = EvalPool(
+        config=_config(),
+        storage=SqliteEvalStorage(tmp_path / "runs.sqlite"),
+        model_backend=build_mock_model(),
+        settings=settings,
+    )
+    await pool.start()
+    try:
+        suite = await pool._resolve_suite({"dataset_path": str(dataset_path)})
+        assert len(suite.report_evaluators) == 1
+        assert isinstance(suite.report_evaluators[0], ConfusionMatrixEvaluator)
+    finally:
+        await pool.stop()
+
+
+@pytest.mark.req(["REQ-EVAL-004"])
 def test_pool_type_is_registered() -> None:
     """The eval pool is discoverable through the pool registry."""
     assert "eval" in list_pool_types()
@@ -277,7 +470,7 @@ async def test_the_pool_refuses_to_run_when_evaluation_is_disabled(
     pool = EvalPool(
         config=_config(),
         storage=SqliteEvalStorage(tmp_path / "runs.sqlite"),
-        model_backend=MockModelBackend(),
+        model_backend=build_mock_model(),
         settings=settings,
     )
 
@@ -309,3 +502,48 @@ def test_the_factory_refuses_to_build_a_disabled_pool(
             terminal_manager=None,
             session_buddy_client=None,
         )
+
+
+@pytest.mark.req(["REQ-EVAL-004"])
+async def test_a_task_naming_an_unknown_backend_is_not_mislabeled(
+    tmp_path: Path,
+) -> None:
+    """A task model that differs from the injected backend is honoured."""
+    dataset_path = tmp_path / "cases.jsonl"
+    dataset_path.write_text(
+        '{"id": "c1", "input": "ping", "expected": "ping"}\n',
+        encoding="utf-8",
+    )
+    pool = _pool(tmp_path)
+    await pool.start()
+
+    with pytest.raises(EvalEngineError, match="unknown model backend"):
+        await pool.execute_task({"dataset_path": str(dataset_path), "model": "nope"})
+
+
+@pytest.mark.req(["REQ-EVAL-004"])
+def test_importing_pools_does_not_require_pydantic_ai() -> None:
+    """Importing mahavishnu.pools stays possible without the ai group."""
+    import subprocess
+    import sys
+
+    script = """
+import sys, importlib.abc
+class Block(importlib.abc.MetaPathFinder):
+    def find_spec(self, fullname, path=None, target=None):
+        if fullname.split('.')[0] in {'pydantic_ai', 'pydantic_evals'}:
+            raise ImportError(f'blocked {fullname}')
+        return None
+sys.meta_path.insert(0, Block())
+import mahavishnu.pools
+print('ok')
+"""
+    result = subprocess.run(
+        [sys.executable, "-c", script],
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    assert "ok" in result.stdout

@@ -1,5 +1,11 @@
 """Dataset loaders for the eval framework.
 
-Each loader is registered under the ``mahavishnu.eval.dataset_loaders``
-entry-point group; see ``mahavishnu/core/eval/_registry.py``.
+The ``mahavishnu.eval.dataset_loaders`` entry-point group is gone: the JSONL
+loader is constructed directly (:class:`JsonlDatasetLoader`).
 """
+
+from __future__ import annotations
+
+from .jsonl import JSONL_LOADER_NAME, JsonlDatasetLoader
+
+__all__ = ["JSONL_LOADER_NAME", "JsonlDatasetLoader"]

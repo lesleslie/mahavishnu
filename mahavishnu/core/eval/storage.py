@@ -33,16 +33,20 @@ RunStatus = Literal["running", "completed", "budget_exceeded", "failed"]
 
 
 class EvalSummary(TypedDict):
-    """Aggregate statistics for one eval run."""
+    """Aggregate statistics for one eval run.
+
+    The score statistics are ``None`` when no case produced a score, so a
+    run with zero scored cases is not confused with one that scored zero.
+    """
 
     total_cases: int
     scored_cases: int
     errors: int
     duration_seconds: float
     cost_usd: float
-    mean_score: float
-    min_score: float
-    max_score: float
+    mean_score: float | None
+    min_score: float | None
+    max_score: float | None
 
 
 def _zero_summary() -> EvalSummary:
@@ -53,9 +57,9 @@ def _zero_summary() -> EvalSummary:
         errors=0,
         duration_seconds=0.0,
         cost_usd=0.0,
-        mean_score=0.0,
-        min_score=0.0,
-        max_score=0.0,
+        mean_score=None,
+        min_score=None,
+        max_score=None,
     )
 
 
@@ -123,8 +127,9 @@ class RunDetails(BaseModel):
 class EvalStorage(ABC):
     """Stores evaluation runs, their case results, and their scores.
 
-    Implementations are registered under the ``mahavishnu.eval.storage``
-    entry-point group; see ``mahavishnu/core/eval/_registry.py``.
+    The fleet's backend is :class:`~mahavishnu.core.eval.storage_backends.sqlite.SqliteEvalStorage`,
+    obtained by direct construction: ``SqliteEvalStorage(db_path=...)``. The
+    ``mahavishnu.eval.storage`` entry-point group was removed in Phase F.
     """
 
     @abstractmethod
@@ -202,6 +207,15 @@ class EvalStorage(ABC):
 
         Returns:
             The runs.
+        """
+        raise NotImplementedError
+
+    @abstractmethod
+    async def close(self) -> None:
+        """Release any resources the backend holds.
+
+        Callers that open a per-request store (the MCP tools, the CLI) must
+        call this so connections do not accumulate.
         """
         raise NotImplementedError
 

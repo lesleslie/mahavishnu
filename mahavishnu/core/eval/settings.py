@@ -28,6 +28,10 @@ class EvalSettings(BaseModel):
     mock model backend is used, and the run store lives under the XDG state
     directory.
 
+    ``default_storage`` names the SQLite backend, which is obtained by direct
+    construction (``SqliteEvalStorage(db_path=settings.db_path)``); the
+    ``mahavishnu.eval.storage`` entry-point group was removed in Phase F.
+
     Two of these fields are **guardrails**, not preferences:
 
     - ``dataset_root`` is the directory a dataset must live inside when it
@@ -40,6 +44,17 @@ class EvalSettings(BaseModel):
     The operator's own shell (``mahavishnu eval run-suite``) is not a
     trust boundary and is not confined to ``dataset_root``: an operator
     who types a path means it.
+
+    ``model_input_cost_per_1k_tokens`` and ``model_output_cost_per_1k_tokens``
+    price a paid model backend (for example ``mahavishnu.openai_compatible``).
+    The mock backend is free. A non-mock backend with both prices at zero is
+    refused by the engine: without a price its spend would always read as
+    0.0 and ``cost_budget_per_run`` could never fire.
+
+    ``report_evaluators`` names the report-level evaluators every run opts
+    into (see :mod:`mahavishnu.core.eval.report_evaluators`). It is empty by
+    default: a confusion matrix over open-ended answers is vacuous, so a
+    run enables one only when its answers form a closed label set.
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -48,11 +63,14 @@ class EvalSettings(BaseModel):
     default_storage: str = "mahavishnu.sqlite"
     default_dataset_loader: str = "mahavishnu.jsonl"
     default_scorers: list[str] = Field(default_factory=lambda: ["mahavishnu.contains"])
+    report_evaluators: list[str] = Field(default_factory=list)
     default_model_backend: str = "mahavishnu.mock"
     cost_budget_per_run: float = 5.0
     db_path: str = "~/.local/state/mahavishnu/eval/runs.sqlite"
     dataset_root: str = "~/.local/state/mahavishnu/eval/datasets"
     max_tokens_per_call: int = 4096
+    model_input_cost_per_1k_tokens: float = Field(default=0.0, ge=0.0)
+    model_output_cost_per_1k_tokens: float = Field(default=0.0, ge=0.0)
 
 
 def get_eval_settings() -> EvalSettings:

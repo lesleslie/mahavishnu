@@ -22,7 +22,6 @@ from uuid import uuid7
 import pytest
 
 from mahavishnu.core.errors import EvalStorageError
-from mahavishnu.core.eval._registry import discover_storage
 from mahavishnu.core.eval.storage import (
     CaseRecord,
     EvalSummary,
@@ -196,6 +195,23 @@ async def test_finish_run_on_an_unknown_run_raises(tmp_path: Path) -> None:
 
 
 @pytest.mark.req(["REQ-EVAL-002"])
-def test_backend_is_discoverable() -> None:
-    """The SQLite backend is discoverable through the registry."""
-    assert discover_storage()["mahavishnu.sqlite"] is SqliteEvalStorage
+def test_backend_is_obtained_by_direct_construction() -> None:
+    """The SQLite backend is built directly; no entry-point group remains."""
+    from mahavishnu.core.eval.storage_backends import build_storage
+
+    storage = build_storage("mahavishnu.sqlite", "/tmp/eval-runs.sqlite")
+    assert isinstance(storage, SqliteEvalStorage)
+
+
+@pytest.mark.req(["REQ-EVAL-002"])
+async def test_close_releases_the_connection_and_reopens_lazily(
+    tmp_path: Path,
+) -> None:
+    """Closing releases the connection; a later use reopens it."""
+    storage = SqliteEvalStorage(tmp_path / "runs.sqlite")
+    await storage.start_run(_run(uuid7().hex))
+    await storage.close()
+
+    assert storage._conn is None
+    assert len(await storage.list_runs()) == 1
+    await storage.close()

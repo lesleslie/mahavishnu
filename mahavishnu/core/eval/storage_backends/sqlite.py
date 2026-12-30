@@ -64,6 +64,11 @@ CREATE TABLE IF NOT EXISTS scores (
 CREATE INDEX IF NOT EXISTS idx_scores_case_id ON scores(case_id);
 """
 
+#: The schema version recorded in ``PRAGMA user_version``. Bump it when
+#: ``_SCHEMA_SQL`` changes; an existing database below this version reruns
+#: the idempotent ``CREATE ... IF NOT EXISTS`` script once.
+_SCHEMA_VERSION = 1
+
 
 def _run_from_row(row: sqlite3.Row) -> RunRecord:
     """Build a RunRecord from a ``runs`` row."""
@@ -86,9 +91,9 @@ def _run_from_row(row: sqlite3.Row) -> RunRecord:
             errors=0,
             duration_seconds=0.0,
             cost_usd=0.0,
-            mean_score=0.0,
-            min_score=0.0,
-            max_score=0.0,
+            mean_score=None,
+            min_score=None,
+            max_score=None,
         ),
     )
 
@@ -143,9 +148,15 @@ class SqliteEvalStorage(EvalStorage):
                     self._db_path, timeout=30.0, check_same_thread=False
                 )
                 conn.row_factory = sqlite3.Row
-                conn.executescript(_SCHEMA_SQL)
                 conn.execute("PRAGMA journal_mode=WAL;")
                 conn.execute("PRAGMA synchronous=NORMAL;")
+                # The MCP tools and the CLI open a store per call; running
+                # the whole schema script on every connection is wasted
+                # work once the file is initialized. Gate it on
+                # user_version, which SQLite persists in the file header.
+                if conn.execute("PRAGMA user_version").fetchone()[0] < _SCHEMA_VERSION:
+                    conn.executescript(_SCHEMA_SQL)
+                    conn.execute(f"PRAGMA user_version = {_SCHEMA_VERSION}")
                 conn.commit()
             except sqlite3.Error as exc:
                 raise EvalStorageError(
@@ -156,7 +167,7 @@ class SqliteEvalStorage(EvalStorage):
         return self._conn
 
     def _start_run(self, run: RunRecord) -> None:
-        """Insert the run row. Caller holds the lock."""
+        """Insert the run row."""
         with self._lock:
             conn = self._connection()
             try:
@@ -236,7 +247,7 @@ class SqliteEvalStorage(EvalStorage):
         finished_at: datetime,
         summary: EvalSummary,
     ) -> None:
-        """Update the run row. Caller holds the lock."""
+        """Update the run row."""
         with self._lock:
             conn = self._connection()
             try:
@@ -333,6 +344,30 @@ class SqliteEvalStorage(EvalStorage):
     async def list_runs(self, limit: int = 50) -> list[RunRecord]:
         """Return the most recent runs, newest first."""
         return await asyncio.to_thread(self._list_runs, limit)
+
+    def _close(self) -> None:
+        """Close the open connection, if any."""
+        with self._lock:
+            if self._conn is None:
+                return
+            try:
+                self._conn.close()
+            except sqlite3.Error as exc:
+                raise EvalStorageError(
+                    f"cannot close eval run store at {self._db_path}: {exc}",
+                    details={"path": str(self._db_path)},
+                ) from exc
+            finally:
+                self._conn = None
+
+    async def close(self) -> None:
+        """Close the SQLite connection.
+
+        A caller that opens a per-request store (the MCP tools, the CLI)
+        must close it so file descriptors do not accumulate across calls.
+        The store reopens lazily if it is used again after closing.
+        """
+        await asyncio.to_thread(self._close)
 
 
 __all__ = ["SqliteEvalStorage"]

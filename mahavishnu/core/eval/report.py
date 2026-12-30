@@ -2,7 +2,9 @@
 
 A run's durable output is the SQLite store; this module renders the
 same data as a Markdown file an operator can read, diff, and paste into
-a review.
+a review. Report-level analyses (the golden set's confusion matrix, for
+example) come from pydantic-evals' ``EvaluationReport.analyses`` and are
+rendered in an ``## Analyses`` section when the engine supplies them.
 
 **No template engine.** The report is a table of sections built from
 lists of lines. Jinja2 is not a dependency of this project, and adding
@@ -13,13 +15,15 @@ lines it replaces.
 from __future__ import annotations
 
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from mahavishnu.core.errors import EvalStorageError
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
     from datetime import datetime
+
+    from pydantic_evals.reporting import EvaluationReport
 
     from mahavishnu.core.eval.storage import CaseRecord, RunRecord, ScoreRecord
 
@@ -48,6 +52,48 @@ def _fmt_optional(value: str | None) -> str:
         The string, or ``"-"`` when it is absent.
     """
     return value if value else "-"
+
+
+def _fmt_score(value: float | None) -> str:
+    """Format an optional aggregate score for the report.
+
+    Args:
+        value: The score, or ``None`` when no case was scored.
+
+    Returns:
+        The score to three decimals, or ``"-"`` when there is none.
+    """
+    return "-" if value is None else f"{value:.3f}"
+
+
+def _report_filename(run_id: str) -> str:
+    """Validate a run id for use as a report filename.
+
+    The run id becomes the file's stem, so a value carrying a path
+    separator, a traversal component, or a null byte is refused.
+
+    Args:
+        run_id: The run's id.
+
+    Returns:
+        The validated run id.
+
+    Raises:
+        EvalStorageError: If the run id is not a safe filename component.
+    """
+    raw = str(run_id)
+    if not raw.strip():
+        raise EvalStorageError("the run id is empty", details={"run_id": raw})
+    if "\x00" in raw:
+        raise EvalStorageError(
+            "the run id contains a null byte", details={"run_id": raw}
+        )
+    if "/" in raw or "\\" in raw or raw in {".", ".."}:
+        raise EvalStorageError(
+            f"the run id {raw!r} is not a safe report filename",
+            details={"run_id": raw},
+        )
+    return raw
 
 
 def _score_lines(
@@ -91,7 +137,7 @@ def _case_lines(
         f"- **Result id**: `{case.id}`",
         f"- **Scored**: {'yes' if case.scored else 'no'}",
     ]
-    if case.error:
+    if case.error is not None:
         lines.append(f"- **Error**: `{case.error}`")
     lines.append("")
     lines.append("**Output**")
@@ -104,6 +150,37 @@ def _case_lines(
     lines.append("")
     lines.extend(_score_lines(case, scores_by_case.get(case.id, [])))
     lines.append("")
+    return lines
+
+
+def _analysis_lines(analysis: Any) -> list[str]:
+    """Render one pydantic-evals ``ReportAnalysis`` as Markdown lines.
+
+    Args:
+        analysis: A ``ConfusionMatrix``, ``ScalarResult`` or similar object
+            from ``EvaluationReport.analyses``.
+
+    Returns:
+        The report lines for the analysis.
+    """
+    title = str(getattr(analysis, "title", "Analysis"))
+    lines = [f"### {title}", ""]
+    if getattr(analysis, "type", None) == "confusion_matrix":
+        labels = [str(label) for label in analysis.class_labels]
+        lines.append("| Expected \\ Predicted | " + " | ".join(labels) + " |")
+        lines.append("| --- |" + " --- |" * len(labels))
+        for index, label in enumerate(labels):
+            row = analysis.matrix[index]
+            cells = " | ".join(str(int(value)) for value in row)
+            lines.append(f"| {label} | {cells} |")
+        lines.append("")
+        return lines
+    if hasattr(analysis, "value"):
+        unit = getattr(analysis, "unit", None)
+        suffix = f" {unit}" if unit else ""
+        lines.extend([f"- **{title}**: {analysis.value}{suffix}", ""])
+        return lines
+    lines.extend([f"- {analysis}", ""])
     return lines
 
 
@@ -122,14 +199,28 @@ def default_report_path(db_path: str | Path, run_id: str) -> Path:
 
     Returns:
         The path the report belongs at.
+
+    Raises:
+        EvalStorageError: If the run id is not a safe filename component.
     """
-    return Path(db_path).expanduser().parent / "reports" / f"{run_id}.md"
+    reports_dir = Path(db_path).expanduser().parent / "reports"
+    candidate = reports_dir / f"{_report_filename(run_id)}.md"
+    try:
+        candidate.resolve().relative_to(reports_dir.resolve())
+    except ValueError as exc:
+        raise EvalStorageError(
+            f"the report path {candidate} escapes {reports_dir}",
+            details={"path": str(candidate), "root": str(reports_dir)},
+        ) from exc
+    return candidate
 
 
 def render_run_markdown(
     run: RunRecord,
     cases: Sequence[CaseRecord],
     scores: Sequence[ScoreRecord],
+    *,
+    evaluation_report: EvaluationReport[Any, Any, Any] | None = None,
 ) -> str:
     """Render a run as Markdown.
 
@@ -137,6 +228,9 @@ def render_run_markdown(
         run: The run record.
         cases: The run's case results.
         scores: The run's scores.
+        evaluation_report: The engine's pydantic-evals report, whose
+            ``analyses`` (the confusion matrix, for example) are rendered
+            in an ``## Analyses`` section.
 
     Returns:
         The Markdown document.
@@ -166,9 +260,9 @@ def render_run_markdown(
         f"- **Cases**: {summary['total_cases']}",
         f"- **Scored cases**: {summary['scored_cases']}",
         f"- **Errors**: {summary['errors']}",
-        f"- **Mean score**: {summary['mean_score']:.3f}",
-        f"- **Min score**: {summary['min_score']:.3f}",
-        f"- **Max score**: {summary['max_score']:.3f}",
+        f"- **Mean score**: {_fmt_score(summary['mean_score'])}",
+        f"- **Min score**: {_fmt_score(summary['min_score'])}",
+        f"- **Max score**: {_fmt_score(summary['max_score'])}",
         f"- **Cost**: ${summary['cost_usd']:.4f}",
         "",
         "## Cases",
@@ -179,6 +273,12 @@ def render_run_markdown(
         lines.extend(["_No case results were recorded._", ""])
     for case in sorted(cases, key=lambda item: item.case_index):
         lines.extend(_case_lines(case, scores_by_case))
+
+    analyses = evaluation_report.analyses if evaluation_report is not None else []
+    if analyses:
+        lines.extend(["## Analyses", ""])
+        for analysis in analyses:
+            lines.extend(_analysis_lines(analysis))
 
     lines.extend(
         [
@@ -198,6 +298,8 @@ def write_run_markdown(
     cases: Sequence[CaseRecord],
     scores: Sequence[ScoreRecord],
     path: Path,
+    *,
+    evaluation_report: EvaluationReport[Any, Any, Any] | None = None,
 ) -> Path:
     """Write a run's Markdown report to disk.
 
@@ -206,6 +308,8 @@ def write_run_markdown(
         cases: The run's case results.
         scores: The run's scores.
         path: Where to write the report. Parent directories are created.
+        evaluation_report: The engine's pydantic-evals report, passed
+            through to :func:`render_run_markdown`.
 
     Returns:
         The path written.
@@ -213,7 +317,9 @@ def write_run_markdown(
     Raises:
         EvalStorageError: If the report cannot be written.
     """
-    document = render_run_markdown(run, cases, scores)
+    document = render_run_markdown(
+        run, cases, scores, evaluation_report=evaluation_report
+    )
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(document, encoding="utf-8")

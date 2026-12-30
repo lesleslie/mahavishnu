@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+import sqlite3
 
 import pytest
 from typer.testing import CliRunner
@@ -98,6 +99,46 @@ def test_run_suite_reports_the_run_and_writes_the_report(
 
 
 @pytest.mark.req(["REQ-EVAL-010"])
+def test_run_suite_applies_configured_model_pricing(
+    runner: CliRunner,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    dataset: Path,
+) -> None:
+    """The settings' token prices are applied to the CLI's model config."""
+    from mahavishnu.core.eval.settings import EvalSettings
+
+    settings = EvalSettings(
+        enabled=True,
+        db_path=str(tmp_path / "runs.sqlite"),
+        default_model_backend="mahavishnu.mock",
+        default_scorers=["mahavishnu.exact_match"],
+        model_input_cost_per_1k_tokens=1000.0,
+        model_output_cost_per_1k_tokens=1000.0,
+    )
+    monkeypatch.setattr(
+        "mahavishnu.core.eval.settings.get_eval_settings",
+        lambda: settings,
+    )
+
+    result = runner.invoke(
+        eval_app,
+        [
+            "run-suite",
+            "--suite",
+            str(dataset),
+            "--model",
+            "mahavishnu.mock",
+            "--report-dir",
+            str(tmp_path / "reports"),
+        ],
+    )
+
+    assert result.exit_code == 0, result.output
+    assert "cost_usd: 4.0000" in result.output
+
+
+@pytest.mark.req(["REQ-EVAL-010"])
 def test_run_suite_rejects_an_unknown_backend(
     runner: CliRunner,
     monkeypatch: pytest.MonkeyPatch,
@@ -133,6 +174,158 @@ def test_run_suite_rejects_an_unknown_scorer(
 
     assert result.exit_code != 0
     assert "unknown scorer" in result.output
+
+
+@pytest.mark.req(["REQ-EVAL-009"])
+def test_run_suite_renders_an_opted_in_report_evaluator(
+    runner: CliRunner,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    dataset: Path,
+) -> None:
+    """``--report-evaluators`` reaches the report's Analyses section."""
+    _use_temp_store(monkeypatch, tmp_path)
+
+    result = runner.invoke(
+        eval_app,
+        [
+            "run-suite",
+            "--suite",
+            str(dataset),
+            "--model",
+            "mahavishnu.mock",
+            "--report-evaluators",
+            "mahavishnu.confusion_matrix",
+            "--report-dir",
+            str(tmp_path / "reports"),
+        ],
+    )
+
+    assert result.exit_code == 0, result.output
+    reports = list((tmp_path / "reports").glob("*.md"))
+    assert len(reports) == 1
+    document = reports[0].read_text(encoding="utf-8")
+    assert "## Analyses" in document
+    assert "### Confusion Matrix" in document
+
+
+@pytest.mark.req(["REQ-EVAL-010"])
+def test_run_suite_rejects_a_negative_budget_cleanly(
+    runner: CliRunner,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    dataset: Path,
+) -> None:
+    """A negative budget is a CLI parameter error, not a raw ValidationError."""
+    _use_temp_store(monkeypatch, tmp_path)
+
+    result = runner.invoke(
+        eval_app,
+        ["run-suite", "--suite", str(dataset), "--budget", "-1"],
+    )
+
+    assert result.exit_code != 0
+    assert "--budget must be >= 0" in result.output
+
+
+@pytest.mark.req(["REQ-EVAL-003"])
+def test_run_suite_clamps_max_tokens_to_the_operator_ceiling(
+    runner: CliRunner,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    dataset: Path,
+) -> None:
+    """The CLI's persisted model config carries the clamped token ceiling."""
+    from mahavishnu.core.eval.settings import EvalSettings
+
+    store = tmp_path / "runs.sqlite"
+    settings = EvalSettings(
+        enabled=True,
+        db_path=str(store),
+        default_model_backend="mahavishnu.mock",
+        default_scorers=["mahavishnu.exact_match"],
+        max_tokens_per_call=256,
+    )
+    monkeypatch.setattr(
+        "mahavishnu.core.eval.settings.get_eval_settings",
+        lambda: settings,
+    )
+
+    result = runner.invoke(
+        eval_app,
+        [
+            "run-suite",
+            "--suite",
+            str(dataset),
+            "--model",
+            "mahavishnu.mock",
+            "--report-dir",
+            str(tmp_path / "reports"),
+        ],
+    )
+
+    assert result.exit_code == 0, result.output
+    with sqlite3.connect(store) as conn:
+        row = conn.execute("SELECT model_configs FROM runs").fetchone()
+    assert row is not None
+    model_config = json.loads(row[0])["mahavishnu.mock"]
+    assert model_config["max_tokens"] == 256
+
+
+@pytest.mark.req(["REQ-EVAL-010"])
+def test_run_suite_uses_the_configured_default_backend(
+    runner: CliRunner,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    dataset: Path,
+) -> None:
+    """Omitting --model reads eval.default_model_backend, not a literal."""
+    from mahavishnu.core.eval.settings import EvalSettings
+
+    settings = EvalSettings(
+        enabled=True,
+        db_path=str(tmp_path / "runs.sqlite"),
+        default_model_backend="not-a-backend",
+        default_scorers=["mahavishnu.exact_match"],
+    )
+    monkeypatch.setattr(
+        "mahavishnu.core.eval.settings.get_eval_settings",
+        lambda: settings,
+    )
+
+    result = runner.invoke(eval_app, ["run-suite", "--suite", str(dataset)])
+
+    assert result.exit_code != 0
+    assert "unknown model backend 'not-a-backend'" in result.output
+
+
+@pytest.mark.req(["REQ-EVAL-010"])
+def test_run_suite_refuses_when_evaluation_is_disabled(
+    runner: CliRunner,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    dataset: Path,
+) -> None:
+    """A deployment with evaluation off refuses the CLI before spending."""
+    from mahavishnu.core.eval.settings import EvalSettings
+
+    store = tmp_path / "runs.sqlite"
+    settings = EvalSettings(
+        enabled=False,
+        db_path=str(store),
+        default_model_backend="mahavishnu.mock",
+        default_scorers=["mahavishnu.exact_match"],
+    )
+    monkeypatch.setattr(
+        "mahavishnu.core.eval.settings.get_eval_settings",
+        lambda: settings,
+    )
+
+    result = runner.invoke(eval_app, ["run-suite", "--suite", str(dataset)])
+
+    assert result.exit_code != 0
+    assert "evaluation is disabled" in result.output
+    assert not store.exists()
 
 
 @pytest.mark.req(["REQ-EVAL-010"])

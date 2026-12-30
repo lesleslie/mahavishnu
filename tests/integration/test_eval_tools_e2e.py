@@ -18,7 +18,7 @@ registration or a broken schema fails here rather than in production.
 from __future__ import annotations
 
 import json
-from pathlib import Path
+import logging
 from typing import TYPE_CHECKING, Any
 
 from mcp_common.fastmcp import FastMCP
@@ -34,6 +34,8 @@ from mahavishnu.mcp.tools.profiles import (
 )
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from mahavishnu.core.eval.engine import EvalRunResult, EvalSuite
 
 # req: REQ-EVAL-005
@@ -95,7 +97,7 @@ async def test_e1_all_three_tools_return_non_empty_results(
     _install_settings(monkeypatch, _eval_settings(tmp_path))
 
     mcp = FastMCP(name="eval-e2e")
-    register_eval_tools(mcp)
+    assert register_eval_tools(mcp) is True
 
     tool_names = {tool.name for tool in await mcp.list_tools()}
     assert tool_names >= EVAL_TOOL_NAMES
@@ -116,8 +118,10 @@ async def test_e1_all_three_tools_return_non_empty_results(
     assert ran["run_id"]
     assert ran["summary"]["total_cases"] == 2
 
-    # The run writes its Markdown report, and the tool says where.
-    report_path = Path(ran["report_path"])
+    # The run writes its Markdown report, and the tool names it (not the
+    # server's absolute path) under the store's reports directory.
+    assert ran["report_path"] == f"{ran['run_id']}.md"
+    report_path = tmp_path / "reports" / ran["report_path"]
     assert report_path.exists()
     document = report_path.read_text(encoding="utf-8")
     assert ran["run_id"] in document
@@ -127,6 +131,34 @@ async def test_e1_all_three_tools_return_non_empty_results(
     assert fetched["run_id"] == ran["run_id"]
     assert len(fetched["case_results"]) == 2
     assert len(fetched["scores"]) == 2
+
+
+@pytest.mark.integration
+@pytest.mark.req(["REQ-EVAL-005"])
+async def test_configured_model_pricing_reaches_the_run(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """The settings' token prices are applied to the suite's model config."""
+    settings = _eval_settings(tmp_path).model_copy(
+        update={
+            "model_input_cost_per_1k_tokens": 1000.0,
+            "model_output_cost_per_1k_tokens": 1000.0,
+        }
+    )
+    _install_settings(monkeypatch, settings)
+
+    mcp = FastMCP(name="eval-priced")
+    register_eval_tools(mcp)
+    dataset = _dataset(tmp_path)
+
+    ran = await _call(
+        mcp,
+        "eval_run_suite",
+        {"suite": str(dataset), "model": "mahavishnu.mock"},
+    )
+    assert ran["status"] == "completed"
+    assert ran["summary"]["cost_usd"] == pytest.approx(4.0)
 
 
 @pytest.mark.integration
@@ -173,7 +205,7 @@ async def test_registration_is_skipped_when_evaluation_is_disabled(
     _install_settings(monkeypatch, _eval_settings(tmp_path, enabled=False))
 
     mcp = FastMCP(name="eval-not-registered")
-    register_eval_tools(mcp)
+    assert register_eval_tools(mcp) is False
 
     tool_names = {tool.name for tool in await mcp.list_tools()}
     assert not tool_names & EVAL_TOOL_NAMES
@@ -354,7 +386,7 @@ async def test_a_caller_cannot_raise_the_operators_budget(
             captured.append(suite)
             return await super().run_suite(suite)
 
-    monkeypatch.setattr("mahavishnu.mcp.tools.eval_tools.EvalEngine", _CapturingEngine)
+    monkeypatch.setattr("mahavishnu.core.eval.engine.EvalEngine", _CapturingEngine)
     _install_settings(monkeypatch, _eval_settings(tmp_path))
 
     mcp = FastMCP(name="eval-budget-clamp")
@@ -451,6 +483,217 @@ async def test_an_unknown_model_backend_names_the_alternatives(
     assert result["error_type"] == "EvalEngineError"
     assert "unknown model backend 'DeepSeek-Flash'" in result["error"]
     assert "mahavishnu.mock" in result["error"]
+
+
+@pytest.mark.integration
+@pytest.mark.req(["REQ-EVAL-003"])
+async def test_an_unpriced_paid_backend_is_refused_by_the_tool(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """The paid backend cannot run uncapped through the MCP tool."""
+    monkeypatch.setenv("MINIMAX_API_KEY", "test-key")
+    _install_settings(monkeypatch, _eval_settings(tmp_path))
+    mcp = FastMCP(name="eval-unpriced")
+    register_eval_tools(mcp)
+    dataset = _dataset(tmp_path)
+
+    result = await _call(
+        mcp,
+        "eval_run_suite",
+        {"suite": str(dataset), "model": "mahavishnu.openai_compatible"},
+    )
+    assert result["status"] == "error"
+    assert result["error_type"] == "EvalEngineError"
+    assert "no token price" in result["error"]
+
+
+@pytest.mark.integration
+@pytest.mark.req(["REQ-EVAL-002"])
+async def test_a_llm_judge_scorer_is_refused(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """The unpublished judge scorer is a client error, not a per-case failure."""
+    _install_settings(monkeypatch, _eval_settings(tmp_path))
+    mcp = FastMCP(name="eval-judge")
+    register_eval_tools(mcp)
+    dataset = _dataset(tmp_path)
+
+    result = await _call(
+        mcp,
+        "eval_run_suite",
+        {
+            "suite": str(dataset),
+            "model": "mahavishnu.mock",
+            "params": {"scorers": ["mahavishnu.llm_judge"]},
+        },
+    )
+
+    assert result["status"] == "error"
+    assert result["error_type"] == "EvalScoringError"
+    assert "not available" in result["error"]
+
+
+@pytest.mark.integration
+@pytest.mark.req(["REQ-EVAL-003"])
+async def test_a_zero_token_ceiling_is_floored_to_a_positive_limit(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """params={'max_tokens': 0} runs with the smallest legal ceiling."""
+    from mahavishnu.core.eval.storage_backends.sqlite import SqliteEvalStorage
+
+    _install_settings(monkeypatch, _eval_settings(tmp_path))
+    mcp = FastMCP(name="eval-zero-tokens")
+    register_eval_tools(mcp)
+    dataset = _dataset(tmp_path)
+
+    result = await _call(
+        mcp,
+        "eval_run_suite",
+        {
+            "suite": str(dataset),
+            "model": "mahavishnu.mock",
+            "params": {"max_tokens": 0},
+        },
+    )
+    assert result["status"] == "completed"
+
+    storage = SqliteEvalStorage(tmp_path / "runs.sqlite")
+    details = await storage.get_run(result["run_id"])
+    assert details is not None
+    assert details.run.model_configs["mahavishnu.mock"]["max_tokens"] == 1
+
+
+@pytest.mark.integration
+@pytest.mark.req(["REQ-EVAL-009"])
+async def test_params_opt_into_a_report_evaluator(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """params['report_evaluators'] reaches the written report's Analyses."""
+    _install_settings(monkeypatch, _eval_settings(tmp_path))
+    mcp = FastMCP(name="eval-report-evaluator")
+    register_eval_tools(mcp)
+    dataset = _dataset(tmp_path)
+
+    ran = await _call(
+        mcp,
+        "eval_run_suite",
+        {
+            "suite": str(dataset),
+            "model": "mahavishnu.mock",
+            "params": {"report_evaluators": ["mahavishnu.confusion_matrix"]},
+        },
+    )
+
+    assert ran["status"] == "completed"
+    report_path = tmp_path / "reports" / ran["report_path"]
+    document = report_path.read_text(encoding="utf-8")
+    assert "## Analyses" in document
+    assert "### Confusion Matrix" in document
+
+
+@pytest.mark.integration
+@pytest.mark.req(["REQ-EVAL-005"])
+async def test_an_unknown_report_evaluator_is_a_client_error(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """An unknown report-evaluator name returns an error dict with the options."""
+    _install_settings(monkeypatch, _eval_settings(tmp_path))
+    mcp = FastMCP(name="eval-unknown-report-evaluator")
+    register_eval_tools(mcp)
+    dataset = _dataset(tmp_path)
+
+    result = await _call(
+        mcp,
+        "eval_run_suite",
+        {
+            "suite": str(dataset),
+            "model": "mahavishnu.mock",
+            "params": {"report_evaluators": ["nope"]},
+        },
+    )
+
+    assert result["status"] == "error"
+    assert result["error_type"] == "EvalEngineError"
+    assert "unknown report evaluator" in result["error"]
+
+
+@pytest.mark.integration
+@pytest.mark.req(["REQ-EVAL-005"])
+async def test_scorers_accept_a_comma_separated_string(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """A string params['scorers'] is split into names, not characters."""
+    _install_settings(monkeypatch, _eval_settings(tmp_path))
+    mcp = FastMCP(name="eval-string-scorers")
+    register_eval_tools(mcp)
+    dataset = _dataset(tmp_path)
+
+    result = await _call(
+        mcp,
+        "eval_run_suite",
+        {
+            "suite": str(dataset),
+            "model": "mahavishnu.mock",
+            "params": {"scorers": "mahavishnu.exact_match"},
+        },
+    )
+
+    assert result["status"] == "completed"
+    assert result["summary"]["scored_cases"] == 2
+
+
+@pytest.mark.integration
+@pytest.mark.req(["REQ-EVAL-005"])
+async def test_a_bad_eval_config_returns_an_error_dict(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """A settings failure inside a tool body returns an error dict, not a raise."""
+    _install_settings(monkeypatch, _eval_settings(tmp_path))
+    mcp = FastMCP(name="eval-bad-config")
+    register_eval_tools(mcp)
+
+    def _broken_settings() -> EvalSettings:
+        raise RuntimeError("eval settings are broken")
+
+    monkeypatch.setattr(
+        "mahavishnu.core.eval.settings.get_eval_settings",
+        _broken_settings,
+    )
+
+    result = await _call(mcp, "eval_get_run", {"run_id": "anything"})
+    assert result["status"] == "error"
+    assert result["error_type"] == "RuntimeError"
+
+
+@pytest.mark.integration
+@pytest.mark.req(["REQ-EVAL-005"])
+async def test_guarded_logs_no_raw_credentials(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Guarded failures log the classified error and a redacted traceback."""
+    from mahavishnu.core.errors import EvalEngineError
+    from mahavishnu.mcp.tools.eval_tools import _guarded
+
+    secret = "sk-live-ABCDEFGHIJKLMNOPQRSTUVWX"
+
+    async def _fail() -> dict[str, Any]:
+        raise EvalEngineError(
+            "the eval run failed", details={"run_id": "run-1"}
+        ) from RuntimeError(f"provider said api_key={secret}")
+
+    with caplog.at_level(logging.DEBUG, logger="mahavishnu.mcp.tools.eval_tools"):
+        result = await _guarded(_fail, action_name="run_suite")
+
+    assert result["status"] == "error"
+    assert result["error_type"] == "EvalEngineError"
+    assert secret not in caplog.text
 
 
 @pytest.mark.integration

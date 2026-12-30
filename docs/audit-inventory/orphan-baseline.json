@@ -1090,18 +1090,6 @@
       ]
     },
     {
-      "file": "mahavishnu/core/eval/scorers/exact_match.py",
-      "orphans": [
-        {
-          "added_or_modified": "2026-11-06T19:25:48-08:00",
-          "kind": "class",
-          "line": 19,
-          "risk_note": "Add public entry-point in __main__/CLI/MCP server, or remove.",
-          "symbol": "ExactMatchScorer"
-        }
-      ]
-    },
-    {
       "file": "mahavishnu/core/event_store.py",
       "orphans": [
         {

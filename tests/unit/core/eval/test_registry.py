@@ -1,130 +1,186 @@
-"""Contract tests for the eval extension-point registry (REQ-EVAL-001).
+"""Direct-construction contracts for the eval surface (REQ-EVAL-001).
 
-Validates:
+Phase F removed all four ``mahavishnu.eval.*`` entry-point groups: the
+evaluation surface is built directly on pydantic-evals and pydantic-ai. These
+tests pin that:
 
-- each ``discover_*`` call returns a ``name -> callable`` mapping;
-- the built-in table and the ``pyproject.toml`` entry-point groups declare
-  the same extension points (drift guard);
-- the discovery cache serves a hit inside the TTL and re-discovers after it;
-- an installed entry point overrides a built-in of the same name.
+- no ``mahavishnu.eval.*`` entry-point group remains in ``pyproject.toml``;
+- the evaluator, model-backend and storage builders answer direct calls;
+- an unknown name raises the typed error naming the available options.
 """
 
 from __future__ import annotations
 
 from pathlib import Path
 import tomllib
-from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from mahavishnu.core.eval import _registry
-
-if TYPE_CHECKING:
-    from collections.abc import Callable, Iterator
+from mahavishnu.core.errors import EvalEngineError, EvalScoringError, EvalStorageError
+from mahavishnu.core.eval.engine import ModelConfig
+from mahavishnu.core.eval.evaluators import available_evaluators, build_evaluator
+from mahavishnu.core.eval.model_backends import (
+    available_model_backends,
+    build_model_backend,
+)
+from mahavishnu.core.eval.report_evaluators import (
+    available_report_evaluators,
+    build_report_evaluator,
+)
+from mahavishnu.core.eval.storage_backends import (
+    SqliteEvalStorage,
+    build_storage,
+)
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
 
 
-@pytest.fixture(autouse=True)
-def _clear_registry_cache() -> Iterator[None]:
-    """Keep the discovery cache from leaking between tests."""
-    _registry._cache.clear()
-    yield
-    _registry._cache.clear()
-
-
 @pytest.mark.req(["REQ-EVAL-001"])
-@pytest.mark.parametrize(
-    "discover",
-    [
-        _registry.discover_scorers,
-        _registry.discover_dataset_loaders,
-        _registry.discover_storage,
-        _registry.discover_model_backends,
-    ],
-)
-def test_discover_returns_name_to_callable_mapping(
-    discover: Callable[[], dict[str, Callable[..., Any]]],
-) -> None:
-    """Each discover_* call returns a mapping whose values are callable."""
-    found = discover()
-    assert isinstance(found, dict)
-    assert all(callable(target) for target in found.values())
-
-
-@pytest.mark.req(["REQ-EVAL-001"])
-def test_builtin_table_matches_pyproject_entry_points() -> None:
-    """The built-in table and the pyproject groups declare the same entries.
-
-    The two are separate sources by design — the built-in table is the
-    install-independent runtime source, the pyproject groups are what an
-    installed distribution advertises — so this test is the drift guard
-    that keeps them in agreement.
-    """
+def test_pyproject_declares_no_eval_entry_point_groups() -> None:
+    """The four dead ``mahavishnu.eval.*`` groups are gone."""
     pyproject = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text())
-    declared = {
-        group: dict(entries)
-        for group, entries in pyproject["project"]["entry-points"].items()
-        if group.startswith("mahavishnu.eval.")
+    groups = pyproject["project"]["entry-points"].keys()
+    assert not [group for group in groups if group.startswith("mahavishnu.eval.")]
+
+
+@pytest.mark.req(["REQ-EVAL-001"])
+def test_build_evaluator_answers_every_published_name() -> None:
+    """Every published evaluator name builds an object."""
+    for name in available_evaluators():
+        assert build_evaluator(name) is not None
+
+
+@pytest.mark.req(["REQ-EVAL-001"])
+def test_build_evaluator_rejects_an_unknown_name() -> None:
+    """An unknown evaluator name names the alternatives."""
+    with pytest.raises(EvalScoringError, match="unknown scorer"):
+        build_evaluator("nope")
+
+
+@pytest.mark.req(["REQ-EVAL-002"])
+def test_llm_judge_is_not_published_until_a_judge_model_is_configurable() -> None:
+    """``mahavishnu.llm_judge`` is gated out of the published set.
+
+    No eval setting supplies a judge model, so a name-built ``LLMJudge``
+    would resolve against no provider and its spend would run outside
+    ``cost_budget_per_run``. It builds only with an explicit ``model``.
+    """
+    from pydantic_evals.evaluators import LLMJudge
+
+    from mahavishnu.core.eval.model_backends import build_mock_model
+
+    assert "mahavishnu.llm_judge" not in available_evaluators()
+    with pytest.raises(EvalScoringError, match="not available"):
+        build_evaluator("mahavishnu.llm_judge")
+
+    evaluator = build_evaluator("mahavishnu.llm_judge", model=build_mock_model())
+    assert isinstance(evaluator, LLMJudge)
+    assert evaluator.rubric
+    assert evaluator.assertion == {
+        "evaluation_name": "mahavishnu.llm_judge",
+        "include_reason": True,
     }
-    builtins = {group: dict(targets) for group, targets in _registry._BUILTINS.items()}
-    assert declared == builtins
+
+
+@pytest.mark.req(["REQ-EVAL-002"])
+def test_the_llm_judge_evaluator_runs_against_a_model() -> None:
+    """The judge-backed evaluator evaluates a case through its model."""
+    from pydantic_ai.messages import ModelMessage, ModelResponse, ToolCallPart
+    from pydantic_ai.models.function import AgentInfo, FunctionModel
+    from pydantic_evals import Case, Dataset
+
+    def _grading(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+        del messages
+        tool = info.output_tools[0]
+        return ModelResponse(
+            parts=[
+                ToolCallPart(
+                    tool.name,
+                    {"pass": True, "reason": "matches", "score": 1.0},
+                )
+            ]
+        )
+
+    evaluator = build_evaluator(
+        "mahavishnu.llm_judge",
+        model=FunctionModel(_grading, model_name="judge"),
+    )
+    dataset = Dataset(
+        name="judge",
+        cases=[Case(name="c1", inputs="q", expected_output="a")],
+        evaluators=[evaluator],
+    )
+    report = dataset.evaluate_sync(lambda _inputs: "a")
+
+    result = report.cases[0].assertions["mahavishnu.llm_judge"]
+    assert result.value is True
+    assert result.reason == "matches"
 
 
 @pytest.mark.req(["REQ-EVAL-001"])
-def test_resolve_imports_the_named_attribute() -> None:
-    """A ``"module:attr"`` target resolves to the attribute it names."""
-    resolved = _registry._resolve("mahavishnu.core.eval._registry:SCORERS_GROUP")
-    assert resolved == "mahavishnu.eval.scorers"
-
-
-@pytest.mark.req(["REQ-EVAL-001"])
-def test_cache_hit_serves_the_same_mapping() -> None:
-    """A second call inside the TTL returns the cached mapping."""
-    first = _registry.discover_scorers()
-    second = _registry.discover_scorers()
-    assert first is second
-
-
-@pytest.mark.req(["REQ-EVAL-001"])
-def test_cache_expires_after_the_ttl(monkeypatch: pytest.MonkeyPatch) -> None:
-    """A call after the TTL re-discovers instead of serving the cache."""
-    clock = iter([100.0, 401.0])
-    monkeypatch.setattr(_registry.time, "monotonic", lambda: next(clock))
-    first = _registry.discover_scorers()
-    second = _registry.discover_scorers()
-    assert first is not second
-
-
-@pytest.mark.req(["REQ-EVAL-001"])
-def test_entry_point_overrides_a_builtin_of_the_same_name(
+def test_build_model_backend_answers_every_published_name(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """An installed entry point replaces a built-in sharing its name."""
+    """Every published model backend builds a pydantic-ai model."""
+    # The openai-compatible backend requires its credential; without it
+    # the builder raises the typed EvalEngineError pinned below.
+    monkeypatch.setenv("MINIMAX_API_KEY", "test-key")
+    for name in available_model_backends():
+        assert build_model_backend(name, ModelConfig()) is not None
 
-    class _FakeEntryPoint:
-        name = "mahavishnu.fake"
 
-        @staticmethod
-        def load() -> Callable[[], str]:
-            return lambda: "from-entry-point"
+@pytest.mark.req(["REQ-EVAL-002"])
+def test_openai_compatible_backend_requires_an_api_key(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A missing MINIMAX_API_KEY is a typed engine error, not an internal one."""
+    monkeypatch.delenv("MINIMAX_API_KEY", raising=False)
+    with pytest.raises(EvalEngineError, match="MINIMAX_API_KEY") as excinfo:
+        build_model_backend("mahavishnu.openai_compatible", ModelConfig())
+    assert excinfo.value.details["env_var"] == "MINIMAX_API_KEY"
 
-    monkeypatch.setattr(
-        _registry, "iter_entry_points", lambda group: [_FakeEntryPoint()]
-    )
-    monkeypatch.setitem(
-        _registry._BUILTINS[_registry.SCORERS_GROUP], "mahavishnu.fake", "json:loads"
-    )
 
-    found = _registry.discover_scorers()
-    assert found["mahavishnu.fake"]() == "from-entry-point"
+@pytest.mark.req(["REQ-EVAL-001"])
+def test_build_model_backend_rejects_an_unknown_name() -> None:
+    """An unknown backend name names the alternatives."""
+    with pytest.raises(EvalEngineError, match="unknown model backend"):
+        build_model_backend("DeepSeek-Flash", ModelConfig())
+
+
+@pytest.mark.req(["REQ-EVAL-002"])
+def test_build_report_evaluator_answers_every_published_name() -> None:
+    """Every published report-level evaluator builds an object."""
+    from pydantic_evals.evaluators import ReportEvaluator
+
+    for name in available_report_evaluators():
+        assert isinstance(build_report_evaluator(name), ReportEvaluator)
+
+
+@pytest.mark.req(["REQ-EVAL-002"])
+def test_build_report_evaluator_rejects_an_unknown_name() -> None:
+    """An unknown report-evaluator name names the alternatives."""
+    with pytest.raises(EvalEngineError, match="unknown report evaluator") as excinfo:
+        build_report_evaluator("nope")
+    assert excinfo.value.details["available"] == list(available_report_evaluators())
+
+
+@pytest.mark.req(["REQ-EVAL-001"])
+def test_sqlite_storage_is_obtained_by_direct_construction(
+    tmp_path: Path,
+) -> None:
+    """``SqliteEvalStorage`` is built directly, with no entry point."""
+    storage = build_storage("mahavishnu.sqlite", str(tmp_path / "runs.sqlite"))
+    assert isinstance(storage, SqliteEvalStorage)
+    with pytest.raises(EvalStorageError, match="unknown storage backend"):
+        build_storage("nope", str(tmp_path / "runs.sqlite"))
 
 
 @pytest.mark.req(["REQ-EVAL-001"])
 def test_package_reexports_resolve_lazily() -> None:
-    """``mahavishnu.core.eval`` exposes the discover_* names via lazy import."""
+    """``mahavishnu.core.eval`` exposes the public names via lazy import."""
     from mahavishnu.core import eval as eval_package
 
-    assert callable(eval_package.discover_scorers)
+    assert callable(eval_package.build_evaluator)
+    assert eval_package.SqliteEvalStorage is SqliteEvalStorage
     with pytest.raises(AttributeError):
         _ = eval_package.no_such_attribute

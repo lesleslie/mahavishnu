@@ -123,21 +123,33 @@ def test_every_reference_answer_would_score_one() -> None:
     answer 0.0. A case may carry a ``metadata.reference`` -- a
     known-correct answer -- and every such case must be gradeable.
     """
-    from mahavishnu.core.eval.scorers.contains import ContainsScorer
+    from pydantic_evals import Case, Dataset
 
-    scorer = ContainsScorer()
+    from mahavishnu.core.eval.evaluators import CONTAINS_NAME, build_evaluator
+
+    evaluator = build_evaluator(CONTAINS_NAME)
     cases = _load_cases(_repo_root() / GOLDEN_SET)
-    ungradeable = [
-        case["id"]
-        for case in cases
-        if "reference" in case["metadata"]
-        and scorer.score(
-            case["metadata"]["reference"],
-            case["expected"],
-            case["metadata"],
-        ).value
-        != 1.0
-    ]
+    ungradeable: list[str] = []
+    for case in cases:
+        if "reference" not in case["metadata"]:
+            continue
+        dataset = Dataset(
+            name="reference",
+            cases=[
+                Case(
+                    name=case["id"],
+                    inputs=case["input"],
+                    expected_output=case["expected"],
+                    metadata=case["metadata"],
+                )
+            ],
+            evaluators=[evaluator],
+        )
+        report = dataset.evaluate_sync(
+            lambda _inputs, ref=case["metadata"]["reference"]: ref
+        )
+        if not report.cases[0].assertions[CONTAINS_NAME].value:
+            ungradeable.append(case["id"])
     assert not ungradeable, (
         "these cases' reference answers do not score 1.0, so their "
         f"expectations are too strict to be met: {ungradeable}"
