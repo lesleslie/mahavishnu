@@ -34,6 +34,11 @@ this line there; shell summaries are left to compact mode's own folding.
 A sandbox child call is indented one tab under its enclosing `run_code` header
 when Pax keeps that header, and stays at the left margin when Pax drops it.
 
+A call's shell output and result row sit under its header at the same indent:
+the output body one tab past the header, aligned with the result row's text,
+and the result row at the header's indent. Both hold at the parent level and
+for a sandbox child indented under a shown `run_code` header.
+
 For a delegated task, its direct tool calls get the same summary lines Pax
 draws in the main transcript: `read_file` and `list_files` name the path and
 line range they inspect, `shell` gets its command summary, and other tools
@@ -1189,6 +1194,189 @@ class _ToolDiff:
             yield self._gutter(note) if self.task_style else note
 
 
+_HEADER_INDENTS: dict[str, str] = {}
+"""The indent each shown call's header used, so its rows and output align under it."""
+
+
+def _remember_header_indent(
+    event: AgentStreamEvent, renderable: RenderableType | None
+) -> None:
+    """Record the indent a call's header used; its result row and output read it back."""
+    if not isinstance(renderable, _ToolHeader):
+        return
+    if not isinstance(event, FunctionToolCallEvent):
+        return
+    call_id = event.part.tool_call_id
+    if not call_id:
+        return
+    _HEADER_INDENTS[call_id] = renderable.indent
+    while len(_HEADER_INDENTS) > 256:
+        _HEADER_INDENTS.pop(next(iter(_HEADER_INDENTS)))
+
+
+def _row_indent(tool_call_id: str | None) -> str:
+    """The indent a call's result row sits at: its shown header's indent, or none."""
+    if not tool_call_id:
+        return ""
+    return _HEADER_INDENTS.get(tool_call_id, "")
+
+
+def _body_indent(tool_call_id: str | None) -> str:
+    """The indent a call's output body sits at, aligned with its result row's text."""
+    return _row_indent(tool_call_id) + NESTED_INDENT
+
+
+def install_tool_output() -> None:
+    """Indent shell output and result rows under their call's header.
+
+    Pax prints a shell command's output at the left margin and its result row two
+    cells in, so neither sits at the indent a sandbox child's header uses. The
+    patches read the indent `_remember_header_indent` recorded for the call: the
+    output body goes one tab past the header (aligned with the result row's text,
+    and with Ctrl+O's expanded output) and the result row goes at the header's
+    indent, at the parent level and under a shown `run_code` child alike.
+    """
+    from functools import partial
+
+    from pydantic_ai_pax.ui.prompt.prompt_surface import PromptSurface
+    from pydantic_ai_pax.ui.rendering.tool_output import (
+        EXPAND_HINT,
+        ToolOutput,
+        color_system,
+        render_to_ansi,
+        shell_text,
+        terminal_text,
+    )
+    from rich.ansi import AnsiDecoder
+
+    def draw_row(
+        console: Console,
+        *,
+        text: str,
+        role: str,
+        label: str = "",
+        log: str | None = None,
+        hint: bool = False,
+        indent: str = "",
+    ) -> None:
+        """`tool_output.draw_result_row` with the call's indent before the marker."""
+        muted = theme.color(theme.MUTED)
+        row = Text(indent, style=muted)
+        row.append("  ⎿ ", style=muted)
+        row.append(terminal_text(text, keep=""), style=theme.color(role))
+        if label:
+            row.append(f' · {terminal_text(label, keep="")}', style=muted)
+        if hint and row.cell_len + len(EXPAND_HINT) + 3 <= console.width:
+            row.append(f" · {EXPAND_HINT}", style=muted)
+        if log is None:
+            console.print(row, overflow="ellipsis", no_wrap=True)
+        else:
+            row.truncate(console.width, overflow="ellipsis")
+            console.print(
+                row + Text(f' · log {terminal_text(log, keep="")}', style=muted)
+            )
+
+    def print_expanded(
+        console: Console, output: str, *, limit: int | None = None, indent: str = ""
+    ) -> None:
+        """`tool_output.print_expanded_shell`, indented under the call's result row."""
+        lines = output.removesuffix("\n").split("\n")
+        decoder = AnsiDecoder()
+        muted = theme.color(theme.MUTED)
+        lead = indent + NESTED_INDENT
+        for line in lines[:limit]:
+            console.print(
+                Text(lead) + shell_text(line.removesuffix("\r"), decoder),
+                style=muted,
+                no_wrap=True,
+                overflow="ignore",
+                crop=False,
+            )
+        if limit is not None and len(lines) > limit:
+            console.print(
+                Text(f"{lead}… +{len(lines) - limit} more lines", style=muted),
+                no_wrap=True,
+            )
+
+    def row_ansi(
+        *,
+        source: str,
+        width: int,
+        draw,
+        colors,
+        expanded: bool,
+        indent: str = "",
+    ) -> str:
+        """`tool_output._row_ansi` passing the call's row indent to its expanded output."""
+
+        def draw_row_and_output(console: Console) -> None:
+            draw(console, hint=not expanded and bool(source))
+            if expanded and source:
+                print_expanded(console, source, indent=indent)
+
+        return render_to_ansi(draw_row_and_output, width=width, colors=colors)
+
+    def _row(self, tool_call_id, text, *, role, log=None, name="", expandable=False):
+        """Print one result row indented under its call's header."""
+        indent = _row_indent(tool_call_id)
+        under_header = (
+            self._blank_owed and tool_call_id is not None and self._owed == tool_call_id
+        )
+        if not under_header:
+            self.separate()
+        label = "" if under_header else self._labels.get(tool_call_id, name)
+        draw = partial(
+            draw_row, text=text, role=role, label=label, log=log, indent=indent
+        )
+        self._blank_owed = False
+        self._owed = None
+        surface = self.console.file
+        if not (
+            expandable
+            and self.console.is_terminal
+            and isinstance(surface, PromptSurface)
+        ):
+            draw(self.console, hint=False)
+            return None
+        colors = color_system(self.console)
+        collapsed = partial(
+            row_ansi, draw=draw, colors=colors, expanded=False, indent=indent
+        )
+        expanded = partial(
+            row_ansi, draw=draw, colors=colors, expanded=True, indent=indent
+        )
+        block = surface.markdown(
+            render=collapsed, width=self.console.width, expanded=expanded
+        )
+        block.write(collapsed(source="", width=self.console.width))
+        return block
+
+    def _shell_line(self, tool_call_id, preview, raw_line=None):
+        """Print one shell output line indented under its call's header."""
+        if not (self._blank_owed and self._owed == tool_call_id):
+            # Output under another call's header starts its own block.
+            self.separate()
+        line = shell_text(
+            preview.pending if raw_line is None else raw_line, preview.decoder
+        )
+        row = Text(_body_indent(tool_call_id))
+        row.append_text(line)
+        preview.cut = preview.cut or row.cell_len > self.console.width
+        self.console.print(
+            row,
+            style=theme.color(theme.MUTED),
+            markup=False,
+            highlight=False,
+            overflow="ellipsis",
+            no_wrap=True,
+        )
+        preview.pending = ""
+        preview.completed_lines += 1
+
+    ToolOutput._row = _row
+    ToolOutput._shell_line = _shell_line
+
+
 class RunSummary(Plugin):
     """Show what each `run_code` snippet or shell command is for, in place of its raw text."""
 
@@ -1200,6 +1388,7 @@ class RunSummary(Plugin):
         """`run_code` calls Pax kept a header for, so their sandbox children indent under it."""
         self._changes: dict[str, FileChangeRequestedEvent] = {}
         """Each delegated task's proposed file write, so its diff prints when the file is written."""
+        install_tool_output()
 
     def get_capabilities(self) -> Sequence[AgentCapability[None]]:
         return (Capability[None](instructions=PURPOSE_INSTRUCTIONS),)
@@ -1261,8 +1450,11 @@ class RunSummary(Plugin):
         if isinstance(event, CommandStartedEvent):
             return self._shell_started(event)
         if isinstance(event, FunctionToolCallEvent) and event.part.tool_name == "shell":
-            return self._shell_call(event)
-        return _summary_for(event, shown_parents=self._shown_run_codes)
+            renderable = self._shell_call(event)
+        else:
+            renderable = _summary_for(event, shown_parents=self._shown_run_codes)
+        _remember_header_indent(event, renderable)
+        return renderable
 
     def _remember_change(self, event: FileChangeRequestedEvent) -> None:
         """Keep a delegated task's write request so its diff prints with the file event."""
@@ -1326,10 +1518,12 @@ class RunSummary(Plugin):
             )
         if isinstance(inner, FunctionToolCallEvent):
             self._remember_run_code(inner)
-            return _task_call_summary(
+            renderable = _task_call_summary(
                 inner,
                 shown_parents=self._shown_run_codes,
                 task_tag=task_tag,
                 task_style=task_style,
             )
+            _remember_header_indent(inner, renderable)
+            return renderable
         return None

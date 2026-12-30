@@ -2,8 +2,8 @@
 status: active
 role: canonical
 kind: reference
-date: 2026-12-29
-last_reviewed: 2026-12-29
+date: 2026-12-30
+last_reviewed: 2026-12-30
 superseded_by:
 blocks_on: []
 topic: execution-index
@@ -17,11 +17,11 @@ title: "Execution Index — Advisory ranking for open plans"
 ## Summary
 
 - Scope: docs/plans/ and docs/specs/ and docs/feature-tracking/; kind plan or spec; role canonical, implementation, umbrella; status active, draft, partial
-- Corpus documents: 121
+- Corpus documents: 122
 - Status vocabulary: the feature-tracking store carries its own statuses, mapped onto the plan lifecycle before the class is read (`built` as `partial`, `deferred` as `draft`); the Status column shows the document's own status
 - Excluded from the ranking: 98 (closed status: 89, kind out of scope: 7, role out of scope: 2)
 - Needs evidence: 0
-- Ranked plans: 23
+- Ranked plans: 24
 - Bundles: 1
 
 ## How to read this index
@@ -69,6 +69,7 @@ A document from the feature-tracking store carries that store's own status, whic
 | 21 | [Spec: Zsh Stack Modernization (oh-my-zsh → Sheldon/Starship)](../specs/2026-08-31-zsh-modernization-design.md) | draft | analysis | analysis or decomposition before implementation | — | low | 0 | not declared | [dependency-respecting] no pending blockers; Priority: low | priority:low |
 | 22 | [Bodai Event-Sourced OTel Architecture](../specs/2026-10-19-bodai-event-sourced-otel-architecture.md) | draft | analysis | analysis or decomposition before implementation | — | low | 0 | not declared | [dependency-respecting] no pending blockers; Priority: low | priority:low |
 | 23 | [Oneiric runtime registry, store writers, and truthful substrate feeds](../specs/2026-12-20-oneiric-runtime-registry-and-feeds-design.md) | draft | analysis | analysis or decomposition before implementation | — | low | 0 | not declared | [dependency-respecting] no pending blockers; Priority: low | priority:low |
+| 24 | [Pax shell log link and in-Pax log viewer — design](../specs/2026-12-30-pax-log-viewer-design.md) | draft | analysis | analysis or decomposition before implementation | — | low | 0 | not declared | [dependency-respecting] no pending blockers; Priority: low | priority:low |
 
 ## Bundles
 

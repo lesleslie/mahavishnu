@@ -240,20 +240,17 @@ def test_launcher_takes_hint_row_out_of_frame() -> None:
     assert launcher._take_hint_rows(rows, "Enter: send - /input") is False
 
 
-def test_launcher_prompt_hint_relabels_and_drops_input() -> None:
+def test_launcher_live_prompt_keeps_stock_hint_text() -> None:
     launcher = _load_module(_LAUNCHER, "pax_penny_pax_hint_labels_test")
 
     class Prompt:
-        def key_label(self, action: str) -> str:
-            return {"queue": "F4", "newline": "Shift+Enter"}[action]
-
         def input_hint(self, *, width: int | None = None) -> str:
             return "Enter: send - F4 Delivery - Shift+Enter newline - /input"
 
     module = types.SimpleNamespace(theme=types.SimpleNamespace(), LivePrompt=Prompt)
     launcher._patch_live_prompt(module)
 
-    assert Prompt().input_hint() == "Enter: send - F4: delivery - Shift+Enter: newline"
+    assert Prompt().input_hint() == "Enter: send - F4 Delivery - Shift+Enter newline - /input"
 
 
 def test_launcher_newline_hint_names_the_configured_binding() -> None:

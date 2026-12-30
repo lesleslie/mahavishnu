@@ -11,7 +11,7 @@ published to `$HOME` by `scripts/publish_home_assets.py` (see the
 | Tracked source | Home destination | What it is |
 |---|---|---|
 | `penny-pax-launch.py` | `~/.local/bin/penny-pax-launch.py` | Launcher shim: monkeypatches installed Pax modules as they are imported |
-| `plugins/penny.py` | `~/.config/pydantic-ai-pax/plugins/penny.py` | Welcome panel (wordmark, sweep, stars, read-only continuity brief), `/fleet` ecosystem health, `/activity` recent non-hook events, and read-only continuity commands |
+| `plugins/penny.py` | `~/.config/pydantic-ai-pax/plugins/penny.py` | Welcome panel (wordmark, sweep, stars, read-only continuity brief), footer `fleet`/`last` fragments, `/fleet` ecosystem health, `/activity` recent non-hook events, and read-only continuity commands |
 | `plugins/continuity_lifecycle.py` | `~/.config/pydantic-ai-pax/plugins/continuity_lifecycle.py` | Phase 2 lifecycle: Kit presence registration/close, Session-Buddy start/pre-compact/end calls, and a redacted session-end Kit WIP candidate with idempotency ledger |
 | `plugins/continuity_knowledge.py` | `~/.config/pydantic-ai-pax/plugins/continuity_knowledge.py` | Phase 3 guarded commands: `/candidate` reviewable Kit drafts, `/candidates` draft listing, `/fixes` similar-error lookup, `/fix` explicit deduped Session-Buddy writeback |
 | `plugins/kit_inbox.py` | `~/.config/pydantic-ai-pax/plugins/kit_inbox.py` | Idle-time Bodai-Kit direct-message watcher: wakes the session with queued messages |
@@ -94,10 +94,10 @@ those changes must live here.
 | `ui.rendering.tool_output` | `_patch_tool_output` | Tool-name accents (`TOOL_ACCENTS`); live markdown-block headers with a pulsing dot that settles green/red; violet shell headers; green `exit 0` result rows |
 | `ui.rendering.explored_group` | `_patch_explored_group` | Green `● Explored …` line with a pulsing dot that settles on the group's outcome |
 | `ui.rendering.rendering` | `_patch_markdown_style` | Orange markdown borders/bullets/numbers, cyan inline code, green prompt marker; prompt echoes pad their tinted rows to the full terminal width, like diff rows; wraps `StreamRenderer._render_result` to settle tool-call dots by outcome, and `StreamRenderer._render_with_plugins` so plugin-drawn tool headers (from `run_summary.py`) render as live dot blocks |
-| `ui.prompt.live_prompt` | `_patch_live_prompt` | **Disabled — the prompt widget is stock Pax** (removed from `PATCHES`); the function and its prompt pets remain in the file but are not applied |
-| `ui.control_hints` | `_patch_control_hints` | **Disabled — stock Pax hint labels** (removed from `PATCHES`) |
-| `ui.prompt.prompt_surface` | `_patch_prompt_surface` | **Disabled — stock Pax prompt surface** (removed from `PATCHES`) |
-| `ui.rendering.status` | `_patch_status` | **Disabled — stock Pax footer/status row** (removed from `PATCHES`); `plugins/activity_prefix.py` is disabled too |
+| `ui.prompt.live_prompt` | `_patch_live_prompt` | Working title coloured by activity, white prompt rules, green prompt marker and violet shell marker, `tick()` invalidation for running dot blocks; idle prompt pets (cat/dog/yarn, cow, mushroom thief, UFO, butterflies, hummingbird, horse race; `PENNY_CAT=0` disables, `PENNY_DOG=0` disables the dog). The input hint stays stock Pax: its own muted row below the bottom rule, stock wording, `/input` kept (no floated hint or `F4: delivery` relabel) |
+| `ui.control_hints` | `_patch_control_hints` | Labels newline with its configured binding (`Shift+Enter` by default) instead of always naming the Ctrl+J fallback |
+| `ui.prompt.prompt_surface` | `_patch_prompt_surface` | "more below" hint in the rule colour |
+| `ui.rendering.status` | `_patch_status` | Footer/status row fields (shortened token labels, `streamed: `, fixed-width columns) |
 | `runtime.tasks` | `_patch_tasks` | Task rows, background-tool rows and the `/tasks` panel coloured by task type / activity, with a spacer row below the task panel, short task/question briefs, a cached compact token count (`· 12.4k tok`) after the mode, and the task `[id]` / span coloured with the task's accent (`PENNY_TASK_ATTRIBUTION=0` disables) |
 | `ui.menus.task_view` | `_patch_task_view` | `/tasks` inspector rows coloured by task type and tool, with the token suffix on the second line when it fits the 34-column sidebar, and the task id coloured with the task's accent |
 | `ui.rendering.task_reports` | `_patch_task_reports` | Colours the task `[id]` in a single delivered report's header line with the task's accent |
@@ -169,10 +169,6 @@ roles to the hexes they already have:
   override).
 
 ### Prompt pets
-
-**Disabled:** the prompt widget is stock Pax (`_patch_live_prompt` is no longer
-in `PATCHES`), so these pets do not run. The description below is kept for the
-retained patch code.
 
 While the draft is empty and nobody is typing — even while a turn runs and the
 working spinner is going — one idle scene plays on the prompt row every 20–75 s
@@ -368,9 +364,12 @@ needs the server in verified identity mode with a principal holding
 `READ_EVENT_BUS`; without it `/activity` reports a configuration error rather
 than an empty success.
 
-Footer fragments: **removed** — the prompt widget's footer is stock Pax, so
-Penny no longer implements `get_status_segments()`. The fleet and activity
-snapshots still feed `/fleet` and `/activity`.
+Footer fragments (`get_status_segments()`): Pax calls it once at plugin load and
+repaints through the returned zero-argument callables. Both read only the
+snapshot and catch their own errors. They are registered only for the
+launcher's interactive session — `PENNY_LAUNCH=1`, `sys.stdin.isatty()` and
+`host.console.is_terminal` — so plain `pax`, headless and web sessions get no
+permanent `fleet ?`.
 
 - `fleet N/M` — counts healthy+reachable services from the configured order;
   names the first non-healthy non-disabled service (`fleet 5/6 !Oneiric`, or

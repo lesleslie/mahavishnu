@@ -3043,26 +3043,14 @@ def _patch_control_hints(module: ModuleType) -> None:
 
 
 def _patch_live_prompt(module: ModuleType) -> None:
-    """Colour the working spinner by what the session is doing, with white prompt rules and idle prompt pets."""
+    """Working title coloured by activity, white prompt rules, green prompt marker, and idle prompt pets.
+
+    The input hint stays stock Pax: its own muted row below the bottom rule, with stock wording.
+    """
     theme = module.theme
     prompt = getattr(module, "LivePrompt", None)
     original_title = getattr(prompt, "_working_title", None)
     original_frame = getattr(prompt, "frame", None)
-    original_input_hint = getattr(prompt, "input_hint", None)
-
-    if callable(original_input_hint):
-
-        def input_hint(self: Any, *, width: int | None = None) -> str:
-            hint = original_input_hint(self, width=width)
-            key_label = getattr(self, "key_label", None)
-            queue = key_label("queue") if callable(key_label) else "F4"
-            newline = key_label("newline") if callable(key_label) else "Shift+Enter"
-            hint = hint.replace(f"{queue} Delivery", f"{queue}: delivery")
-            hint = hint.replace(f"{newline} newline", f"{newline}: newline")
-            suffix = " - /input"
-            return hint.removesuffix(suffix)
-
-        prompt.input_hint = input_hint
 
     if callable(original_title):
 
@@ -3100,41 +3088,13 @@ def _patch_live_prompt(module: ModuleType) -> None:
             muted = theme.sgr(theme.MUTED)
             reset = "\x1b[0m"
             rule = _rule_style(theme)
-            status = module.truncate(self.steering_status(), width)
-            dashes = "─" * max(0, width - module.visible_length(status))
-            bottom = f"{muted}{status}{dashes}{reset}"
-            hint = ""
-            input_hint = getattr(self, "input_hint", None)
-            if callable(input_hint):
-                candidate = str(input_hint(width=width) or "").strip()
-                if (
-                    candidate
-                    and module.visible_length(status)
-                    + module.visible_length(candidate)
-                    + 3
-                    <= width
-                    and _take_hint_rows(rows, candidate)
-                ):
-                    hint = candidate
-            white_bottom = _bottom_bar_with_hint(
-                status,
-                hint,
-                width,
-                rule=rule,
-                muted=muted,
-                reset=reset,
-                visible_length=module.visible_length,
-            )
             marker_prefix = f"{theme.sgr(theme.ACCENT)}❯"
             prompt_marker = f"{_style_sgr(theme, f'bold {theme.SUCCESS}')}❯"
             shell_prefix = f"{theme.sgr(theme.ACCENT)}!"
             shell_marker = f"{_style_sgr(theme, f'bold {SHELL_VIOLET}')}!"
             draft_index: int | None = None
             draft_marker = ""
-            bottom_index = _replace_bottom_rule(rows, bottom, white_bottom)
             for index, row in enumerate(rows):
-                if index == bottom_index:
-                    continue
                 if not self.interrupts.active and row == f"{muted}{'─' * width}{reset}":
                     rows[index] = f"{rule}{'─' * width}{reset}"
                 elif row.startswith(marker_prefix):
