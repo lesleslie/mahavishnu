@@ -29,6 +29,15 @@
     },
     {
       "command": [
+        "{python}",
+        "{home}/.config/pydantic-ai-pax/hooks/scripts/auto-commit-turn.py",
+        "record"
+      ],
+      "event": "session_start",
+      "timeout": 10
+    },
+    {
+      "command": [
         "/bin/bash",
         "{home}/.config/pydantic-ai-pax/hooks/kit/kit-wake-gate.sh",
         "{home}/Library/Application Support/Kit Personal/hooks/pax.env"
@@ -69,12 +78,39 @@
     },
     {
       "command": [
+        "{python}",
+        "{home}/.config/pydantic-ai-pax/hooks/scripts/auto-commit-turn.py",
+        "record"
+      ],
+      "event": "user_prompt_submit",
+      "timeout": 10
+    },
+    {
+      "command": [
+        "{python}",
+        "{home}/.config/pydantic-ai-pax/hooks/scripts/auto-commit-turn.py",
+        "commit"
+      ],
+      "event": "turn_end",
+      "timeout": 20
+    },
+    {
+      "command": [
         "/bin/bash",
         "{home}/.config/pydantic-ai-pax/hooks/kit/kit-capture.sh",
         "pax",
         "{home}/Library/Application Support/Kit Personal/hooks/pax.env"
       ],
       "event": "turn_end",
+      "timeout": 20
+    },
+    {
+      "command": [
+        "{python}",
+        "{home}/.config/pydantic-ai-pax/hooks/scripts/auto-commit-turn.py",
+        "commit"
+      ],
+      "event": "pre_compact",
       "timeout": 20
     },
     {
@@ -94,6 +130,23 @@
       ],
       "event": "pre_compact",
       "timeout": 20
+    },
+    {
+      "command": [
+        "{python}",
+        "{home}/.config/pydantic-ai-pax/hooks/scripts/auto-commit-turn.py",
+        "commit"
+      ],
+      "event": "session_end",
+      "timeout": 20
+    },
+    {
+      "command": [
+        "{python}",
+        "{home}/.config/pydantic-ai-pax/hooks/scripts/sb-session-checkpoint.py"
+      ],
+      "event": "session_end",
+      "timeout": 10
     },
     {
       "command": [
