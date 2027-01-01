@@ -2293,7 +2293,9 @@ async def test_colors_save_and_unsave_persist_overrides(
     host.console.file = io.StringIO()
     plugin = penny.Penny(host, None)
 
-    assert await plugin._cmd_colors(["save"]) == "Colors: no live colour changes to save."
+    assert (
+        await plugin._cmd_colors(["save"]) == "Colors: no live colour changes to save."
+    )
 
     await plugin._cmd_colors(["4", "#FF00AA"])
     message = await plugin._cmd_colors(["save"])
@@ -2315,3 +2317,185 @@ async def test_colors_save_and_unsave_persist_overrides(
     assert "removed all saved overrides" in message
     assert json.loads(path.read_text(encoding="utf-8")) == {}
     assert "no saved overrides" in await plugin._cmd_colors(["unsave"])
+
+
+def test_color_picker_state_math_and_hex_entry(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    penny = _load_penny(monkeypatch)
+
+    state = penny._ColorPickerState.from_hex("#22D3EE")
+    assert (state.red, state.green, state.blue) == (34, 211, 238)
+    assert state.hex == "#22D3EE"
+    assert state.adjust("r", 1)
+    assert state.red == 42
+    assert state.adjust("nope", 1) is False
+    assert penny._rgb_to_hsv(255, 0, 0) == (0, 100, 100)
+    assert penny._hsv_to_rgb(240, 100, 100) == (0, 0, 255)
+    rows = {value: label for label, value in penny._picker_rows(state)}
+    assert rows["r"].startswith("R ")
+    assert "█" in penny._slider(255, 255)
+    for digit in "abcdef":
+        assert state.type_hex_digit(digit)
+    assert state.hex == "#ABCDEF"
+    assert state.backspace_hex()
+    assert state.hex_buffer == "ABCDE"
+    preview = penny._color_preview("#22D3EE")
+    assert "#22D3EE" in preview
+    assert "rgb(34, 211, 238)" in preview
+
+
+def test_pick_args_and_external_colour_parsing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    penny = _load_penny(monkeypatch)
+
+    parse = penny._parse_pick_args
+    assert parse([]) == (None, False, None)
+    assert parse(["4", "--save"]) == ("4", True, None)
+    assert parse(["--picker", "termpicker", "INFO"]) == ("INFO", False, "termpicker")
+    assert parse(["--picker=rgb-tui"]) == (None, False, "rgb-tui")
+    assert parse(["--bad"]) is None
+    assert penny._parse_external_color("#aabbcc\n") == "#AABBCC"
+    assert penny._parse_external_color("rgb(1, 2, 3)") == "#010203"
+    assert penny._parse_external_color("nothing") is None
+    assert "pick" in penny.Penny._complete_colors(None, [])
+    assert "--picker" in penny.Penny._complete_colors(None, ["pick"])
+
+    monkeypatch.setattr(penny.shutil, "which", lambda name: f"/usr/bin/{name}")
+    assert penny._external_picker_command("termpicker") == [
+        "/usr/bin/termpicker",
+        "--oneshot",
+    ]
+    assert penny._external_picker_command("rgb-tui") == ["/usr/bin/rgb-tui"]
+    monkeypatch.setattr(penny.shutil, "which", lambda name: None)
+    assert penny._external_picker_command("termpicker") is None
+
+
+async def test_colors_pick_builtin_applies_and_saves(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    penny = _load_penny(monkeypatch)
+    _interactive_env(monkeypatch, penny)
+    palette, _applied = _install_colors_theme(monkeypatch)
+    path = tmp_path / "penny-colors.json"
+    monkeypatch.setattr(penny, "_COLOR_OVERRIDES_PATH", path)
+    host = _host(terminal=True)
+    host.console.file = io.StringIO()
+    plugin = penny.Penny(host, None)
+    built: list[tuple[str, str]] = []
+
+    def fake_build(current_hex: str, *, title: str) -> object:
+        built.append((current_hex, title))
+        return object()
+
+    monkeypatch.setattr(penny, "_build_color_picker_menu", fake_build)
+
+    async def fake_run(builder: object) -> object:
+        return types.SimpleNamespace(
+            cancelled=False, item=types.SimpleNamespace(value="#FF00AA")
+        )
+
+    monkeypatch.setattr(penny, "_run_picker_menu", fake_run)
+
+    message = await plugin._cmd_colors(["pick", "4", "--save"])
+
+    assert "slot 4 (AI_CYAN/INFO)" in message
+    assert "#FF00AA" in message
+    assert palette.ansi[4] == "#FF00AA"
+    assert built == [("#22D3EE", "Colour picker · slot 4 (AI_CYAN/INFO)")]
+    assert json.loads(path.read_text(encoding="utf-8")) == {"penny": {"4": "#FF00AA"}}
+
+
+async def test_colors_pick_without_selector_chooses_slot_first(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    penny = _load_penny(monkeypatch)
+    _interactive_env(monkeypatch, penny)
+    palette, _applied = _install_colors_theme(monkeypatch)
+    host = _host(terminal=True)
+    host.console.file = io.StringIO()
+    plugin = penny.Penny(host, None)
+    built: list[str] = []
+    results = [
+        types.SimpleNamespace(cancelled=False, item=types.SimpleNamespace(value=6)),
+        types.SimpleNamespace(
+            cancelled=False, item=types.SimpleNamespace(value="#112233")
+        ),
+    ]
+
+    monkeypatch.setattr(
+        penny,
+        "_build_slot_picker_menu",
+        lambda slots, meta: ("slots", slots, meta),
+    )
+
+    def fake_build(current_hex: str, *, title: str) -> object:
+        built.append(current_hex)
+        return object()
+
+    monkeypatch.setattr(penny, "_build_color_picker_menu", fake_build)
+
+    async def fake_run(builder: object) -> object:
+        return results.pop(0)
+
+    monkeypatch.setattr(penny, "_run_picker_menu", fake_run)
+
+    await plugin._cmd_colors(["pick"])
+
+    assert built == ["#9B77FF"]
+    assert palette.ansi[6] == "#112233"
+
+
+async def test_colors_pick_external_bridge(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    penny = _load_penny(monkeypatch)
+    _interactive_env(monkeypatch, penny)
+    palette, _applied = _install_colors_theme(monkeypatch)
+    host = _host(terminal=True)
+    host.console.file = io.StringIO()
+    plugin = penny.Penny(host, None)
+    requested: list[str] = []
+
+    def fake_command(tool: str) -> list[str]:
+        requested.append(tool)
+        return ["/usr/bin/termpicker", "--oneshot"]
+
+    monkeypatch.setattr(penny, "_external_picker_command", fake_command)
+
+    async def fake_external(command: list[str]) -> str:
+        assert command == ["/usr/bin/termpicker", "--oneshot"]
+        return "#ABCDEF"
+
+    monkeypatch.setattr(penny, "_run_external_picker", fake_external)
+
+    message = await plugin._cmd_colors(["pick", "INFO", "--picker", "termpicker"])
+
+    assert requested == ["termpicker"]
+    assert "#ABCDEF" in message
+    assert palette.ansi[4] == "#ABCDEF"
+
+    monkeypatch.setattr(penny, "_external_picker_command", lambda tool: None)
+    message = await plugin._cmd_colors(["pick", "4", "--external"])
+    assert "external picker not found" in message
+
+
+async def test_colors_pick_cancel_and_terminal_requirement(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    penny = _load_penny(monkeypatch)
+    _interactive_env(monkeypatch, penny)
+    _install_colors_theme(monkeypatch)
+
+    async def cancelled(builder: object) -> object:
+        return types.SimpleNamespace(cancelled=True, item=None)
+
+    host = _host(terminal=True)
+    plugin = penny.Penny(host, None)
+    monkeypatch.setattr(penny, "_build_color_picker_menu", lambda hexv, *, title: 1)
+    monkeypatch.setattr(penny, "_run_picker_menu", cancelled)
+    assert await plugin._cmd_colors(["pick", "4"]) == "Colors: picker cancelled."
+
+    plain = penny.Penny(_host(terminal=False), None)
+    assert "needs a terminal" in await plain._cmd_colors(["pick", "4"])

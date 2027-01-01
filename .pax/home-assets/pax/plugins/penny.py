@@ -128,9 +128,7 @@ def _colors_plain(
     name: str, palette: Any, meta: Mapping[int, tuple[str, str, str]] | None
 ) -> str:
     header = ("Slot", "Hex", "Constant", "Role", "Use")
-    rows = [
-        _color_row(slot, hexv, meta) for slot, hexv in enumerate(palette.ansi)
-    ]
+    rows = [_color_row(slot, hexv, meta) for slot, hexv in enumerate(palette.ansi)]
     table = [header, *rows]
     widths = [max(cell_len(row[index]) for row in table) for index in range(5)]
     lines = [
@@ -227,7 +225,7 @@ def _color_override_key(name: str) -> str:
 def _read_color_overrides() -> dict[str, dict[str, str]]:
     try:
         data = json.loads(_COLOR_OVERRIDES_PATH.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    except OSError, ValueError:
         return {}
     if not isinstance(data, dict):
         return {}
@@ -274,12 +272,12 @@ def _rgb_to_hex(red: int, green: int, blue: int) -> str:
 
 def _rgb_to_hsv(red: int, green: int, blue: int) -> tuple[int, int, int]:
     hue, sat, val = colorsys.rgb_to_hsv(red / 255, green / 255, blue / 255)
-    return int(round(hue * 360)) % 360, int(round(sat * 100)), int(round(val * 100))
+    return round(hue * 360) % 360, round(sat * 100), round(val * 100)
 
 
 def _hsv_to_rgb(hue: int, sat: int, val: int) -> tuple[int, int, int]:
     red, green, blue = colorsys.hsv_to_rgb((hue % 360) / 360, sat / 100, val / 100)
-    return int(round(red * 255)), int(round(green * 255)), int(round(blue * 255))
+    return round(red * 255), round(green * 255), round(blue * 255)
 
 
 @dataclass
@@ -313,17 +311,27 @@ class _ColorPickerState:
     def adjust(self, field: str, direction: int) -> bool:
         step = 8 if field in ("r", "g", "b") else 5
         if field == "r":
-            self.set_rgb(_clamp(self.red + direction * step, 0, 255), self.green, self.blue)
+            self.set_rgb(
+                _clamp(self.red + direction * step, 0, 255), self.green, self.blue
+            )
         elif field == "g":
-            self.set_rgb(self.red, _clamp(self.green + direction * step, 0, 255), self.blue)
+            self.set_rgb(
+                self.red, _clamp(self.green + direction * step, 0, 255), self.blue
+            )
         elif field == "b":
-            self.set_rgb(self.red, self.green, _clamp(self.blue + direction * step, 0, 255))
+            self.set_rgb(
+                self.red, self.green, _clamp(self.blue + direction * step, 0, 255)
+            )
         elif field == "h":
             self.set_hsv(self.hue + direction * step, self.sat, self.val)
         elif field == "s":
-            self.set_hsv(self.hue, _clamp(self.sat + direction * step, 0, 100), self.val)
+            self.set_hsv(
+                self.hue, _clamp(self.sat + direction * step, 0, 100), self.val
+            )
         elif field == "v":
-            self.set_hsv(self.hue, self.sat, _clamp(self.val + direction * step, 0, 100))
+            self.set_hsv(
+                self.hue, self.sat, _clamp(self.val + direction * step, 0, 100)
+            )
         else:
             return False
         self.hex_buffer = None
@@ -422,7 +430,6 @@ def _build_color_picker_menu(current_hex: str, *, title: str) -> Any:
         def handler(menu: Any, item: Any) -> None:
             if state.adjust(str(item.value), direction):
                 refresh(menu)
-            return None
 
         return handler
 
@@ -430,14 +437,12 @@ def _build_color_picker_menu(current_hex: str, *, title: str) -> Any:
         def handler(menu: Any, item: Any) -> None:
             if item.value == "hex" and state.type_hex_digit(digit):
                 refresh(menu)
-            return None
 
         return handler
 
     def backspace(menu: Any, item: Any) -> None:
         if item.value == "hex" and state.backspace_hex():
             refresh(menu)
-        return None
 
     def apply(menu: Any, item: Any) -> Any:
         choice = MenuItem(state.hex, value=state.hex)
@@ -448,7 +453,9 @@ def _build_color_picker_menu(current_hex: str, *, title: str) -> Any:
         .items(items())
         .page_size(7)
         .list_width(30)
-        .footer_hint("↑/↓ field · ←/→ adjust · type hex on Hex · Enter apply · Esc cancel")
+        .footer_hint(
+            "↑/↓ field · ←/→ adjust · type hex on Hex · Enter apply · Esc cancel"
+        )
         .preview(lambda _item: _color_preview(state.hex, width=_preview_width()))
         .on_key(Key.LEFT, adjust(-1))
         .on_key(Key.RIGHT, adjust(1))
@@ -509,9 +516,8 @@ def _parse_pick_args(args: list[str]) -> tuple[str | None, bool, str | None] | N
             external = args[index + 1]
             index += 2
         elif token.startswith("--picker="):
-            external = (
-                token.split("=", 1)[1]
-                or os.environ.get("PENNY_COLOR_PICKER", "termpicker")
+            external = token.split("=", 1)[1] or os.environ.get(
+                "PENNY_COLOR_PICKER", "termpicker"
             )
             index += 1
         elif selector is None and not token.startswith("--"):
@@ -573,6 +579,8 @@ async def _run_external_picker(command: list[str]) -> str | None:
     if result.returncode != 0:
         return None
     return _parse_external_color(result.stdout)
+
+
 SWEEP_WIDTH = 7
 SWEEP_FRAMES = 18
 SWEEP_INTERVAL = 0.05
@@ -3113,7 +3121,9 @@ class Penny(Plugin):
         hexv = f"#{match.group(1).upper()}"
         slot = _resolve_color_slot(selector, tuple(palette.ansi), meta)
         if slot is None:
-            return f"Colors: unknown slot, constant or role {selector!r}.\n{_COLOR_USAGE}"
+            return (
+                f"Colors: unknown slot, constant or role {selector!r}.\n{_COLOR_USAGE}"
+            )
         ansi = list(palette.ansi)
         old = ansi[slot]
         if old.upper() == hexv:
@@ -3148,8 +3158,7 @@ class Penny(Plugin):
                 return f"Colors: unknown slot, constant or role {args[0]!r}."
             ansi[slot] = baseline[slot]
             message = (
-                f"Colors: restored {_color_slot_label(slot, meta)} "
-                f"to {baseline[slot]}."
+                f"Colors: restored {_color_slot_label(slot, meta)} to {baseline[slot]}."
             )
         else:
             ansi = list(baseline)
@@ -3246,7 +3255,9 @@ class Penny(Plugin):
             try:
                 slot = await self._choose_color_slot(palette, meta)
             except ImportError:
-                return "Colors: interactive picker unavailable (Termflow menus missing)."
+                return (
+                    "Colors: interactive picker unavailable (Termflow menus missing)."
+                )
             if slot is None:
                 return "Colors: picker cancelled."
         else:
@@ -3271,7 +3282,9 @@ class Penny(Plugin):
                 )
                 result = await _run_picker_menu(builder)
             except ImportError:
-                return "Colors: interactive picker unavailable (Termflow menus missing)."
+                return (
+                    "Colors: interactive picker unavailable (Termflow menus missing)."
+                )
             if result.cancelled or result.item is None:
                 return "Colors: picker cancelled."
             chosen = str(result.item.value)

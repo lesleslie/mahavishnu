@@ -11,7 +11,7 @@ published to `$HOME` by `scripts/publish_home_assets.py` (see the
 | Tracked source | Home destination | What it is |
 |---|---|---|
 | `penny-pax-launch.py` | `~/.local/bin/penny-pax-launch.py` | Launcher shim: monkeypatches installed Pax modules as they are imported |
-| `plugins/penny.py` | `~/.config/pydantic-ai-pax/plugins/penny.py` | Welcome panel (wordmark, sweep, stars, read-only continuity brief), footer `fleet`/`last` fragments, `/fleet` ecosystem health, `/activity` recent non-hook events, `/colors` palette slot table and live slot editor, and read-only continuity commands |
+| `plugins/penny.py` | `~/.config/pydantic-ai-pax/plugins/penny.py` | Welcome panel (wordmark, sweep, stars, read-only continuity brief), footer `fleet`/`last` fragments, `/fleet` ecosystem health, `/activity` recent non-hook events, `/colors` palette slot table and live slot editor (with `/colors pick` Termflow colour picker), and read-only continuity commands |
 | `plugins/continuity_lifecycle.py` | `~/.config/pydantic-ai-pax/plugins/continuity_lifecycle.py` | Phase 2 lifecycle: Kit presence registration/close, Session-Buddy start/pre-compact/end calls, and a redacted session-end Kit WIP candidate with idempotency ledger |
 | `plugins/continuity_knowledge.py` | `~/.config/pydantic-ai-pax/plugins/continuity_knowledge.py` | Phase 3 guarded commands: `/candidate` reviewable Kit drafts, `/candidates` draft listing, `/fixes` similar-error lookup, `/fix` explicit deduped Session-Buddy writeback |
 | `plugins/kit_inbox.py` | `~/.config/pydantic-ai-pax/plugins/kit_inbox.py` | Idle-time Bodai-Kit direct-message watcher: wakes the session with queued messages |
@@ -410,6 +410,15 @@ launcher applies to registered palettes at startup (`penny` and `penny-rrt`
 share the `penny` key); `/colors unsave [selector]` removes saved overrides
 (effective next launch).
 
+`/colors pick [selector] [--save]` opens an interactive colour picker for the
+chosen slot (or a slot chooser first when no selector is given) on Termflow's
+menu stack: ↑/↓ selects R/G/B/H/S/V or Hex, ←/→ adjusts by 8 for RGB or 5 for
+H/S/V, typing hex digits on the Hex row enters an exact colour, and Enter
+applies it live with a colour-swatch preview. `/colors pick [selector] --picker TOOL` (or `--external`, defaulting to `PENNY_COLOR_PICKER` or `termpicker`)
+runs an external picker in the terminal and reads the `#RRGGBB` or `rgb(r,g,b)`
+colour from its stdout; `termpicker` gets `--oneshot` automatically. `--save`
+writes the override too.
+
 ### iTerm2 HUD and peek helper
 
 `iterm2/helper.py` holds one iTerm2 Python API connection. It registers the
@@ -503,9 +512,9 @@ Also relevant: `display.tool_calls` (`detailed` / `grouped`), `display.spinner`,
 ## Editing and testing
 
 1. Edit the tracked copy under `.pax/home-assets/pax/`.
-2. Publish: `uv run python scripts/publish_home_assets.py --publish` (then commit
+1. Publish: `uv run python scripts/publish_home_assets.py --publish` (then commit
    the tracked change).
-3. Restart `penny-pax` — the launcher's patches and plugins load at process start.
+1. Restart `penny-pax` — the launcher's patches and plugins load at process start.
 
 Checks that work without the live TUI (run with `PENNY_LAUNCH=1` so the
 commands and segments exist; the segment check fakes a TTY):
