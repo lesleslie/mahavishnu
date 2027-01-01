@@ -1,5 +1,5 @@
 ---
-status: draft
+status: active
 role: implementation
 kind: plan
 date: 2026-12-30
@@ -7,7 +7,7 @@ last_reviewed: 2027-01-01
 superseded_by:
 blocks_on: []
 topic: observability
-authorization: operator_required
+authorization: authorized
 title: "Bodai logging standardization Implementation Plan"
 related:
   - docs/specs/2026-12-30-pax-log-viewer-design.md
@@ -177,7 +177,7 @@ Consequence today: a stdlib record reaching oneiric's handler is formatted by `%
 
 ### Axis 3 — Process-global config hazards
 
-- `force=True` in `configure_logging`: replace with *replace-only-what-I-installed* (module-level set of installed handlers), plus `replace_root_handlers: bool = False` (name illustrative; the implementer pins it) for a process owner that wants a clean root. Solves the host-handler wipe for Pax, hooks, tests, embedders. Cost: small edit + tests; migration risk: a caller relying on two configure calls replacing each other still works because the installed set is ours.
+- `force=True` in `configure_logging`: replace with *replace-only-what-I-installed* (module-level set of installed handlers), plus `replace_root_handlers: bool = False` (operator-approved name, 2027-01-01) for a process owner that wants a clean root. Solves the host-handler wipe for Pax, hooks, tests, embedders. Cost: small edit + tests; migration risk: a caller relying on two configure calls replacing each other still works because the installed set is ours.
 - `cache_logger_on_first_use=True`: keep (it is what makes logger creation cheap) but the contract's rule "only entry points configure" plus crackerjack's import-time removal is what removes the freeze hazard. Do not add a per-logger opt-out.
 - **Library vs application ownership**: the rule is "libraries never configure; entry points configure." Enforced by tests (crackerjack import-time guard; the plugin AST guard), not by lint.
 - `propagate=False` on another package's logger (crackerjack's 8 names): removed with the rest of the import-time block; if the CLI entry wants the same quieting, it sets it after configuring.
@@ -213,7 +213,7 @@ Consequence today: a stdlib record reaching oneiric's handler is formatted by `%
 
 Adopt **Option D** on the **ProcessorFormatter bridge**, owned by oneiric, with the entry-point-only configuration rule, the handler-identity change to `configure_logging`, the dead-key fix, crackerjack's import-time removal, and the Pax/Penny guard. Do **not** migrate call sites, do **not** add a framework, do **not** touch Pax upstream, do **not** add OTel log export.
 
-**Operator decision (2027-01-01): Option D accepted.** The plan remains `draft` / `operator_required` until implementation is separately authorised. Open questions 1 and 2 are answered (see §14): the contract decision record lives in mahavishnu `docs/decisions/`, and `LoggingConfig.emit_json` keeps its `True` default. Questions 3 and 4 are awaiting more information; question 5 is deferred to a separate plan.
+**Operator decision (2027-01-01): Option D accepted and authorised for implementation, subagent-driven.** All four open questions were answered on 2027-01-01 (see §14): the contract decision record lives in mahavishnu `docs/decisions/`; `LoggingConfig.emit_json` keeps its `True` default; the new keyword is `replace_root_handlers: bool = False`; Pax stays unchanged with the Penny guard test; OTel log export is deferred to a separate plan.
 
 ## 6. Overlap analysis (PLAN_INDEX.md · EXECUTION_INDEX.md · decisions · branches)
 
@@ -254,7 +254,7 @@ Duplication statement: no existing plan is superseded or contradicted. This plan
 - Test: `oneiric/tests/core/test_logging.py` (and `test_logging_comprehensive.py` if it asserts handler internals — verify before editing)
 **Tasks:**
 1. Split the processor chain: `foreign_pre_chain` = the stdlib-safe processors (`merge_contextvars`, `add_logger_name`, `add_log_level`, timestamper, `_add_service_metadata(cfg)`, `_normalize_oneiric_tags`, `_otel_context_processor` when enabled, `format_exc_info`, `PositionalArgumentsFormatter`); structlog's `configure(processors=...)` ends with `structlog.stdlib.ProcessorFormatter.wrap_for_formatter`; handlers built by `_create_handler` get `structlog.stdlib.ProcessorFormatter(processor=JSONRenderer() if cfg.emit_json else ConsoleRenderer(), foreign_pre_chain=foreign_pre_chain)` instead of `logging.Formatter("%(message)s")`. Keep `logger_factory=LoggerFactory()`, `wrapper_class=make_filtering_bound_logger(level)`, `cache_logger_on_first_use=True` (:297-304).
-2. Replace `logging.basicConfig(..., force=True)` (:291-295) with root manipulation that tracks the handlers this module installed (module-level set): remove only those, add the new ones, set the root level. Add keyword `replace_root_handlers: bool = False` (name illustrative) that restores the full-replace behaviour for a process owner.
+2. Replace `logging.basicConfig(..., force=True)` (:291-295) with root manipulation that tracks the handlers this module installed (module-level set): remove only those, add the new ones, set the root level. Add keyword `replace_root_handlers: bool = False` that restores the full-replace behaviour for a process owner.
 3. Rewrite the `logging:` blocks in `oneiric/config/lite.yaml:47-55` and `oneiric/config/standard.yaml:60-68` to `LoggingConfig` keys (`emit_json`, `sinks` with `target`/`level`), or delete the block if the defaults are intended.
 **Tests (names to add in `oneiric/tests/core/test_logging.py`):**
 - `test_stdlib_record_and_structlog_event_carry_the_same_fields_json` — in `emit_json=True` mode, a `logging.getLogger("demo").info("stdlib-line")` and `get_logger("demo").info("structlog-line")` both land in a file sink as JSON with `timestamp`, `level`, `logger`, `event`/`message`; `service.name` present.
@@ -419,13 +419,10 @@ Done enough when: the three oneiric edits (renderer, handler replacement, config
 
 ## 14. Open Questions for the operator
 
-**Resolved by the operator, 2027-01-01:**
+**Resolved by the operator, 2027-01-01 (all four):**
 
-1. **Decision record location — answered yes.** The contract decision record goes in `mahavishnu/docs/decisions/2026-12-30-bodai-logging-contract.md` (as the plan assumes; precedent `2026-11-14-hooks-log-to-stderr.md`). No separate record in oneiric.
+1. **Decision record location — yes.** The contract decision record goes in `mahavishnu/docs/decisions/2026-12-30-bodai-logging-contract.md` (as the plan assumes; precedent `2026-11-14-hooks-log-to-stderr.md`). No separate record in oneiric.
 2. **`emit_json` default — keep `True`.** `LoggingConfig.emit_json` stays `True` (`oneiric/core/logging.py:67-70`); akosha and session-buddy keep passing `emit_json=False` at their entry points. No default flip.
-5. **Log collection beyond local files — deferred to a separate plan, possibly later.** This plan adds no OTel log export; fleet-wide log collection, if wanted, is its own plan and needs scrubbing decisions first.
-
-**Still open:**
-
-3. **`replace_root_handlers` keyword name and default.** The plan names it illustratively and defaults to `False`. Acceptable, or does the operator prefer a `configure_logging(..., force=...)` spelling familiar from `logging.basicConfig`? (Options and a recommendation were given in conversation on 2027-01-01.)
-4. **A Pax-side logging sanity check.** The plan keeps Pax untouched and relies on a Penny guard test. If the operator wants Pax itself to refuse or sandbox plugin logging configuration (a feature request, not a bug), record it separately. (Options and a recommendation were given in conversation on 2027-01-01.)
+3. **Keyword — `replace_root_handlers: bool = False`.** Option A: the Keyword names what it changes; default `False` preserves a host's root handlers; calling `configure_logging` twice still replaces oneiric's own handlers by identity. No `force` spelling.
+4. **Pax-side check — Option A: no Pax change.** Pax stays untouched; a Penny guard test in `mahavishnu/tests/unit/scripts_tests/test_pax_plugin_logging_guard.py` enforces that plugins and the launcher configure no logging. Revisit an upstream Pax feature request only if a real breach happens.
+5. **Log collection beyond local files — deferred to a separate plan.** This plan adds no OTel log export; fleet-wide log collection, if wanted, is its own plan and needs scrubbing decisions first.
