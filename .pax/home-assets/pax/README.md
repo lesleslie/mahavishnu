@@ -528,9 +528,9 @@ Also relevant: `display.tool_calls` (`detailed` / `grouped`), `display.spinner`,
 ## Editing and testing
 
 1. Edit the tracked copy under `.pax/home-assets/pax/`.
-1. Publish: `uv run python scripts/publish_home_assets.py --publish` (then commit
+2. Publish: `uv run python scripts/publish_home_assets.py --publish` (then commit
    the tracked change).
-1. Restart `penny-pax` — the launcher's patches and plugins load at process start.
+3. Restart `penny-pax` — the launcher's patches and plugins load at process start.
 
 Checks that work without the live TUI (run with `PENNY_LAUNCH=1` so the
 commands and segments exist; the segment check fakes a TTY):

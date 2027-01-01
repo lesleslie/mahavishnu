@@ -47,7 +47,7 @@ owns the contract the whole fleet follows.
    `oneiric.core.logging.get_logger(__name__)`; never a second logger in
    one file; never a repo-local wrapper or re-export of either.
 
-1. **One renderer, one shape.** After
+2. **One renderer, one shape.** After
    `oneiric.core.logging.configure_logging`, both APIs traverse one
    processor chain and produce: timestamp (ISO-8601), level, logger
    name, message/event, service metadata (`service.name`, optional
@@ -55,7 +55,7 @@ owns the contract the whole fleet follows.
    when a span is valid, and the `oneiric.*` tags. JSON when
    `emit_json=True`; console otherwise.
 
-1. **Only an entry point configures logging.** Libraries, hooks, plugins
+3. **Only an entry point configures logging.** Libraries, hooks, plugins
    and tests never call `configure_logging`, `logging.basicConfig`,
    `logging.config.dictConfig`, `structlog.configure`, never add a root
    handler, and never change another package's logger level or
@@ -71,7 +71,7 @@ owns the contract the whole fleet follows.
    structlog events reach it as the event dict unless the host uses the
    same `ProcessorFormatter`.
 
-1. **Sink and level.** Default sink stderr; a library, hook or plugin
+4. **Sink and level.** Default sink stderr; a library, hook or plugin
    never writes logs to stdout; an entry point keeps the
    operator-visible sink it already chose (mahavishnu's MCP server
    keeps its stdout sink, which its launcher captures to the operator
@@ -79,12 +79,12 @@ owns the contract the whole fleet follows.
    from operator config (`log_level` / `ONEIRIC_LOG_LEVEL`), default
    INFO.
 
-1. **Telemetry is opt-in and span-first.** Logs stay local unless an
+5. **Telemetry is opt-in and span-first.** Logs stay local unless an
    operator configures an exporter; a library never configures one; OTel
    trace/span ids are correlated into the record; no OTel log export in
    this pass.
 
-1. **Pax/Penny.** A plugin or launcher configures no logging, imports no
+6. **Pax/Penny.** A plugin or launcher configures no logging, imports no
    structlog, writes no bare `print`/`sys.stderr`, and logs via stdlib
    `getLogger(__name__)` at DEBUG; Pax's `runtime_log` routes it to
    `pax.log`.
