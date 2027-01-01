@@ -3,7 +3,7 @@ status: draft
 role: implementation
 kind: plan
 date: 2026-12-30
-last_reviewed: 2026-12-30
+last_reviewed: 2027-01-01
 superseded_by:
 blocks_on: []
 topic: observability
@@ -213,6 +213,8 @@ Consequence today: a stdlib record reaching oneiric's handler is formatted by `%
 
 Adopt **Option D** on the **ProcessorFormatter bridge**, owned by oneiric, with the entry-point-only configuration rule, the handler-identity change to `configure_logging`, the dead-key fix, crackerjack's import-time removal, and the Pax/Penny guard. Do **not** migrate call sites, do **not** add a framework, do **not** touch Pax upstream, do **not** add OTel log export.
 
+**Operator decision (2027-01-01): Option D accepted.** The plan remains `draft` / `operator_required` until implementation is separately authorised. Open questions 1 and 2 are answered (see §14): the contract decision record lives in mahavishnu `docs/decisions/`, and `LoggingConfig.emit_json` keeps its `True` default. Questions 3 and 4 are awaiting more information; question 5 is deferred to a separate plan.
+
 ## 6. Overlap analysis (PLAN_INDEX.md · EXECUTION_INDEX.md · decisions · branches)
 
 Checked 2026-12-30: `docs/plans/PLAN_INDEX.md` (686 lines), `docs/plans/EXECUTION_INDEX.md` (25 ranked rows), `docs/specs/2026-12-30-pax-log-viewer-design.md`, `docs/plans/2026-12-30-pax-log-viewer.md`, `docs/adr/001-use-oneiric.md`, `docs/decisions/2026-11-14-hooks-log-to-stderr.md`, `docs/decisions/bodai-observability-pattern.md`, and logging/observability filenames and `grep` hits in the seven repos' plan/decision stores and worktrees/branches.
@@ -302,7 +304,7 @@ Duplication statement: no existing plan is superseded or contradicted. This plan
 - Modify: `akosha/pyproject.toml:25` (`structlog>=24.0.0` -> `>=26.1.0`); `session-buddy/pyproject.toml:51` (`>=25.5.0` -> `>=26.1.0`)
 - Modify: `akosha/akosha/cli.py` (:298-306 and :388-396 collapse into one call)
 - Modify: `mcp-common/AGENTS.md` (add a line: configures nothing, keeps stdlib loggers, no structlog dependency)
-- Create: `mahavishnu/docs/decisions/2026-12-30-bodai-logging-contract.md` (lite frontmatter: `status: active`, `role: canonical`, `date: 2026-12-30`, `last_reviewed: 2026-12-30`, `topic: observability`), plus a row in `mahavishnu/docs/decisions/README.md`
+- Create: `mahavishnu/docs/decisions/2026-12-30-bodai-logging-contract.md` (lite frontmatter: `status: active`, `role: canonical`, `date`/`last_reviewed` set to the day it is written, `topic: observability`), plus a row in `mahavishnu/docs/decisions/README.md`
 - Modify: `oneiric/AGENTS.md` Structured Logging section (:481-486) to point at the contract
 **Tasks:**
 1. Bump the two floors; `uv lock --dry-run`/`uv lock` in each (they already resolve 26.1.0; the lock is a no-op unless a lower version was pinned). Confirm oneiric/mahavishnu/crackerjack stay at `>=26.1.0`.
@@ -417,8 +419,13 @@ Done enough when: the three oneiric edits (renderer, handler replacement, config
 
 ## 14. Open Questions for the operator
 
-1. **Decision record location.** The plan puts the fleet logging contract in `mahavishnu/docs/decisions/2026-12-30-bodai-logging-contract.md` (precedent: `2026-11-14-hooks-log-to-stderr.md`). Should it instead live in `oneiric/docs/decisions/` since oneiric owns the code? (The plan assumes mahavishnu.)
-2. **`emit_json` default.** `LoggingConfig.emit_json` defaults to `True` (`oneiric/core/logging.py:67-70`) while akosha and session-buddy pass `False`. Should the default flip to `False` (console-first) and let JSON be opt-in, or stay `True`? The plan leaves it `True` to avoid changing oneiric's own CLI output.
-3. **`replace_root_handlers` keyword name and default.** The plan names it illustratively and defaults to `False`. Acceptable, or does the operator prefer a `configure_logging(..., force=...)` spelling familiar from `logging.basicConfig`?
-4. **A Pax-side logging sanity check.** The plan keeps Pax untouched and relies on a Penny guard test. If the operator wants Pax itself to refuse or sandbox plugin logging configuration (a feature request, not a bug), record it separately.
-5. **Log collection beyond local files.** The plan adds no OTel log export. If fleet-wide log collection is wanted later, that is a separate plan (and first needs scrubbing decisions).
+**Resolved by the operator, 2027-01-01:**
+
+1. **Decision record location — answered yes.** The contract decision record goes in `mahavishnu/docs/decisions/2026-12-30-bodai-logging-contract.md` (as the plan assumes; precedent `2026-11-14-hooks-log-to-stderr.md`). No separate record in oneiric.
+2. **`emit_json` default — keep `True`.** `LoggingConfig.emit_json` stays `True` (`oneiric/core/logging.py:67-70`); akosha and session-buddy keep passing `emit_json=False` at their entry points. No default flip.
+5. **Log collection beyond local files — deferred to a separate plan, possibly later.** This plan adds no OTel log export; fleet-wide log collection, if wanted, is its own plan and needs scrubbing decisions first.
+
+**Still open:**
+
+3. **`replace_root_handlers` keyword name and default.** The plan names it illustratively and defaults to `False`. Acceptable, or does the operator prefer a `configure_logging(..., force=...)` spelling familiar from `logging.basicConfig`? (Options and a recommendation were given in conversation on 2027-01-01.)
+4. **A Pax-side logging sanity check.** The plan keeps Pax untouched and relies on a Penny guard test. If the operator wants Pax itself to refuse or sandbox plugin logging configuration (a feature request, not a bug), record it separately. (Options and a recommendation were given in conversation on 2027-01-01.)
