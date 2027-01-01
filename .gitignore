@@ -214,6 +214,7 @@ oneiric/
 # - .mavis/           Mavis internal-task-tool scratch
 # - reports/          Local audit snapshots (not part of docs)
 # - .pydantic-ai-harness/  Pax/Pydantic AI shell logs and tool-output scratch
+# - .logfire/         Logfire SDK runtime credentials (written by `logfire init`)
 # - .pax/ runtime state    Pax machine-local state; the tracked Pax assets
 #                          under .pax/home-assets/ and .pax/hooks/ are
 #                          re-included below
@@ -227,6 +228,7 @@ oneiric/
 .mavis/
 reports/
 .pydantic-ai-harness/
+.logfire/
 .pax/*
 !.pax/home-assets/
 !.pax/hooks/

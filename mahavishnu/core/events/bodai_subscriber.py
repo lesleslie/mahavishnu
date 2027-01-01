@@ -1192,6 +1192,124 @@ def _peek_topic(payload: dict[str, Any]) -> str | None:
     return str(topic) if topic else None
 
 
+@dataclass
+class _ReverseScanState:
+    """Running state of one reverse stream scan."""
+
+    matched: list[tuple[str, dict[str, Any]]]
+    cursor: str
+    scanned: int = 0
+    pages: int = 0
+    truncated: bool = False
+    exhausted: bool = False
+    decode_failures: int = 0
+
+
+def _reverse_bounds_exhausted(
+    state: _ReverseScanState,
+    *,
+    max_pages: int,
+    max_envelopes: int,
+    deadline: float,
+    monotonic: Callable[[], float],
+) -> bool:
+    """True when the page, envelope or deadline bound has been reached."""
+    return (
+        state.pages >= max_pages
+        or state.scanned >= max_envelopes
+        or monotonic() >= deadline
+    )
+
+
+def _reverse_topic_excluded(payload: dict[str, Any], prefixes: tuple[str, ...]) -> bool:
+    """True when the envelope's raw topic matches one of ``prefixes``."""
+    topic = _peek_topic(payload)
+    return topic is not None and bool(prefixes) and topic.startswith(prefixes)
+
+
+def _decode_reverse_entry(
+    payload: dict[str, Any], message_id: str, state: _ReverseScanState
+) -> dict[str, Any] | None:
+    """Decode one envelope, counting a malformed one instead of ending the scan."""
+    try:
+        envelope = _decode_envelope(payload, message_id=message_id)
+    # One malformed envelope must not end the scan.
+    except Exception:  # noqa: BLE001 - mcp_tool_handler: one malformed envelope must not end the scan
+        state.decode_failures += 1
+        return None
+    return _envelope_to_dict(envelope)
+
+
+def _scan_reverse_entry(
+    entry: Any,
+    state: _ReverseScanState,
+    *,
+    count: int,
+    prefixes: tuple[str, ...],
+    max_envelopes: int,
+    deadline: float,
+    monotonic: Callable[[], float],
+) -> bool:
+    """Scan one stream entry; return True when the scan should stop."""
+    if state.scanned >= max_envelopes or monotonic() >= deadline:
+        state.truncated = True
+        return True
+    state.scanned += 1
+    normalized = _normalize_stream_entry(entry)
+    if normalized is None:
+        return False
+    message_id, payload = normalized
+    state.cursor = f"({message_id}"
+    if _reverse_topic_excluded(payload, prefixes):
+        return False
+    converted = _decode_reverse_entry(payload, message_id, state)
+    if converted is None:
+        return False
+    state.matched.append((message_id, converted))
+    return len(state.matched) >= count
+
+
+async def _scan_reverse_page(
+    client: Any,
+    state: _ReverseScanState,
+    *,
+    stream: str,
+    page_size: int,
+    count: int,
+    prefixes: tuple[str, ...],
+    max_envelopes: int,
+    deadline: float,
+    monotonic: Callable[[], float],
+) -> bool:
+    """Fetch and scan one reverse page; return True when the scan should stop."""
+    state.pages += 1
+    raw_page = await client.xrevrange(
+        name=stream,
+        max=state.cursor,
+        min="-",
+        count=page_size,
+    )
+    raw_entries = list(raw_page or [])
+    if not raw_entries:
+        state.exhausted = True
+        return True
+    for entry in raw_entries:
+        if _scan_reverse_entry(
+            entry,
+            state,
+            count=count,
+            prefixes=prefixes,
+            max_envelopes=max_envelopes,
+            deadline=deadline,
+            monotonic=monotonic,
+        ):
+            return True
+    if len(raw_entries) < page_size:
+        state.exhausted = True
+        return True
+    return False
+
+
 async def read_bodai_events_reverse(
     *,
     count: int = 100,
@@ -1240,85 +1358,55 @@ async def read_bodai_events_reverse(
             "install 'redis' or pass client_factory"
         )
 
-    matched: list[tuple[str, dict[str, Any]]] = []
-    scanned = 0
-    pages = 0
-    truncated = False
-    exhausted = False
-    decode_failures = 0
-    cursor = f"({before_id}" if before_id else "+"
+    state = _ReverseScanState(
+        matched=[],
+        cursor=f"({before_id}" if before_id else "+",
+    )
 
     try:
         with aggregate_conversion_logging() as conversion_summary:
-            while len(matched) < count and not exhausted:
-                if (
-                    pages >= max_pages
-                    or scanned >= max_envelopes
-                    or monotonic() >= deadline
+            while len(state.matched) < count and not state.exhausted:
+                if _reverse_bounds_exhausted(
+                    state,
+                    max_pages=max_pages,
+                    max_envelopes=max_envelopes,
+                    deadline=deadline,
+                    monotonic=monotonic,
                 ):
-                    truncated = True
+                    state.truncated = True
                     break
-                pages += 1
-                raw_page = await client.xrevrange(
-                    name=effective_stream,
-                    max=cursor,
-                    min="-",
-                    count=page_size,
-                )
-                raw_entries = list(raw_page or [])
-                if not raw_entries:
-                    exhausted = True
-                    break
-                stop = False
-                for entry in raw_entries:
-                    if scanned >= max_envelopes or monotonic() >= deadline:
-                        truncated = True
-                        stop = True
-                        break
-                    scanned += 1
-                    normalized = _normalize_stream_entry(entry)
-                    if normalized is None:
-                        continue
-                    message_id, payload = normalized
-                    cursor = f"({message_id}"
-                    topic = _peek_topic(payload)
-                    if topic is not None and prefixes and topic.startswith(prefixes):
-                        continue
-                    try:
-                        envelope = _decode_envelope(payload, message_id=message_id)
-                    # One malformed envelope must not end the scan.
-                    except Exception:  # noqa: BLE001 - mcp_tool_handler: one malformed envelope must not end the scan
-                        decode_failures += 1
-                        continue
-                    matched.append((message_id, _envelope_to_dict(envelope)))
-                    if len(matched) >= count:
-                        stop = True
-                        break
-                if stop:
-                    break
-                if len(raw_entries) < page_size:
-                    exhausted = True
+                if await _scan_reverse_page(
+                    client,
+                    state,
+                    stream=effective_stream,
+                    page_size=page_size,
+                    count=count,
+                    prefixes=prefixes,
+                    max_envelopes=max_envelopes,
+                    deadline=deadline,
+                    monotonic=monotonic,
+                ):
                     break
     finally:
         await _close_redis_client(client)
 
-    if decode_failures:
+    if state.decode_failures:
         _logger.warning(
             "bodai.read.reverse: %d envelopes failed to decode (scanned=%d)",
-            decode_failures,
-            scanned,
+            state.decode_failures,
+            state.scanned,
         )
     _logger.info(
         "bodai.read.reverse: scanned=%d matched=%d pages=%d truncated=%s conversions=%d",
-        scanned,
-        len(matched),
-        pages,
-        truncated,
+        state.scanned,
+        len(state.matched),
+        state.pages,
+        state.truncated,
         conversion_summary.total,
     )
     return ReverseReadResult(
-        entries=list(reversed(matched)),
-        scanned=scanned,
-        truncated=truncated,
-        pages=pages,
+        entries=list(reversed(state.matched)),
+        scanned=state.scanned,
+        truncated=state.truncated,
+        pages=state.pages,
     )

@@ -143,7 +143,7 @@ class TestOneiricSettingsWiring:
         settings = EmbeddingConfig(dimensions=1024).to_oneiric_settings()
         assert settings.llama_cpp_enabled is False
         assert settings.openai_enabled is False
-        assert settings.minimax_enabled is False
+        assert settings.voyage_enabled is False
 
     def test_to_openai_settings_maps_fleet_fields(self):
         cfg = EmbeddingConfig(

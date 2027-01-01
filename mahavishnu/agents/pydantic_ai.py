@@ -289,6 +289,69 @@ def _broadcast_redaction() -> tuple[Any, tuple[str, ...]]:
     return _BROADCAST_REDACTOR, _BROADCAST_SENSITIVE_KEYS
 
 
+def _is_sensitive_key(key: str | None, sensitive_keys: tuple[str, ...]) -> bool:
+    """True when ``key`` names a credential field to redact wholesale."""
+    return key is not None and any(
+        fragment in key.lower() for fragment in sensitive_keys
+    )
+
+
+def _bound_text(value: str, budget: int, redactor: Any) -> tuple[Any, int]:
+    """Redact ``value``, truncating it to ``budget`` characters and marking the cut."""
+    truncated = len(value) > budget
+    redacted = redactor.redact_string(value[:budget])
+    if len(redacted) > budget:
+        redacted = redacted[:budget]
+        truncated = True
+    if truncated:
+        return f"{redacted}…", 0
+    return redacted, budget - len(redacted)
+
+
+def _bound_dict(
+    value: dict[Any, Any],
+    budget: int,
+    redactor: Any,
+    sensitive_keys: tuple[str, ...],
+) -> tuple[dict[str, Any], int]:
+    """Redact and bound a mapping, marking a truncated tail."""
+    result: dict[str, Any] = {}
+    remaining = budget
+    for item_key, item in value.items():
+        key_text = str(item_key)
+        bounded, remaining = _bound_walk(
+            item, remaining, redactor, sensitive_keys, key_text
+        )
+        result[key_text] = bounded
+        if remaining <= 0:
+            break
+    if len(result) < len(value):
+        result["…"] = "truncated"
+    return result, remaining
+
+
+def _bound_sequence(
+    value: list[Any] | tuple[Any, ...] | set[Any],
+    budget: int,
+    redactor: Any,
+    sensitive_keys: tuple[str, ...],
+) -> tuple[list[Any], int]:
+    """Redact and bound a sequence, marking dropped tail items with an ellipsis."""
+    bounded_items: list[Any] = []
+    remaining = budget
+    items = list(value)
+    for index, item in enumerate(items):
+        bounded, remaining = _bound_walk(
+            item, remaining, redactor, sensitive_keys, None
+        )
+        bounded_items.append(bounded)
+        if remaining <= 0:
+            if index + 1 < len(items):
+                bounded_items.append("…")
+            break
+    return bounded_items, remaining
+
+
 def _bound_walk(
     value: Any,
     budget: int,
@@ -297,58 +360,19 @@ def _bound_walk(
     key: str | None,
 ) -> tuple[Any, int]:
     """Redact and bound one payload value while walking it."""
-    if key is not None and any(fragment in key.lower() for fragment in sensitive_keys):
+    if _is_sensitive_key(key, sensitive_keys):
         return "***REDACTED***", max(budget - 16, 0)
     if budget <= 0:
         return "…", 0
     if value is None or isinstance(value, (bool, int, float)):
         return value, budget
     if isinstance(value, str):
-        truncated = len(value) > budget
-        sample = value[:budget]
-        redacted = redactor.redact_string(sample)
-        if len(redacted) > budget:
-            redacted = redacted[:budget]
-            truncated = True
-        if truncated:
-            return f"{redacted}…", 0
-        return redacted, budget - len(redacted)
+        return _bound_text(value, budget, redactor)
     if isinstance(value, dict):
-        result: dict[str, Any] = {}
-        remaining = budget
-        for item_key, item in value.items():
-            key_text = str(item_key)
-            bounded, remaining = _bound_walk(
-                item, remaining, redactor, sensitive_keys, key_text
-            )
-            result[key_text] = bounded
-            if remaining <= 0:
-                break
-        if len(result) < len(value):
-            result["…"] = "truncated"
-        return result, remaining
+        return _bound_dict(value, budget, redactor, sensitive_keys)
     if isinstance(value, (list, tuple, set)):
-        bounded_items: list[Any] = []
-        remaining = budget
-        for index, item in enumerate(value):
-            bounded, remaining = _bound_walk(
-                item, remaining, redactor, sensitive_keys, None
-            )
-            bounded_items.append(bounded)
-            if remaining <= 0:
-                if index + 1 < len(value):
-                    bounded_items.append("…")
-                break
-        return bounded_items, remaining
-    rendered = repr(value)
-    truncated = len(rendered) > budget
-    redacted = redactor.redact_string(rendered[:budget])
-    if len(redacted) > budget:
-        redacted = redacted[:budget]
-        truncated = True
-    if truncated:
-        return f"{redacted}…", 0
-    return redacted, budget - len(redacted)
+        return _bound_sequence(value, budget, redactor, sensitive_keys)
+    return _bound_text(repr(value), budget, redactor)
 
 
 def _bounded_broadcast_value(value: Any) -> Any:
@@ -1901,6 +1925,66 @@ class PydanticAIAdapter[OutputT: BaseModel](OrchestratorAdapter):
 
         return True
 
+    def _override_model(self, override_value: str) -> ModelConfig:
+        """Parse a task model override (``provider:model`` or a bare model name)."""
+        provider, separator, model_name = override_value.partition(":")
+        if separator and model_name:
+            return ModelConfig(provider=provider, model_name=model_name)
+        default_provider = (
+            self.settings.primary_model.provider
+            if self.settings.primary_model
+            else "openai"
+        )
+        return ModelConfig(provider=default_provider, model_name=override_value)
+
+    def _model_chain_for_task(self, task: dict[str, Any]) -> list[ModelConfig]:
+        """Build the model chain for a task; a task override replaces the configured chain."""
+        models: list[ModelConfig] = []
+        model_override = task.get("model")
+        if isinstance(model_override, str) and model_override.strip():
+            models.append(self._override_model(model_override.strip()))
+        else:
+            if self.settings.primary_model:
+                models.append(self.settings.primary_model)
+
+            if self.settings.fallback_strategy != FallbackStrategy.DISABLED:
+                models.extend(self.settings.fallback_models)
+
+        if not models:
+            raise PydanticAIAdapterError(
+                "No models configured",
+                code=ErrorCode.CONFIGURATION_ERROR,
+            )
+        return models
+
+    def _tools_for_names(self, tool_names: Any) -> list[Any]:
+        """Resolve a task's tool names against the configured MCP servers."""
+        return [
+            self._mcp_servers[name] for name in tool_names if name in self._mcp_servers
+        ]
+
+    @staticmethod
+    def _run_timeout_seconds(timeout_seconds: Any) -> float | None:
+        """Return a positive numeric timeout in seconds, or None."""
+        if isinstance(timeout_seconds, (int, float)) and timeout_seconds > 0:
+            return float(timeout_seconds)
+        return None
+
+    @staticmethod
+    def _prompt_with_repos(prompt: str, repos: list[str]) -> str:
+        """Append the working-directory context to a prompt when repos are named."""
+        if not repos:
+            return prompt
+        repo_context = f"\n\nWorking directories: {', '.join(repos)}"
+        return f"{prompt}{repo_context}"
+
+    @staticmethod
+    def _output_parts(output: Any) -> tuple[str, dict[str, Any] | None]:
+        """Return task output as text, plus a structured dump for a BaseModel output."""
+        if isinstance(output, BaseModel):
+            return str(output), output.model_dump()
+        return str(output), None
+
     async def _execute_with_fallback(
         self,
         execution_id: str,
@@ -1924,52 +2008,16 @@ class PydanticAIAdapter[OutputT: BaseModel](OrchestratorAdapter):
 
         # Build model list based on fallback strategy; an explicit task model
         # override replaces the configured chain.
-        models: list[ModelConfig] = []
-        model_override = task.get("model")
-        if isinstance(model_override, str) and model_override.strip():
-            override_value = model_override.strip()
-            provider, separator, model_name = override_value.partition(":")
-            if not separator or not model_name:
-                default_provider = (
-                    self.settings.primary_model.provider
-                    if self.settings.primary_model
-                    else "openai"
-                )
-                models.append(
-                    ModelConfig(provider=default_provider, model_name=override_value)
-                )
-            else:
-                models.append(ModelConfig(provider=provider, model_name=model_name))
-        else:
-            if self.settings.primary_model:
-                models.append(self.settings.primary_model)
-
-            if self.settings.fallback_strategy != FallbackStrategy.DISABLED:
-                models.extend(self.settings.fallback_models)
-
-        if not models:
-            raise PydanticAIAdapterError(
-                "No models configured",
-                code=ErrorCode.CONFIGURATION_ERROR,
-            )
+        models = self._model_chain_for_task(task)
 
         # Get task configuration
         prompt = task.get("prompt", "")
         system_prompt = task.get("system_prompt")
         output_type = task.get("output_type") or self.output_type or str
-        tool_names = task.get("tools", [])
-        timeout_seconds = task.get("timeout_seconds")
-        run_timeout = (
-            float(timeout_seconds)
-            if isinstance(timeout_seconds, (int, float)) and timeout_seconds > 0
-            else None
-        )
+        run_timeout = self._run_timeout_seconds(task.get("timeout_seconds"))
 
         # Build tool list
-        tools = []
-        for tool_name in tool_names:
-            if tool_name in self._mcp_servers:
-                tools.append(self._mcp_servers[tool_name])
+        tools = self._tools_for_names(task.get("tools", []))
 
         system_prompt_arg: Any = (
             [system_prompt] if isinstance(system_prompt, str) else system_prompt or []
@@ -1990,28 +2038,15 @@ class PydanticAIAdapter[OutputT: BaseModel](OrchestratorAdapter):
                     ],
                 )
 
-                # Build context with repos
-                full_prompt = prompt
-                if repos:
-                    repo_context = f"\n\nWorking directories: {', '.join(repos)}"
-                    full_prompt = f"{prompt}{repo_context}"
-
                 result = await agent.run(
-                    full_prompt,
+                    self._prompt_with_repos(prompt, repos),
                     model_settings=_model_settings(model_config),
                     usage_limits=_usage_limits(self.settings),
                     timeout=run_timeout,
                 )
 
                 # Extract output
-                output = result.output
-                structured_output = None
-
-                if isinstance(output, BaseModel):
-                    structured_output = output.model_dump()
-                    output_str = str(output)
-                else:
-                    output_str = str(output)
+                output_str, structured_output = self._output_parts(result.output)
 
                 return AgentResult(
                     execution_id=execution_id,

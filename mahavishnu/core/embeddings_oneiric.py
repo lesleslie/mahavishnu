@@ -237,21 +237,20 @@ class EmbeddingConfig(BaseModel):
         """Build the oneiric probe-chain settings from this configuration.
 
         The installed oneiric ``EmbeddingSettings`` configures the probe
-        chain (``llama_cpp``, ``minimax``, ``model2vec``, ``mock``) and
-        exposes no model or OpenAI fields. The fleet width is the one
-        shared knob: wire it to ``dimension`` so a fallback vector
-        matches the configured index width instead of oneiric's 384
-        default. The non-fleet probe legs are disabled by default --
-        their models (local llama.cpp ``nomic-embed-text``, MiniMax
-        ``embo-01``, model2vec potion) do not share the fleet width --
-        so the no-credential fallback is the deterministic mock at the
-        configured width.
+        chain (``llama_cpp``, ``openai``, ``voyage``). The fleet width is
+        the one shared knob: wire it to ``dimension`` so a fallback vector
+        matches the configured index width instead of oneiric's default.
+        The non-fleet probe legs are disabled here -- their models (local
+        llama.cpp ``nomic-embed-text``, the hosted OpenAI and Voyage
+        models) do not share the fleet width -- so with no credential
+        configured the chain raises and ``EmbeddingService.initialize``
+        lands on its deterministic mock at the configured width.
         """
         return _OneiricEmbeddingSettings(
             dimension=self.dimensions,
             llama_cpp_enabled=False,
             openai_enabled=False,
-            minimax_enabled=False,
+            voyage_enabled=False,
         )
 
     def to_openai_settings(self) -> OpenAIEmbeddingSettings:

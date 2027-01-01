@@ -1943,6 +1943,202 @@ def _routed_prompt(
     )
 
 
+def _steer_path_for(
+    steer_dir: Path | None, agent: str, timeout: float
+) -> tuple[Path | None, float]:
+    """Return the steering-request path (when there is room for one) and its delay.
+
+    The steering request is only written when there is room for it: a
+    request that lands closer to the ceiling than the reviewer needs
+    to finish writing a verdict is worth nothing, and a prompt that
+    names a file which will never appear is worse than no prompt at
+    all -- it sends the reviewer looking for a message that is not
+    coming.
+    """
+    steer_delay = _steer_delay_seconds(timeout)
+    if steer_dir is None or steer_delay <= 0:
+        return None, 0.0
+    return _steer_request_path(steer_dir, agent), steer_delay
+
+
+def _dispatch_tool_args(
+    routed_prompt: str, timeout: float, worktree: dict[str, Any] | None
+) -> dict[str, Any]:
+    """Build the ``mahavishnu_pool_route_execute`` arguments for one review dispatch."""
+    timeout_margin = min(DISPATCH_POOL_TIMEOUT_MARGIN_SECONDS, max(0.0, timeout * 0.1))
+    tool_args: dict[str, Any] = {
+        "prompt": routed_prompt,
+        "pool_selector": "least_loaded",
+        "timeout": max(0.0, timeout - timeout_margin),
+        # The quota bucket this dispatch counts against. Without
+        # a kind the dispatch lands in ``CallerKind.UNKNOWN`` --
+        # the bucket every unclassified caller shares -- and a
+        # merge is refused when the fleet is busy dispatching other
+        # work. The refusal is not a review objection: the
+        # dispatcher reads it as an unreadable verdict, the
+        # pipeline records ``error``, and the retry budget is
+        # spent on it. Two review rounds stopped exactly there.
+        #
+        # ``cli`` because the merge pipeline is a CLI invocation
+        # (``python -m mahavishnu.core.merge_to_main``), and
+        # because it is a bucket every version of the server
+        # recognises -- a brand-new enum member would coerce to
+        # ``UNKNOWN`` in the long-running server that receives the
+        # call, which cannot be restarted with the new code before
+        # the merge it is meant to unblock.
+        "caller_kind": CallerKind.CLI.value,
+    }
+    if worktree is not None:
+        tool_args["worktree"] = worktree
+    return tool_args
+
+
+async def _end_steer_task(steer_task: asyncio.Task[None] | None, agent: str) -> None:
+    """Stop the steering timer for a finished dispatch, absorbing only its own cancellation.
+
+    The steering timer belongs to this dispatch. When the dispatch ends --
+    with a reply, with a failure, or with a cancellation -- the timer ends
+    with it: a request written after the reviewer is gone would ask a
+    reviewer that no longer exists to stop. The request itself is left on
+    disk; the next round clears the directory before it dispatches, so a
+    request can never be read by a later round.
+
+    Only the cancellation we just requested is absorbed; a cancellation
+    delivered to THIS dispatch while it awaits the steering task must
+    propagate, or a cancelled dispatch would fall through and return a
+    reply.
+    """
+    if steer_task is None:
+        return
+    if not steer_task.done():
+        steer_task.cancel()
+    try:
+        await steer_task
+    except asyncio.CancelledError:
+        current = asyncio.current_task()
+        if not steer_task.cancelled() or (current is not None and current.cancelling()):
+            raise
+    except Exception:
+        logger.exception("the review steering task for %r failed", agent)
+
+
+def _reply_dispatch_failure(reply: str) -> merge_to_main.DispatchFailure | None:
+    """Return a DispatchFailure when ``reply`` is not a usable pool reply, else None.
+
+    A reply that carries no pool envelope is not a result at all: the
+    server raised, and the error text came back instead of the dispatch's
+    answer. That happens when the dispatch could not be made at all — no
+    pool can honour the directory the task named, or the repository to
+    isolate could not be resolved. Reporting that as an isolation failure
+    would replace the real reason with a misleading one, so it is reported
+    as what it is.
+
+    A reply with a pool envelope that reports a worker failure is turned
+    into an explicit block verdict carrying the reason, so the operator
+    sees *why* the review failed rather than a generic "malformed verdict"
+    note. The check reads the envelope, not the worker's output: the
+    status lives in the envelope, and the output -- which is where a
+    cut-off review ends up -- has no status at all.
+
+    The note carries DISPATCH_FAILED_PREFIX, like the no-envelope branch,
+    and that is what makes it read as a DISPATCH failure rather than as
+    the reviewer's verdict: the prefix says the reply is not a reviewer's
+    answer. It also keeps the note from being bare-placeholder shaped --
+    the pool's error text can be a template fragment, and a note that is
+    nothing but a placeholder is what a quoted source line looks like, so
+    a parser that skips quotes would otherwise skip this genuine failure
+    verdict and lose the reason with it.
+
+    A pool that refused the task's SHAPE is the one failure that will
+    refuse again: the prompt was rejected for a reason that does not
+    change between attempts, so it carries the permanent prefix and is not
+    retried. Every other pool failure -- a worker that died, a run that
+    timed out -- is transient and worth another try.
+    """
+    if _pool_envelope(reply) is None:
+        detail = reply.strip() or "the dispatch returned no pool envelope"
+        return merge_to_main.DispatchFailure(
+            note=(
+                f"{_dispatch_failure_prefix(detail)}"
+                f"{_neutralise_verdict_blocks(detail)}"
+            )
+        )
+
+    failure = _pool_failure_message(reply)
+    if failure is None:
+        return None
+    prefix = _dispatch_failure_prefix(failure)
+    return merge_to_main.DispatchFailure(
+        note=f"{prefix}{_neutralise_verdict_blocks(failure)}"
+    )
+
+
+def _verify_isolated_worktree(
+    reply: str, agent: str
+) -> merge_to_main.DispatchFailure | None:
+    """Confirm the reviewer ran in an isolated worktree; None when it did.
+
+    Isolation was requested, so confirm it engaged rather than assuming
+    it: the pool skips the worktree silently when it cannot resolve the
+    repository, and a pool type that cannot honour a working directory
+    refuses the task outright. Either way the reviewer would be sharing
+    the main checkout with every other session, which is the situation
+    the isolation exists to prevent.
+
+    The signal is the ``worktree`` key the pool sets after it created a
+    worktree. It is server-attested — a sibling key of the envelope, not
+    part of the reviewer's reply — and it is absent exactly when no
+    worktree was created. The check is fail-closed: a missing key *and*
+    an empty context both mean the isolation cannot be shown to have
+    happened, and the review is abandoned.
+
+    The path is logged when the pool reports it. A server that predates
+    that field still verifies on the key's presence, which is what keeps
+    this working across a rolling upgrade.
+    """
+    context = _worktree_context(reply)
+    if not context:
+        logger.warning(
+            "review dispatch for agent %r ran without an isolated "
+            "worktree; the review is abandoned",
+            agent,
+        )
+        return _isolation_failure(agent)
+    logger.info(
+        "review dispatch for agent %r ran in isolated worktree %s "
+        "(branch %s, based on %s)",
+        agent,
+        context.get("path"),
+        context.get("branch"),
+        context.get("base_branch"),
+    )
+    return None
+
+
+def _dispatch_reply_from(reply: str, agent: str) -> DispatchReply:
+    """Read the reviewer's answer and cost from the pool envelope's output.
+
+    The reply and what the dispatch cost are read from the SAME capture:
+    the pool envelope's output is the worker's stream-json, and its result
+    events carry the answer and the measurement. They are not necessarily
+    the same event -- the answer comes from the last result event that
+    carries one, the cost from the last result event of any shape -- but
+    they are the capture's own last word about the run, read from one
+    place.
+    """
+    worker_output = _parse_pool_result(reply)
+    events = _parse_stream_events(worker_output)
+    extraction = extract_structured_verdict(worker_output, events=events)
+    _record_verdict_source(extraction, agent)
+    return DispatchReply(
+        text=_extract_agent_text(worker_output, events=events),
+        cost=parse_review_cost(worker_output, events=events),
+        verdict=extraction.verdict,
+        verdict_error=extraction.error,
+        verdict_source=extraction.source,
+    )
+
+
 async def dispatch_review_async(
     agent: str,
     prompt: str,
@@ -1998,50 +2194,14 @@ async def dispatch_review_async(
     if cancel is not None and cancel.is_set():
         return _cancelled_failure(agent)
     url = mcp_url or resolve_mcp_url()
-    # The steering request is only written when there is room for it: a
-    # request that lands closer to the ceiling than the reviewer needs
-    # to finish writing a verdict is worth nothing, and a prompt that
-    # names a file which will never appear is worse than no prompt at
-    # all -- it sends the reviewer looking for a message that is not
-    # coming.
-    steer_path: Path | None = None
-    steer_delay = _steer_delay_seconds(timeout)
-    if steer_dir is not None and steer_delay > 0:
-        steer_path = _steer_request_path(steer_dir, agent)
+    steer_path, steer_delay = _steer_path_for(steer_dir, agent, timeout)
     routed_prompt = _routed_prompt(agent, prompt, steer_path, timeout)
     steer_task: asyncio.Task[None] | None = None
     try:
-        timeout_margin = min(
-            DISPATCH_POOL_TIMEOUT_MARGIN_SECONDS, max(0.0, timeout * 0.1)
-        )
-        tool_args: dict[str, Any] = {
-            "prompt": routed_prompt,
-            "pool_selector": "least_loaded",
-            "timeout": max(0.0, timeout - timeout_margin),
-            # The quota bucket this dispatch counts against. Without
-            # a kind the dispatch lands in ``CallerKind.UNKNOWN`` --
-            # the bucket every unclassified caller shares -- and a
-            # merge is refused when the fleet is busy dispatching other
-            # work. The refusal is not a review objection: the
-            # dispatcher reads it as an unreadable verdict, the
-            # pipeline records ``error``, and the retry budget is
-            # spent on it. Two review rounds stopped exactly there.
-            #
-            # ``cli`` because the merge pipeline is a CLI invocation
-            # (``python -m mahavishnu.core.merge_to_main``), and
-            # because it is a bucket every version of the server
-            # recognises -- a brand-new enum member would coerce to
-            # ``UNKNOWN`` in the long-running server that receives the
-            # call, which cannot be restarted with the new code before
-            # the merge it is meant to unblock.
-            "caller_kind": CallerKind.CLI.value,
-        }
-        if worktree is not None:
-            tool_args["worktree"] = worktree
         call = _call_tool_over_http(
             url,
             "mahavishnu_pool_route_execute",
-            tool_args,
+            _dispatch_tool_args(routed_prompt, timeout, worktree),
             read_timeout=timeout,
         )
         if steer_path is not None:
@@ -2077,133 +2237,17 @@ async def dispatch_review_async(
             )
         )
     finally:
-        # The steering timer belongs to this dispatch. When the dispatch
-        # ends -- with a reply, with a failure, or with a cancellation --
-        # the timer ends with it: a request written after the reviewer
-        # is gone would ask a reviewer that no longer exists to stop.
-        # The request itself is left on disk; the next round clears the
-        # directory before it dispatches, so a request can never be read
-        # by a later round.
-        if steer_task is not None:
-            if not steer_task.done():
-                steer_task.cancel()
-            try:
-                await steer_task
-            except asyncio.CancelledError:
-                # Only the cancellation we just requested is absorbed;
-                # a cancellation delivered to THIS dispatch while it
-                # awaits the steering task must propagate, or a cancelled
-                # dispatch would fall through and return a reply.
-                current = asyncio.current_task()
-                if not steer_task.cancelled() or (
-                    current is not None and current.cancelling()
-                ):
-                    raise
-            except Exception:
-                logger.exception("the review steering task for %r failed", agent)
+        await _end_steer_task(steer_task, agent)
 
     reply = _extract_reply_text(call_result)
-
-    # A reply that carries no pool envelope is not a result at all: the
-    # server raised, and the error text came back instead of the
-    # dispatch's answer. That happens when the dispatch could not be
-    # made at all — no pool can honour the directory the task named, or
-    # the repository to isolate could not be resolved. Reporting that
-    # as an isolation failure would replace the real reason with a
-    # misleading one, so it is reported as what it is.
-    if _pool_envelope(reply) is None:
-        detail = reply.strip() or "the dispatch returned no pool envelope"
-        return merge_to_main.DispatchFailure(
-            note=(
-                f"{_dispatch_failure_prefix(detail)}"
-                f"{_neutralise_verdict_blocks(detail)}"
-            )
-        )
-
-    failure = _pool_failure_message(reply)
+    failure = _reply_dispatch_failure(reply)
     if failure is not None:
-        # The pool reached a worker but the run did not finish. Turn it
-        # into an explicit block verdict carrying the reason, so the
-        # operator sees *why* the review failed rather than a generic
-        # "malformed verdict" note. The check reads the envelope, not the
-        # worker's output: the status lives in the envelope, and the
-        # output -- which is where a cut-off review ends up -- has no
-        # status at all.
-        #
-        # The note carries DISPATCH_FAILED_PREFIX, like the branch
-        # above, and that is what makes it read as a DISPATCH failure
-        # rather than as the reviewer's verdict: the prefix says the
-        # reply is not a reviewer's answer. It also keeps the note from
-        # being bare-placeholder shaped -- the pool's error text can be
-        # a template fragment, and a note that is nothing but a
-        # placeholder is what a quoted source line looks like, so a
-        # parser that skips quotes would otherwise skip this genuine
-        # failure verdict and lose the reason with it.
-        #
-        # A pool that refused the task's SHAPE is the one failure that
-        # will refuse again: the prompt was rejected for a reason
-        # that does not change between attempts, so it carries the
-        # permanent prefix and is not retried. Every other pool
-        # failure -- a worker that died, a run that timed out -- is
-        # transient and worth another try.
-        prefix = _dispatch_failure_prefix(failure)
-        return merge_to_main.DispatchFailure(
-            note=f"{prefix}{_neutralise_verdict_blocks(failure)}"
-        )
-
-    # Isolation was requested. Confirm it engaged rather than assuming
-    # it: the pool skips the worktree silently when it cannot resolve
-    # the repository, and a pool type that cannot honour a working
-    # directory refuses the task outright. Either way the reviewer
-    # would be sharing the main checkout with every other session,
-    # which is the situation the isolation exists to prevent.
-    #
-    # The signal is the ``worktree`` key the pool sets after it
-    # created a worktree. It is server-attested — a sibling key of the
-    # envelope, not part of the reviewer's reply — and it is absent
-    # exactly when no worktree was created. The check is fail-closed:
-    # a missing key *and* an empty context both mean the isolation
-    # cannot be shown to have happened, and the review is abandoned.
-    #
-    # The path is logged when the pool reports it. A server that
-    # predates that field still verifies on the key's presence, which
-    # is what keeps this working across a rolling upgrade.
+        return failure
     if worktree is not None:
-        context = _worktree_context(reply)
-        if not context:
-            logger.warning(
-                "review dispatch for agent %r ran without an isolated "
-                "worktree; the review is abandoned",
-                agent,
-            )
-            return _isolation_failure(agent)
-        logger.info(
-            "review dispatch for agent %r ran in isolated worktree %s "
-            "(branch %s, based on %s)",
-            agent,
-            context.get("path"),
-            context.get("branch"),
-            context.get("base_branch"),
-        )
-
-    # The reply and what the dispatch cost are read from the SAME
-    # capture: the pool envelope's output is the worker's stream-json,
-    # and its result events carry the answer and the measurement. They
-    # are not necessarily the same event -- the answer comes from the
-    # last result event that carries one, the cost from the last
-    # result event of any shape -- but they are the capture's own last
-    # word about the run, read from one place.
-    worker_output = _parse_pool_result(reply)
-    events = _parse_stream_events(worker_output)
-    extraction = extract_structured_verdict(worker_output, events=events)
-    _record_verdict_source(extraction, agent)
-    return DispatchReply(
-        text=_extract_agent_text(worker_output, events=events),
-        cost=parse_review_cost(worker_output, events=events),
-        verdict=extraction.verdict,
-        verdict_error=extraction.error,
-        verdict_source=extraction.source,
-    )
+        isolation_failure = _verify_isolated_worktree(reply, agent)
+        if isolation_failure is not None:
+            return isolation_failure
+    return _dispatch_reply_from(reply, agent)
 
 
 def dispatch_review(

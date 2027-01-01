@@ -254,7 +254,7 @@ def _install_console() -> None:
             buffer = list(_paint_segments(buffer))
         return original(self, buffer)
 
-    Console._render_buffer = _render_buffer  # type: ignore[method-assign]
+    Console._render_buffer = _render_buffer
 
 
 def _install_renderer() -> None:
@@ -278,8 +278,8 @@ def _install_renderer() -> None:
             text = paint_ansi(text)
         return original_writeln(self, text)
 
-    Renderer._write = _write  # type: ignore[method-assign]
-    Renderer._writeln = _writeln  # type: ignore[method-assign]
+    Renderer._write = _write
+    Renderer._writeln = _writeln
 
 
 def _install_pipeline() -> None:
@@ -296,7 +296,7 @@ def _install_pipeline() -> None:
         if renderer is not None and isinstance(console, Console):
             setattr(renderer, _PAINT_FLAG, console.color_system is not None)
 
-    MarkdownPipeline.__init__ = __init__  # type: ignore[method-assign]
+    MarkdownPipeline.__init__ = __init__
 
 
 def install() -> None:

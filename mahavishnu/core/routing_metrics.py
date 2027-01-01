@@ -159,6 +159,22 @@ class RoutingMetrics:
         # Summary metrics
         self._latency_summary: dict[AdapterType, Summary] = {}
 
+    def _register_metric(
+        self, label: str, factory: Any, *args: Any, **kwargs: Any
+    ) -> Any:
+        """Create a Prometheus metric, returning None when it is already registered.
+
+        ``prometheus_client`` raises ``ValueError`` when a metric with the
+        same name is registered again (a second metrics object for the same
+        server). The attribute keeps its initial ``None`` in that case, as
+        before.
+        """
+        try:
+            return factory(*args, **kwargs)
+        except ValueError:
+            logger.debug(f"Reusing existing {label}: {self.server_name}")
+            return None
+
     def _initialize_metrics(self) -> None:
         """Initialize all Prometheus metrics (called once).
 
@@ -169,227 +185,191 @@ class RoutingMetrics:
             return
 
         # Create routing decision counter
-        try:
-            self._routing_decision_counter = Counter(
-                "mahavishnu_routing_decisions_total",
-                "Total routing decisions made by StatisticalRouter",
-                ["server", "adapter", "task_type"],
-            )
-        except ValueError:
-            logger.debug(
-                f"Reusing existing routing decision counter: {self.server_name}"
-            )
+        self._routing_decision_counter = self._register_metric(
+            "routing decision counter",
+            Counter,
+            "mahavishnu_routing_decisions_total",
+            "Total routing decisions made by StatisticalRouter",
+            ["server", "adapter", "task_type"],
+        )
 
         # Create adapter execution counter
-        try:
-            self._adapter_execution_counter = Counter(
-                "mahavishnu_adapter_executions_total",
-                "Total adapter executions",
-                ["server", "adapter", "status"],
-            )
-        except ValueError:
-            logger.debug(
-                f"Reusing existing adapter execution counter: {self.server_name}"
-            )
+        self._adapter_execution_counter = self._register_metric(
+            "adapter execution counter",
+            Counter,
+            "mahavishnu_adapter_executions_total",
+            "Total adapter executions",
+            ["server", "adapter", "status"],
+        )
 
         # Create fallback counter
-        try:
-            self._fallback_counter = Counter(
-                "mahavishnu_routing_fallbacks_total",
-                "Total adapter fallbacks triggered",
-                ["server", "original_adapter", "fallback_adapter"],
-            )
-        except ValueError:
-            logger.debug(f"Reusing existing fallback counter: {self.server_name}")
+        self._fallback_counter = self._register_metric(
+            "fallback counter",
+            Counter,
+            "mahavishnu_routing_fallbacks_total",
+            "Total adapter fallbacks triggered",
+            ["server", "original_adapter", "fallback_adapter"],
+        )
 
         # Create cost counter
-        try:
-            self._cost_counter = Counter(
-                "mahavishnu_routing_cost_usd_total",
-                "Total routing cost in USD",
-                ["server", "adapter", "task_type"],
-            )
-        except ValueError:
-            logger.debug(f"Reusing existing cost counter: {self.server_name}")
+        self._cost_counter = self._register_metric(
+            "cost counter",
+            Counter,
+            "mahavishnu_routing_cost_usd_total",
+            "Total routing cost in USD",
+            ["server", "adapter", "task_type"],
+        )
 
         # Create budget alert counter
-        try:
-            self._budget_alert_counter = Counter(
-                "mahavishnu_budget_alerts_total",
-                "Total budget alerts triggered",
-                ["server", "budget_type", "severity"],
-            )
-        except ValueError:
-            logger.debug(f"Reusing existing budget alert counter: {self.server_name}")
+        self._budget_alert_counter = self._register_metric(
+            "budget alert counter",
+            Counter,
+            "mahavishnu_budget_alerts_total",
+            "Total budget alerts triggered",
+            ["server", "budget_type", "severity"],
+        )
 
         # Create A/B test counter.
         # Uses 'experiment_group' (not 'experiment_id') to keep Prometheus
         # label cardinality bounded. Per-experiment detail is emitted as a
         # structured log event, not a metric label.
-        try:
-            self._ab_test_counter = Counter(
-                "mahavishnu_ab_tests_total",
-                "Total A/B test events",
-                ["server", "experiment_group", "event_type"],
-            )
-        except ValueError:
-            logger.debug(f"Reusing existing A/B test counter: {self.server_name}")
+        self._ab_test_counter = self._register_metric(
+            "A/B test counter",
+            Counter,
+            "mahavishnu_ab_tests_total",
+            "Total A/B test events",
+            ["server", "experiment_group", "event_type"],
+        )
 
         # Rate-limit rejection counter (single-process, advisory-only)
-        try:
-            self._rate_limit_rejected_counter = Counter(
-                "mahavishnu_rate_limit_rejected_total",
-                "Total requests rejected by the in-process sliding-window rate limiter",
-                ["server", "model"],
-            )
-        except ValueError:
-            logger.debug(
-                f"Reusing existing rate limit rejected counter: {self.server_name}"
-            )
+        self._rate_limit_rejected_counter = self._register_metric(
+            "rate limit rejected counter",
+            Counter,
+            "mahavishnu_rate_limit_rejected_total",
+            "Total requests rejected by the in-process sliding-window rate limiter",
+            ["server", "model"],
+        )
 
         # Context-trimming counters (Phase T): countable trim events, dropped
         # messages and estimated tokens saved.
-        try:
-            self._context_trim_events_counter = Counter(
-                "mahavishnu_context_trim_events_total",
-                "Total zero-LLM context-trimming events",
-                ["server", "handler", "reason"],
-            )
-        except ValueError:
-            logger.debug(
-                f"Reusing existing context trim events counter: {self.server_name}"
-            )
-        try:
-            self._context_trim_messages_counter = Counter(
-                "mahavishnu_context_trim_messages_dropped_total",
-                "Total messages dropped by context trimming",
-                ["server", "handler"],
-            )
-        except ValueError:
-            logger.debug(
-                f"Reusing existing context trim messages counter: {self.server_name}"
-            )
-        try:
-            self._context_trim_tokens_counter = Counter(
-                "mahavishnu_context_trim_tokens_saved_total",
-                "Estimated tokens saved by context trimming",
-                ["server", "handler"],
-            )
-        except ValueError:
-            logger.debug(
-                f"Reusing existing context trim tokens counter: {self.server_name}"
-            )
+        self._context_trim_events_counter = self._register_metric(
+            "context trim events counter",
+            Counter,
+            "mahavishnu_context_trim_events_total",
+            "Total zero-LLM context-trimming events",
+            ["server", "handler", "reason"],
+        )
+        self._context_trim_messages_counter = self._register_metric(
+            "context trim messages counter",
+            Counter,
+            "mahavishnu_context_trim_messages_dropped_total",
+            "Total messages dropped by context trimming",
+            ["server", "handler"],
+        )
+        self._context_trim_tokens_counter = self._register_metric(
+            "context trim tokens counter",
+            Counter,
+            "mahavishnu_context_trim_tokens_saved_total",
+            "Estimated tokens saved by context trimming",
+            ["server", "handler"],
+        )
 
         # Create current cost gauge
-        try:
-            self._current_cost_gauge = Gauge(
-                "mahavishnu_routing_cost_usd_current",
-                "Current routing cost in USD",
-                ["server", "budget_type"],
-            )
-        except ValueError:
-            logger.debug(f"Reusing existing current cost gauge: {self.server_name}")
+        self._current_cost_gauge = self._register_metric(
+            "current cost gauge",
+            Gauge,
+            "mahavishnu_routing_cost_usd_current",
+            "Current routing cost in USD",
+            ["server", "budget_type"],
+        )
 
         # Create active experiments gauge
-        try:
-            self._active_experiments_gauge = Gauge(
-                "mahavishnu_ab_tests_active", "Number of active A/B tests", ["server"]
-            )
-        except ValueError:
-            logger.debug(
-                f"Reusing existing active experiments gauge: {self.server_name}"
-            )
+        self._active_experiments_gauge = self._register_metric(
+            "active experiments gauge",
+            Gauge,
+            "mahavishnu_ab_tests_active",
+            "Number of active A/B tests",
+            ["server"],
+        )
 
         # Create routing latency histogram
-        try:
-            self._routing_latency_histogram = Histogram(
-                "mahavishnu_routing_latency_seconds",
-                "Time taken to make routing decisions",
-                ["server"],
-                buckets=(
-                    0.001,
-                    0.005,
-                    0.01,
-                    0.025,
-                    0.05,
-                    0.1,
-                    0.25,
-                    0.5,
-                    1.0,
-                    2.5,
-                    5.0,
-                    10.0,
-                ),
-            )
-        except ValueError:
-            logger.debug(
-                f"Reusing existing routing latency histogram: {self.server_name}"
-            )
+        self._routing_latency_histogram = self._register_metric(
+            "routing latency histogram",
+            Histogram,
+            "mahavishnu_routing_latency_seconds",
+            "Time taken to make routing decisions",
+            ["server"],
+            buckets=(
+                0.001,
+                0.005,
+                0.01,
+                0.025,
+                0.05,
+                0.1,
+                0.25,
+                0.5,
+                1.0,
+                2.5,
+                5.0,
+                10.0,
+            ),
+        )
 
         # Create fallback chain histogram
-        try:
-            self._fallback_chain_histogram = Histogram(
-                "mahavishnu_routing_fallback_chain_length",
-                "Length of fallback chains",
-                ["server"],
-                buckets=(1, 2, 3, 4, 5, 6, 7, 8, 9, 10),
-            )
-        except ValueError:
-            logger.debug(
-                f"Reusing existing fallback chain histogram: {self.server_name}"
-            )
+        self._fallback_chain_histogram = self._register_metric(
+            "fallback chain histogram",
+            Histogram,
+            "mahavishnu_routing_fallback_chain_length",
+            "Length of fallback chains",
+            ["server"],
+            buckets=(1, 2, 3, 4, 5, 6, 7, 8, 9, 10),
+        )
 
         # Create cost distribution histogram
-        try:
-            self._cost_distribution_histogram = Histogram(
-                "mahavishnu_routing_cost_usd_distribution",
-                "Distribution of routing costs in USD",
-                ["server", "adapter"],
-                buckets=(
-                    0.001,
-                    0.005,
-                    0.01,
-                    0.025,
-                    0.05,
-                    0.1,
-                    0.25,
-                    0.5,
-                    1.0,
-                    2.5,
-                    5.0,
-                    10.0,
-                ),
-            )
-        except ValueError:
-            logger.debug(
-                f"Reusing existing cost distribution histogram: {self.server_name}"
-            )
+        self._cost_distribution_histogram = self._register_metric(
+            "cost distribution histogram",
+            Histogram,
+            "mahavishnu_routing_cost_usd_distribution",
+            "Distribution of routing costs in USD",
+            ["server", "adapter"],
+            buckets=(
+                0.001,
+                0.005,
+                0.01,
+                0.025,
+                0.05,
+                0.1,
+                0.25,
+                0.5,
+                1.0,
+                2.5,
+                5.0,
+                10.0,
+            ),
+        )
 
         # Create adapter latency histogram (SINGLE histogram for all adapters with 'adapter' label)
-        try:
-            self._adapter_latency_histogram = Histogram(
-                "mahavishnu_adapter_latency_seconds",
-                "Adapter execution latency",
-                ["server", "adapter"],
-                buckets=(
-                    0.01,
-                    0.05,
-                    0.1,
-                    0.25,
-                    0.5,
-                    1.0,
-                    2.5,
-                    5.0,
-                    10.0,
-                    30.0,
-                    60.0,
-                    120.0,
-                ),
-            )
-        except ValueError:
-            logger.debug(
-                f"Reusing existing adapter latency histogram: {self.server_name}"
-            )
+        self._adapter_latency_histogram = self._register_metric(
+            "adapter latency histogram",
+            Histogram,
+            "mahavishnu_adapter_latency_seconds",
+            "Adapter execution latency",
+            ["server", "adapter"],
+            buckets=(
+                0.01,
+                0.05,
+                0.1,
+                0.25,
+                0.5,
+                1.0,
+                2.5,
+                5.0,
+                10.0,
+                30.0,
+                60.0,
+                120.0,
+            ),
+        )
 
         self._metrics_initialized = True
         logger.info(

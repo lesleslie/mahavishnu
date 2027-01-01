@@ -5,6 +5,140 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.44.0] - 2027-01-01
+
+### Added
+
+- acp: Add v1.5 session persistence, UUIDv7 ids and session management methods
+- config: Validate services/projects entries in ecosystem manifest
+- Extend penny_pax_2 splash to 11s and add penny-splash skill
+- observability: Export Mahavishnu spans to Logfire beside Akosha
+- pax: Add --no-splash launch switch
+- pax: Add /colors palette table and live slot editor tests
+- pax: Add /colors picker with live preview and external bridge
+- pax: Align shell rows under their header; stock prompt rules and hints
+- pax: Color footer and iTerm2 status-bar state fields
+- pax: Persist /colors overrides with save and unsave
+- pax: Print colour codes in the colour they name
+- pax: Restore subtle iTerm2 badge with Kit callsign and size
+- pax: Stretch iTerm2 HUD fields across the status bar width
+- pax: Summarize Python heredoc shell commands in the header
+- pax: Turn-end WIP checkpoint and session_end Session-Buddy checkpoint
+- penny: Syntax-highlight expanded shell output
+
+### Changed
+
+- Docs/bookkeeping-2026-12-29b -> main
+- Docs/fleet-py315-phase1-progress -> main
+- Docs/fleet-py315-phase1-progress -> main
+- Docs/plan-bookkeeping-2026-12-29 -> main
+- Docs/pydantic-ai-phase1-reconcile -> main
+- Docs/rank5-phase2-progress -> main
+- Docs/rank5-phase4-progress -> main
+- Docs/readability-phase1-close -> main
+- Feat/doc-relocation-phase-e-2026-12-28 -> main
+- Feat/fleet-py315-msgspec-cap -> main
+- Feat/guard-tightening-2026-12-28 -> main
+- Feat/iterm2-hud-font-width -> main
+- Feat/mahavishnu-annotations-health-2026-12-29 -> main
+- Feat/mcp-surface-annotations-2026-12-28 -> main
+- Feat/mcp-surface-annotations-2026-12-28 -> main
+- Feat/pa-phase-f-2026-12-29 -> main
+- Feat/pa-phase-i-2026-12-29 -> main
+- Feat/pa-phase-k-2026-12-29 -> main
+- Feat/pa-phase-q-2026-12-29 -> main
+- Feat/pa-phase-t-2026-12-29 -> main
+- Feat/pa-phase-v2-2026-12-29 -> main
+- Feat/pax-badge-watermark-20261229 -> main
+- Feat/pax-composer-hints -> main
+- Feat/pax-hud-footer-style -> main
+- Feat/pax-splash-option-2 -> main
+- Feat/pax-task-row-attribution-2026-12-29 -> main
+- Feat/pax-tui-demo-gym-2026-12-29 -> main
+- Feat/penny-rrt-theme -> main
+- Feat/penny-theme-palette -> main
+- Feat/rank10-transcript-intelligence-2026-12-29 -> main
+- Feat/rank11-splitrail-2026-12-29 -> main
+- Feat/readability-phase4 -> main
+- Feat/recall-floor-wiring-2026-12-28 -> main
+- Fix/b5-measurement-fixes -> main
+- Fix/leak-guard-scrub-2026-12-28 -> main
+- Fix/pa-phase-v2-followup-2026-12-29 -> main
+- Fix/pax-welcome-live-and-splash-hold -> main
+- Fix/penny-theme-parity -> main
+- Fix/penny-ui-tweaks-20261228 -> main
+- Fix/rank12-sqlcipher-docstring-2026-12-29 -> main
+- Fix/readability-harness-label-rule -> main
+- Fix/standard-bodai-activity-2026-12-29 -> main
+- Fix/width-bounds-4096-2026-12-28 -> main
+- Mahavishnu turn auto-commit (182b99a5) - 2027-01-01 22:44:56
+- Mahavishnu turn auto-commit (182b99a5) - 2027-01-01 22:50:45
+- Mahavishnu turn auto-commit (182b99a5) - 2027-01-01 23:01:53
+- Mahavishnu turn auto-commit (90050bea) - 2026-12-30 16:47:17
+- Mahavishnu turn auto-commit (90050bea) - 2027-01-01 08:06:34
+- Mahavishnu turn auto-commit (90050bea) - 2027-01-01 08:10:49
+- Mahavishnu turn auto-commit (bc6f7a06) - 2026-12-30 16:31:21
+- Mahavishnu turn auto-commit (bc6f7a06) - 2026-12-30 16:38:42
+- Mahavishnu turn auto-commit (d5a656a0) - 2026-12-30 15:27:54
+- Mahavishnu turn auto-commit (d5a656a0) - 2026-12-30 15:47:27
+- Mahavishnu turn auto-commit (d5a656a0) - 2027-01-01 08:15:44
+- Mahavishnu turn auto-commit (d5a656a0) - 2027-01-01 08:20:16
+- Penny-cyan-purple-swap -> main
+
+### Fixed
+
+- hooks: Mark dead-host session worktrees abandoned on SessionStart
+- pax: Animate welcome on TranscriptOutput raw stream
+- pax: Compose render_layout_fix with live tool-call dots
+- pax: Consistent colon labels in the HUD status bar
+- pax: Drop branch and Kit footer segments from Penny
+- pax: Fixed-fraction HUD widths and fleet counts configured MCP servers
+- pax: Footer token labels and fixed-width footer columns
+- pax: Full-width HUD, pipe separators, state fallback, helper reload
+- pax: Highlight shell commands with diff syntax palette
+- pax: Indent nested tool calls only under a shown run_code header
+- pax: Keep HUD status bar background black
+- pax: Keep the iTerm2 HUD visible with width-adaptive variants
+- pax: Label newline with its configured binding in the footer hint
+- pax: Match iTerm2 HUD text colour to the footer muted grey
+- pax: Play Kitty splash animation on iTerm2 3.6+; GIF becomes its fallback
+- pax: Play splash frames on iTerm2; opt-in GIF with decode-aware hold
+- pax: Play the GIF splash once without looping
+- pax: Polish HUD badge, git labels, hint bar, and child indent
+- pax: Record missed session_end only for sessions that start a turn
+- pax: Register HUD after updating the status bar layout
+- pax: Soften warning yellow, brighten info blue, mute task brackets and spinner glyphs
+- pax: Tasks/tools HUD labels, drop tool count field, keep git label whole
+- pax: Tidy footer model spacing and workspace trust separator
+- pax: Use GIF on iTerm2; its Kitty graphics support is still images only
+
+### Performance
+
+- pax: Hide plugin SDK loads inside the startup splash
+- pax: Shrink splash GIF and widen iTerm decode budget
+
+### Documentation
+
+- decisions: Correct home skill/agent migration status in Phase 6 draft
+- Mark six partially implemented plans as partial
+- pax: Document GIF-default splash and brighter ASCII frames
+- plans: Add Pax shell log link and log viewer implementation plan
+- plans: Audit active plan corpus and reconcile status, overlaps and metadata
+- plans: Record host-integration Phase 5/6 gate assessment
+- plans: Resolve residual partial sweep — OTel spec amendments, followup/plan archival, terminal plan closure
+- Record the logging contract, import-time guard and Pax plugin guard
+- schema: Register the 14 topic slugs the new plans introduced
+- Update archive index after followup and plan archival
+
+### Internal
+
+- deps: Refresh uv.lock
+- gitignore: Sync shared template rules and ignore local tool caches
+- hostint: Remove Claude merge adapters for Phase 5
+- instructions: Remove CLAUDE.md/QWEN.md and record host retirements
+- pax: Drop demo spinners, keep typing-pulse
+- pax: Move penny-splash skill into home-assets skills
+
 ## [0.43.0] - 2026-12-27
 
 ### Added
