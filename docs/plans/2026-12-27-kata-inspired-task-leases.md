@@ -6,7 +6,7 @@ date: 2026-12-27
 last_reviewed: 2026-12-28
 superseded_by:
 blocks_on:
-  - session-buddy/docs/plans/2026-11-07-task-metadata-single-store.md
+  - "ext:session-buddy.2026-11-07-task-metadata-single-store"
 authorization: authorized
 topic: task-leases
 title: "Kata-inspired task claim leases, next-unowned, comments, and commit-linked completion"
