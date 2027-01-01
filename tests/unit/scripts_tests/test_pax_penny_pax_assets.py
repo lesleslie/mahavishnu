@@ -4790,3 +4790,321 @@ def test_task_accent_surfaces_agree_on_one_id(
         [single], width=80, interactive=False, expanded=False
     )
     assert any(span.style == accent_hex for span in header_row.spans)
+
+
+def _shell_syntax_stub() -> types.SimpleNamespace:
+    names = {
+        "py": "python",
+        "python": "python",
+        "js": "javascript",
+        "ts": "typescript",
+        "json": "json",
+        "yaml": "yaml",
+        "yml": "yaml",
+        "sh": "bash",
+    }
+    interpreters = {
+        "python": "python",
+        "node": "javascript",
+        "bash": "bash",
+        "sh": "bash",
+        "zsh": "bash",
+    }
+
+    def command_name(word: str) -> str:
+        name = word.rpartition("/")[2]
+        while name and (name[-1].isdigit() or name[-1] == "."):
+            name = name[:-1]
+        return name
+
+    def extension_language(path: str) -> str | None:
+        name = path.rpartition("/")[2]
+        return names.get(name.rpartition(".")[2].lower()) if "." in name else None
+
+    def command_segments(command: str) -> list[types.SimpleNamespace]:
+        if "\nPY" in command:
+            head, _, rest = command.partition("\n")
+            body = rest.rpartition("\nPY")[0]
+            return [
+                types.SimpleNamespace(text=head + "\n", language="bash"),
+                types.SimpleNamespace(text=body, language="python"),
+            ]
+        return [types.SimpleNamespace(text=command, language="bash")]
+
+    return types.SimpleNamespace(
+        _NAMES=names,
+        _INTERPRETERS=interpreters,
+        _command_name=command_name,
+        _extension_language=extension_language,
+        command_segments=command_segments,
+    )
+
+
+class _LineHighlighter:
+    def __init__(self) -> None:
+        self.calls: list[tuple[str, str]] = []
+
+    def highlight_block(self, code: str, language: str) -> str:
+        self.calls.append((code, language))
+        return (
+            "\n".join(f"\x1b[38;2;1;2;3m{line}\x1b[39m" for line in code.split("\n"))
+            + "\n"
+        )
+
+
+class _RecordingConsole:
+    def __init__(self) -> None:
+        self.prints: list[tuple[types.SimpleNamespace, dict[str, object]]] = []
+
+    def print(self, renderable: object, **kwargs: object) -> None:
+        self.prints.append((renderable, kwargs))  # ty: ignore[invalid-argument-type]
+
+
+def _shell_tool_output_module(
+    launcher: types.ModuleType,
+    highlighter: _LineHighlighter,
+    shell_text_calls: list[str],
+) -> types.SimpleNamespace:
+    from rich.text import Text
+
+    theme = types.SimpleNamespace(
+        MUTED="grey50",
+        ERROR="red",
+        SUCCESS="green",
+        color=lambda value: value,
+        diff_renderer=lambda: types.SimpleNamespace(highlighter=highlighter),
+    )
+
+    class ToolOutput:
+        def header(self, *args: object, **kwargs: object) -> None:
+            pass
+
+        def discard_call(self, *args: object, **kwargs: object) -> None:
+            pass
+
+        def render(self, event: object) -> bool:
+            return False
+
+        def abort(self) -> None:
+            pass
+
+        def _row(self, *args: object, **kwargs: object) -> None:
+            return None
+
+        def _shell_started(self, event: object) -> None:
+            pass
+
+    def shell_text(line: str, decoder: object) -> object:
+        shell_text_calls.append(line)
+        return Text(line)
+
+    module = types.SimpleNamespace(
+        theme=theme,
+        terminal_text=lambda text, keep="\n\t": text,
+        shell_text=shell_text,
+        ToolOutput=ToolOutput,
+        draw_result_row=lambda *args, **kwargs: None,
+        render_to_ansi=lambda draw, *, width, colors: "",
+        color_system=lambda console: "truecolor",
+        PromptSurface=type("PromptSurface", (), {}),
+        CommandFinishedEvent=type("CommandFinishedEvent", (), {}),
+        EXPAND_HINT="ctrl+o to expand",
+        SHELL_COMMAND_ROWS=3,
+        highlight_command=lambda *args, **kwargs: Text(""),
+        print_expanded_shell=lambda *args, **kwargs: None,
+        _row_ansi=lambda *, source, width, draw, colors, expanded: "",
+    )
+    launcher._patch_tool_output(module)
+    return module
+
+
+def test_launcher_output_language_from_command_and_sniff() -> None:
+    launcher = _load_module(_LAUNCHER, "pax_penny_shell_output_language_test")
+    syntax = _shell_syntax_stub()
+    cases = (
+        ("cat src/a.py", "python"),
+        ("head -n 20 data.json", "json"),
+        ("tail -20 cfg.yaml", "yaml"),
+        ("sed -n '1,20p' cfg.yaml", "yaml"),
+        ("sed -n '/foo.bar/p' file.py", "python"),
+        ("awk '{print $1}' data.csv", None),
+        ("jq .", "json"),
+        ("python -m json.tool", "json"),
+        ("python3 -m json.tool file.json", "json"),
+        ("git diff", "diff"),
+        ("git --no-pager diff", "diff"),
+        ("git show --patch", "diff"),
+        ("git show -p", "diff"),
+        ("git show --stat", None),
+        ("python script.py", None),
+        ("cat src/a.py | head -20", "python"),
+        ("cat src/a.py | wc -l", None),
+        ("cat src/a.py | jq .", "json"),
+        ("cat file.py > out.json", "python"),
+        ("jq . file.json", "json"),
+        ("FOO=1 cat file.py", "python"),
+        ("python - <<'PY'\nprint('cat x.py')\nPY", None),
+    )
+    for command, expected in cases:
+        assert launcher._output_language(command, "ignored", syntax=syntax) == expected
+    assert launcher._output_language(None, '{"a": 1}\n', syntax=syntax) == "json"
+    diff = "--- a/x\n+++ b/x\n@@ -1 +1 @@\n-old\n+new\n"
+    assert launcher._output_language("unknown-command", diff, syntax=syntax) == "diff"
+    assert launcher._output_language(None, "plain output", syntax=syntax) is None
+
+
+def test_launcher_patched_expanded_shell_highlights_and_respects_ansi(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("PENNY_SHELL_OUTPUT_SYNTAX", raising=False)
+    monkeypatch.setitem(
+        sys.modules,
+        "pydantic_ai_pax.ui.rendering.command_syntax",
+        _shell_syntax_stub(),
+    )
+    launcher = _load_module(_LAUNCHER, "pax_penny_shell_output_highlight_test")
+    highlighter = _LineHighlighter()
+    shell_text_calls: list[str] = []
+    module = _shell_tool_output_module(launcher, highlighter, shell_text_calls)
+    console = _RecordingConsole()
+
+    module.print_expanded_shell(
+        console, "def f(x):\n    return x\n", command="cat src/a.py"
+    )
+
+    assert highlighter.calls == [("def f(x):\n    return x", "python")]
+    assert [call[0].plain for call in console.prints] == [
+        "    def f(x):",
+        "        return x",
+    ]
+    assert console.prints[0][1] == {
+        "style": "grey50",
+        "no_wrap": True,
+        "overflow": "ignore",
+        "crop": False,
+    }
+    assert any(span.style is not None for span in console.prints[0][0].spans)
+
+    ansi_console = _RecordingConsole()
+    highlighter.calls.clear()
+    shell_text_calls.clear()
+    module.print_expanded_shell(
+        ansi_console, "\x1b[31mred\x1b[0m\n", command="cat src/a.py"
+    )
+    assert highlighter.calls == []
+    assert shell_text_calls == ["\x1b[31mred\x1b[0m"]
+    assert [call[0].plain for call in ansi_console.prints] == ["    \x1b[31mred\x1b[0m"]
+
+    limited = _RecordingConsole()
+    highlighter.calls.clear()
+    module.print_expanded_shell(limited, "a\nb\nc\n", limit=2, command="cat src/a.py")
+    assert [call[0].plain for call in limited.prints] == [
+        "    a",
+        "    b",
+        "    … +1 more lines",
+    ]
+    assert highlighter.calls == [("a\nb", "python")]
+
+    sniffed = _RecordingConsole()
+    highlighter.calls.clear()
+    module.print_expanded_shell(sniffed, '{"a": 1}\n', command="some-command")
+    assert highlighter.calls == [('{"a": 1}', "json")]
+
+    indented = _RecordingConsole()
+    highlighter.calls.clear()
+    module._penny_print_expanded_shell(indented, "x\n", command="cat a.py", indent="  ")
+    assert indented.prints[0][0].plain == "  x"
+
+    monkeypatch.setenv("PENNY_SHELL_OUTPUT_SYNTAX", "0")
+    disabled = _RecordingConsole()
+    highlighter.calls.clear()
+    module.print_expanded_shell(
+        disabled, "def f():\n    pass\n", command="cat src/a.py"
+    )
+    assert highlighter.calls == []
+
+
+def test_launcher_tool_output_tracks_shell_command_for_expanded_row(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("PENNY_SHELL_OUTPUT_SYNTAX", raising=False)
+    monkeypatch.setitem(
+        sys.modules,
+        "pydantic_ai_pax.ui.rendering.command_syntax",
+        _shell_syntax_stub(),
+    )
+    launcher = _load_module(_LAUNCHER, "pax_penny_shell_command_trace_test")
+    highlighter = _LineHighlighter()
+    shell_text_calls: list[str] = []
+    module = _shell_tool_output_module(launcher, highlighter, shell_text_calls)
+    console = _RecordingConsole()
+    console.is_terminal = True
+    console.width = 80
+    console.color_system = "truecolor"
+    expanded_callbacks: list[object] = []
+
+    class PromptSurface:
+        def markdown(self, *, render, width, expanded):
+            expanded_callbacks.append(expanded)
+            return types.SimpleNamespace(write=lambda *args, **kwargs: None)
+
+    module.PromptSurface = PromptSurface
+    console.file = PromptSurface()
+    module.render_to_ansi = lambda draw, *, width, colors: (draw(console), "")[1]
+
+    class Started:
+        tool_call_id = "call-sh"
+        command = "cat src/a.py"
+
+    fake = types.SimpleNamespace(
+        _blank_owed=False,
+        _owed=None,
+        _labels={},
+        console=console,
+        separate=lambda: None,
+    )
+    module.ToolOutput._shell_started(fake, Started())
+    block = module.ToolOutput._row(
+        fake, "call-sh", "exit 0", role="grey50", expandable=True
+    )
+    assert block is not None
+    expanded_callbacks[-1](source="def f():\n    return 1", width=80)
+    assert highlighter.calls == [("def f():\n    return 1", "python")]
+
+    module.ToolOutput.discard_call(fake, "call-sh")
+    highlighter.calls.clear()
+    module.ToolOutput._row(fake, "call-sh", "exit 0", role="grey50", expandable=True)
+    expanded_callbacks[-1](source="def f():\n    return 1", width=80)
+    assert highlighter.calls == []
+
+
+def test_launcher_compact_transcript_passes_shell_command(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    launcher = _load_module(_LAUNCHER, "pax_penny_compact_shell_command_test")
+    calls: list[tuple[str, int | None, str | None]] = []
+    tool_output = types.ModuleType("pydantic_ai_pax.ui.rendering.tool_output")
+    tool_output.print_expanded_shell = (  # ty: ignore[missing-attribute]
+        lambda console, output, *, limit=None, command=None: calls.append(
+            (output, limit, command)
+        )
+    )
+    monkeypatch.setitem(
+        sys.modules, "pydantic_ai_pax.ui.rendering.tool_output", tool_output
+    )
+    compact = types.SimpleNamespace()
+
+    def original(console: object, entry: object, *, shell_lines: int) -> None:
+        compact.print_expanded_shell(
+            console, entry.argument + "-out", limit=shell_lines
+        )
+
+    compact._render_expanded_shell = original
+    compact.print_expanded_shell = lambda *args, **kwargs: None
+    launcher._patch_compact_transcript(compact)
+
+    compact._render_expanded_shell(
+        None, types.SimpleNamespace(argument="cat src/a.py"), shell_lines=5
+    )
+
+    assert calls == [("cat src/a.py-out", 5, "cat src/a.py")]

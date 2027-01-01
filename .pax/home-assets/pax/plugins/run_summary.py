@@ -1199,6 +1199,30 @@ class _ToolDiff:
 _HEADER_INDENTS: dict[str, str] = {}
 """The indent each shown call's header used, so its rows and output align under it."""
 
+_SHELL_COMMANDS: dict[str, str] = {}
+"""The command each shell call runs, so its expanded output can be syntax-highlighted."""
+
+
+def _store_shell_command(call_id: str | None, command: object) -> None:
+    if not call_id or not isinstance(command, str) or not command:
+        return
+    _SHELL_COMMANDS[call_id] = command
+    while len(_SHELL_COMMANDS) > 256:
+        _SHELL_COMMANDS.pop(next(iter(_SHELL_COMMANDS)))
+
+
+def _remember_shell_command(event: FunctionToolCallEvent) -> None:
+    if event.part.tool_name != "shell":
+        return
+    _store_shell_command(
+        event.part.tool_call_id, event.part.args_as_dict().get("command")
+    )
+
+
+def _shell_command(tool_call_id: str | None) -> str | None:
+    """The command a shell call ran, for choosing its output's lexer."""
+    return _SHELL_COMMANDS.get(tool_call_id) if tool_call_id else None
+
 
 def _remember_header_indent(
     event: AgentStreamEvent, renderable: RenderableType | None
@@ -1241,6 +1265,7 @@ def install_tool_output() -> None:
     from functools import partial
 
     from pydantic_ai_pax.ui.prompt.prompt_surface import PromptSurface
+    import pydantic_ai_pax.ui.rendering.tool_output as tool_output_module
     from pydantic_ai_pax.ui.rendering.tool_output import (
         EXPAND_HINT,
         ToolOutput,
@@ -1279,9 +1304,24 @@ def install_tool_output() -> None:
             )
 
     def print_expanded(
-        console: Console, output: str, *, limit: int | None = None, indent: str = ""
+        console: Console,
+        output: str,
+        *,
+        limit: int | None = None,
+        indent: str = "",
+        command: str | None = None,
     ) -> None:
         """`tool_output.print_expanded_shell`, indented under the call's result row."""
+        helper = getattr(tool_output_module, "_penny_print_expanded_shell", None)
+        if callable(helper):
+            helper(
+                console,
+                output,
+                limit=limit,
+                command=command,
+                indent=indent + NESTED_INDENT,
+            )
+            return
         lines = output.removesuffix("\n").split("\n")
         decoder = AnsiDecoder()
         muted = theme.color(theme.MUTED)
@@ -1308,13 +1348,14 @@ def install_tool_output() -> None:
         colors,
         expanded: bool,
         indent: str = "",
+        command: str | None = None,
     ) -> str:
         """`tool_output._row_ansi` passing the call's row indent to its expanded output."""
 
         def draw_row_and_output(console: Console) -> None:
             draw(console, hint=not expanded and bool(source))
             if expanded and source:
-                print_expanded(console, source, indent=indent)
+                print_expanded(console, source, indent=indent, command=command)
 
         return render_to_ansi(draw_row_and_output, width=width, colors=colors)
 
@@ -1344,8 +1385,14 @@ def install_tool_output() -> None:
         collapsed = partial(
             row_ansi, draw=draw, colors=colors, expanded=False, indent=indent
         )
+        command = _shell_command(tool_call_id)
         expanded = partial(
-            row_ansi, draw=draw, colors=colors, expanded=True, indent=indent
+            row_ansi,
+            draw=draw,
+            colors=colors,
+            expanded=True,
+            indent=indent,
+            command=command,
         )
         block = surface.markdown(
             render=collapsed, width=self.console.width, expanded=expanded
@@ -1422,6 +1469,7 @@ class RunSummary(Plugin):
 
     def _shell_call(self, event: FunctionToolCallEvent) -> RenderableType | None:
         call_id = event.part.tool_call_id
+        _remember_shell_command(event)
         if self._compact():
             return None
         command = event.part.args_as_dict().get("command")
@@ -1442,6 +1490,7 @@ class RunSummary(Plugin):
 
     def _shell_started(self, event: CommandStartedEvent) -> RenderableType | None:
         call_id = event.tool_call_id
+        _store_shell_command(call_id, getattr(event, "command", None))
         if not call_id or call_id not in self._shell_calls:
             return None
         self._shell_calls.discard(call_id)
@@ -1449,6 +1498,8 @@ class RunSummary(Plugin):
 
     def render(self, event: AgentStreamEvent) -> RenderableType | None:
         self._remember_run_code(event)
+        if isinstance(event, FunctionToolCallEvent):
+            _remember_shell_command(event)
         if isinstance(event, CommandStartedEvent):
             return self._shell_started(event)
         if isinstance(event, FunctionToolCallEvent) and event.part.tool_name == "shell":
@@ -1520,6 +1571,7 @@ class RunSummary(Plugin):
             )
         if isinstance(inner, FunctionToolCallEvent):
             self._remember_run_code(inner)
+            _remember_shell_command(inner)
             renderable = _task_call_summary(
                 inner,
                 shown_parents=self._shown_run_codes,
