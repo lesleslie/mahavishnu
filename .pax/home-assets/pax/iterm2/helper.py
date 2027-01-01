@@ -194,12 +194,16 @@ HUD_TRIM_STEPS = 8
 """One-column trims composed below the full width so a slightly narrower frame still fits."""
 HUD_FALLBACK_FRACTIONS = (0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.3, 0.2)
 """Fractions of the HUD width composed as extra iTerm2 width-adaptive variants."""
-HUD_OK_COLOR = "#77FFD8"
-"""Pax theme.SUCCESS (aqua green)."""
-HUD_WARN_COLOR = "#D0FF71"
-"""Pax theme.WARNING."""
-HUD_ERROR_COLOR = "#FF6550"
-"""Pax theme.ERROR."""
+HUD_OK_COLOR = "#2CF54A"
+"""Pax theme.SUCCESS under the penny palette — the footer's green."""
+HUD_WARN_COLOR = "#D9C152"
+"""Pax theme.WARNING under the penny palette — the footer's yellow."""
+HUD_ERROR_COLOR = "#FF2424"
+"""Pax theme.ERROR under the penny palette — the footer's red."""
+HUD_TOOL_COLOR = "#22D3EE"
+"""Pax theme.THINKING under the penny palette — the footer's tool-name cyan."""
+HUD_MUTED_COLOR = "#9A9086"
+"""Pax theme.MUTED under the penny palette — the footer's label and separator grey."""
 HUD_FIELD_ORDER = {
     "10": 0,
     "11": 1,
@@ -226,9 +230,7 @@ _RED_RE = re.compile(
 _YELLOW_RE = re.compile(
     r"\b(degrad\w*|warn\w*|partial|starting|initializ\w*|unknown|stale)\b"
 )
-_GREEN_RE = re.compile(
-    r"\b(ok|healthy|running|ready|active|online|operational|up)\b"
-)
+_GREEN_RE = re.compile(r"\b(ok|healthy|running|ready|active|online|operational|up)\b")
 WELCOME_BANNER_MARKER = "for ecosystem health"
 """Text on the welcome panel's hint line; present while the banner is still on screen."""
 try:
@@ -285,9 +287,13 @@ def _field_width(value: Any) -> int:
 
 
 def _fit_field(text: str, width: int) -> str:
+    """Center text in a fixed column, splitting odd padding the footer's way."""
     if width <= 0:
         return text
-    return text[:width].center(width)
+    fitted = text[:width]
+    pad = width - len(fitted)
+    left = pad // 2
+    return " " * left + fitted + " " * (pad - left)
 
 
 def _load_registry() -> dict[str, Any]:
@@ -522,10 +528,11 @@ def _escape_html(text: str) -> str:
 
 
 def _colored(text: str, color: str | None = None) -> str:
+    """Escape text and paint it; uncoloured text takes the footer's muted chrome grey."""
     escaped = _escape_html(text)
-    if not color or not text:
+    if not text:
         return escaped
-    return f'<font color="{color}">{escaped}</font>'
+    return f'<font color="{color or HUD_MUTED_COLOR}">{escaped}</font>'
 
 
 def _value_color(value: str) -> str | None:
@@ -550,30 +557,30 @@ def _value_color(value: str) -> str | None:
 
 
 def _label_value_html(text: str) -> str:
-    """Escape a field and color its value after the first colon."""
+    """Mute the label and colour its value after the first colon, as the footer does."""
     colon = text.find(":")
     if colon == -1:
-        return _escape_html(text)
+        return _colored(text)
     rest = text[colon + 1 :]
     lead_len = len(rest) - len(rest.lstrip(" "))
     core = rest.strip(" ")
     trail = rest[lead_len + len(core) :]
     color = _value_color(core)
     return (
-        _escape_html(text[: colon + 1])
-        + _escape_html(rest[:lead_len])
+        _colored(text[: colon + 1])
+        + _colored(rest[:lead_len])
         + _colored(core, color)
-        + _escape_html(trail)
+        + _colored(trail)
     )
 
 
 def _git_field_html(text: str) -> str:
-    """Escape git state, coloring ahead green, behind red, and in-progress markers yellow."""
+    """Mute the branch and color ahead green, behind red, and in-progress markers yellow."""
     parts: list[str] = []
     cursor = 0
     for match in _GIT_TOKEN_RE.finditer(text):
         if match.start() > cursor:
-            parts.append(_escape_html(text[cursor : match.start()]))
+            parts.append(_colored(text[cursor : match.start()]))
         token = match.group(0)
         if token.startswith("↑"):
             color = HUD_OK_COLOR
@@ -584,8 +591,20 @@ def _git_field_html(text: str) -> str:
         parts.append(_colored(token, color))
         cursor = match.end()
     if cursor < len(text):
-        parts.append(_escape_html(text[cursor:]))
+        parts.append(_colored(text[cursor:]))
     return "".join(parts)
+
+
+def _tool_field_html(text: str) -> str:
+    """Colour a running tool's name cyan like the footer's activity field; states stay muted."""
+    stripped = text.strip()
+    if not stripped or stripped.startswith("pax:"):
+        return _colored(text)
+    lead = text[: len(text) - len(text.lstrip())]
+    trail = text[len(text.rstrip()) :]
+    name, sep, rest = stripped.partition(": ")
+    body = _colored(name, HUD_TOOL_COLOR) + (_colored(f": {rest}") if sep else "")
+    return _colored(lead) + body + _colored(trail)
 
 
 def _hud_field_html(code: str, text: str) -> str:
@@ -594,7 +613,47 @@ def _hud_field_html(code: str, text: str) -> str:
         return _git_field_html(text)
     if code in {"62", "63", "64"}:
         return _label_value_html(text)
-    return _escape_html(text)
+    if code == "20":
+        return _tool_field_html(text)
+    return _colored(text)
+
+
+def _hud_column_widths(
+    naturals: Sequence[int], weights: Sequence[int], available: int
+) -> list[int]:
+    """Fixed, width-scaled columns, borrowing from columns with slack so text fits.
+
+    Same allocation the footer uses for its own fixed-width columns, so the
+    status bar and footer line up as one layout.
+    """
+    if not naturals:
+        return []
+    total_weight = max(1, sum(weights))
+    widths = [
+        max(natural, available * weight // total_weight)
+        for natural, weight in zip(naturals, weights, strict=True)
+    ]
+    excess = sum(widths) - available
+    while excess > 0:
+        donors = [
+            (width - natural, index)
+            for index, (width, natural) in enumerate(zip(widths, naturals, strict=True))
+            if width > natural
+        ]
+        if not donors:
+            break
+        donors.sort(reverse=True)
+        room, index = donors[0]
+        take = min(room, excess)
+        widths[index] -= take
+        excess -= take
+    deficit = available - sum(widths)
+    for index in range(len(widths)):
+        if deficit <= 0:
+            break
+        widths[index] += 1
+        deficit -= 1
+    return widths
 
 
 def _render_hud_fields(
@@ -606,18 +665,11 @@ def _render_hud_fields(
 
     Returns None when target_width is given and the natural text does not fit.
     """
-    separator = FIELD_SEPARATOR
-    weights = [
-        max(
-            1,
-            widths.get(code, 0)
-            or (STATUS_FIELD_WIDTH if code == "head" else len(text)),
-        )
-        for code, text in fields_in
-    ]
+    separator = _colored(FIELD_SEPARATOR)
+    weights = [widths.get(code) or STATUS_FIELD_WIDTH for code, _ in fields_in]
     if target_width is None or target_width <= 0:
-        parts = [
-            _hud_field_html(
+        fitted = [
+            (
                 code,
                 _fit_field(
                     text,
@@ -626,51 +678,22 @@ def _render_hud_fields(
             )
             for code, text in fields_in
         ]
-        return separator.join(parts).rstrip()
-    sep_total = len(separator) * max(0, len(fields_in) - 1)
+        if fitted:
+            code, last = fitted[-1]
+            fitted[-1] = (code, last.rstrip())
+        return separator.join(_hud_field_html(code, text) for code, text in fitted)
+    sep_total = len(FIELD_SEPARATOR) * max(0, len(fields_in) - 1)
     available = target_width - sep_total
-    natural_lengths = [len(text) for _, text in fields_in]
-    if available < sum(natural_lengths):
+    naturals = [len(text) for _, text in fields_in]
+    if available < sum(naturals):
         return None
-    total_weight = sum(weights)
-    shares = [available * weight / total_weight for weight in weights]
-    field_widths = [int(share) for share in shares]
-    remaining = available - sum(field_widths)
-    order = sorted(
-        range(len(shares)), key=lambda i: (-(shares[i] - field_widths[i]), i)
-    )
-    for i in order[:remaining]:
-        field_widths[i] += 1
-    deficits = [
-        max(0, natural - width)
-        for natural, width in zip(natural_lengths, field_widths, strict=True)
-    ]
-    if any(deficits):
-        for index, deficit in enumerate(deficits):
-            if deficit <= 0:
-                continue
-            donors = sorted(
-                (
-                    (field_widths[other] - natural_lengths[other], other)
-                    for other in range(len(fields_in))
-                    if other != index
-                ),
-                reverse=True,
-            )
-            for spare, donor in donors:
-                if deficit <= 0:
-                    break
-                give = min(spare, deficit)
-                if give <= 0:
-                    continue
-                field_widths[donor] -= give
-                field_widths[index] += give
-                deficit -= give
+    field_widths = _hud_column_widths(naturals, weights, available)
     parts = [
         _hud_field_html(code, _fit_field(text, max(1, field_width)))
         for (code, text), field_width in zip(fields_in, field_widths, strict=True)
     ]
     return separator.join(parts)
+
 
 def compose_hud(
     values: Mapping[str, Any],
@@ -695,8 +718,8 @@ def compose_hud(
             values.get("pax_started"),
         )
         if isinstance(variants, list):
-            return [_escape_html(variant) for variant in variants]
-        return _escape_html(variants)
+            return [_colored(variant) for variant in variants]
+        return _colored(variants)
     widths = {
         entry["code"]: int(entry.get("width", 0))
         for entry in _load_registry()["fields"]
@@ -816,6 +839,7 @@ def compose_hud(
         if candidate not in variants:
             variants.append(candidate)
     return variants
+
 
 def hud_width_columns(columns: int, cell_width_pt: float) -> int | None:
     """HUD columns that fill the status bar's point width.
@@ -1126,7 +1150,9 @@ async def _register_status_bar(
         attention_count = sum(
             1 for item in _attention_cache if item.get("session_id") != current_id
         )
-        columns_width = _parse_int(session_columns) or _session_widths.get(current_id, 0)
+        columns_width = _parse_int(session_columns) or _session_widths.get(
+            current_id, 0
+        )
         rows_height = _parse_int(session_rows) or _session_heights.get(current_id, 0)
         if columns_width and rows_height:
             values["pax_size"] = f"{columns_width}×{rows_height}"

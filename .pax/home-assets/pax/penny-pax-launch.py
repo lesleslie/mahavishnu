@@ -331,7 +331,7 @@ def _load_palette_overrides() -> dict[str, dict[int, str]]:
     """Read persisted `/colors save` overrides, ignoring missing or invalid files."""
     try:
         data = json.loads(COLOR_OVERRIDES_PATH.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    except OSError, ValueError:
         return {}
     if not isinstance(data, dict):
         return {}
@@ -3556,7 +3556,7 @@ def _patch_control_hints(module: ModuleType) -> None:
 
 
 def _patch_live_prompt(module: ModuleType) -> None:
-    """Working title coloured by activity, white prompt rules, green prompt marker, and idle prompt pets.
+    """Working title coloured by activity, white prompt rules (top and bottom), green prompt marker, and idle prompt pets.
 
     The input hint stays stock Pax: its own muted row below the bottom rule, with stock wording.
     """
@@ -3584,6 +3584,36 @@ def _patch_live_prompt(module: ModuleType) -> None:
             return f"{rule}─ Working {glyph_style}{tail}{rule}"
 
         prompt._working_title = _working_title
+
+    original_bottom = getattr(prompt, "_bottom_rule", None)
+
+    if callable(original_bottom):
+
+        def _bottom_rule(
+            self: Any,
+            width: int,
+            *,
+            shell_mode: bool,
+            interactive: bool,
+            rule_color: str,
+            muted: str,
+        ) -> str:
+            row = original_bottom(
+                self,
+                width,
+                shell_mode=shell_mode,
+                interactive=interactive,
+                rule_color=rule_color,
+                muted=muted,
+            )
+            if shell_mode:
+                return row
+            rule = _rule_style(theme)
+            if rule and muted and row.startswith(muted):
+                return rule + row[len(muted) :]
+            return row
+
+        prompt._bottom_rule = _bottom_rule
 
     pets_enabled = os.environ.get("PENNY_CAT") != "0"
 

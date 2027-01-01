@@ -252,10 +252,12 @@ Tasks are numbered 1 to 10 for the subagent-driven executor (each `### Task N` h
 **Phase 1. Fulfils REQ-LOGSTD-001.**
 
 **Files:**
+
 - Modify: `oneiric/oneiric/core/logging.py` (processor chain :263-288; `_create_handler` :162-166; `configure_logging` :250-304)
 - Test: `oneiric/tests/core/test_logging.py`
 
 **What to change:**
+
 1. Split the processor chain into a stdlib-safe part and a renderer. `foreign_pre_chain` holds the stdlib-safe processors: `merge_contextvars`, `add_logger_name`, `add_log_level`, the timestamper, `_add_service_metadata(cfg)`, `_normalize_oneiric_tags`, `_otel_context_processor` when `include_trace_context`, `format_exc_info`, `PositionalArgumentsFormatter` (plus the `suppress_events` `_filter_event_logs` insert :277-278).
 2. Structlog's `configure(processors=...)` ends with `structlog.stdlib.ProcessorFormatter.wrap_for_formatter` instead of `JSONRenderer`/`ConsoleRenderer`.
 3. Handlers built by `_create_handler` (:162-166) get `structlog.stdlib.ProcessorFormatter(processor=JSONRenderer() if cfg.emit_json else ConsoleRenderer(), foreign_pre_chain=foreign_pre_chain)` instead of `logging.Formatter("%(message)s")`.
@@ -263,12 +265,14 @@ Tasks are numbered 1 to 10 for the subagent-driven executor (each `### Task N` h
 5. Remove the duplicate `_SUPPRESS_EVENTS = False` at :241 (keep :27).
 
 **Tests to add in `oneiric/tests/core/test_logging.py`:**
+
 - `test_stdlib_record_and_structlog_event_carry_the_same_fields_json` — with `emit_json=True` and a file sink, `logging.getLogger("demo").info("stdlib-line")` and `get_logger("demo").info("structlog-line")` both land in the file as JSON with `timestamp`, `level`, `logger`, `event`/`message`, and `service.name` present.
 - `test_console_mode_keeps_level_and_logger_name_for_stdlib_records`.
 
 **Exit criteria:** the two new tests and the existing four oneiric logging test files (`tests/core/test_logging.py`, `test_logging_comprehensive.py`, `test_logging_extended.py`, `test_logging_branches.py`) pass; `ruff check` and `ty check oneiric` clean; `oneiric/core/logging.py` coverage stays at or above the repo floor (88%).
 
 #### Integration Contract
+
 - **Triggered from**: `oneiric.core.logging.configure_logging` (`oneiric/oneiric/core/logging.py:250`), reached from `oneiric/oneiric/cli/__init__.py:784` and `oneiric/main.py:42`; and `get_logger` (`:339`) as imported by the five sibling repos.
 - **Returns to / updates**: the process's root logger handlers and structlog configuration; file sinks named in `LoggingConfig.sinks`.
 - **Demonstrable by**: `pytest tests/core/test_logging.py -v` in `oneiric`, showing a stdlib record and a structlog event as identical JSON in a file sink.
@@ -281,15 +285,18 @@ Tasks are numbered 1 to 10 for the subagent-driven executor (each `### Task N` h
 **Phase 1. Fulfils REQ-LOGSTD-002. Run after Task 1 (same function).**
 
 **Files:**
+
 - Modify: `oneiric/oneiric/core/logging.py` (`configure_logging` :250-304)
 - Test: `oneiric/tests/core/test_logging.py`
 
 **What to change:**
+
 1. Replace `logging.basicConfig(level=..., handlers=handlers, force=True)` (:291-295) with root-logger manipulation that tracks the handlers this module installed (a module-level set): remove only those previously installed handlers, add the new ones, set the root logger level. A second call replaces the module's own handlers, never a foreign host handler.
 2. Add keyword argument `replace_root_handlers: bool = False` to `configure_logging` (operator-approved name, 2027-01-01). When `True`, also remove any other root handlers (the old `force=True` full-replace behaviour). When `False`, foreign root handlers are preserved.
 3. Keep `suppress_events` behaviour intact.
 
 **Tests to add in `oneiric/tests/core/test_logging.py`:**
+
 - `test_configure_logging_preserves_a_foreign_root_handler` — add a `StreamHandler` to the root logger before calling; it survives and receives records.
 - `test_configure_logging_replaces_its_own_handlers` — call twice; the first call's handlers are gone, no duplicates.
 - `test_replace_root_handlers_replaces_everything` — with `replace_root_handlers=True` the foreign handler is removed.
@@ -297,6 +304,7 @@ Tasks are numbered 1 to 10 for the subagent-driven executor (each `### Task N` h
 **Exit criteria:** the three new tests and the existing four oneiric logging test files pass; ruff and ty clean; coverage on `core/logging.py` at or above 88%.
 
 #### Integration Contract
+
 - **Triggered from**: `oneiric.core.logging.configure_logging` (`oneiric/oneiric/core/logging.py:250`) from the CLI entry points (`oneiric/oneiric/cli/__init__.py:784`, `oneiric/main.py:42`) and from the sibling repos' entry points (akosha, session-buddy, crackerjack).
 - **Returns to / updates**: the process's root logger handler list and level; the module's installed-handler set.
 - **Demonstrable by**: `pytest tests/core/test_logging.py::test_configure_logging_preserves_a_foreign_root_handler -v` passes.
@@ -309,17 +317,20 @@ Tasks are numbered 1 to 10 for the subagent-driven executor (each `### Task N` h
 **Phase 1. Fulfils REQ-LOGSTD-003.**
 
 **Files:**
+
 - Modify: `oneiric/config/lite.yaml` (:47-55), `oneiric/config/standard.yaml` (:60-68)
 - Test: `oneiric/tests/core/test_logging.py`
 
 **What to change:** rewrite the `logging:` blocks to `LoggingConfig` keys (`emit_json`, `sinks` entries with `target`/`level`), or delete the block where the defaults are intended. The old `format` and `handlers` keys are not read by `LoggingConfig` (pydantic ignores them) and must not remain.
 
 **Test to add in `oneiric/tests/core/test_logging.py`:**
+
 - `test_shipped_config_yaml_logging_blocks_validate` — load `config/lite.yaml` and `config/standard.yaml`, assert each `logging:` mapping's keys are a subset of `LoggingConfig.model_fields`, and that the block validates into `LoggingConfig`.
 
 **Exit criteria:** the test passes; both YAML files still parse; the remaining config in them is untouched.
 
 #### Integration Contract
+
 - **Triggered from**: `oneiric` config loading (`oneiric/oneiric/core/config.py:407` `OneiricSettings.logging`), read by `oneiric/oneiric/cli/__init__.py:784` and `oneiric/main.py:42`.
 - **Returns to / updates**: `oneiric/config/lite.yaml`, `oneiric/config/standard.yaml`.
 - **Demonstrable by**: `pytest tests/core/test_logging.py::test_shipped_config_yaml_logging_blocks_validate -v` passes.
@@ -332,10 +343,12 @@ Tasks are numbered 1 to 10 for the subagent-driven executor (each `### Task N` h
 **Phase 2. Fulfils REQ-LOGSTD-004.**
 
 **Files:**
+
 - Modify: `crackerjack/crackerjack/__init__.py` (:11-59 removed; lazy-export machinery at :61+ stays)
 - Modify: `crackerjack/crackerjack/__main__.py` (`_configure_logging` :550, called at :310)
 
 **What to change:**
+
 1. Delete the import-time block in `crackerjack/crackerjack/__init__.py:11-59`: the `_EARLY_DEBUG_MODE` argv sniff, the stdlib logger level loop (`crackerjack` at WARNING; `uvicorn`, `fastapi`, `httpx`, `httpcore`, `oneiric`, `Oneiric`, `oneiric.core`, `oneiric.runtime` at WARNING with `propagate=False`), and the `structlog.configure(wrapper_class=make_filtering_bound_logger(WARNING), cache_logger_on_first_use=True)` call. No module-level logger mutation may remain in `crackerjack/__init__.py`.
 2. Move that non-debug quieting into `crackerjack/__main__.py:_configure_logging(debug)`: when `debug` is false, set the same stdlib logger levels and `propagate=False` on the four `oneiric*` names; when `debug` is true, apply none of it (debug keeps the current env-var side effects at :559-567). Configure the CLI's logging once in `_configure_logging` through crackerjack's own route (`crackerjack.services.logging.setup_structured_logging`) before applying the quieting.
 3. Call `_configure_logging(debug)` before `load_settings(CrackerjackSettings)` at `crackerjack/__main__.py:299` (today the call is at :310, after `load_settings`; `load_settings` emits oneiric config-load log events which must not print before logging is configured).
@@ -343,6 +356,7 @@ Tasks are numbered 1 to 10 for the subagent-driven executor (each `### Task N` h
 **Exit criteria:** no logger configuration at import time; `crackerjack --help` and a default CLI run print no oneiric config-load events; a run with `--debug` still emits DEBUG; the existing logging tests pass.
 
 #### Integration Contract
+
 - **Triggered from**: `import crackerjack` (any consumer, e.g. mahavishnu's adapter imports at `mahavishnu/core/app.py:307-317` and `mahavishnu/mcp/lifecycle.py:477-479`); `crackerjack/__main__.py:310`.
 - **Returns to / updates**: process logging state (stdlib logger levels and propagation, structlog configuration) - now only from the CLI entry point; no persistent state.
 - **Demonstrable by**: a fresh `python -c "import crackerjack"` leaves `structlog.get_config()` and stdlib logger levels untouched (pinned by Task 6's `tests/test_import_logging.py`).
@@ -355,19 +369,23 @@ Tasks are numbered 1 to 10 for the subagent-driven executor (each `### Task N` h
 **Phase 2. Fulfils REQ-LOGSTD-005. Run after Task 4.**
 
 **Files:**
+
 - Modify: `crackerjack/crackerjack/services/logging.py` (:20, :50-101)
 - Test: `crackerjack/tests/test_structured_logging.py`
 
 **What to change:**
+
 1. `setup_structured_logging` (:75-92) assigns `_configured = True` at :92 without a `global _configured` (only `get_logger` at :96 declares it), so the module flag stays `False`. Make `setup_structured_logging` set the module-level `_configured` (add `global _configured`).
 2. Resolve the unused names: `json_output` is passed at :90 and unused in `_configure_structlog_correlation` (:50-72), and `_logger_cache` (:20) is never read. Delete what is unused or wire it; do not leave dead parameters/variables behind.
 
 **Test to add in `crackerjack/tests/test_structured_logging.py`:**
+
 - `test_setup_structured_logging_sets_configured` — after `setup_structured_logging()`, `crackerjack.services.logging._configured is True`.
 
 **Exit criteria:** the new test and `tests/test_structured_logging.py` plus `tests/services/test_logging.py` pass.
 
 #### Integration Contract
+
 - **Triggered from**: `crackerjack.services.logging.setup_structured_logging` (`crackerjack/crackerjack/services/logging.py:75`); `get_logger` (:95-101).
 - **Returns to / updates**: the module-level `_configured` flag and the structlog configuration.
 - **Demonstrable by**: `pytest tests/test_structured_logging.py::test_setup_structured_logging_sets_configured -v` passes.
@@ -380,6 +398,7 @@ Tasks are numbered 1 to 10 for the subagent-driven executor (each `### Task N` h
 **Phase 2. Fulfils REQ-LOGSTD-004.**
 
 **Files:**
+
 - Create: `crackerjack/tests/test_import_logging.py`
 
 **What to write:** a fresh-subprocess test (`subprocess.run([sys.executable, "-c", ...])`) that imports `crackerjack` and prints `structlog.get_config()["wrapper_class"].__name__`, `logging.getLogger("oneiric").level`, `logging.getLogger("oneiric").propagate`, `len(logging.getLogger().handlers)`; assert the wrapper is structlog's default (not a filtering-at-warning class), the `oneiric` logger level is `NOTSET` (0), `propagate` is `True`, and the root logger has no handler added by the import.
@@ -387,6 +406,7 @@ Tasks are numbered 1 to 10 for the subagent-driven executor (each `### Task N` h
 **Exit criteria:** the test passes on the Task 4 tree; it would fail against the old `crackerjack/__init__.py` import-time block.
 
 #### Integration Contract
+
 - **Triggered from**: `pytest tests/test_import_logging.py -v` in crackerjack's gate (`crackerjack run -v -f`).
 - **Returns to / updates**: no runtime state; runs a fresh Python subprocess.
 - **Demonstrable by**: `uv run pytest tests/test_import_logging.py -v` passes.
@@ -399,16 +419,19 @@ Tasks are numbered 1 to 10 for the subagent-driven executor (each `### Task N` h
 **Phase 2. Fulfils REQ-LOGSTD-007.**
 
 **Files:**
+
 - Modify: `mahavishnu/mahavishnu/core/bootstrap.py` (:33-80 docstring only; behaviour at :94-97 and :104-120 unchanged)
 - Test: `mahavishnu/tests/unit/test_logging_configuration.py`
 
 **What to change:**
+
 1. Update the `configure_logging` docstring (`mahavishnu/mahavishnu/core/bootstrap.py:33-80`) to cite the contract (`docs/decisions/2026-12-30-bodai-logging-contract.md`, written by Task 9) and the crackerjack import-time fix (Task 4). No behavioural change.
 2. Add a fresh-subprocess test to `mahavishnu/tests/unit/test_logging_configuration.py`: `import mahavishnu.core.bootstrap` leaves the root handler list empty and `structlog.get_config()` at its default wrapper class.
 
 **Exit criteria:** the new test and the four existing tests in `tests/unit/test_logging_configuration.py` pass.
 
 #### Integration Contract
+
 - **Triggered from**: `mahavishnu.core.bootstrap.configure_logging` called at `mahavishnu/core/app.py:317` and `mahavishnu/mcp/lifecycle.py:479`.
 - **Returns to / updates**: documentation and a test; process logging behaviour unchanged.
 - **Demonstrable by**: `uv run pytest tests/unit/test_logging_configuration.py -v` in mahavishnu passes.
@@ -421,11 +444,13 @@ Tasks are numbered 1 to 10 for the subagent-driven executor (each `### Task N` h
 **Phase 3. Fulfils REQ-LOGSTD-006.**
 
 **Files:**
+
 - Modify: `akosha/pyproject.toml:25` (`structlog>=24.0.0` -> `>=26.1.0`); lockfile in `akosha/` if it changes (`uv lock`)
 - Modify: `session-buddy/pyproject.toml:51` (`structlog>=25.5.0` -> `>=26.1.0`); lockfile in `session-buddy/` if it changes (`uv lock`)
 - Modify: `akosha/akosha/cli.py` (:298-306 and :388-396)
 
 **What to change:**
+
 1. Bump the two floors; run `uv lock --dry-run` then `uv lock` in each repo if the lock changes (both already resolve 26.1.0, so the lock may be a no-op). Confirm oneiric/mahavishnu/crackerjack stay at `>=26.1.0`.
 2. In `akosha/akosha/cli.py`, keep `_configure_logging(verbose)` (:388-396) and call it from the admin-shell path (:298-306) instead of the second inline `configure_logging` call. One call site only.
 3. session-buddy keeps `session_buddy/server_optimized.py:1517-1524` as its only configure call; no code change.
@@ -433,6 +458,7 @@ Tasks are numbered 1 to 10 for the subagent-driven executor (each `### Task N` h
 **Exit criteria:** `uv lock --check` clean in akosha and session-buddy; akosha's CLI tests pass; the two floors read `>=26.1.0`.
 
 #### Integration Contract
+
 - **Triggered from**: `akosha/akosha/cli.py:_configure_logging` (admin-shell path); `session-buddy/session_buddy/server_optimized.py:1517`.
 - **Returns to / updates**: `akosha/pyproject.toml`, `session-buddy/pyproject.toml` and their lock files; `akosha/akosha/cli.py`.
 - **Demonstrable by**: `uv lock --check` exits 0 in akosha and session-buddy, and `grep -n 'structlog' pyproject.toml` shows `>=26.1.0` in both.
@@ -445,13 +471,15 @@ Tasks are numbered 1 to 10 for the subagent-driven executor (each `### Task N` h
 **Phase 3. Fulfils REQ-LOGSTD-008 (and the documentation half of REQ-LOGSTD-006).**
 
 **Files:**
+
 - Create: `mahavishnu/docs/decisions/2026-12-30-bodai-logging-contract.md` (lite frontmatter: `status: active`, `role: canonical`, `date`/`last_reviewed` set to the day it is written, `topic: observability`)
 - Modify: `mahavishnu/docs/decisions/README.md` (add a row for the decision)
 - Modify: `oneiric/AGENTS.md` Structured Logging section (:481-486) to point at the contract
 - Modify: `mcp-common/AGENTS.md` (one line: configures no logging, keeps stdlib loggers, no structlog dependency)
 
 **What to write:**
-1. The decision record states the contract, one rule per numbered item, copied from §7 of the plan: (1) call spelling is the module's existing API, never a repo-local wrapper; (2) one renderer, one shape (timestamp, level, logger, message/event, service metadata, trace_id/span_id, oneiric.* tags; JSON when `emit_json=True`); (3) only an entry point configures logging - libraries, hooks, plugins and tests never call `configure_logging`, `basicConfig`, `dictConfig`, `structlog.configure`, never add a root handler, never change another package's logger level or `propagate`; hooks pin stderr; a host's root handlers are preserved (`configure_logging` replaces only what it installed, `replace_root_handlers=False` by default); (4) sink and level defaults (stderr, never stdout; level from operator config); (5) telemetry opt-in and span-first, no OTel log export; (6) Pax/Penny plugins configure no logging and log via stdlib `getLogger(__name__)` at DEBUG.
+
+1. The decision record states the contract, one rule per numbered item, copied from §7 of the plan: (1) call spelling is the module's existing API, never a repo-local wrapper; (2) one renderer, one shape (timestamp, level, logger, message/event, service metadata, trace_id/span_id, oneiric.\* tags; JSON when `emit_json=True`); (3) only an entry point configures logging - libraries, hooks, plugins and tests never call `configure_logging`, `basicConfig`, `dictConfig`, `structlog.configure`, never add a root handler, never change another package's logger level or `propagate`; hooks pin stderr; a host's root handlers are preserved (`configure_logging` replaces only what it installed, `replace_root_handlers=False` by default); (4) sink and level defaults (stderr, never stdout; level from operator config); (5) telemetry opt-in and span-first, no OTel log export; (6) Pax/Penny plugins configure no logging and log via stdlib `getLogger(__name__)` at DEBUG.
 2. Add the README row in the same style as the existing rows in `mahavishnu/docs/decisions/README.md`.
 3. `oneiric/AGENTS.md` § Structured Logging cites the contract.
 4. `mcp-common/AGENTS.md`: configures no logging; keeps stdlib loggers; no structlog dependency.
@@ -459,6 +487,7 @@ Tasks are numbered 1 to 10 for the subagent-driven executor (each `### Task N` h
 **Exit criteria:** `uv run python scripts/audit_doc_frontmatter.py` reports OK including the new decision; the contract decision file is tracked by the repo.
 
 #### Integration Contract
+
 - **Triggered from**: `uv run python scripts/audit_doc_frontmatter.py` in mahavishnu (the audit reads `docs/decisions/`); humans read the record.
 - **Returns to / updates**: `mahavishnu/docs/decisions/2026-12-30-bodai-logging-contract.md`, `mahavishnu/docs/decisions/README.md`, `oneiric/AGENTS.md`, `mcp-common/AGENTS.md`.
 - **Demonstrable by**: `uv run python scripts/audit_doc_frontmatter.py` passes and the new decision path exists.
@@ -471,10 +500,12 @@ Tasks are numbered 1 to 10 for the subagent-driven executor (each `### Task N` h
 **Phase 4. Fulfils REQ-LOGSTD-009.**
 
 **Files:**
+
 - Modify: `.pax/home-assets/pax/README.md` (a "Logging in plugins" rule paragraph)
 - Create: `mahavishnu/tests/unit/scripts_tests/test_pax_plugin_logging_guard.py`
 
 **What to change:**
+
 1. Write the rule into `.pax/home-assets/pax/README.md`: a plugin and the launcher configure no logging; stdlib `getLogger(__name__)` at DEBUG; no `basicConfig`/`dictConfig`/`structlog.configure`/`addHandler`/`setLevel`/`propagate = False`/`import structlog`; no bare `print`/`sys.stderr`; the operator-facing route is the Pax console/host surface.
 2. Write the guard test: AST-parse every `.pax/home-assets/pax/plugins/*.py` and `.pax/home-assets/pax/penny-pax-launch.py`; fail when a `Call` resolves to `basicConfig`, `dictConfig`, `addHandler`, `setLevel`, `configure` (when the receiver is `structlog`), when an `Assign` sets `.propagate`, when `structlog` is imported, when a bare `print(...)` or `sys.stderr` is referenced in a plugin module. Follow `tests/unit/scripts_tests/test_pax_penny_pax_assets.py` for file discovery (`_PAX_DIR = Path(__file__).resolve().parents[3] / ".pax" / "home-assets" / "pax"`).
 3. Include a `tmp_path`-written test case proving a forbidden call (e.g. `logging.basicConfig()`) is rejected, so the guard is shown to fail when it should (never edit a real plugin to prove it).
@@ -485,6 +516,7 @@ Tasks are numbered 1 to 10 for the subagent-driven executor (each `### Task N` h
 **Exit criteria:** the guard test passes on the current tree; the `tmp_path` case fails as designed; `tests/unit/scripts_tests/test_pax_plugin_logging_guard.py` passes under `crackerjack run -v -f`.
 
 #### Integration Contract
+
 - **Triggered from**: `pytest tests/unit/scripts_tests/test_pax_plugin_logging_guard.py` in mahavishnu's gate (`crackerjack run -v -f`).
 - **Returns to / updates**: no runtime state; reads `.pax/home-assets/pax/plugins/` and `penny-pax-launch.py`.
 - **Demonstrable by**: the guard test passing, and a `tmp_path` fixture showing a forbidden call is rejected.

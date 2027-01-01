@@ -28,6 +28,7 @@ related:
 ## 1. Objective
 
 Add syntax highlighting to the **shell tool's console output** (stdout/stderr as rendered in Penny Pax's transcript):
+
 - Ctrl+O expanded shell output in the live prompt;
 - expanded shell output in the compact transcript;
 - optionally, background command completion output.
@@ -45,7 +46,7 @@ Per `.pax/home-assets/pax/README.md`: "The installed Pax package is never edited
   - `_patch_tool_output` already overrides `ToolOutput.header`, `draw_result_row`, `_row`, `discard_call`, `render`, `abort` for live dots/indent/success colour. It does **not** currently touch `print_expanded_shell`.
   - `PATCHES` has no entry for `pydantic_ai_pax.ui.rendering.compact_transcript` yet; adding one is the launcher-consistent way to patch compact transcript rendering.
 - **Plugins** (`~/Projects/mahavishnu/.pax/home-assets/pax/plugins/*.py` → `~/.config/pydantic-ai-pax/plugins/`):
-  - Plugin loader collects `Plugin.render` as a `Renderer` (`plugins/loader.py:799`: "Consulted before the default display, in load order"). That is useful for observing events (e.g. recording each shell call's command), but returning a renderable pre-empts the default display and bypasses `ToolOutput` state/Rows/compact transcript — not suitable as the highlighting path.
+  - Plugin loader collects `Plugin.render` as a `Renderer` (`plugins/loader.py:799`: "Consulted before the default display, in load order"). That is useful for observing events (e.g. recording each shell call's command), but returning a renderable preempts the default display and bypasses `ToolOutput` state/Rows/compact transcript — not suitable as the highlighting path.
   - `run_summary.py` (source `.pax/home-assets/pax/plugins/run_summary.py`) monkeypatches Pax through `install_tool_output()` (line ~1231), called from `RunSummary.__init__`. It replaces `ToolOutput._row` and `ToolOutput._shell_line`, and defines its own `print_expanded` (indented copy of `tool_output.print_expanded_shell`) and `row_ansi`. So highlighting only `tool_output.print_expanded_shell` misses the run_summary path; its `print_expanded` must also be covered (or shared helper used by both).
   - `render_layout_fix.py` patches `StreamRenderer._render_with_plugins` because plugin APIs alone cannot reach some surfaces; its docstring notes a known upstream limitation ("Remove when upstream provides a supported shell-header hook").
   - Plugins load at process start and can reload; patches are in-process and global (idempotent install pattern used by existing plugins).
@@ -74,6 +75,7 @@ Arbitrary stdout has no declared language. Options:
 5. Per-tool structured renderers (pytest/SQL/table/JSON pretty-print) — separate scope; overlaps grep/diff/log-viewer work; defer.
 
 Policy decisions:
+
 - **Existing ANSI wins**: if the displayed output slice contains SGR codes (`\x1b[…m`), keep the existing `shell_text()` decode path and do not layer Pygments/Termflow highlighting over it (command already coloured itself; avoids double styling).
 - **Escape controls before lexing**: non-SGR terminal controls stay escaped (`terminal_text`) so untrusted output cannot inject escapes.
 - **No interpreter guessing**.
@@ -104,26 +106,30 @@ Policy decisions:
 ### 4.3 Optional upstream (Pax) notes — not blockers
 
 Do not change Pax core for this. If the operator wants to reduce patch fragility later, potential feature requests:
+
 - a supported hook/parameter on `print_expanded_shell` / `ToolOutput` for a per-call output language/display hint (or a plugin hook for tool-output body rendering), so plugins don't have to monkeypatch internals;
 - module-qualified import of `print_expanded_shell` in `compact_transcript` so one patch suffices;
 - a supported shell-header/output hook (already noted in `render_layout_fix.py` docstring as an existing upstream limitation).
-No Pax bug is currently identified; Phase 0/implementation may surface one.
+  No Pax bug is currently identified; Phase 0/implementation may surface one.
 
 ## 5. Phases (Penny-local)
 
 ### Phase 0 — Verify in tracked Penny sources and running Pax
+
 - Confirm installed Pax version, launcher patch map (`_patches`/`PATCHES`), `_patch_tool_output`/`_patch_command_syntax`, `run_summary.install_tool_output` composition, and `compact_transcript` import binding.
 - Check `mahavishnu/docs/plans/PLAN_INDEX.md` / `EXECUTION_INDEX.md` and `2026-12-30-pax-log-viewer.md` for overlap (it edits shell result rows/log tokens near `_shell_finished`; coordinate merge order if both proceed).
 - Confirm existing tests (`test_pax_penny_pax_assets.py`, `test_pax_run_summary_plugin.py`) and `publish_home_assets.py --check`.
 - Integration Contract: read-only verification; demonstrable by notes/file:line evidence.
 
 ### Phase 1 — Inference + highlighting helper (Penny asset code + unit tests)
+
 - Implement `output_language` and `highlight_output` (Termflow highlighter like `_patch_command_syntax`; ANSI precedence; controls escaped).
 - Tests in `tests/unit/scripts_tests/test_pax_penny_pax_assets.py` (launcher helper) or new plugin test file (`test_pax_*.py`):
   - `cat src/a.py` → python; `head -50 data.json` → json; `sed -n '1,20p' cfg.yaml` → yaml; `git diff` → diff; `jq .` → json; unknown + plain → None; unknown + valid JSON → json; `{not json}` → None; pipes; interpreters no hint; ANSI detection.
 - Integration Contract: pure helpers; demonstrable by pytest; no runtime change until wired.
 
 ### Phase 2 — Wire expanded shell views (Penny launcher + plugin)
+
 - Launcher `_patch_tool_output`: per-call command/language state; pass language to expanded `print_expanded_shell` path; clear on abort/discard/handoff.
 - Launcher patch for `ui.rendering.compact_transcript` (add module constant + `_patch_compact_transcript` to `_patches()`), pass language from entry command/output.
 - Update `run_summary.py`'s `print_expanded`/`row_ansi` to use same helper (with nested indent preserved). Behaviour must work whether `run_summary` is enabled or not, and with `PENNY_COLOURS=0` (decide and test expected gating).
@@ -132,12 +138,14 @@ No Pax bug is currently identified; Phase 0/implementation may surface one.
 - Integration Contract: Triggered from shell command start/expanded output; Returns to console transcript; Demonstrable by unit tests + live `penny-pax` check (`cat file.py`, `jq .`, `pytest`, `echo plain`, Ctrl+O and compact transcript); Rollback = remove launcher patch/plugin edit and republish; Observability added: none.
 
 ### Phase 3 — Verify, publish, doc knobs
+
 - `uv run python scripts/publish_home_assets.py --dry-run` then `--publish`; `publish_home_assets.py --check` clean.
 - Run targeted tests (`test_pax_penny_pax_assets.py`, `test_pax_run_summary_plugin.py`, `test_publish_home_assets.py`), README's `PENNY_LAUNCH=1` import smoke test, then repo gates (`pytest`, ruff, `ty`, `crackerjack run -v -f`, coverage 88%).
 - Update `.pax/home-assets/pax/README.md` patch catalogue/knobs table (e.g. `PENNY_SHELL_OUTPUT_SYNTAX=0` if added; document `_patch_tool_output`/compact transcript changes and plugin behaviour).
 - Restart `penny-pax` and do a live check; record any upstream Pax bug/feature-request notes separately if found.
 
 ## 6. Risks / open questions
+
 - Patch composition: `run_summary.py` replaces `ToolOutput._row` and owns `print_expanded`; the highlight integration must cover both base and run_summary paths without double-wrapping or load-order breakage. Verify with run_summary enabled/disabled and reload.
 - Patch fragility across Pax upgrades (existing Penny risk; README says re-run smoke test after upgrades; guard attribute lookups).
 - Existing ANSI output overlaps with Termflow highlighter output; precedence rule avoids double styling.
@@ -148,6 +156,7 @@ No Pax bug is currently identified; Phase 0/implementation may surface one.
 ## 7. Implementation outcome (2027-01-01)
 
 Implemented Penny-locally and merged to local `main` (`4f9c41b00`, from branch `penny-shell-output-syntax`, commit `a091a3704`):
+
 - `.pax/home-assets/pax/penny-pax-launch.py`: command-derived language inference + JSON/diff sniffing; whole-block Termflow highlighting with ANSI precedence; language-aware expanded shell renderer used by live rows and compact transcript (`_patch_compact_transcript`); per-call command tracking with cleanup; `PENNY_SHELL_OUTPUT_SYNTAX=0` opt-out.
 - `.pax/home-assets/pax/plugins/run_summary.py`: module-level bounded `_SHELL_COMMANDS`; command capture from shell events; `print_expanded` delegates to the launcher helper when present with nested indent preserved and plain fallback.
 - `.pax/home-assets/pax/README.md`: patch catalogue and knob documentation.

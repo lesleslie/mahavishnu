@@ -16,9 +16,11 @@ and the `workspace` field joins the path and trust state with a colon
 State colors use the active theme's roles: workspace trust is green (`trusted`)
 or red (`untrusted`), and the context figure is colored against the real
 auto-compact ceiling (`compaction.threshold_tokens`, else `threshold` x window,
-capped at the window): green below 75%, yellow 75-89%, red 90%+, bold red at
-100%+. That keeps a locally capped window (for example 512k on a 1M model)
-red before the auto-compact limit rather than at the unreachable model window.
+capped at the window): green below 75%, yellow 75% to below 90%, red 90% or
+above, and bold red at or above the ceiling. Estimated values use the same
+bands and unknown values stay muted. That keeps a locally capped window (for
+example 512k on a 1M model) red before the auto-compact limit rather than at
+the unreachable model window.
 
 Remove when upstream gives plugins a way to repaint the built-in footer
 fields.
@@ -93,7 +95,7 @@ def _context_style(shown: Status, host: Any) -> str:
     tokens = shown.context_tokens
     ceiling = _context_ceiling(host, shown.window)
     if tokens is None or ceiling is None:
-        return theme.WARNING if shown.context_alert else theme.MUTED
+        return theme.MUTED
     fraction = tokens / ceiling
     if fraction >= 1.0:
         return f"bold {theme.ERROR}"
@@ -113,7 +115,7 @@ def _recolor_context(parts: list[tuple[str, str]], style: str) -> list[tuple[str
     """Recolor the context figure in either the labelled or shortened form."""
     if len(parts) == 1:
         return [(style, parts[0][1])]
-    if len(parts) >= 3:
+    if len(parts) >= 2:
         return [parts[0], (style, parts[1][1]), *parts[2:]]
     return parts
 

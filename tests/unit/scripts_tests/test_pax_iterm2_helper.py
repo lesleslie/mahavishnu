@@ -7,8 +7,8 @@ import base64
 import importlib.util
 import json
 import os
-import re
 from pathlib import Path
+import re
 import sys
 import tempfile
 import types
@@ -33,6 +33,11 @@ _HUD_BACKGROUND = {
     "Alpha Component": 1.0,
     "Color Space": "P3",
 }
+
+
+def _plain(text: str) -> str:
+    """Drop the status bar's HTML colour tags, leaving the measured text."""
+    return re.sub(r"<[^>]+>", "", text)
 
 
 def _status_bar_layout(
@@ -261,9 +266,14 @@ def test_compose_hud_selected_and_attention_rules(
         fields=["14", "20", "40"],
         now=1000.0,
     )
-    assert (
-        variants[0]
-        == "     Penny Pax       |   elapsed: 12s   |       shell: 1s        |    main: *↑2↓1"
+    assert _plain(variants[0]) == (
+        "     Penny Pax       |   elapsed: 12s   |    main: *↑2↓1     |       shell: 1s"
+    )
+    assert '<font color="#22D3EE">shell</font>' in variants[0]
+    assert '<font color="#2CF54A">↑2</font>' in variants[0]
+    assert '<font color="#FF2424">↓1</font>' in variants[0]
+    assert _plain(variants[1]) == (
+        "     Penny Pax       |   elapsed: 12s   |       shell: 1s"
     )
     blocked = helper.compose_hud(
         {
@@ -276,16 +286,16 @@ def test_compose_hud_selected_and_attention_rules(
         fields=["10", "11", "13", "14"],
         now=1000.0,
     )
-    assert (
-        blocked[0]
-        == "     Penny Pax       |   approval: shell    | waiting 20s  |   1 approval"
+    assert _plain(blocked[0]) == (
+        "     Penny Pax       |   approval: shell    | waiting 20s  |   1 approval"
     )
-    assert "12s" not in blocked[0]
-    assert helper.compose_hud(
+    assert "12s" not in _plain(blocked[0])
+    waiting = helper.compose_hud(
         {"pax_state": "approval", "pax_blocked": "approval: shell"},
         fields=["13"],
         now=1000.0,
-    ) == ["     Penny Pax"]
+    )
+    assert [_plain(row) for row in waiting] == ["     Penny Pax"]
 
 
 @pytest.mark.req(["REQ-ITERM2HUD-003", "REQ-ITERM2HUD-008"])
@@ -373,17 +383,20 @@ def test_compose_hud_full_fields_and_width_variants(
         now=1000.0,
         attention_count=2,
     )
-    assert variants[0] == (
-        '     Penny Pax       |   elapsed: 10s   |  2 pax need input  |  '
-        '     shell: 5s        |  tasks: 2/3 (1 blocked)  |  1 task (Expl'
-        'ore 5s)   |    main: *↑2↓1     |  fleet: 6/6 | pool: 3 workers  '
-        '|      tools: 5/5      |      182×53'
+    assert _plain(variants[0]) == (
+        "     Penny Pax       |   elapsed: 10s   |  2 pax need input  |  "
+        "tasks: 2/3 (1 blocked)  |  1 task (Explore 5s)   |    main: *↑2↓1     "
+        "| pool: 3 workers  | fleet: 6/6  |      tools: 5/5      |      182×53      "
+        "|       shell: 5s"
     )
+    assert '<font color="#2CF54A">6/6</font>' in variants[0]
+    assert '<font color="#2CF54A">3 workers</font>' in variants[0]
+    assert '<font color="#2CF54A">5/5</font>' in variants[0]
     assert len(variants) == 4
-    assert "need input" not in variants[1]
-    assert "main*↑2↓1" not in variants[2]
-    assert "shell: 5s" in variants[2]
-    assert variants[-1] == "     Penny Pax       |   elapsed: 10s"
+    assert "need input" not in _plain(variants[1])
+    assert "main*↑2↓1" not in _plain(variants[2])
+    assert "shell: 5s" in _plain(variants[2])
+    assert _plain(variants[-1]) == "     Penny Pax       |   elapsed: 10s"
 
 
 @pytest.mark.req(["REQ-ITERM2HUD-008"])
@@ -416,12 +429,18 @@ def test_compose_hud_fields_have_stable_widths(
         fields=["14", "20", "40", "62"],
         now=1000.0,
     )[0]
-    short_parts = short.split(" | ")
-    long_parts = long.split(" | ")
+    short_parts = _plain(short).split(" | ")
+    long_parts = _plain(long).split(" | ")
     assert len(short_parts) == 5
-    assert [len(part) for part in short_parts] == [len(part) for part in long_parts]
+    # The last field drops its trailing padding in the unscaled variants; the columns before it stay fixed.
+    assert [len(part) for part in short_parts[:4]] == [
+        len(part) for part in long_parts[:4]
+    ]
     assert helper._fit_field("12s", 5) == " 12s "
+    assert helper._fit_field("12", 5) == " 12  "
     assert helper._fit_field("1234567", 5) == "12345"
+    assert helper._hud_column_widths([4, 3, 2], [20, 14, 11], 45) == [20, 14, 11]
+    assert helper._hud_column_widths([30, 1], [20, 14], 34) == [30, 4]
 
 
 @pytest.mark.req(["REQ-ITERM2HUD-008"])
@@ -464,7 +483,11 @@ def test_updated_hud_layout_bumps_pax_font_only(
     assert helper._updated_hud_layout(_status_bar_layout(b"other_hud")) is None
     coloured = _status_bar_layout(b"pax_hud", "Menlo-Regular 15")
     knobs = coloured["components"][0]["configuration"]["knobs"]  # type: ignore[index]
-    knobs["shared text color"] = {"Red Component": 0.8, "Green Component": 0.8, "Blue Component": 0.8}
+    knobs["shared text color"] = {
+        "Red Component": 0.8,
+        "Green Component": 0.8,
+        "Blue Component": 0.8,
+    }
     recoloured = helper._updated_hud_layout(coloured)
     assert recoloured is not None
     assert (
@@ -537,8 +560,8 @@ async def test_status_bar_rpc_excludes_current_session_from_attention(
         hud_fields="16",
         _session_id="other",
     )
-    assert own[0] == "     Penny Pax       |  2 pax need input"
-    assert other[0] == "     Penny Pax       | 1 pax needs input"
+    assert _plain(own[0]) == "     Penny Pax       |  2 pax need input"
+    assert _plain(other[0]) == "     Penny Pax       | 1 pax needs input"
 
 
 @pytest.mark.req(["REQ-ITERM2HUD-008"])
@@ -604,10 +627,10 @@ def test_compose_hud_callsign_replaces_baseline(
         fields=["14", "20", "40"],
         now=1000.0,
     )
-    assert working[0] == (
-        "     Aster Lane      |   elapsed: 10s   |       shell: 5s        | "
-        "   main: *↑2↓1"
+    assert _plain(working[0]) == (
+        "     Aster Lane      |   elapsed: 10s   |    main: *↑2↓1     |       shell: 5s"
     )
+    assert working[0].startswith('<font color="#9A9086">     Aster Lane')
     blocked = helper.compose_hud(
         {
             "pax_state": "approval",
@@ -619,7 +642,7 @@ def test_compose_hud_callsign_replaces_baseline(
         fields=["10", "11", "13", "14"],
         now=1000.0,
     )
-    assert blocked[0] == (
+    assert _plain(blocked[0]) == (
         "     Aster Lane      |   approval: shell    | waiting 20s  |   1 approval"
     )
 
@@ -817,10 +840,10 @@ def test_compose_hud_expands_to_width_and_keeps_git_paren(
         now=1000.0,
         width=180,
     )
-    text = rendered[0]
+    text = _plain(rendered[0])
     assert len(text) == 180
     assert " | " in text
-    assert " \u00b7 " not in text
+    assert " · " not in text
     assert "main: \u219129 (rebasing)" in text
     assert "tools: 0/828" in text
     assert "pax: idle" in text
@@ -843,8 +866,9 @@ def test_compose_hud_tool_field_falls_back_to_state(
             fields=["20"],
             now=1000.0,
         )
-        assert label in rendered[0]
-        assert " · " not in rendered[0]
+        assert label in _plain(rendered[0])
+        assert " · " not in _plain(rendered[0])
+        assert '<font color="#22D3EE">' not in rendered[0]
     with_tool = helper.compose_hud(
         {
             "pax_state": "working",
@@ -854,7 +878,8 @@ def test_compose_hud_tool_field_falls_back_to_state(
         fields=["20"],
         now=1000.0,
     )
-    assert "run_code: 51s" in with_tool[0]
+    assert "run_code: 51s" in _plain(with_tool[0])
+    assert '<font color="#22D3EE">run_code</font>' in with_tool[0]
 
 
 @pytest.mark.req(["REQ-ITERM2HUD-008"])
@@ -888,6 +913,9 @@ def test_compose_hud_keeps_fixed_field_fractions_as_values_change(
         now=1000.0,
         width=180,
     )[0]
+    with_tool = _plain(with_tool)
+    with_short_tool = _plain(with_short_tool)
+    no_tool = _plain(no_tool)
     assert len(with_tool) == len(with_short_tool) == len(no_tool) == 180
     assert with_tool.count(" | ") == with_short_tool.count(" | ") == 5
     assert [i for i in range(len(with_tool)) if with_tool.startswith(" | ", i)] == [
@@ -895,3 +923,36 @@ def test_compose_hud_keeps_fixed_field_fractions_as_values_change(
     ]
     assert "main: \u219129 (rebasing)" in no_tool
     assert "pax: working" in no_tool
+
+
+@pytest.mark.req(["REQ-ITERM2HUD-008"])
+def test_compose_hud_matches_footer_palette_and_muted_chrome(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    helper = _load_helper(monkeypatch)
+    monkeypatch.setenv("PENNY_ITERM2_DIR", str(tmp_path))
+    assert helper.HUD_OK_COLOR == "#2CF54A"
+    assert helper.HUD_WARN_COLOR == "#D9C152"
+    assert helper.HUD_ERROR_COLOR == "#FF2424"
+    assert helper.HUD_TOOL_COLOR == "#22D3EE"
+    assert helper.HUD_MUTED_COLOR == "#9A9086"
+    rendered = helper.compose_hud(
+        {
+            "pax_state": "working",
+            "pax_state_since": "990",
+            "pax_tool": "shell",
+            "pax_tool_started": "995",
+            "pax_git": "↑2↓1 (rebasing)",
+            "pax_fleet": "fleet 6/6",
+            "pax_pool": "pool degraded",
+        },
+        fields=["20", "40", "62", "63"],
+        now=1000.0,
+    )[0]
+    assert '<font color="#9A9086"> | </font>' in rendered
+    assert '<font color="#22D3EE">shell</font>' in rendered
+    assert '<font color="#2CF54A">↑2</font>' in rendered
+    assert '<font color="#FF2424">↓1</font>' in rendered
+    assert '<font color="#D9C152">(rebasing)</font>' in rendered
+    assert '<font color="#2CF54A">6/6</font>' in rendered
+    assert '<font color="#D9C152">degraded</font>' in rendered

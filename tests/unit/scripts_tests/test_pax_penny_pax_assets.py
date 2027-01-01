@@ -256,6 +256,37 @@ def test_launcher_live_prompt_keeps_stock_hint_text() -> None:
     )
 
 
+def test_launcher_live_prompt_bottom_rule_is_bold_white() -> None:
+    launcher = _load_module(_LAUNCHER, "pax_penny_pax_live_prompt_bottom_test")
+    theme = types.SimpleNamespace(
+        current=lambda: types.SimpleNamespace(name="penny", fg="#BBBBBB"),
+        color=lambda colour: colour,
+        truecolor=lambda: True,
+        light_background=lambda: None,
+    )
+
+    class Prompt:
+        def _bottom_rule(self, width, *, shell_mode, interactive, rule_color, muted):
+            if shell_mode:
+                return rule_color + "─" * width + "\x1b[0m"
+            status = "Steering at next checkpoint: 1"
+            return muted + status + "─" * max(0, width - len(status)) + "\x1b[0m"
+
+    module = types.SimpleNamespace(theme=theme, LivePrompt=Prompt)
+    launcher._patch_live_prompt(module)
+    muted = "\x1b[38;2;154;144;134m"
+    white = launcher._rule_style(theme)
+    prompt = Prompt()
+    row = prompt._bottom_rule(
+        40, shell_mode=False, interactive=False, rule_color=muted, muted=muted
+    )
+    assert row == f"{white}Steering at next checkpoint: 1" + "─" * 10 + "\x1b[0m"
+    shell = prompt._bottom_rule(
+        10, shell_mode=True, interactive=False, rule_color="\x1b[33m", muted=muted
+    )
+    assert shell == "\x1b[33m" + "─" * 10 + "\x1b[0m"
+
+
 def test_launcher_newline_hint_names_the_configured_binding() -> None:
     launcher = _load_module(_LAUNCHER, "pax_penny_pax_control_hints_test")
 
