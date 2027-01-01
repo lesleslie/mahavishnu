@@ -1808,6 +1808,72 @@ def _rule_style(theme: ModuleType) -> str:
     return _style_sgr(theme, "bold #FFFFFF")
 
 
+# Implements: REQ-PAXHINTS-001, REQ-PAXHINTS-002, REQ-PAXHINTS-003, REQ-PAXHINTS-004
+_KEY_SHORT_FORMS: dict[str, str] = {
+    "Alt+Shift+Enter": "⌥⇧⏎",
+    "Option+Shift+Return": "⌥⇧⏎",
+    "Alt+Shift+Return": "⌥⇧⏎",
+    "Option+Shift+Enter": "⌥⇧⏎",
+    "Shift+Return": "⇧⏎",
+    "Shift+Enter": "⇧⏎",
+    "Alt+Return": "⌥⏎",
+    "Alt+Enter": "⌥⏎",
+    "Option+Return": "⌥⏎",
+    "Option+Enter": "⌥⏎",
+    "Ctrl+Enter": "⌃⏎",
+    "Ctrl+Return": "⌃⏎",
+    "ctrl-enter": "⌃⏎",
+    "Ctrl+J": "⌃J",
+    "Ctrl+S": "⌃S",
+    "Ctrl+T": "⌃T",
+    "Return": "⏎",
+    "Enter": "⏎",
+    "F2": "F2",
+    "F3": "F3",
+    "F4": "F4",
+    "Esc": "Esc",
+}
+
+
+def _prompt_hints_enabled() -> bool:
+    """Whether the compact key legend and top-rule scroll hint are drawn (`PENNY_PROMPT_HINTS=0` disables)."""
+    return os.environ.get("PENNY_PROMPT_HINTS") != "0"
+
+
+def _compact_hint_fragment(fragment: str) -> str:
+    """Compact a stock input_hint fragment's key label, leaving its wording intact."""
+    if ": " in fragment:
+        label, rest = fragment.split(": ", 1)
+        short = _KEY_SHORT_FORMS.get(label)
+        if short is not None:
+            return f"{short} {rest}"
+        return fragment
+    if " " in fragment:
+        label, rest = fragment.split(" ", 1)
+        short = _KEY_SHORT_FORMS.get(label)
+        if short is not None:
+            return f"{short} {rest}"
+    return fragment
+
+
+def _compact_input_hints(prompt: Any) -> list[str]:
+    """Compact the prompt's full stock input_hint() fragments; state selection stays upstream's."""
+    hint_fn = getattr(prompt, "input_hint", None)
+    if not callable(hint_fn):
+        return []
+    raw = hint_fn()
+    if not raw:
+        return []
+    key_label = getattr(prompt, "key_label", None)
+    queue_label = key_label("queue") if callable(key_label) else None
+    fragments: list[str] = []
+    for fragment in raw.split(" - "):
+        if queue_label is not None and fragment == f"{queue_label} Delivery":
+            continue
+        fragments.append(_compact_hint_fragment(fragment))
+    return fragments
+
+
 def _bottom_bar_with_hint(
     status: str,
     hint: str,
@@ -1819,16 +1885,64 @@ def _bottom_bar_with_hint(
     visible_length: Any,
 ) -> str:
     """The input bottom rule with the status left and an optional hint floated right."""
-    if hint and visible_length(status) + visible_length(hint) + 3 <= width:
-        left = f"{status} " if status else ""
-        gap = max(1, width - visible_length(left) - visible_length(hint) - 1)
+    left = f"{status} " if status else ""
+    if hint and visible_length(left) + visible_length(hint) + 4 <= width:
+        gap = width - visible_length(left) - visible_length(hint) - 1
         return f"{rule}{left}{rule}{'─' * gap}{reset} {muted}{hint}{reset}"
-    spaced = f"{status} " if status and visible_length(status) < width else status
-    rest = "─" * max(0, width - visible_length(spaced))
-    return f"{rule}{spaced}{rule}{rest}{reset}"
+    return f"{rule}{status}{'─' * max(0, width - visible_length(status))}{reset}"
+
+
+def _fit_bottom_bar_hint(
+    status: str,
+    fragments: list[str],
+    width: int,
+    *,
+    rule: str,
+    muted: str,
+    reset: str,
+    visible_length: Any,
+) -> str:
+    """Embed as many compact hint fragments as fit in the bottom rule."""
+    shown = list(fragments)
+    while shown:
+        hint = " · ".join(shown)
+        left = f"{status} " if status else ""
+        if visible_length(left) + visible_length(hint) + 4 <= width:
+            return _bottom_bar_with_hint(
+                status,
+                hint,
+                width,
+                rule=rule,
+                muted=muted,
+                reset=reset,
+                visible_length=visible_length,
+            )
+        drop = next(
+            (
+                index
+                for index in range(len(shown) - 1, -1, -1)
+                if not shown[index].startswith("/input")
+            ),
+            len(shown) - 1,
+        )
+        shown.pop(drop)
+    return _bottom_bar_with_hint(
+        status,
+        "",
+        width,
+        rule=rule,
+        muted=muted,
+        reset=reset,
+        visible_length=visible_length,
+    )
 
 
 _ANSI_ESCAPE = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
+
+
+def _bottom_rule_status(row: str) -> str:
+    """Plain status text from the stock bottom-rule row, preserving its truncation."""
+    return _ANSI_ESCAPE.sub("", row).rstrip("─")
 
 
 def _take_hint_rows(rows: list[str], hint: str) -> bool:
@@ -1842,17 +1956,39 @@ def _take_hint_rows(rows: list[str], hint: str) -> bool:
     return True
 
 
-def _replace_bottom_rule(rows: list[str], bottom: str, replacement: str) -> int:
-    """Replace only the bottom rule (the last row equal to `bottom`).
-
-    The top rule is identical when no title or steering status is showing, so
-    matching every equal row would put the hint on the top rule as well.
-    """
-    for index in range(len(rows) - 1, -1, -1):
-        if rows[index] == bottom:
-            rows[index] = replacement
-            return index
-    return -1
+def _remove_stock_hint_row(
+    rows: list[str],
+    prompt: Any,
+    width: int,
+    *,
+    muted: str,
+    reset: str,
+) -> None:
+    """Drop the stock separate hint row now that its legend lives in the bottom rule."""
+    hint_fn = getattr(prompt, "input_hint", None)
+    if not callable(hint_fn):
+        return
+    try:
+        stock_hint = hint_fn(width=width)
+    except TypeError:
+        stock_hint = hint_fn()
+    if stock_hint:
+        _take_hint_rows(rows, stock_hint)
+        return
+    eligible = False
+    input_changed = getattr(prompt, "input_changed", None)
+    if callable(input_changed) and input_changed():
+        eligible = True
+    questions = getattr(prompt, "questions", None)
+    if questions is not None and getattr(questions, "menu", None) is not None:
+        eligible = True
+    if not eligible:
+        return
+    blank = f"{muted}{reset}"
+    for index, row in enumerate(rows):
+        if row == blank:
+            del rows[index]
+            return
 
 
 def _task_name_colour(theme: ModuleType, name: str) -> str:
@@ -3558,7 +3694,8 @@ def _patch_control_hints(module: ModuleType) -> None:
 def _patch_live_prompt(module: ModuleType) -> None:
     """Working title coloured by activity, white prompt rules (top and bottom), green prompt marker, and idle prompt pets.
 
-    The input hint stays stock Pax: its own muted row below the bottom rule, with stock wording.
+    The compact key legend rides the bottom rule's right edge; the stock separate hint row is removed
+    (`PENNY_PROMPT_HINTS=0` restores it).
     """
     theme = module.theme
     prompt = getattr(module, "LivePrompt", None)
@@ -3610,8 +3747,23 @@ def _patch_live_prompt(module: ModuleType) -> None:
                 return row
             rule = _rule_style(theme)
             if rule and muted and row.startswith(muted):
-                return rule + row[len(muted) :]
-            return row
+                white_row = rule + row[len(muted) :]
+            else:
+                white_row = row
+            if not _prompt_hints_enabled():
+                return white_row
+            fragments = _compact_input_hints(self)
+            if not fragments:
+                return white_row
+            return _fit_bottom_bar_hint(
+                _bottom_rule_status(row),
+                fragments,
+                width,
+                rule=rule or "",
+                muted=muted,
+                reset="\x1b[0m",
+                visible_length=module.visible_length,
+            )
 
         prompt._bottom_rule = _bottom_rule
 
@@ -3631,6 +3783,18 @@ def _patch_live_prompt(module: ModuleType) -> None:
             shell_marker = f"{_style_sgr(theme, f'bold {SHELL_VIOLET}')}!"
             draft_index: int | None = None
             draft_marker = ""
+            shell_mode = False
+            shell_prefix_fn = getattr(module, "_shell_prefix", None)
+            if callable(shell_prefix_fn):
+                buffer = getattr(self, "buffer", None)
+                if buffer is not None:
+                    try:
+                        prefix = shell_prefix_fn(buffer.text)
+                        shell_mode = bool(
+                            prefix[0] if isinstance(prefix, tuple) else prefix
+                        )
+                    except AttributeError, TypeError:
+                        shell_mode = False
             for index, row in enumerate(rows):
                 if not self.interrupts.active and row == f"{muted}{'─' * width}{reset}":
                     rows[index] = f"{rule}{'─' * width}{reset}"
@@ -3638,12 +3802,15 @@ def _patch_live_prompt(module: ModuleType) -> None:
                     rows[index] = prompt_marker + row[len(marker_prefix) :]
                     draft_index, draft_marker = index, prompt_marker
                 elif row.startswith(shell_prefix):
+                    shell_mode = True
                     rows[index] = shell_marker + row[len(shell_prefix) :]
                     draft_index, draft_marker = index, shell_marker
             if pets_enabled and draft_index is not None:
                 rows[draft_index] = _pets_overlay(
                     self, module, rows[draft_index], draft_marker, width
                 )
+            if _prompt_hints_enabled() and not shell_mode:
+                _remove_stock_hint_row(rows, self, width, muted=muted, reset=reset)
             return tuple(rows)
 
         prompt.frame = frame
@@ -3679,13 +3846,17 @@ def _patch_terminal_status(module: ModuleType) -> None:
 
 
 def _patch_prompt_surface(module: ModuleType) -> None:
-    """Paint the 'more below' hint in the rule colour with no background."""
+    """Paint the transcript scroll hint on the composer's top rule in the rule colour."""
     original = getattr(module, "_show_scrolled_hint", None)
     if not callable(original):
         return
     theme = module.theme
 
-    def _show_scrolled_hint(frame: Any, *, top: int, keyboard: Any) -> bool:
+    def _paint(frame: Any, y: int, text: str, x: int) -> None:
+        hint = f"{_rule_style(theme)}{text}\x1b[0m"
+        frame.region(module.Rect(0, y, frame.width, 1)).ansi(x, 0, hint)
+
+    def _fallback(frame: Any, *, top: int, keyboard: Any) -> bool:
         rules = [
             y
             for y in range(top, frame.height)
@@ -3695,11 +3866,39 @@ def _patch_prompt_surface(module: ModuleType) -> None:
         text = module.scrolled_hint(width=frame.width, keyboard=keyboard)
         if not text:
             return False
-        hint = f"{_rule_style(theme)}{text}\x1b[0m"
-        frame.region(module.Rect(0, y, frame.width, 1)).ansi(
-            max(0, frame.width - module.visible_length(text)), 0, hint
-        )
+        _paint(frame, y, text, max(0, frame.width - module.visible_length(text)))
         return y < top
+
+    def _show_scrolled_hint(frame: Any, *, top: int, keyboard: Any) -> bool:
+        if not _prompt_hints_enabled():
+            return _fallback(frame, top=top, keyboard=keyboard)
+        rule_y: int | None = None
+        for y in range(frame.height - 1, top, -1):
+            row = frame.row_text(y)
+            if not row.startswith(("❯ ", "! ", "!! ")):
+                continue
+            if y - 1 >= top and frame.row_text(y - 1).startswith("─"):
+                rule_y = y - 1
+                break
+        if rule_y is None:
+            return _fallback(frame, top=top, keyboard=keyboard)
+        title_row = frame.row_text(rule_y).rstrip("─").rstrip()
+        title_len = module.visible_length(title_row)
+        max_hint = frame.width - title_len - 3
+        if max_hint < 1:
+            return False
+        text = module.scrolled_hint(width=max_hint + 2, keyboard=keyboard)
+        trimmed = text.strip()
+        if not trimmed:
+            return False
+        length = module.visible_length(trimmed)
+        if length > max_hint:
+            return False
+        x = frame.width - length - 1
+        if x < 0:
+            return False
+        _paint(frame, rule_y, f" {trimmed}", x)
+        return False
 
     module._show_scrolled_hint = _show_scrolled_hint
 

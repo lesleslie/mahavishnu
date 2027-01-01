@@ -202,6 +202,7 @@ def test_launcher_rebrands_pax_as_penny_pax_and_keeps_data_paths() -> None:
     )
 
 
+@pytest.mark.req(["REQ-PAXHINTS-002"])
 def test_launcher_bottom_bar_floats_hint_right() -> None:
     launcher = _load_module(_LAUNCHER, "pax_penny_pax_bottom_bar_test")
     bar = launcher._bottom_bar_with_hint(
@@ -217,6 +218,16 @@ def test_launcher_bottom_bar_floats_hint_right() -> None:
     assert bar.startswith("Steering at next checkpoint: 1 ")
     assert bar.endswith(" Enter: next checkpoint")
     assert "─" in bar
+    exact = launcher._bottom_bar_with_hint(
+        "S",
+        "H",
+        7,
+        rule="",
+        muted="",
+        reset="",
+        visible_length=len,
+    )
+    assert exact == "S ─── H"
     narrow = launcher._bottom_bar_with_hint(
         "Steering at next checkpoint: 1",
         "Enter: next checkpoint",
@@ -227,6 +238,16 @@ def test_launcher_bottom_bar_floats_hint_right() -> None:
         visible_length=len,
     )
     assert narrow == "Steering at next checkpoint: 1"
+    empty_status = launcher._bottom_bar_with_hint(
+        "",
+        "H",
+        5,
+        rule="",
+        muted="",
+        reset="",
+        visible_length=len,
+    )
+    assert empty_status == "─── H"
 
 
 def test_launcher_takes_hint_row_out_of_frame() -> None:
@@ -240,20 +261,27 @@ def test_launcher_takes_hint_row_out_of_frame() -> None:
     assert launcher._take_hint_rows(rows, "Enter: send - /input") is False
 
 
-def test_launcher_live_prompt_keeps_stock_hint_text() -> None:
+@pytest.mark.req(["REQ-PAXHINTS-001"])
+def test_launcher_live_prompt_compacts_hint_fragments() -> None:
     launcher = _load_module(_LAUNCHER, "pax_penny_pax_hint_labels_test")
 
     class Prompt:
         def input_hint(self, *, width: int | None = None) -> str:
             return "Enter: send - F4 Delivery - Shift+Enter newline - /input"
 
-    module = types.SimpleNamespace(theme=types.SimpleNamespace(), LivePrompt=Prompt)
-    launcher._patch_live_prompt(module)
+        def key_label(self, action: str) -> str:
+            return "F4" if action == "queue" else "Enter"
 
+    prompt = Prompt()
     assert (
-        Prompt().input_hint()
+        prompt.input_hint()
         == "Enter: send - F4 Delivery - Shift+Enter newline - /input"
     )
+    assert launcher._compact_input_hints(prompt) == [
+        "⏎ send",
+        "⇧⏎ newline",
+        "/input",
+    ]
 
 
 def test_launcher_live_prompt_bottom_rule_is_bold_white() -> None:
@@ -323,15 +351,6 @@ def test_launcher_terminal_status_uses_indeterminate_progress() -> None:
     module = types.SimpleNamespace(_plan_progress_percent=lambda _items: 50)
     launcher._patch_terminal_status(module)
     assert module._plan_progress_percent(("item",)) is None
-
-
-def test_launcher_replaces_only_the_bottom_rule_with_hint() -> None:
-    launcher = _load_module(_LAUNCHER, "pax_penny_pax_bottom_rule_test")
-    rule = "\x1b[90m" + "\u2500" * 20 + "\x1b[0m"
-    rows = [rule, "draft row", rule]
-    assert launcher._replace_bottom_rule(rows, rule, "HINT") == 2
-    assert rows == [rule, "draft row", "HINT"]
-    assert launcher._replace_bottom_rule(rows, "missing", "HINT") == -1
 
 
 def test_launcher_brand_command_uses_penny_pax_names() -> None:
@@ -5139,3 +5158,583 @@ def test_launcher_compact_transcript_passes_shell_command(
     )
 
     assert calls == [("cat src/a.py-out", 5, "cat src/a.py")]
+
+
+def _prompt_theme() -> types.SimpleNamespace:
+    return types.SimpleNamespace(
+        current=lambda: types.SimpleNamespace(name="penny", fg="#BBBBBB"),
+        color=lambda colour: colour,
+        truecolor=lambda: True,
+        light_background=lambda: None,
+        sgr=lambda colour: "\x1b[38;2;154;144;134m",
+        MUTED="#9A9086",
+        ACCENT="#22D3EE",
+        SUCCESS="#2CF54A",
+        ERROR="#FF2424",
+        WARNING="#D9C152",
+        SHELL="#8B5CF6",
+    )
+
+
+@pytest.mark.req(["REQ-PAXHINTS-001"])
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        (
+            "Return: send - F4 Delivery - Shift+Return newline - /input",
+            ["⏎ send", "⇧⏎ newline", "/input"],
+        ),
+        (
+            "Return: after turn - F4 Delivery - Shift+Return newline - /input",
+            ["⏎ after turn", "⇧⏎ newline", "/input"],
+        ),
+        (
+            "Return: next checkpoint - F4 Delivery - Shift+Return newline - /input",
+            ["⏎ next checkpoint", "⇧⏎ newline", "/input"],
+        ),
+        (
+            "Return: save queued edit - F4 Delivery - Shift+Return newline - /input",
+            ["⏎ save queued edit", "⇧⏎ newline", "/input"],
+        ),
+        (
+            (
+                "Return: Save/requeue - Esc: Stop editing - "
+                "Option+Return: Steer/send - Clear to remove"
+            ),
+            ["⏎ Save/requeue", "Esc Stop editing", "⌥⏎ Steer/send", "Clear to remove"],
+        ),
+        (
+            (
+                "F4 Queue: Edit / Remove / Steer / Delivery - "
+                "Shift+Return newline - /input setup"
+            ),
+            [
+                "F4 Queue: Edit / Remove / Steer / Delivery",
+                "⇧⏎ newline",
+                "/input setup",
+            ],
+        ),
+        (
+            "Return: answer or follow-up - F2 choices - Shift+Return newline",
+            ["⏎ answer or follow-up", "F2 choices", "⇧⏎ newline"],
+        ),
+        (
+            "Return: choose - F2 composer - Shift+Return newline",
+            ["⏎ choose", "F2 composer", "⇧⏎ newline"],
+        ),
+        (
+            "a Answer - q Follow-up - r Remember - Esc cancel",
+            ["a Answer", "q Follow-up", "r Remember", "Esc cancel"],
+        ),
+        (
+            "Return: queue - F2 review approval",
+            ["⏎ queue", "F2 review approval"],
+        ),
+    ],
+)
+def test_launcher_compact_hint_states(raw: str, expected: list[str]) -> None:
+    launcher = _load_module(_LAUNCHER, "pax_penny_pax_compact_states_test")
+
+    class Prompt:
+        def input_hint(self) -> str:
+            return raw
+
+        def key_label(self, action: str) -> str:
+            return "F4" if action == "queue" else "Return"
+
+    assert launcher._compact_input_hints(Prompt()) == expected
+
+
+@pytest.mark.req(["REQ-PAXHINTS-001"])
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("Return: send", "⏎ send"),
+        ("Enter: send", "⏎ send"),
+        ("Shift+Return newline", "⇧⏎ newline"),
+        ("Shift+Enter newline", "⇧⏎ newline"),
+        ("Alt+Return: Steer/send", "⌥⏎ Steer/send"),
+        ("Alt+Enter: Steer/send", "⌥⏎ Steer/send"),
+        ("Option+Return: Steer/send", "⌥⏎ Steer/send"),
+        ("Option+Enter: Steer/send", "⌥⏎ Steer/send"),
+        ("Alt+Shift+Enter: Steer/send", "⌥⇧⏎ Steer/send"),
+        ("Option+Shift+Return: Steer/send", "⌥⇧⏎ Steer/send"),
+        ("Ctrl+Enter: Steer/send", "⌃⏎ Steer/send"),
+        ("Ctrl+Return: Steer/send", "⌃⏎ Steer/send"),
+        ("ctrl-enter: Steer/send", "⌃⏎ Steer/send"),
+        ("Ctrl+J newline", "⌃J newline"),
+        ("Ctrl+S: Save", "⌃S Save"),
+        ("Ctrl+T: Save", "⌃T Save"),
+        ("F2: choices", "F2 choices"),
+        ("F3: choices", "F3 choices"),
+        ("F4: choices", "F4 choices"),
+        ("Esc: Stop editing", "Esc Stop editing"),
+        ("Super+Enter: send", "Super+Enter: send"),
+        ("Win+Enter: send", "Win+Enter: send"),
+        ("Cmd+Return: send", "Cmd+Return: send"),
+        ("a Answer", "a Answer"),
+        ("/input", "/input"),
+        ("Clear to remove", "Clear to remove"),
+        (
+            "F4 Queue: Edit / Remove / Steer / Delivery",
+            "F4 Queue: Edit / Remove / Steer / Delivery",
+        ),
+    ],
+)
+def test_launcher_compact_hint_fragment_key_table(raw: str, expected: str) -> None:
+    launcher = _load_module(_LAUNCHER, "pax_penny_pax_compact_labels_test")
+    assert launcher._compact_hint_fragment(raw) == expected
+
+
+@pytest.mark.req(["REQ-PAXHINTS-001"])
+def test_launcher_compact_hints_drops_only_exact_current_delivery_fragment() -> None:
+    launcher = _load_module(_LAUNCHER, "pax_penny_pax_delivery_omit_test")
+
+    class Prompt:
+        def __init__(self, raw: str, queue: str) -> None:
+            self.raw = raw
+            self.queue = queue
+
+        def input_hint(self) -> str:
+            return self.raw
+
+        def key_label(self, action: str) -> str:
+            return self.queue if action == "queue" else "Return"
+
+    custom = Prompt(
+        "Return: send - Alt+Q Delivery - Shift+Return newline - /input", "Alt+Q"
+    )
+    assert launcher._compact_input_hints(custom) == [
+        "⏎ send",
+        "⇧⏎ newline",
+        "/input",
+    ]
+    queued = Prompt(
+        "Alt+Q Queue: Edit / Remove / Steer / Delivery - Shift+Return newline - /input setup",
+        "Alt+Q",
+    )
+    assert launcher._compact_input_hints(queued) == [
+        "Alt+Q Queue: Edit / Remove / Steer / Delivery",
+        "⇧⏎ newline",
+        "/input setup",
+    ]
+
+
+@pytest.mark.req(["REQ-PAXHINTS-002"])
+@pytest.mark.parametrize(
+    ("status", "width", "legend"),
+    [
+        ("Steering at next checkpoint: 1", 120, "⏎ send · ⇧⏎ newline · /input"),
+        ("Steering at next checkpoint: 1", 80, "⏎ send · ⇧⏎ newline · /input"),
+        ("Steering at next checkpoint: 1", 63, "⏎ send · ⇧⏎ newline · /input"),
+        ("Steering at next checkpoint: 1", 60, "⏎ send · /input"),
+        ("Steering at next checkpoint: 1", 50, "⏎ send · /input"),
+        ("Steering at next checkpoint: 1", 49, "/input"),
+        ("Steering at next checkpoint: 1", 41, "/input"),
+        ("Steering at next checkpoint: 1", 40, None),
+        ("", 40, "⏎ send · ⇧⏎ newline · /input"),
+        ("", 32, "⏎ send · ⇧⏎ newline · /input"),
+        ("", 31, "⏎ send · /input"),
+        ("", 19, "⏎ send · /input"),
+        ("", 18, "/input"),
+        ("", 10, "/input"),
+        ("", 9, None),
+    ],
+)
+def test_launcher_bottom_rule_embeds_compact_legend(
+    monkeypatch: pytest.MonkeyPatch,
+    status: str,
+    width: int,
+    legend: str | None,
+) -> None:
+    monkeypatch.delenv("PENNY_PROMPT_HINTS", raising=False)
+    launcher = _load_module(_LAUNCHER, "pax_penny_pax_bottom_embed_test")
+    theme = _prompt_theme()
+    reset = "\x1b[0m"
+    muted = theme.sgr(theme.MUTED)
+    raw = "Return: send - F4 Delivery - Shift+Return newline - /input"
+
+    class Prompt:
+        def input_hint(self, *, width: int | None = None) -> str:
+            return raw
+
+        def key_label(self, action: str) -> str:
+            return "F4" if action == "queue" else "Return"
+
+        def _bottom_rule(
+            self,
+            width: int,
+            *,
+            shell_mode: bool,
+            interactive: bool,
+            rule_color: str,
+            muted: str,
+        ) -> str:
+            if shell_mode:
+                return rule_color + "─" * width + reset
+            return muted + status + "─" * max(0, width - len(status)) + reset
+
+    module = types.SimpleNamespace(theme=theme, LivePrompt=Prompt, visible_length=len)
+    launcher._patch_live_prompt(module)
+    prompt = Prompt()
+    row = prompt._bottom_rule(
+        width, shell_mode=False, interactive=False, rule_color=muted, muted=muted
+    )
+    plain = launcher._ANSI_ESCAPE.sub("", row)
+    if legend is None:
+        assert plain == status + "─" * max(0, width - len(status))
+        return
+    left = f"{status} " if status else ""
+    gap = width - len(left) - len(legend) - 1
+    assert gap >= 3
+    assert plain == left + "─" * gap + " " + legend
+    assert len(plain) == width
+    assert plain.endswith(" " + legend)
+
+
+@pytest.mark.req(["REQ-PAXHINTS-001", "REQ-PAXHINTS-002"])
+def test_launcher_bottom_rule_uses_dynamic_route_verb(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("PENNY_PROMPT_HINTS", raising=False)
+    launcher = _load_module(_LAUNCHER, "pax_penny_pax_bottom_route_test")
+    theme = _prompt_theme()
+    reset = "\x1b[0m"
+    muted = theme.sgr(theme.MUTED)
+
+    class Prompt:
+        def input_hint(self, *, width: int | None = None) -> str:
+            return "Return: after turn - F4 Delivery - Shift+Return newline - /input"
+
+        def key_label(self, action: str) -> str:
+            return "F4" if action == "queue" else "Return"
+
+        def _bottom_rule(
+            self,
+            width: int,
+            *,
+            shell_mode: bool,
+            interactive: bool,
+            rule_color: str,
+            muted: str,
+        ) -> str:
+            return muted + "─" * width + reset
+
+    module = types.SimpleNamespace(theme=theme, LivePrompt=Prompt, visible_length=len)
+    launcher._patch_live_prompt(module)
+    row = Prompt()._bottom_rule(
+        80, shell_mode=False, interactive=False, rule_color=muted, muted=muted
+    )
+    plain = launcher._ANSI_ESCAPE.sub("", row)
+    assert plain.endswith(" ⏎ after turn · ⇧⏎ newline · /input")
+    assert len(plain) == 80
+
+
+@pytest.mark.req(["REQ-PAXHINTS-004"])
+def test_launcher_bottom_rule_kill_switch_and_shell_mode(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    launcher = _load_module(_LAUNCHER, "pax_penny_pax_bottom_switch_test")
+    theme = _prompt_theme()
+    reset = "\x1b[0m"
+    muted = theme.sgr(theme.MUTED)
+    status = "Steering at next checkpoint: 1"
+    raw = "Return: send - F4 Delivery - Shift+Return newline - /input"
+
+    class Prompt:
+        def input_hint(self, *, width: int | None = None) -> str:
+            return raw
+
+        def key_label(self, action: str) -> str:
+            return "F4" if action == "queue" else "Return"
+
+        def _bottom_rule(
+            self,
+            width: int,
+            *,
+            shell_mode: bool,
+            interactive: bool,
+            rule_color: str,
+            muted: str,
+        ) -> str:
+            if shell_mode:
+                return rule_color + "─" * width + reset
+            return muted + status + "─" * max(0, width - len(status)) + reset
+
+    module = types.SimpleNamespace(theme=theme, LivePrompt=Prompt, visible_length=len)
+    launcher._patch_live_prompt(module)
+    prompt = Prompt()
+    shell = prompt._bottom_rule(
+        20, shell_mode=True, interactive=False, rule_color="\x1b[33m", muted=muted
+    )
+    assert shell == "\x1b[33m" + "─" * 20 + reset
+    monkeypatch.setenv("PENNY_PROMPT_HINTS", "0")
+    disabled = prompt._bottom_rule(
+        80, shell_mode=False, interactive=False, rule_color=muted, muted=muted
+    )
+    plain = launcher._ANSI_ESCAPE.sub("", disabled)
+    assert plain == status + "─" * (80 - len(status))
+    assert "⏎ send" not in plain
+
+
+@pytest.mark.req(["REQ-PAXHINTS-002", "REQ-PAXHINTS-004"])
+def test_launcher_frame_removes_stock_hint_row_except_shell(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("PENNY_CAT", "0")
+    monkeypatch.delenv("PENNY_PROMPT_HINTS", raising=False)
+    launcher = _load_module(_LAUNCHER, "pax_penny_pax_frame_hint_test")
+    theme = _prompt_theme()
+    reset = "\x1b[0m"
+    muted = theme.sgr(theme.MUTED)
+    accent = theme.sgr(theme.ACCENT)
+    raw = "Return: send - F4 Delivery - Shift+Return newline - /input"
+
+    class Prompt:
+        def __init__(self, text: str) -> None:
+            self.buffer = types.SimpleNamespace(text=text)
+            self.console = types.SimpleNamespace(size=(80, 24))
+            self.interrupts = types.SimpleNamespace(active=False)
+
+        def input_hint(self, *, width: int | None = None) -> str:
+            return raw
+
+        def frame(self) -> tuple[str, ...]:
+            if self.buffer.text.startswith("!!"):
+                marker = f"{accent}!!"
+            elif self.buffer.text.startswith("!"):
+                marker = f"{accent}!"
+            else:
+                marker = f"{accent}❯"
+            return (
+                f"{muted}{'─' * 80}{reset}",
+                f"{marker} draft",
+                f"{muted}{raw}{reset}",
+                "footer",
+            )
+
+    module = types.SimpleNamespace(
+        theme=theme,
+        LivePrompt=Prompt,
+        visible_length=len,
+        _shell_prefix=lambda text: ("!", 1, 1) if text.startswith("!") else ("", 0, 0),
+    )
+    launcher._patch_live_prompt(module)
+    rows = Prompt("").frame()
+    assert len(rows) == 3
+    assert not any(raw in launcher._ANSI_ESCAPE.sub("", row) for row in rows)
+    shell_rows = Prompt("! ls").frame()
+    assert any(raw in launcher._ANSI_ESCAPE.sub("", row) for row in shell_rows)
+    monkeypatch.setenv("PENNY_PROMPT_HINTS", "0")
+    disabled_rows = Prompt("").frame()
+    assert any(raw in launcher._ANSI_ESCAPE.sub("", row) for row in disabled_rows)
+
+
+@pytest.mark.req(["REQ-PAXHINTS-002"])
+def test_launcher_frame_removes_empty_blank_hint_slot(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("PENNY_CAT", "0")
+    monkeypatch.delenv("PENNY_PROMPT_HINTS", raising=False)
+    launcher = _load_module(_LAUNCHER, "pax_penny_pax_frame_blank_hint_test")
+    theme = _prompt_theme()
+    reset = "\x1b[0m"
+    muted = theme.sgr(theme.MUTED)
+
+    class Prompt:
+        def __init__(self) -> None:
+            self.console = types.SimpleNamespace(size=(80, 24))
+            self.interrupts = types.SimpleNamespace(active=False)
+            self.questions = types.SimpleNamespace(menu=object())
+
+        def input_hint(self, *, width: int | None = None) -> str:
+            return ""
+
+        def frame(self) -> tuple[str, ...]:
+            return (f"{muted}{reset}", "footer")
+
+    module = types.SimpleNamespace(
+        theme=theme,
+        LivePrompt=Prompt,
+        visible_length=len,
+        _shell_prefix=lambda text: ("", 0, 0),
+    )
+    launcher._patch_live_prompt(module)
+    assert Prompt().frame() == ("footer",)
+
+
+@pytest.mark.req(["REQ-PAXHINTS-005"])
+def test_launcher_readme_documents_compact_hints_contract() -> None:
+    text = (_PAX_DIR / "README.md").read_text(encoding="utf-8")
+    assert "PENNY_PROMPT_HINTS=0" in text
+    assert "compact key legend rides the bottom rule" in text
+    assert "pinned to the composer's top rule" in text
+
+
+def _surface_frame(
+    width: int, height: int, rows: list[str]
+) -> tuple[types.SimpleNamespace, type]:
+    class Rect:
+        def __init__(self, x: int, y: int, w: int, h: int) -> None:
+            self.x, self.y, self.width, self.height = x, y, w, h
+
+    class Region:
+        def __init__(self, frame: types.SimpleNamespace, rect: Rect) -> None:
+            self._frame, self._rect = frame, rect
+
+        def ansi(self, x: int, offset: int, text: str) -> None:
+            self._frame.paints.append((self._rect.y, x, text))
+
+    class Frame:
+        def __init__(self) -> None:
+            self.width, self.height = width, height
+            self._rows = list(rows)
+            self.paints: list[tuple[int, int, str]] = []
+
+        def row_text(self, y: int) -> str:
+            return self._rows[y]
+
+        def region(self, rect: Rect) -> Region:
+            return Region(self, rect)
+
+    return Frame(), Rect
+
+
+def _surface_module(
+    launcher: types.ModuleType, theme: types.SimpleNamespace
+) -> tuple[types.SimpleNamespace, list[int]]:
+    calls: list[int] = []
+
+    def scrolled_hint(*, width: int, keyboard: object) -> str:
+        calls.append(width)
+        for text in (
+            " ↓ more below · PgDn page down ",
+            " ↓ PgDn page down ",
+            " ↓ PgDn ",
+            " ↓ more below ",
+            " ↓ ",
+        ):
+            if len(text) <= width:
+                return text
+        return ""
+
+    frame, Rect = _surface_frame(1, 1, [])
+    del frame
+    module = types.SimpleNamespace(
+        theme=theme,
+        Rect=Rect,
+        visible_length=len,
+        scrolled_hint=scrolled_hint,
+        _show_scrolled_hint=lambda frame, *, top, keyboard: False,
+    )
+    launcher._patch_prompt_surface(module)
+    return module, calls
+
+
+@pytest.mark.req(["REQ-PAXHINTS-003"])
+def test_launcher_scroll_hint_fits_top_rule_beside_left_title(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("PENNY_PROMPT_HINTS", raising=False)
+    launcher = _load_module(_LAUNCHER, "pax_penny_pax_scroll_top_test")
+    theme = _prompt_theme()
+    module, calls = _surface_module(launcher, theme)
+    title = "─ Working ◐ 12s · Esc to interrupt"
+    top_rule = title + " " + "─" * (80 - len(title) - 1)
+    rows = ["t0", "t1", top_rule, "❯ draft", "─" * 80]
+    frame, _ = _surface_frame(80, 5, rows)
+    result = module._show_scrolled_hint(frame, top=2, keyboard="mac")
+    assert result is False
+    assert calls == [45]
+    assert len(frame.paints) == 1
+    y, x, text = frame.paints[0]
+    plain = launcher._ANSI_ESCAPE.sub("", text)
+    assert y == 2
+    assert plain == " ↓ more below · PgDn page down"
+    assert x == 80 - len("↓ more below · PgDn page down") - 1
+    assert x + len(plain) == 80
+
+
+@pytest.mark.req(["REQ-PAXHINTS-003"])
+@pytest.mark.parametrize("marker", ["❯ ", "! ", "!! "])
+def test_launcher_scroll_hint_ignores_panel_bang_row(
+    monkeypatch: pytest.MonkeyPatch, marker: str
+) -> None:
+    monkeypatch.delenv("PENNY_PROMPT_HINTS", raising=False)
+    launcher = _load_module(_LAUNCHER, "pax_penny_pax_scroll_panel_test")
+    theme = _prompt_theme()
+    module, _calls = _surface_module(launcher, theme)
+    rows = [
+        "transcript",
+        "! 1 undelivered task report",
+        "─" * 80,
+        f"{marker}draft",
+        "─" * 80,
+    ]
+    frame, _ = _surface_frame(80, 5, rows)
+    assert module._show_scrolled_hint(frame, top=1, keyboard="mac") is False
+    assert len(frame.paints) == 1
+    y, x, text = frame.paints[0]
+    assert y == 2
+    assert launcher._ANSI_ESCAPE.sub("", text).startswith(" ↓ more below")
+    assert x + len(launcher._ANSI_ESCAPE.sub("", text)) == 80
+
+
+@pytest.mark.req(["REQ-PAXHINTS-003"])
+def test_launcher_scroll_hint_suppressed_when_title_leaves_no_room(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("PENNY_PROMPT_HINTS", raising=False)
+    launcher = _load_module(_LAUNCHER, "pax_penny_pax_scroll_narrow_test")
+    theme = _prompt_theme()
+    module, calls = _surface_module(launcher, theme)
+    title = "─ Working " + "x" * 20
+    rows = ["t0", "t1", title, "❯ draft", "─" * 30]
+    frame, _ = _surface_frame(30, 5, rows)
+    assert module._show_scrolled_hint(frame, top=2, keyboard="mac") is False
+    assert frame.paints == []
+    assert calls == []
+
+
+@pytest.mark.req(["REQ-PAXHINTS-003", "REQ-PAXHINTS-004"])
+def test_launcher_scroll_hint_falls_back_to_transcript_without_composer_rule(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("PENNY_PROMPT_HINTS", raising=False)
+    launcher = _load_module(_LAUNCHER, "pax_penny_pax_scroll_fallback_test")
+    theme = _prompt_theme()
+    module, calls = _surface_module(launcher, theme)
+    rows = ["transcript0", "transcript1", "prompt >", "> answer"]
+    frame, _ = _surface_frame(80, 4, rows)
+    assert module._show_scrolled_hint(frame, top=2, keyboard="mac") is True
+    assert calls == [80]
+    y, x, text = frame.paints[0]
+    plain = launcher._ANSI_ESCAPE.sub("", text)
+    assert y == 1
+    assert plain == " ↓ more below · PgDn page down "
+    assert x == 80 - len(plain)
+    cropped = ["transcript0", "transcript1", "❯ draft", "bottom"]
+    frame2, _ = _surface_frame(80, 4, cropped)
+    assert module._show_scrolled_hint(frame2, top=2, keyboard="mac") is True
+    assert frame2.paints[0][0] == 1
+
+
+@pytest.mark.req(["REQ-PAXHINTS-004"])
+def test_launcher_scroll_hint_kill_switch_restores_last_all_dash_rule(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("PENNY_PROMPT_HINTS", "0")
+    launcher = _load_module(_LAUNCHER, "pax_penny_pax_scroll_switch_test")
+    theme = _prompt_theme()
+    module, calls = _surface_module(launcher, theme)
+    title = "─ Working ◐ 12s · Esc to interrupt"
+    top_rule = title + " " + "─" * (80 - len(title) - 1)
+    rows = ["t0", "t1", top_rule, "❯ draft", "─" * 80]
+    frame, _ = _surface_frame(80, 5, rows)
+    assert module._show_scrolled_hint(frame, top=2, keyboard="mac") is False
+    assert calls == [80]
+    y, x, text = frame.paints[0]
+    plain = launcher._ANSI_ESCAPE.sub("", text)
+    assert y == 4
+    assert plain == " ↓ more below · PgDn page down "
+    assert x == 80 - len(plain)
