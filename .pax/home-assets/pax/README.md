@@ -349,6 +349,19 @@ tell apart:
   conversation (including a `bodai_kit_wake` call inside `run_code`).
 - **spinners.json** — `typing-pulse`; selected by `display.spinner`.
 
+### Logging in plugins
+
+A plugin and the launcher configure no logging. A plugin that logs takes
+`logging.getLogger(__name__)` and logs at DEBUG; Pax's `runtime_log` routes it
+to `pax.log`. Never `logging.basicConfig`, `logging.config.dictConfig`,
+`structlog.configure`, `addHandler`, `setLevel`, `propagate = False` or
+`import structlog`, and never a bare `print(...)` or a `sys.stderr` write:
+operator-facing output goes through the Pax console/host surface
+(`console.print(...)` and the plugin's own renderers). This is rule 6 of
+`docs/decisions/2026-12-30-bodai-logging-contract.md` in the mahavishnu
+repository, enforced by
+`tests/unit/scripts_tests/test_pax_plugin_logging_guard.py`.
+
 ### Pax Constellation footer and commands
 
 `Penny` declares `scope = "session"` and owns one in-process snapshot (no disk
@@ -515,9 +528,9 @@ Also relevant: `display.tool_calls` (`detailed` / `grouped`), `display.spinner`,
 ## Editing and testing
 
 1. Edit the tracked copy under `.pax/home-assets/pax/`.
-2. Publish: `uv run python scripts/publish_home_assets.py --publish` (then commit
+1. Publish: `uv run python scripts/publish_home_assets.py --publish` (then commit
    the tracked change).
-3. Restart `penny-pax` — the launcher's patches and plugins load at process start.
+1. Restart `penny-pax` — the launcher's patches and plugins load at process start.
 
 Checks that work without the live TUI (run with `PENNY_LAUNCH=1` so the
 commands and segments exist; the segment check fakes a TTY):

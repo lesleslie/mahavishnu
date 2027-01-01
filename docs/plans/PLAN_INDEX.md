@@ -141,6 +141,7 @@ One table per store. Entries are sorted by `date` DESC, with ties broken by path
 
 | Path | Date | Status | Role | Kind | Authorization | Topic | Title |
 |---|---|---|---|---|---|---|---|
+| [`docs/decisions/2026-12-30-bodai-logging-contract.md`](../../docs/decisions/2026-12-30-bodai-logging-contract.md) | 2026-12-30 | `active` | `canonical` | `decision` |  | `observability` | Bodai logging contract |
 | [`docs/decisions/2026-12-29-acp-pilot-verdict.md`](../../docs/decisions/2026-12-29-acp-pilot-verdict.md) | 2026-12-29 | `active` | `canonical` | `decision` |  | `acp-surface` | Phase Q ACP pilot: the harness ACP shell works; the fleet's server fails at initialize |
 | [`docs/decisions/2026-12-28-claude-code-host-retirement.md`](../../docs/decisions/2026-12-28-claude-code-host-retirement.md) | 2026-12-28 | `active` | `canonical` | `decision` | `authorized` | `host-integration-consolidation` | Retire Claude Code as a coding-agent host for the six repositories |
 | [`docs/decisions/2026-12-28-penny-theme-palette.md`](../../docs/decisions/2026-12-28-penny-theme-palette.md) | 2026-12-28 | `active` | `canonical` | `decision` | `authorized` | `penny-pax-theme` | Penny's `penny` Termflow palette is the selected Pax theme |
@@ -546,12 +547,13 @@ Reports on past work (e.g., plan-audit documents). The audit itself is not a wor
 | [`docs/audit-inventory/2026-11-28-doc-contradiction-audit.md`](../../docs/audit-inventory/2026-11-28-doc-contradiction-audit.md) | 2026-11-28 | Documentation contradiction and drift audit — 2026-11-28 |
 | [`docs/plans/2026-11-27-pydantic-ai-fleet-adoption.md`](2026-11-27-pydantic-ai-fleet-adoption.md) | 2026-11-27 | Pydantic AI adoption across the fleet |
 
-### `decision` (115 entries)
+### `decision` (116 entries)
 
 Durable decision records — covers both ADRs in `docs/adr/` and repo-local policies in `docs/decisions/`.
 
 | Path | Date | Title |
 |---|---|---|
+| [`docs/decisions/2026-12-30-bodai-logging-contract.md`](../../docs/decisions/2026-12-30-bodai-logging-contract.md) | 2026-12-30 | Bodai logging contract |
 | [`docs/decisions/2026-12-29-acp-pilot-verdict.md`](../../docs/decisions/2026-12-29-acp-pilot-verdict.md) | 2026-12-29 | Phase Q ACP pilot: the harness ACP shell works; the fleet's server fails at initialize |
 | [`docs/decisions/2026-12-28-claude-code-host-retirement.md`](../../docs/decisions/2026-12-28-claude-code-host-retirement.md) | 2026-12-28 | Retire Claude Code as a coding-agent host for the six repositories |
 | [`docs/decisions/2026-12-28-penny-theme-palette.md`](../../docs/decisions/2026-12-28-penny-theme-palette.md) | 2026-12-28 | Penny's `penny` Termflow palette is the selected Pax theme |
@@ -680,10 +682,10 @@ Counts of entries per (lifecycle, role) cell across all 10 stores. Useful as a s
 
 | Role \\ Lifecycle | draft | active | partial | shipped | complete | Total |
 |---|---|---|---|---|---|---|
-| `canonical` | 7 | 109 | 1 | 2 | 34 | **153** |
+| `canonical` | 7 | 110 | 1 | 2 | 34 | **154** |
 | `implementation` | 4 | 12 | 4 | 3 | 39 | **62** |
 | `umbrella` | · | · | · | · | · | **0** |
 | `historical` | · | · | · | · | 33 | **33** |
 | `superseded` | · | · | · | · | 34 | **34** |
 
-| **Total** | **11** | **121** | **5** | **5** | **140** | **282** |
+| **Total** | **11** | **122** | **5** | **5** | **140** | **283** |

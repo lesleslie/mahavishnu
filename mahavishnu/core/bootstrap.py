@@ -33,22 +33,32 @@ logger = logging.getLogger(__name__)
 def configure_logging(config: MahavishnuSettings | None = None) -> None:
     """Re-assert the process log level after third-party import side effects.
 
+    This is an entry-point call, not an import side effect. The fleet
+    logging contract (``docs/decisions/2026-12-30-bodai-logging-contract.md``)
+    says only an entry point configures logging: a library never calls
+    ``configure_logging``, ``basicConfig``, ``dictConfig`` or
+    ``structlog.configure`` at import time, and a host that already owns
+    root handlers keeps them. ``mahavishnu/core/app.py`` and
+    ``mahavishnu/mcp/lifecycle.py`` call this helper explicitly; importing
+    this module configures nothing, which
+    ``tests/unit/test_logging_configuration.py`` pins in a fresh interpreter.
+
     Why this exists (2026-10-24):
 
-    ``crackerjack/__init__.py`` calls, at *import* time::
+    ``crackerjack/__init__.py`` used to call, at *import* time::
 
         structlog.configure(
             wrapper_class=structlog.make_filtering_bound_logger(logging.WARNING),
             cache_logger_on_first_use=True,
         )
 
-    Its own comment says it silences structlog "so oneiric's later
+    Its own comment said it silences structlog "so oneiric's later
     ``configure_logging(DEBUG)`` call takes effect normally" -- i.e. it
     relies on oneiric reconfiguring structlog afterwards. But
     ``oneiric.core.logging.configure_logging`` is only ever called from
-    ``oneiric/cli/__init__.py``. A *library* consumer (mahavishnu's MCP
-    server) never runs the oneiric CLI, so structlog stays pinned at
-    WARNING for the life of the process.
+    an entry point, never from a library import. A *library* consumer
+    (mahavishnu's MCP server) never runs such an entry point, so
+    structlog stayed pinned at WARNING for the life of the process.
 
     The consequences were silent and total:
 
@@ -62,14 +72,38 @@ def configure_logging(config: MahavishnuSettings | None = None) -> None:
     could not say "drift detected", so ``drift_detected_total`` reading
     zero was the only honest signal and nothing was watching it.
 
-    This calls oneiric's own ``configure_logging`` so the process gets
-    the level the operator asked for, plus a stdlib root handler so the
-    224 stdlib-logging modules become visible too.
+    2026-12-30 (Bodai logging standardization,
+    ``docs/plans/2026-12-30-bodai-logging-standardization.md``): crackerjack
+    no longer mutates logging at import. Task 4 of that plan deleted the
+    block above from ``crackerjack/__init__.py`` and moved the quieting
+    into its CLI entry point
+    (``crackerjack.services.logging.configure_cli_logging``); Task 5 made
+    ``crackerjack.services.logging.get_logger`` configure-free -- it
+    returns ``structlog.get_logger(name)`` and never calls
+    ``structlog.configure``. The re-assert below therefore repairs no live
+    import side effect today; it stays as a defensive level re-assert for
+    the next third-party import that does the same thing.
 
-    The console (non-JSON) renderer and the stdout sink are preserved
-    deliberately: they are what operators read today in
-    ``~/.local/state/mcp/logs/mahavishnu.log``. Flip ``emit_json`` here
-    if machine-readable logs are wanted instead.
+    This restores the level the operator asked for, plus a stdlib root
+    handler so the 224 stdlib-logging modules become visible too -- and
+    only when the host has none, because the ``if not root.handlers``
+    guard below keeps the handlers a host already installed.
+
+    The stdlib sink is stderr: ``logging.basicConfig`` with no
+    ``stream`` argument installs its ``StreamHandler`` on
+    ``sys.stderr``. structlog's logger factory and processors are left
+    alone, so structlog keeps whichever sink it was already
+    configured with -- its default ``PrintLoggerFactory`` writes to
+    stdout -- and the rendering is unchanged. launchd sends the two
+    streams to separate files: stdout to
+    ``~/.local/state/mcp/logs/mahavishnu.log``, stderr to
+    ``~/.local/state/mcp/logs/mahavishnu.err``. The structlog lines
+    operators read are therefore in ``mahavishnu.log``. Rule 4's
+    stdout prohibition binds a library, hook or plugin; an entry point
+    keeps the sink its operators already read. Machine-readable logs
+    come from oneiric's ``LoggingConfig(emit_json=True)`` via
+    ``oneiric.core.logging.configure_logging``, which this helper
+    deliberately does not call (see below).
 
     Oneiric's own ``configure_logging`` is deliberately NOT called here.
     It would honour oneiric's ``logging`` settings block, but it also
@@ -89,8 +123,10 @@ def configure_logging(config: MahavishnuSettings | None = None) -> None:
         ).upper()
         level = getattr(logging, level_name, logging.INFO)
 
-        # structlog: restore the level crackerjack pinned to WARNING.
-        # The processors are left alone, so the rendering is unchanged.
+        # structlog: re-assert the level a third-party import may have
+        # lowered (historically crackerjack's import-time block, removed
+        # in the logging standardisation). The processors are left
+        # alone, so the rendering is unchanged.
         structlog.configure(
             wrapper_class=structlog.make_filtering_bound_logger(level),
             cache_logger_on_first_use=True,
